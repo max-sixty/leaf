@@ -46,12 +46,7 @@ import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { settlementsWith } from "../../readings/passages.js";
 import { alike, draftAnchor, draftsAtom } from "../drafts.js";
-import {
-  hearPlacements,
-  placeThreads,
-  type PlacementReading,
-  type ThreadDraft,
-} from "./anchor-placement.js";
+import { hearPlacements, placeThreads, type ThreadDraft } from "./anchor-placement.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
@@ -113,7 +108,7 @@ export function createThreadPresentation({
     composition: CompositionSurface;
   };
   anchorControls: {
-    render: (reading: PlacementReading) => unknown;
+    render: () => unknown;
     withholdVisualActions: () => unknown;
   };
   drawingPaint: { paint: () => unknown };
@@ -249,10 +244,8 @@ export function createThreadPresentation({
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = placeThreads({ threads, draft, saved });
-        if (anchors) anchorControls.render(anchors);
+        if (placeThreads({ threads, draft, saved })) anchorControls.render();
         drawingPaint.paint();
-        return anchors;
       };
       placeTargets();
       const primaryCandidate = primary?.owner.isConnected

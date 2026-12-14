@@ -62,6 +62,7 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
+import { CommentNotes,               } from "./annotations/comment-notes.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -338,6 +339,7 @@ export const ChromeRoot = Html.component({
         LinkPreview(h, {}),
         WordsPreview(h, {}),
         CommentMarks(h, {}),
+        CommentNotes(h, {}),
       ),
 });
 
@@ -565,7 +567,11 @@ export const pageInputsLayer = Layer.mergeAll(
  *  content and the notice of the fault), and reloads if the root fails. `authored` is
  *  what the delivered `<html>` says of its `lang` and `dir`. */
 export async function mountDocument   (
-  rootLayer                                                                          ,
+  rootLayer
+
+
+
+   ,
   {
     authored,
     connection,

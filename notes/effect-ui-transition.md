@@ -369,20 +369,23 @@ lines is no bar (the maintainer).
 
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
-   `anchor-controls.ts`, `anchor-note-view.ts`, `features/contribution-controls.ts`,
-   `inline-contributions.ts`). The inventory is a reading the margin and the Page Map
+   `anchor-controls.ts`, `features/contribution-controls.ts`, `inline-contributions.ts`). The inventory is a reading the margin and the Page Map
    take through `get`, each item carrying its act as data (#9605;
    `features/annotation-inventory.ts`'s header holds the contract). A comment's marks
    are Subscriptions of the headless `CommentMarks` in the chrome, each keyed by what it
    paints and reaching the page through the `CommentMarkSurface` service: the marks are
    the page's words, which no node the chrome draws holds, so no Mount stands for them
-   (`annotations/comment-marks.ts`'s header holds the contract). Left:
+   (`annotations/comment-marks.ts`'s header holds the contract). A commented block's
+   accessible note is drawn by `CommentNotes` on the details shelf from where placement
+   stands each thread, read through `get`, and its block names it from a Mount
+   (`annotations/comment-notes.ts`). Left:
    - The press on marked words: `CommentMarks` opens the thread itself, from a press
      its surface hears, through `ThreadActions`, so the hand and the press read one hit
      test and the page's click (`composing/surface.ts`) stops asking `markAt`. A
      default-prevented click and one on a control open nothing, a keyboard activation
      reads its own point, and a glide under way stops.
-   - The anchor controls and notes, and the contribution controls.
+   - The anchor controls (a picture's "Respond to…" proxies and a message's links to
+     sections) and the contribution controls.
    - The margin rail, a view of its own that reads the inventory rather than keeping
      what it last painted, and the marks through `get` rather than the surface's
      `marksFor`.

@@ -106,6 +106,7 @@ import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import { createAnchorControls } from "./annotations/anchor-controls.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
+import { commentNotesLayer } from "./annotations/comment-notes.js";
 import { createDesignMode } from "./annotations/design.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
@@ -328,7 +329,6 @@ function createApplication({
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
   const anchorControls = createAnchorControls({
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    openThread: openPageThread,
     invalidateThread: refreshThread,
   });
 
@@ -1008,7 +1008,7 @@ function createApplication({
     trafficWatchLayer,
     dataProjectionLayer,
     repaintAsPageChanges,
-    Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
+    Layer.mergeAll(commentMarks, threadPresenter.layer).pipe(
       Layer.provideMerge(AnchorPlacement.layer),
     ),
     stateFeedLayer,
@@ -1024,6 +1024,7 @@ function createApplication({
     }),
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
+    commentNotesLayer(openPageThread),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,

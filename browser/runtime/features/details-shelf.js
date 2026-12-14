@@ -151,6 +151,19 @@ export function shelve(
   shelf ??= offer("div", "lf-details-shelf");
   if (!shelf.isConnected) chromeRoot.append(shelf);
   if (note.parentNode !== shelf) move(shelf, note, null);
+  relateNote(element, note, standsFor, { presents });
+}
+
+// Have `element` name `note`, which a view draws on a shelf of its own
+// (`.lf-details-shelf`, as annotations/comment-notes.js draws its notes), as `shelve`
+// does for the notes it stands on this module's shelf. Asked again as the element or
+// the document presented changes, it names the note anew under the element it is given.
+export function relateNote(
+  element         ,
+  note         ,
+  standsFor            = () => null,
+  { presents = true } = {},
+) {
   const before = owners.get(note)?.element;
   if (before && before !== element) forget(before, note);
   owners.set(note, { element, standsFor, presents });
@@ -166,8 +179,13 @@ export function shelve(
 
 // Take `note` off the shelf and out of `element`'s relation.
 export function unshelve(element         , note         ) {
-  forget(element, note);
+  unrelateNote(element, note);
   note.remove();
+}
+
+// Take `note` out of `element`'s relation, leaving the node to the view that draws it.
+export function unrelateNote(element         , note         ) {
+  forget(element, note);
   owners.delete(note);
 }
 

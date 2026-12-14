@@ -266,11 +266,10 @@ NAMED = (
     # Anchor marks and controls.
     (
         "annotations/anchor-controls.ts",
-        "createAnchorControls.visualActionGroups createAnchorControls.seated "
+        "createAnchorControls.visualActionGroups "
         "createAnchorControls.invalidationQueued "
         "createAnchorControls.pendingVisualActions",
     ),
-    ("annotations/anchor-note-view.ts", "createAnchorNoteProjection.claims"),
     # Contribution controls.
     ("features/contribution-controls.ts", "materializeContributionControls"),
     # Remaining chrome shells.

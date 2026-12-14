@@ -1034,9 +1034,7 @@ module-state	packages/playground/widgets/lf-playground.ts	nextFormId	1
 module-state	packages/playwright/widgets/lf-trace.ts	<module>	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.invalidationQueued	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.pendingVisualActions	1
-named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.seated	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.visualActionGroups	1
-named	browser/runtime/annotations/anchor-note-view.ts	createAnchorNoteProjection.claims	1
 named	browser/runtime/annotations/annotation-overlay/floating.ts	floatingPlacement	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.contributionNotices	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.spills	1

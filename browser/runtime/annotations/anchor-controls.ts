@@ -1,7 +1,7 @@
 /* Retained controls derived from the canonical current anchor reading.
  *
- * This view owns visual comment proxies and message fragment state. The dedicated
- * anchor-note projection owns accessible comment notes. Visual proxies are one group
+ * This view owns visual comment proxies and message fragment state. A commented
+ * block's accessible note is annotations/comment-notes.js's. Visual proxies are one group
  * per drawing's seat, standing on the details shelf with the seat naming the group as
  * its details (features/details-shelf.js). A screen reader reaches them from the
  * drawing; a keyboard reaches the drawing and each declared part through the target
@@ -15,13 +15,10 @@
 import { fragmentId } from "../base/anchor-coordinate.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabel } from "../readings/addressable-names.js";
-import { createAnchorNoteProjection } from "./anchor-note-view.js";
 import { shelve, unshelve } from "../features/details-shelf.js";
 import {
   fragmentTarget,
-  annotationAt,
   resolveAnchor,
-  sectionOf,
   unclaimedVisualGesture,
   visualAt,
   visualParts,
@@ -36,11 +33,7 @@ import {
 } from "../readings/passages.js";
 import { pageUpgraded } from "../base/page-paint.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
-import {
-  targetElement,
-  targetParts,
-  targetSegments,
-} from "../readings/resolved-target.js";
+import { targetElement, targetParts } from "../readings/resolved-target.js";
 import { offer, offerAction } from "../lib/controls.js";
 import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
@@ -48,11 +41,8 @@ import { Errors } from "../transport/errors.js";
 import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
 import { chromeRoot } from "../base/chrome.js";
-import { hearPlacements } from "../records/thread/anchor-placement.js";
 import type { Anchor } from "../../types/domain.js";
-import type { PlacementReading } from "../records/thread/anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
 
 const MSG_REF = '.lf-msg-body a[href^="#"]';
 // Why a message's link to a section the shown version lacks goes nowhere.
@@ -61,16 +51,11 @@ const missingReference = (id: string | null) => `§ ${id} isn't in the version s
 type VisualAction = { anchor: Anchor; label: string; key: string };
 type VisualActionControl = HTMLButtonElement & { lfAnchor: Anchor };
 
-type AnchorReading = PlacementReading;
-type ThreadReading = AnchorReading["readings"][number];
-
 export function createAnchorControls({
   commentOnTarget,
-  openThread,
   invalidateThread,
 }: {
   commentOnTarget: ReturnType<typeof createResponseSurface>["commentOnTarget"];
-  openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   invalidateThread: () => unknown;
 }) {
   // Each seat's group: the holder its proxies draw in, and its keyed proxy buttons.
@@ -78,11 +63,7 @@ export function createAnchorControls({
     Element,
     { holder: HTMLDivElement; buttons: Map<string, VisualActionControl> }
   >();
-  const anchorNotes = createAnchorNoteProjection({ openThread });
   let mounted = false;
-  // Each thread the last render read, and the blocks it seated the thread's notes at.
-  let seated: Map<string, { thread: ThreadReading["thread"]; seats: Element[] }> =
-    new Map();
   let invalidationQueued = false;
   let pendingVisualActions = new Map<Element, VisualAction[]>();
 
@@ -229,52 +210,12 @@ export function createAnchorControls({
     }
   }
 
-  // Where a thread's notes stand, by its placement: at each block its passage spans. A
-  // resolved thread, and one the shown version doesn't hold, stand nowhere.
-  function seatsOf(
-    thread: ThreadReading["thread"],
-    found: ThreadReading["placement"] | undefined,
-  ): Element[] {
-    if (!found || found.status === "outdated" || thread.resolved) return [];
-    // A passage seats a note at each block it spans, by the rule its `place` follows:
-    // inside a datum, the datum stands for text no block holds.
-    const fallback = found.datumElement ? () => found.datumElement : undefined;
-    const blocks = targetElement(found)
-      ? [found.place]
-      : [
-          ...new Set(
-            targetSegments(found).map((segment) =>
-              annotationAt(segment.node, fallback),
-            ),
-          ),
-        ].filter(Boolean);
-    const holders: Element[] = [];
-    for (const holder of blocks.length ? blocks : [sectionOf(thread.anchor)])
-      if (holder && !inChrome(holder)) holders.push(holder);
-    return holders;
-  }
-  const sameSeats = (a: Element[], b: Element[]) =>
-    a.length === b.length && a.every((holder, index) => holder === b[index]);
-
-  // These controls stand on elements of the shown document: a note's block and the
+  // These controls stand on elements of the shown document: a picture's seat and the
   // section a message's link names. The thread pass that draws them follows the document
   // shown (records/thread/presentation.js), so they draw again when a revision replaces
-  // it, as one that writes its own `aria-details` on a commented block it keeps, which
-  // the note's relation must then follow (features/details-shelf.js).
-  function render({ readings }: AnchorReading) {
-    const notes = new Map<Element, [string, ...string[]]>();
-    seated = new Map();
-    for (const { thread, placement: found } of readings) {
-      const seats = seatsOf(thread, found);
-      seated.set(thread.id, { thread, seats });
-      for (const holder of seats) {
-        const threads = notes.get(holder);
-        if (threads) threads.push(thread.id);
-        else notes.set(holder, [thread.id]);
-      }
-    }
+  // it.
+  function render() {
     prepareVisualActions();
-    anchorNotes.present(notes);
     paintMessageReferences();
   }
 
@@ -323,29 +264,12 @@ export function createAnchorControls({
       chromeRoot.removeEventListener("click", onMessageReference);
     }
     mounted = false;
-    anchorNotes.destroy();
     withholdVisualActions();
   }
 
   return {
     mount,
     destroy,
-    // A script can move a thread with no widget to announce it, as one that draws its
-    // block anew or moves its words into another block does. Placement hears it and
-    // tells the threads it placed again, with where each now stands
-    // (records/thread/anchor-placement.js, `changes`), and where one of them now seats
-    // its note elsewhere than the last render did, a pass seats it there, as a widget's
-    // `lf-layout` asks. Words rewritten inside a block, as a counter redrawn each frame,
-    // move no seat and ask for none. A thread the last render didn't read is the comment
-    // marks' to present, which follow each thread's placement (comment-marks.js).
-    layer: hearPlacements("anchor controls", ({ threads }) => {
-      if (!mounted) return;
-      const moved = [...threads].some(([id, placement]) => {
-        const was = seated.get(id);
-        return was && !sameSeats(was.seats, seatsOf(was.thread, placement));
-      });
-      if (moved) queueInvalidation();
-    }),
     render,
     publishVisualActions,
     withholdVisualActions,

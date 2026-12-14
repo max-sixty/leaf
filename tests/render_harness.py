@@ -1156,7 +1156,7 @@ _NOTES_OF = """(holder) => {
 
 def expect_comment_notes(page, holder, count):
     """Wait until the element `holder` (a selector) and the elements inside it name
-    `count` comment notes as their details (annotations/anchor-note-view.js)."""
+    `count` comment notes as their details (annotations/comment-notes.js)."""
     page.wait_for_function(
         f"([holder, count]) => ({_NOTES_OF})(holder).length === count",
         arg=[holder, count],

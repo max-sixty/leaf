@@ -484,7 +484,7 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
-impure-component	packages/playwright/widgets/lf-trace.ts	Trace	35
+impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1
@@ -1299,7 +1299,6 @@ stateful-mount	packages/playwright/widgets/lf-trace.ts	HoldTravel	1
 stateful-mount	packages/playwright/widgets/lf-trace.ts	MeasureViewport	1
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ViewPicture	6
 stateful-mount	packages/playwright/widgets/timeline.ts	FollowTimeline	7
-stateful-mount	packages/playwright/widgets/timeline.ts	PanOverview	1
 stateful-mount	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	4
 
 end-state form	file	declaration	sites

@@ -35,6 +35,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { ReadingRegions } from "/runtime/effect-widget.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -126,6 +127,8 @@ export const TIMELINE_EVENTS = {
     time: Schema.Number,
   },
   ZoomedTimeline: { factor: Schema.Number, anchor: Schema.Number },
+  // A drag on the overview, at a fraction of its width.
+  PannedOverview: { at: Schema.Number },
   SeparatedMarks: { from: Schema.Number, to: Schema.Number, gap: Schema.Number },
   // The mark the pointer is on, as its tooltip shows it: what it says, and the box it
   // stands by, the mark's own width and its lane's height; null on none.
@@ -203,6 +206,18 @@ export function zoomed(
   const zoom = clamp(frame.zoom * factor, 1, maxZoom(duration, frame.width));
   const next = { ...scale, zoom };
   return { ...frame, zoom, start: startAt(next, timeToPx(next, about) - offset) };
+}
+
+/** The frame whose window centres on the fraction `at` of the whole recording, as a
+ *  drag on the overview names it, its left edge clamped and rounded as the scroller
+ *  holds it. */
+export function panned(
+  duration: number,
+  frame: TimelineFrame,
+  at: number,
+): TimelineFrame {
+  const scale = scaleOf(duration, frame);
+  return { ...frame, start: startAt(scale, at * trackWidth(scale) - scale.width / 2) };
 }
 
 /** The whole recording. */
@@ -801,7 +816,9 @@ export function Timeline<Msg>(h: Html.H<Msg | TimelineEvent>, props: TimelinePro
       }),
       h.div
         .class("lf-trace-overview")
-        .onMount(PanOverview({ duration: marks.duration, zoom, width, quoted }))
+        .pipe((overview) =>
+          zoom > 1 && !quoted ? overview.onMount(PanOverview()) : overview,
+        )
         .attrs({
           "data-lf-zoomed": zoom > 1 ? "" : undefined,
           style: `--lf-trace-time: ${at(time)}`,
@@ -816,61 +833,39 @@ export function Timeline<Msg>(h: Html.H<Msg | TimelineEvent>, props: TimelinePro
 
 // Gestures -------------------------------------------------------------------------
 
-/** The overview's Mount: a drag on the overview of the whole recording moves the
- *  zoomed window's centre to where the pointer stands, its left edge clamped and
- *  rounded as the scroller would hold it (`startAt`), and `FollowTimeline` scrolls the
- *  track there. A whole recording, or a quoted one, has no window to move. */
+/** The overview's Mount, issued while the window shows part of the recording and takes
+ *  input: a drag on the overview of the whole recording says where along it the pointer
+ *  stands (`PannedOverview`), and the owner moves the window there (`panned`). */
 const PanOverview = Mount.makeStream(
   "PanTimelineOverview",
-  {
-    args: {
-      duration: Schema.Number,
-      zoom: Schema.Number,
-      width: Schema.Number,
-      quoted: Schema.Boolean,
-    },
-  },
-  (overview: HTMLElement, initial, changes) =>
-    Stream.callback<TimelineEvent>((queue) =>
-      Effect.gen(function* () {
-        let args = initial;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            args = next;
-          }),
-        ).pipe(Effect.forkScoped);
-        const signal = yield* Effect.abortSignal;
-        const pan = (moved: PointerEvent) => {
-          const scale = { duration: args.duration, zoom: args.zoom, width: args.width };
-          const box = overview.getBoundingClientRect();
-          const at = (moved.clientX - box.left) / box.width;
-          Queue.offerUnsafe(
-            queue,
-            TimelineEvent.PannedTimeline({
-              start: startAt(scale, at * trackWidth(scale) - scale.width / 2),
-            }),
-          );
-        };
-        overview.addEventListener(
-          "pointerdown",
-          (event) => {
-            if (args.quoted || event.button !== 0 || args.zoom === 1) return;
-            event.preventDefault();
-            overview.setPointerCapture(event.pointerId);
-            pan(event);
-            const end = () => {
-              overview.removeEventListener("pointermove", pan);
-              overview.removeEventListener("pointerup", end);
-              overview.removeEventListener("pointercancel", end);
-            };
-            overview.addEventListener("pointermove", pan);
-            overview.addEventListener("pointerup", end);
-            overview.addEventListener("pointercancel", end);
-          },
-          { signal },
+  {},
+  (overview: HTMLElement) =>
+    listenEvents<TimelineEvent>((send, signal) => {
+      const pan = (moved: PointerEvent) => {
+        const box = overview.getBoundingClientRect();
+        send(
+          TimelineEvent.PannedOverview({ at: (moved.clientX - box.left) / box.width }),
         );
-      }),
-    ),
+      };
+      overview.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          overview.setPointerCapture(event.pointerId);
+          pan(event);
+          const end = () => {
+            overview.removeEventListener("pointermove", pan);
+            overview.removeEventListener("pointerup", end);
+            overview.removeEventListener("pointercancel", end);
+          };
+          overview.addEventListener("pointermove", pan);
+          overview.addEventListener("pointerup", end);
+          overview.addEventListener("pointercancel", end);
+        },
+        { signal },
+      );
+    }),
 );
 
 /** The timeline's Mount, on the track's scroller: it scrolls the track to the window's
@@ -910,13 +905,12 @@ const FollowTimeline = Mount.makeStream(
             clientX - node.getBoundingClientRect().left + node.scrollLeft,
           );
         const measureBox = () => {
-          const box = node;
-          const at = box.clientWidth;
+          const at = node.clientWidth;
           if (!at || at === width) return;
           width = at;
           // Labels are set in the track's family at the labels' weight; their box adds
           // padding, a border and the 2px staff.
-          const style = getComputedStyle(box);
+          const style = getComputedStyle(node);
           send(
             TimelineEvent.MeasuredTimeline({
               width: at,
@@ -925,26 +919,24 @@ const FollowTimeline = Mount.makeStream(
           );
         };
         const follow = () => {
-          const box = node;
-          if (!box.clientWidth || box.clientWidth !== width) return;
-          const max = box.scrollWidth - box.clientWidth;
+          if (!node.clientWidth || node.clientWidth !== width) return;
+          const max = node.scrollWidth - node.clientWidth;
           const left = Math.round(Math.min(max, leftOf(scale(), args.start)));
-          if (left === Math.round(box.scrollLeft)) return;
+          if (left === Math.round(node.scrollLeft)) return;
           expected = left;
-          box.scrollTo({ left, behavior: "instant" });
+          node.scrollTo({ left, behavior: "instant" });
         };
 
         const scrolled = (event: Event) => {
-          const box = node;
-          if (event.target !== box) return;
+          if (event.target !== node) return;
           // A clamp from a width change waits for the resize to restore the place.
-          if (box.clientWidth !== width) return;
-          if (expected !== null && Math.abs(box.scrollLeft - expected) < 1.5) {
+          if (node.clientWidth !== width) return;
+          if (expected !== null && Math.abs(node.scrollLeft - expected) < 1.5) {
             expected = null;
             return;
           }
           send(
-            TimelineEvent.PannedTimeline({ start: leftTime(scale(), box.scrollLeft) }),
+            TimelineEvent.PannedTimeline({ start: leftTime(scale(), node.scrollLeft) }),
           );
         };
         const wheel = (event: WheelEvent) => {

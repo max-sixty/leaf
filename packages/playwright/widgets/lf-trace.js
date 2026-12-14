@@ -148,6 +148,7 @@ import {
   fitted,
   maxZoom,
   measured,
+  panned,
   revealed,
   separated,
   Timeline,
@@ -3415,6 +3416,8 @@ export const Trace = Html.component({
       zoomTimeline($, (duration, frame, time) =>
         zoomed(duration, frame, time, factor, anchor),
       ),
+    PannedOverview: ($, { at }) =>
+      zoomTimeline($, (duration, frame) => panned(duration, frame, at)),
     SeparatedMarks: ($, { from, to, gap }) =>
       zoomTimeline($, (duration, frame) => separated(duration, frame, from, to, gap)),
     PressedZoom: ($, { kind }) =>

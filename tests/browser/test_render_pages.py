@@ -1648,10 +1648,10 @@ def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, 
 def test_a_table_takes_its_columns_width_up_to_wide(request, serve, engine):
     """A table that states no width is as wide as its columns need, up to the wide room
     (layouts.css), as a code block is as wide as its longest line: a short one keeps
-    within the column, and one whose columns ask for more grows from the prose's start
-    edge and stops at wide. Its flow reaches round it (`declared-marks.ts`), so a
-    comment's card beside the flow stands clear of the table. The engine sizes the
-    table to its content, so Firefox runs it too."""
+    within the column, its rows as wide as their cells, and one whose columns ask for
+    more grows from the prose's start edge and stops at wide. Its flow reaches round it
+    (`declared-marks.ts`), so a comment's card beside the flow stands clear of the
+    table. The engine sizes the table to its content, so Firefox runs it too."""
 
     def row(cells: int) -> str:
         return "<tr>" + "".join(f"<td>measured-value-{i:02}</td>" for i in range(cells))
@@ -1672,10 +1672,11 @@ def test_a_table_takes_its_columns_width_up_to_wide(request, serve, engine):
     at = page.evaluate("""() => Object.fromEntries(
       ['prose', 'tables', 'short', 'long'].map(id => {
         const {left, right, width} = document.getElementById(id).getBoundingClientRect();
-        return [id, {left, right, width}];
+        const row = document.querySelector(`#${id} tr`)?.getBoundingClientRect().width;
+        return [id, {left, right, width, row}];
       }))""")
     prose, wide = at["prose"]["width"], wide_width(page)
-    assert at["short"]["width"] < prose, at
+    assert at["short"]["width"] <= prose + 1 and at["short"]["row"] < prose / 2, at
     assert at["long"]["width"] == pytest.approx(wide, abs=1), at
     assert at["tables"]["right"] >= at["long"]["right"] - 1, at
     for id in ("short", "long"):

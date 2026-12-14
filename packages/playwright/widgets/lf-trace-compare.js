@@ -286,9 +286,8 @@ export const TraceComparison = Html.component({
     Revised: ($, { before }) => {
       const ids = viewsFromProps($.props).members.map(({ id }) => id);
       const selected = heldMember($.model.selected, before, ids);
+      if (selected === $.model.selected) return $;
       const at = selected === null ? -1 : ids.indexOf(selected);
-      if (selected === $.model.selected && at === before.indexOf(selected ?? ""))
-        return $;
       const shown = $.evolve({ selected });
       return at >= 0 ? shown.run(ShowRecording.make({ selected: at })) : shown;
     },

@@ -952,8 +952,7 @@ function revise($: DeckStep, keys: readonly string[], before: readonly string[])
   const shown = heldMember(open, before, keys);
   const gone = (key: string | null) => key !== null && !keys.includes(key);
   const ended = move !== null && (gone(move.next) || gone(move.previous));
-  const at = shown === null ? -1 : keys.indexOf(shown);
-  const moved = shown !== open || at !== before.indexOf(open ?? "");
+  const moved = shown !== open;
   if (!moved && !ended) return $;
   const kept = $.evolve({
     open: shown,
@@ -966,6 +965,7 @@ function revise($: DeckStep, keys: readonly string[], before: readonly string[])
       settling: false,
     }),
   });
+  const at = shown === null ? -1 : keys.indexOf(shown);
   return moved && at >= 0
     ? kept.run(ShowCards.make({ next: at, route: "waiting" }))
     : kept;

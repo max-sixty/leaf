@@ -72,6 +72,7 @@
    reveals it (records/block-controls.js). Hidden, it takes no presses, so a finger selecting the
    words beneath it reaches them. Its toolbar is its mark, its padding and its ring. */
 .lf-code-copy {
+  --lf-code-copy-box: calc(var(--lf-mark-size) + 4px);
   position: absolute;
   /* Hidden sources have no anchor; their chrome controls stay outside the window. */
   top: calc(

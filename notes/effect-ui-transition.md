@@ -163,12 +163,12 @@ form it would have to take apart.
   line, or probed) apart from Leaf's choices (an earlier pick, a rule, a guarantee),
   with what dropping each would cost a user.
 - **This file changes** the day an item or step lands, the order changes, a decision is
-  made, or the way the work runs changes. The watch lands each such change in a PR of
-  its own ahead of its other work, so every session building from it does. In that day's
-  update, a landed item or step shrinks to its outcome: what holds now, where its
-  contract lives (a module header or `src/leaf/*.md`), and its PR. It keeps its number
-  or letter, so the references other text cites still resolve. The file holds no
-  inventories, since the census does.
+  made, or the way the work runs changes, so every session building from it works from
+  main as it stands. A PR that lands an item or step shrinks it here in the same change
+  to its outcome: what holds now, where its contract lives (a module header or
+  `src/leaf/*.md`), and the PR. It keeps its number or letter, so the references other
+  text cites still resolve. The watch lands every other change in a PR of its own ahead
+  of its other work. The file holds no inventories, since the census does.
 - **Before the destination is declared**, a fresh read-only session audits what ships,
   following the entry points through `browser/runtime/`, `browser/widgets/`, `packages/`
   and `build/vendor.mjs` and the `Works around Effect:` ledger, given only the Goal and
@@ -249,7 +249,7 @@ lines is no bar (the maintainer).
    with the last such root, along with what copies its shape: `dom/tooltip-keys.ts`'
    `standing` and `roots`, and `records/obligations/offered.ts`' `pressed`.
 
-   The rest, in four steps:
+   The rest, in order:
 
    - The owners with no later item leave the adapter, one PR each:
      `panel/page-keys/page.ts`, `records/media.ts`, `panel/navigation.ts`,
@@ -270,9 +270,12 @@ lines is no bar (the maintainer).
    - Leaf's own popovers (the reaction palette and the response and selection options,
      in `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto
      the kit's `Popover`, dismissed through the fold, which retires
-     `dom/layer-stack.ts`'s `pressing` and `reported`. Like all of Leaf's chrome outside
-     a page's open modal, they are inert while it is open; no page in the corpus opens
-     one.
+     `dom/layer-stack.ts`'s `pressing`. Like all of Leaf's chrome outside a page's open
+     modal, they are inert while it is open; no page in the corpus opens one.
+   - `dom/layer-stack.ts`'s `reported`, the open layers that Leaf's own dialogs and each
+     enrolled root's Mount report, becomes state a provider on the root holds, which its
+     readers read. It is a step of its own, since the popovers leave those reports and
+     readers in place.
    - _After the popovers_: the `key-events.ts` listener set that
      `panel/page-keys/controller.ts` feeds becomes a `GlobalEvents` Layer the root
      provides to `Keys`. It waits for the popovers because the controller disarms Go-to

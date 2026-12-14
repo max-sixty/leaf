@@ -293,29 +293,13 @@ const RUN = 128;
 // holds both, exactly as the source has them, so the listing's text is the source, a
 // final newline (or its absence) included.
 type Lines = { text: readonly string[]; endings: readonly string[] };
-// A final newline belongs to the last row. It starts no further numbered row.
-const terminated = (source: string) => /[\r\n]$/.test(source);
 const lines = (source: string): Lines => {
   const text = source.split(/\r\n|\r|\n/);
-  if (terminated(source)) text.pop();
+  // A final newline belongs to the last row. It starts no further numbered row.
+  if (/[\r\n]$/.test(source)) text.pop();
   const endings = source.match(/\r\n|\r|\n/g) ?? [];
   return { text, endings: text.map((_, at) => endings[at] ?? "") };
 };
-
-// How many lines a text holds, as `lines` splits it, counted without splitting it, so
-// the view counts a long text's lines on each draw for little. Exported for its test.
-export function lineCount(source: string) {
-  let count = terminated(source) ? 0 : 1;
-  for (let at = 0; at < source.length; at++) {
-    const code = source.charCodeAt(at);
-    if (code === 10) count++;
-    else if (code === 13) {
-      count++;
-      if (source.charCodeAt(at + 1) === 10) at++;
-    }
-  }
-  return count;
-}
 
 // What a new text changes in the rows of `before`, each change `{at, removed, to,
 // added}`: the `removed` rows from row `at` give way to the `added` rows of `after` from
@@ -363,8 +347,10 @@ export function changes(
 // (`RunView`). A row's key is its line's identity across texts (`relist`), so a line a
 // new text leaves keeps its row; `made` counts the keys handed out, so a new row or run
 // takes one nothing else has held. Each run and row is never changed, and a new listing
-// holds the very run or row a new text leaves, so the view draws again only the runs
-// whose rows changed (`h.lazy`).
+// holds the very run or row a new text leaves, so the view describes again only the
+// runs whose rows changed or whose first line moved (`h.lazy`): a line added above a run
+// moves its first line, and every later run's rows are described again, linearly as the
+// walk over the lines already is, though their nodes all stay.
 type Row = { readonly key: string; readonly text: string; readonly end: string };
 type Run = { readonly key: string; readonly rows: readonly Row[] };
 export type Listing = { readonly runs: readonly Run[]; readonly made: number };
@@ -376,13 +362,13 @@ const NO_LISTING: Listing = Object.freeze({ runs: [], made: 0 });
 // The listing of `source` after `before`, the listing the view draws now. A line the new
 // text leaves keeps its row, the same object, so the view leaves its node, and the
 // selection and colour on it, as they were. A line the new text rewrites keeps its
-// row's key with the new words, so its node stays and takes them, and a selection inside
-// it moves to its start, as a text node's new data puts it (the watch's call, which the
-// maintainer may reverse: keeping it would take a write of only the words that changed,
-// which Effect UI doesn't make). Lines pair as the walk over whole rows pairs them
-// (`changes`), a removed row rewritten by the added row that takes its place; past the
-// walk's cap, each row takes the line at its place. A line added stands in the run of
-// the row before it, or at the head of the first run.
+// row's key with the new words, so its node stays and takes only the words that changed
+// (Leaf's text write, build/vendor.mjs): a selection outside those words stays, and one
+// inside them collapses to where they start. Lines pair as the walk over whole rows
+// pairs them (`changes`), a removed row rewritten by the added row that takes its place;
+// past the walk's cap, the whole text is one such change, so each row takes the line
+// at its place. A line added stands in the run of the row before it, or in the first
+// run where none comes before.
 //
 // A row stays in its run for its life: Effect UI matches keyed children within one
 // parent, and a row moved to another run would be drawn anew. A run grown past twice
@@ -428,29 +414,23 @@ export function relist(before: Listing, source: string): Listing {
   const found = changes(
     { text: held.map((row) => row.text), endings: held.map((row) => row.end) },
     after,
-  );
-  if (found) {
-    let at = 0;
-    let to = 0;
-    const keep = (until: number) => {
-      for (; at < until; at++, to++) put(owner[at]!, held[at]!, false);
-    };
-    for (const change of found) {
-      keep(change.at);
-      const rewritten = Math.min(change.removed, change.added);
-      for (let line = 0; line < rewritten; line++, at++, to++)
-        put(owner[at]!, row(to, held[at]), false);
-      at += change.removed - rewritten;
-      const place = last ?? owner[at] ?? owner.at(-1)!;
-      for (let line = rewritten; line < change.added; line++, to++)
-        put(place, row(to), true);
-    }
-    keep(held.length);
-  } else {
-    const kept = Math.min(held.length, after.text.length);
-    for (let at = 0; at < kept; at++) put(owner[at]!, row(at, held[at]), false);
-    for (let at = kept; at < after.text.length; at++) put(last ?? 0, row(at), true);
+  ) ?? [{ at: 0, removed: held.length, to: 0, added: after.text.length }];
+  let at = 0;
+  let to = 0;
+  const keep = (until: number) => {
+    for (; at < until; at++, to++) put(owner[at]!, held[at]!, false);
+  };
+  for (const change of found) {
+    keep(change.at);
+    const rewritten = Math.min(change.removed, change.added);
+    for (let line = 0; line < rewritten; line++, at++, to++)
+      put(owner[at]!, row(to, held[at]), false);
+    at += change.removed - rewritten;
+    const place = last ?? 0;
+    for (let line = rewritten; line < change.added; line++, to++)
+      put(place, row(to), true);
   }
+  keep(held.length);
   // The run `run` with `rows`, itself where it holds them already.
   const holding = (run: Run, rows: readonly Row[]): Run =>
     rows.length === run.rows.length && rows.every((row, at) => row === run.rows[at])
@@ -472,7 +452,6 @@ export function relist(before: Listing, source: string): Listing {
       if (!added[start] && end - start > to - from) [from, to] = [start, end];
       start = end;
     }
-    if (from === to) to = RUN;
     runs.push(
       ...runsOf(rows.slice(0, from)),
       holding(run, rows.slice(from, to)),
@@ -1089,9 +1068,7 @@ class ListingDrawing {
   // A lone run is never skipped (`RunView`), so no change of state says it shows.
   showLone() {
     const run = this.code.childElementCount === 1 ? this.code.firstElementChild : null;
-    if (!run) return;
-    this.shown.add(run);
-    this.colourShown();
+    if (run) this.shown.add(run);
   }
 }
 
@@ -1439,8 +1416,9 @@ class Readings {
 
   // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
   // A new value the view names, which `show` sent (`Drew`), reaches `follow` in the task
-  // that committed its marks: the rows `show` prepared are written here, `followFrame`
-  // starts the frame's load wait, and `settle` stamps and measures them.
+  // that committed its marks and drew its rows: the preview's blocks `show` prepared are
+  // written here, `followFrame` starts the frame's load wait, and `settle` measures the
+  // drawing.
   follow(args: ReadingArgs) {
     const first = this.seen === null;
     const { value, drawn } = args;
@@ -1922,13 +1900,13 @@ export const TextDocument = Html.component({
     const source = textOf(shownValue);
     const file = fileOf(shownValue);
     const named = label ?? nameOf(shownValue) ?? sourceAttr ?? reference ?? "";
-    const count = lineCount(source);
     const columns = lineLength?.columns ?? 0;
     const tab = lineLength?.tab ?? 0;
-    let first = 0;
+    // The lines the listing holds, counted as its runs are drawn.
+    let count = 0;
     const runs = listing.runs.map((run) => {
-      const drawn = h.lazy(RunView, run, first, columns, tab);
-      first += run.rows.length;
+      const drawn = h.lazy(RunView, run, count, columns, tab);
+      count += run.rows.length;
       return drawn;
     });
     const rows = h.div

@@ -1753,9 +1753,9 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     browser, serve
 ):
     """A new text changes only the rows of the lines it changes: an edited line's row
-    keeps its node and takes the edit, and a line added or removed adds or removes its
-    own row where it stands, leaving every other row in its run. The runs after it
-    count their numbers on from where they now start. Redrawn whole, a one-line rewrite
+    keeps its node and takes the edit as its text's least change, and a line added or
+    removed adds or removes its own row where it stands, leaving every other row in its
+    run. The runs after it count their numbers on from where they now start. Redrawn whole, a one-line rewrite
     of a long document would be slow, and lines added near the top would draw every
     later row anew. The numbers still count every row, read in Chromium off what it
     draws, a line added at the head of a run the browser skips included. A run that

@@ -5,11 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  changes,
-  lineCount,
-  relist,
-} from "../../packages/default/widgets/lf-text-document.js";
+import { changes, relist } from "../../packages/default/widgets/lf-text-document.js";
 
 /** Lines ending in a newline each, as a text ending in one is read. */
 const lines = (/** @type {string[]} */ text) => ({
@@ -60,18 +56,6 @@ test("a rewrite past the walk's cap gives up rather than walk every line", () =>
   );
 });
 
-test("the press under a document counts the rows its listing draws", () => {
-  for (const [text, count] of [
-    ["", 1],
-    ["one", 1],
-    ["one\n", 1],
-    ["one\r\n", 1],
-    ["a\r\nb\rc\n\nd", 5],
-    ["\r\r\n\n", 3],
-  ])
-    assert.equal(lineCount(text), count, JSON.stringify(text));
-});
-
 const EMPTY = { runs: [], made: 0 };
 /** The listing of `text` drawn after the listings of each text before it. */
 const listed = (/** @type {string[]} */ ...texts) =>
@@ -81,10 +65,18 @@ const joined = (/** @type {string[]} */ text) =>
   text.map((line) => `${line}\n`).join("");
 
 test("a listing's rows hold the text exactly, a line a row, in runs of 128", () => {
-  for (const text of ["", "one", "one\n", "a\r\nb\rc\n\nd", "\r\r\n\n"]) {
+  // The press under a document counts these rows, and the gutter numbers them.
+  for (const [text, count] of [
+    ["", 1],
+    ["one", 1],
+    ["one\n", 1],
+    ["one\r\n", 1],
+    ["a\r\nb\rc\n\nd", 5],
+    ["\r\r\n\n", 3],
+  ]) {
     const rows = rowsOf(listed(text));
     assert.equal(rows.map((row) => row.text + row.end).join(""), text);
-    assert.equal(rows.length, lineCount(text), JSON.stringify(text));
+    assert.equal(rows.length, count, JSON.stringify(text));
   }
   const listing = listed(joined(numbered(300)));
   assert.deepEqual(

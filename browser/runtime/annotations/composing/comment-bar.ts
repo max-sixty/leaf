@@ -120,12 +120,15 @@ export const reactionCommands = createStateAtom<ReactionCommands | null>(null);
 // mounted (surface.js), so a surface draws no bar before something can act on it.
 export const composerStands = createStateAtom(false);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
-// the id each element wears, for as long as the box stays open on its target.
+// the id each element wears, which the composer keeps for as long as the box stays
+// open on its target (selection.js, `refuseSeat`).
 export const refusedSeats = createStateAtom<ReadonlySet<string>>(new Set());
 type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCurrentTarget>>>;
 // The target the box rests beside, the one `c` would open it on, which the response
 // surface decides (surface.js, `restFab`).
 export const restingOn = createStateAtom<RestingTarget | null>(null);
+// The plane the bar's target paints in, which the surface sets as the bar comes to a
+// target (surface.js, `showFab`, `restFab`).
 export const barPlane = createStateAtom<"chrome" | "page" | null>(null);
 // How the margin lets go of the reactions it raised for the target, while it holds them
 // raised (reactions.js), which the bar stands aside for.

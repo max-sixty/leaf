@@ -109,8 +109,6 @@ const about = (
   draft: string | null | undefined,
 ) => error.subject === subject || (draft != null && error.draft === draft);
 
-/** The newest error about a text field the user has not come back to, or about the draft
- * it holds, which covers its words, read through `get`. */
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
 export const errorFace = (error: RaisedError, away: boolean) =>
@@ -123,6 +121,8 @@ export const errorFace = (error: RaisedError, away: boolean) =>
       }
     : { message: error.message, press: error.press };
 
+/** The newest error about a text field the user has not come back to, or about the draft
+ * it holds, which covers its words, read through `get`. */
 export const errorOver = (
   get: AtomRead,
   subject: Element | null | undefined,

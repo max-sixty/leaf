@@ -20,7 +20,9 @@ import { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import {
+  followKeys,
   invalidate,
+  invalidateKeys,
   invalidation,
   readAtom,
 
@@ -130,9 +132,6 @@ const takeFrom =    (index                          , key   , editor            
 // or shows what it holds without resizing it.
 const boxesMoved = invalidation();
 const fieldSizes = sizeObserver(() => invalidate(boxesMoved));
-// Moves when the draft a field holds may have changed, as its editor registers or
-// unregisters, so a reading about that one field follows it alone (`draftIn`).
-const fieldDraft = Atom.family((_field         ) => invalidation());
 document.addEventListener("toggle", () => invalidate(boxesMoved), true);
 
 function addEditor(editor             ) {
@@ -141,7 +140,7 @@ function addEditor(editor             ) {
   if (editor.input) {
     if (!editorsByField.has(editor.input)) fieldSizes.observe(editor.input);
     addTo(editorsByField, editor.input, editor);
-    invalidate(fieldDraft(editor.input));
+    invalidateKeys([editor.input]);
   }
   invalidate(boxesMoved);
 }
@@ -152,7 +151,7 @@ function removeEditor(editor             ) {
   if (editor.input) {
     takeFrom(editorsByField, editor.input, editor);
     if (!editorsByField.has(editor.input)) fieldSizes.unobserve(editor.input);
-    invalidate(fieldDraft(editor.input));
+    invalidateKeys([editor.input]);
   }
   invalidate(boxesMoved);
 }
@@ -173,11 +172,12 @@ function editorForField(node                    )                     {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }
-/** The draft the field `field` holds, read through `get` where one is given, so its cover
+/** The draft the field `field` holds, read through `get` where one is given, which
+ *  follows that field's editor registering and unregistering alone, so its cover
  *  follows an error about that draft to whichever field takes it up
  *  (transport/errors.js). */
 export const draftIn = (field         , get           ) => {
-  get?.(fieldDraft(field));
+  if (get) followKeys(get, [field]);
   return editorForField(field)?.ctx ?? null;
 };
 /** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening

@@ -895,8 +895,8 @@ lf-option > [part~="mark"]:focus-visible {
     }
   }
 }
-/* A row standing alone rounds its corners and takes its pick's ground and ring (above);
- * a joined row is a cell and takes the cell's. */
+/* A row standing alone rounds its corners and takes its pick's ground — plus a single
+ * pick's ring (above); a joined row is a cell and takes the cell's. */
 @container style(--lf-joined: 0) {
   @scope (lf-options) {
     :scope:where(lf-options):not(:has(> lf-option:where([label]))) {

@@ -90,6 +90,23 @@
 
 
 
+/** An image upload a box started whose bytes haven't all reached the server: the paths
+ *  the server gives them, the user's word on seeing the image once it lands, and whether
+ *  another draft has come to the box since, which leaves the image nowhere to land. The
+ *  box holding it shows it busy and lands it; a box that goes hands it to the next
+ *  (`handOver`, `takeOver`), and the box that lands it says whether it attached
+ *  (`settle`), which `landed` answers. */
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -355,23 +355,6 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   return { records, held };
 }
 
-// What records carry of the document itself, the state of its controls, which a Back
-// within one document keeps too, without where the user was in it, focus, caret and
-// scroll offsets, which belong to the entry the records were read on
-// (features/version-continuity.js, `installArrival`).
-export const documentState = (
-  records: readonly (CarryRecord | TypedWords)[] | null | undefined,
-): (CarryRecord | TypedWords)[] =>
-  (records ?? []).map((record) =>
-    "words" in record
-      ? record
-      : {
-          id: record.id,
-          name: record.name,
-          ...(record.state && { state: record.state }),
-        },
-  );
-
 // Whether an editor takes the user's words: one that takes typing and has never held a
 // password.
 const takesWords = (node: Element) => typesText(node) && !userInputs().secret(node);
@@ -395,9 +378,16 @@ export const captureTyped = (): [Element, TypedWords][] =>
       : [];
   });
 
-// What a reload carries of the page: its controls' states and the user's words.
-export const carriedAcross = (root: Element, authored: ParentNode) => [
-  ...captureCarry(root, authored).records,
+// What a reload carries of the page (records/history.js): its controls' states and the
+// user's words. Focus and its caret are the record's, which puts them back once the page
+// has presented; a layer the page opened and how far a box was scrolled a reload loses.
+export const pageState = (
+  root: Element,
+  authored: ParentNode,
+): (CarryRecord | TypedWords)[] => [
+  ...captureCarry(root, authored).records.flatMap(({ id, name, state }) =>
+    state ? [{ id, name, state }] : [],
+  ),
   ...captureTyped().map(([, words]) => words),
 ];
 

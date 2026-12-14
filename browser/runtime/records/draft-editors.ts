@@ -84,6 +84,9 @@ type DraftHost = {
 export type DraftEditor = {
   ctx: string;
   input: DraftField | null;
+  // Whether the editor outlives its box being shown, as the panel keeps the page's
+  // box while it shows another view; an ordinary editor retires as its box leaves.
+  retained: boolean;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
   closed: (get: AtomRead) => boolean;
@@ -127,6 +130,9 @@ const takeFrom = <K>(index: Map<K, Set<DraftEditor>>, key: K, editor: DraftEdito
 // or shows what it holds without resizing it.
 const boxesMoved = invalidation();
 const fieldSizes = sizeObserver(() => invalidate(boxesMoved));
+// Moves when the draft a field holds may have changed, as its editor registers or
+// unregisters, so a reading about that one field follows it alone (`draftIn`).
+const fieldDraft = Atom.family((_field: Element) => invalidation());
 document.addEventListener("toggle", () => invalidate(boxesMoved), true);
 
 function addEditor(editor: DraftEditor) {
@@ -135,6 +141,7 @@ function addEditor(editor: DraftEditor) {
   if (editor.input) {
     if (!editorsByField.has(editor.input)) fieldSizes.observe(editor.input);
     addTo(editorsByField, editor.input, editor);
+    invalidate(fieldDraft(editor.input));
   }
   invalidate(boxesMoved);
 }
@@ -145,6 +152,7 @@ function removeEditor(editor: DraftEditor) {
   if (editor.input) {
     takeFrom(editorsByField, editor.input, editor);
     if (!editorsByField.has(editor.input)) fieldSizes.unobserve(editor.input);
+    invalidate(fieldDraft(editor.input));
   }
   invalidate(boxesMoved);
 }
@@ -165,6 +173,13 @@ function editorForField(node: EventTarget | null): DraftEditor | null {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }
+/** The draft the field `field` holds, read through `get` where one is given, so its cover
+ *  follows an error about that draft to whichever field takes it up
+ *  (transport/errors.js). */
+export const draftIn = (field: Element, get?: AtomRead) => {
+  get?.(fieldDraft(field));
+  return editorForField(field)?.ctx ?? null;
+};
 /** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
  *  and closing. */
 export const readEditorsForContext = (get: AtomRead, ctx: string) => {
@@ -172,8 +187,10 @@ export const readEditorsForContext = (get: AtomRead, ctx: string) => {
   return [...editorsForContext(ctx)];
 };
 
-// The box on screen that shows `ctx`'s words, or null where none does.
-export function shownIn(ctx: string) {
+// The box on screen that shows `ctx`'s words, or null where none does, read through
+// `get` where one is given.
+export function shownIn(ctx: string, get?: AtomRead) {
+  get?.(boxesMoved);
   const views = editorsByContext.get(ctx);
   if (!views) return null;
   for (const view of views) {
@@ -393,12 +410,14 @@ export function watchDraft(
   callback: (value: string | null, payload?: DraftPayload) => void,
   {
     input = null,
+    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
   }: {
     input?: DraftField | null;
+    retained?: boolean;
     mirrored?: boolean;
     resume?: (() => EditorDestination | null) | null;
     closed?: (get: AtomRead) => boolean;
@@ -409,6 +428,7 @@ export function watchDraft(
   const editor = (input || resume) && {
     ctx,
     input,
+    retained,
     mirrored,
     resume,
     closed,
@@ -461,6 +481,7 @@ export function mirrorDraft(
     },
     {
       input: ta,
+      retained,
       mirrored,
       resume,
       closed: sync.closed,

@@ -70,22 +70,25 @@
   root.toggleAttribute("data-lf-interactive", true);
 
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
-  // wheel turn, on a page that shows is them acting here (`handingOn`). Delivery sends
-  // the body inside the source template (`#lf-source`), which shows nothing. The page
-  // shows once it has parsed and either Leaf's root has drawn it, removing the
-  // template (document-root.js, `mountDocument`), or a startup fault, which names
-  // itself on the root, has shown a copy of the source (`revealSource`). Firefox can
-  // send an arriving sandboxed window an inaccessible foreign wheel object, which is
-  // not this realm's Event.
-  let acted = false;
-  const shows = () =>
-    document.readyState !== "loading" &&
-    (!document.getElementById("lf-source") ||
-      root.hasAttribute("data-lf-startup-error"));
+  // wheel turn, on a page that couldn't start is them leaving the place the entry's
+  // record holds (records/history.js), which the reload that starts the page would
+  // otherwise put them back to, so the entry drops it, and what the page passes on
+  // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
+  // Delivery sends the body inside the source template (`#lf-source`), which shows
+  // nothing, and a startup fault, which names itself on the root, shows a copy of the
+  // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
+  // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
+  // which is not this realm's Event.
   const heard = (event       ) => {
     if (!(event instanceof Event)) return;
     if (event.type !== "wheel") stayed();
-    if (shows()) acted = true;
+    if (
+      document.readyState !== "loading" &&
+      root.hasAttribute("data-lf-startup-error") &&
+      !document.body.hasAttribute("data-lf-upgraded") &&
+      window.navigation?.currentEntry?.getState() != null
+    )
+      window.navigation.updateCurrentEntry({ state: null });
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
     window.addEventListener(type, heard, { capture: true, passive: true });
@@ -134,18 +137,9 @@
   const lockPage = () => {
     if (document.body.hasAttribute("data-lf-upgraded")) return;
     lock(document);
-    // What the document before this one carried: the handoff's, or where a reload hands
-    // none, as the user's own does, the record its entry keeps (records/history.js,
-    // `controls`).
-    const carried =
-      handoff?.carry ??
-      (
-        window.navigation?.currentEntry?.getState()
-
-
-      )?.controls ??
-      [];
-    keepWords(carried);
+    // What the document before this one carried: the checkpoint of the entry this one
+    // arrived at (`checkpoint`), wherever the user has stepped since.
+    keepWords(checkpoint?.controls ?? []);
   };
   const onceParsed = (work            ) => {
     if (document.readyState === "loading")
@@ -239,108 +233,8 @@
   );
   const rootPath = canonical ? new URL(canonical.href).pathname : location.pathname;
   root.dataset.lfPageScope ??= rootPath === "/" ? "" : rootPath;
-  const scope = root.dataset.lfPageScope;
-
-  // Tab memory has one storage policy, including before the module graph starts.
-  // Widgets and later controllers read the same values.
-  // Samples own disposable browser state in their realm. Choosing the backing here
-  // keeps widget controllers and drafts on the same store,
-  // without ever requesting storage denied to an opaque origin.
 
 
-
-
-  // A sample's store keeps its values in memory, one backing for each store.
-  const memoryBacking = ()                 => {
-    const values = new Map                ();
-    return {
-      get length() {
-        return values.size;
-      },
-      key(index) {
-        return [...values.keys()][index] ?? null;
-      },
-      getItem(key) {
-        return values.get(key) ?? null;
-      },
-      setItem(key, value) {
-        values.set(key, String(value));
-      },
-      removeItem(key) {
-        values.delete(key);
-      },
-    };
-  };
-  const inSample = root.hasAttribute("data-lf-sample");
-  const stored                                = (nativeOpen, name, prefix = "") => {
-    const memory = inSample ? memoryBacking() : null;
-    const open = memory ? () => memory : nativeOpen;
-    return {
-      read(key) {
-        try {
-          return { available: true, value: open().getItem(prefix + key) };
-        } catch {
-          return { available: false, value: null };
-        }
-      },
-      get(key) {
-        return this.read(key).value;
-      },
-      set(key, value) {
-        try {
-          if (value === null) open().removeItem(prefix + key);
-          else open().setItem(prefix + key, value);
-        } catch {
-          return false;
-        }
-        return true;
-      },
-      where(key) {
-        return { store: name, key: prefix + key };
-      },
-      keys() {
-        try {
-          const backing = open();
-          return Array.from({ length: backing.length }, (_, index) =>
-            backing.key(index),
-          )
-            .filter((key) => key !== null)
-            .filter((key) => key.startsWith(prefix))
-            .map((key) => key.slice(prefix.length));
-        } catch {
-          return [];
-        }
-      },
-    };
-  };
-  const tabStore = stored(() => sessionStorage, "session", scope);
-  // The handoff a reload hands the document it loads (features/version-continuity.js,
-  // `captureHandoff`): taken once from tab storage when this entry matches, and written
-  // back on departure or tab hide through `handOnWith`.
-  const HANDOFF_KEY = "lf-revision-handoff";
-  const entryId = () => window.navigation?.currentEntry?.id ?? null;
-
-  const handoff                                                = (() => {
-    const storedHandoff = tabStore.get(HANDOFF_KEY);
-    tabStore.set(HANDOFF_KEY, null);
-    try {
-      const value = JSON.parse(storedHandoff || "null");
-      return value && value.entryId === (entryId() ?? false) ? value : null;
-    } catch {
-      return null;
-    }
-  })();
-  const placesUser = () =>
-    handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  const handedFocus = Boolean(
-    handoff?.carry?.some((record) => record.focus && record.part === undefined),
-  );
-  // A page whose runtime never starts hands on what came before as it came, apart from
-  // where the user was, once they have acted here (`entry`), until the runtime says what
-  // it hands on (`handOnWith`), and shows the words in it where the user can copy them
-  // (`keepWords`); a page that starts puts them back.
-  let handingOn                      = () =>
-    handoff && { ...handoff, ...(acted && { entry: null }) };
   // The words a reload carried into a page that couldn't start, each after the label of
   // the control they were typed in, after the notice that says so, in a box the user
   // can copy them from.
@@ -364,32 +258,74 @@
     kept.append("What you typed, kept until Leaf starts", box);
     document.body.prepend(kept);
   }
-  const handOn = (value               ) =>
-    tabStore.set(
-      HANDOFF_KEY,
-      value ? JSON.stringify({ ...value, entryId: entryId() }) : null,
-    );
-  let gone = false;
-  addEventListener("pagehide", (event) => {
-    gone = !event.persisted;
-    handOn(handingOn());
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") handOn(null);
-    else if (!gone) handOn(handingOn());
-  });
-  addEventListener("pageshow", (event) => {
-    if (event.persisted) handOn(null);
-  });
-  if (document.visibilityState === "hidden") handOn(handingOn());
-  window.lfStorage = {
-    stored,
-    tabStore,
-    handoff,
-    placesUser,
-    handedFocus,
-    handOnWith: (next) => {
-      handingOn = next;
-    },
+  // The checkpoint of each entry a document left, in the tab's storage under the page
+  // (`lfPageScope`) and the entry's key: where the user was (records/history.js,
+  // `readRecord`), with the words and values typed into the page (`controls`). The
+  // document leaving writes it, as it goes (`keep`), whether or not its runtime has
+  // started. It lasts as long as the tab's storage, until the document arriving at the
+  // entry takes it or the page shows again (`shown`). A tab whose storage is blocked
+  // keeps none.
+  const CHECKPOINT = `${root.dataset.lfPageScope}lf-checkpoint:`;
+  const keep = (checkpoint        ) => {
+    const at = window.navigation?.currentEntry?.key;
+    if (!at) return;
+    try {
+      sessionStorage.setItem(CHECKPOINT + at, JSON.stringify(checkpoint));
+    } catch {
+      // A tab whose storage is blocked keeps no checkpoint.
+    }
   };
+  const take = (at        ) => {
+    try {
+      const kept = sessionStorage.getItem(CHECKPOINT + at);
+      sessionStorage.removeItem(CHECKPOINT + at);
+      return JSON.parse(kept || "null")                                               ;
+    } catch {
+      // What the tab can't keep or read is no checkpoint.
+      return null;
+    }
+  };
+  // The document arriving at an entry takes its checkpoint once, as it starts. The
+  // record is the entry's, so it goes into the entry's state, where the arrival reads
+  // it, and so does a step back to the entry after the user left it within the document
+  // before Leaf started, as with Back while the page loads. The words and values are
+  // the document's, wherever in it the user stands: the runtime reads them here, and a
+  // document whose runtime hasn't started passes them on as it goes, with the record of
+  // the entry it leaves from, so a reload into a page that couldn't start loses none.
+  const arrivedAt = window.navigation?.currentEntry?.key;
+  const checkpoint = arrivedAt ? take(arrivedAt) : null;
+  if (checkpoint) {
+    const { controls: _, ...record } = checkpoint;
+    window.navigation.updateCurrentEntry({ state: record });
+  }
+  const passOn = () => {
+    if (checkpoint)
+      keep({
+        ...(window.navigation.currentEntry?.getState()                             ),
+        controls: checkpoint.controls,
+      });
+  };
+  // A page that shows again didn't leave, so the checkpoint its hiding wrote, or its
+  // departure into the back/forward cache, goes: from here a step within the document
+  // keeps the entry's fresher record in its state, which an arrival at the entry would
+  // otherwise trade for the older checkpoint.
+  const shown = () => {
+    const at = window.navigation?.currentEntry?.key;
+    if (!at || document.visibilityState !== "visible") return;
+    try {
+      sessionStorage.removeItem(CHECKPOINT + at);
+    } catch {
+      // A tab whose storage is blocked keeps no checkpoint.
+    }
+  };
+  addEventListener("pagehide", passOn);
+  addEventListener("pageshow", shown);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") passOn();
+    else shown();
+  });
+  // A document that starts hidden, as Leaf's reload of a background tab brings, may be
+  // discarded before it shows.
+  if (document.visibilityState === "hidden") passOn();
+  window.lfCheckpoint = { arrived: checkpoint, keep };
 })();

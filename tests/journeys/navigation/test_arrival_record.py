@@ -1,7 +1,5 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-import re
-
 import pytest
 from browser.navigation.test_arrival_record import (
     ARRIVAL_PAGE,
@@ -18,7 +16,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import executable_revision, live_url, panel_comment
 from render_harness import (
     LONG_PAGE,
-    compare_with,
     holding,
     open_page,
     scroll_settled,
@@ -170,10 +167,10 @@ def test_back_during_a_revisions_arrival_ends_it(request, serve, engine, when):
 def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
     request, serve, engine
 ):
-    """A reload Leaf asks for, as a server restarted under another Leaf causes, hands
-    its document the place the user left: the reply they were writing. Back taken
-    before Leaf starts lands on another entry, whose record says where the user is
-    there, so the handoff's place stays with the entry it was written on, where Forward
+    """A reload Leaf asks for, as a server restarted under another Leaf causes, writes
+    the place the user left, the reply they were writing, into its entry's checkpoint.
+    Back taken before Leaf starts lands on another entry, whose record says where the
+    user is there, so that place stays with the entry it was written on, where Forward
     returns to the reply. The words typed into the page's own form are the document's,
     as they stay through a Back within one document, so they come back wherever the
     document arrives."""
@@ -234,8 +231,8 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
 
 def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser):
     """A second revision that reloads the page while the first one's reload is still
-    arriving carries what the first owes the user, the comparison they had open and
-    the words they had selected, rather than a reading of the page half put back."""
+    arriving carries what the first owes the user, the words they had selected, rather
+    than a reading of the page half put back."""
     reworded = ARRIVAL_PAGE.replace(
         "holds what the user types", "keeps what the user types"
     )
@@ -243,9 +240,6 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser
     page = open_page(browser, url)
     stamp_page(serve.page_dir, reworded, "Reword the lead")
     wait_for_revision(page, 2)
-    compare_with(page, 1)
-    marks = page.locator("[data-lf-ins-block], .lf-ins")
-    expect(marks.first).to_be_visible()
     page.evaluate("""() => {
       const text = document.getElementById('p20') ?? document.querySelector('#below p');
       const words = text.firstChild;
@@ -260,48 +254,6 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser
         stamp_page(serve.page_dir, executable_revision(reworded, "fourth"), "Fourth")
         release(page, held)
         wait_for_revision(page, 4)
-        expect(marks.first).to_be_visible()
         page.wait_for_function("t => getSelection().toString() === t", arg=selected)
-    finally:
-        release(page, held)
-
-
-@pytest.mark.parametrize("then", ["the arrival goes on", "another revision comes"])
-def test_back_during_a_revisions_arrival_keeps_its_comparison(browser, serve, then):
-    """The comparison a revision's reload carries is the document's: Back to an earlier
-    entry of the page while that reload still arrives doesn't take it away, whether the
-    arrival then goes on or another revision reloads the page first."""
-    reworded = ARRIVAL_PAGE.replace(
-        "holds what the user types", "keeps what the user types"
-    )
-    page = open_page(browser, live_url(serve(ARRIVAL_PAGE)))
-    stamp_page(serve.page_dir, reworded, "Reword the lead")
-    wait_for_revision(page, 2)
-    compare_with(page, 1)
-    marks = page.locator("[data-lf-ins-block], .lf-ins")
-    expect(marks.first).to_be_visible()
-    page.wait_for_function("navigation.transition === null")
-    page.evaluate("location.hash = '#lead'")
-    # The hold opens at the next navigation, so this step's own lands first.
-    page.wait_for_url(re.compile("#lead$"))
-    page.wait_for_function("navigation.transition === null")
-    held = hold_the_next_documents_reading(page)
-    try:
-        stamp_page(serve.page_dir, executable_revision(reworded, "third"), "Third")
-        holding(page, held, 1, "the third revision's first reading")
-        # The panel mounts in the task that installs the arrival (leaf.js).
-        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
-        page.evaluate("history.back()")
-        page.wait_for_function("location.hash === ''")
-        if then == "another revision comes":
-            stamp_page(
-                serve.page_dir, executable_revision(reworded, "fourth"), "Fourth"
-            )
-            release(page, held)
-            wait_for_revision(page, 4)
-        else:
-            release(page, held)
-            wait_until_ready(page)
-        expect(marks.first).to_be_visible()
     finally:
         release(page, held)

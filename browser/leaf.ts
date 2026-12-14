@@ -65,7 +65,6 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { fabBar } from "./runtime/annotations/composing/selection.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import {
@@ -85,9 +84,6 @@ import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/addr
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
-import { restoreUserView } from "./runtime/state/restore-state.js";
-import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
-import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -318,7 +314,7 @@ async function boot() {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);
-      chromeRoot.append(marginBarLayer, drawingPaint.layer, fabBar, chromeForeground);
+      chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -401,11 +397,7 @@ async function boot() {
     const navigationKind = readNavigationKind();
     const arrivalUrl = new URL(location.href);
 
-    if (!offlineInteractive) {
-      restoreUserView({ setDesignMode: designMode.setActive });
-      restoreAnnotations();
-      restoreThreadsInPanel();
-    }
+    if (!offlineInteractive) designMode.restore();
     // The entry's `?thread=` (records/thread/address.js).
     // The thread view standing open: the panel's, else a margin card's.
     const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;

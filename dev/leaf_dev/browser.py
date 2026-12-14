@@ -658,8 +658,11 @@ def choose_threads_in_panel(page: Page, on: bool = True) -> None:
     page.evaluate(
         f"""async (on) => {{
           const api = await {CHECK_API};
-          api.tabStore.set(api.THREADS_IN_PANEL_KEY, on ? "panel" : null);
-          api.restoreThreadsInPanel();
+          // The tab's entry, read again as another document's write is.
+          const {{ key }} = api.tabEntryAt(api.THREADS_IN_PANEL_KEY);
+          if (on) sessionStorage.setItem(key, "true");
+          else sessionStorage.removeItem(key);
+          dispatchEvent(new StorageEvent("storage", {{ key }}));
         }}""",
         on,
     )

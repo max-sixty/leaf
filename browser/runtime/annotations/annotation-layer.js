@@ -20,8 +20,8 @@
    its standing words say the layer is hidden ("Annotations hidden", panel/field-controller.ts,
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
-   This module alone sets the atom, as the toggle runs and as the tab restores it. Its
-   own subscription keeps the setting in the tab store, and the document's root draws
+   This module alone sets the atom, an entry of the tab's store (state/storage.js,
+   `tabEntry`), as the toggle runs, and the document's root draws
    `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)
    for the stylesheets; the margin takes focus and its card off what the layer hides,
    and the passage paint empties the durable marks (`anchor-paint.js`, `paintDurable`).
@@ -33,10 +33,9 @@
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
    million. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import {                createStateAtom } from "../base/state-atom.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { tabStore } from "../state/tab-store.js";
+import { Atom, Equal, Schema } from "/vendor/effect-ui.js";
+import {                stateOf } from "../base/state-atom.js";
+import { tabEntry } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
@@ -45,14 +44,14 @@ import { declareKeys } from "../dom/keyboard/outside-keys.js";
 
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
 
-const hidden = createStateAtom(false);
+// Whether the user hid the annotations, which the tab keeps, so a reload shows the page
+// as they left it before it is presented.
+const hidden = stateOf(
+  tabEntry({ key: ANNOTATIONS_KEY, schema: Schema.Boolean, defaultValue: () => false }),
+);
 
 export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.peek;
-
-documentRuntime.registry.subscribe(hidden.atom, (on) => {
-  tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
-});
 
 const TOGGLE = "annotations.toggle";
 // A notice while the press's result stands, about the annotations
@@ -99,8 +98,3 @@ declareKeys(
     toggleAnnotations();
   },
 );
-
-// Restore before presentation, after the actual overlay has installed its readers.
-export function restoreAnnotations() {
-  if (tabStore.get(ANNOTATIONS_KEY) === "hidden") hidden.set(true);
-}

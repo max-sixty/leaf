@@ -13,7 +13,7 @@ import {
 import { pageSelection, selectionAnchor } from "./capture.js";
 import { draftOf } from "./input.js";
 import { elementById } from "../../readings/passages.js";
-import { composerOpenAtom } from "./selection.js";
+import { composerOpen } from "./comment-bar.js";
 
 
 export function createEngagement({
@@ -41,7 +41,7 @@ export function createEngagement({
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.section)));
     return (
-      ((readAtom(composerOpenAtom) || anchors.length > 0) && !keptPassages) ||
+      ((readAtom(composerOpen.atom) || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||
       dragHeld(readAtom) ||
       replyDraftsHold(retains) ||

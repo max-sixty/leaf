@@ -33,12 +33,15 @@
    first message and the card’s metadata and reply slots before typing; only the
    editor paints then.
 
-   The editor has one native seat, whether a widget, page or selected presentation
-   holds it. Seating and restoring move that same node while retaining its draft,
-   caret and focus. Readiness resolves only when the actual seat or presentation
-   commits it; creating a composer does not claim that it has a place. An explicit
-   opening reveals an inline seat after it has landed and taken focus; a floating
-   presentation owns its own placement and reveal.
+   The surface the box stands on draws the bar (comment-bar.js): a widget's outlet that
+   offers its target (comment-bar.js, `commentSeatAtom`), else its home, floating over the
+   page or in the floating panel's row. A move between them draws a fresh bar, whose
+   field takes up the words, caret and history the last held, and the user with them
+   (selection.js, `standBox`). Readiness resolves only when the bar standing now has
+   its field drawn: in an outlet as it stands there, floating once its placement stands
+   it (`fabPositioned`); creating a composer does not claim that it has a place. An
+   explicit opening reveals an inline box after it has landed and taken focus; a
+   floating presentation owns its own placement and reveal.
 
    `showFab` places the bar; `openComposer` (annotations/composing/selection.js) binds its field to
    the durable draft and takes the focus decision. Every explicit item and visual route
@@ -68,9 +71,10 @@
    resting press (`restFab`).
 
    Boot may supply an actual physical placement. The default floating presentation
-   owns collision geometry and off-flow reveals in floating-response.js. This owner
-   does not import or instantiate it; a page renderer can seat the native editor
-   through the same cohort without loading that presentation.
+   owns collision geometry and off-flow reveals in floating-response.js, which this
+   owner makes for each floating bar as it stands (`floatBar`) and does not import; a
+   page that draws its own annotations stands the box in the floating panel's row
+   without loading that presentation.
 
    Boot supplies travel, delivery and mode commands to one surface owner, which builds
    the selection composer (annotations/composing/selection.js) from them and its own bar commands.
@@ -85,14 +89,7 @@ import {
   selectionAtom,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  readAtom,
-  type StateAtom,
-} from "../../base/state-atom.js";
-import { titleWhereCut } from "../../lib/tooltip.js";
-import { COMMENT_HINT } from "../../base/voice.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import {
   addressedFocus,
   anchoringIsReady,
@@ -117,23 +114,25 @@ import {
   targetPlace,
   targetSegments,
 } from "../../readings/resolved-target.js";
+import { commentBox, createSelectionComposer } from "./selection.js";
 import {
-  composerOpenAtom,
-  createSelectionComposer,
-  fabBar,
-  fabInput,
-  fabOptionsTrigger,
-  fabRest,
+  barAnchor,
+  barPlane,
+  commentSeatAtom,
   composerAbout,
-} from "./selection.js";
+  composerOpen,
+  composerStands,
+  refusedSeats,
+  responseOffer,
+  restingOn,
+  commentKeys,
+} from "./comment-bar.js";
 
-import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
-import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
+import { advertisesKeys } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 
 import { elementById, pageWords } from "../../readings/passages.js";
@@ -146,11 +145,10 @@ import {
   snapSelection,
 } from "./capture.js";
 import { coveredBox } from "./input.js";
-import { syncInput, takesNoWords } from "../../records/composition-input.js";
+import { takesNoWords } from "../../records/composition-input.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
-import { holdFocus } from "../../dom/focus-holds.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
@@ -164,18 +162,12 @@ import {
   pointerAt,
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
-import { anchorLabel, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
-import { reactionEmoji } from "../../state/registry.js";
-import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { keeps, keepsText } from "../../lib/keeps.js";
-import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { Anchor, ComposerOptions } from "./selection.js";
@@ -203,8 +195,10 @@ export type ResponseState = {
   resolved: ReturnType<typeof resolveAnchor>;
   captured: boolean;
   pointIn: (target: Element | null) => Element | null;
-  composition: InputSync["composition"];
+  composition: () => ReturnType<InputSync["composition"]> | null;
+  input: () => HTMLElement | null;
 };
+type Placement = ReturnType<typeof createFloatingResponsePlacement>;
 
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
 type ResponseOptions = Pick<
@@ -235,14 +229,11 @@ type ResponseOptions = Pick<
     open: () => unknown;
     offer: (passage: { quote: string; comment: () => unknown } | null) => unknown;
   };
-  responseHome: HTMLElement;
+  // Where the bar stands when no outlet seats it: floating over the page, which the
+  // annotation overlay places (`createPlacement`), or, on a page that draws its own
+  // annotations, in the floating panel's row, which `revealResponseHome` clears for it.
   revealResponseHome?: (() => unknown) | null;
   createPlacement?: typeof createFloatingResponsePlacement | null | undefined;
-  // What the comment box's bar answers, a state atom since the keys it reports read it
-  // through `get`, and so do the page's threads, which outline a target
-  // the bar stands on and seat an open box in a widget (`fabAnchorAt`). The bar stood
-  // again on the same target compares by content (`alike`), so it changes nothing.
-  fabAnchor: StateAtom<Anchor | null>;
 };
 
 export function createResponseSurface({
@@ -265,37 +256,43 @@ export function createResponseSurface({
   refreshThread,
   dismissThreadView,
   pageComment,
-  responseHome,
   revealResponseHome = null,
   createComment,
   drawingEdits,
   createPlacement = null,
-  fabAnchor,
 }: ResponseOptions) {
-  const hasOtherResponses = (anchor: Anchor | null) =>
-    reactionEmoji().length > 0 || Boolean(anchor?.quote && !designModeActive());
+  // What the comment box's bar answers, a state atom since the keys it reports read it
+  // through `get`, and so do the page's threads, which outline a target the bar stands
+  // on and seat an open box in a widget (`fabAnchorAt`). The bar stood again on the same
+  // target compares by content (`alike`), so it changes nothing.
+  const fabAnchor = barAnchor;
 
   // ---------- selection → comment ----------
-  // The target `c` would open the box beside, while the box rests there (`restFab`),
-  // and the face it shows there, mounted the first time it rests.
-  let resting: ReturnType<ResponseOptions["currentTarget"]> = null;
-  let restingFace: {
-    wrap: HTMLSpanElement;
-    words: HTMLSpanElement;
-    key: HTMLElement;
-  } | null = null;
-  const standingAnchor = () => fabAnchor.peek() ?? resting?.anchor ?? null;
+  // The target `c` would open the box beside, while the box rests there (`restFab`).
+  const resting = () => restingOn.peek();
+  const standingAnchor = () => fabAnchor.peek() ?? resting()?.anchor ?? null;
   // The row inside the target the gesture that opened this bar pointed at, which the bar
   // stands level with (readings/pointed-place.js).
   let fabPoint: Element | null = null;
-  let activePlacement: ReturnType<
-    NonNullable<ResponseOptions["createPlacement"]>
-  > | null = null;
-  const fabInlineOutlet = createStateAtom<Element | null>(null);
+  // The bar standing now (selection.js, `standBox`), the field in it, and whether an
+  // outlet draws it, as the comment's seat says (comment-bar.js, `commentSeatAtom`).
+  const fabBar = () => commentBox()?.bar ?? null;
+  const fabInput = () => commentBox()?.input ?? null;
+  const seated = (get: AtomRead = readAtom) => get(commentSeatAtom) !== null;
+  // Whether the bar stands in flow: an outlet's, or the floating panel's row on a page
+  // that draws its own annotations, where nothing floats it.
+  const inFlow = (get: AtomRead = readAtom) => seated(get) || !createPlacement;
+  // The floating bar's placement while that bar stands, which the overlay makes for it
+  // (`floatBar`), a state atom since the composer's keys read whether it is withheld.
+  const placed = createStateAtom<Placement | null>(null);
+  const floating = () => placed.peek();
   let fabPositionWaiters: ((ready: boolean) => void)[] = [];
-  const fabFocused = () => focused(readAtom, fabInlineOutlet.peek() ? null : document);
+  const fabFocused = () => focused(readAtom, inFlow() ? null : document);
 
-  const fabDrawn = () => drawn(readAtom(composerOpenAtom) ? fabInput : fabBar);
+  const fabDrawn = () => {
+    const field = readAtom(composerOpen.atom) ? fabInput() : fabBar();
+    return Boolean(field && drawn(field));
+  };
   const answerFabPosition = (positioned: boolean) => {
     // Physical completion cannot certify an editor hidden by its current seat.
     // Keep its waiters until a current placement commits it, or cancellation declines.
@@ -305,157 +302,104 @@ export function createResponseSurface({
     for (const resolve of waiters) resolve(positioned);
   };
 
-  // Readiness belongs to the native bar, whether an inline seat or the selected
-  // physical presentation commits it. A page presentation resolves this through seatFab.
-  const fabPositioned = (): Promise<boolean> =>
-    !fabAnchor.peek()
-      ? Promise.resolve(false)
-      : !placement &&
-          fabInlineOutlet.peek() === responseHome &&
-          !fabDrawn() &&
-          !fabFocusHandoff?.intent()
-        ? Promise.resolve(false)
-        : ((fabInlineOutlet.peek()?.isConnected &&
-              fabBar.parentElement === fabInlineOutlet.peek()) ||
-              placement?.ready()) &&
-            fabDrawn()
-          ? Promise.resolve(true)
-          : new Promise((resolve) => fabPositionWaiters.push(resolve));
-  const stopFabPositioning = ({ reset = false, repositioning = false } = {}) => {
-    placement?.stop({ reset });
-    if (reset && !repositioning) answerFabPosition(false);
+  // Readiness belongs to the bar standing now: one an outlet draws stands as it is
+  // drawn, the floating one once its placement stands it, and one in the floating
+  // panel's row once the row is cleared for it, which the handoff taking the user there
+  // does (`revealResponseHome`).
+  const fabPositioned = (): Promise<boolean> => {
+    if (!fabAnchor.peek()) return Promise.resolve(false);
+    if (!createPlacement && !seated()) {
+      if (fabDrawn()) return Promise.resolve(true);
+      // The row the box stands in is cleared for an opening that takes the user there,
+      // and the box stands once its field is drawn there (`placed`).
+      const revealed =
+        readAtom(composerOpen.atom) &&
+        Boolean(revealResponseHome) &&
+        Boolean(fabFocusHandoff?.intent.handoff(() => revealResponseHome?.()));
+      return revealed
+        ? new Promise((resolve) => fabPositionWaiters.push(resolve))
+        : Promise.resolve(false);
+    }
+    const stands = seated() ? fabBar()?.isConnected : floating()?.ready();
+    return stands && fabDrawn()
+      ? Promise.resolve(true)
+      : new Promise((resolve) => fabPositionWaiters.push(resolve));
   };
-  // Reparenting the canonical response bar is presentation, not a composer transition,
-  // so the user's place in it, caret and composition included, crosses light and shadow
-  // DOM moves with it (`move`).
-  function moveFab(parent: Element) {
-    if (fabBar.parentElement !== parent) move(parent, fabBar, null);
-  }
+  const stopFabPositioning = ({ reset = false } = {}) => {
+    floating()?.stop({ reset });
+    if (reset) answerFabPosition(false);
+  };
 
-  // Whether the bar stands inline in an outlet or floats, said as the one attribute the
-  // stylesheets read. Floating, the selected presentation decides whether it shows
-  // (`data-lf-placement`, `data-lf-withheld`); core writes no visibility of its own.
-  // The label of the hold the outlet the bar stands in offers (records/thread/outlets.js,
-  // `SeatOffer`), which its seating gives (`seatFab`), synced into the field's second
-  // send (`syncInput`). A comment holds
-  // the widget it is about and nothing in it, so the hold is offered only on the widget's
-  // own target.
-  const fabHold = createStateAtom<string | null>(null);
+  // The label of the hold the outlet seating the box offers (records/thread/outlets.js,
+  // `SeatOffer`), which the field's second send says (selection.js, `wire`). A comment
+  // holds the widget it is about and nothing in it, so the hold is offered only on the
+  // widget's own target.
   const fabHoldAt = (get: AtomRead = readAtom) =>
     seatOf({ anchor: get(fabAnchor.atom), about: composerAbout(get) })
-      ? get(fabHold.atom)
+      ? (get(commentSeatAtom)?.hold ?? null)
       : null;
-  // The hold the outlet the bar is seated in offers, as its seating gives it.
-  let seatedHold: string | null = null;
-  const presentFab = () => {
-    const outlet = fabInlineOutlet.peek();
-    keeps(fabBar, "data-lf-presentation", outlet ? "inline" : null);
-    const nextHold = outlet && outlet !== responseHome ? seatedHold : null;
-    if (fabHold.peek() !== nextHold) {
-      fabHold.set(nextHold);
-      syncInput(fabInput);
-    }
-  };
 
-  // An outlet's geometry is judged only as the editor moves into it, as a floating
-  // bar's room is judged only as it opens (`showFab`). A seat the chrome covers, as
-  // under the room a panel takes, cannot take the user even where it paints, so the
-  // editor stays at its home instead. The seat is judged, not the editor moved into it,
-  // which measures no width until the outlet renders it; a boxless outlet is judged by
-  // the box that lays out what it holds, by the same rule. So an outlet that shows only
-  // while it holds something still lays out where its editor will stand.
+  // An outlet's geometry is judged only as the box comes into it, as a floating bar's
+  // room is judged only as it opens (`showFab`). A seat the chrome covers, as under the
+  // room a panel takes, cannot take the user even where it paints, so the box stays at
+  // its home instead. A seat merely scrolled out of the window can take a box as it
+  // opens, as a file's comment below a long hunk: the opening's landing brings it in
+  // (`landFabFocus`), and it stays beside its subject. A box the user is writing in
+  // stays where it is rather than move to such a seat, since a move takes the user with
+  // it and their place in the page too.
   //
-  // A seat merely scrolled out of the window can take an editor as it opens, as a
-  // file's comment below a long hunk: the opening's landing brings it in
-  // (`landFabFocus`), and it stays beside its subject. An editor the user already sees
-  // stays where it is rather than move to such a seat. The move itself scrolls the page
-  // to the editor, and a resize's restore of the reader's place (features/version-continuity.js,
-  // `restoreShifted`) can then scroll back to the place read while the editor stood
-  // outside the page, which leaves the editor and the draft in it below the window, as
-  // when a window widened from a phone's width offers a widget's outlet as the seat of
-  // the box floating beside its datum.
-  //
-  // The outlet the editor stands in keeps it wherever news, a scroll or a resize
-  // carries the outlet, partly under the panel's row included. Sending the editor
-  // home would move the field the user is typing in (browser/AGENTS.md, "The page
-  // holds still under the user's aim"), and their next keystroke lands the field
-  // clear of the row (annotations/editor-view.js). Judging that outlet again could also loop: the
-  // outlet grows as it takes the editor, so a cover that crossed none of the empty
-  // outlet can cross the outlet holding it. The editor would go home, and the emptied
-  // outlet would take it back, at every commit. Only admission, below, refuses the
-  // outlet the editor stands in, once that outlet no longer draws it.
-  function seatFab(outlet: Element, hold: string | null) {
-    if (
-      !(outlet instanceof Element) ||
-      !fabAnchor.peek() ||
-      !readAtom(composerOpenAtom)
-    )
-      return false;
-    if (fabBar.parentNode !== outlet) {
-      let seat: Element | null = outlet;
-      while (seat && !(seat.getBoundingClientRect().width > 0)) seat = upFrom(seat);
-      const box = seat && placeBox(seat);
-      if (seat && box && covered(box, seat)) return false;
-      if (box && !fabFocusHandoff && outOfWindow(box) && seenRect(fabInput, new Map()))
-        return false;
-    }
-    // Admit the actual editor after its native move: an empty or display:contents
-    // outlet has no visibility of its own. A rejected nomination leaves the previous
-    // seat, geometry and held typing place intact so the cohort can try its fallback.
-    const previousParent = fabBar.parentNode;
-    const previousOutlet = fabInlineOutlet.peek();
-    const restoreFocus = holdFocus(fabBar);
-    if (fabBar.parentNode !== outlet) move(outlet, fabBar, null);
-    const previousHold = seatedHold;
-    seatedHold = hold;
-    fabInlineOutlet.set(outlet);
-    presentFab();
-    if (!fabDrawn()) {
-      if (previousParent && fabBar.parentNode !== previousParent)
-        move(previousParent, fabBar, null);
-      else if (!previousParent) fabBar.remove();
-      seatedHold = previousHold;
-      fabInlineOutlet.set(previousOutlet);
-      presentFab();
-      restoreFocus?.();
-      return false;
-    }
-    if (activePlacement) stopFabPositioning({ reset: true, repositioning: true });
-    activePlacement = null;
-    answerFabPosition(true);
-    placement?.stoodAgain();
-    restoreFocus?.();
-    return true;
+  // The outlet the box stands in keeps it wherever news, a scroll or a resize carries
+  // the outlet, partly under the panel's row included: moving the box the user is typing
+  // in breaks the page holding still under their aim (browser/AGENTS.md), and their next
+  // keystroke lands the field clear of the row (annotations/editor-view.js). Judging that
+  // outlet again could also loop, since the outlet grows as it takes the box. So an
+  // outlet that turns the box away does so for as long as the box stays open on its
+  // target (comment-bar.js, `refusedSeats`).
+  function admits(bar: HTMLElement) {
+    let seat: Element | null = bar.parentElement;
+    while (seat && !(seat.getBoundingClientRect().width > 0)) seat = upFrom(seat);
+    const box = seat && placeBox(seat);
+    if (!seat || !box) return true;
+    if (covered(box, seat)) return false;
+    return !(!fabFocusHandoff && outOfWindow(box) && composer.writing());
   }
-
-  function restoreFab({ place = true } = {}) {
-    if (
-      (placement || !place || !fabAnchor.peek() || !readAtom(composerOpenAtom)) &&
-      fabBar.parentElement === responseHome &&
-      (!fabInlineOutlet.peek() || fabInlineOutlet.peek() === responseHome)
-    )
-      return false;
-    // Resetting the inline presentation hides the response before moving it back to the
-    // viewport plane. Hold the user's place first: hiding a focused subtree makes Chromium
-    // move focus to body before moveFab can observe what was held, and the bar takes
-    // focus again only once it is placed.
-    const restoreFocus = holdFocus(fabBar);
-    stopFabPositioning({ reset: true, repositioning: place });
-    fabInlineOutlet.set(placement ? null : responseHome);
-    activePlacement = placement;
-    presentFab();
-    // Retiring an outlet must return the native editor even when its home is hidden.
-    // The home owns its lifetime; actual editor visibility alone answers readiness.
-    moveFab(responseHome);
-    if (!placement && place && fabAnchor.peek() && responseHome.isConnected) {
-      answerFabPosition(true);
-      restoreFocus?.();
-    } else if (place && fabAnchor.peek() && standFab()) {
-      void fabPositioned().then((positioned) => {
-        if (positioned) restoreFocus?.();
-      });
-    }
-    return true;
+  function refuseSeat(bar: HTMLElement) {
+    const outlet = bar.closest("[data-lf-thread-surface]")?.id;
+    if (outlet) refusedSeats.set(new Set([...refusedSeats.peek(), outlet]));
+  }
+  // A bar's box stands (comment-bar.js): once its field stands in its composer, one in
+  // flow, as an outlet or the floating panel's row draws it, stands for those waiting on
+  // where the box is (`placed`); a floating one stands once its placement places it.
+  function standBox(
+    bar: HTMLElement,
+    composerNode: HTMLElement | null,
+    inline: boolean,
+  ) {
+    return {
+      ...composer.standBox(bar, composerNode),
+      placed: () => {
+        if (inline || !createPlacement) answerFabPosition(true);
+      },
+    };
+  }
+  // The floating bar stands (comment-bar.js, `FloatingPlace`): the overlay places it
+  // beside its target for as long as it stands.
+  function floatBar(bar: HTMLElement) {
+    if (!createPlacement) return () => {};
+    const placement = createPlacement({
+      bar,
+      response,
+      positioned: answerFabPosition,
+      dismiss: () => letGoOfFab(),
+    });
+    placed.set(placement);
+    placement.mount();
+    // A bar standing on a target places itself there.
+    if (resting() || (fabAnchor.peek() && !seated())) refreshFab();
+    return () => {
+      placement.unmount();
+      if (placed.peek() === placement) placed.set(null);
+    };
   }
 
   // Whether a resolution is one this document can still put a box beside, which is not the
@@ -486,7 +430,7 @@ export function createResponseSurface({
     // draft. Its original anchor remains the event's meaning; its containing
     // subject supplies only a place to keep the editor visible and editable. An
     // explicitly detached quote never named that subject as its resolved location.
-    return readAtom(composerOpenAtom) &&
+    return readAtom(composerOpen.atom) &&
       anchor.quote &&
       !anchor.detached &&
       sameAnchor(anchor, fabAnchor.peek())
@@ -495,38 +439,33 @@ export function createResponseSurface({
   };
   const anchorStands = (anchor: Anchor | null) => Boolean(responseTarget(anchor));
   const fabPointIn = (target: Element | null) => livePoint(target, fabPoint);
-  const placement =
-    createPlacement?.({
-      bar: fabBar,
-      input: fabInput,
-      response: {
-        get anchor() {
-          return standingAnchor();
-        },
-        get open() {
-          return readAtom(composerOpenAtom);
-        },
-        get rests() {
-          return Boolean(resting);
-        },
-        get floating() {
-          return Boolean(activePlacement);
-        },
-        get target() {
-          return anchorTargetAt(standingAnchor());
-        },
-        get resolved() {
-          return responseTarget(standingAnchor());
-        },
-        get captured() {
-          return fabHoldsCapturedPassage();
-        },
-        pointIn: fabPointIn,
-        composition: () => composer.composition(),
-      },
-      positioned: answerFabPosition,
-      dismiss: () => letGoOfFab(),
-    }) ?? null;
+  // What the floating bar's placement reads of the box (`floatBar`).
+  const response: ResponseState = {
+    get anchor() {
+      return standingAnchor();
+    },
+    get open() {
+      return readAtom(composerOpen.atom);
+    },
+    get rests() {
+      return Boolean(resting());
+    },
+    get floating() {
+      return placing && !seated();
+    },
+    get target() {
+      return anchorTargetAt(standingAnchor());
+    },
+    get resolved() {
+      return responseTarget(standingAnchor());
+    },
+    get captured() {
+      return fabHoldsCapturedPassage();
+    },
+    pointIn: fabPointIn,
+    composition: () => composer.composition(),
+    input: fabInput,
+  };
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current
   // anchor, so c from an obligation and an aimed press on the same obligation unwind alike.
@@ -550,7 +489,7 @@ export function createResponseSurface({
   // before it goes. `putAwayFab` hands them back to the bar's subject; `letGoOfFab` lets
   // them go onto the page, from the bar or from that subject.
   function landingFromBar(toPage: boolean) {
-    const leavingBar = fabBar.contains(fabFocused());
+    const leavingBar = Boolean(fabBar()?.contains(fabFocused()));
     const places = leavingBar || toPage ? returnPlaces(fabAnchor.peek()) : [];
     return layerLanding(() => {
       // The shared return tests each place in turn: a subject that cannot take focus
@@ -575,40 +514,32 @@ export function createResponseSurface({
   function takeDownFab() {
     closeLayer(() => showFab(null));
     return () => {
-      if (!fabAnchor.peek() && fabBar.contains(fabFocused())) letGo();
+      if (!fabAnchor.peek() && fabBar()?.contains(fabFocused())) letGo();
     };
   }
-  // The bar's whole paint for the anchor it stands on, or for none: whether it shows,
-  // whether only its target is chosen, which responses it offers, and what it is called.
-  // Comment returns from the bar's choice state to this same field. With only a target
-  // chosen, the button is the affordance; once Comment is open, the input replaces it.
+  // Whether the floating placement places the bar the user has: a bar no route shows, as
+  // `e` raises on an item off screen, stands unplaced (`showFab`'s `place`), and an
+  // outlet places the bar it draws itself.
+  let placing = true;
+  const activePlacement = () => (placing && !seated() ? floating() : null);
+  // What the bar answers changed: the responses it offers, and what its field is called,
+  // which the field says itself (selection.js, `wire`). The bar draws whether only its
+  // target is chosen and what it is called from the same state (comment-bar.js).
   function paintFab() {
-    const anchor = fabAnchor.peek();
-    fabBar.toggleAttribute(
-      "data-lf-target-only",
-      Boolean(anchor && !readAtom(composerOpenAtom)),
-    );
-    composer.syncResponseOptions(anchor);
-    if (!anchor) return;
-    const label = anchorLabel(anchor, composerAbout(readAtom)).replace(/^§\s*/, "");
-    keeps(fabBar, "aria-label", label ? `Respond to ${label}` : "Respond");
-    keeps(fabInput, "aria-label", label ? `Comment on ${label}` : "Comment");
-    paintBarReactions(anchor);
+    composer.syncResponseOptions(fabAnchor.peek());
+    commentBox()?.sync();
   }
   // The bar taken down: no anchor, no placement, no open responses or composer. Both
   // ways it goes, put away and refused room on opening, end here.
   function clearFab() {
     fabTakingFocus.set(false);
     composer.resetResponseOptions();
-    placement?.release();
-    if (readAtom(composerOpenAtom)) composer.hideComposer();
+    floating()?.release();
+    if (readAtom(composerOpen.atom)) composer.hideComposer();
     fabPoint = null;
     stopFabPositioning({ reset: true });
-    if (fabAnchor.peek() !== null) {
-      fabAnchor.set(null);
-      syncInput(fabInput);
-    }
-    activePlacement = placement;
+    fabAnchor.set(null);
+    placing = true;
     paintFab();
   }
   function showFab(
@@ -622,18 +553,14 @@ export function createResponseSurface({
     letGoOfRest();
     const previous = fabAnchor.peek();
     if (!anchor) {
-      restoreFab({ place: false });
       clearFab();
     } else {
-      const previousFloating = activePlacement;
+      const previousFloating = activePlacement();
       const same = sameAnchor(previous, anchor);
-      const keptInline = Boolean(
-        fabInlineOutlet.peek()?.isConnected && previous && same,
-      );
-      if (fabInlineOutlet.peek() && !keptInline) restoreFab({ place: false });
+      const keptInline = seated() && same;
       if (!same) {
         if (previous) composer.resetResponseOptions();
-        placement?.release();
+        floating()?.release();
       }
       // A gesture opening the bar says where in its target the bar stands, `null` for
       // nowhere; re-placing the bar on the same anchor keeps where the last one said, and
@@ -644,8 +571,7 @@ export function createResponseSurface({
       if (!same || !place || pointMoved || (!previousFloating && !keptInline))
         stopFabPositioning({ reset: true });
       fabAnchor.set(anchor);
-      if (!same) syncInput(fabInput);
-      activePlacement = place && !keptInline ? placement : null;
+      placing = place;
       paintFab();
       // A margin control can name an item whose rendered box is currently off
       // screen. `e` still needs the durable anchor so it can extend that existing item;
@@ -653,8 +579,9 @@ export function createResponseSurface({
       // skipped. Every route that actually shows the bar keeps the geometry gate. The gate
       // is for opening: the bar already being on this anchor, placed again, is
       // withheld rather than put away (standFab).
-      if (activePlacement && !activePlacement.place({ reveal })) {
-        if (same && activePlacement.stands()) activePlacement.withhold();
+      const placement = activePlacement();
+      if (placement && !placement.place({ reveal })) {
+        if (same && placement.stands()) placement.withhold();
         else clearFab();
       }
     }
@@ -662,7 +589,7 @@ export function createResponseSurface({
     // page-level chrome and may cover the bar, and the user has moved on from its thread
     // to a new response, as opening a margin entry's options closes it.
     const standing = fabAnchor.peek();
-    if (standing && activePlacement && !sameAnchor(previous, standing))
+    if (standing && placing && !seated() && !sameAnchor(previous, standing))
       dismissThreadView();
     repaint(); // the c row names this anchor, so the line is one more rendering of it
   }
@@ -674,11 +601,11 @@ export function createResponseSurface({
     putAwayFab();
   }
   function refreshFab() {
-    if (resting) placement?.place();
+    if (resting()) floating()?.place();
     const anchor = fabAnchor.peek();
-    if (!anchor || !activePlacement) return;
+    if (!anchor || !activePlacement()) return;
     // A bare selection's bar is the selection's, and goes with it.
-    if (anchor.quote && !readAtom(composerOpenAtom) && !fabHoldsCapturedPassage())
+    if (anchor.quote && !readAtom(composerOpen.atom) && !fabHoldsCapturedPassage())
       updateFab();
     else standFab();
   }
@@ -690,6 +617,7 @@ export function createResponseSurface({
   // draft, anchor and all, and the next
   // placement that finds room stands it again.
   function standFab() {
+    const placement = floating();
     if (!(placement?.stands() ?? anchorStands(fabAnchor.peek()))) {
       letGoOfFab();
       return false;
@@ -769,21 +697,16 @@ export function createResponseSurface({
     if (!fabAnchor.peek()) return;
     stopSelectionUpdate();
     const handoff = beginFabFocus();
-    if (!readAtom(composerOpenAtom)) {
+    if (!readAtom(composerOpen.atom)) {
       openComment(structuredClone(fabAnchor.peek()), "");
       return;
     }
     const anchor = structuredClone(fabAnchor.peek());
-    bringBackSurfaceOf(fabBar);
+    const bar = fabBar();
+    if (bar) bringBackSurfaceOf(bar);
     showFab(anchor, { reveal: true });
-    landFabFocus(handoff, anchor, () => sameAnchor(anchor, fabAnchor.peek()));
+    void landFabFocus(handoff, anchor, () => sameAnchor(anchor, fabAnchor.peek()));
   }
-  const fabOptionsAvailable = (get: AtomRead) => {
-    const anchor = get(fabAnchor.atom);
-    return Boolean(
-      anchor && hasOtherResponses(anchor) && composer.responseOptionsStand(get),
-    );
-  };
   const showFabOptions = ({ reaction = false } = {}) =>
     composer.setResponseOptions(true, { focus: reaction ? "reaction" : "first" });
   // The response field follows any selection that stores page words. Even a one-character
@@ -861,7 +784,7 @@ export function createResponseSurface({
     const sel = pageSelection();
     const anchor = sel ? selectionAnchor(sel) : null;
     if (
-      (coarsePointer.matches || !placement) &&
+      (coarsePointer.matches || !createPlacement) &&
       hasQuote(anchor) &&
       (!fabHoldsCapturedPassage() || !sameAnchor(anchor, fabAnchor.peek()))
     ) {
@@ -875,7 +798,7 @@ export function createResponseSurface({
       // not a request to reopen its Comment composer: reopening calls closeReactions
       // and would collapse choices immediately after `e` exposed them.
       if (sameAnchor(anchor, fabAnchor.peek())) {
-        placement?.place();
+        floating()?.place();
         return;
       }
       // Selecting words is still the browser's gesture. Open Leaf's response field beside
@@ -1015,41 +938,33 @@ export function createResponseSurface({
     handoff.intent = restrictUserIntent(
       handoff.intent,
       () =>
-        readAtom(composerOpenAtom) && stands() && sameAnchor(anchor, fabAnchor.peek()),
+        readAtom(composerOpen.atom) && stands() && sameAnchor(anchor, fabAnchor.peek()),
     );
-    void fabPositioned().then((positioned) => {
-      if (handoff !== fabFocusHandoff) return;
+    return fabPositioned().then((positioned) => {
+      if (handoff !== fabFocusHandoff) return false;
       const taken = pageSelection();
       const words = taken ? selectionAnchor(taken) : null;
+      // Landed where the handoff was let through and the browser put focus in the field.
+      let focusedThere = false;
       const landed =
         positioned &&
         (!hasQuote(words) || sameAnchor(words, anchor)) &&
         handoff.intent.handoff(() => {
-          focusDestination(fabInput, "move");
-          if (fabInlineOutlet.peek()) scrollIntoView(fabInput, { block: "nearest" });
-        });
-      if (!landed) endFabFocus();
+          const input = fabInput();
+          if (!input) return;
+          focusedThere = focusDestination(input, "move") !== null;
+          if (focusedThere && inFlow()) scrollIntoView(input, { block: "nearest" });
+        }) &&
+        focusedThere;
+      // Landed, the user is writing there, which no longer opens the box: the field's
+      // focus keeps the mark from here (`fieldFocused`), and an outlet off the window
+      // turns the box away again (`admits`).
+      if (landed) fabFocusHandoff = null;
+      else endFabFocus();
+      return landed;
     });
   }
 
-  // Only a successful current Thread cohort may reveal the fallback home. Retirement
-  // and rollback still move the native editor there without authorizing navigation.
-  // An opening gesture keeps its original input generation through that preparation.
-  function finishPlacement() {
-    if (
-      placement ||
-      !revealResponseHome ||
-      fabBar.parentElement !== responseHome ||
-      !fabAnchor.peek() ||
-      !readAtom(composerOpenAtom)
-    )
-      return;
-    if (!fabFocusHandoff?.intent.handoff(revealResponseHome)) {
-      answerFabPosition(false);
-      return;
-    }
-    answerFabPosition(true);
-  }
   function openComment(
     anchor: Anchor | null,
     text: string,
@@ -1060,31 +975,26 @@ export function createResponseSurface({
     return composer.openComposer(anchor, text, options);
   }
   function fabHoldsCapturedPassage(get: AtomRead = readAtom) {
-    const at = focused(get, get(fabInlineOutlet.atom) ? null : document);
+    const at = focused(get, inFlow(get) ? null : document);
     return (
       get(fabTakingFocus.atom) ||
-      fabBar.contains(at) ||
+      Boolean(fabBar()?.contains(at)) ||
       reactionContextContains(get, at)
     );
   }
-  // Wired once the chrome is mounted: the box is selection.js's.
-  function wireFabInput() {
-    fabInput.addEventListener("focus", () => {
-      stopSelectionUpdate();
-      offerSelection(null);
-      fabTakingFocus.set(true);
-    });
-    fabInput.addEventListener("blur", () => {
-      fabTakingFocus.set(false);
-    });
-    // A press on the box at rest leaves focus on its target, which is what raised it,
-    // until the press opens the field.
-    fabRest.addEventListener("mousedown", (ev) => ev.preventDefault());
-    fabRest.addEventListener("click", () => {
-      if (resting) commentOnTarget(resting);
-    });
-    titleWhereCut(fabRest);
-  }
+  // The user coming into the comment's field, and leaving it (selection.js, `standBox`).
+  const fieldFocused = () => {
+    stopSelectionUpdate();
+    offerSelection(null);
+    fabTakingFocus.set(true);
+  };
+  const fieldBlurred = () => fabTakingFocus.set(false);
+  // A press on the box at rest (comment-bar.js), which leaves focus on its target, the
+  // one that raised it, until the press opens the field.
+  const pressRest = () => {
+    const target = resting();
+    if (target) commentOnTarget(target);
+  };
   // What the page's selection held when the keys were last painted: nothing, only
   // spaces, or words; null once a press begins. Escape owns the selection from its first
   // glyph, and `c` comments on it from its first word (`commentDestination`). A press can
@@ -1187,15 +1097,18 @@ export function createResponseSurface({
   // where it landed, so the bar lets go only of a user it still holds: one who pressed
   // its subject, or anything else that takes focus, stays there.
   function standDown() {
-    if (readAtom(composerOpenAtom)) composer.hideComposer();
+    if (readAtom(composerOpen.atom)) composer.hideComposer();
     if (fabAnchor.peek())
-      closeLayer(() => showFab(null), fabBar.contains(fabFocused()) && letGo);
+      closeLayer(
+        () => showFab(null),
+        Boolean(fabBar()?.contains(fabFocused())) && letGo,
+      );
     // The armed react press goes with the bar it was armed on.
     setReact(false);
   }
 
   const fabAnchorAt = (get: AtomRead) => get(fabAnchor.atom);
-  const fabFrameAt = () => placement?.frame() ?? null;
+  const fabFrameAt = () => activePlacement()?.frame() ?? null;
   const fabPointAt = () => fabPointIn(fabTargetAt());
 
   // The composer this bar's field belongs to, built once every surface command it reads
@@ -1204,6 +1117,8 @@ export function createResponseSurface({
   const composer = createSelectionComposer({
     setReact,
     designModeActive,
+    fieldFocused,
+    fieldBlurred,
     openPageThread,
     anchorTravelAt,
     fabAnchorAt,
@@ -1276,10 +1191,10 @@ export function createResponseSurface({
   }
 
   function mount() {
+    composerStands.set(true);
     onPageModeEnter(standDown);
     onPageModesLeave(standDown);
     composer.mount();
-    placement?.mount();
     coarsePointer.addEventListener("change", observeSelection);
     document.addEventListener(
       "pointerdown",
@@ -1487,7 +1402,6 @@ export function createResponseSurface({
       for (const box of carriersOf(clicked)) stopGlide(box);
       void openPageThread(threadId, { travel: false });
     });
-    wireFabInput();
   }
 
   // ---------- where "comment" goes ----------
@@ -1564,7 +1478,7 @@ export function createResponseSurface({
           if (pressSelecting(get)) return null;
           const words = selectedWords(get);
           if (sameAnchor(words, get(offeredSelection.atom))) return pageComment.box;
-          return sameAnchor(words, anchor) ? fabInput : null;
+          return sameAnchor(words, anchor) ? (commentBox(get)?.input ?? null) : null;
         },
         // Placed beside the words as they stand, like a target's box below.
         go: () => {
@@ -1611,7 +1525,7 @@ export function createResponseSurface({
             ? "selection"
             : kindWord(elementById(anchor.section)) || "element",
         ),
-        box: fabInput,
+        box: commentBox(get)?.input ?? null,
         onWords: true,
         go: focusFabComment,
       };
@@ -1644,7 +1558,7 @@ export function createResponseSurface({
     if (here)
       return {
         ...commenting(here.anchor.datum ? "item" : kindWord(here.element)),
-        box: anchor ? null : fabInput,
+        box: anchor ? null : (commentBox(get)?.input ?? null),
         rest: here,
         // The box's placement measures its target where it stands, so the glides under
         // way land first (dom/scrolling.js, `landGlides`): `c` pressed as `m` sets off
@@ -1685,14 +1599,6 @@ export function createResponseSurface({
           : "unavailable";
     return { title: destination.title, does };
   }).pipe(Atom.withEquality(Equal.equals));
-  /** The keys that make `c`'s press now, each spelled as a chip spells it, read through
-   *  `get`: none where the page shows no keys, as on a touchscreen. */
-  const commentKeys = (get: AtomRead) => {
-    if (!advertisesKeys(get)) return [];
-    return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
-      to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
-    );
-  };
   // The destination's box is the identity chrome uses to place a contextual binding badge,
   // and the label is the keys that make the press from here.
   const commentHint = () => {
@@ -1713,7 +1619,7 @@ export function createResponseSurface({
   const restingTarget = () => {
     if (
       fabAnchor.peek() ||
-      !placement ||
+      !floating() ||
       !advertisesKeys(readAtom) ||
       pageSelection() ||
       readAtom(openedChangeAtom)
@@ -1725,58 +1631,30 @@ export function createResponseSurface({
   // A move to another target places the box afresh and keeps whether it waits for room,
   // which the new placement answers; only the box going away lets go of that.
   function letGoOfRest() {
-    if (!resting) return;
-    resting = null;
-    placement?.stop({ reset: true });
-    placement?.release();
-    keeps(fabBar, "data-lf-rest", null);
+    if (!resting()) return;
+    restingOn.set(null);
+    floating()?.stop({ reset: true });
+    floating()?.release();
   }
-  // The draft kept on a target, as the margin and Threads list it.
-  const keptDraft = (anchor: Anchor) => {
-    const key = composerCtx(anchor);
-    return readAtom(draftsAtom).find(({ context }) => context === key);
-  };
   // Read in each repaint, since where `c` goes follows focus, whether a scroll has taken
   // it out of sight (readings/user-place.js), and the state.
   function restFab() {
     const next = restingTarget();
-    const key = next && commentKeys(readAtom).join(" ");
+    const key = next ? commentKeys(readAtom).join(" ") : "";
     const target = key ? next : null;
     if (!target) {
       letGoOfRest();
       return;
     }
-    if (resting && !sameAnchor(target.anchor, resting.anchor)) {
-      resting = null;
-      placement?.stop({ reset: true });
-    }
-    keeps(fabBar, "data-lf-rest", "");
-    // A draft kept on the target shows its words where the empty box says Comment…,
-    // since `c` opens the box on them, as a box holding words shows them.
-    const draft = keptDraft(target.anchor);
-    const kept = draft ? draftWords(draft) : "";
-    if (!restingFace) {
-      const wrap = document.createElement("span");
-      wrap.className = "lf-compose-placeholder";
-      const words = document.createElement("span");
-      words.className = "lf-compose-placeholder-words";
-      const keyBadge = document.createElement("kbd");
-      keyBadge.className = "lf-key-badge";
-      wrap.append(words, keyBadge);
-      fabRest.replaceChildren(wrap);
-      restingFace = { wrap, words, key: keyBadge };
-    }
-    keeps(restingFace.wrap, "data-lf-words", kept ? "" : null);
-    keepsText(restingFace.words, kept || COMMENT_HINT);
-    keepsText(restingFace.key, key);
-    const arrived = !resting;
-    resting = target;
-    if (!arrived) return;
-    activePlacement = placement;
-    const label = anchorLabel(target.anchor, null).replace(/^§\s*/, "");
-    keeps(fabRest, "aria-label", label ? `Comment on ${label}` : "Comment");
-    keeps(fabBar, "data-lf-paint-plane", "page");
-    placement?.place();
+    const was = resting();
+    if (was && !sameAnchor(target.anchor, was.anchor))
+      floating()?.stop({ reset: true });
+    // The bar draws the face it rests with from the target (comment-bar.js, `restFace`).
+    restingOn.set(target);
+    if (was && sameAnchor(target.anchor, was.anchor)) return;
+    placing = true;
+    barPlane.set("page");
+    floating()?.place();
   }
 
   // c goes where commenting happens: a live selection gets the composer (what the floating
@@ -1826,20 +1704,8 @@ export function createResponseSurface({
   // Tab opens responses from the editor, outside a list item, where the editor takes
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
   // second send (`fabHoldAt`), which Tab reaches past Send. Its control is the ⋯ in the
-  // field's corner.
-  const toggleFabOptions = () =>
-    composer.setResponseOptions(!composer.responseOptionsAreOpen(), { focus: "first" });
-  fabOptionsTrigger.addEventListener("click", (event) => {
-    event.preventDefault();
-    if (fabOptionsAvailable(readAtom)) toggleFabOptions();
-  });
-  documentRuntime.registry.subscribe(
-    Atom.make(fabOptionsAvailable),
-    (available) => {
-      keeps(fabOptionsTrigger, "aria-disabled", available ? null : "true");
-    },
-    { immediate: true },
-  );
+  // field's corner (selection.js, `standBox`).
+  const toggleFabOptions = composer.toggleOptions;
 
   // The composer, while it stands open: its Escape closes it from anywhere, its draft
   // kept, and its other responses open on Tab in its box. The bar carries the place's
@@ -1851,10 +1717,10 @@ export function createResponseSurface({
   // edit lays the page out.
   const composerKeys = Atom.make((get): readonly KeyScope[] => {
     const optionsOpen = composer.responseOptionsAreOpen(get);
-    const withheld = placement?.withheld(get) ?? false;
+    const withheld = get(placed.atom)?.withheld(get) ?? false;
     const holds = (fabAnchorAt(get) && !withheld) || selectsPageWords(get);
     return [
-      ...(get(composerOpenAtom) && !withheld
+      ...(get(composerOpen.atom) && !withheld
         ? [
             {
               scope: "composer" as const,
@@ -1867,13 +1733,13 @@ export function createResponseSurface({
                   title: composer.composerHolds(get) ? "close — draft kept" : "close",
                   does: optionsOpen ? ("unavailable" as const) : ("runs" as const),
                 },
-                ...(focused(get) === fabInput
+                ...(focused(get) === commentBox(get)?.input
                   ? [
                       {
                         command: "comment.options",
                         keys: optionsOpen || fabHoldAt(get) ? [] : ["Tab"],
                         title: "other responses",
-                        does: fabOptionsAvailable(get)
+                        does: responseOffer(get).opens
                           ? ("runs" as const)
                           : ("unavailable" as const),
                       },
@@ -1931,11 +1797,17 @@ export function createResponseSurface({
     hasPageSelectionTarget,
     updateFab,
     fabAnchorAt,
-    seatFab,
-    restoreFab,
-    finishPlacement,
-    fabInlineOutlet: fabInlineOutlet.atom,
-    fabResponseHome: () => responseHome,
+    // What the bars standing on each surface act by (comment-bar.js, `CommentBox`).
+    bar: {
+      admits,
+      refuseSeat,
+      standBox,
+      floatBar,
+      pressComment: composer.pressComment,
+      pressRest,
+      pressSuggest: composer.pressSuggest,
+      optionsClosed: composer.optionsClosed,
+    },
     mount,
   };
 }

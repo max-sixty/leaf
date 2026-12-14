@@ -343,11 +343,12 @@ def test_a_revision_that_rewrites_a_draft_leaves_the_user_where_they_stand(
 def test_the_replacing_install_gives_back_the_same_apparatus(browser, serve):
     """A revision that opens a fresh document carries the same named state across.
 
-    Nothing of the old document survives here, so every record in the handoff names
-    something the user would otherwise have lost — there is no held node to skip. The
-    user was told the same "Updated to …" either way and cannot tell the two installs
-    apart, so neither may answer differently. The user has left the field, since a
-    fresh document waits while they type in one.
+    Nothing of the old document survives here, so every record in the entry's
+    checkpoint names something the user would otherwise have lost — there is no held
+    node to skip. The user was told the same "Updated to …" either way and cannot tell
+    the two installs apart, so neither may answer differently for a field or a
+    disclosure. The user has left the field, since a fresh document waits while they
+    type in one.
     """
     module = """<script type="module">
 customElements.define('page-counter', class extends HTMLElement {
@@ -363,7 +364,6 @@ customElements.define('page-counter', class extends HTMLElement {
     note.click()
     note.type("half a thought")
     page.locator("#lk-why").evaluate("el => { el.open = true; }")
-    page.locator("#lk-evidence").evaluate("el => { el.scrollTop = 40; }")
     note.blur()
     original_document = page.evaluate("performance.timeOrigin")
 
@@ -376,7 +376,6 @@ customElements.define('page-counter', class extends HTMLElement {
     )
     expect(page.locator("#lk-note")).to_have_value("half a thought")
     assert page.locator("#lk-why").evaluate("el => el.open") is True
-    assert page.locator("#lk-evidence").evaluate("el => el.scrollTop") == 40
 
 
 @pytest.mark.parametrize("start", ["generated", "authored"])

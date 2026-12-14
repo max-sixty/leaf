@@ -38,8 +38,8 @@ import {
   readerHoldsAtom,
 
 } from "./primary-reader.js";
-import { declareOutletSide, seatComposer, surfaceFocusTarget } from "./surfaces.js";
-import { composerOutlet, outletsOf,                } from "./outlets.js";
+import { declareOutletSide, surfaceFocusTarget } from "./surfaces.js";
+import { outletsOf,                } from "./outlets.js";
 import { surfaceContext } from "./inline.js";
 import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
@@ -132,8 +132,6 @@ export function createThreadPresentation({
 
 
 
-
-
  ) {
   let primary                                                                      =
     null;
@@ -157,8 +155,6 @@ export function createThreadPresentation({
     );
     return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.section) });
   });
-  // Which outlet the comment box stands in, as placement stands.
-  const composerSeatAtom = Atom.make((get) => composerOutlet(get, get(composingAtom)));
   // The saved comment drafts, each by its context, the words it is about, which
   // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
   // which still reads the drawings itself as it paints). A reply's or a rewrite's draft
@@ -296,12 +292,10 @@ export function createThreadPresentation({
         : [];
 
       if (!current()) return;
-      // Preparation may materialize or retire targets without another publication, so
-      // the comment box stands where placement puts it once it has; each outlet draws
-      // the threads placement seats in it (inline.js).
+      // Preparation may materialize or retire targets without another publication;
+      // each outlet draws the threads placement seats in it (inline.js), and the comment
+      // box where its seat names it (annotations/composing/comment-bar.js).
       placeTargets();
-      seatComposer(readAtom(composerSeatAtom), surfaceView.composition);
-      surfaceView.composition.finishPlacement();
       pageGeometry.pageShifted();
       read.present();
       // Continuity lands the user where the pass left their thread, a margin card

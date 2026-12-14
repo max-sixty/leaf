@@ -22,10 +22,7 @@ provideDocumentLayer(
     createDataProjection({ invalidateDom: () => {}, refuse: refuseData }),
     AnchorPlacement.layer,
     AgeElement,
-    Layer.succeed(
-      ThreadActions,
-      /** @type {any} */ ({ readThreads, releaseOutlet: () => {} }),
-    ),
+    Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
     Layer.succeed(PageNavigation, /** @type {any} */ ({})),
     pageInputsLayer,

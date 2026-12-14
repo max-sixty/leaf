@@ -105,13 +105,19 @@ export function declareOffFlowSurface(
 ) {
   const reading = { surface, floats, away, standing, box, bringBack };
   surfaces.set(surface, reading);
+  const listening = new AbortController();
   surface.addEventListener(
     "lf-before-edit",
     (event) => {
       if (isElement(event.target)) follow(reading, event.target, scrollBehavior());
     },
-    { capture: true },
+    { capture: true, signal: listening.signal },
   );
+  // A surface that goes, as a box drawn afresh on another surface does, is one no more.
+  return () => {
+    listening.abort();
+    if (surfaces.get(surface) === reading) surfaces.delete(surface);
+  };
 }
 // A Tab reaching a surface, or a move within it, a widget's shadow tree inside it
 // included.

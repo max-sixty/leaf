@@ -7,15 +7,6 @@
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
 
-/** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
-interface LeafStore {
-  read(key: string): { available: boolean; value: string | null };
-  get(key: string): string | null;
-  set(key: string, value: string | null): boolean;
-  where(key: string): { store: string; key: string };
-  keys(): string[];
-}
-
 /** Whether a margin element layout or breakout reading changed what it writes (`readings/content-layout.js`). */
 interface LeafReading {
   changed: boolean;
@@ -41,18 +32,13 @@ type LeafActionRole =
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
-  /** Native working state shared by prepaint and the runtime. */
-  lfStorage: {
-    stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
-    tabStore: LeafStore;
-    /** The handoff the reload that loaded this document handed it (prepaint.js). */
-    readonly handoff: object | null;
-    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
-    readonly handedFocus: boolean;
-    /** Whether the handoff puts the user back where they were, here (prepaint.js). */
-    placesUser(): boolean;
-    /** What this document hands on as it goes from now on (prepaint.js). */
-    handOnWith(handingOn: () => object | null): void;
+  /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
+   *  storage (prepaint.js, records/history.js). */
+  lfCheckpoint: {
+    /** The checkpoint of the entry this document arrived at, taken as it started. */
+    readonly arrived: object | null;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keep(checkpoint: object): void;
   };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */

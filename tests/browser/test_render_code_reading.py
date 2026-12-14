@@ -29,11 +29,9 @@ def test_code_copy_on_plain_http_machine_name(browser, serve, gesture):
         page.locator("pre").focus()
         page.keyboard.press("Enter")
         expect(page.locator("pre")).to_be_focused()
-    copy_state = page.locator(".lf-code-copy").evaluate(
-        "e => ({status: e.dataset.lfCopyStatus, value: e.value})"
+    expect(page.locator(".lf-code-copy")).to_have_attribute(
+        "data-lf-copy-status", "success"
     )
-    assert copy_state["status"] == "success"
-    assert copy_state["value"] == "echo hello"
 
     page.goto(local_url)
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello"
@@ -85,9 +83,11 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
     block = thread.locator("pre")
     expect(block).to_have_text("echo hello\n")
     block.hover()
-    anchor = block.evaluate("e => e.style.anchorName")
-    copy = page.locator(f'.lf-code-copy[style*="position-anchor: {anchor};"]')
-    assert copy.count() == 1
+    copy = thread.locator(".lf-code-copy")
+    expect(copy).to_have_count(1)
+    assert copy.evaluate("e => getComputedStyle(e).positionAnchor") == block.evaluate(
+        "e => getComputedStyle(e).anchorName"
+    )
     assert copy.evaluate(
         "e => {const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"
     )

@@ -13,6 +13,7 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
+import { blockId, codeAttributes } from "../../readings/block-anchors.js";
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -122,6 +123,9 @@ type ProseReading = {
   edited: string | null;
   text: string;
   html: string;
+  // The id of each code block `html` holds, whose Copy the message's view draws
+  // (records/block-controls.js, `MessageCopies`).
+  codeBlocks: readonly string[];
   mediaHtml: string;
   plainText: string;
 };
@@ -142,13 +146,19 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
     reading.text !== text
   ) {
     const pasted = readAttachedMedia(text);
-    const html = renderMarkdown(pasted.text, pageLinks);
+    const codeBlocks: string[] = [];
+    const html = renderMarkdown(pasted.text, pageLinks, true, (index) => {
+      const id = blockId(`${key}#${index}`);
+      codeBlocks.push(id);
+      return codeAttributes(id);
+    });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
     reading = Object.freeze({
       id: message.id,
       edited,
       text,
       html,
+      codeBlocks,
       mediaHtml,
       // An image counts as the thread names it, its alt text (`renderedWords`).
       plainText: renderedWords(html + mediaHtml, true),
@@ -684,6 +694,7 @@ export function messageReading(
       kind,
       text: message.text ?? "",
       html: prose?.html ?? "",
+      codeBlocks: prose?.codeBlocks ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored
         ? message.body.text

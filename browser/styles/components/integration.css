@@ -42,13 +42,19 @@
    marks. */
 :root {
   --lf-block-control-inset: calc(1px + var(--lf-clear));
+  --lf-code-copy-box: calc(var(--lf-mark-size) + 4px);
 }
-/* Registered as a length so it computes to one, which a hidden control's place reads
-   back (records/block-controls.js, `shownBox`). */
+/* Registered as lengths so they compute to ones, which the place Copy shows in reads
+   back where it is not drawn (records/block-controls.js, `blockControlBoxes`). */
 @property --lf-block-control-inset {
   syntax: "<length>";
   inherits: true;
   initial-value: 5px;
+}
+@property --lf-code-copy-box {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 24px;
 }
 .lf-mark-bar {
   box-sizing: border-box;
@@ -63,10 +69,9 @@
    top border, a pane that clipped the block's surroundings cut it in half or hid it.
    While it shows it covers the first line's last words, which a pointer leaving the
    block uncovers. Hover, keyboard focus, or a tap that stands the user on the source
-   reveals it (records/code-copy.js). Hidden, it takes no presses, so a finger selecting the
+   reveals it (records/block-controls.js). Hidden, it takes no presses, so a finger selecting the
    words beneath it reaches them. Its toolbar is its mark, its padding and its ring. */
 .lf-code-copy {
-  --lf-code-copy-box: calc(var(--lf-mark-size) + 4px);
   position: absolute;
   /* Hidden sources have no anchor; their chrome controls stay outside the window. */
   top: calc(
@@ -96,17 +101,21 @@
    it cannot position (CSS Anchor Positioning, "acceptable anchor element"), and a
    document control stands in two: Leaf's chrome root (chrome.css, `body > div:scope`)
    and, cut, its frame. So a document control is fixed, with the window for its containing
-   block, and its anchor carries it through every scroll. Document controls stand first in
-   `.lf-chrome` (records/block-controls.js) at `z-index: auto`, so every margin row paints
-   over them without giving root-lane rows a stacking context. A control in a Leaf surface,
-   standing beside its block, stays absolute at `z-index: 1`. */
+   block, and its anchor carries it through every scroll. Document controls stand in the
+   chrome's view of them (records/block-controls.js) beneath everything else the chrome
+   draws, so every margin row paints over them; a margin pin keeps clear of Copy where
+   it stands (pin-seating.js, `coverIn`). */
 .lf-block-control-cut {
   pointer-events: none;
 }
-.lf-chrome > .lf-block-controls > *,
-.lf-block-controls .lf-block-control-cut > * {
+.lf-block-control {
+  display: contents;
+}
+.lf-block-controls :is(.lf-code-copy, .lf-heading-link) {
   position: fixed;
-  z-index: auto;
+}
+.lf-block-controls .lf-block-control > * {
+  z-index: -1;
 }
 /* A document block's control stands in chrome, which marks it; one in a Leaf surface
    stands beside its block, so its holder's hover or focus shows it. */
@@ -118,7 +127,7 @@
   pointer-events: auto;
 }
 /* A heading's link stands in the gutter before its first line, centered on that line
-   (records/heading-links.js writes where the line stands in the heading's box). Where the
+   (records/block-controls.js writes where the line stands in the heading's box). Where the
    gutter has no room for it, it stands right after the heading's last line of words
    instead (`.lf-heading-link-end`), leaving the top-right corner free for standing margin
    pins, and clamps inside the heading's box when that line fills its width. Both rules

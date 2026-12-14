@@ -1,4 +1,4 @@
-"""A heading the page gives an address offers a link to it (records/heading-links.js)."""
+"""A heading the page gives an address offers a link to it (records/block-controls.js)."""
 
 import re
 
@@ -173,12 +173,22 @@ def test_each_shown_link_stands_by_its_heading(browser, serve):
         "const h = document.querySelector('#a > h2'); h.tabIndex = -1; h.focus()"
     )
     page.locator("#b > h2").hover()
-    expect(links).to_have_count(3)
+    expect(links).to_have_count(2)
     assert standing() == ["First", "Second"]
 
     # A press leaves focus in the link's button, which keeps it shown when the pointer
     # moves on to another heading.
-    links.nth(2).click()
+    page.locator(LINK).nth(
+        page.evaluate(
+            """(selector) => [...document.querySelectorAll(selector)].findIndex((link) => {
+              const box = link.getBoundingClientRect();
+              const at = document.querySelector('#b > h2').getBoundingClientRect();
+              const middle = (box.top + box.bottom) / 2;
+              return at.top <= middle && middle <= at.bottom;
+            })""",
+            LINK,
+        )
+    ).click()
     page.locator("#named").hover()
     assert standing() == ["Named", "Second"]
     page.mouse.move(2, 2)

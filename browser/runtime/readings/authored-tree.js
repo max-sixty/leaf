@@ -51,6 +51,7 @@ import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/obligations/source.js";
+import { blockAttributes } from "./block-anchors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
@@ -675,7 +676,7 @@ const drawPlainElement = (
   node               ,
   overrides                ,
 ) => {
-  const attrs = mergeSourceAttrs(node, overrides?.attrs);
+  const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
   const group =
     attrs[kernelMarks["reading-role"] .attribute] === "group" ? attrs.id : undefined;
   return group

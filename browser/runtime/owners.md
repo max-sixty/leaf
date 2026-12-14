@@ -139,7 +139,7 @@ where a package answers with the browser's own call instead.
 | The element an id names, read from the element that gives it: its message first, then the page        | `readings/references.js` `authoredElement`                                             |
 | The element an id names: the page's, else one an agent's message keeps, drawn or not                  | `records/thread/messages.js` `addressableAt`                                           |
 | This page's URL with a fragment naming an element, or a widget's key                                  | `base/anchor-coordinate.js` `fragmentUrl`                                              |
-| The address a heading's link names                                                                    | `records/heading-links.js` `headingAddress`                                            |
+| The address a heading's link names                                                                    | `records/block-controls.js` `headingAddress`                                           |
 | The language a file path means                                                                        | `state/registry.js` `langForPath`, from the registry's `$languages`                    |
 | The data a widget's input reads: its source or widget, contract and selected place, or none           | `state/registry.js` `inputBinding`                                                     |
 | Whether an element's body is one `<pre>` holding text, by its declared `content`                      | `state/registry.js` `bodyIsData`, `DATA_CONTENT`                                       |

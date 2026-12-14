@@ -599,11 +599,11 @@ lines is no bar (the maintainer).
       holds the contract. The dial reads its page from Source, its turn is a Model
       target that one Mount follows, and the reader's place is held on the turn's own
       draw; its reading times count the authored words only.
-    - **H. The open member by id**: the deck and the trace comparison hold the member
-      they show by its id rather than its position, so a revision that keeps them drawn
-      and reorders or removes members leaves the reader on their member, or on the next
-      one where it's gone. Today, reordering cards A, B, C to A, C, B while the reader
-      is on C shows B, and removing C shows no card.
+    - **H. The open member by id**: done (#9612); `lf-deck.ts`'s header and
+      `lib/held-member.ts` hold the contract. The deck holds the card it shows by its
+      Source `key` and the comparison its recording by its id, so a revision that keeps
+      them drawn leaves the reader on their member, or on the one after it where it's
+      gone (`heldMember`).
     - **Then, by interaction.** Once step F takes a Mount's own-box work, memos and
       template parsing out of the count, what the widgets' census lists is old
       architecture:

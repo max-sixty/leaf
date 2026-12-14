@@ -1694,6 +1694,42 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         assert user.evaluate("inspectionView()") == pytest.approx(fitted, abs=0.003)
 
 
+def test_dragging_the_overview_moves_the_zoomed_window_to_the_pointer(browser, serve):
+    """A drag across the overview of the whole recording centres the zoomed window
+    where the pointer stands, and moves it along as the pointer moves; it never selects
+    a capture."""
+    url = serve(named_source("playwright-trace-gallery"))
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    user = open_page(browser, url, context=context)
+    widget = user.locator("lf-trace")
+    rail = widget.locator(".lf-trace-scroller")
+    overview = widget.locator(".lf-trace-overview")
+    widget.get_by_role("button", name="Zoom in", exact=True).click()
+    widget.get_by_role("button", name="Zoom in", exact=True).click()
+    rendered(user)
+    selection = widget.locator(".lf-trace-position").inner_text()
+
+    def centre():
+        return rail.evaluate(
+            "el => (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth"
+        )
+
+    overview.scroll_into_view_if_needed()
+    box = overview.bounding_box()
+    y = box["y"] + box["height"] / 2
+    user.mouse.move(box["x"] + box["width"] * 0.25, y)
+    user.mouse.down()
+    rendered(user)
+    assert centre() == pytest.approx(0.25, abs=0.03)
+    user.mouse.move(box["x"] + box["width"] * 0.6, y, steps=6)
+    rendered(user)
+    assert centre() == pytest.approx(0.6, abs=0.03)
+    user.mouse.up()
+    rendered(user)
+    assert centre() == pytest.approx(0.6, abs=0.03)
+    expect(widget.locator(".lf-trace-position")).to_have_text(selection)
+
+
 def test_trace_zoom_and_pan_stay_within_the_fitted_recording(browser, serve):
     """Zoom and native panning change only the visible window, never the capture."""
     url = serve(named_source("playwright-trace-gallery"))

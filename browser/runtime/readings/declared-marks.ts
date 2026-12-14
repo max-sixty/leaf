@@ -106,7 +106,6 @@ const ownMarks = (
   node: MarkableElement,
   declaration: WidgetDeclaration | undefined,
   surface: "page" | "message",
-  inFlow: boolean,
 ): Record<string, string> => {
   const { tag, attrs } = node;
   const content = surface === "message" || !NON_CONTENT_TAGS.has(tag);
@@ -145,18 +144,6 @@ const ownMarks = (
       }
     }
   }
-  // A preformatted block's line breaks are its content, so a line can't reflow into
-  // the measure the way prose does. One standing in the column or a flow takes the
-  // wide room unless its author gave it a width, and layouts.css sizes it to its
-  // longest line within that room.
-  if (
-    surface === "page" &&
-    tag === "pre" &&
-    inFlow &&
-    !Object.hasOwn(painted, KERNEL_MARKS.space.attribute)
-  ) {
-    painted[KERNEL_MARKS.space.attribute] = "wide";
-  }
   if (
     surface === "page" &&
     NATIVE_FLOW_TAGS.has(tag) &&
@@ -178,19 +165,15 @@ export function computeDeclaredMarks(
   surface: "page" | "message" = "page",
 ): Map<MarkableElement, Record<string, string>> {
   const result = new Map<MarkableElement, Record<string, string>>();
-  // `inFlow`: the node stands directly in a column Layout box or a flow.
-  const visit = (node: MarkableElement, inFlow: boolean) => {
+  const visit = (node: MarkableElement) => {
     const declaration = isElementName(node.tag) ? declarations[node.tag] : undefined;
-    const painted = ownMarks(node, declaration, surface, inFlow);
+    const painted = ownMarks(node, declaration, surface);
     result.set(node, painted);
     if (node.tag === "template") return;
-    const handsRoom =
-      Object.hasOwn(painted, KERNEL_MARKS.flow.attribute) ||
-      layoutNames(node.attrs.class).includes("column");
     const childElements: MarkableElement[] = [];
     for (const child of node.children) {
       if (typeof child === "string") continue;
-      visit(child, handsRoom);
+      visit(child);
       childElements.push(child);
     }
     // Bottom-up reach on flows (`data-lf-reach`).
@@ -220,7 +203,7 @@ export function computeDeclaredMarks(
           panes.length === relevant.length ? "only" : "some";
     }
   };
-  for (const node of nodes) if (typeof node !== "string") visit(node, false);
+  for (const node of nodes) if (typeof node !== "string") visit(node);
   if (surface === "page") {
     // Mark a page Layout box and, for a workspace, mark its non-pane body children
     // as Layout reading regions (`data-lf-scroll="layout"`).

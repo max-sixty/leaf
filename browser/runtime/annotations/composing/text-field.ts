@@ -272,7 +272,7 @@ sheet.replaceSync(`
      rules stop at this root. A heading is bold, as the platform draws one, at the size
      of the words around it. A block is drawn line by line, so a code block's frame is
      each line's sides, closed above its first line and below its last, and each code
-     line hangs the rows it wraps onto from its indent behind the mark, as the sent
+     line hangs the rows it wraps onto from its indent, as the sent
      block's lines do (marks.css, \`[data-lf-pre-line]\`).
      Syntax that holds its room while the caret is away, as a rule's or a code fence's
      line does, is there unseen and unspoken. Its glyphs go unfilled while its colour
@@ -330,7 +330,7 @@ sheet.replaceSync(`
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
-    padding-inline: var(--lf-pre-inset); --lf-pre-line-inset: var(--lf-pre-inset); }
+    padding-inline: var(--lf-pre-inset); }
   .lf-md-code-first { border-block-start: 1px solid var(--lf-code-border);
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
@@ -413,8 +413,7 @@ sheet.replaceSync(`
      instead. */
   .cm-line.lf-md-code-pad-start { --lf-pre-line-above: var(--lf-code-line); }
   .cm-line.lf-md-code-pad-end { --lf-pre-line-below: var(--lf-code-line); }
-  /* A line's room above and below is a code block's padding, which a code line's wrap
-     marks stand past (marks.css, \`[data-lf-pre-line]\`). */
+  /* A line's room above and below is a code block's padding. */
   .cm-line {
     padding-block: var(--lf-pre-line-above, 0px) var(--lf-pre-line-below, 0px); }
 `);

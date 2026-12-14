@@ -54,7 +54,7 @@
         "lf-tabs": { "flow": { "when": { "flow": ["page"] } } },
         "lf-tab": { "flow": true }
       },
-      "html": "<main class=\"layout-column\"><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
+      "html": "<main class=\"layout-column\"><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"pictured\"><figure id=\"figure\"><div data-width=\"wide\"></div><figcaption id=\"caption\">c</figcaption></figure></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
       "expected": {
         "own": { "data-lf-flow": "", "data-lf-reach": "wide" },
         "outer": { "data-lf-flow": "", "data-lf-reach": "available" },
@@ -63,33 +63,14 @@
         "laid": {},
         "wrapped": { "data-lf-flow": "" },
         "kept": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "pictured": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "figure": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "caption": {},
         "boxed": { "data-lf-flow": "" },
         "tab": { "data-lf-flow": "", "data-lf-reach": "wide" },
         "grid": { "data-lf-panes": "only" },
         "mixed": { "data-lf-panes": "some" },
         "row": { "data-lf-panes": "only" }
-      }
-    },
-    {
-      "name": "a code block takes the wide room where it stands in the column or a flow",
-      "registry": { "lf-box": {} },
-      "html": "<main class=\"layout-column\"><pre id=\"top\">a</pre><section id=\"sec\"><pre id=\"in-sec\">a</pre></section><section id=\"fig-sec\"><figure id=\"fig\"><pre id=\"in-fig\">a</pre><figcaption id=\"cap\">c</figcaption></figure></section><section id=\"div-sec\"><div id=\"plain\"><pre id=\"in-div\">a</pre></div></section><section id=\"authored-sec\"><pre id=\"authored\" data-width=\"available\">a</pre></section><ul><li><pre id=\"in-li\">a</pre></li></ul><lf-box id=\"box\"><pre id=\"in-widget\">a</pre></lf-box></main>",
-      "expected": {
-        "top": { "data-lf-space": "wide" },
-        "sec": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "in-sec": { "data-lf-space": "wide" },
-        "fig-sec": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "fig": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "in-fig": { "data-lf-space": "wide" },
-        "cap": {},
-        "div-sec": { "data-lf-flow": "" },
-        "plain": {},
-        "in-div": {},
-        "authored-sec": { "data-lf-flow": "", "data-lf-reach": "available" },
-        "authored": { "data-lf-space": "available" },
-        "in-li": {},
-        "box": {},
-        "in-widget": {}
       }
     },
     {

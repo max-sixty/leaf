@@ -808,11 +808,12 @@ kbd:where(:not(.lf-key-badge)) {
 }
 
 /* A code block wraps its long lines, on screen as on paper, as lf-code's lines do
- * (code.css). A line that fits keeps its columns. Each row a line wraps onto starts two
- * columns past the line's own indent, behind a muted ↪ (`readings/code-lines.ts`,
- * `marks.css` `[data-lf-pre-line]`); a block left as authored or read without the
- * runtime hangs wrapped rows two columns from the block's edge (`text-indent`, at most
- * the block's width, as `marks.css` says why).
+ * (code.css). On a column page the block first grows to its longest line, up to the
+ * wide room (`layouts.css`), so a line wraps only past that. A line that fits keeps its
+ * columns. Each row a line wraps onto starts two columns past the line's own indent
+ * (`readings/code-lines.ts`, `marks.css` `[data-lf-pre-line]`); a block left as
+ * authored or read without the runtime hangs wrapped rows two columns from the block's
+ * edge (`text-indent`, at most the block's width, as `marks.css` says why).
  * Sideways only, `hidden` down: `visible` there computes to `auto` beside `auto`,
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {

@@ -286,13 +286,13 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        /* A code block is as wide as its longest line, from the column's width up to
-         * that room, as a table is as wide as its columns: a breakout's whole width
-         * would stand a one-line command in a box far past its words. Every `pre` in
-         * the column or a flow takes the wide room (`declared-marks.ts`), so a line
-         * wraps only past it. */
-        > pre[data-lf-space="wide"] {
-          contain: none;
+        /* A code block that states no width is as wide as its longest line, from the
+         * prose's measure up to the wide room, as a table is as wide as its columns,
+         * so a line wraps only past that room. It is no breakout: its flow's box
+         * keeps the prose's measure, so a ring drawn round the flow crosses a block
+         * wider than the measure. */
+        > pre:not([data-lf-space]) {
+          box-sizing: border-box;
           inline-size: max-content;
           min-inline-size: 100%;
           max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));

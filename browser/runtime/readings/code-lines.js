@@ -1,11 +1,11 @@
 /* Compiled from code-lines.ts by build/typescript.mjs; edit that file. */ /* Each line of a code block in a box of its own, so the rows a long line wraps onto
-   start two columns past that line's indent, behind a muted ↪ that says the row goes
-   on with the line above (code-face.css, `pre`). The face wraps a block's long lines,
-   and CSS has no selector for the rows a wrap makes and no way to indent each line by
-   its own leading columns, so both need a box per line. The user chose the mark: it is
-   how print (LaTeX's fvextra) and terminal editors (Emacs, Vim's `showbreak`) tell a
-   wrapped row from a line break, which no indent does alone, since a real line can
-   start in any column a wrapped row does.
+   start two columns past that line's indent (code-face.css, `pre`), as lf-code's and
+   lf-diff's rows do. The face wraps a block's long lines, and CSS has no way to indent
+   each line by its own leading columns, so the hang needs a box per line. The rows
+   carry no mark: the maintainer chose the hang alone over a ↪ on each wrapped row, as
+   print (LaTeX's fvextra) and terminal editors (Vim's `showbreak`) draw, though a row
+   can then start in the column a deeper line starts in; on a column page a block grows
+   to its longest line before it wraps (layouts.css), which keeps wrapped rows rare.
 
    The boxes change no text. A <span> is phrasing content, not a text block
    (`$passages.phrasing`, kernel-registry.json), and each box holds

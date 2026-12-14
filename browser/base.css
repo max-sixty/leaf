@@ -65,10 +65,8 @@
    - `wide` takes the shared capped width (`--lf-wide`) from the prose's start edge;
    - `available` takes all room the page can give it.
 
-   A `pre` standing in the column or a flow takes `wide`, sized to its longest line
-   (`layouts.css`), since its line breaks are its content. The runtime paints the space
-   as `data-lf-space`, and CSS computes room after chrome strips and occupied margins.
-   An element read as lines of text keeps to the reading measure in
+   The runtime paints it as `data-lf-space`, and CSS computes room after chrome strips and
+   occupied margins. An element read as lines of text keeps to the reading measure in
    its own stylesheet (`max-inline-size: var(--lf-measure)`), as text does. A spatial
    element inside a framed box uses that box's room, not the outer page's. Packages
    arrange content inside the allocation. Size the widget's box

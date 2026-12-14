@@ -230,9 +230,10 @@ to the column's width), and space it with `margin-block`:
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
   boards, large drawings, or playgrounds).
 
-A `table` or `pre` widens only to what its columns or lines need, up to that width (a
-`pre` in the column or a flow takes `wide` without one); breakout follows "Document
-flow" above, and `page-authoring.md`, "Markup", covers sideways table scrolling.
+A `table` widens only to what its columns need, up to that width, and a `pre` in the
+column or a flow widens to its longest line, up to `wide`, without one; breakout follows
+"Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
+scrolling.
 
 A widget that takes `data-height` says in its instructions what the height sets.
 

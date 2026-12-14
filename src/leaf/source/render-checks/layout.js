@@ -88,8 +88,7 @@ function takesItsWords(el) {
 // Advice about a declared space that doesn't do what it asks. A block breaks out only
 // from the column or a flow in it, so a holder can keep it in, and one that does break
 // out can take the words it holds off the column. Either may be deliberate, so this
-// reading never refuses a page. A space is declared by the page's `data-width` or a
-// widget's registry entry; the room a `pre` takes by default asks nothing of its holder.
+// reading never refuses a page.
 function containedSpace() {
   const page = pageDocument();
   if (!page) return [];
@@ -97,7 +96,6 @@ function containedSpace() {
     if (skipped(el) || !el.checkVisibility()) return [];
     if (breaksOut(el) && takesItsWords(el))
       return [{ code: "words-off-column", at: at(el), place: place(el) }];
-    if (!el.hasAttribute("data-width") && !el.localName.includes("-")) return [];
     const holders = [];
     for (let holder = el.parentElement; holder; holder = holder.parentElement) {
       if (holder.matches(".layout-column"))

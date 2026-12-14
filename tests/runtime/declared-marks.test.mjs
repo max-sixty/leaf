@@ -53,7 +53,7 @@ for (const fixture of cases) {
 test("declared marks on message surface omit space and flow while keeping inline/bound/role", () => {
   const holder = document.createElement("div");
   holder.innerHTML =
-    '<section id="s"><lf-board id="b" data-width="available"></lf-board><lf-feed id="f"></lf-feed><lf-zone id="z" label="Pane"></lf-zone><pre id="p">a</pre></section>';
+    '<section id="s"><lf-board id="b" data-width="available"></lf-board><lf-feed id="f"></lf-feed><lf-zone id="z" label="Pane"></lf-zone></section>';
   const nodes = [...holder.children].map(toNode);
   const painted = computeDeclaredMarks(
     nodes,
@@ -72,7 +72,6 @@ test("declared marks on message surface omit space and flow while keeping inline
   for (const node of nodes) collect(node);
   assert.deepEqual(byId.get("s"), {});
   assert.deepEqual(byId.get("b"), {});
-  assert.deepEqual(byId.get("p"), {});
   assert.deepEqual(byId.get("f"), { "data-lf-bound": "end" });
   assert.deepEqual(byId.get("z"), {
     "data-lf-reading-role": "pane",

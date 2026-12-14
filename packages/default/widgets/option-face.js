@@ -43,9 +43,9 @@ export const Face = Schema.Struct({
 export const markOf = (option         )                     =>
   option.querySelector             (":scope > .lf-pick[role=checkbox]");
 
-// The options the group's view draws.
+// The options the group's view draws that are not hidden by a filter or collapsed state.
 const optionsOf = (group         )                => [
-  ...group.querySelectorAll             (":scope > lf-option"),
+  ...group.querySelectorAll             (":scope > lf-option:not([hidden])"),
 ];
 
 /** The arrows' walk over `group`'s marks, in its options' order. */
@@ -262,7 +262,9 @@ export const OptionItem =      (
     offered,
     face,
     collapsed,
+    filteredOut = false,
   }
+
 
 
 
@@ -276,7 +278,8 @@ export const OptionItem =      (
   drawSource(h, node, {
     attrs: {
       selected: face.checked ? "" : null,
-      hidden: collapsed ? "until-found" : null,
+      hidden: collapsed || filteredOut ? "until-found" : null,
+      "data-lf-filter-hidden": filteredOut ? node.key : null,
       "data-lf-form": face.form,
       "data-lf-settled": face.settled ? "" : null,
     },
@@ -305,7 +308,9 @@ export const AddedOptionItem =      (
     offered,
     face,
     collapsed,
+    filteredOut = false,
   }
+
 
 
 
@@ -325,7 +330,8 @@ export const AddedOptionItem =      (
     .attr("data-lf-form", face.form)
     .attr("data-lf-settled", face.settled ? "" : undefined)
     .attr("selected", face.checked ? "" : undefined)
-    .attr("hidden", collapsed ? "until-found" : undefined)
+    .attr("hidden", collapsed || filteredOut ? "until-found" : undefined)
+    .attr("data-lf-filter-hidden", filteredOut ? `added:${id}` : undefined)
     .children(
       optionChrome(h, {
         keys,

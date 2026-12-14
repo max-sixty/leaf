@@ -124,14 +124,17 @@ const Where = {
   // The drawing's thread scope, whose place the user may stand at, or "" for none.
   at: Schema.String,
 };
+// Where an owner's rows stand: around the drawing's element that carries `scope` while
+// the user is in it, else at the place beside them the drawing stands with (`place`).
 const standing = (
   { scope, of }                               ,
   here         ,
   rows                   ,
+  place                                                            = "card",
 )           =>
   here
     ? { scope, of, title: TITLE, stands: "around", rows }
-    : { scope: "card", of, title: TITLE, stands: "page", rows };
+    : { scope: place, of, title: TITLE, stands: "page", rows };
 
 /** Reports `rows`, a thread's own commands as its drawing offers them, while the user is
  *  in the drawing or at the place it is drawn with. It draws nothing. */
@@ -341,16 +344,25 @@ const MessageTargets = Html.component({
       keys: ["y"],
       does: message.links ? "runs" : "unavailable",
     };
-    const report = (name        , rows                   ) =>
+    // Each owner its own scope, around the drawing or beside the user.
+    const report = (
+      name        ,
+      place                                                  ,
+      rows                   ,
+    ) =>
       KeyScopeRows(h, {
         key: name,
-        props: { scope: standing({ scope: name, of }, here, rows) },
+        props: { scope: standing({ scope: name, of }, here, rows, place) },
         onEmit: { Pressed: (pressed) => pressed },
       });
     return contents(h, [
-      !inNone && at.id === message.id ? report(scope, [copy, link]) : null,
-      inNone && latest ? report(`${scope}.latest`, [copy]) : null,
-      inNone && message.id === of ? report(`${scope}.opening`, [link]) : null,
+      !inNone && at.id === message.id
+        ? report(scope, "card.messages", [copy, link])
+        : null,
+      inNone && latest ? report(`${scope}.latest`, "card.latest", [copy]) : null,
+      inNone && message.id === of
+        ? report(`${scope}.opening`, "card.opening", [link])
+        : null,
     ]);
   },
 });

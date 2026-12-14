@@ -105,8 +105,13 @@ const PLACES = [
   "page search",
   "target picker",
   "region capture",
-  // Beside them.
+  // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
+  // messages' copy keys each in one of their own, nearer first (records/thread/
+  // thread-keys.ts, `MessageKeys`).
   "card",
+  "card.messages",
+  "card.latest",
+  "card.opening",
   "composer",
   "selection",
   "change card",

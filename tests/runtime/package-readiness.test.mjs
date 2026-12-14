@@ -151,6 +151,38 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       assert.equal(cardC.hasAttribute("hidden"), false);
       assert.equal(cardA.getAttribute("hidden"), "");
 
+      // A holder with an id whose members carry none: the store names no member, so a
+      // reveal of a hidden one opens it and the widget hears it.
+      const plain = document.createElement("lf-package-views");
+      plain.id = "package-plain";
+      plain.setAttribute("data-lf-gen", "");
+      plain.innerHTML =
+        '<article class="view">A</article><article class="view">B</article>';
+      document.body.append(plain);
+      const [plainA, plainB] = plain.children;
+      const plainViews = viewsOf(plain);
+      /** @type {Element[]} */
+      const plainRevealed = [];
+      const plainScope = Scope.makeUnsafe();
+      Effect.runFork(
+        Stream.runForEach(plainViews.reveals, (member) =>
+          Effect.sync(() => {
+            plainRevealed.push(member);
+          }),
+        ).pipe(Scope.provide(plainScope)),
+      );
+      try {
+        Effect.runSync(plainViews.show(plainA));
+        getService(Views).reveal(plain, plainB);
+        await drawn();
+        assert.equal(plainB.hasAttribute("hidden"), false);
+        assert.equal(plainA.getAttribute("hidden"), "");
+        assert.deepEqual(plainRevealed, [plainB]);
+      } finally {
+        await Effect.runPromise(Scope.close(plainScope, Exit.void));
+        plain.remove();
+      }
+
       // Leaf's travel opens a hidden member in a shadow root through the same owner.
       const shadowHost = document.createElement("div");
       const shadow = shadowHost.attachShadow({ mode: "open" });

@@ -269,9 +269,11 @@ export const viewsLayer = Layer.effect(
     // the holder off `from`, and the member whose place the reader leaves, on a
     // page-flow holder.
     const plan = (holder: Element, member: Element | null, from: Element | null) => {
-      const shown = holder.id ? registry.get(lastShownAtom(holder.id)) : undefined;
+      // A store that names no member, as for members with no id, says nothing of which
+      // one shows.
+      const shown = holder.id ? registry.get(lastShownAtom(holder.id)) : null;
       const changes =
-        member !== null && (shown === undefined || shown !== memberIdOf(member));
+        member !== null && (shown === null || shown !== memberIdOf(member));
       const switched = changes && from !== null && member !== from;
       const left = switched && from.id && member.id && inPageFlow(holder) ? from : null;
       return { changes, switched, left };
@@ -330,11 +332,14 @@ export const viewsLayer = Layer.effect(
           // Command, which goes on, so what it does next, such as focusing a tab, comes
           // before the restore; its scope ends the flush's registration.
           const restored = Promise.withResolvers<void>();
+          let waiting = true;
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* Renderer.onFlush({
                 after: () => {
-                  if (member.hasAttribute("hidden") && member.isConnected) return;
+                  if (!waiting || (member.hasAttribute("hidden") && member.isConnected))
+                    return;
+                  waiting = false;
                   restore();
                   restored.resolve();
                 },

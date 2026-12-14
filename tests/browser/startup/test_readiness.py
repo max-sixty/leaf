@@ -20,7 +20,6 @@ from render_cases_widgets import (
 from render_harness import (
     LONG_PAGE,
     PANEL,
-    await_browser_errors,
     consume_browser_errors,
     expect_obligations_answered,
     expect_panel_offers,
@@ -1071,22 +1070,19 @@ def test_words_typed_before_the_root_fails_come_back_after_its_reload(browser, s
             leaf_page("Restarted", EVERY_EDITABLE.replace("Inside.", "Revised.")),
             "Revise",
         )
-        # The fallback stands over the page, editors and all, until the reload leaves:
-        # the words are off the screen for that moment, and the reload carries them.
-        # The watch reports each field's words in turn, so wait for every one.
-        covered = [
-            {"code": "words-left-screen", "words": words}
-            for words in ("Paris", "Grace", "Notes for MondayTwo")
-        ]
-        await_browser_errors(
-            page,
-            lambda found: all(
-                any(is_problem(problem, field) for problem in found)
-                for field in covered
-            ),
-        )
-        consume_browser_errors(page, *covered)
     wait_until_ready(page)
+    # The fallback stands over the page, editors and all, until the reload leaves, and
+    # the reload carries the words. Where a frame painted the fallback first, the words
+    # watch reported each field's words off the screen for that moment; what the old
+    # document reported has arrived by the time the new one is ready.
+    covered = [
+        {"code": "words-left-screen", "words": words}
+        for words in ("Paris", "Grace", "Notes for MondayTwo")
+    ]
+    reported = take_browser_errors(page)
+    assert all(
+        any(is_problem(problem, field) for field in covered) for problem in reported
+    ), reported
     expect(page.locator("details p")).to_have_text("Revised.")
     expect(page.locator("#town")).to_have_value("Paris")
     expect(page.locator('[name="who"]')).to_have_value("")

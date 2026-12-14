@@ -717,6 +717,46 @@ def test_filtering_a_diff_keeps_its_field_and_toolbar_controls_fixed(browser, se
     expect(diff.locator(".lf-diff-search")).to_have_count(0)
 
 
+def test_what_follows_a_diff_stays_put_while_a_filter_applies(browser, serve):
+    """A filter that hides most files keeps the room the files took on screen, so the
+    page's words after the diff stay where the user saw them as they type; clearing the
+    filter gives the room back to the files."""
+    url = serve(
+        MANIFEST_DIFF_PAGE.replace(
+            "</lf-diff>", "</lf-diff><p id='after'>Words after the diff.</p>"
+        )
+    )
+    patch = "".join(
+        f"diff --git a/src/file-{index}.py b/src/file-{index}.py\n"
+        f"--- a/src/file-{index}.py\n+++ b/src/file-{index}.py\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+        for index in range(4)
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch_manifest(patch))
+    page = open_page(browser, url)
+    resized(page, 1280, 844)
+    diff = page.locator("#patch")
+    after = page.locator("#after")
+    rows = diff.locator(".lf-diff-file:not([hidden])")
+    expect(rows).to_have_count(4)
+    rendered(page)
+    top = after.evaluate("node => node.getBoundingClientRect().top")
+    assert top < 844, "the words after the diff stand in view, so the case shows a move"
+    search = diff.locator(".lf-diff-search input")
+    search.fill("file-0.py")
+    expect(rows).to_have_count(1)
+    rendered(page)
+    assert after.evaluate("node => node.getBoundingClientRect().top") == pytest.approx(
+        top, abs=1
+    )
+    search.fill("")
+    expect(rows).to_have_count(4)
+    rendered(page)
+    assert after.evaluate("node => node.getBoundingClientRect().top") == pytest.approx(
+        top, abs=1
+    )
+
+
 def test_clearing_a_filter_that_hid_a_step_s_file_says_no_place_again(browser, serve):
     """A filter that hides the file a step reached takes the step's walk stop with it,
     so clearing the filter draws the file again without the panel saying the step's

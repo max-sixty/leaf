@@ -24,7 +24,10 @@ import {
   TabSearch,
   TabSet,
   TabsMessage,
-  TrackStrip,
+  FollowReveals,
+  MeasureBar,
+  MeasureStrip,
+  TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
 
@@ -410,7 +413,11 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(TrackStrip);
+    scene
+      .expectMount(FollowReveals)
+      .expectMount(MeasureStrip)
+      .expectMount(MeasureBar)
+      .expectMount(TrackTravel);
     for (const id of ["one", "two", "three"])
       scene.expectMount(Locator.attr("aria-controls", id), TitleWhereCut({}));
     // In a side list each panel is a reading region, and so is the list once it holds
@@ -422,13 +429,8 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     assert.equal(list(), "");
     scene
       .mounted(
-        TrackStrip,
-        TabsMessage.ResizedStrip({
-          vertical: true,
-          holds: true,
-          thin: false,
-          rtl: false,
-        }),
+        MeasureStrip,
+        TabsMessage.ResizedStrip({ vertical: true, holds: true, rtl: false }),
       )
       .resolve(ShowTab, Component.noop)
       .resolve(HideDrawer, Component.noop);

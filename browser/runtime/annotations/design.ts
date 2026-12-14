@@ -5,6 +5,7 @@ import { shownBox } from "../dom/geometry.js";
 import { keepsText, layoutPx } from "../lib/keeps.js";
 import { paintSet, paintStand } from "../readings/target-paint-geometry.js";
 import { labelAim } from "../readings/target-paint.js";
+import { choosingTarget } from "./composing/target-picker.js";
 import { el } from "../lib/elements.js";
 import { tabStore } from "../state/tab-store.js";
 import {
@@ -29,11 +30,11 @@ import {
   Component,
   Context,
   Effect,
-  Equal,
   Html,
   Layer,
   Mount,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -73,14 +74,15 @@ import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
 // keys, its legend and the aim read it through `get`, so they follow it.
 const designMode = createStateAtom(false);
 const DesignMode = UiAtom.share(designMode.atom, { name: "DesignMode" });
-// Whether the target picker stands over the legend, which the aim says as the picker
-// arms (composing/aim.js, `armChanged`): the aim's edge until the picker is a view.
-export const legendPicking = createStateAtom(false);
 // The name of what the aim marks while Design mode stands, which the aim writes at each
-// refresh (composing/aim.js, `refreshAim`), the label standing again at the aim's corner
-// each time: the aim's edge until the aim is a view. A new value at each refresh, since
-// the aim may have moved under an unchanged name.
-export const inspected = createStateAtom<{ readonly name: string } | null>(null);
+// refresh (composing/aim.js, `refreshAim`): the aim's edge until the aim is a view.
+// `placed` counts the aim's placements, so the label stands again at the aim's corner
+// when the aim moves under an unchanged name.
+export const inspected = createStateAtom<{
+  readonly name: string;
+  readonly placed: number;
+} | null>(null);
+const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 
 // A page mode the user is in for a batch of design remarks. The press the mode is made
 // of is not a key at all, so that row binds nothing and says nothing on the line, the
@@ -92,54 +94,50 @@ export const inspected = createStateAtom<{ readonly name: string } | null>(null)
 // opened, then the mode. The way in is the page's; the mode's own scope takes the
 // letter back out, nearer than the page.
 const DESIGN_EXIT = { scope: "design mode", command: "design.mode.exit" } as const;
-const DesignScopes = UiAtom.share(
-  Atom.make((get): readonly KeyScope[] => {
-    const on = get(designMode.atom);
-    const door: KeyScope = {
-      scope: "page",
+const designScopes = (on: boolean): readonly KeyScope[] => {
+  const door: KeyScope = {
+    scope: "page",
+    stands: "page",
+    title: null,
+    rows: [
+      {
+        command: "design.mode.enter",
+        title: "design mode",
+        description: "Comment on how the page looks and works",
+        keys: ["l"],
+        touch: { words: "Design mode", group: "annotate" },
+        does: on ? "unavailable" : "runs",
+      },
+    ],
+  };
+  if (!on) return [door];
+  return [
+    door,
+    {
+      scope: DESIGN_EXIT.scope,
       stands: "page",
-      title: null,
+      title: "In Design mode",
+      stance: { says: "Design", exit: DESIGN_EXIT.command },
       rows: [
         {
-          command: "design.mode.enter",
-          title: "design mode",
-          description: "Comment on how the page looks and works",
-          keys: ["l"],
-          touch: { words: "Design mode", group: "annotate" },
-          does: on ? "unavailable" : "runs",
+          command: "design.mode.comment",
+          title: "Comment on appearance",
+          description:
+            "Click a widget, control or picture. Text still selects as usual",
+          keys: [],
+          label: "click",
+          does: "browser",
+        },
+        {
+          command: DESIGN_EXIT.command,
+          title: "exit Design mode",
+          keys: ["l", "Escape"],
+          does: "runs",
         },
       ],
-    };
-    if (!on) return [door];
-    return [
-      door,
-      {
-        scope: DESIGN_EXIT.scope,
-        stands: "page",
-        title: "In Design mode",
-        stance: { says: "Design", exit: DESIGN_EXIT.command },
-        rows: [
-          {
-            command: "design.mode.comment",
-            title: "Comment on appearance",
-            description:
-              "Click a widget, control or picture. Text still selects as usual",
-            keys: [],
-            label: "click",
-            does: "browser",
-          },
-          {
-            command: DESIGN_EXIT.command,
-            title: "exit Design mode",
-            keys: ["l", "Escape"],
-            does: "runs",
-          },
-        ],
-      },
-    ];
-  }).pipe(Atom.withEquality(Equal.equals)),
-  { name: "DesignScopes", schema: Schema.Array(KeyScope) },
-);
+    },
+  ];
+};
 
 /** A press of Design mode's way in or out: the mode set `on`, and said. */
 class SetDesignMode extends Command.Service<SetDesignMode>()("leaf/SetDesignMode", {
@@ -151,14 +149,14 @@ export const DesignKeys = Html.component({
   name: "DesignKeys",
   model: Schema.Null,
   message: DesignKeysMessage,
-  reads: { scopes: DesignScopes },
+  reads: { on: DesignMode },
 }).make({
   init: () => null,
   update: { Pressed: ($, { on }) => $.run(SetDesignMode.make({ on })) },
   view: (h) =>
     contents(
       h,
-      h.reads.scopes.map((scope) =>
+      designScopes(h.reads.on).map((scope) =>
         KeyScopeRows(h, {
           key: scope.scope,
           props: { scope },
@@ -468,31 +466,37 @@ const PaintLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
 // The design name under the pointer stands at the aim box's corner, in the aim's
 // planes (readings/target-paint.js, `labelAim`), in a stand of its own in the box it
 // stands on, for as long as that box stands. Paint about the page, like the legend.
-const LabelAim = Mount.make("Design.inspect", {}, (host: HTMLElement) =>
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const stand = paintStand();
-    const label = el("div", "lf-ui lf-inspect");
-    stand.carrier.append(label);
-    host.append(stand.root);
-    const show = (shown: { readonly name: string } | null) => {
-      label.classList.toggle("lf-shown", Boolean(shown));
-      if (!shown) return;
-      keepsText(label, shown.name);
-      labelAim(stand, label);
-    };
-    show(registry.get(inspected.atom));
-    const stop = registry.subscribe(inspected.atom, show);
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        stop();
-        stand.root.remove();
-      }),
-    );
-    return Component.noop;
-  }),
+const LabelAim = Mount.make(
+  "Design.inspect",
+  { args: { name: Schema.NullOr(Schema.String), placed: Schema.Number } },
+  (host: HTMLElement, shown, changes) =>
+    Effect.gen(function* () {
+      const stand = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const made = paintStand();
+          host.append(made.root);
+          return made;
+        }),
+        (made) => Effect.sync(() => made.root.remove()),
+      );
+      const label = el("div", "lf-ui lf-inspect");
+      stand.carrier.append(label);
+      const show = ({ name }: { readonly name: string | null }) =>
+        Effect.sync(() => {
+          label.classList.toggle("lf-shown", name !== null);
+          if (name === null) return;
+          keepsText(label, name);
+          labelAim(stand, label);
+        });
+      yield* show(shown);
+      yield* Stream.runForEach(changes, show).pipe(Effect.forkScoped);
+      return Component.noop;
+    }),
 );
-const Picking = UiAtom.share(legendPicking.atom, { name: "LegendPicking" });
+const Choosing = UiAtom.share(
+  Atom.make((get) => choosingTarget(get)),
+  { name: "ChoosingTarget" },
+);
 /** Design mode's legend: a box for every addressable element near the window while the
  *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a
  *  screen reader; the mode's announcement and the names under the pointer are the
@@ -502,7 +506,7 @@ export const DesignLegend = Html.component({
   name: "DesignLegend",
   model: Schema.Null,
   message: Schema.Never,
-  reads: { on: DesignMode, picking: Picking },
+  reads: { on: DesignMode, picking: Choosing, inspected: Inspected },
 }).make({
   init: () => null,
   update: {},
@@ -516,7 +520,15 @@ export const DesignLegend = Html.component({
               .class(h.reads.picking && "lf-picking")
               .attr("aria-hidden", "true")
               .onMount(PaintLegend({})),
-            h.div.class("lf-ui").attr("aria-hidden", "true").onMount(LabelAim({})),
+            h.div
+              .class("lf-ui")
+              .attr("aria-hidden", "true")
+              .onMount(
+                LabelAim({
+                  name: h.reads.inspected?.name ?? null,
+                  placed: h.reads.inspected?.placed ?? 0,
+                }),
+              ),
           ]
         : [],
     ),
@@ -571,13 +583,7 @@ export function createDesignMode({
     composer.openComposer(anchor, "");
   }
 
-  function destroy() {
-    leavePageMode("design");
-    designMode.set(false);
-  }
-
   return {
-    destroy,
     active: (get: AtomRead = readAtom) => get(designMode.atom),
     // The tab's kept mode, restored without a word (state/restore-state.js).
     setActive: setDesignMode,

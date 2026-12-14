@@ -1429,7 +1429,7 @@ html[data-lf-draw-mode] {
   /* The legend is drawn after the chrome's other paint (document-root.js), and stands
      under it, the aim's name over the tag it repeats. */
   .lf-legend > .lf-paint-stand {
-    z-index: var(--lf-z-legend);
+    z-index: calc(var(--lf-z-page-paint) - 1);
   }
   .lf-legend-box {
     position: absolute;

@@ -12,7 +12,7 @@ import {
 } from "../../base/pointer.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
-import { inspected, legendPicking } from "../design.js";
+import { inspected } from "../design.js";
 import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
 import { clearAim, paintAim } from "../../readings/target-paint.js";
@@ -136,7 +136,8 @@ export function createAim({
     paintCrosshair(under && !leafSurface(under) ? under : null);
   }
   // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
-  // `labelAim`).
+  // `labelAim`), and again at each placement of the aim.
+  let placements = 0;
   function paintInspect(target                              ) {
     if (!target) {
       inspected.set(null);
@@ -145,7 +146,7 @@ export function createAim({
     const name = target.anchor.part
       ? `${target.anchor.part} · ${designName(target.element)}`
       : designName(target.element);
-    inspected.set({ name });
+    inspected.set({ name, placed: ++placements });
   }
   function refreshAim() {
     refreshCrosshair();
@@ -173,11 +174,6 @@ export function createAim({
   }
   // Called when either source of the arm changes.
   function armChanged() {
-    // Picker keys name the Design legend's corners while the picker owns the choice, so
-    // the legend's tags step aside (chrome.css). The mark stands on the legend, which
-    // holds every box and tag, since a custom property changing on the root restyles
-    // every element of the page (state/root-state.js).
-    legendPicking.set(targetPicker.active(readAtom));
     refreshAim();
   }
   function setAiming(on         ) {

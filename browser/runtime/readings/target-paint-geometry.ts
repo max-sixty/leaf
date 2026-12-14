@@ -63,7 +63,7 @@ type PaintItem = {
   | { target?: null; rect: PaintBox }
   | { target: Element; rect?: PaintBox | ((placed: Placement) => PaintBox) }
 );
-type GroupStand = PaintStand<null> & { members: PaintMember[] };
+type GroupStand = PaintStand & { members: PaintMember[] };
 type PaintEntry = {
   stand: GroupStand;
   stood: Stood;
@@ -88,11 +88,9 @@ type ReadPaint = { node: PaintNode; target: Element | null } & (
       at: Box | null;
     }
 );
-export type PaintStand<B extends (Element & ElementCSSInlineStyle) | null> = {
+export type PaintStand = {
   root: HTMLDivElement;
   carrier: HTMLDivElement;
-  box: B;
-  anchored: boolean;
   frames: { level: CutLevel; frame: HTMLElement }[];
 };
 
@@ -114,21 +112,14 @@ export type PaintStand<B extends (Element & ElementCSSInlineStyle) | null> = {
 // stands where the window holds it as measured, and the pass a scroll brings places them
 // again. The stand, not the box, carries the paint's stacking (`data-lf-paint-plane`),
 // since the frames it holds stack what they hold.
-export function paintStand(
-  box: Element & ElementCSSInlineStyle,
-): PaintStand<Element & ElementCSSInlineStyle>;
-export function paintStand(box?: null): PaintStand<null>;
-export function paintStand(
-  box: (Element & ElementCSSInlineStyle) | null = null,
-): PaintStand<(Element & ElementCSSInlineStyle) | null> {
+export function paintStand(): PaintStand {
   const root = document.createElement("div");
   root.className = "lf-ui lf-target-paint lf-paint-stand";
   root.style.position = "fixed";
   const carrier = document.createElement("div");
   carrier.className = "lf-paint-carrier";
-  if (box) carrier.append(box);
   root.append(carrier);
-  return { root, carrier, box, anchored: false, frames: [] };
+  return { root, carrier, frames: [] };
 }
 
 // The box an anchor carries `el` by for a stand at `root`: its anchor box
@@ -185,13 +176,12 @@ function anchorLevels<L extends Level>(
 // corner stands at. It reads neither style nor layout, so a pass can stand many stands
 // after its writes begin.
 function standIn(
-  stand: PaintStand<(Element & ElementCSSInlineStyle) | null>,
+  stand: PaintStand,
   placed: { levels: (Level & AnchorLevel)[] },
   anchored: boolean,
 ): Stood {
   const { levels } = placed;
   anchored &&= levels.every(({ holder, anchor }) => !holder || anchor !== null);
-  stand.anchored = anchored;
   stand.frames = cutFrames(
     levels.map(({ anchor, at, reading, band, axes }) => ({
       anchor: anchored ? anchor : null,
@@ -246,10 +236,7 @@ export function standBox(
 // Stands `stand`'s frames over `placed`, anchored to its surface where the anchor
 // reaches, and answers how a box in it stands (`standBox`) with the anchor and where it
 // was read.
-export function standAt(
-  stand: PaintStand<(Element & ElementCSSInlineStyle) | null>,
-  placed: Placement,
-) {
+export function standAt(stand: PaintStand, placed: Placement) {
   const anchor = anchoredBy(placed.surface, stand.root);
   const at = anchor && anchorBox(anchor);
   const levels = anchorLevels(placed.levels, stand.root);
@@ -528,7 +515,7 @@ export function paintSet(
 
 // A stand whose box is put away keeps no frames, which would hold the scrollers they are
 // anchored to after a revision removed them.
-function dropStand(stand: PaintStand<(Element & ElementCSSInlineStyle) | null>) {
+function dropStand(stand: PaintStand) {
   stand.frames = cutFrames(
     [],
     stand.frames.map(({ frame }) => frame),

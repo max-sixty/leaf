@@ -87,7 +87,7 @@ export function paintAim(element                , surface                 ) {
 // inside it otherwise, and inside the corner of what shows where a cut hides the box's
 // own. It stands in the plane the scrolls carry that corner in, so a scroll carries it
 // with what it names.
-export function labelAim(labelStand                  , node             ) {
+export function labelAim(labelStand            , node             ) {
   if (!aimed) return;
   const {
     placed,

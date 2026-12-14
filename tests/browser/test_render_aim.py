@@ -4913,34 +4913,36 @@ def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve)
     resized(page, 1280, 800)
     _design_mode(page)
     page.wait_for_function(LEGEND_TRUE)
-    resized(page, 720, 800)
-    # The first frame drawn after the resize, read once it has painted.
-    placed = page.evaluate(
-        f"""() => new Promise((resolve) =>
-          requestAnimationFrame(() => setTimeout(() => resolve(({LEGEND_TRUE})()), 0)))"""
+    # Read in the first frame the resize draws, after the frame's own callbacks and
+    # before it paints.
+    page.evaluate(
+        f"""() => {{
+          window.lfPlaced = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfPlaced = ({LEGEND_TRUE})();
+          }}), {{ once: true }});
+        }}"""
     )
-    assert placed
+    page.set_viewport_size({"width": 720, "height": 800})
+    page.wait_for_function("() => window.lfPlaced !== undefined")
+    assert page.evaluate("() => window.lfPlaced")
 
 
-def test_the_legend_keeps_boxes_only_near_the_window(browser, serve):
-    """On a page far taller than the window, the legend draws boxes for what stands near
-    the window rather than for everything the page holds, so its work follows the window
-    and not the page's length; a scroll brings the next boxes in."""
+def test_the_legend_attaches_boxes_only_near_the_window(browser, serve):
+    """On a page far taller than the window, the legend's boxes stand in the document only
+    for what stands near the window: a scroll brings a distant paragraph's box in and
+    takes out the box of one it leaves far behind."""
     page = open_page(browser, serve(LONG_PAGE))
     resized(page, 1280, 600)
     _design_mode(page)
     page.wait_for_function(LEGEND_TRUE)
-    counts = """() => ({
-      standing: [...document.querySelectorAll('.lf-legend-box')].filter(
-        (box) => box.isConnected).length,
-      named: document.querySelectorAll('main [id]').length,
-    })"""
-    first = page.evaluate(counts)
-    assert 0 < first["standing"] < first["named"], first
-    page.evaluate("() => { document.scrollingElement.scrollTop = 3000; }")
-    expect(page.locator('.lf-legend-box[data-lf-for="p30"]')).to_be_visible()
-    later = page.evaluate(counts)
-    assert later["standing"] < later["named"], later
+    near = page.locator('.lf-legend-box[data-lf-for="p1"]')
+    far = page.locator('.lf-legend-box[data-lf-for="p55"]')
+    expect(near).to_be_attached()
+    expect(far).not_to_be_attached()
+    page.evaluate("() => document.getElementById('p55').scrollIntoView()")
+    expect(far).to_be_attached()
+    expect(near).not_to_be_attached()
 
 
 def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serve):

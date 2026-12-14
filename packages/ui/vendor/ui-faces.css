@@ -965,7 +965,7 @@ table {
  * is as wide as its columns need up to the wide room, and keeps at least the reading
  * column, so its caption runs the column's width. Kept here beside `display: block` so
  * native tables on unthemed and `ui` pages are never spread. */
-@container style(--lf-allocates-space: 1) and (not style(--lf-prose-measure: 0px)) {
+@container not style(--lf-prose-measure: 0px) {
   table {
     min-inline-size: min(100%, var(--lf-col));
   }

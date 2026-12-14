@@ -1592,23 +1592,31 @@ def test_authored_blocks_choose_wide_or_available_space(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, engine):
+def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
+    request, serve, engine
+):
     """A code block's line breaks are its content, so a `pre` standing in the column or
     a flow takes the wide room, sized to its longest line (layouts.css): one whose
     lines fit keeps the column's width, a longer one grows from the prose's start edge
-    to fit its line, and one whose line runs past wide stops there and wraps. Its flow
-    reaches round it (`declared-marks.ts`), so a comment's card beside the flow stands
-    clear of the block. A figure is part of the page's flow, so a block in one breaks
-    out while its caption keeps the column; a block in a plain `div` keeps its box.
-    The engine sizes the block to its content, so Firefox runs it too."""
+    to fit its line, and one whose line runs past wide stops there and wraps. A table
+    that states no width is as wide as its columns need in the same room: a short one
+    keeps the column, and a long one stops at wide. Each flow reaches round its block
+    (`declared-marks.ts`), so a comment's card beside the flow stands clear of it. A
+    figure is part of the page's flow, so a block in one breaks out while its caption
+    keeps the column; a block in a plain `div`, or in a flow a `div` holds, keeps its
+    box, so a short captioned table there keeps the wrapper's width. The engine sizes
+    the block to its content, so Firefox runs it too."""
 
     def line(chars: int) -> str:
         return ("value = compute(" + "x" * chars)[:chars]
 
+    def row(cells: int) -> str:
+        return "<tr>" + "".join(f"<td>measured-value-{i:02}</td>" for i in range(cells))
+
     source = leaf_page(
-        "Code block widths",
+        "Code block and table widths",
         f"""
-<h1 id="title">Code block widths</h1>
+<h1 id="title">Code block and table widths</h1>
 <p id="prose">Standard prose.</p>
 <section id="blocks">
   <pre id="short"><code>{line(40)}</code></pre>
@@ -1618,68 +1626,50 @@ def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, 
     <figcaption id="caption">A caption under the block.</figcaption></figure>
   <div><pre id="held"><code>{line(140)}</code></pre></div>
 </section>
+<section id="tables">
+  <table id="short-table">{row(2)}</table>
+  <table id="long-table">{row(12)}</table>
+</section>
+<div id="wrapper"><section><table id="wrapped-table">
+  <caption>Route distances, with the numeric columns aligned on the right</caption>
+  {row(2)}</table></section></div>
 """,
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1440, 900)
     at = page.evaluate("""() => Object.fromEntries(
-      ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held']
+      ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held',
+       'tables', 'short-table', 'long-table', 'wrapper', 'wrapped-table']
         .map(id => {
           const {left, right, width, height} =
             document.getElementById(id).getBoundingClientRect();
           return [id, {left, right, width, height}];
         }))""")
     prose, wide = at["prose"]["width"], wide_width(page)
-    assert at["short"]["width"] == pytest.approx(prose, abs=1), at
+    for id in ("short", "short-table"):
+        assert at[id]["width"] == pytest.approx(prose, abs=1), (id, at)
     assert prose + 50 < at["medium"]["width"] < wide - 50, at
-    for id in ("long", "figured"):
+    for id in ("long", "figured", "long-table"):
         assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
     assert at["long"]["height"] > at["medium"]["height"], at
-    for flow, block in (("blocks", "long"), ("figure", "figured")):
+    for flow, block in (
+        ("blocks", "long"),
+        ("figure", "figured"),
+        ("tables", "long-table"),
+    ):
         assert at[flow]["right"] >= at[block]["right"] - 1, (flow, at)
     assert at["caption"]["width"] == pytest.approx(prose, abs=1), at
     assert at["held"]["width"] == pytest.approx(prose, abs=1), at
-    for id in ("short", "medium", "long", "figured", "held"):
-        assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
-    assert root_overflow(page) == 0
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_table_takes_its_columns_width_up_to_wide(request, serve, engine):
-    """A table that states no width is as wide as its columns need, up to the wide room
-    (layouts.css), as a code block is as wide as its longest line: a short one keeps
-    within the column, its rows as wide as their cells, and one whose columns ask for
-    more grows from the prose's start edge and stops at wide. Its flow reaches round it
-    (`declared-marks.ts`), so a comment's card beside the flow stands clear of the
-    table. The engine sizes the table to its content, so Firefox runs it too."""
-
-    def row(cells: int) -> str:
-        return "<tr>" + "".join(f"<td>measured-value-{i:02}</td>" for i in range(cells))
-
-    source = leaf_page(
-        "Table widths",
-        f"""
-<h1 id="title">Table widths</h1>
-<p id="prose">Standard prose.</p>
-<section id="tables">
-  <table id="short">{row(2)}{row(2)}</table>
-  <table id="long">{row(12)}{row(12)}</table>
-</section>
-""",
-    )
-    page = open_page(request.getfixturevalue(engine), serve(source))
-    resized(page, 1440, 900)
-    at = page.evaluate("""() => Object.fromEntries(
-      ['prose', 'tables', 'short', 'long'].map(id => {
-        const {left, right, width} = document.getElementById(id).getBoundingClientRect();
-        const row = document.querySelector(`#${id} tr`)?.getBoundingClientRect().width;
-        return [id, {left, right, width, row}];
-      }))""")
-    prose, wide = at["prose"]["width"], wide_width(page)
-    assert at["short"]["width"] <= prose + 1 and at["short"]["row"] < prose / 2, at
-    assert at["long"]["width"] == pytest.approx(wide, abs=1), at
-    assert at["tables"]["right"] >= at["long"]["right"] - 1, at
-    for id in ("short", "long"):
+    assert at["wrapped-table"]["width"] == pytest.approx(at["wrapper"]["width"], abs=1)
+    for id in (
+        "short",
+        "medium",
+        "long",
+        "figured",
+        "held",
+        "short-table",
+        "long-table",
+    ):
         assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
     assert root_overflow(page) == 0
 

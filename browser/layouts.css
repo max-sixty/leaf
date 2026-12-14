@@ -291,15 +291,23 @@
          * wide room, so a line wraps and a table scrolls only past that room. A code
          * block is never narrower than the prose's measure. Their flow reaches round
          * them as round a wide block (`declared-marks.ts`), so a comment's card beside
-         * the flow stands clear of the block. */
+         * the flow stands clear of the block. A table that states no width sizes so
+         * only in a flow that shares the column's measure (`--lf-prose-measure`), where
+         * the reading face keeps it at least the column wide (prose-face.css); in a
+         * flow a wrapper holds, it keeps its block's width. */
         > pre:not([data-lf-space]),
         > table:not([data-lf-space="available"]) {
-          inline-size: max-content;
           max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         > pre:not([data-lf-space]) {
           box-sizing: border-box;
+          inline-size: max-content;
           min-inline-size: 100%;
+        }
+        @container not style(--lf-prose-measure: 0px) {
+          > table:not([data-lf-space]) {
+            inline-size: max-content;
+          }
         }
         > [data-lf-space="available"] {
           position: relative;

@@ -244,7 +244,6 @@ async function boot() {
     const {
       version,
       aim,
-      anchorPaint,
       anchorControls,
       pageGeometry,
       designMode,
@@ -338,7 +337,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
       items.mount();

@@ -61,6 +61,7 @@ import { currentTargetInputsLayer } from "./records/current-target.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
+import { CommentMarks } from "./annotations/comment-marks.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -330,6 +331,7 @@ export const ChromeRoot = Html.component({
         HintKeys(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
+        CommentMarks(h, {}),
       ),
 });
 

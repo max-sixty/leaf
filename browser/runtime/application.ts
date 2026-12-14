@@ -102,7 +102,7 @@ import { createTargetPicker } from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import { createAnchorControls } from "./annotations/anchor-controls.js";
-import { createAnchorPaint } from "./annotations/anchor-paint.js";
+import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
 import { createDesignMode } from "./annotations/design.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
@@ -267,8 +267,8 @@ function createApplication({
   });
 
   // Every page marks its commented words, previews their threads under the pointer
-  // and opens one on a press, whoever draws its margin.
-  const anchorPaint = createAnchorPaint({
+  // and opens one on a press, whoever draws its margin (annotations/comment-marks.js).
+  const commentMarks = commentMarksLayer({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => overlay?.pointedThread() ?? null,
@@ -301,7 +301,6 @@ function createApplication({
     },
   });
   pageGeometry = createPageGeometry({
-    refreshAnchorHover: anchorPaint.refreshHover,
     refreshAim: aim.refreshAim,
     shiftDrawings: drawingPaint.shifted,
     activeActionAnchor: () => responseSurface.fabAnchorAt(readAtom),
@@ -596,7 +595,7 @@ function createApplication({
     leavePageMap,
     openPageMap,
     pageMapDialogContains,
-    marksFor: (id) => anchorPaint.marksFor(id),
+    marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });
   threadDestinations = createThreadDestinations({
@@ -610,7 +609,6 @@ function createApplication({
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    anchorPaint,
     anchorControls,
     drawingPaint,
     pageGeometry,
@@ -907,7 +905,7 @@ function createApplication({
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
-      markAt: anchorPaint.markAt,
+      markAt: (x, y) => getService(CommentMarkSurface).markAt(x, y),
       visualActionAnchor: anchorControls.visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -971,7 +969,6 @@ function createApplication({
     const liveRepaintPainters = [
       // Current location, margin selection, touch stand-ins and status.
       items.markHere,
-      () => anchorPaint.paintCurrentLocation(),
       () =>
         overlay?.paintSelectedMarginEntries([
           { kind: "on-me", target: items.currentLocationIn(readAtom) },
@@ -1013,7 +1010,7 @@ function createApplication({
     trafficWatchLayer,
     dataProjectionLayer,
     repaintAsPageChanges,
-    Layer.mergeAll(anchorPaint.layer, anchorControls.layer, threadPresenter.layer).pipe(
+    Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
       Layer.provideMerge(AnchorPlacement.layer),
     ),
     stateFeedLayer,
@@ -1063,7 +1060,6 @@ function createApplication({
     presentThread,
     version,
     aim,
-    anchorPaint,
     anchorControls,
     pageGeometry,
     designMode,

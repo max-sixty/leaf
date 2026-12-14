@@ -97,7 +97,6 @@ const NO_PARTS                       = Object.freeze([]);
 
 export function createThreadPresentation({
   surfaceView,
-  anchorPaint,
   anchorControls,
   drawingPaint,
   pageGeometry,
@@ -112,7 +111,6 @@ export function createThreadPresentation({
   read,
   onPrimaryChange,
 }
-
 
 
 
@@ -261,10 +259,7 @@ export function createThreadPresentation({
           actionAnchor: reading.actionAnchor,
           saved,
         });
-        if (anchors) {
-          anchorPaint.paint(anchors);
-          anchorControls.render(anchors);
-        }
+        if (anchors) anchorControls.render(anchors);
         drawingPaint.paint();
         return anchors;
       };

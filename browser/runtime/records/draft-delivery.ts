@@ -361,8 +361,10 @@ export function keepRefusedWords(attempts: readonly string[]) {
   return whereRefusedWordsStand(returned, held);
 }
 // Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's
-// error says of them, the draft a box holds that it is about, and the press it offers
-// where it is about none.
+// error says of them, the draft a box holds that it is about, what it adds where no box
+// on screen shows that draft (`away`), and the press it offers where it is about none.
+// The draft the error is about is a Resume writing destination too, since its box may
+// be one the user can't see, as a reply's whose view they closed while it sent.
 const boxed = (ctx: string) => [...editorsForContext(ctx)].some(({ input }) => input);
 function whereRefusedWordsStand(returned: readonly string[], held: number) {
   const hidden = returned.filter((ctx) => !boxed(ctx));
@@ -374,17 +376,24 @@ function whereRefusedWordsStand(returned: readonly string[], held: number) {
     keepWritingPlace({ ...place, selection: atEnd(resumes) });
   // The gesture delivery was sending comes first, so it is the place Resume writing
   // reaches first, and the others stand behind it.
-  for (const ctx of hidden.toReversed())
+  const draft = returned.find(boxed) ?? null;
+  for (const ctx of [...(draft === null ? [] : [draft]), ...hidden].toReversed())
     if (currentWritingPlace()?.context !== ctx)
       keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
   const sentences = [
     hidden.length && "Draft kept",
     held && "Reply kept — it comes back once its comment is saved",
   ].filter(Boolean);
-  const draft = returned.find(boxed) ?? null;
   return {
     said: sentences.length ? sentences.join(". ") : null,
     draft,
+    away:
+      draft === null
+        ? null
+        : {
+            words: hidden.length ? null : "Draft kept",
+            press: currentWritingPlace() ? RESUME_WRITING : null,
+          },
     press: hidden.length && currentWritingPlace() && !draft ? RESUME_WRITING : null,
   };
 }

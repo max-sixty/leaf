@@ -57,7 +57,7 @@ import {
   saveDraft,
   tellDraft,
 } from "../records/drafts.js";
-import { draftIn, mirrorDraft } from "../records/draft-editors.js";
+import { draftIn, mirrorDraft, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -65,7 +65,7 @@ import type { DrawnThread, ThreadReplyOptions } from "../records/thread/card.js"
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, walkWords, type WalkStops } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
-import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
+import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
   type FieldPress,
@@ -264,7 +264,10 @@ export function createFieldController({
     if (isFolded(get)) return [];
     if (hasFieldDraft(get) || !fieldInput(get)) return [];
     return get(errorsAtom).filter(
-      (error) => !error.passed && error.subject === null && error.draft === null,
+      (error) =>
+        !error.passed &&
+        error.subject === null &&
+        (error.draft === null || !shownIn(error.draft, get)),
     );
   }
 
@@ -497,7 +500,10 @@ export function createFieldController({
     // words before them changed length (`BoxHint`, annotations/composing/field-frame.js).
     const { walk } = get(statusContextAtom);
     const pips = page && walk ? walkStops(walk) : null;
-    const error = fieldError(get);
+    const fault = fieldError(get);
+    // An error about a draft the field says only while no box on screen holds the draft
+    // (`sayable`), with what it adds there.
+    const error = fault && errorFace(fault, fault.draft !== null);
     const picked = page ? get(selectedWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({

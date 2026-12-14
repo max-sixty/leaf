@@ -80,7 +80,7 @@ import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
-import { reloadAt } from "./records/history.js";
+import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, runtime } from "./state/context.js";
@@ -592,7 +592,10 @@ export async function mountDocument   (
       mountRoot(LeafRoot, props, document.body, {
         key: "document",
         head: true,
+        // The fallback draws over the page, its editors included, so the reload's
+        // checkpoint is read first, while the words the user typed still stand.
         fallback: (_failure, h) => {
+          holdCheckpoint();
           queueMicrotask(() => reloadAt(new URL(location.href)));
           return h.span;
         },

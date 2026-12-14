@@ -691,6 +691,19 @@ export function retarget() {
   write("replaceState", state, location.href);
 }
 
+// What the checkpoint holds as the user leaves (`mountHistory`): where they stand and the
+// page's controls, read as it is written, unless the root's failure held a reading taken
+// before its fallback drew over the page (`holdCheckpoint`).
+
+let readCheckpoint                            = null;
+let heldCheckpoint                    = null;
+/** Read the checkpoint now, while the page still stands, for the departure that follows
+ *  to write. The root's fallback, which draws over the page and its editors before the
+ *  reload it asks for leaves, takes it first (document-root.js). */
+export function holdCheckpoint() {
+  heldCheckpoint = readCheckpoint?.() ?? null;
+}
+
 /** Rename the entry the user is on to `url`, which names the thread its view shows as the
  * caller read it, and reload it as Leaf's own reload (transport/layer-client.js,
  * `reloadDocument`), without waiting for a navigation under way. */
@@ -985,11 +998,12 @@ export function mountHistory({
   // each writes the checkpoint, the record with the page's controls (never during a
   // step within the document, where live controls stay mounted), whether or not the
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
-  const keep = () => {
+  readCheckpoint = () => {
     const record = readRecord();
     const held = controls();
-    window.lfCheckpoint.keep(held.length ? { ...record, controls: held } : record);
+    return held.length ? { ...record, controls: held } : record;
   };
+  const keep = () => window.lfCheckpoint.keep(heldCheckpoint ?? readCheckpoint ());
   addEventListener("pagehide", keep);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();

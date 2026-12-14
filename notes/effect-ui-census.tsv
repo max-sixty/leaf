@@ -944,10 +944,12 @@ module-state	browser/runtime/records/heading-links.ts	links	1
 module-state	browser/runtime/records/heading-links.ts	owners	1
 module-state	browser/runtime/records/history.ts	draftReturn	1
 module-state	browser/runtime/records/history.ts	entryView	1
+module-state	browser/runtime/records/history.ts	heldCheckpoint	1
 module-state	browser/runtime/records/history.ts	leaving	1
 module-state	browser/runtime/records/history.ts	listShown	1
 module-state	browser/runtime/records/history.ts	mounted	1
 module-state	browser/runtime/records/history.ts	nameThread	1
+module-state	browser/runtime/records/history.ts	readCheckpoint	1
 module-state	browser/runtime/records/history.ts	restoring	1
 module-state	browser/runtime/records/history.ts	threadClaim	1
 module-state	browser/runtime/records/history.ts	threadParts	1
@@ -1258,7 +1260,7 @@ setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
 setter	browser/runtime/records/current-target.ts	holdPagePlace	1
 setter	browser/runtime/records/draft-delivery.ts	keepDiscardsWith	1
-setter	browser/runtime/records/history.ts	mountHistory	6
+setter	browser/runtime/records/history.ts	mountHistory	7
 setter	browser/runtime/records/thread/thread-keys.ts	standThreadsAt	1
 setter	browser/runtime/state/visual-parts.ts	declaredVisuals	1
 stage	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	2

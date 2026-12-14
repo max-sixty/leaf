@@ -678,10 +678,14 @@ lines is no bar (the maintainer).
         controls' handlers; the filter's is deleted; the motion study's recordings and
         the playground's membership are queries. The widgets with no generated sibling
         draw their children in their own `<tag>` since step D;
-      - the chart's focus ring, focus repair, editors a Mount builds, suggestion
-        emphasis, the deck's swipe, stepping by key, search counts, options, counter
-        ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs
-        in `onPropsChange`;
+      - the file editor's editors: done (#9681); `lf-file-editor.ts`'s `FileText` and
+        `EditorLanguage` hold the contract. Each file the editor holds text of keeps
+        its own CodeMirror editor, keyed by binding, the open one shown, and a file's
+        language loads through a `Query.Service`;
+      - the chart's focus ring, focus repair, the trace's Viewer (`ViewPicture`),
+        suggestion emphasis, the deck's swipe, stepping by key, search counts, options,
+        counter ids, which `h.id` replaces, and the trace's `settle`, a memo whose work
+        belongs in `onPropsChange`;
       - visual parts (`lfParts`, in the chart, diagram, timeline and trace), whose
         successor this plan settles before they move: what a widget tells Leaf depends
         on no element (step A), and Leaf asks the widget to reveal, find or focus a

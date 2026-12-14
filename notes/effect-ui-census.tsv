@@ -309,8 +309,8 @@ dom-read	packages/default/widgets/lf-gloss.ts	cardOf	1
 dom-read	packages/default/widgets/lf-gloss.ts	openCard	1
 dom-read	packages/default/widgets/lf-options.ts	GroupLight	3
 dom-read	packages/default/widgets/lf-options.ts	ReachAnother	1
-dom-read	packages/default/widgets/lf-sample.ts	SampleElement	1
 dom-read	packages/default/widgets/lf-sample.ts	ShowFullView	1
+dom-read	packages/default/widgets/lf-sample.ts	commanded	1
 dom-read	packages/default/widgets/lf-tabs.ts	FocusDrawer	2
 dom-read	packages/default/widgets/lf-tabs.ts	HideDrawer	1
 dom-read	packages/default/widgets/lf-tabs.ts	OpenPanel	1

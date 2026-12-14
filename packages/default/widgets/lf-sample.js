@@ -160,31 +160,23 @@ function sampleMeta(props             ) {
   return { template, markup, label, asWindow, threadTarget, templateNode };
 }
 
-// The sample's own element: the commands its invokers send it.
-const SampleElement = Mount.makeStream("SampleElement", {}, (host             ) =>
-  Stream.callback               ((out) =>
-    Effect.gen(function* () {
-      const signal = yield* Effect.abortSignal;
-      host.addEventListener(
-        "command",
-        (event) => {
-          const { command, source: invoker } = event                ;
-          if (command === "--reset") {
-            Queue.offerUnsafe(out, Message.ClickedReset());
-            return;
-          }
-          if (command !== "--show-thread") return;
-          const raw =
+// The sample's own element: the commands its invokers send it. A view's `command`
+// handler can't stand in, since its message carries no invoker.
+const commanded = ({ command, source: invoker }              )                       =>
+  command === "--reset"
+    ? Message.ClickedReset()
+    : command === "--show-thread"
+      ? Message.RequestedThread({
+          target:
             invoker instanceof HTMLButtonElement
               ? invoker.value
-              : invoker instanceof Element
-                ? invoker.getAttribute("value")
-                : null;
-          Queue.offerUnsafe(out, Message.RequestedThread({ target: raw ?? null }));
-        },
-        { signal },
-      );
-    }),
+              : (invoker?.getAttribute("value") ?? null),
+        })
+      : null;
+const SampleElement = Mount.makeStream("SampleElement", {}, (host             ) =>
+  Stream.fromEventListener              (host, "command").pipe(
+    Stream.map(commanded),
+    Stream.filter((message)                           => message !== null),
   ),
 );
 
@@ -421,8 +413,8 @@ export const SampleComponent = Html.component({
   model: Schema.Struct({
     loadState: LoadState,
     failure: Schema.NullOr(Schema.String),
-    expanded: Schema.Boolean,
-    // The height Full view reserves in the page while it stands.
+    // The height Full view reserves in the page while it stands, and none while the
+    // sample stands in the page.
     reserved: Schema.NullOr(Schema.Number),
     focusedContent: Schema.Boolean,
     holdsKeys: Schema.Boolean,
@@ -444,7 +436,6 @@ export const SampleComponent = Html.component({
   init: () => ({
     loadState: "idle",
     failure: null,
-    expanded: false,
     reserved: null,
     focusedContent: false,
     holdsKeys: false,
@@ -478,22 +469,22 @@ export const SampleComponent = Html.component({
             focusedContent: false,
           }),
     ClickedFullView: ($) =>
-      $.model.expanded
-        ? $.evolve({ expanded: false, reserved: null }).run(
+      $.model.reserved !== null
+        ? $.evolve({ reserved: null }).run(
             HtmlCommand.focus(FullButton, () => Component.noop),
           )
         : $.run(MeasureFullView.make()),
     MeasuredFullView: ($, { height }) =>
-      $.evolve({ expanded: true, reserved: height }).run(
+      $.evolve({ reserved: height }).run(
         HtmlCommand.focus(FullButton, () => Component.noop),
       ),
     CancelledView: ($) =>
-      $.evolve({ expanded: false, reserved: null }).run(
+      $.evolve({ reserved: null }).run(
         HtmlCommand.focus(FullButton, () => Component.noop),
       ),
     ReturnedFromFrame: ($) =>
-      $.model.expanded
-        ? $.evolve({ expanded: false, reserved: null }).run(
+      $.model.reserved !== null
+        ? $.evolve({ reserved: null }).run(
             HtmlCommand.focus(FullButton, () => Component.noop),
           )
         : $.run(ReturnToSample.make()),
@@ -509,7 +500,6 @@ export const SampleComponent = Html.component({
     {
       loadState,
       failure,
-      expanded,
       reserved,
       frame,
       holdsKeys,
@@ -528,6 +518,7 @@ export const SampleComponent = Html.component({
     }
     const effectiveTarget = hasCommandTarget ? commandTarget : threadTarget;
     const loading = loadState === "loading";
+    const expanded = reserved !== null;
     return drawRoot(h, (root) =>
       root
         .ref(SampleRoot)

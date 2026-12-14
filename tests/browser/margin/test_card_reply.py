@@ -3283,7 +3283,7 @@ def test_a_card_s_turn_glided_into_sight_stays_there_as_the_transcript_above_gro
 def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, serve):
     """A reader at a card's transcript end sees the agent's edit to the last turn at
     once, though it lands in the task where the turn grew, here as its picture loaded,
-    before the end keeper read that growth (thread-card.js, `newsMoves`). A card that
+    before the end keeper read that growth (held-news.js, `holds`). A card that
     asked the transcript's offset whether its reader followed the end would hear no
     from the offset, short of the end by the picture, and the edit would wait behind
     the card's notice while the keeper took the reader to the end."""

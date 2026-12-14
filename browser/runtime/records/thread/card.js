@@ -786,7 +786,7 @@ const AlreadyResolved = Command.make(
  *  (actions.js, `setResolved`). Reopening lands in the thread's reply box; resolving
  *  leaves the user where they stand, and a seat whose closed Resolved disclosure the
  *  thread folds into puts them on its summary and brings it into view (inline.ts,
- *  `FoldOnto`). `node` is the thread's card on the surface `surface`, and `landing`
+ *  `HandOn`). `node` is the thread's card on the surface `surface`, and `landing`
  *  where the surface takes the user itself, as the floating panel's view does
  *  (panel-thread-controller.ts), else the card's own landing. Every press of a
  *  settlement settles through this, a card's own and the panel's head line's. */

@@ -509,7 +509,7 @@ export function createBoxMotionController({
   // view the press holds (below).
   //
   // The agent's answer to the user's own last turn is the one news the thread's card
-  // shows in the view at once (records/thread/card.js, `newsMoves`): the user is waiting
+  // shows in the view at once (records/thread/held-news.js, `holds`): the user is waiting
   // for it. The view grows to hold
   // it, work under way included, up to its cap: the field stays put and the view's top
   // edge rises, carrying its head line and the user's own turn up with it. Past its cap
@@ -530,7 +530,7 @@ export function createBoxMotionController({
   //
   // A thread's view stands on its foot, so what grows in it carries its name, and all
   // the view holds, up the window. That is the growth news and the user's own turns make
-  // (records/thread/card.js, `newsMoves`), but a press keeps what it pressed under the
+  // (records/thread/held-news.js, `holds`), but a press keeps what it pressed under the
   // pointer. So where
   // what a press in the view grows would carry the pressed control away, as a quote's
   // label opening it, Show on a fold that opens below it, or a rewrite's pencil would,

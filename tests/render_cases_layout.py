@@ -833,7 +833,7 @@ AIM_POINT = """(el) => {
 AIMED = (
     """() => document.querySelector("[data-lf-aimed]")?.closest("[id]")?.id ?? null"""
 )
-# A mark round a box, read off the box that draws it as its own outline (surfaces.css,
+# A mark round a box, read off the box that draws it as its own outline (element-marks.css,
 # "Every mark on a box is drawn by the box itself"): the outline's style, width, colour
 # and offset, whether the box cuts it to a gesture's brackets (`brackets`, its
 # `clip-path`), the box's border box (`box`) and `ring`, the rectangle the outline's

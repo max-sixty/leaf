@@ -230,10 +230,11 @@ NAMED = (
     # Editing and composition session.
     (
         "annotations/composing/input.ts",
-        "INPUT_DRAFT INPUT_MEDIA draftOf writesInWith holdsDraftWith takesNoWords "
+        "INPUT_MEDIA draftOf writesInWith holdsDraftWith "
         "coveredBox standsAtItsBox inputWired wireInput.boxMoved "
         "wireInput.paintSeatedSend",
     ),
+    ("records/composition-input.ts", "INPUT_DRAFT takesNoWords"),
     ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
     ("annotations/composing/surface.ts", "createResponseSurface.fabPositionWaiters"),
     ("records/thread/replies.ts", "replyStateAtom"),
@@ -279,12 +280,16 @@ NAMED = (
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
+    # Each hint map's state, which its session writes from outside the tree
+    # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree, and
+    # what the session keeps of its own between steps.
+    ("panel/page-keys/go-to-sequence.ts", "goToHints goToJumps"),
+    ("annotations/composing/target-picker.ts", "pickerHints"),
     (
         "readings/key-badges/hints.ts",
-        "createHintSession.typed createHintSession.walkAt createHintSession.unread "
-        "createHintSession.mapped createHintSession.miss createHintSession.offeredAtom",
+        "createHintSession.armed createHintSession.candidates "
+        "createHintSession.narrowed createHintSession.reading",
     ),
-    ("panel/page-keys/go-to-sequence.ts", "goToJumps"),
     ("dom/keyboard/key-sequence.ts", "paintKeySequence"),
     (
         "panel/floating-panel.ts",

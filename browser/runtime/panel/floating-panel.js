@@ -264,7 +264,7 @@ import { threadQuestion } from "../records/thread/thread-keys.js";
 
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 
-import { syncInput } from "../annotations/composing/input.js";
+import { syncInput } from "../records/composition-input.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";

@@ -78,8 +78,12 @@ export const KeyRow = Schema.Struct({
       retains: Schema.optional(Schema.Boolean),
     }),
   ),
-  // The command whose press opens the scope where `binding` runs this one, as `g` opens
-  // Go-to's for `g T`, for a command no key of its own reaches.
+  // A door: the command whose press opens the scope where `binding` runs this one, as `g`
+  // opens Go-to's for `g T`. On a row with no key of its own, it says how the command is
+  // reached, which `?` writes before the command (`g T`). On a row with a key, it marks
+  // the copy the door's scope offers of such a row, as Go-to offers `T`: the copy's owner
+  // passes its press on to the row it copies, which says it ran (keyboard.ts,
+  // `PressedKeys`), so the copy says nothing and `?` lists it by its own key.
   through: Schema.optional(
     Schema.Struct({ command: Schema.String, binding: Schema.String }),
   ),

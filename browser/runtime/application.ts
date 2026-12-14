@@ -98,7 +98,10 @@ import { createDrawingController } from "./annotations/composing/drawing.js";
 import { createRegionCapture } from "./annotations/composing/region-capture.js";
 import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
 import { createAim } from "./annotations/composing/aim.js";
-import { createTargetPicker } from "./annotations/composing/target-picker.js";
+import {
+  createTargetPicker,
+  pickerLayer,
+} from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import { createAnchorControls } from "./annotations/anchor-controls.js";
@@ -115,7 +118,7 @@ import {
 import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
-import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
+import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
@@ -190,7 +193,7 @@ function createApplication({
     pressComment: () => responseSurface.bar.pressComment(),
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
-    optionsClosed: () => responseSurface.bar.optionsClosed(),
+    closeOptions: () => responseSurface.bar.closeOptions(),
     react: (emoji) => reactions.reactOnBar(emoji),
   });
   let targets: ReturnType<typeof createTargetPicker>;
@@ -496,11 +499,7 @@ function createApplication({
     actions: threadActions,
     undo,
   };
-  const reactionView = {
-    registerSurface: (...args: Parameters<typeof reactions.registerReactSurface>) =>
-      reactions.registerReactSurface(...args),
-    actions: threadActions,
-  };
+  const reactionView = { actions: threadActions };
   const inlineView = {
     reply: replyView,
     settlement: settlementView,
@@ -1034,6 +1033,8 @@ function createApplication({
     undo.layer,
     navigation.layer,
     walkOnMeLayer(() => queueWalk),
+    goToLayer(() => goToSequence),
+    pickerLayer(() => targets),
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,

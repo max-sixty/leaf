@@ -16,6 +16,8 @@ import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { Notifications } from "../transport/notifications.js";
+import { keyLocation } from "../dom/keyboard/key-location.js";
+import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
@@ -75,8 +77,10 @@ export class Navigate extends Command.Service<Navigate>()("leaf/Navigate", {
   args: { to: Destination },
 }) {}
 
+/** Say `words` in the page's live region. With `keys`, the keys that act where the user
+ *  is follow them, as a mode the user enters says how to work in it. */
 export class Announce extends Command.Service<Announce>()("leaf/Announce", {
-  args: { words: Schema.String },
+  args: { words: Schema.String, keys: Schema.optional(Schema.Boolean) },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
@@ -218,9 +222,21 @@ const sharedServicesLayer = Layer.mergeAll(
   Announce.toLayer(
     Effect.gen(function* () {
       const notifications = yield* Notifications;
-      return ({ words }) =>
+      return ({ words, keys }) =>
         Effect.sync(() => {
-          notifications.announce(words);
+          notifications.announce(
+            keys
+              ? // Read as the words are said, once the draw that answered the user has
+                // stated the keys of the scopes they stand on.
+                (get) =>
+                  [
+                    words,
+                    sayKeys(get, ({ scope }) => get(keyLocation).on.includes(scope)),
+                  ]
+                    .filter(Boolean)
+                    .join(" — ")
+              : words,
+          );
         });
     }),
   ),

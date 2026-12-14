@@ -74,7 +74,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The language a code block's `<code>` is coloured as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (lib/keeps.js, `holdWords`; marks.css).
+  // name (annotations/comment-marks.js, `holds`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (lib/keeps.js, `holdWords`; marks.css).

@@ -136,14 +136,6 @@
   flex-wrap: wrap;
   gap: 4px;
 }
-.lf-react-surface
-  .lf-react-palette:not(:popover-open)
-  > .lf-react:not([aria-pressed="true"]) {
-  display: none;
-}
-.lf-react-strip > .lf-react-palette:not(:popover-open, :has(> [aria-pressed="true"])) {
-  display: none;
-}
 /* A message's own controls stand as one group at its head's end, centred on its line:
    an agent's reply its reactions, the user's own words their rewrite, and an open
    rewrite its Discard and Save, and, beside a closed one, Copy link, with Copy last. A
@@ -336,20 +328,16 @@ svg[data-lf-icon] {
 .lf-react-strip:has(.lf-react[aria-pressed="true"]) {
   margin-top: 4px;
 }
-.lf-msg {
-  anchor-scope: --lf-react-trigger;
-}
-.lf-msg-controls > .lf-react-trigger {
-  anchor-name: --lf-react-trigger;
-}
 /* A popover a control opens over the page, such as a menu of choices or a card of
    details, wears one face while it is open: the raised surfaces' ground (`--lf-card`),
    which it names as its ground for its opaque controls (extending-leaf.md), a border
    that sets it apart from the page in either scheme, and the shadow of what opens over
    the page (`--lf-raise-2`, tokens.css). A popover takes the face with the `lf-popover`
-   class, and its own rule sets only its place, size and padding. The rule has no
-   specificity, so the popover's own rules win. */
-:where(.lf-popover:popover-open) {
+   class, as does the popup a kit's popover shows inside the box it opens, and its own
+   rule sets only its place, size and padding. The rule has no specificity, so the
+   popover's own rules win. */
+:where(.lf-popover:popover-open),
+:where(:popover-open .lf-popover) {
   --lf-ground: var(--lf-card);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -357,44 +345,19 @@ svg[data-lf-icon] {
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
 }
-/* The list is an auto popover, in the top layer: open, it stands over everything in
-   the thread, the sticky title and reply row included, so its message is never raised
-   among the rows to carry it, and closing it hands focus back to where the user opened
-   it from, the platform's return. Its trigger is its source, so a press on the trigger
-   is not a press outside it, and its anchor, named here since a source sets none. Hung
-   below the trigger, or above where the window has no room below, it follows the
-   message as the list scrolls, and closes once the trigger is out of view
-   (annotations/reactions.js). Closed, it is the strip's own row of reactions in force, in flow,
-   so the popover's UA box is taken off; whether it is open is read off the popover
-   alone, so a light dismiss leaves no frame between. Open, it wears the popover face
-   (`.lf-popover`, above). */
-.lf-react-strip > .lf-react-palette[popover] {
-  position: static;
-  margin: 0;
-  padding: 0;
-  width: auto;
-  height: auto;
-  overflow: visible;
-}
-.lf-react-strip > .lf-react-palette:not(:popover-open) {
-  border: 0;
-  color: inherit;
-  background: none;
-}
-.lf-react-strip > .lf-react-palette:popover-open {
-  position: fixed;
-  position-anchor: --lf-react-trigger;
-  position-visibility: var(--lf-anchor-visible);
-  position-try-fallbacks: flip-block;
-  top: calc(anchor(bottom) + 4px);
-  right: anchor(right);
-  left: auto;
-  bottom: auto;
+/* The list is the kit's popover (records/thread/reaction-strips.ts), in the top layer:
+   open, it stands over everything in the thread, the sticky title and reply row
+   included, so its message is never raised among the rows to carry it. The kit hangs it
+   below its trigger, or above where the window has no room below, follows the message
+   as the list scrolls, and hands focus back to the trigger as it closes; it closes once
+   the trigger is out of view. It wears the popover face (`.lf-popover`, above). */
+:where(.lf-react-strip .lf-react-palette) {
+  box-sizing: border-box;
   width: max-content;
   max-width: calc(100vw - 16px);
   padding: 4px;
 }
-:where(.lf-react-strip > .lf-react-palette:popover-open) > .lf-react {
+:where(.lf-react-strip .lf-react-palette) > .lf-react {
   box-sizing: border-box;
   inline-size: 32px;
   block-size: 32px;
@@ -1724,10 +1687,11 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the response bar,
    which wears the frame, height and lift the bar's field wears too (above) and lays
-   out its symbol or glyph with its word (dom/widget-elements.js, `responseAction`). A reaction among them, a toggle
-   (`aria-pressed`), wears a reaction's states (above) on the frame's opaque ground
-   while not in force; the others, Comment and Suggest, take the frame's accent edge
-   under the pointer and decline the wash every generated press takes there. */
+   out its symbol or glyph with its word (annotations/composing/comment-bar.js,
+   `responsePress`). A reaction among them, a toggle (`aria-pressed`), wears a
+   reaction's states (above) on the frame's opaque ground while not in force; the
+   others, Comment and Suggest, take the frame's accent edge under the pointer and
+   decline the wash every generated press takes there. */
 .lf-response-face {
   min-width: max(30px, var(--lf-aim-floor));
   padding-inline: 9px;

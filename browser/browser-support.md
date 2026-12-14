@@ -226,7 +226,7 @@ syntax highlights name `[data-lf-syntax]` and every element in it
 (`browser/runtime/marks.css`) and each row of a text document
 (`packages/default/styles/text-document.css`), and the comment
 marks name each element the runtime marks as holding marked words
-(`browser/runtime/lib/keeps.ts`, `holdWords`). Slotted words
+(`browser/runtime/annotations/comment-marks.ts`, `holds`). Slotted words
 are styled from their light parent: on 2026-11-14 a rule naming the host painted
 slotted words in all three Playwright engines, one naming the slot painted them only
 in Chromium, and one naming an element between the slot and the shadow root painted

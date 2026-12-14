@@ -386,16 +386,20 @@ lines is no bar (the maintainer).
     rows (`base/page-controls.ts`) as reports to a provider on the root, which retires
     `panel/page-keys/touch-controls.ts`' `registered`, and `host/sample-child.ts`'s
     `commands` as a root Subscription on the sample port's messages
-    (`07_browser/20_document-events.ts`) once item 8 opens a thread from state. The
-    panel's field hands selected words to the comment box as a
-    press is released. From a document listener its own Mount holds, it cancels the
-    click the browser may send after a touch tap (`claimReleaseClick`, `dom/press.ts`),
-    so that click doesn't press the control now under the finger. A click that continues
-    a run presses no control the panel drew since the run began. Drawn under the
-    document's root, the panel also retires what its own root costs today:
-    - its root provides only the registry and the key services, so the head line's
-      Resolve and Reopen settle through `settleThreadAt` from the panel's controller
-      rather than the card's `SettleThread` command;
+    (`07_browser/20_document-events.ts`), the item's last step. That step needs a thread
+    opened from state: `OpenThread` sets the state of the place that draws the thread,
+    the panel's once the panel is under the root or the page's seat, and the sample's
+    `thread` request uses it. The panel's field hands selected words to
+    the comment box as a press is released. From a document listener its own Mount
+    holds, it cancels the click the browser may send after a touch tap
+    (`claimReleaseClick`, `dom/press.ts`), so that click doesn't press the control now
+    under the finger. A click that continues a run presses no control the panel drew
+    since the run began. The head line's Resolve and Reopen settle through
+    `settleThreadAt` from the panel's controller, because the card's `SettleThread`
+    command is private to `ThreadCard` (`records/thread/card.ts`). Under the root they
+    keep one settlement operation, and the panel keeps its own landing: the held height,
+    the held news it releases, and the next thread or Back. Drawn under the document's root, the panel also retires what
+    its own root costs today:
     - it hears the keyboard through the `Keys` relay, which can draw two readings in one
       task, and `tests/write_watch.js` credits that double write (`panelBodyKeyFlip`);
     - its click capture runs ahead of the root, so the height hold and the news landing
@@ -404,26 +408,27 @@ lines is no bar (the maintainer).
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend and inspect label, the writing beacon and
-    the surface grip, block controls
-    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
-    (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
-    margin bars, floating placement
+    the surface grip, block controls (`records/block-controls.ts`, `code-copy.ts`,
+    `heading-links.ts`), reactions (`annotations/reactions.ts`, whose palette item 2
+    moves onto the kit's `Popover`), margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,
-    which becomes a prop the card draws), and key badges, Go-to and search
-    (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
-    `annotations/composing/target-picker.ts`), with search highlights painted from a
-    Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
-    to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. The provider is the item's last step: the entries it retires are the yields
-    that the panel, the margin card and the comment box hear, so it follows items 10, 9
-    and 6 moving those into the tree. Design mode moved whole, its legend and inspect
-    label drawn from views the chrome draws (#9604; `annotations/design.ts`'s header).
-    Key badges move next; area capture, target picking
-    and Draw move with the panel and composer they draw into, and the writing beacon and
-    the surface grip with the comment box and the thread card that draw them. The view that draws an author's code block draws its Copy, and
-    `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
+    which becomes a prop the card draws), and page search's highlights, painted from a
+    Mount (`annotations/composing/target-picker.ts`). `dom/page-modes.ts` becomes a
+    provider on the root that these modes report to, since Draw, Design, target picking,
+    page search and area capture are this item's surfaces. The provider is the item's
+    last step: the entries it retires are the yields that the panel, the margin card and
+    the comment box hear, so it follows items 10, 9 and 6 moving those into the tree.
+    Design mode moved whole, its legend and inspect label drawn from views the chrome
+    draws (#9604; `annotations/design.ts`'s header). Key badges moved next: each
+    vocabulary's hint state is atoms its module owns, its chips a view the chrome draws
+    with a Mount that only seats them, and Go-to's and the target picker's keys views of
+    their own (#9606; `readings/key-badges/hints.ts`'s header). Area capture, target
+    picking and Draw move with the panel and composer they draw into, and the writing
+    beacon and the surface grip with the comment box and the thread card that draw them.
+    The view that draws an author's code block draws its Copy, and `code-copy.ts`'s
+    page-wide discovery goes once item 15's widgets draw their own;
     `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
     window resize places chrome in the same frame; badge and legend work stays near the
     window; bars follow their block as it scrolls.
@@ -611,7 +616,8 @@ lines is no bar (the maintainer).
     - **Then, by interaction.** Once step F takes a Mount's own-box work, memos and
       template parsing out of the count, what the widgets' census lists is old
       architecture:
-      - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
+      - the board card: done (#9617); `lf-board.ts`'s and `lf-card.ts`'s headers hold
+        the contract, and `lf-options` hears `--choose` in a Mount that holds nothing;
       - reaching into what `drawSource` drew, which needs a way to reach a node
         `drawSource` draws, since `DrawOverrides` gives none. The deck's swipe waits on
         it and on item 13, since its motion Mounts work on the authored card in view;
@@ -754,4 +760,6 @@ whichever had focus, `Atom.kvs` reading its key only once and storing its defaul
 under a missing key (`state/storage.ts`, `preference`), and `open(true)` drawing a
 non-modal dialog through `show()`, which moves focus into it, so a dialog drawn open on
 load takes the page's focus (`internal/dom.ts`, `showDialog`; `lf-sample` sets the
-`open` attribute instead).
+`open` attribute instead), and `Renderer.onFlush` hearing every write to the tree, so a
+FLIP Mount in a one-tree app measures on every draw anywhere (`lf-board.ts`'s
+`MoveCards` keeps each card's last box instead).

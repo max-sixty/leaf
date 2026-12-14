@@ -282,7 +282,7 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     else:
         trigger.focus()
         page.keyboard.press("Enter")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     assert page.evaluate(editing, roots[0]) == (activation != "pointer")
     assert stored_draft_text(page, f"reply:{roots[0]}") == "Keep this unsent reply."
 

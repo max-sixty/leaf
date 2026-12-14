@@ -1319,7 +1319,6 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
     resized(page, 1200, 900)
     stand_on_thread(page, "diagram-comment")
     expect(diagram).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
-    expect(diagram).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(page.locator("[data-lf-mark]")).to_have_count(1)
     expect(diagram).to_have_css("outline-style", "solid")
 

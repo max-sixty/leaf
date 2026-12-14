@@ -65,7 +65,6 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { targetPickerHintLayer } from "./runtime/annotations/composing/target-picker.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import {
@@ -92,7 +91,7 @@ import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
-import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
+import { goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
@@ -345,12 +344,7 @@ async function boot() {
       app.overlay?.mount();
       // Margin rows insert before the permanent foreground home, so these chips are laid
       // out after every target they name.
-      chromeForeground.append(
-        goToJumps,
-        goToHintLayer,
-        commandHintLayer,
-        targetPickerHintLayer,
-      );
+      chromeForeground.append(goToJumps, commandHintLayer);
       app.mountRead();
       goToSequence.mountGoToSequence();
       declarePageMap();

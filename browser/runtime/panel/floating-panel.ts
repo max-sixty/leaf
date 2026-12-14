@@ -264,7 +264,7 @@ import type { createThreadDestinations } from "../records/thread/destination.js"
 import type { createReadTracking } from "../records/thread/read.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
-import { syncInput } from "../annotations/composing/input.js";
+import { syncInput } from "../records/composition-input.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";

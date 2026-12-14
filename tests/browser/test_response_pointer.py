@@ -102,6 +102,13 @@ def test_response_picker_keeps_the_comment_in_place(
     picker = bar.locator(".lf-response-options").bounding_box()
     assert picker["y"] + picker["height"] <= trigger.bounding_box()["y"] + 1, picker
     assert picker["x"] >= 0 and picker["x"] + picker["width"] <= width, picker
+    # On every seat the options stand just over the field, across from it: an inline
+    # bar's composer draws no box of its own to stand them against.
+    box = field.bounding_box()
+    foot = picker["y"] + picker["height"]
+    assert box["y"] - 12 <= foot <= box["y"] + 1, (picker, box)
+    assert picker["x"] < box["x"] + box["width"], (picker, box)
+    assert picker["x"] + picker["width"] > box["x"], (picker, box)
     trigger.tap() if touch else trigger.click()
     expect(bar.locator(".lf-response-options")).to_be_hidden()
     expect(field).to_have_js_property("value", "")

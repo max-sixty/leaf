@@ -11,10 +11,10 @@ import {
   coveredBox,
   holdsDraftWith,
   publishInputHint,
-  syncInput,
   wireInput,
   writesInWith,
 } from "/runtime/annotations/composing/input.js";
+import { syncInput } from "/runtime/records/composition-input.js";
 import { Errors } from "/runtime/transport/errors.js";
 import { getService } from "/runtime/base/document-context.js";
 import { focusDestination } from "/runtime/dom/focus.js";

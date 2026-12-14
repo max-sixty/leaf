@@ -2,8 +2,9 @@
  * share the frame scale and crop translation; neither package consumers nor the
  * pixel/outline renderers reinterpret that geometry. Shared Leaf controls own
  * button faces, targets, focus, disabled and pressed states. */
-/* The screen's height, which bounds a shot in flow, registered so that the module's fit
-   (`measureRoom`, shot-component.ts) reads the length the room below is held by. */
+/* The screen's height, which bounds a shot in flow, registered as an inheriting length
+   so that the stage's measure (`ShotSurface`, shot-component.ts) reads, from its own
+   computed style, the length the room below is held by. */
 @property --lf-shot-screen {
   syntax: "<length>";
   inherits: true;

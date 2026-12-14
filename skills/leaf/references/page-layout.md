@@ -15,8 +15,8 @@ gutter, or `data-width`; lay it out with your own CSS, and keep the page's title
 Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
 window, so anything beside it scrolls the page.
 
-On a column page, boards, diagrams, and code diffs declare their own width, and any
-other block can break out with `data-width` ("Bounds and widths").
+On a column page, boards, diagrams, code diffs and code blocks (`pre`) take their own
+width, and any other block can break out with `data-width` ("Bounds and widths").
 
 A workspace fills the window and ignores `data-width`: prose, callouts, prose diffs, and
 stacked option lists keep the reading measure (`--lf-measure`) while tables, charts,
@@ -71,9 +71,9 @@ control.
 
 A `layout-column` is ordinary block flow at the reading measure, centered, with both
 margins available to wide blocks; column blocks' margins collapse normally and floats
-stand beside the prose. `section`, `article`, and `details` pass that breakout space to
-descendants at any depth unless they carry a Layout of their own, even when the page
-styles them as a grid. Other wrappers (`div`, lists, callouts) contain their children,
+stand beside the prose. `section`, `article`, `details` and `figure` pass that breakout
+space to descendants at any depth unless they carry a Layout of their own, even when the
+page styles them as a grid. Other wrappers (`div`, lists, callouts) contain their children,
 so put a grid of your own on a `div`:
 
 ```html
@@ -226,13 +226,13 @@ width and inline margins, so set neither in page CSS (even `inline-size: 100%` h
 to the column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
-  `--lf-wide` (good for 100-column code, diffs, wider tables, or 3 option cards).
+  `--lf-wide` (good for an `lf-code` listing, wider tables, or 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
   boards, large drawings, or playgrounds).
 
-A `table` widens only to what its columns need, up to that width; breakout follows
-"Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
-scrolling.
+A `table` or `pre` widens only to what its columns or lines need, up to that width (a
+`pre` in the column or a flow takes `wide` without one); breakout follows "Document
+flow" above, and `page-authoring.md`, "Markup", covers sideways table scrolling.
 
 A widget that takes `data-height` says in its instructions what the height sets.
 

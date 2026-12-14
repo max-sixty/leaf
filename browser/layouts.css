@@ -213,9 +213,9 @@
     --lf-free: max(0px, (var(--lf-room-length) - 100%) / 2);
   }
   /* A flow is a box whose blocks stand in the flow around it, so they share its room:
-   * a section, an article or a disclosure (`details`), as HTML writes a document's
-   * parts, and a widget that draws no box of its own around its blocks (`flow`). A
-   * section, article or disclosure carrying a Layout of its own (`layout-column` or
+   * a section, an article, a disclosure (`details`) or a figure, as HTML writes a
+   * document's parts, and a widget that draws no box of its own around its blocks
+   * (`flow`). Such a part carrying a Layout of its own (`layout-column` or
    * `layout-workspace`) arranges what it holds, and one carrying a width of its own
    * (`data-width`) is a block that takes the room itself, so its children use the room
    * inside it; neither is a flow. A flow shares the room of the column's flow it stands
@@ -224,10 +224,10 @@
    * the frame's border and padding, as the render check reports (`outside-frame`).
    *
    * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
-   * entry's `flow` holds, and on a section, article or disclosure that has neither a
-   * Layout nor a width of its own (`browser/runtime/readings/declared-marks.ts`). A
-   * section a page's own script adds later
-   * carries no mark, so it is no flow, and neither is any element in a thread's
+   * entry's `flow` holds, and on a section, article, disclosure or figure that has
+   * neither a Layout nor a width of its own
+   * (`browser/runtime/readings/declared-marks.ts`). A section a page's own script adds
+   * later carries no mark, so it is no flow, and neither is any element in a thread's
    * message, whose room is the panel's. */
   /* A flow's box holds the blocks breaking out of it (its reach, below), so a flow that
    * otherwise keeps a measure, as a callout does, gives it up for one. */
@@ -285,6 +285,17 @@
           inline-size: min(var(--lf-wide), 100% + var(--lf-free));
           max-inline-size: none;
           --lf-breakout: 1;
+        }
+        /* A code block is as wide as its longest line, from the column's width up to
+         * that room, as a table is as wide as its columns: a breakout's whole width
+         * would stand a one-line command in a box far past its words. Every `pre` in
+         * the column or a flow takes the wide room (`declared-marks.ts`), so a line
+         * wraps only past it. */
+        > pre[data-lf-space="wide"] {
+          contain: none;
+          inline-size: max-content;
+          min-inline-size: 100%;
+          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         > [data-lf-space="available"] {
           position: relative;

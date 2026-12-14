@@ -1591,6 +1591,58 @@ def test_authored_blocks_choose_wide_or_available_space(browser, serve):
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, engine):
+    """A code block's line breaks are its content, so a `pre` standing in the column or
+    a flow takes the wide room, sized to its longest line (`declared-marks.ts`,
+    layouts.css): one whose lines fit keeps the column's width, a longer one grows
+    from the prose's start edge to fit its line, and one whose line runs past wide
+    stops there and wraps. A figure is part of the page's flow, so a block in one
+    breaks out while its caption keeps the column; a block in a plain `div` keeps
+    its box. The engine sizes the block to its content, so Firefox runs it too."""
+
+    def line(chars: int) -> str:
+        return ("value = compute(" + "x" * chars)[:chars]
+
+    source = leaf_page(
+        "Code block widths",
+        f"""
+<h1 id="title">Code block widths</h1>
+<p id="prose">Standard prose.</p>
+<section id="blocks">
+  <pre id="short"><code>{line(40)}</code></pre>
+  <pre id="medium"><code>{line(100)}</code></pre>
+  <pre id="long"><code>{line(140)}</code></pre>
+  <figure id="figure"><pre id="figured"><code>{line(140)}</code></pre>
+    <figcaption id="caption">A caption under the block.</figcaption></figure>
+  <div><pre id="held"><code>{line(140)}</code></pre></div>
+</section>
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    resized(page, 1440, 900)
+    at = page.evaluate("""() => Object.fromEntries(
+      ['prose', 'short', 'medium', 'long', 'figured', 'caption', 'held'].map(id => {
+        const el = document.getElementById(id), box = el.getBoundingClientRect();
+        const rows = el.localName === 'pre'
+          ? Math.round((box.height - parseFloat(getComputedStyle(el).paddingTop))
+              / parseFloat(getComputedStyle(el).lineHeight))
+          : 0;
+        return [id, {left: box.left, width: box.width, rows}];
+      }))""")
+    prose, wide = at["prose"]["width"], wide_width(page)
+    assert at["short"]["width"] == pytest.approx(prose, abs=1), at
+    assert prose + 50 < at["medium"]["width"] < wide - 50, at
+    for id in ("long", "figured"):
+        assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
+    assert at["long"]["rows"] > at["medium"]["rows"], at
+    assert at["caption"]["width"] == pytest.approx(prose, abs=1), at
+    assert at["held"]["width"] == pytest.approx(prose, abs=1), at
+    for id in ("short", "medium", "long", "figured", "held"):
+        assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
+    assert root_overflow(page) == 0
+
+
 def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
     """A widget's preferred minimum never claims more than the room the column grants.
     Native wide and available blocks read the same capacity; four, five and six board

@@ -71,6 +71,28 @@
       }
     },
     {
+      "name": "a code block takes the wide room where it stands in the column or a flow",
+      "registry": { "lf-box": {} },
+      "html": "<main class=\"layout-column\"><pre id=\"top\">a</pre><section id=\"sec\"><pre id=\"in-sec\">a</pre></section><section id=\"fig-sec\"><figure id=\"fig\"><pre id=\"in-fig\">a</pre><figcaption id=\"cap\">c</figcaption></figure></section><section id=\"div-sec\"><div id=\"plain\"><pre id=\"in-div\">a</pre></div></section><section id=\"authored-sec\"><pre id=\"authored\" data-width=\"available\">a</pre></section><ul><li><pre id=\"in-li\">a</pre></li></ul><lf-box id=\"box\"><pre id=\"in-widget\">a</pre></lf-box></main>",
+      "expected": {
+        "top": { "data-lf-space": "wide" },
+        "sec": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "in-sec": { "data-lf-space": "wide" },
+        "fig-sec": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "fig": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "in-fig": { "data-lf-space": "wide" },
+        "cap": {},
+        "div-sec": { "data-lf-flow": "" },
+        "plain": {},
+        "in-div": {},
+        "authored-sec": { "data-lf-flow": "", "data-lf-reach": "available" },
+        "authored": { "data-lf-space": "available" },
+        "in-li": {},
+        "box": {},
+        "in-widget": {}
+      }
+    },
+    {
       "name": "layout boxes and shells on main, direct children, and views",
       "registry": {
         "lf-tabs": { "views": { "members": "lf-tab" } }

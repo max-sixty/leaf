@@ -44,7 +44,8 @@ function namedIn(style        , anchor        ) {
   declared.cssText = style;
   const names = declared.getPropertyValue("anchor-name").trim();
   const priority = declared.getPropertyPriority("anchor-name");
-  const value = !names || names.toLowerCase() === "none" ? anchor : `${names}, ${anchor}`;
+  const value =
+    !names || names.toLowerCase() === "none" ? anchor : `${names}, ${anchor}`;
   return `${style.trim() ? `${style};` : ""}anchor-name: ${value}${priority ? ` !${priority}` : ""}`;
 }
 

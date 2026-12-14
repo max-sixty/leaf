@@ -243,6 +243,52 @@ def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
     expect(page.locator("#g3")).to_be_visible()
 
 
+def test_filter_with_two_direct_lf_options_keeps_selection_filter_across_reload(
+    browser, serve
+):
+    two_groups_html = """
+    <lf-group id="two-groups" label="Pick items">
+      <lf-filter id="two-filter" by="kind">
+        <lf-options id="a" multiple closed>
+          <lf-option id="a1" selected data-kind="app">A1</lf-option>
+          <lf-option id="a2" data-kind="app">A2</lf-option>
+        </lf-options>
+        <lf-options id="b" multiple closed>
+          <lf-option id="b1" selected data-kind="cli">B1</lf-option>
+          <lf-option id="b2" data-kind="cli">B2</lf-option>
+        </lf-options>
+      </lf-filter>
+    </lf-group>
+    """
+    page = open_page(browser, serve(leaf_page("Two groups", two_groups_html)))
+    flt = page.locator("#two-filter")
+    expect(flt.get_by_text("4 of 4 · 2 selected")).to_be_visible()
+
+    unselected = flt.get_by_role("button", name="Unselected")
+    unselected.click()
+    expect(flt.get_by_text("2 of 4 · 2 selected")).to_be_visible()
+    expect(page.locator("#a1")).to_be_hidden()
+    expect(page.locator("#b1")).to_be_hidden()
+    expect(page.locator("#a2")).to_be_visible()
+    expect(page.locator("#b2")).to_be_visible()
+
+    # Reloading with Unselected kept must hide selected items in every direct group.
+    page.reload()
+    expect(flt.get_by_role("button", name="Unselected")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(flt.get_by_text("2 of 4 · 2 selected")).to_be_visible()
+    expect(page.locator("#a1")).to_be_hidden()
+    expect(page.locator("#b1")).to_be_hidden()
+    expect(page.locator("#a2")).to_be_visible()
+    expect(page.locator("#b2")).to_be_visible()
+
+    # Ticking b2 after reload still holds it in place (snapshot froze once both groups reported).
+    page.locator("#b2 .lf-pick").click()
+    expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
+    expect(page.locator("#b2")).to_be_visible()
+
+
 def test_custom_runtime_filter_widget_composes_with_lf_options_via_filter_share(
     browser, serve
 ):

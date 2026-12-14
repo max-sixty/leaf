@@ -270,6 +270,20 @@ const keptCriteria = (
 const isOptions = (node            )                        =>
   typeof node !== "string" && node.tag === "lf-options";
 
+const nextHeldHidden = (
+  children                                   ,
+  reports                                                   ,
+  state                ,
+)                  => {
+  if (state === "all") return null;
+  const targets = (children ?? []).filter(isOptions);
+  if (!targets.length || !targets.every((node) => node.key in reports)) return null;
+  return snapshotHidden(
+    targets.flatMap((node) => reports[node.key] ?? []),
+    state,
+  );
+};
+
 const Filter = Html.component({
   name: "FilterWidget",
   props: Schema.Struct(widgetProps),
@@ -289,8 +303,9 @@ const Filter = Html.component({
   }),
   update: {
     Changed: ($, { criteria }) => {
-      const heldHidden = snapshotHidden(
-        Object.values($.model.reports).flat(),
+      const heldHidden = nextHeldHidden(
+        $.props.children,
+        $.model.reports,
         criteria.state,
       );
       return $.evolve({ criteria, revealed: [], heldHidden }).run(
@@ -308,8 +323,9 @@ const Filter = Html.component({
       };
       if (!nextVals.length) delete nextFields[field];
       const criteria           = { ...$.model.criteria, fields: nextFields };
-      const heldHidden = snapshotHidden(
-        Object.values($.model.reports).flat(),
+      const heldHidden = nextHeldHidden(
+        $.props.children,
+        $.model.reports,
         criteria.state,
       );
       return $.evolve({ criteria, revealed: [], heldHidden }).run(
@@ -323,8 +339,9 @@ const Filter = Html.component({
       };
       delete nextFields[field];
       const criteria           = { ...$.model.criteria, fields: nextFields };
-      const heldHidden = snapshotHidden(
-        Object.values($.model.reports).flat(),
+      const heldHidden = nextHeldHidden(
+        $.props.children,
+        $.model.reports,
         criteria.state,
       );
       return $.evolve({ criteria, revealed: [], heldHidden }).run(
@@ -336,12 +353,15 @@ const Filter = Html.component({
         ? $.model
         : $.evolve({ revealed: [...$.model.revealed, key] }),
     Reported: ($, { key, reports }) => {
-      if (JSON.stringify($.model.reports[key] ?? []) === JSON.stringify(reports))
+      if (
+        key in $.model.reports &&
+        JSON.stringify($.model.reports[key]) === JSON.stringify(reports)
+      )
         return $.model;
       const nextReports = { ...$.model.reports, [key]: reports };
       const heldHidden =
-        $.model.criteria.state !== "all" && $.model.heldHidden === null
-          ? snapshotHidden(Object.values(nextReports).flat(), $.model.criteria.state)
+        $.model.heldHidden === null
+          ? nextHeldHidden($.props.children, nextReports, $.model.criteria.state)
           : $.model.heldHidden;
       return $.evolve({ reports: nextReports, heldHidden });
     },
@@ -400,7 +420,10 @@ const Filter = Html.component({
     });
     const words = criteria.query.toLowerCase().split(/\s+/u).filter(Boolean);
     const revealedSet = new Set(revealed);
-    const hiddenSet = heldHidden ? new Set(heldHidden) : null;
+    const effectiveHidden =
+      heldHidden ??
+      (criteria.state !== "all" ? snapshotHidden(sharedReports, criteria.state) : null);
+    const hiddenSet = effectiveHidden ? new Set(effectiveHidden) : null;
     const visibleDirect = new Set        (revealed);
     const visibleShared           = [];
     const filterActive =

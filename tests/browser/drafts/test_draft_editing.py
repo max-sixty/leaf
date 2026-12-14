@@ -8,6 +8,7 @@ import shutil
 import pytest
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -29,6 +30,7 @@ from render_harness import (
     leaf_page,
     let_window_focus_go,
     moved_glyphs,
+    open_latest,
     open_page,
     panel_says,
     press_draft_control,
@@ -36,7 +38,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     undo,
+    wait_for_revision,
     word_point,
     write,
 )
@@ -2095,6 +2099,72 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
     assert "history.undo" not in available_commands(page)
+
+
+def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, serve):
+    """The user saves an edit, the agent revises the page around the draft, and the
+    user goes back into the draft: ⌘Z there walks back the typing that made the saved
+    words, as one editor's history would. Words the agent restates the draft with
+    start the history afresh, so neither ⌘Z nor ⇧⌘Z walks into words the agent
+    replaced."""
+    body = (
+        "<h1>{}</h1>"
+        '<lf-draft id="note"{}><pre>{}</pre></lf-draft>'
+        "<p>Something else on the page.</p>"
+    )
+    first = leaf_page("Undo across openings", body.format("Notes", "", "First words."))
+    page = open_page(browser, live_url(serve(first)))
+    editor = page.locator("#note leaf-text")
+    shown = page.locator("#note .lf-draft-body")
+    draft_control(page, "edit", "note").click()
+    write(editor, "Second words.")
+    press_draft_control(page, "save", "note")
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Undo across openings", body.format("Revised notes", "", "First words.")
+        ),
+        "Revise the heading",
+    )
+    open_latest(page)
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Second words.")
+
+    # ⌘-click at the words' start: the caret goes where the press put it, not where
+    # the typing left it, and the history comes along.
+    box = shown.bounding_box()
+    _mod_click(page, box["x"] + 1, box["y"] + box["height"] / 2)
+    expect(editor).to_be_focused()
+    assert editor.evaluate("el => el.selectionStart") == 0
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "First words.")
+    press_draft_control(page, "save", "note")
+    round_trip(page)
+    expect(shown).to_have_text("First words.")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("action") == "edit"
+    ] == ["Second words.", "First words."]
+
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Undo across openings",
+            body.format("Revised notes", " restated", "Words the agent wrote."),
+        ),
+        "Restate the note",
+    )
+    open_latest(page)
+    wait_for_revision(page, 3)
+    expect(shown).to_have_text("Words the agent wrote.")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    for chord in ("ControlOrMeta+z", "ControlOrMeta+Shift+z"):
+        page.keyboard.press(chord)
+        expect(editor).to_have_js_property("value", "Words the agent wrote.")
 
 
 def test_an_open_edit_back_to_the_authored_text_survives_reload(browser, serve):

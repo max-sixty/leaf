@@ -19,7 +19,8 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
       exhibit: false,
     });
 
-    assert.equal(story.model.selected, 0);
+    // The comparison holds the recording it shows by its id.
+    assert.equal(story.model.selected, "before");
     // The comparison tells Leaf's view store the view it opens on.
     const opened = story.pending[0].command;
     assert.equal(opened.name, "ShowComparedRecording");
@@ -50,7 +51,7 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
       .expectNone();
 
     story.send({ _tag: "ChoseSource", index: 1 });
-    assert.equal(story.model.selected, 1);
+    assert.equal(story.model.selected, "after");
     assert.deepEqual(story.model.inspection, {
       targetId: "after",
       view,

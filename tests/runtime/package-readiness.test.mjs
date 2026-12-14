@@ -99,9 +99,9 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     assert.equal(former.hasAttribute("hidden"), false);
 
     assert.equal(openingViews.opening(), first);
-    // A member that leaves membership hands the opening to the one that followed it.
+    // A member that leaves membership names nothing, though the tab saved it.
     first.classList.remove("view");
-    assert.equal(openingViews.opening(), second);
+    assert.equal(openingViews.opening(), null);
     openingViews.show(second);
     assert.equal(first.hasAttribute("data-lf-view"), false);
 
@@ -154,15 +154,14 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       await drawn();
       assert.deepEqual(revealed, [cardC]);
 
-      // Removing `member` mid-exit opens the member that followed it instead of hiding
-      // every one.
+      // Removing `member` mid-exit opens the first member instead of hiding every one.
       keepingViews.show(cardA);
       const finishRemoved = keepingViews.show(cardB, cardA);
       cardB.remove();
       finishRemoved();
-      assert.equal(cardC.hasAttribute("hidden"), false);
-      assert.equal(cardA.getAttribute("hidden"), "");
-      assert.equal(keepingViews.opening(), cardC);
+      assert.equal(cardA.hasAttribute("hidden"), false);
+      assert.equal(cardC.getAttribute("hidden"), "");
+      assert.equal(keepingViews.opening(), cardA);
 
       // Leaf's travel opens a hidden member in a shadow root through the same owner.
       const shadowHost = document.createElement("div");

@@ -1,9 +1,10 @@
 /* A pile of authored cards, each answered with the controls it already holds.
  *
  * The deck opens on the card its `activeView` names (the address, the tab or the
- * user's last move), else on the first card that waits. A revision that keeps the deck
- * drawn leaves the reader on their card wherever it now stands, or, where it took that
- * card away, on the one that came after it (`revise`). The page's obligations decide
+ * user's last move), else on the first card that waits. It holds each card it shows or
+ * moves by the card's key (`cardKey`), and a revision that keeps it drawn leaves the
+ * reader on their card wherever it now stands, or, where it took that card away, on the
+ * one that came after it (`revise`). The page's obligations decide
  * what still waits. A gesture that answers the open card moves the deck in the same
  * task, including when a draft saves as the gesture leaves it. An answer from another
  * tab moves it too. A comment that leaves the question with the agent, or a question
@@ -145,6 +146,30 @@ const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
   for (const child of node.children)
     if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
   return false;
+};
+
+// The first id a card holds, its own or a descendant's, as the page's views name it.
+const firstId = (node: SourceElement): string | null => {
+  if (node.attrs.id) return node.attrs.id;
+  if (node.tag === "template" || node.opaque) return null;
+  for (const child of node.children)
+    if (typeof child !== "string") {
+      const id = firstId(child);
+      if (id) return id;
+    }
+  return null;
+};
+// A card's key: the first id it holds, else its place (`#2`), all a card with no id has.
+const cardKey = (card: SourceElement, index: number) => firstId(card) ?? `#${index}`;
+const keyAt = (cards: readonly SourceElement[], index: number | null) => {
+  const card = index === null ? undefined : cards[index];
+  return card && index !== null ? cardKey(card, index) : null;
+};
+// Where the card `key` names stands among `cards`, or null where none does.
+const indexOfKey = (cards: readonly SourceElement[], key: string | null) => {
+  if (key === null) return null;
+  const index = cards.findIndex((card, at) => cardKey(card, at) === key);
+  return index < 0 ? null : index;
 };
 
 function readCard(
@@ -307,14 +332,17 @@ const Gesture = Schema.Struct({
   stays: Schema.Boolean,
 });
 const Index = Schema.NullOr(Schema.Number);
-const Move = Schema.Struct({
+// A card by its key (`cardKey`), or null for the deck's end.
+const Key = Schema.NullOr(Schema.String);
+const moveFields = {
   id: Schema.Number,
-  next: Index,
-  previous: Index,
   reason: MoveReason,
   drag: Schema.NullOr(Schema.String),
   aimed: Schema.NullOr(Schema.Boolean),
-});
+};
+const Move = Schema.Struct({ ...moveFields, next: Key, previous: Key });
+// A move as `Motion` plays it, by the cards' places in the deck it draws.
+const MoveAt = Schema.Struct({ ...moveFields, next: Index, previous: Index });
 const PointerPosition = {
   id: Schema.Number,
   x: Schema.Number,
@@ -325,7 +353,7 @@ export const DeckMessage = UiSchema.TaggedEnum({
   ReadingChanged: {},
   MeasuredDirection: { rtl: Schema.Boolean },
   Revealed: { card: Schema.Number },
-  Revised: { before: SourceNodes, named: Schema.NullOr(Schema.String) },
+  Revised: { before: SourceNodes },
   Aimed: {},
   CheckedAim: { id: Schema.Number, aimed: Schema.Boolean },
   Back: {},
@@ -411,7 +439,7 @@ const lastStep = new WeakMap<HTMLElement, number>();
 
 const Motion = Mount.makeStream(
   "DeckMotion",
-  { args: { move: Move, switched: Schema.Boolean } },
+  { args: { move: MoveAt, switched: Schema.Boolean } },
   (end: HTMLDivElement, _, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -798,7 +826,7 @@ const DeckProps = Schema.Struct({
   ...widgetProps,
 });
 const DeckModel = Schema.Struct({
-  open: Index,
+  open: Key,
   defaulted: Schema.Boolean,
   rtl: Schema.Boolean,
   waitedIds: Schema.Array(Schema.String),
@@ -806,13 +834,13 @@ const DeckModel = Schema.Struct({
   aim: Schema.Number,
   drag: Schema.NullOr(Gesture),
   move: Schema.NullOr(Move),
-  leaving: Index,
+  leaving: Key,
   leavingTop: Schema.NullOr(Schema.Number),
   floor: Schema.NullOr(Schema.Number),
   flying: Schema.Boolean,
-  settling: Index,
+  settling: Key,
   returning: Schema.NullOr(
-    Schema.Struct({ id: Schema.Number, card: Schema.Number, from: Schema.String }),
+    Schema.Struct({ id: Schema.Number, card: Schema.String, from: Schema.String }),
   ),
   serial: Schema.Number,
 });
@@ -836,14 +864,15 @@ function cardState(reading: DeckReadingValue, open: number | null) {
 
 function openCard(
   $: DeckStep,
-  open: number | null,
+  cards: readonly SourceElement[],
+  open: string | null,
   reading: DeckReadingValue,
   extra?: Partial<
     Pick<typeof DeckModel.Type, "leaving" | "leavingTop" | "settling" | "floor">
   >,
 ) {
   return $.evolve({
-    ...cardState(reading, open),
+    ...cardState(reading, indexOfKey(cards, open)),
     open,
     defaulted: false,
     aim: 0,
@@ -861,26 +890,29 @@ function showCard(
   $: DeckStep,
   open: number,
   route: "waiting" | "revealed",
-  cards: number,
+  cards: readonly SourceElement[],
   reading: DeckReadingValue,
 ) {
-  if (open < 0 || open >= cards || open === $.model.open) return $;
-  return openCard($, open, reading)
+  const key = keyAt(cards, open);
+  if (key === null || key === $.model.open) return $;
+  return openCard($, cards, key, reading)
     .evolve({ move: null, flying: false })
     .run(ShowCards.make({ next: open, route }));
 }
 
 function requestMove(
   $: DeckStep,
+  cards: readonly SourceElement[],
   open: number | null,
   reason: typeof MoveReason.Type = "step",
 ) {
   const { drag, serial, aim } = $.model;
-  if (open === $.model.open) return $;
+  const next = keyAt(cards, open);
+  if (next === $.model.open) return $;
   return $.evolve({
     move: {
       id: serial + 1,
-      next: open,
+      next,
       previous: $.model.open,
       reason,
       aimed: reason === "answer" ? (aim ? null : false) : true,
@@ -895,9 +927,14 @@ function requestMove(
   });
 }
 
-function followReading($: DeckStep, cards: number, reading: DeckReadingValue) {
-  const { open, drag, defaulted, waitedIds, answers, move } = $.model;
-  if (open === null || !reading || drag?.moving || (move && move.next !== open))
+function followReading(
+  $: DeckStep,
+  cards: readonly SourceElement[],
+  reading: DeckReadingValue,
+) {
+  const { drag, defaulted, waitedIds, answers, move } = $.model;
+  const open = indexOfKey(cards, $.model.open);
+  if (open === null || !reading || drag?.moving || (move && move.next !== $.model.open))
     return $;
   const current = reading.cards[open];
   if (!current) return $;
@@ -907,7 +944,7 @@ function followReading($: DeckStep, cards: number, reading: DeckReadingValue) {
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return requestMove($, nextWaiting(open, cards, reading), "answer");
+    return requestMove($, cards, nextWaiting(open, cards.length, reading), "answer");
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
   if (!defaulted && !waitingChanged && latest === answers) return $;
@@ -919,43 +956,50 @@ function followReading($: DeckStep, cards: number, reading: DeckReadingValue) {
   });
 }
 
-// The card the deck shows once a revision that keeps it drawn changes its cards, of
-// those it held before (`before`): where `activeView` named the card it showed (`named`),
-// the card it names now, which is that card or, where the revision took it away, the one
-// after it (records/views.js, `openingOf`); else the card at its place, or the last. The
-// card it showed keeps what it waits on at its new place, and another starts afresh. A
-// revision that moves the deck to another place ends any motion under way, whose
-// positions were the cards' before it.
+// The deck once a revision that keeps it drawn changes its cards, of those it held
+// before (`before`). Each card it holds by its key stays itself wherever it now stands,
+// and one the revision took away draws as nothing. Where it took away the card the deck
+// shows, the deck shows the one that came after it then that still stands, else the
+// last, and a move to or from a card it took away ends.
 function revise(
   $: DeckStep,
   cards: readonly SourceElement[],
-  now: string | null,
-  before: readonly SourceNode[],
-  named: string | null,
+  before: readonly SourceElement[],
 ) {
-  const { open } = $.model;
-  if (open === null) return $;
-  const shown = cardNodesOf(before)[open];
-  const followed =
-    shown && named && now && sourceContainsId(shown, named)
-      ? cards.findIndex((card) => sourceContainsId(card, now))
-      : -1;
-  const next =
-    followed >= 0 ? followed : cards.length ? Math.min(open, cards.length - 1) : null;
-  if (next === open) return $;
-  return $.evolve({
-    open: next,
-    ...((followed < 0 || now !== named) && { waitedIds: [], answers: "", aim: 0 }),
-    move: null,
-    leaving: null,
-    leavingTop: null,
-    settling: null,
-    returning: null,
-    flying: false,
-  }).run(ShowCards.make({ next, route: "waiting" }));
+  const { open, move } = $.model;
+  const gone = (key: string | null) => key !== null && indexOfKey(cards, key) === null;
+  const from = indexOfKey(before, open);
+  const shown = !gone(open)
+    ? open
+    : (before
+        .slice((from ?? before.length) + 1)
+        .map((card, at) => cardKey(card, (from ?? 0) + 1 + at))
+        .find((key) => !gone(key)) ??
+      keyAt(cards, cards.length ? cards.length - 1 : null));
+  const ended = move !== null && (gone(move.next) || gone(move.previous));
+  const at = indexOfKey(cards, shown);
+  if (shown === open && at === from && !ended) return $;
+  const kept = $.evolve({
+    open: shown,
+    ...(shown !== open && { waitedIds: [], answers: "", aim: 0 }),
+    ...(ended && {
+      move: null,
+      flying: false,
+      leaving: null,
+      leavingTop: null,
+      settling: null,
+    }),
+  });
+  return at !== null && at !== from
+    ? kept.run(ShowCards.make({ next: at, route: "waiting" }))
+    : kept;
 }
 
-function endDrag($: DeckStep, cards: number, reading: DeckReadingValue) {
+function endDrag(
+  $: DeckStep,
+  cards: readonly SourceElement[],
+  reading: DeckReadingValue,
+) {
   const { drag, open, serial } = $.model;
   const ended = $.evolve({ drag: null });
   return drag?.moving && open !== null
@@ -994,7 +1038,7 @@ export const Deck = Html.component({
     const open = opening >= 0 ? opening : cards.length ? 0 : null;
     const rtl = $.props.attrs?.dir === "rtl";
     return $.set({
-      open,
+      open: keyAt(cards, open),
       defaulted: opening < 0,
       rtl,
       waitedIds: [],
@@ -1015,30 +1059,15 @@ export const Deck = Html.component({
   onPropsChange: (props, previous) =>
     props.children === previous.children
       ? undefined
-      : Msg.Revised({
-          before: previous.children ?? [],
-          named: previous.activeView ?? null,
-        }),
+      : Msg.Revised({ before: previous.children ?? [] }),
   update: {
     ReadingChanged: ($) =>
-      followReading($, cardNodesOf($.props.children).length, $.reads.reading),
-    Revised: ($, { before, named }) =>
-      revise(
-        $,
-        cardNodesOf($.props.children),
-        $.props.activeView ?? null,
-        before,
-        named,
-      ),
+      followReading($, cardNodesOf($.props.children), $.reads.reading),
+    Revised: ($, { before }) =>
+      revise($, cardNodesOf($.props.children), cardNodesOf(before)),
     MeasuredDirection: ($, { rtl }) => ($.model.rtl === rtl ? $ : $.evolve({ rtl })),
     Revealed: ($, { card }) =>
-      showCard(
-        $,
-        card,
-        "revealed",
-        cardNodesOf($.props.children).length,
-        $.reads.reading,
-      ),
+      showCard($, card, "revealed", cardNodesOf($.props.children), $.reads.reading),
     Aimed: ($) => $.evolve({ aim: $.model.aim + 1 }),
     CheckedAim: ($, { id, aimed }) => {
       const move = $.model.move;
@@ -1047,30 +1076,37 @@ export const Deck = Html.component({
         : $;
     },
     Back: ($) => {
-      const cards = cardNodesOf($.props.children).length;
-      const previous = ($.model.open ?? cards) - 1;
-      return previous < 0 ? $ : requestMove($, previous, "back");
+      const cards = cardNodesOf($.props.children);
+      const previous = (indexOfKey(cards, $.model.open) ?? cards.length) - 1;
+      return previous < 0 ? $ : requestMove($, cards, previous, "back");
     },
     Forward: ($) => {
-      const { open } = $.model;
+      const cards = cardNodesOf($.props.children);
+      const open = indexOfKey(cards, $.model.open);
       if (open === null) return $;
-      return requestMove(
-        $,
-        nextStep(open, cardNodesOf($.props.children).length),
-        "step",
-      );
+      return requestMove($, cards, nextStep(open, cards.length), "step");
     },
-    Review: ($) => requestMove($, firstWaiting($.reads.reading) ?? 0, "step"),
-    Jump: ($, { card }) =>
+    Review: ($) =>
       requestMove(
         $,
-        card,
-        card !== null && $.model.open !== null && card < $.model.open ? "back" : "step",
+        cardNodesOf($.props.children),
+        firstWaiting($.reads.reading) ?? 0,
+        "step",
       ),
+    Jump: ($, { card }) => {
+      const cards = cardNodesOf($.props.children);
+      const open = indexOfKey(cards, $.model.open);
+      return requestMove(
+        $,
+        cards,
+        card,
+        card !== null && open !== null && card < open ? "back" : "step",
+      );
+    },
     SwitchedCard: ($, { id, leaving, leaveTop, settling, floor }) => {
       const move = $.model.move;
       return move?.id === id
-        ? openCard($, move.next, $.reads.reading, {
+        ? openCard($, cardNodesOf($.props.children), move.next, $.reads.reading, {
             leaving: leaving ? move.previous : null,
             leavingTop: leaving ? leaveTop : null,
             settling: settling ? move.next : null,
@@ -1097,7 +1133,7 @@ export const Deck = Html.component({
               flying: false,
               settling: null,
             }),
-            cardNodesOf($.props.children).length,
+            cardNodesOf($.props.children),
             $.reads.reading,
           )
         : $,
@@ -1105,7 +1141,7 @@ export const Deck = Html.component({
       $.model.returning?.id === id ? $.evolve({ returning: null }) : $,
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
-      const { open } = $.model;
+      const open = indexOfKey(cardNodesOf($.props.children), $.model.open);
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const reading = $.reads.reading?.cards[open];
       const question = reading?.waiting ?? reading?.held[0]?.id;
@@ -1113,7 +1149,8 @@ export const Deck = Html.component({
       return $.run(FocusCard.make({ card: open }));
     },
     PressedCard: ($, { card, id, x, y, t }) => {
-      const { open, drag } = $.model;
+      const { drag } = $.model;
+      const open = indexOfKey(cardNodesOf($.props.children), $.model.open);
       if (drag?.moving || card !== open) return $;
       return $.evolve({
         returning: null,
@@ -1121,7 +1158,8 @@ export const Deck = Html.component({
       });
     },
     Dragged: ($, { id, x, y, t }) => {
-      const { drag, open } = $.model;
+      const { drag } = $.model;
+      const open = indexOfKey(cardNodesOf($.props.children), $.model.open);
       if (open === null || drag?.id !== id) return $;
       const dx = x - drag.x;
       if (!drag.moving) {
@@ -1143,8 +1181,9 @@ export const Deck = Html.component({
       });
     },
     Released: ($, { id, t }) => {
-      const { drag, open } = $.model;
-      const cards = cardNodesOf($.props.children).length;
+      const { drag } = $.model;
+      const cards = cardNodesOf($.props.children);
+      const open = indexOfKey(cards, $.model.open);
       const reading = $.reads.reading;
       if (drag?.id !== id || open === null) return $;
       if (!drag.moving) return endDrag($, cards, reading);
@@ -1156,15 +1195,15 @@ export const Deck = Html.component({
           Math.sign(speed) === Math.sign(drag.dx) &&
           Math.abs(speed) > FLICK);
       if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting)) {
-        const destination = nextStep(open, cards);
-        if (destination !== open) return requestMove($, destination);
+        const destination = nextStep(open, cards.length);
+        if (destination !== open) return requestMove($, cards, destination);
       }
       return endDrag($, cards, reading);
     },
     Cancelled: ($, { id }) => {
       const { drag, move, open } = $.model;
       return drag?.id === id && (!move || move.next === open)
-        ? endDrag($, cardNodesOf($.props.children).length, $.reads.reading)
+        ? endDrag($, cardNodesOf($.props.children), $.reads.reading)
         : $;
     },
   },
@@ -1177,18 +1216,17 @@ export const Deck = Html.component({
       : (["ArrowLeft", "ArrowRight"] as const);
     const exhibit = Boolean(h.props.exhibit);
     if (!cards) return drawRoot(h, (root) => root);
-    const {
-      open,
-      move,
-      aim,
-      drag,
-      returning,
-      leaving,
-      leavingTop,
-      floor,
-      flying,
-      settling,
-    } = model;
+    const { aim, drag, leavingTop, floor, flying, returning } = model;
+    // The cards the deck holds by their keys, at their places in what it draws.
+    const open = indexOfKey(cardNodes, model.open);
+    const leaving = indexOfKey(cardNodes, model.leaving);
+    const settling = indexOfKey(cardNodes, model.settling);
+    const move = model.move && {
+      ...model.move,
+      next: indexOfKey(cardNodes, model.move.next),
+      previous: indexOfKey(cardNodes, model.move.previous),
+    };
+    const returnedTo = returning && indexOfKey(cardNodes, returning.card);
     const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
     const review = left
       ? `Review ${counted(left, "remaining card")}`
@@ -1321,10 +1359,10 @@ export const Deck = Html.component({
               );
             }),
           ),
-          (returning
+          (returning && returnedTo !== null
             ? count.onMount(
                 Return({
-                  card: returning.card,
+                  card: returnedTo,
                   id: returning.id,
                   from: returning.from,
                 }),

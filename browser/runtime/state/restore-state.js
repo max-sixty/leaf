@@ -10,28 +10,25 @@
    One stored fact each rather than the combinations of them: what a finding has to name
    is the restore that broke, and the geometry the combinations would add is measured on
    the first visit already. */
-import { tabStore } from "./tab-store.js";
+import { PAGE_SCOPE } from "./storage.js";
 import { DESIGN_MODE_KEY } from "../base/design-readings.js";
+// Where the tab's entry `key` stands in the browser's own storage (state/storage.js,
+// `tabEntry`), for a check that arranges what a tab kept before the page loads.
+export const tabEntryAt = (key        ) => ({
+  store: "session",
+  key: PAGE_SCOPE + key,
+});
+
 // The tab coordinates shared by restoration evidence and their owners.
 export const ANNOTATIONS_KEY = "lf-annotations";
 export const THREADS_IN_PANEL_KEY = "lf-threads-in-panel";
 
 export const USER_VIEW_RESTORE_CASES = [
-  { name: "design mode on", ...tabStore.where(DESIGN_MODE_KEY), value: "1" },
-  { name: "annotations hidden", ...tabStore.where(ANNOTATIONS_KEY), value: "hidden" },
+  { name: "design mode on", ...tabEntryAt(DESIGN_MODE_KEY), value: "true" },
+  { name: "annotations hidden", ...tabEntryAt(ANNOTATIONS_KEY), value: "true" },
   {
     name: "threads open in the panel",
-    ...tabStore.where(THREADS_IN_PANEL_KEY),
-    value: "panel",
+    ...tabEntryAt(THREADS_IN_PANEL_KEY),
+    value: "true",
   },
 ];
-
-// The chrome put back the way this user left it, before the page is presented. A view
-// of the floating panel lasts only while it is used, so none comes back with the page.
-export function restoreUserView({
-  setDesignMode,
-}
-
- ) {
-  if (tabStore.get(DESIGN_MODE_KEY) === "1") setDesignMode(true);
-}

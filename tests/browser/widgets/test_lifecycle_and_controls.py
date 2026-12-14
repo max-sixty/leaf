@@ -97,6 +97,9 @@ export default defineWidget('lf-source-stage', SourceStage);
     with hold_routes(page, "**/widgets/lf-{code,diagram,diff,source-view}.js") as held:
         page.goto(url, wait_until="commit")
         holding(page, held, 4, "the data widget modules")
+        # The stage's own module isn't held: its drawing replaces the loading view's
+        # `<tag>`, and the nested source with it, so the reads below wait for it.
+        expect(page.locator("#stage")).to_have_attribute("data-lf-rendered", "")
         expect(page.locator("#document pre")).to_be_visible()
         fallback = page.locator("#document").evaluate(face)
         typography = ("font", "size", "line", "color")

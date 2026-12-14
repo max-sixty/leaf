@@ -473,6 +473,9 @@ const FieldEditor = Mount.makeStream(
       editor.addEventListener(
         "input",
         () => {
+          // An edit of the user's own stops a dictation; the dictation's own writes
+          // don't, which it tells as they land, in this task.
+          dictating.edited();
           send(FieldMessage.TypedInEditor({ text: editor.value }));
           // A box a thread holds keeps its controls in view as it grows, on the user's
           // own keystrokes alone (reply-landing.js, `followBoxGrowth`).
@@ -545,15 +548,6 @@ const StopDictating = Command.make(
   ({ key }) =>
     Effect.sync(() => {
       readAtom(sharedDictationAtom(key)).slot.cancel();
-      return Component.noop;
-    }),
-);
-const HeardTyping = Command.make(
-  "CommentField.heardTyping",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.sync(() => {
-      readAtom(sharedDictationAtom(key)).slot.edited();
       return Component.noop;
     }),
 );
@@ -671,11 +665,7 @@ const CommentFieldNoDeps = Html.component({
   },
   update: {
     TypedInEditor: ($, { text }) =>
-      text === $.model.text
-        ? $
-        : edited($, $.props, { text, media: $.model.media }).run(
-            HeardTyping.make({ key: dictationKey($.props) }),
-          ),
+      text === $.model.text ? $ : edited($, $.props, { text, media: $.model.media }),
     // A draft that comes from elsewhere is where the box's history stands rather than
     // a step in it; a value the box already holds is left as it is. Words a dictation
     // writes elsewhere for this draft keep it listening; any others stop it.

@@ -19,6 +19,8 @@ import { Notifications } from "../../transport/notifications.js";
 
 
 
+
+
 export function makeDictationAtom() {
   return Atom.make((get) => {
     const fields = new Set               ();
@@ -120,7 +122,10 @@ export function makeDictationAtom() {
       if (loading) cancel();
     };
     const slot = {
-      writing: () => writingNow,
+      // Whether the dictation writes now, or `words` are the words it last wrote, as
+      // another view of the draft hears them after it wrote them.
+      writing: (words         ) =>
+        writingNow || (words !== undefined && words === lastWords),
       activate,
       edited,
       cancel,

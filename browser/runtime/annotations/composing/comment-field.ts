@@ -207,7 +207,9 @@ const BlobSchema = Schema.declare(
 
 const FieldMessage = UiSchema.TaggedEnum({
   TypedInEditor: { text: Schema.String },
-  LoadedDraft: { value: Schema.NullOr(Schema.String) },
+  // The draft as another view of it or another tab left it, and whether the box's
+  // dictation wrote it, as it was told.
+  LoadedDraft: { value: Schema.NullOr(Schema.String), dictated: Schema.Boolean },
   PressedWords: {},
   FocusedEditor: {},
   LeftEditor: {},
@@ -513,7 +515,13 @@ const FieldEditor = Mount.makeStream(
       );
       const unwatch = watchDraft(
         draft,
-        (value) => send(FieldMessage.LoadedDraft({ value })),
+        (value) =>
+          send(
+            FieldMessage.LoadedDraft({
+              value,
+              dictated: dictating.writing(value ?? ""),
+            }),
+          ),
         {
           input: editor,
           mirrored,
@@ -669,7 +677,7 @@ const CommentFieldNoDeps = Html.component({
     // A draft that comes from elsewhere is where the box's history stands rather than
     // a step in it; a value the box already holds is left as it is. Words a dictation
     // writes elsewhere for this draft keep it listening; any others stop it.
-    LoadedDraft: ($, { value }) => {
+    LoadedDraft: ($, { value, dictated }) => {
       const heard = $.emit(CommentFieldEvent.Heard({ value }));
       const loaded = value ?? "";
       if (loaded === valueOf($.model)) return heard;
@@ -678,7 +686,7 @@ const CommentFieldNoDeps = Html.component({
         ...next,
         own: loaded ? $.model.own && writingIn($.model) : false,
       });
-      return $.reads.dictation.slot.writing()
+      return dictated
         ? step
         : step.run(StopDictating.make({ key: dictationKey($.props) }));
     },

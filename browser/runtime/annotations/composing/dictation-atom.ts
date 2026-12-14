@@ -16,8 +16,10 @@ import type { createDictation } from "./dictation.js";
 
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
 // What a dictation reads of a box and writes into it.
-type DictatedField = HTMLElement & { readonly value: string; edit: (text: string) => void };
-
+type DictatedField = HTMLElement & {
+  readonly value: string;
+  edit: (text: string) => void;
+};
 
 export function makeDictationAtom() {
   return Atom.make((get) => {
@@ -120,7 +122,10 @@ export function makeDictationAtom() {
       if (loading) cancel();
     };
     const slot = {
-      writing: () => writingNow,
+      // Whether the dictation writes now, or `words` are the words it last wrote, as
+      // another view of the draft hears them after it wrote them.
+      writing: (words?: string) =>
+        writingNow || (words !== undefined && words === lastWords),
       activate,
       edited,
       cancel,

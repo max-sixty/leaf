@@ -26,7 +26,7 @@ import {
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { authoredRootOf, pageSourceAtom } from "./runtime/state/page-source.js";
+import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import {
@@ -244,7 +244,6 @@ async function boot() {
     const {
       version,
       aim,
-      anchorPaint,
       anchorControls,
       pageGeometry,
       designMode,
@@ -308,7 +307,7 @@ async function boot() {
     // A live sample's root draws what its host offered with the port, so it mounts once
     // the host has (bootstrap.js).
     const start = {
-      authored: authoredRootOf(initialDocument.source.ownerDocument.documentElement),
+      authored: deliveredRoot,
       icon: runtimeResource("/icon.svg"),
       connection: await window.lfSampleConnection,
     };
@@ -338,7 +337,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
       items.mount();

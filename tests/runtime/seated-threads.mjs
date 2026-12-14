@@ -154,7 +154,6 @@ export function serveThreads(section, threads) {
   placeThreads({
     threads: held,
     draft: { open: false, anchor: null },
-    actionAnchor: null,
     saved: [],
   });
   return held;

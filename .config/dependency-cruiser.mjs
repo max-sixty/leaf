@@ -107,7 +107,7 @@ const forbiddenClosures = Object.fromEntries([
   ].map((root) => [root, applicationOwners]),
   ...[
     "annotations/anchor-controls.js",
-    "annotations/anchor-paint.js",
+    "annotations/comment-marks.js",
     "features/anchor-travel.js",
     "annotations/annotation-overlay/composing/drawing-paint.js",
     "annotations/annotation-overlay/margin-layout.js",

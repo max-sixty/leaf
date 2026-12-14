@@ -16,10 +16,10 @@
  *   (`readObligations(get, panelSource)`, with `answerWords` on vertical lists) purely
  *   over `Source` without mutating host attributes or classes.
  * - `OpenPanel`, `ShowTab`, `FocusDrawer`, `HideDrawer`, and `PageStrip` handle runtime
- *   focus, scrolling, `viewsOf(host).show(open)`, and reveal highlights on the committed
- *   DOM. Mounts on the nodes they hear follow `viewsOf(host).reveals` (the set's own
- *   element), measure the strip and whether a side list's bar shows, and hear the
- *   selection underline's travel end.
+ *   focus, scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
+ *   committed DOM. Mounts on the nodes they hear follow `viewsOf(host).reveals` (the
+ *   set's own element), measure the strip and whether a side list's bar shows, and hear
+ *   the selection underline's travel end.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
@@ -371,7 +371,7 @@ export const OpenPanel = Command.make(
         host.getBoundingClientRect().top <
           (bar && bar.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
       if (switched) {
-        if (how !== "reveal") viewsOf(host).show(open);
+        if (how !== "reveal") yield* viewsOf(host).show(open, previous);
         revealFlash.get(host)?.cancel();
       }
       if (tab) {
@@ -1220,10 +1220,11 @@ export const TabSet = Html.component({
     };
 
     // The panel `activeView` names stays drawn until `OpenPanel`'s
-    // `viewsOf(host).show(open)` names the next one, so Leaf captures the leaving
-    // panel's reading place while it is still visible; the new name then reaches
-    // `activeView` and Leaf restores the incoming panel's place in `afterDraw`. Where
-    // `activeView` names no panel, before the set's first show, `openId` is drawn.
+    // `viewsOf(host).show(open, previous)` names the next one, so Leaf captures the
+    // leaving panel's reading place while it is still visible; the new name then reaches
+    // `activeView`, and Leaf restores the incoming panel's place once the flush that
+    // draws it commits. Where `activeView` names no panel, before the set's first show,
+    // `openId` is drawn.
     const shownPanelId =
       props.activeView && members.some((m) => (m.attrs.id ?? "") === props.activeView)
         ? props.activeView

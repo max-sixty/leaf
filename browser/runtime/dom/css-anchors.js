@@ -45,20 +45,8 @@
  * drift until `scrollend`. Chromium 156 follows the words, so there the pass writes
  * the insets the scroll left.
  *
- * A source keeps one name across those uses. Retained controls can observe whether its
- * source renders near the viewport before entering layout. That reading starts
- * synchronously, including ancestor clips, and observers maintain it; keyboard intent can
- * refresh it before an observer task. Control departure releases its observation through
- * the same arrivals door as the other chrome owners; its weakly retained binding restores
- * that observation when the control returns. */
-import {
-  headerCuts,
-  nearObserver,
-  nearWindow,
-  scrollContainer,
-  scrollsContent,
-  shownParts,
-} from "./geometry.js";
+ * A source keeps one name across those uses. */
+import { headerCuts, scrollContainer, scrollsContent, shownParts } from "./geometry.js";
 
 import {
   isElement,
@@ -69,17 +57,10 @@ import {
   renderedParent,
   shadowHost,
 } from "../lib/shadow-tree.js";
-import { watchArrivals } from "./arrivals.js";
 import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
 import { move } from "./dom-move.js";
 import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-
-
-
-
-
-
 
 
 
@@ -120,8 +101,6 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 // box deeper than that anchors through the host holding its tree in the first one
 // (`anchorElement`). A box its own tree already names keeps that name and anchors through
 // its host too: declared again from the document, the name would leave the tree using it.
-// A widget that renders its part attribute again takes the part away, and the tree's
-// watch gives it back in the same mutation checkpoint (`keepParts`).
 const anchorNames = new WeakMap                 ();
 // Each name back to the anchor Leaf gave it, forgotten once that anchor is collected, so
 // the map holds only anchors still alive.
@@ -143,20 +122,6 @@ const partNamed = (el         ) => {
 };
 let partRules                       = null;
 const declared = new Set        ();
-const given = new WeakMap                      (); // element → the anchor parts it was given
-const watchedTrees = new WeakSet      ();
-const restoreParts = (el      ) => {
-  if (!isElement(el)) return;
-  for (const part of given.get(el) ?? [])
-    if (!el.part.contains(part)) el.part.add(part);
-};
-function keepParts(root      ) {
-  if (watchedTrees.has(root)) return;
-  watchedTrees.add(root);
-  new MutationObserver((records) => {
-    for (const { target } of records) restoreParts(target);
-  }).observe(root, { subtree: true, attributes: true, attributeFilter: ["part"] });
-}
 // Names `el`, or its `::before` where `pseudo` says so, through the part `name` spells.
 function namePart(el         , name        , pseudo = "") {
   if (!partRules) {
@@ -171,9 +136,7 @@ function namePart(el         , name        , pseudo = "") {
     );
     declared.add(name);
   }
-  given.set(el, new Set([...(given.get(el) ?? []), partOf(name)]));
-  keepParts(el.getRootNode());
-  restoreParts(el);
+  if (!el.part.contains(partOf(name))) el.part.add(partOf(name));
 }
 export function anchorReading(el        , name         )                {
   // A content start is named where it is made (`contentStart`).
@@ -549,6 +512,15 @@ export function anchorAt(
   at             = anchor && anchorBox(anchor),
   visibility = "always",
 ) {
+  Object.assign(node.style, anchorStyle(anchor, box, at, visibility));
+}
+// The style `anchorAt` writes, which a cut frame a view draws takes too (`cutFrameStyle`).
+function anchorStyle(
+  anchor               ,
+  box          ,
+  at             = anchor && anchorBox(anchor),
+  visibility = "always",
+) {
   // Unframed chips (`visibility !== "always"`, `.lf-chip-seat` with `pointer-events: none`)
   // fall back to their last seated coordinates so a revision replacing their anchor does
   // not produce a 1-frame -9999px jump before the next paint removes the seat.
@@ -556,7 +528,7 @@ export function anchorAt(
     anchor
       ? `calc(anchor(${side}, ${visibility === "always" ? "-9999px" : layoutPx(at?.[side] ?? 0)}) + ${layoutPx(length)})`
       : layoutPx(length);
-  Object.assign(node.style, {
+  return {
     position: "fixed",
     positionAnchor: anchor ? anchorName(anchor) : "",
     positionVisibility: anchor ? visibility : "",
@@ -568,7 +540,7 @@ export function anchorAt(
           width: layoutPx(box.right - box.left),
           height: layoutPx(box.bottom - box.top),
         }),
-  });
+  };
 }
 
 // The frame itself has no painted box. Extend its zero-size clip to the measured band
@@ -643,115 +615,21 @@ export function cutFrames                    (
     parent = frame;
   }
   for (const dropped of remaining) dropped.remove();
-  for (const {
-    level: { anchor, band, axes, at, reading },
-    frame,
-  } of placed) {
-    if (reading) nameAnchor(reading);
-    anchorAt(
-      frame,
+  for (const { level, frame } of placed)
+    Object.assign(frame.style, cutFrameStyle(level));
+  return placed;
+}
+/** The style of the frame that cuts at `level` (`cutFrames`), for a view that draws the
+ *  frames itself: anchored to the box its band is cut from, its anchor named as it is
+ *  read (`anchorReading`), and clipped to the band. */
+export function cutFrameStyle({ anchor, band, axes, at, reading }          ) {
+  if (reading) nameAnchor(reading);
+  return {
+    ...anchorStyle(
       anchor,
       { left: band.left, top: band.top, right: band.left, bottom: band.top },
       at,
-    );
-    frame.style.clipPath = cutPath(axes, band);
-  }
-  return placed;
-}
-
-// Anchored controls cost layout even when their source is hidden or far down the page.
-// Observe the source once, shared by every control standing against it, for whether it
-// is near (geometry.js, `nearWindow`); continuous positioning remains the browser's,
-// rather than a scroll callback's.
-const views = new Map                     ();
-const viewedNodes = new WeakMap
-
-
- ();
-let viewObserver                                  ;
-
-export function refreshAnchorView(node         ) {
-  const binding = viewedNodes.get(node);
-  if (!binding) return;
-  if (!binding.view) {
-    resumeAnchorView(node);
-    return;
-  }
-  const view = binding.view;
-  const near = nearWindow(view.target);
-  if (view.near === near) return;
-  view.near = near;
-  for (const notify of view.nodes.values()) notify();
-}
-
-function releaseAnchorView(node         ) {
-  const binding = viewedNodes.get(node);
-  const view = binding?.view;
-  if (!view) return;
-  binding.view = null;
-  view.nodes.delete(node);
-  if (!view.nodes.size) {
-    view.observer.unobserve(view.target);
-    views.delete(view.target);
-  }
-}
-
-function resumeAnchorView(node         ) {
-  const binding = viewedNodes.get(node);
-  if (!binding || binding.view || !node.isConnected || !binding.target.isConnected)
-    return;
-  anchorView(node, binding.target, binding.changed);
-  binding.changed();
-}
-
-export function anchorView(node         , target                , changed            ) {
-  const binding = viewedNodes.get(node);
-  let view = binding?.view;
-  if (view?.target === target) return view.near;
-  releaseAnchorView(node);
-  if (!target) return false;
-  if (!viewObserver) {
-    // Controls can leave while their source stays. Use the same node lifetime door as
-    // the other chrome owners, rather than retaining them until another intersection.
-    watchArrivals(".lf-anchor-view", ["class"], {
-      arrive: resumeAnchorView,
-      leave: releaseAnchorView,
-    });
-    viewObserver = nearObserver((entries) => {
-      // One delivery can carry several entries for a target that moved in and back out
-      // between observations; only its final state in the batch matters.
-      const latest = new Map(entries.map((entry) => [entry.target, entry]));
-      for (const entry of latest.values()) {
-        const view = views.get(entry.target);
-        if (!view) continue;
-        const near = entry.isIntersecting && entry.target.checkVisibility();
-        const changed = view.near !== near;
-        view.near = near;
-        for (const [node, notify] of view.nodes) {
-          if (!node.isConnected || !entry.target.isConnected) {
-            releaseAnchorView(node);
-            continue;
-          }
-          if (changed) notify();
-        }
-      }
-    });
-  }
-  view = views.get(target);
-  if (!view) {
-    // The first presentation cannot wait for an observer task after its paint. Seed
-    // from the source before the caller writes positioning; observations maintain it.
-    view = {
-      target,
-      near: nearWindow(target),
-      nodes: new Map(),
-      observer: viewObserver,
-    };
-    views.set(target, view);
-    viewObserver.observe(target);
-  }
-  view.nodes.set(node, changed);
-  viewedNodes.set(node, { target, changed, view });
-  if (!node.classList.contains("lf-anchor-view")) node.classList.add("lf-anchor-view");
-  return view.near;
+    ),
+    clipPath: cutPath(axes, band),
+  };
 }

@@ -264,7 +264,6 @@ NAMED = (
         "createMarginRoving.drawnMargin",
     ),
     # Anchor marks and controls.
-    ("annotations/anchor-paint.ts", "createAnchorPaint.paintHand"),
     (
         "annotations/anchor-controls.ts",
         "createAnchorControls.visualActionGroups createAnchorControls.seated "
@@ -278,7 +277,6 @@ NAMED = (
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
-    ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
     # Each hint map's state, which its session writes from outside the tree
     # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree, and
@@ -306,7 +304,6 @@ NAMED = (
     ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),
     ("records/views.ts", "viewMembers lastShownAtom"),
-    ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
     # Document scheduler.
     ("state/semantic-state.ts", "documentPassAtom"),

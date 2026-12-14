@@ -936,11 +936,12 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
             )
 
     with subtests.test(
-        "picked card rings every side; multiple bare rows stay ringless"
+        "picked card rings every side; multiple bare rows show checkbox only"
     ):
-        # Titled cards and single-pick rows ring their cell in `--lf-ok` inside every
-        # edge; multiple-choice bare-label rows carry `--lf-ok-wash` and their filled
-        # check without the inset contour so adjacent ticks keep calm 1px hairlines.
+        # Titled cards and single-pick rows stand on `--lf-ok-wash` and ring their cell
+        # in `--lf-ok` inside every edge; multiple-choice bare-label rows show selection
+        # in their filled green check on neutral `--lf-card` ground and still take the
+        # hover wash.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
@@ -1015,7 +1016,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
             f"#c-redis's ring is {top}px at the top, {bottom}px at the bottom, "
             f"{left}px on the left and {right}px on the right"
         )
-        ok_wash = token_colour(page, "--lf-ok-wash")
+        card_ground = token_colour(page, "--lf-card")
         for option in ("#r-drill", "#r-rotate"):
             top, bottom, left, right = measure_edges(option)
             assert top == bottom == left == right == 0, (
@@ -1025,9 +1026,17 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
                 page.locator(option).evaluate(
                     "el => getComputedStyle(el).backgroundColor"
                 )
-                == ok_wash
+                == card_ground
             )
             assert_selected_mark(page.locator(f"{option} .lf-pick"))
+        page.locator("#r-drill").hover()
+        assert (
+            page.locator("#r-drill").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            != card_ground
+        ), "a hovered ticked multiple bare row should take the aim wash"
+        page.mouse.move(0, 0)
 
 
 def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_sample(

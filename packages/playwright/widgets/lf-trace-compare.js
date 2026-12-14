@@ -191,7 +191,7 @@ const ShowRecording = Command.make(
       const host = Option.getOrNull(yield* refs.lookup(ComparisonRoot));
       if (!host) return Component.noop;
       const views = viewsOf(host).members;
-      if (!fromReveal) viewsOf(host).show(views[selected] ?? null);
+      if (!fromReveal) yield* viewsOf(host).show(views[selected] ?? null);
       layoutChanged(host);
       return Component.noop;
     }),

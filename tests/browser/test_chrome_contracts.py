@@ -146,6 +146,13 @@ def test_the_tab_icon_wears_the_agents_tone_through_a_revision(browser, serve):
     )
 
 
+# The page's title as its readers name it (panel/names.js, `nameOf`).
+NAME_OF_PAGE = """async () => {
+  const { nameOf, readAtom } = await window.__lfCheckApi();
+  return nameOf(readAtom, document);
+}"""
+
+
 def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, serve):
     """The tab counts what waits on the user in front of the page's title. A revision
     that retitles the page while something waits changes the title behind the count,
@@ -160,6 +167,8 @@ def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, se
     )
     told(page)
     expect(page).to_have_title("(1) Retitled")
+    # Every reader of the page's title reads the author's, whatever the tab shows.
+    assert page.evaluate(NAME_OF_PAGE) == "Retitled"
     page.locator("#lk-two .lf-pick").click()
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
     expect(page).to_have_title("Retitled")
@@ -173,9 +182,15 @@ def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
     expect(page).to_have_title("(1) Live keys first")
     page.evaluate("document.title = 'Scripted'")
     expect(page).to_have_title("(1) Scripted")
+    assert page.evaluate(NAME_OF_PAGE) == "Scripted"
+    # A title the script comes back to is its title again.
+    for title in ("One", "Two", "One"):
+        page.evaluate(f"document.title = {title!r}")
+        expect(page).to_have_title(f"(1) {title}")
+    assert page.evaluate(NAME_OF_PAGE) == "One"
     page.locator("#lk-two .lf-pick").click()
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
-    expect(page).to_have_title("Scripted")
+    expect(page).to_have_title("One")
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

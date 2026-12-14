@@ -43,6 +43,9 @@ export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
 
 
 
+
+
+
 /** Freeze `value` with reference-identity `Equal.equals` so unchanged subtrees skip diffing. */
 export const sealed =                   (value   )    => {
   Equal.byReferenceUnsafe(value);
@@ -129,21 +132,19 @@ export const authoredRootOf = (root         )               => ({
   title: labelWords(root.ownerDocument.title),
 });
 
-/** The `<html>` `lang` and `dir` and the title of the version a revision drew, which the
- *  document root's head writes (document-root.js); null until a revision replaces the
- *  version delivery wrote, whose values the root takes at mount. */
-export const authoredRootAtom = Atom.make                     (null).pipe(
+/** What the document delivery wrote says of its `lang`, `dir` and title, read as this
+ *  module loads, before the root draws anything into them (document-root.js). */
+export const deliveredRoot = authoredRootOf(document.documentElement);
+/** The `<html>` `lang` and `dir` and the title of the version shown, which the document
+ *  root's head writes (document-root.js): as delivery wrote them, as a revision since
+ *  said them, or with the title a page's own script wrote into `document.title`
+ *  (document-root.js, `TitleWrites`). */
+export const authoredRootAtom = Atom.make              (deliveredRoot).pipe(
   Atom.keepAlive,
 );
-
-/** The page's title as its author last set it: as delivery wrote it, read as this
- *  module loads, before the root draws the tab's title into the same `<title>`; as a
- *  revision since said it; or as the page's own script wrote it into `document.title`.
- *  The document root keeps it (document-root.js, `TitleWrites`). It is what every reader
- *  of "this page's title" reads, whatever the tab shows in front of it. */
-export const authoredTitleAtom = Atom.make(labelWords(document.title)).pipe(
-  Atom.keepAlive,
-);
+/** The page's title as its author last set it (`authoredRootAtom`): what every reader of
+ *  "this page's title" reads, whatever the tab shows in front of it. */
+export const authoredTitleAtom = Atom.map(authoredRootAtom, ({ title }) => title);
 
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom                                                =

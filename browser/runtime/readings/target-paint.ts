@@ -68,7 +68,7 @@ export function clearAim() {
 }
 
 // The aim marks `surface`, the element itself where nothing draws it for it, as a
-// comment's mark does (annotations/anchor-paint.js). Answers the box it shows, or null where none of
+// comment's mark does (annotations/comment-marks.js). Answers the box it shows, or null where none of
 // it shows.
 export function paintAim(element: Element | null, surface?: Element | null) {
   surface ??= element;

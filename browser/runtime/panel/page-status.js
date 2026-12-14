@@ -23,8 +23,7 @@ import {                createStateAtom } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { authoredTitleAtom } from "../state/page-source.js";
+import { queuesAtom } from "../state/queue-api.js";
 import { Errors } from "../transport/errors.js";
 
 // ---------- status ----------
@@ -176,19 +175,6 @@ export const StatusNews = Subscription.make("leaf/StatusNews", [], () =>
     );
   }).pipe(Effect.scoped, Stream.fromEffect, Stream.drain),
 );
-
-// The tab's title: the page's authored title, with what waits on the user counted in
-// front of it while it is above zero ("(2) Finish the ship review"), which the document
-// root draws (document-root.js). The user chose this: someone waiting on the agent has
-// the terminal in front of them and the page in a tab, and the favicon says the agent's
-// state but not whether anything waits on them. The count is On Me's own
-// (`onUserCountAtom`, state/queue-api.js), so the tab and the panel's badge show one
-// number.
-export const tabTitleAtom = Atom.make((get) => {
-  const count = get(onUserCountAtom);
-  const title = get(authoredTitleAtom);
-  return count > 0 ? `(${count}) ${title}`.trim() : title;
-});
 
 /** Start the page status. */
 export function mountPageStatus() {

@@ -53,7 +53,7 @@
    the sent turn, where a card beside its subject grows down past the box. Nothing else
    chooses the line, whatever the user pressed, and the card remembers no press or send
    (`keptLine`). News at the thread's end shows at once where that line keeps still what
-   the user is on, and waits otherwise (`endNewsMoves`; thread-card.js, `newsMoves`). A
+   the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
    pointer resting on Resolve or a message's control is not where the user is, so that
    news may carry the control from under it, as the floating panel's growth does
    (panel/floating-panel.js, the user's choice).

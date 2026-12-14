@@ -39,8 +39,8 @@ export interface PanelUiState {
   readonly threadExpanded: boolean;
   readonly fieldExpanded: boolean;
   readonly unfolded: ReadonlySet<string>;
-  // Whether this opening of a thread offers Next unread (panel-thread-controller.ts,
-  // `drawn`).
+  // Whether this opening of a thread offers Next unread (records/thread/card.js,
+  // `OfferedUnread`).
   readonly unreadSeat: boolean;
   readonly openItem: string | null;
   readonly copyRefused: boolean;

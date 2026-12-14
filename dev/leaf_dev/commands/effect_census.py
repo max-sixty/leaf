@@ -241,24 +241,12 @@ NAMED = (
     ("records/drafts.ts", "listenToDraft tellDraft"),
     ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),
     # Layer stack.
-    ("dom/layer-stack.ts", "layersMoved"),
     ("dom/focus-layers.ts", "onLetGo onLanding"),
     # Page readings without a second engine.
     ("base/state-atom.ts", "invalidation"),
-    (
-        "application.ts",
-        "createApplication.pageReadings createApplication.regionReadings "
-        "createApplication.regionIdReadings",
-    ),
     # Thread cards and package thread readers.
-    ("records/thread/inline.ts", "ResolvedThreads"),
     ("dom/dom-children.ts", "setChildren"),
-    (
-        "annotations/annotation-overlay/thread-preview.ts",
-        "createThreadPreview.threadInputAtom AttachThreadMount",
-    ),
     ("panel/queue-view.ts", "HoldCardSeat"),
-    ("records/thread/held-news.ts", "newsNotice"),
     # Margin rail and annotation inventory.
     (
         "annotations/annotation-overlay/margin-projection.ts",
@@ -347,7 +335,6 @@ NAMED = (
     # Widget-to-Leaf channels, the frame pass and the runtime's DOM builders.
     ("effect-widget.ts", "declare HoldReading.rememberedBy"),
     ("readings/passages.ts", "elementById"),
-    ("readings/widget-primitives.ts", "DispatchWidgetEvent"),
     ("dom/dom-children.ts", "setChildLists setRenderedChildren"),
     ("lib/controls.ts", "offer offerAction"),
     ("lib/elements.ts", "el"),

@@ -591,7 +591,7 @@
               }
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later version, mark it `restated` and say why in the version note."
+          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later version, mark it `restated` and tell the user why."
         },
         {
           "when": {

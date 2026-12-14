@@ -19,6 +19,7 @@ from render_cases_widgets import (
 )
 from render_harness import (
     LONG_PAGE,
+    PANEL,
     consume_browser_errors,
     expect_obligations_answered,
     expect_panel_offers,
@@ -81,7 +82,8 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     """Acquiring web storage can itself throw before any method is called.
 
     The stores' unavailable answer covers that outer browser boundary too, so a
-    locked-down page loses only remembered view state and drafts, not the page.
+    locked-down page loses only remembered view state and drafts, not the page, and the
+    chrome the user arranges holds for the page's life: the panel folds to the leaf.
     """
     page = open_page(
         browser,
@@ -115,6 +117,10 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
         "keys": [],
         "where": {"store": "session", "key": f"{scope}refused"},
     }
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
 
 
 def test_authored_page_paints_but_durable_controls_wait_for_first_replay(

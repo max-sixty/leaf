@@ -8,6 +8,7 @@
    on the control they left, still in that task. A control lookup in the same script
    finds the controls already drawn and none about to be. */
 import { afterScript } from "../base/rendering.js";
+import { followKeys, invalidateKeys, type AtomRead } from "../base/state-atom.js";
 import {
   contributionControl,
   contributionContains,
@@ -92,7 +93,15 @@ const contributions = new Set<ContributionSource>();
 const listeners: Set<() => unknown> = new Set();
 let owed = false;
 let drawn: Promise<unknown> = Promise.resolve();
+// The key a reading of the contributions follows them by in the document's keyed
+// invalidation (base/state-atom.js, `followKeys`), which each change to them moves at
+// once, so a reading in the same script, as the margin's inventory, reads the change.
+const CONTRIBUTIONS = "contributions";
+/** Has the reading `get` belongs to read again once a contribution comes, changes or
+ *  goes. */
+export const followContributions = (get: AtomRead) => followKeys(get, [CONTRIBUTIONS]);
 const changed = () => {
+  invalidateKeys([CONTRIBUTIONS]);
   owed = true;
   afterScript(settle);
 };

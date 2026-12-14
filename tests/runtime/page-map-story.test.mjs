@@ -22,7 +22,7 @@ const groups = [
   { key: "plan", search: "plan thread", actions: [item("thread")] },
 ];
 
-const sheet = (shown) => ({ located: [], groups: shown, headings: new Map() });
+const sheet = (shown) => ({ targets: new Map(), groups: shown, headings: new Map() });
 
 const opening = (fields) => ({
   key: 1,

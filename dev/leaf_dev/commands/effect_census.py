@@ -262,13 +262,6 @@ NAMED = (
         "annotations/annotation-overlay/margin-roving.ts",
         "createMarginRoving.drawnMargin",
     ),
-    (
-        "features/annotation-inventory.ts",
-        "createAnnotationInventory.entries createAnnotationInventory.watchers "
-        "createAnnotationInventory.watch createAnnotationInventory.targets "
-        "createAnnotationInventory.itemSources createAnnotationInventory.points "
-        "createAnnotationInventory.parts createAnnotationInventory.passages",
-    ),
     # Anchor marks and controls.
     (
         "annotations/anchor-paint.ts",

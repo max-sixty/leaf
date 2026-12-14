@@ -521,11 +521,15 @@ lines is no bar (the maintainer).
     place only into a field with an `id` or into Leaf's own editors; other words move
     once to the page's draft, recorded with their line breaks as the reader types. A
     revision that would overwrite active writing waits (`records/leaf-root.ts`'s
-    `retains`); other revisions apply at once. Leaf names no field by `name` across
-    documents, replays no rich markup and keeps no caret encoding of its own. The carry
-    of typed words, revision admission (`annotations/composing/engagement.ts`) and the
-    interaction log read which controls the user changed and which fields held a
-    password from `UserInputs`, which the document's core provides (item 20 A). The
+    `retains`); other revisions apply at once. Revision admission
+    (`annotations/composing/engagement.ts`) moves with the version owner, as a reading
+    through `get` that the owner's switch waits on, once item 6 makes the drafts it reads
+    (`draftOf`, the reply drafts) atoms and `UserInputs.edited` is something a reading
+    can follow. The state feed's recheck of a waiting revision on each heartbeat and the
+    deferred reload's `whenNotTyping` go with it, so a waiting revision applies as the
+    writing ends rather than at the next heartbeat, up to 2 s later; the maintainer
+    sees that change before it lands. Leaf names no field by `name` across
+    documents, replays no rich markup and keeps no caret encoding of its own. The
     rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
     `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and
     with it what only the handoff keeps: an inner scroller's or bounded region's place,

@@ -246,7 +246,9 @@ lines is no bar (the maintainer).
      runs as a Command. Where a Command needs only a method of the owner's instance, the
      owner's create function returns the Command's layer built from it (`X.toLayer(fn)`),
      which `application.ts` provides; one that also needs a service, as On Me's walk
-     needs the registry, builds its layer with an Effect that captures it. Undo's state
+     needs the registry, builds its layer with an Effect that captures it, and an
+     instance the chrome makes after the root's layers, as On Me's walk is, is asked for
+     at the press. Undo's state
      becomes module-level atoms, which item 18 later derives from the patched reading.
      Go-to keeps a Model of its own with its current rows (`go-to-sequence.ts`), since a
      timed key sequence would change how it works. Until the last owner leaves the

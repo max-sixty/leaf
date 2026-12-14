@@ -573,9 +573,12 @@ const optionKeys = (h: H, reactions: BarReading["reactions"]) => {
       : []),
     ...(count
       ? [
+          // The page's `e` (reactions.ts, `openKeys`), which here moves the user to
+          // the reactions already open, so `?` and the key hints show one `e`.
           {
-            command: "response.reaction.first",
+            command: "reaction.open",
             keys: ["e"],
+            description: "On the selection or the focused item",
             title: "reactions",
             does: "runs" as const,
           },
@@ -652,7 +655,7 @@ const CommentBarNoDeps = Html.component({
       if (command === "response.close") return $.run(pressing("close-options"));
       if (command === "response.move" && binding)
         return $.run(StepOption.make({ binding }));
-      if (command === "response.reaction.first")
+      if (command === "reaction.open")
         return $.run(HtmlCommand.focus(FirstReactionRef, noop));
       const chip =
         command === "response.reaction.choose" &&

@@ -19,7 +19,7 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { ThreadActions } from "/runtime/host/app-services.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { outletsOf } from "/runtime/records/thread/outlets.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
@@ -272,7 +272,10 @@ test("ThreadCards offers its outlet while the widget draws it, and hands back wh
   await withMounted(
     {
       releaseOutlet: (outlet) =>
-        released.push([outlet.matches("[data-lf-thread-surface]"), outlet.isConnected]),
+        released.push([
+          outlet.parentElement?.matches("[data-lf-thread-surface]"),
+          outlet.isConnected,
+        ]),
     },
     async () => {
       const { el, close } = mountWidget(tag, "seat-widget", Comp);

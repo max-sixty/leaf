@@ -173,14 +173,6 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   grid-column: 4 / -1;
 }
 
-.lf-worktree-additions {
-  color: var(--lf-ok-ink);
-}
-
-.lf-worktree-deletions {
-  color: var(--lf-danger-ink);
-}
-
 /* The label and the path, set in the sans and the mono, stand on one baseline. */
 .lf-worktree-path {
   margin-block-start: var(--lf-sp-3);

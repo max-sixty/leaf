@@ -67,15 +67,14 @@ heading. Remove those marks in the next version you hand over.
 ## Keep the current page current
 
 [SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
-goal: the page is the one you would write now for a reader arriving now. It leads with
-where the work stands and what waits on the user, keeps open only what that reader
-needs for the current work, however true the rest remains, and shows each result on
-something that still exists. The rest goes, such as a concluded run, a superseded
-section or material about something since removed, or is collapsed where the current
-work still rests on it. Restructuring the page is an ordinary revision. Threads and
-user state follow ids (`page-authoring.md`, "Stable anchors"), so a passage you keep
-keeps its id wherever it moves, and moving it needs neither a suggestion nor
-`restated`.
+goal: the page is the one you would write now for a reader arriving now. It keeps open
+only what that reader needs for the current work, however true the rest remains, and
+shows each result on something that still exists. The rest goes, such as a concluded
+run, a superseded section or material about something since removed, or is collapsed
+where the current work still rests on it. Restructuring the page is an ordinary
+revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
+so a passage you keep keeps its id wherever it moves, and moving it needs neither a
+suggestion nor `restated`.
 
 When a revision removes a passage a thread quotes, `threads.md`, "Preserve revised
 anchors", says where the thread goes and how to move it onto the passage's replacement.
@@ -88,10 +87,14 @@ items from `index.html` once the reader no longer needs them rather than letting
 retired widgets accumulate there; the event log and earlier revisions preserve their
 history, and a summary count on the live page is enough.
 A widget that tracks completion itself, such as a board or task list, keeps its
-members. Keep deferred work in the list with enough context to resume it. When the
-page tracks a multi-part effort, state the whole scope in the opening status (what is
-done, under way, and not started) without repeating the panel's step-by-step plan, so
-trimming finished items out of the body does not hide how much remains.
+members. Keep deferred work in the list with enough context to resume it.
+
+A summary you keep on the page, such as its lede or a tab's summary, says in a
+sentence or two where the work stands now, and leaves each detail to the part of the
+page that shows it. Each time the work moves on, rewrite it from the current state
+rather than adding the latest change to it, and remove what no longer holds. The user
+learns what changed from your reply and the marks beside the change ("Make changes
+easy to find"), so a summary need not carry the news.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.

@@ -12,7 +12,13 @@ import "./boot.mjs";
 import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
-import { walkPosition, WalkStop, widgetPlace } from "/runtime/records/walk-position.js";
+import {
+  beginWalk,
+  walkPosition,
+  walkStops,
+  WalkStop,
+  widgetPlace,
+} from "/runtime/records/walk-position.js";
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 /** @param {number} position @param {number} [step] */
@@ -163,4 +169,46 @@ test("focus moving elsewhere leaves a place said on a stop that never held it", 
   await stand(t, stop, hunk(3));
   there.focus();
   assert.equal(said(), "Hunk 3 of 7");
+});
+
+test("a walk whose stops have a standing says each stop's mark", (t) => {
+  row(t);
+  const marks = [
+    { mark: "user", unread: true, working: false },
+    { mark: "thread", unread: false, working: true },
+    { mark: "draft", unread: false, working: false },
+  ];
+  const read = () => ({ target: "b", position: 2, total: 3, qualifier: "", marks });
+  assert.equal(beginWalk("marked", "Thread", read), "Thread 2 of 3");
+  assert.deepEqual(walkPosition()?.marks, marks);
+  // A walk whose stops have none says no marks.
+  beginWalk("plain", "Match", () => ({
+    target: 4,
+    position: 4,
+    total: 9,
+    qualifier: "",
+  }));
+  assert.equal(walkPosition()?.marks, null);
+});
+
+test("a walk's stops draw as pips where they have marks", () => {
+  const marks = [
+    { mark: "user", unread: true, working: false },
+    { mark: "thread", unread: false, working: false },
+  ];
+  assert.deepEqual(walkStops({ marks, position: 2, text: "Thread 2 of 2" }), {
+    stops: marks,
+    at: 1,
+    label: "Thread 2 of 2",
+  });
+  assert.deepEqual(
+    walkStops({ marks: [marks[0]], position: 1, text: "Thread 1 of 1" }),
+    {
+      stops: [marks[0]],
+      at: 0,
+      label: "Thread 1 of 1",
+    },
+  );
+  // A walk with no marks has no pips, and says its words alone.
+  assert.equal(walkStops({ marks: null, position: 2, text: "Change 2 of 5" }), null);
 });

@@ -2,9 +2,7 @@
 
    These platform and Leaf field declarations have one home for gesture routing,
    focus traversal and layout evidence. Informational ARIA groups and live regions do not
-   imply a control. The prepaint owns the text-field vocabulary because early document-input
-   tracking needs it before modules load; this module exposes it with the other
-   control selectors and installs no behavior. */
+   imply a control. This module installs no behavior. */
 
 // The runtime's text field (`annotations/composing/text-field.js`): every box the runtime builds
 // for the user to write in is one. Code that looks for such a box names it by this, and
@@ -13,9 +11,8 @@
 // element change without a lookup somewhere silently finding nothing. A package writes
 // the tag itself (extending-leaf.md, "Focus, step landings, and popovers"), so a new tag changes the
 // package interface too.
-import { inputs } from "../base/inputs.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-export const TEXT_FIELD = inputs.textField;
+export const TEXT_FIELD = "leaf-text";
 // A standalone `/media/…` image marked zoomable (records/media.js).
 export const MEDIA_ZOOM_IMAGE = `img[${RUNTIME_PAINT_ATTRIBUTE.mediaZoom}]`;
 
@@ -39,7 +36,7 @@ export const CARET_KEYS = [
 // Select All under either platform's modifier. With Shift also held the key reads "A".
 export const selectsAll = (event: KeyboardEvent) =>
   event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
-export const TEXT_BOX = inputs.textBox;
+export const TEXT_BOX = `textarea, ${TEXT_FIELD}`;
 
 // What the platform puts in the tab order without being asked, which is what a layout
 // keeps clear of and what "does this box already hold a stop" asks about. A disclosure's

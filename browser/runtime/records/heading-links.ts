@@ -56,6 +56,7 @@ import { copyControl } from "../transport/copy-control.js";
 import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
+import { inSample } from "../base/sample-port.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { hasArea, union } from "../lib/rect.js";
@@ -277,7 +278,7 @@ function show(heading: Element, reason: string, force: boolean) {
 
 export function watchHeadingLinks() {
   // A live sample's URL is private to the page holding it.
-  if (document.documentElement.lfSample) return;
+  if (inSample) return;
   let hovered: Element | null | undefined = null;
   const hover = (heading: Element | null | undefined) => {
     if (heading === hovered) return;

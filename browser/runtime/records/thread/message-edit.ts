@@ -109,12 +109,7 @@ import {
   saveDraft,
   tellDraft,
 } from "../drafts.js";
-import {
-  carryFieldState,
-  forgetWritingPlace,
-  mirrorDraft,
-  watchDraft,
-} from "../draft-editors.js";
+import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js";
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
@@ -212,7 +207,8 @@ export const KeptRewrite = UiAtom.family(keptRewriteAtom, {
 });
 
 // Live mounted rewrite editors (each returning whether its words are unchanged) and the
-// last owning `<leaf-text>` per open rewrite (for `carryFieldState` across surface moves).
+// last owning `<leaf-text>` per open rewrite, whose words, caret and history the next
+// field takes up across surface moves (`LeafText.held`).
 const liveEditors = new Map<string, () => boolean>();
 const lastInputs = new Map<string, LeafTextElement>();
 const isUnchanged = (id: string) =>
@@ -400,7 +396,7 @@ export function closeRewrite(id: string, { discard }: { discard: boolean }) {
 
 /** Attach one rewrite editor inside Effect UI's `.lf-msg-editor` (`node`) and
  *  `.lf-msg-edit-actions` (`actions`). Restores caret and CodeMirror history from a
- *  previous surface's field via `carryFieldState`, wires `wireInput`, `mirrorDraft`,
+ *  previous surface's field (`LeafText.held`), wires `wireInput`, `mirrorDraft`,
  *  and Escape keys, and returns `{ input, follow, enter, dispose }`. */
 export function attachRewriteEditor(
   node: HTMLElement,
@@ -451,7 +447,10 @@ export function attachRewriteEditor(
   actions.replaceChildren(cancel);
   // The words a closed rewrite left, or the message's own. An empty draft is none.
   input.value = kept?.text || said();
-  carryFieldState(lastInputs.get(id), input);
+  // The field the rewrite last stood in, where it holds the same words, hands this one
+  // its caret and undo history.
+  const last = lastInputs.get(id);
+  if (last && last !== input && last.held.text === input.value) input.adopt(last.held);
 
   let walked = false;
   let settling: ResizeObserver | null = null;

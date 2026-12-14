@@ -885,7 +885,7 @@ _TEXT = {
     "outside-frame": lambda at, v: (
         f"{at} stands {v['past']}px outside the {v['frame']} that frames it — to widen"
         " the frame with it, put data-width on the frame; to hold it inside, draw the"
-        " frame on a div, since a section, article or details hands the page's room on"
+        " frame on a div, since a section, article, details or figure hands the page's room on"
         " to what it holds"
     ),
     "past-room": lambda at, v: (
@@ -962,14 +962,14 @@ _TEXT = {
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
         + "; to let it break out with the words around it staying on the column, write"
-        " each unframed wrapper in the page's markup as a section, article or details"
+        " each unframed wrapper in the page's markup as a section, article, details or figure"
         " without a layout- class, which hands the page's room on, or drop it; to widen"
         " a frame around it, put data-width on the frame"
     ),
     "words-off-column": lambda at, v: (
         f"{at} reaches past the column's start edge and takes its words with it, so"
         " they no longer line up with the page's; move data-width to the block inside"
-        " that needs the room, which a section, article or details around it hands"
+        " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
         ' column (page-layout.md, "Document flow")'
     ),
@@ -1307,8 +1307,9 @@ _TEXT = {
         " Leaf's settled reading tracks rendering work"
     ),
     "js-random-uuid": lambda at, v: (
-        f"{v['file']}:{v['line']}: mint ids with a counter rather than"
-        " `crypto.randomUUID`, which is absent over plain HTTP"
+        f"{v['file']}:{v['line']}: mint ids with the runtime's `randomId()`"
+        " (`base/ids.js`), or a package's own counter or `crypto.getRandomValues`,"
+        " rather than `crypto.randomUUID`, which a page served over plain HTTP lacks"
     ),
     "js-top-level-await": lambda at, v: (
         f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"
@@ -1334,9 +1335,10 @@ _TEXT = {
         " through `lf-announce` rather than spelling a shortcut glyph in copy"
     ),
     "js-focus-listener": lambda at, v: (
-        f"{v['file']}:{v['line']}: read focus changes from `onCurrentLocation`"
-        f" (`/runtime/widget-api.js`) rather than listening for `{v['event']}`,"
-        " which misses moves inside shadow trees"
+        f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
+        " misses moves inside shadow trees; read where the user is from"
+        " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
+        f' elements with the view\'s `.on("{v["event"]}", …)`'
     ),
     "js-widget-component": lambda at, v: {
         "lit-class": (

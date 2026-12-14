@@ -48,12 +48,11 @@ const runtimePrimitives = [
   "dom/press.js",
   "dom/user-inputs.js",
   "dom/control-selectors.js",
-  "base/inputs.js",
-  "base/document-inputs.js",
   "base/page-paint.js",
   "base/pointer.js",
   "base/rendering.js",
   "base/frame-visibility.js",
+  "base/sample-port.js",
   "dom/repaint.js",
   "dom/arrivals.js",
   "dom/layer-stack.js",
@@ -94,6 +93,7 @@ const browserGlobals = Object.fromEntries(
     "ErrorEvent",
     "Event",
     "EventSource",
+    "File",
     "FileReader",
     "FocusEvent",
     "HTMLAnchorElement",
@@ -702,7 +702,7 @@ const scrollEndsRule = {
 // a sibling, or whether something contains it): a node that may stand elsewhere already.
 // The option names the files that may still call the platform's movers.
 const MOVE_MESSAGE =
-  "Place a node that may already stand somewhere with move(parent, node, before), setChildren (runtime/dom/dom-move.js, dom/dom-children.js), or setChildLists (widget-api.js in a package): a plain insertion blurs it and drops its caret.";
+  "Place a node that may already stand somewhere with move(parent, node, before), setChildren or setChildLists (runtime/dom/dom-move.js, dom/dom-children.js), or in a package draw it as a bound child (`Component.childMany`), which Effect UI moves: a plain insertion blurs it and drops its caret.";
 const MADE = new Set([
   "createElement",
   "createElementNS",
@@ -1588,9 +1588,9 @@ export default [
   },
   {
     // Elm-level hardening for browser and package TypeScript modules: no `@ts-*`
-    // suppressions, no `as any` or undocumented `as unknown as` double assertions,
-    // exhaustive tag-map `update` handlers, and pure Effect UI callbacks with I/O only
-    // at explicit effect boundaries (Commands, Subscriptions, Mounts, Queries, Layers).
+    // suppressions, no `as any` or undocumented `as unknown as` double assertions, and
+    // pure Effect UI callbacks with I/O only at explicit effect boundaries (Commands,
+    // Subscriptions, Mounts, Queries, Layers).
     files: ["browser/**/*.ts", "packages/*/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {

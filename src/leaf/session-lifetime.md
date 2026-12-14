@@ -110,19 +110,25 @@ leave recovery with the agent. Only a terminal harness failure hands it to the u
 through the failure answer `thread.fail_answer` writes, which leaves the update
 `waiting` with reason `handed_back` and the user as its next actor.
 
-Each consumer selects its own obligations. `leaf page close` refuses over
-`activity.blocking_obligations`, and the Stop hook holds the turn over
-`activity.turn_obligations`, the blocking ones no start holds. A start is the agent's
-answer for now, and its word that it has the item in hand, which stands until it says
-otherwise: a newer status of the item, its answer, or a `status` declaration
-(`activity.start_holds`). Turns don't end it, and neither does what the harness reports
-of background work, which never says which work carries which item; the end of the
-session's generation does, so a generation that takes up an ended session's id
-(`began`) revives none of its starts. The page reads the item `running`, dated by its
-start, for exactly that long, and so the agent's start is all that keeps it there:
-what stays owed across turns is the to-do itself, which no turn or session ending
-lapses (`todos.py`). Only the records the agent owes enter activity counts. Pickup
-never declares a status, and ending a turn settles none of its input.
+Each consumer selects its own obligations. `leaf page close` refuses to close while
+`activity.blocking_obligations` is non-empty, even over a started update, because
+closing the page answers nothing. Work that outlasts a turn runs in background workers
+whose results wake a later turn (`skills/leaf/references/conversation-loop.md`,
+"Long-running work"), so the Stop hook keeps the turn open only for
+`activity.turn_obligations`: the blocking obligations that have no active `start`.
+
+A `start` marks an item as in progress until the agent replaces it with a newer status,
+answers the item, or posts a `status` event (`activity.start_holds`). A turn ending does
+not end a `start`, and neither do harness reports about background work, because those
+reports don't say which item the work is for; the maintainer chose this over inferring
+from those reports how long a session's work continues. Ending the session's generation
+does end its starts, so a new generation that reuses an ended session's id (`began`)
+does not revive earlier starts.
+
+While a `start` is active, the page shows the item as `running`, dated by its `start`.
+The underlying to-do itself stays owed across turns and session endings (`todos.py`).
+Activity counts include only records the agent owes. A `pickup` event never sets a
+status, and ending a turn does not settle any input it received.
 
 Two things keep an agent from leaving an item it forgot reading On it. Each prompt
 lists the items it has marked running, with how long each has stood, and the running

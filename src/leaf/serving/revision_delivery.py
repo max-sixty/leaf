@@ -696,9 +696,7 @@ def compose_document(
             runtime_element(
                 "script",
                 {},
-                resources["/runtime/base/document-inputs.js"].data.decode()
-                + "\n"
-                + resources["/runtime/prepaint.js"].data.decode(),
+                resources["/runtime/prepaint.js"].data.decode(),
             )
             if delivery.runtime is not None
             else ""
@@ -720,6 +718,13 @@ def compose_document(
     head_start, head_end = document.authoring.wrapper_tags["head"]
     insertions = [(head_end, head)]
     root = dict(delivery.html_attributes)
+    if delivery.runtime is not None:
+        # The runtime's document root writes `<html>`'s `lang` and `dir` through Effect
+        # UI's head (browser/runtime/document-root.js), which takes those it finds
+        # listed under its marker (`HtmlHead.marker`) as its own from the start: one an
+        # author removes in a revision is then removed, rather than put back as the
+        # value delivered here.
+        root["data-eui"] = "lang dir"
     if (layout := page_layout(document, registry)) is not None:
         root["data-lf-layout"] = layout
     if root:

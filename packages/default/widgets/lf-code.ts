@@ -507,6 +507,9 @@ export const Code = Html.component({
                   .ref(Source)
                   .class("lf-code-source")
                   .attrs({
+                    // Drawn, not authored: the reading faces' `pre` rules stop here
+                    // and leave the source its own frame and gutter.
+                    "data-lf-gen": "1",
                     "data-lf-reader-wrap":
                       wrap === null ? undefined : wrap ? "wrap" : "scroll",
                     "data-lf-code-folded": notesShown ? undefined : "",

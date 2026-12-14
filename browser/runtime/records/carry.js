@@ -18,7 +18,7 @@
  * editor holding them, neither the one they were typed in nor, for a field with an id,
  * the one the id names now, they join the page's own draft, once, and the editor is no
  * longer theirs (`keepTyped`). A field that has ever held a password carries nothing
- * (base/document-inputs.js, `secret`).
+ * (dom/user-inputs.js, `UserInputs`).
  *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
@@ -36,9 +36,8 @@
  * on every revision.
  * Restoring this state creates no event and leaves draft values unsent.
  *
- * Which state a control carries, and how it goes back, is base/document-inputs.js's
- * (`controlState`, `putControlState`): contenteditable markup and file-input values
- * carry none.
+ * Which state a control carries, and how it goes back, is `controlState`'s and
+ * `putControlState`'s: contenteditable markup and file-input values carry none.
  * Modules restore their own stored state, such as tabs and drafts, through their own
  * lifecycles. `features/version.js` and `features/version-continuity.js` own when capture
  * and restoration run for each install, and which records a reload's arrival restores
@@ -63,7 +62,9 @@ import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
-import { inputs } from "../base/inputs.js";
+import { getService } from "../base/document-context.js";
+import { TEXT_BOX } from "../dom/control-selectors.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import {
@@ -87,16 +88,45 @@ import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selecto
 // the host.
 const partOwner = (part         ) => closestAcross(upFrom(part), "[id]");
 
-const { controlState, holdsTick, holdsValue } = inputs;
+// What the user changed in this document, and the fields that have held a password.
+const userInputs = () => getService(UserInputs);
+
+/** A control's state as a reload carries it, one kind per control. */
+
+
+
+
+
+
+// The state a reload carries for a control, each where the control holds it: whether a
+// disclosure is open; the tick of a checkbox or radio; the values of the options
+// chosen in a select, several where it takes `multiple`; and the words in a text box
+// or an input, other than a file input, whose value only the browser sets, and a field
+// that has held a password.
+const holdsTick = (node         )                           =>
+  node instanceof HTMLInputElement &&
+  (node.type === "checkbox" || node.type === "radio");
+const holdsValue = (node         )                                          =>
+  node instanceof HTMLElement &&
+  (node.matches(TEXT_BOX) ||
+    (node instanceof HTMLInputElement &&
+      node.type !== "file" &&
+      !userInputs().secret(node) &&
+      !holdsTick(node)));
+const controlState = (node         )                      => {
+  if (node instanceof HTMLDetailsElement) return { open: node.open };
+  if (node instanceof HTMLSelectElement)
+    return { chosen: [...node.selectedOptions].map((option) => option.value) };
+  if (holdsTick(node)) return { checked: node.checked };
+  if (holdsValue(node)) return { value: node.value };
+  return null;
+};
 
 // A select takes back the chosen options it still has. Where it has none of them, as
 // after a revision that took the chosen option away, it keeps what it shows. A control
 // already holding the state is left unwritten, since a reload puts the state back
 // twice, around the page's own startup scripts (features/version-continuity.js).
-export function putControlState(
-  node         ,
-  state                                              ,
-) {
+export function putControlState(node         , state              ) {
   if (node instanceof HTMLDetailsElement && "open" in state) {
     if (node.open !== state.open) node.open = state.open;
   } else if (node instanceof HTMLSelectElement && "chosen" in state) {
@@ -344,7 +374,7 @@ export const documentState = (
 
 // Whether an editor takes the user's words: one that takes typing and has never held a
 // password.
-const takesWords = (node         ) => typesText(node) && !inputs.secret(node);
+const takesWords = (node         ) => typesText(node) && !userInputs().secret(node);
 // The words an editor holds as the user reads them: a field's value, or a box's words,
 // line by line, whether or not it is drawn now, as in a disclosure the user has closed.
 const said = (node         ) =>
@@ -355,7 +385,7 @@ const said = (node         ) =>
 // there. A widget keeps the words typed in the fields its own view draws, and in an
 // author's field it names `data-lf-carry` (the header).
 export const captureTyped = ()                          =>
-  [...inputs.changed].flatMap((node) => {
+  [...userInputs().changed].flatMap((node) => {
     if (!takesWords(node) || node.hasAttribute("data-lf-carry")) return [];
     if (!inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
@@ -377,8 +407,9 @@ export const carriedAcross = (root         , authored            ) => [
 export const keepTyped = (words        , now                , from          ) => {
   const held =
     now !== null && now.isConnected && takesWords(now) && said(now) === words;
-  if (from && (!held || from !== now)) inputs.changed.delete(from);
-  if (held) inputs.changed.add(now);
+  const { changed } = userInputs();
+  if (from && (!held || from !== now)) changed.delete(from);
+  if (held) changed.add(now);
   return held;
 };
 

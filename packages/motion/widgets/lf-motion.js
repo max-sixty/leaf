@@ -64,7 +64,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { reportFailure } from "/runtime/lib/failure.js";
+import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
@@ -744,11 +744,7 @@ export const Motion = Html.component({
               ),
           ),
           model.broken
-            ? h.div
-                .class("lf-error")
-                .attr("data-lf-gen", "1")
-                .attr("part", "error")
-                .children(`<lf-motion> failed: ${model.broken}`)
+            ? failureView(h, "lf-motion", model.broken).attr("part", "error")
             : null,
           MotionClockScope(h, {
             key: "clock",

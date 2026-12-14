@@ -8,6 +8,7 @@
    behavior and contract, not this boot wiring; a simpler implementation that preserves
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
+import { inSample } from "./runtime/base/sample-port.js";
 import "./runtime/stage-integration.js";
 import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
@@ -25,7 +26,7 @@ import {
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { pageSourceAtom } from "./runtime/state/page-source.js";
+import { authoredRootOf, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import {
@@ -144,7 +145,6 @@ function reportBootFailure(error: unknown, layerClient?: LayerClientService) {
 // level (`topLevelAwaitRule` in eslint.config.mjs says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
-  await document.documentElement.lfSample?.ready;
   initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
@@ -269,7 +269,7 @@ async function boot() {
 
     // The sample host binds to this child's owners, rather than importing another
     // window's runtime. This capability is ready before the child presents.
-    if (document.documentElement.lfSample) {
+    if (inSample) {
       let viewOperation: AbortController | undefined;
       onSampleNotice("cancel-view", () => viewOperation?.abort());
       registerSampleCommand("thread", async ({ id, surface }) => {
@@ -315,6 +315,12 @@ async function boot() {
       pageSourceAtom,
       buildPageSource(initialDocument.fragment),
     );
+    // A live sample's root draws what its host offered with the port, so it mounts once
+    // the host has (bootstrap.js).
+    const start = {
+      authored: authoredRootOf(initialDocument.source.ownerDocument.documentElement),
+      connection: await window.lfSampleConnection,
+    };
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
@@ -327,7 +333,7 @@ async function boot() {
         chromeForeground,
       );
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
-      await mountDocument(rootLayer, entryScope, memoMap);
+      await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
       const {
         floatingPanel,
@@ -375,7 +381,7 @@ async function boot() {
       mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-      await mountDocument(rootLayer, entryScope, memoMap);
+      await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
       // Exports retain image inspection, but no page controls. Their other current location is
       // what a widget's own box shows, such as an options group's addition field, and a

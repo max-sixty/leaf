@@ -309,6 +309,17 @@ sentence that restates the heading over it.
 
 ## Cross-runtime invariants
 
+### The agent says what it is working on
+
+Only the agent knows which of its items it is still working on
+(`src/leaf/session-lifetime.md`). Once its session ends, it is working on none of them.
+Each prompt the agent gets lists the items it has marked running, and the agent corrects
+any that are wrong. Leaf doesn't infer what the agent is working on from harness events,
+such as a turn ending or the harness reporting no background work. Those events don't
+say which item the work was for, and Leaf misses some of them. A rule that infers from
+them goes wrong on each event it misses, and each fix to it adds one more event to
+watch.
+
 ### The document starts state; the log changes it
 
 Authored markup is initial state and the append-only event log records each change

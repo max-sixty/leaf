@@ -8,6 +8,7 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import SEAT, SEATED_OBLIGATION_PAGE, panel_comment
 from render_harness import (
+    comment_note,
     leaf_page,
     open_page,
     open_threads,
@@ -609,3 +610,34 @@ def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, 
     page.keyboard.press("m")
     page.keyboard.press("m")
     expect(view("far")).to_be_visible()
+
+
+def test_a_reply_carries_its_caret_and_undo_history_to_the_next_box(browser, serve):
+    """A reply's words, caret and undo history go on in the next box its thread draws,
+    as a margin card's thread opens in the panel."""
+    url = serve(leaf_page("Carry", '<h1>Plan</h1><p id="para">Combine the jobs.</p>'))
+    root = panel_comment(
+        serve.page_dir, "Please combine the jobs.", {"section": "para"}
+    )
+    page = open_page(browser, url)
+    comment_note(page, "#para").press("Enter")
+    card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
+    box = card.locator("leaf-text")
+    box.click()
+    page.keyboard.type("Keep this")
+    box.press("End")
+    page.keyboard.type(" reply")
+    for _ in range(6):
+        page.keyboard.press("ArrowLeft")
+    caret = box.evaluate("field => [field.selectionStart, field.selectionEnd]")
+    assert caret == [9, 9]
+    page.locator(".lf-margin-preview-expand").click()
+    reply = page.locator(PANEL_REPLY)
+    expect(reply).to_be_focused()
+    assert reply.evaluate("field => field.value") == "Keep this reply"
+    assert (
+        reply.evaluate("field => [field.selectionStart, field.selectionEnd]") == caret
+    )
+    # The history came along: undo takes back what was typed in the card.
+    page.keyboard.press("ControlOrMeta+z")
+    assert reply.evaluate("field => field.value") != "Keep this reply"

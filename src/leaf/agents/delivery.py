@@ -398,13 +398,18 @@ _BATCH = object_schema(
         "on_hold": described(
             "The agent's open to-dos on the page whose work waits on something it "
             "named (`todos`, `waiting_on`), each its `id`, the `text` naming the work "
-            "and its `waiting_on`, so the input that ends a wait arrives beside it. A "
+            "and its `waiting_on`, plus the exact `following` reference when given. A "
             "`when` clause reads it on each of the batch's events as `on_hold`. Absent "
             "where none waits.",
             {
                 "type": "array",
                 "items": object_schema(
-                    {"id": STRING, "text": STRING, "waiting_on": STRING}
+                    {"id": STRING, "text": STRING, "waiting_on": STRING},
+                    {
+                        "following": {
+                            "$ref": "leaf:event/task_status#/properties/following"
+                        }
+                    },
                 ),
             },
         ),
@@ -441,7 +446,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=76,
+    since=77,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -668,7 +673,12 @@ def batch_data(
             entry["settled"] = settled[event["id"]]
         captured.append(entry)
     on_hold = [
-        {"id": todo["id"], "text": todo["prompt"]["text"], "waiting_on": waits}
+        {
+            "id": todo["id"],
+            "text": todo["prompt"]["text"],
+            "waiting_on": waits,
+            **({"following": todo["following"]} if "following" in todo else {}),
+        }
         for todo in work.durable.log.owed
         if (waits := todo["waiting_on"])
     ]

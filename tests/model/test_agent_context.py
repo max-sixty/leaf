@@ -653,6 +653,17 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "turn_end_check_found_unfixed_earlier": turn_end_check_model._found(
             str(page), stale_item, "s1", current=False
         ),
+        "turn_end_check_found_overtaken": turn_end_check_model._found(
+            str(page),
+            {
+                "kind": "overtaken",
+                "summary": "Your reply in 'Rollout window' gives 12 hosts; the run "
+                "you quoted counted 11.",
+                "quote": "The rollout reaches 12 hosts.",
+            },
+            "s1",
+            current=True,
+        ),
         "turn_end_check_told_new_thread": turn_end_check_model._told(
             str(page),
             "Rollout window",

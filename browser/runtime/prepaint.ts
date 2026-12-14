@@ -65,10 +65,10 @@
   // The runtime will upgrade the widgets here. Styles reserve fixed control rows;
   // authored content stays readable while modules load. A source file or a page with
   // scripts off keeps that content, and only a served page draws the live chrome
-  // (`data-lf-live`, bootstrap.js).
+  // (`data-lf-live`, which its delivery writes on the root: http_assets.py,
+  // `page_delivery`).
   root.toggleAttribute("data-lf-interactive", true);
 
-  const inputs = Reflect.get(window, Symbol.for("leaf.inputs")) as DocumentInputs;
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
   // wheel turn, on a page that shows is them acting here (`handingOn`). Delivery sends
   // the body inside the source template (`#lf-source`), which shows nothing. The page
@@ -145,7 +145,7 @@
           | undefined
       )?.controls ??
       [];
-    keepWords(inputs.wordsOf(carried));
+    keepWords(carried);
   };
   const onceParsed = (work: () => void) => {
     if (document.readyState === "loading")
@@ -353,9 +353,15 @@
   // (`keepWords`); a page that starts puts them back.
   let handingOn: () => object | null = () =>
     handoff && { ...handoff, ...(acted && { entry: null }) };
-  // The words a reload carried into a page that couldn't start, after the notice that
-  // says so, in a box the user can copy them from.
-  function keepWords(words: string) {
+  // The words a reload carried into a page that couldn't start, each after the label of
+  // the control they were typed in, after the notice that says so, in a box the user
+  // can copy them from.
+  function keepWords(records: readonly Carried[]) {
+    const words = records
+      .flatMap(({ words, label }) =>
+        words?.trim() ? [label ? `${label}: ${words}` : words] : [],
+      )
+      .join("\n\n");
     if (!words) return;
     const kept = document.createElement("label");
     kept.className = "lf-chrome";
@@ -397,56 +403,5 @@
     handOnWith: (next) => {
       handingOn = next;
     },
-  };
-
-  const keepsAttribute = (
-    node: Element | null | undefined,
-    name: string,
-    value: unknown,
-  ) => {
-    if (!node) return;
-    if (value == null) {
-      if (node.hasAttribute(name)) node.removeAttribute(name);
-    } else {
-      const said = String(value);
-      if (node.getAttribute(name) !== said) node.setAttribute(name, said);
-    }
-  };
-  const runtimeAttributes = new WeakMap<Element, Set<string>>();
-  const setRuntimeRootAttribute: LeafRootState["setRuntimeRootAttribute"] = (
-    node,
-    name,
-    value,
-  ) => {
-    let attributes = runtimeAttributes.get(node);
-    if (!attributes) runtimeAttributes.set(node, (attributes = new Set()));
-    attributes.add(name);
-    keepsAttribute(node, name, value);
-  };
-  const runtimeStyles = new WeakMap<ElementCSSInlineStyle, Set<string>>();
-  const setRuntimeRootStyle: LeafRootState["setRuntimeRootStyle"] = (
-    node,
-    property,
-    value,
-    priority = "",
-  ) => {
-    let properties = runtimeStyles.get(node);
-    if (!properties) runtimeStyles.set(node, (properties = new Set()));
-    properties.add(property);
-    node.style.setProperty(property, value, priority);
-  };
-  const removeRuntimeRootStyle: LeafRootState["removeRuntimeRootStyle"] = (
-    node,
-    property,
-  ) => {
-    runtimeStyles.get(node)?.delete(property);
-    node.style.removeProperty(property);
-  };
-  window.lfRootState = {
-    setRuntimeRootAttribute,
-    setRuntimeRootStyle,
-    removeRuntimeRootStyle,
-    attributes: (node) => new Set(runtimeAttributes.get(node) ?? []),
-    styles: (node) => new Set(runtimeStyles.get(node) ?? []),
   };
 })();

@@ -1,15 +1,36 @@
 /* Compiled from sample-child.ts by build/typescript.mjs; edit that file. */ /* The isolated child's explicit interface to its containing page. Values cross the
- * port; documents, DOM nodes, functions and browser owners remain in this realm.
- * `ready` announces the usable, upgraded interface, independently of saved state.
- * Commands that need history wait at their owning child capability. */
+ * port (base/sample-port.js); documents, DOM nodes, functions and browser owners remain
+ * in this realm. `HostedSample`, which the document root draws in a live sample
+ * (document-root.js), hears what the host sends for as long as it stands: it draws
+ * what the host has the page wear, tells the root when the host asks for a window or a
+ * block, which the root's head writes, and passes the rest to `hearHost`. `ready`
+ * announces the usable, upgraded interface, independently of saved state. Commands
+ * that need history wait at their owning child capability. */
+import {
+  Command,
+  Effect,
+  Html,
+  Layer,
+  Mount,
+  Schema,
+  Stream,
+  Subscription,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { canPlaceFocus } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { exceptionRecord } from "../lib/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-paint.js";
+import { hearFrameNotice } from "../base/frame-visibility.js";
+import { inSample, SamplePort, sendToHost } from "../base/sample-port.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";
 import { sizeObserver } from "../lib/frame-pass.js";
-import { setRuntimeRootAttribute } from "../state/root-state.js";
+import {
+  removeRuntimeRootStyle,
+  setRuntimeRootAttribute,
+  setRuntimeRootStyle,
+} from "../state/root-state.js";
 
 
 
@@ -18,7 +39,7 @@ import { setRuntimeRootAttribute } from "../state/root-state.js";
 
 
 
-const child = document.documentElement.lfSample;
+
 const commands                 = {};
 const observers                     = new Set();
 export function onSampleNotice(_type               , callback               ) {
@@ -34,9 +55,6 @@ export function registerSampleCommand                        (
     delete commands[name];
   };
 }
-export function sampleNotice(notice                            ) {
-  child?.send(notice);
-}
 async function execute                        ({
   method,
   detail,
@@ -48,21 +66,214 @@ async function execute                        ({
   if (!command) throw new Error(`Unknown sample command: ${method}`);
   return await command(detail);
 }
-if (child)
-  child.receive(async (message) => {
-    if (message.type) {
-      if (message.type === "cancel-view") for (const callback of observers) callback();
-      return;
-    }
-    try {
-      const result = await execute(message);
-      child.send({ id: message.id, result });
-    } catch (error) {
-      child.send({ id: message.id, error: exceptionRecord(error) });
-    }
-  });
 
-if (child) {
+/** Hears `message` from the host, other than what the root draws, and gives the reply a
+ *  request asks for, or null for a notice. */
+export async function hearHost(message               )                               {
+  if (message.type === "visibility" || message.type === "visibility-reading") {
+    hearFrameNotice(message);
+    return null;
+  }
+  if (message.type) {
+    if (message.type === "cancel-view") for (const callback of observers) callback();
+    return null;
+  }
+  try {
+    return { id: message.id, result: await execute(message) };
+  } catch (error) {
+    return { id: message.id, error: exceptionRecord(error) };
+  }
+}
+
+/** The height the host gives a block's frame: the body's, or `null` where the frame has
+ *  no box, as in a shut tab, which gives this document a viewport of no width where the
+ *  body's height is no height the page would take. The frame keeps the height it has
+ *  until the document lays out at its width. */
+const bodyHeight = () =>
+  document.documentElement.clientWidth === 0
+    ? null
+    : Math.ceil(document.body.getBoundingClientRect().height);
+
+export const Appearance = Schema.Struct({
+  attributes: Schema.Record(Schema.String, Schema.String),
+  properties: Schema.Record(Schema.String, Schema.String),
+});
+const Asked = Schema.Struct({
+  id: Schema.Union([Schema.Number, Schema.String]),
+  window: Schema.Boolean,
+});
+
+const HostedMessage = UiSchema.TaggedEnum({
+  // The host has the page wear `appearance`.
+  Dressed: { appearance: Schema.NullOr(Appearance) },
+  // The host asked, as a request, that the page lay out as a window or a block.
+  Framed: { asked: Asked },
+  // The page measured `height` for the requests `answered`, laid out as they asked.
+  Measured: {
+    answered: Schema.Array(Asked.fields.id),
+    height: Schema.NullOr(Schema.Number),
+  },
+  // The host said something the page doesn't draw.
+  Heard: { message: Schema.Unknown },
+});
+const HostedEvents = UiSchema.TaggedEnum({
+  // The host asked that the page lay out as a window or a block.
+  Framed: { window: Schema.Boolean },
+});
+
+/** Tells the host `message` (base/sample-port.js). */
+class TellHost extends Command.Service          ()("leaf/TellHost", {
+  args: { message: Schema.Unknown },
+}) {}
+
+/** Passes what the host said that the page doesn't draw to `hearHost`, and tells the
+ *  host the answer a request asks for. */
+class HearHost extends Command.Service          ()("leaf/HearHost", {
+  args: { message: Schema.Unknown },
+}) {}
+
+/** The port the handshake connected, or none in a document no host frames, with the
+ *  Commands that talk to the host through it. */
+export const hostedSampleLayer = (port                         ) =>
+  Layer.mergeAll(
+    TellHost.toLayer(
+      Effect.gen(function* () {
+        const host = yield* SamplePort;
+        return ({ message }) => host.send(message                );
+      }),
+    ),
+    HearHost.toLayer(
+      Effect.gen(function* () {
+        const host = yield* SamplePort;
+        return ({ message }) =>
+          Effect.promise(() => hearHost(message                 )).pipe(
+            Effect.flatMap((reply) => (reply ? host.send(reply) : Effect.void)),
+          );
+      }),
+    ),
+  ).pipe(Layer.provideMerge(SamplePort.layer(port)));
+
+const heardFrom = (message               ) =>
+  message.type === "appearance"
+    ? HostedMessage.Dressed({ appearance: message.detail ?? null })
+    : message.type === undefined && message.method === "window"
+      ? HostedMessage.Framed({
+          asked: { id: message.id, window: message.detail.window },
+        })
+      : HostedMessage.Heard({ message });
+
+const hearHostMessages = Subscription.make(
+  "leaf/Host",
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const { messages } = yield* SamplePort;
+      return messages.pipe(Stream.map(heardFrom));
+    }),
+  ),
+);
+
+const wear = (worn                         , next                         ) => {
+  const root = document.documentElement;
+  const attributes = next?.attributes ?? {};
+  const properties = next?.properties ?? {};
+  for (const name of Object.keys(worn?.attributes ?? {}))
+    if (!Object.hasOwn(attributes, name)) setRuntimeRootAttribute(root, name, null);
+  for (const [name, value] of Object.entries(attributes))
+    setRuntimeRootAttribute(root, name, value);
+  for (const name of Object.keys(worn?.properties ?? {}))
+    if (!Object.hasOwn(properties, name)) removeRuntimeRootStyle(root, name);
+  // A style property set to the value it holds is no write (lib/keeps.js).
+  for (const [name, value] of Object.entries(properties))
+    setRuntimeRootStyle(root, name, value);
+  root.toggleAttribute("data-lf-sample-connecting", false);
+};
+
+/** Works around Effect: a sample's appearance goes on `<html>` from a Mount.
+ *  Leaf needs `<html>` to wear what a sample's host offers, attributes and CSS
+ *  properties of any name (`skills/leaf/references/live-samples.md`), from the root's
+ *  first draw, since the bootstrap holds the sample hidden until it does (bootstrap.js).
+ *  Effect UI's head writes only `<html>`'s `lang`, `dir`, class and `data-*` attributes,
+ *  so this Mount, on a `<template>` drawn to carry it, writes them through Leaf's root
+ *  writers before the draw commits, and shows the sample. It also measures the page for
+ *  the `window` requests not yet answered once the root lays it out as the latest asks
+ *  (`window`): the root's head writes `data-lf-sample-block` in the flush that draws
+ *  it, before this Mount hears its args (`effect/src/ui/internal/kernel.ts`,
+ *  `flushNow`). Removed when the appearance
+ *  contract takes only `data-*` attributes, which `HtmlHead.htmlData` writes, and CSS
+ *  properties the page reads from a head style. */
+const WearAppearance = Mount.makeStream(
+  "leaf/WearAppearance",
+  {
+    args: {
+      appearance: Schema.NullOr(Appearance),
+      asked: Schema.Array(Asked),
+      window: Schema.Boolean,
+    },
+    beforeCommit: true,
+  },
+  (_node, _args, changes) =>
+    changes.pipe(
+      Stream.mapAccum(
+        ()                          => null,
+        (worn, { appearance, asked, window }) => {
+          wear(worn, appearance);
+          // A request a later one superseded is answered with the layout the latest
+          // asked for, once the root has laid the page out so.
+          const answered =
+            asked.at(-1)?.window === window ? asked.map(({ id }) => id) : [];
+          return [
+            appearance,
+            answered.length ? [{ answered, height: bodyHeight() }] : [],
+          ];
+        },
+      ),
+    ),
+);
+
+/** A live sample's page as its host frames it: what it wears and how it lays out, from
+ *  the settings the host offered with the port (`appearance`, and the root's `window`)
+ *  and what it sends since. */
+export const HostedSample = Html.component({
+  name: "leaf/HostedSample",
+  props: Schema.Struct({
+    appearance: Schema.NullOr(Appearance),
+    window: Schema.Boolean,
+  }),
+  model: Schema.Struct({
+    appearance: Schema.NullOr(Appearance),
+    // The `window` requests the page has yet to answer.
+    asked: Schema.Array(Asked),
+  }),
+  message: HostedMessage,
+  events: HostedEvents,
+}).make({
+  init: ({ props }) => ({ appearance: props.appearance, asked: [] }),
+  update: {
+    Dressed: ($, { appearance }) => $.evolve({ appearance }),
+    Framed: ($, { asked }) =>
+      $.evolve({ asked: (all) => [...all, asked] }).emit(
+        HostedEvents.Framed({ window: asked.window }),
+      ),
+    Measured: ($, { answered, height }) =>
+      $.evolve({ asked: (all) => all.filter(({ id }) => !answered.includes(id)) }).run(
+        ...$.model.asked
+          .filter(({ id }) => answered.includes(id))
+          .map(({ id }) => TellHost.make({ message: { id, result: { height } } })),
+      ),
+    Heard: ($, { message }) => $.run(HearHost.make({ message })),
+  },
+  subscriptions: () => [hearHostMessages],
+  view: (h, { appearance, asked }) =>
+    h
+      .el("template")
+      .onMount(
+        WearAppearance({ appearance, asked, window: h.props.window }).pipe(
+          Mount.map(HostedMessage.Measured),
+        ),
+      ),
+});
+
+if (inSample) {
   let upgraded = false;
   let arriving = false;
   // A parent cannot inspect focus in this opaque document. Report whether it holds a
@@ -79,7 +290,7 @@ if (child) {
   let currentLocation                 = null;
   let onNothing = true;
   const report = () =>
-    sampleNotice({
+    sendToHost({
       type: "current-location",
       detail: { focused: Boolean(currentLocation?.isConnected) },
     });
@@ -107,7 +318,7 @@ if (child) {
   // Enter or Space it lands after the press that began it.
   const input = (event       ) => {
     if (!event.isTrusted || event.type === "blur") return;
-    sampleNotice({ type: "input", detail: { type: event.type } });
+    sendToHost({ type: "input", detail: { type: event.type } });
   };
   onUserInput(input);
   window.addEventListener("click", input, { capture: true, passive: true });
@@ -131,28 +342,17 @@ if (child) {
   // A block's initial height travels with `ready` so the parent fits the frame in the
   // task that completes its showing. Measure later heights as the body resizes and
   // when the page arrives, since a frame off screen may get no resize delivery (sample.js).
-  // A frame with no box, as in a shut tab, gives this document a viewport of no width,
-  // where the body's height is no height the page would take: it reads as `null`, and
-  // the frame keeps the height it has until the document lays out at its width.
-  const bodyHeight = () =>
-    document.documentElement.clientWidth === 0
-      ? null
-      : Math.ceil(document.body.getBoundingClientRect().height);
   let height                = null;
   const measure = () => {
     const next = bodyHeight();
     if (next !== null && next !== height) {
       height = next;
-      sampleNotice({ type: "height", detail: { height } });
+      sendToHost({ type: "height", detail: { height } });
     }
   };
+  // A fault that keeps the page from starting is the bootstrap's to report, since it
+  // reports one whose entry module never loaded (bootstrap.js).
   const inspect = () => {
-    const error = document.documentElement.dataset.lfStartupError;
-    if (error)
-      sampleNotice({
-        type: "error",
-        detail: document.documentElement.lfStartupException ?? { message: error },
-      });
     // Presentation is not this document's whole arrival: work it deferred, its own
     // samples' children included, lands later, and the containing page reads as
     // arriving until it has.
@@ -160,25 +360,17 @@ if (child) {
       arriving = true;
       void whenArrived().then(() => {
         measure();
-        sampleNotice({ type: "arrived" });
+        sendToHost({ type: "arrived" });
       });
     }
     if (upgraded || !pageUpgraded()) return;
     upgraded = true;
-    child.present();
+    // The server delivers every child inert, so its startup cannot take focus from the
+    // page (http.py, `_delivery`); it presents once it can be used.
+    setRuntimeRootAttribute(document.documentElement, "inert", null);
     height = bodyHeight();
-    registerSampleCommand("window", ({ window: asWindow }) => {
-      child.settings.window = asWindow;
-      setRuntimeRootAttribute(
-        document.documentElement,
-        "data-lf-sample-block",
-        asWindow ? null : "",
-      );
-      measure();
-      return { height };
-    });
     sizeObserver(measure, { counted: false }).observe(document.body);
-    sampleNotice({
+    sendToHost({
       type: "ready",
       detail: {
         height,
@@ -192,7 +384,7 @@ if (child) {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["data-lf-upgraded", "data-lf-presented", "data-lf-startup-error"],
+    attributeFilter: ["data-lf-upgraded", "data-lf-presented"],
   });
   inspect();
 }

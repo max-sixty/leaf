@@ -935,14 +935,12 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
                 "answers rather than as one of them"
             )
 
-    with subtests.test("a picked cell rings every side alike"):
-        # A pick rings its cell in the user's green (`--lf-ok`) inside its edge. A hairline
-        # cast over the next cell lay over the ring's lower edge and left it half as thick
-        # as the other three, reading as the grey divider rather than the pick's edge;
-        # standing the pick above its neighbours only moved the cut onto the pick above
-        # it when two adjacent rows were taken. Counted in pixels down the picked cell's
-        # middle and across its top, on a card and on joined rows, with a row taken
-        # beside another.
+    with subtests.test(
+        "picked card rings every side; multiple bare rows stay ringless"
+    ):
+        # Titled cards and single-pick rows ring their cell in `--lf-ok` inside every
+        # edge; multiple-choice bare-label rows carry `--lf-ok-wash` and their filled
+        # check without the inset contour so adjacent ticks keep calm 1px hairlines.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
@@ -994,7 +992,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
 
             return edge_run(inked), edge_run(inked[::-1])
 
-        for option in ("#c-redis", "#r-drill", "#r-rotate"):
+        def measure_edges(option):
             box = page.locator(option).bounding_box()
             mid_x = round(box["x"] + box["width"] / 2)
             # Above the cell's words and its mark, which a row hangs at its start.
@@ -1010,10 +1008,26 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
                     "height": 1,
                 }
             )
-            assert top == bottom == left == right > 0, (
-                f"{option}'s ring is {top}px at the top, {bottom}px at the bottom, "
-                f"{left}px on the left and {right}px on the right"
+            return top, bottom, left, right
+
+        top, bottom, left, right = measure_edges("#c-redis")
+        assert top == bottom == left == right > 0, (
+            f"#c-redis's ring is {top}px at the top, {bottom}px at the bottom, "
+            f"{left}px on the left and {right}px on the right"
+        )
+        ok_wash = token_colour(page, "--lf-ok-wash")
+        for option in ("#r-drill", "#r-rotate"):
+            top, bottom, left, right = measure_edges(option)
+            assert top == bottom == left == right == 0, (
+                f"multiple bare row {option} drew a ring: {(top, bottom, left, right)}"
             )
+            assert (
+                page.locator(option).evaluate(
+                    "el => getComputedStyle(el).backgroundColor"
+                )
+                == ok_wash
+            )
+            assert_selected_mark(page.locator(f"{option} .lf-pick"))
 
 
 def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_sample(
@@ -2323,6 +2337,19 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     page.keyboard.press("Tab")
     expect(page.locator("#wh-day .lf-pick")).to_be_focused()
     expect(page.locator("#wh-day")).to_have_css("outline-style", "solid")
+    rendered(page)
+    ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    edges = mark_edges(page, "wh-day", ring_ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+def test_a_single_pick_bare_row_rings_every_side_alike(browser, serve):
+    """A single-pick joined bare-label row keeps its 1.5px `--lf-ok` contour on every
+    side, unlike `multiple` bare rows which stay ringless so adjacent ticks don't double."""
+    page = open_page(browser, serve(ROW_OPTIONS_PAGE))
+    page.locator("#wh-day .lf-pick").click()
+    expect(page.locator("#wh-day")).to_have_attribute("selected", "")
+    page.locator("h1").click()
     rendered(page)
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)

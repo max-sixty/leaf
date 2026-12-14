@@ -293,8 +293,6 @@ function createApplication({
     refreshAnchorHover: anchorPaint.refreshHover,
     refreshAim: aim.refreshAim,
     shiftDrawings: drawingPaint.shifted,
-    queueLegend: designMode.queueLegend,
-    legendScrolled: designMode.legendScrolled,
     activeActionAnchor: () => responseSurface.fabAnchorAt(readAtom),
     refreshActionBar: () => responseSurface.refreshFab(),
     scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
@@ -943,7 +941,7 @@ function createApplication({
       commentOnTarget: responseSurface.commentOnTarget,
       updateFab: responseSurface.updateFab,
       readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
-      armChanged: () => aim.armChanged(),
+      armChanged: () => aim.refreshAim(),
       searchPanel: floatingPanel.searchPanel,
     });
     drawing = createDrawingController({
@@ -970,7 +968,6 @@ function createApplication({
       heldByStance: floatingPanel.heldByStance,
       openPageMap,
       marginEntries: overlay ?? null,
-      stepReading: navigation.stepReading,
       commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 
@@ -1045,7 +1042,9 @@ function createApplication({
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
     undo.layer,
+    navigation.layer,
     walkOnMeLayer(() => queueWalk),
+    designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,

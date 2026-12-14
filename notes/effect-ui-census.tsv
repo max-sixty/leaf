@@ -32,7 +32,7 @@ atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatin
 atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	57
 atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving	2
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
-atom-read	browser/runtime/annotations/composing/aim.ts	createAim	7
+atom-read	browser/runtime/annotations/composing/aim.ts	createAim	6
 atom-read	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
 atom-read	browser/runtime/annotations/composing/drawing.ts	createDrawingController	3
 atom-read	browser/runtime/annotations/composing/engagement.ts	createEngagement	3
@@ -387,7 +387,7 @@ dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	lands	1
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
-dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	18
+dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	16
 dom-read	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	2
 dom-read	packages/timeline/widgets/lf-timeline.ts	fromDom	1
 dom-write	packages/deck/widgets/lf-deck.ts	Drag	4
@@ -482,7 +482,7 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
-impure-component	packages/playwright/widgets/lf-trace.ts	Trace	35
+impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1
@@ -567,8 +567,10 @@ module-state	browser/runtime/annotations/composing/selection.ts	fabSuggest	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAbout	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAnchor	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingDrawing	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	pickerMode	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
+module-state	browser/runtime/annotations/design.ts	designMode	1
 module-state	browser/runtime/annotations/editor-view.ts	classes	1
 module-state	browser/runtime/annotations/editor-view.ts	editorViewOver	1
 module-state	browser/runtime/annotations/place-preview.ts	reading	1
@@ -1070,9 +1072,6 @@ named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.fab
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.moveFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.restoreFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.seatFab	1
-named	browser/runtime/annotations/design.ts	createDesignMode.paintLegend	1
-named	browser/runtime/annotations/design.ts	inspectEl	1
-named	browser/runtime/annotations/design.ts	legendRoot	1
 named	browser/runtime/application.ts	createApplication.invalidateDom	1
 named	browser/runtime/application.ts	createApplication.liveRepaintPainters	1
 named	browser/runtime/application.ts	createApplication.offlineRepaintPainters	1
@@ -1175,7 +1174,6 @@ service-bridge	browser/runtime/annotations/composing/region-capture.ts	createReg
 service-bridge	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	2
 service-bridge	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	2
 service-bridge	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	13
-service-bridge	browser/runtime/annotations/design.ts	createDesignMode	1
 service-bridge	browser/runtime/annotations/reactions.ts	createReactionController	2
 service-bridge	browser/runtime/application.ts	createApplication	12
 service-bridge	browser/runtime/base/document-context.ts	getService	1

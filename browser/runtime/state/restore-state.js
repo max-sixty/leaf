@@ -33,5 +33,5 @@ export function restoreUserView({
 }
 
  ) {
-  if (tabStore.get(DESIGN_MODE_KEY) === "1") setDesignMode(true, { spoken: false });
+  if (tabStore.get(DESIGN_MODE_KEY) === "1") setDesignMode(true);
 }

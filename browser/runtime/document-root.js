@@ -66,7 +66,9 @@ import { keyReading } from "./dom/keyboard/shown-keys.js";
 import { scopesAround } from "./dom/keyboard/key-location.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
+import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
+import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
@@ -305,8 +307,11 @@ export const ChromeRoot = Html.component({
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
         UndoKeys(h, {}),
+        NavigationKeys(h, {}),
         MediaKeys(h, {}),
         PageKeys(h, {}),
+        DesignKeys(h, {}),
+        DesignLegend(h, {}),
         QueueWalkKeys(h, {}),
         HintKeys(h, {}),
         LinkPreview(h, {}),

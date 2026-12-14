@@ -142,6 +142,14 @@ const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
+// What the picker shows: nothing, its hints, or its search. Mode predicates feed tracked
+// keyboard controls, the shared panel and Design mode's legend, so mode changes publish
+// themselves even when accepting a match retains its list.
+const pickerMode = createStateAtom<"closed" | "hints" | "search">("closed");
+// Whether the picker's map stands: a direct slash opens the mode for search alone, and
+// the map stands while the mode shows the hints.
+export const choosingTarget = (get: AtomRead) => get(pickerMode.atom) === "hints";
+
 export function createTargetPicker({
   commentOnTarget,
   updateFab,
@@ -151,9 +159,6 @@ export function createTargetPicker({
 }: TargetPickerOptions) {
   const canChoose = (get: AtomRead) => anchoringIsReady(get);
 
-  // Mode predicates feed tracked keyboard controls and the shared panel, so mode
-  // changes publish themselves even when accepting a match retains its list.
-  const pickerMode = createStateAtom("closed");
   const targetPickerOpen = (get: AtomRead) => get(pickerMode.atom) !== "closed";
   const pageSearchOpen = (get: AtomRead) => get(pickerMode.atom) === "search";
   // The search's matches are a state atom because the walk's rows read them through `get`
@@ -1183,9 +1188,7 @@ export function createTargetPicker({
   return {
     visibleTargets,
     chooseTarget,
-    // The map, not the mode: a direct slash opens the mode for search alone, and the map
-    // stands while the mode shows the hints.
-    choosing: (get: AtomRead) => get(pickerMode.atom) === "hints",
+    choosing: choosingTarget,
     paintTargetPickerHints,
     targetPickerOpen,
     pageSearchOpen,

@@ -151,11 +151,7 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-import {
-
-  placeThreadEdge,
-  readingStepAt,
-} from "../navigation.js";
+import { placeThreadEdge, readingStepAt, stepReading } from "../navigation.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -211,12 +207,10 @@ const GO_TO_KEY = "g";
 
 
 
-
 export function createGoToSequence({
   heldByStance,
   openPageMap,
   marginEntries,
-  stepReading,
   commentBox,
 }             ) {
   // ---------- the g sequence: visible targets ----------

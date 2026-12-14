@@ -331,16 +331,27 @@ export const viewsLayer = Layer.effect(
           // flush commits. The wait belongs to the document, beside the widget's
           // Command, which goes on, so what it does next, such as focusing a tab, comes
           // before the restore; its scope ends the flush's registration.
+          // A later switch before that flush supersedes this one: once the holder no
+          // longer keeps `member`, the wait ends without restoring. A holder with no
+          // id keeps nothing, so its wait ends once `member` is drawn.
           const restored = Promise.withResolvers      ();
           let waiting = true;
+          const stands = () =>
+            !holder.id || registry.get(lastShownAtom(holder.id)) === memberIdOf(member);
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* Renderer.onFlush({
                 after: () => {
-                  if (!waiting || (member.hasAttribute("hidden") && member.isConnected))
+                  if (!waiting) return;
+                  const superseded = !stands();
+                  if (
+                    !superseded &&
+                    member.hasAttribute("hidden") &&
+                    member.isConnected
+                  )
                     return;
                   waiting = false;
-                  restore();
+                  if (!superseded) restore();
                   restored.resolve();
                 },
               });

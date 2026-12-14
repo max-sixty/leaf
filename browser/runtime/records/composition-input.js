@@ -138,4 +138,5 @@ export const syncInput = (ta       ) => ta?.[INPUT_DRAFT]?.();
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
 // also sets on a box that `c` may still move to another passage.
 export const takesNoWords = (get          , ta       ) =>
-  Boolean(ta?.[INPUT_DRAFT]?.closed(get));
+  Boolean(ta?.[INPUT_DRAFT]?.closed(get)) ||
+  Boolean(ta?.hasAttribute("data-lf-closed"));

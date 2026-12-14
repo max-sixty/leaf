@@ -197,23 +197,6 @@ export const holdsDraftWith = (
   if (ta) get(inputWired);
   return Boolean(ta?.value);
 };
-// A box shows the key that enters it: in its placeholder while it is empty, and once its words cover the placeholder, as a draft's
-// do, in its own corner before Send, over the words as Send stands (`.lf-compose-key`,
-// response.css). So a box the user isn't in says how to get back into its words, as a
-// thread card's reply box holding a draft does while `t` stands on the card. The user
-// chose this rule, accepting one more mark wherever the key would go into a box holding
-// words, over the key only in an empty box. They chose the corner inside the box, where
-// the key gives way to words that reach it, leaving the key unsaid until the words
-// leave it room, over a key chip hung on the box's corner, which stood over the page
-// beside the box, and over a column kept for the key beside Send, which wrapped the
-// words sooner. This is the box's frame and the key it lends the key hints, while its
-// words cover its placeholder and the caret isn't in them. The key is `comment.create`'s
-// `bindingBadge` (annotations/composing/surface.js); a box focus stands on lends it
-// `text.enter`'s instead (below).
-export const coveredBox = (
-  get          ,
-  ta                                                              ,
-) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
 // A box's press stands only while a key of its would make it
 // (panel/page-keys/touch-controls.ts, `pressesOf`), which the keyboard's reading decides
 // from where the user is and the scopes reported rather than from anything a box reads, so this frame

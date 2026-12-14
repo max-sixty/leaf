@@ -71,7 +71,7 @@ import {
   neutralSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { ariaKeys, spell, submitBindings } from "../../dom/keyboard/bindings.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { inScope, KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyRow,               } from "../../dom/keyboard/key-reading.js";
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import {
@@ -86,6 +86,8 @@ import {
   shownIn,
   watchDraft,
 } from "../../records/draft-editors.js";
+import { draftHasContent, draftsAtom } from "../../records/drafts.js";
+import { INPUT_DRAFT,                } from "../../records/composition-input.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { errorOver, Errors,                  } from "../../transport/errors.js";
@@ -186,9 +188,6 @@ const FieldModel = Schema.Struct({
   // while they wrote in it since it was last empty; words loaded while they weren't
   // writing there are not.
   own: Schema.Boolean,
-  // Whether focus is in the editor, and anywhere in the box.
-  focused: Schema.Boolean,
-  within: Schema.Boolean,
   // Whether an input method holds unfinished words in the editor.
   composing: Schema.Boolean,
   // Whether an image is uploading into the box.
@@ -208,10 +207,6 @@ const FieldMessage = UiSchema.TaggedEnum({
   // dictation wrote it, as it was told.
   LoadedDraft: { value: Schema.NullOr(Schema.String), dictated: Schema.Boolean },
   PressedWords: {},
-  FocusedEditor: {},
-  LeftEditor: {},
-  EnteredBox: {},
-  LeftBox: { within: Schema.Boolean },
   StartedComposing: {},
   EndedComposing: {},
   PastedImages: { images: Schema.Array(BlobSchema) },
@@ -294,6 +289,29 @@ export const enteringHintAt = (get          , box         ) => {
   const hint = get(enteringHint.atom);
   return hint.box === box ? hint.label : "";
 };
+/** A box shows the key that enters it: in its placeholder while it is empty, and once
+ *  its words cover the placeholder, in its own corner before Send (`.lf-compose-key`,
+ *  response.css), so a box the user isn't in says how to get back into its words. The
+ *  user chose this rule, accepting one more mark wherever the key would go into a box
+ *  holding words, over the key only in an empty box; and the corner inside the box, where
+ *  the key gives way to words that reach it, over a key chip hung on the box's corner or
+ *  a column kept for it beside Send. This is the box's frame and the key it lends the
+ *  key hints while its words cover its placeholder and the caret isn't in them, read
+ *  through `get` (surface.js, `commentBadge`). */
+export const coveredBox = (get          , box                            ) => {
+  const wired = (box                                                                )?.[
+    INPUT_DRAFT
+  ];
+  if (wired) return wired.covered(get);
+  if (!box || focused(get) === box) return null;
+  const draft = draftIn(box, get);
+  get(draftsAtom);
+  if (draft === null || !draftHasContent(draft)) return null;
+  const field = box.closest             (".lf-compose-field");
+  const key = field?.querySelector             (":scope > .lf-compose-key");
+  return field && key ? { frame: field, key } : null;
+};
+
 // The key that enters the box whose words stand in the key scope `scope`.
 const EnteringHint = UiAtom.family(
   (scope        ) =>
@@ -302,6 +320,16 @@ const EnteringHint = UiAtom.family(
       return box?.getAttribute(KEY_SCOPE) === scope ? label : "";
     }),
   { name: "CommentField.enteringHint" },
+);
+
+// Where the user stands in the box whose words carry the key scope `scope`: in its
+// words, elsewhere in its frame, as on its microphone or Send, or out of it.
+const StandsIn = UiAtom.family(
+  (scope        ) =>
+    Atom.make((get)                           =>
+      get(inScope(scope)) ? "words" : get(inScope(`${scope}.frame`)) ? "frame" : null,
+    ),
+  { name: "CommentField.standsIn" },
 );
 
 // An owner's attributes on the editor, one null where the owner draws none.
@@ -333,7 +361,6 @@ const sendKey = (props       ) => sendBindings(props).slice(0, 1).map(spell).joi
 // Where Return sends a box that holds lines, Shift+Return makes one.
 const lineKeyOf = (props       , sendKeys        ) =>
   sendKeys === spell("Enter") && !props.oneLine ? spell("Shift+Enter") : "";
-const writingIn = (model       ) => model.focused || model.within;
 
 // ---------------------------------------------------------------------------
 // What the field does beyond its view
@@ -680,6 +707,7 @@ const CommentFieldNoDeps = Html.component({
     advertises: AdvertisesKeys,
     dictation: { provider: Dictation, select: (_model, props) => dictationKey(props) },
     entering: { provider: EnteringHint, select: (model) => model.scope },
+    stands: { provider: StandsIn, select: (model) => model.scope },
   },
 }).make({
   init: ($) => {
@@ -688,8 +716,6 @@ const CommentFieldNoDeps = Html.component({
       text,
       media,
       own: hasContent($.props, $.props.initialValue),
-      focused: false,
-      within: false,
       composing: false,
       uploading: false,
       scope: `text-box:${++boxes}`,
@@ -708,7 +734,7 @@ const CommentFieldNoDeps = Html.component({
       const next = opened(loaded);
       const step = heard.evolve({
         ...next,
-        own: loaded ? $.model.own && writingIn($.model) : false,
+        own: loaded ? $.model.own && $.reads.stands !== null : false,
       });
       return dictated
         ? step
@@ -716,10 +742,6 @@ const CommentFieldNoDeps = Html.component({
     },
     PressedWords: ($) =>
       $.props.closed ? $ : $.emit(CommentFieldEvent.PressedWords()),
-    FocusedEditor: ($) => $.evolve({ focused: true }),
-    LeftEditor: ($) => $.evolve({ focused: false }),
-    EnteredBox: ($) => $.evolve({ within: true }),
-    LeftBox: ($, { within }) => (within ? $ : $.evolve({ within: false })),
     StartedComposing: ($) => $.evolve({ composing: true }),
     EndedComposing: ($) => $.evolve({ composing: false }),
     PastedImages: ($, { images }) => {
@@ -790,7 +812,7 @@ const CommentFieldNoDeps = Html.component({
     const hasWords = hasContent(props, raw);
     const phase = dictation.phase;
     const status = dictation.status;
-    const writing = writingIn(model) || phase !== "idle";
+    const writing = h.reads.stands !== null || phase !== "idle";
     const sendKeys = advertises ? sendKey(props) : "";
     const enters = props.enters === undefined ? "" : props.enters;
     const offered = writing || hasWords || status ? "" : enters;
@@ -800,7 +822,7 @@ const CommentFieldNoDeps = Html.component({
     const suffix =
       !advertises || offered === null
         ? ""
-        : model.focused
+        : h.reads.stands === "words"
           ? sendKeys
           : press
             ? ""
@@ -808,7 +830,8 @@ const CommentFieldNoDeps = Html.component({
     // Where Return sends a box that holds lines, the box says which key makes one,
     // beside the key that sends, so a writer meets Shift+Return before Return sends
     // half a message; the send control's tooltip says the same.
-    const lineHint = model.focused && !status ? lineKeyOf(props, sendKeys) : "";
+    const lineHint =
+      h.reads.stands === "words" && !status ? lineKeyOf(props, sendKeys) : "";
     const entering = suffix && typeof offered === "string" ? offered : "";
     const word = status || props.hint;
     const pressText = pressShown ? [pressShown.word, ...pressShown.keys].join(" ") : "";
@@ -870,125 +893,116 @@ const CommentFieldNoDeps = Html.component({
       ],
     };
     const returnSends = bindings.includes("Enter");
-    return h.div
-      .class("lf-compose-seat")
-      .on("focusin", FieldMessage.EnteredBox())
-      .on("focusout", ({ within }) => FieldMessage.LeftBox({ within }))
-      .children(
-        CompositionFrame(h, {
-          key: "frame",
-          props: {
-            nodes: [],
-            send,
-            words: hasWords,
-            sentMedia: false,
-            dictation: dictates(props)
-              ? {
-                  phase,
-                  failure: dictation.failure,
-                  status,
-                  hidden: !micShown,
-                  disabled: held(props, model, error, phase),
-                }
-              : null,
-            error,
-            alternate: null,
-            drawing: null,
-            media: model.media.map((path) => scopedMediaUrl(path)),
-            keys: { box, leaves: props.leaves ?? false },
-          },
-          onEmit: {
-            RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
-            RequestedUncover: () => FieldMessage.PressedCover(),
-            RequestedRemoveMedia: ({ index }) =>
-              FieldMessage.PressedRemoveMedia({ index }),
-            RequestedUndoStroke: () => FieldMessage.Ignored(),
-            RequestedRemoveDrawing: () => FieldMessage.Ignored(),
-            RequestedDictate: () => FieldMessage.PressedDictate(),
-            RequestedKey: ({ command }) => FieldMessage.PressedKey({ command }),
-            RequestedLeave: () => FieldMessage.PressedLeave(),
-            RequestedEnter: () => FieldMessage.PressedEnter(),
-          },
-          slots: {
-            words: [
-              TextField(h)
-                .key("editor")
-                .ref(EditorRef)
-                .class(props.className ?? "")
-                .attrs(drawnAttrs(props.attrs))
-                .attr("name", props.name)
-                .attr("data-lf-voice", "leaf")
-                .attr(KEY_SCOPE, scope)
-                .attr("one-line", props.oneLine ? "" : undefined)
-                .attr("placeholder", placeholder || undefined)
-                .attr("aria-label", props.label ?? undefined)
-                .attr("aria-busy", model.uploading ? "true" : undefined)
-                .attr(
-                  "aria-keyshortcuts",
-                  ariaKeys(Object.values(shortcuts).flat()) ?? undefined,
-                )
-                .prop("value", model.text)
-                // A box that takes no words, and one whose image is still uploading,
-                // which keeps its Send and microphone.
-                .readOnly(closed || model.uploading)
-                .on("focusin", FieldMessage.FocusedEditor())
-                // Focus moving inside the editor, as into its own words from the host, is
-                // no leaving it.
-                .on("focusout", ({ within }) =>
-                  within ? FieldMessage.Ignored() : FieldMessage.LeftEditor(),
-                )
-                // A press on a box that takes no words leaves the caret where it was.
-                .on("pointerdown", FieldMessage.Ignored(), {
-                  preventDefault: closed ? "always" : false,
-                })
-                // A key in a covered box lifts the cover and keeps its meaning.
-                .on("lf-before-edit", FieldMessage.CameBack())
-                .on("lf-caret-move", FieldMessage.CameBack())
-                // The field owns text editing; this box reserves Return for its send.
-                .on("lf-edit-return", FieldMessage.Ignored(), {
-                  preventDefault: returnSends ? "always" : false,
-                })
-                .onMount(
-                  FieldEditor({
-                    draft: props.draft,
-                    mirrored: props.mirrored ?? false,
-                    retained: props.retained ?? false,
-                    dictation: dictationKey(props),
-                  }),
-                )
-                .children(
-                  BoxHint(h, { key: "hint", props: hint }),
-                  pressShown
-                    ? h.span
-                        .key("rest")
-                        .attrs(
-                          selectableAttributes("button", "lf-compose-press", "inline"),
-                        )
-                        .attr("slot", "end")
-                        .attr("data-lf-hint", "")
-                        .attr("tabindex", "-1")
-                        .attr(NOTICE_PRESS, "")
-                        .on("mousedown", FieldMessage.Ignored(), {
-                          preventDefault: "always",
-                        })
-                        .on("click", FieldMessage.PressedRest())
-                        .onMount(StandsWhereFocused({}))
-                        .children(
-                          h.span
-                            .class("lf-compose-press-word")
-                            .children(pressShown.word),
-                          KeySequence(
-                            h,
-                            keySequenceModel(neutralSteps(pressShown.keys)),
-                          ).key("keys"),
-                        )
-                    : null,
-                ),
-              h.slots.beside,
-            ],
-          },
-        }),
-      );
+    return h.div.class("lf-compose-seat").children(
+      CompositionFrame(h, {
+        key: "frame",
+        props: {
+          nodes: [],
+          send,
+          words: hasWords,
+          sentMedia: false,
+          dictation: dictates(props)
+            ? {
+                phase,
+                failure: dictation.failure,
+                status,
+                hidden: !micShown,
+                disabled: held(props, model, error, phase),
+              }
+            : null,
+          error,
+          alternate: null,
+          drawing: null,
+          media: model.media.map((path) => scopedMediaUrl(path)),
+          keys: { box, leaves: props.leaves ?? false },
+        },
+        onEmit: {
+          RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
+          RequestedUncover: () => FieldMessage.PressedCover(),
+          RequestedRemoveMedia: ({ index }) =>
+            FieldMessage.PressedRemoveMedia({ index }),
+          RequestedUndoStroke: () => FieldMessage.Ignored(),
+          RequestedRemoveDrawing: () => FieldMessage.Ignored(),
+          RequestedDictate: () => FieldMessage.PressedDictate(),
+          RequestedKey: ({ command }) => FieldMessage.PressedKey({ command }),
+          RequestedLeave: () => FieldMessage.PressedLeave(),
+          RequestedEnter: () => FieldMessage.PressedEnter(),
+        },
+        slots: {
+          words: [
+            TextField(h)
+              .key("editor")
+              .ref(EditorRef)
+              .class(props.className ?? "")
+              .attrs(drawnAttrs(props.attrs))
+              .attr("name", props.name)
+              .attr("data-lf-voice", "leaf")
+              .attr(KEY_SCOPE, scope)
+              .attr("one-line", props.oneLine ? "" : undefined)
+              .attr("placeholder", placeholder || undefined)
+              .attr("aria-label", props.label ?? undefined)
+              .attr("aria-busy", model.uploading ? "true" : undefined)
+              // A box that takes no words says so, which Go-to and `c` read
+              // (records/composition-input.js, `takesNoWords`).
+              .attr("data-lf-closed", closed ? "" : undefined)
+              .attr(
+                "aria-keyshortcuts",
+                ariaKeys(Object.values(shortcuts).flat()) ?? undefined,
+              )
+              .prop("value", model.text)
+              // A box that takes no words, and one whose image is still uploading,
+              // which keeps its Send and microphone.
+              .readOnly(closed || model.uploading)
+              // A press on a box that takes no words leaves the caret where it was.
+              .on("pointerdown", FieldMessage.Ignored(), {
+                preventDefault: closed ? "always" : false,
+              })
+              // A key in a covered box lifts the cover and keeps its meaning.
+              .on("lf-before-edit", FieldMessage.CameBack())
+              .on("lf-caret-move", FieldMessage.CameBack())
+              // The field owns text editing; this box reserves Return for its send.
+              .on("lf-edit-return", FieldMessage.Ignored(), {
+                preventDefault: returnSends ? "always" : false,
+              })
+              .onMount(
+                FieldEditor({
+                  draft: props.draft,
+                  mirrored: props.mirrored ?? false,
+                  retained: props.retained ?? false,
+                  dictation: dictationKey(props),
+                }),
+              )
+              .children(
+                BoxHint(h, { key: "hint", props: hint }),
+                pressShown
+                  ? h.span
+                      .key("rest")
+                      .attrs(
+                        selectableAttributes("button", "lf-compose-press", "inline"),
+                      )
+                      .attr("slot", "end")
+                      .attr("data-lf-hint", "")
+                      .attr("tabindex", "-1")
+                      .attr(NOTICE_PRESS, "")
+                      .on("mousedown", FieldMessage.Ignored(), {
+                        preventDefault: "always",
+                      })
+                      .on("click", FieldMessage.PressedRest())
+                      .onMount(StandsWhereFocused({}))
+                      .children(
+                        h.span.class("lf-compose-press-word").children(pressShown.word),
+                        KeySequence(
+                          h,
+                          keySequenceModel(neutralSteps(pressShown.keys)),
+                        ).key("keys"),
+                      )
+                  : null,
+              ),
+            h.slots.beside,
+          ],
+        },
+      }),
+    );
   },
 });
 

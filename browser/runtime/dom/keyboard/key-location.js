@@ -127,7 +127,7 @@ export const KeyLocationShare = UiAtom.share(keyLocation, {
 
 // Whether the user is in a scope: one member for each, so a move tells only the scopes
 // entered and left.
-const inScope = Atom.family((scope        ) =>
+export const inScope = Atom.family((scope        ) =>
   Atom.make((get)          => {
     const { on, around } = get(keyLocation);
     return (

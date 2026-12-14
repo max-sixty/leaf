@@ -143,7 +143,7 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox } from "./input.js";
+import { coveredBox } from "./comment-field.js";
 import { takesNoWords } from "../../records/composition-input.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";

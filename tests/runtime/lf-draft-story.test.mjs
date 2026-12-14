@@ -114,6 +114,19 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
     assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
   }));
 
+test("leaving the editor gives the toolbar back once the window still has focus", () =>
+  story((s) => {
+    type(open(s), "Old word").send({ _tag: "LeftEditor" });
+    const [{ command }] = s.pending;
+    assert.equal(command.name, "LeaveDraftEditor");
+    // The window losing focus leaves the user in the editor and the toolbar away.
+    s.resolve(command, Component.noop);
+    assert.equal(s.model.typing, true);
+    s.send({ _tag: "LeftEditor" });
+    s.resolve(s.pending[0].command, { _tag: "KeptTools" });
+    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+  }));
+
 // The words the `text` output holds while the editor stands.
 test("the output holds the editor's words as it opens and as typing rests, until it closes", () =>
   story((s) => {

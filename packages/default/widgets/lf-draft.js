@@ -162,6 +162,7 @@ const DraftMessage = UiSchema.TaggedEnum({
   // The editor's words once typing in them has rested.
   RestedTyping: { text: Schema.String },
   KeptTools: {},
+  LeftEditor: {},
   PointedAtTools: {},
   LeftTools: {},
   HoveredProse: { on: Schema.Boolean, held: Schema.Boolean },
@@ -654,6 +655,13 @@ const ArriveInEditor = Command.make(
     }),
 );
 
+// Focus leaving the editor gives the toolbar back, unless the window lost it, as a
+// switch to another tab does: the editor stays the document's active element there,
+// and the user in it.
+const LeaveEditor = Command.make("LeaveDraftEditor", {}, () =>
+  Effect.sync(() => (document.hasFocus() ? DraftMessage.KeptTools() : Component.noop)),
+);
+
 // Puts the user back in the open editor, as a press on the draft's frame does.
 const FocusEditor = Command.make("FocusDraftEditor", {}, () =>
   Effect.gen(function* () {
@@ -916,6 +924,7 @@ export const Draft = Html.component({
           )
         : $,
     RestedTyping: ($, { text }) => ($.model.editing ? $.evolve({ held: text }) : $),
+    LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
     // The tools take presses once the user leaves the editor or rests the pointer on
     // them, by which time the typing has rested, so Copy takes every word typed.
     KeptTools: ($) =>
@@ -1005,10 +1014,9 @@ export const Draft = Html.component({
                       // so it draws them from its first frame.
                       .prop("value", text)
                       .readOnly(!available)
-                      // Focus leaving the editor, for its tools or anywhere else,
-                      // gives the toolbar back.
+                      // Focus leaving the editor, for its tools or anywhere else.
                       .on("focusout", ({ within }) =>
-                        within ? undefined : DraftMessage.KeptTools(),
+                        within ? undefined : DraftMessage.LeftEditor(),
                       )
                       .onMount(ShowsDraft({ id }))
                   : null,

@@ -17,7 +17,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { subscribeViewReveal } from "./base/view-reveals.js";
+import { Views } from "./base/views.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
@@ -30,11 +30,11 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { openingView, showView, viewMembers } from "./records/views.js";
+import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
 import {
@@ -601,20 +601,20 @@ export const Busy = Component.define({
 
 
 
+
+
+
+
 export function viewsOf(holder         )              {
-  const opening = ()                 => openingView(holder);
   return {
     get members() {
       return viewMembers(holder);
     },
-    opening,
-    show(member                , leaving                 = null) {
-      return showView(holder, member, leaving);
-    },
+    opening: () => Effect.sync(() => getService(Views).opening(holder)),
+    show: (member                , from                 = null) =>
+      Effect.suspend(() => getService(Views).show(holder, member, from)),
     get reveals() {
-      return listenEvents         ((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening() === member),
-      );
+      return Stream.suspend(() => getService(Views).reveals(holder));
     },
   };
 }

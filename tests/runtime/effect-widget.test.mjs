@@ -58,6 +58,7 @@ import {
 } from "/runtime/base/document-context.js";
 import { draft } from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
+import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -3676,11 +3677,11 @@ test("a views widget's activeView names no member until one is shown, and keeps 
   try {
     // Nothing in the address or the tab names a member, so the widget opens its first.
     assert.equal(shown(el), "none");
-    viewsOf(el).show(el.querySelector(`#${id}-b`));
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-b`)));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
-    viewsOf(el).show(null, el.querySelector(`#${id}-b`));
+    Effect.runSync(viewsOf(el).show(null, el.querySelector(`#${id}-b`)));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
@@ -3694,7 +3695,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
   try {
     // Showing the view the widget opens on names it once; later recomputations keep an
     // equal snapshot.
-    viewsOf(el).show(el.querySelector(`#${id}-a`));
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-a`)));
     await whenApplicationPresented();
     await settled();
     const button = /** @type {HTMLButtonElement} */ (el.querySelector("button"));
@@ -3706,6 +3707,198 @@ test("a views widget's own redraw after it shows the view it opened on never len
     assert.equal(el.hasAttribute("tabindex"), false);
   } finally {
     close();
+  }
+});
+
+const GeneratedMessage = UiSchema.TaggedEnum({ Bumped: {} });
+
+// A widget that draws a view holder of its own (`data-lf-gen`, `data-lf-views`) with no
+// `id`, as extending-leaf.md lets a package draw one, and a button that draws it again.
+const GeneratedViews = Html.component({
+  name: "GeneratedViews",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ draws: Schema.Number }),
+  message: GeneratedMessage,
+}).make({
+  init: () => ({ draws: 0 }),
+  update: { Bumped: ($) => $.evolve({ draws: $.model.draws + 1 }) },
+  view: (h, model) =>
+    drawRoot(h, (root) =>
+      root.children(
+        h.div
+          .attr("data-lf-gen", "1")
+          .attr("data-lf-views", "")
+          .attr("data-lf-view-members", "section")
+          .children(
+            h.section.attr("id", `${h.props.id}-one`).children("One"),
+            h.section.attr("id", `${h.props.id}-two`).children("Two"),
+          ),
+        h.button
+          .attr("type", "button")
+          .on("click", GeneratedMessage.Bumped())
+          .children(String(model.draws)),
+      ),
+    ),
+});
+
+test("a view holder a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, GeneratedViews);
+  const id = `generated-${tags}`;
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    const holder = /** @type {HTMLElement} */ (el.querySelector("[data-lf-views]"));
+    const one = /** @type {HTMLElement} */ (holder.querySelector(`#${id}-one`));
+    const two = /** @type {HTMLElement} */ (holder.querySelector(`#${id}-two`));
+    assert.equal(holder.id, "");
+    const heard = [];
+    const hearing = Effect.runFork(
+      Stream.runForEach(viewsOf(holder).reveals, (member) =>
+        Effect.sync(() => heard.push(member.id)),
+      ),
+    );
+    Effect.runSync(viewsOf(holder).show(two));
+    await settled();
+    assert.deepEqual([one.hidden, two.hidden], [true, false]);
+    // Travel to the hidden member reveals it, and the widget hears which.
+    reveal(one, () => true);
+    await settled();
+    assert.deepEqual([one.hidden, two.hidden], [false, true]);
+    assert.deepEqual(heard, [`${id}-one`]);
+    // A draw of the same holder keeps the member it shows.
+    /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    await settled();
+    assert.equal(el.querySelector("button")?.textContent, "1");
+    assert.deepEqual([one.hidden, two.hidden], [false, true]);
+    Effect.runFork(Fiber.interrupt(hearing));
+  } finally {
+    mountedTree.close();
+  }
+});
+
+const FlowMessage = UiSchema.TaggedEnum({
+  Bumped: {},
+  Asked: { member: Schema.String, from: Schema.String },
+});
+
+// Tells Leaf the set shows the member its Model asks for, having moved off `from`, from
+// a Mount on the set's own element, as the deck and the text document do: no message
+// follows, so the next flush is the next draw anything else asks for. Each ask (`n`)
+// is a change of its own.
+const ShowAsked = Mount.makeStream(
+  "ShowAskedFlowMember",
+  {
+    args: {
+      asked: Schema.NullOr(
+        Schema.Struct({ member: Schema.String, from: Schema.String, n: Schema.Number }),
+      ),
+    },
+  },
+  (/** @type {HTMLElement} */ host, _initial, changes) =>
+    Stream.drop(changes, 1).pipe(
+      Stream.mapEffect(({ asked }) =>
+        asked
+          ? viewsOf(host).show(
+              host.querySelector(`[id="${asked.member}"]`),
+              host.querySelector(`[id="${asked.from}"]`),
+            )
+          : Effect.void,
+      ),
+      Stream.drain,
+    ),
+);
+
+// A page-flow views widget that draws the member its `activeView` names, as lf-tabs
+// does, hiding the rest, and a button that draws it again.
+const FlowViews = Html.component({
+  name: "FlowViews",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    draws: Schema.Number,
+    asked: Schema.NullOr(Schema.Struct({ member: Schema.String, from: Schema.String })),
+    asks: Schema.Number,
+  }),
+  message: FlowMessage,
+}).make({
+  init: () => ({ draws: 0, asked: null, asks: 0 }),
+  update: {
+    Bumped: ($) => $.evolve({ draws: $.model.draws + 1 }),
+    Asked: ($, asked) => $.evolve({ asked: { ...asked }, asks: $.model.asks + 1 }),
+  },
+  view: (h, model) =>
+    drawRoot(h, (root) =>
+      root
+        .onMount(
+          ShowAsked({ asked: model.asked ? { ...model.asked, n: model.asks } : null }),
+        )
+        .children(
+          (h.props.children ?? []).map((child, index) =>
+            typeof child === "string"
+              ? child
+              : drawSource(h, child, {
+                  attrs: {
+                    hidden:
+                      (h.props.activeView ?? (index === 0 ? child.attrs.id : null)) ===
+                      child.attrs.id
+                        ? undefined
+                        : "",
+                  },
+                }),
+          ),
+          h.button
+            .attr("type", "button")
+            .attr("data-bump", "")
+            .on("click", FlowMessage.Bumped())
+            .children(String(model.draws)),
+          h.button
+            .attr("type", "button")
+            .attr("data-to-b", "")
+            .on(
+              "click",
+              FlowMessage.Asked({ member: `${h.props.id}-b`, from: `${h.props.id}-a` }),
+            )
+            .children("To B"),
+        ),
+    ),
+});
+
+test("a show of the member a page-flow set already shows moves no reader's place on a later draw", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, FlowViews, {
+    decl: { views: { members: "section" }, flow: true },
+  });
+  const id = `flow-${tags}`;
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}"><section id="${id}-a">A</section><section id="${id}-b">B</section></${tag}>`,
+  );
+  const { pageScroller } = await import("/runtime/dom/scrolling.js");
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    assert.equal(el.hasAttribute("data-lf-flow"), true);
+    const a = /** @type {HTMLElement} */ (el.querySelector(`#${id}-a`));
+    const b = /** @type {HTMLElement} */ (el.querySelector(`#${id}-b`));
+    const toB = /** @type {HTMLButtonElement} */ (el.querySelector("[data-to-b]"));
+    toB.click();
+    await settled();
+    await settled();
+    assert.deepEqual([a.hidden, b.hidden], [true, false]);
+    // B again, as a widget might ask once more: the member shown doesn't change, so
+    // nothing waits on a draw to put the reader anywhere.
+    document.body.style.height = "5000px";
+    pageScroller.scrollTop = 100;
+    toB.click();
+    await settled();
+    pageScroller.scrollTop = 300;
+    /** @type {HTMLButtonElement} */ (el.querySelector("[data-bump]")).click();
+    await settled();
+    assert.equal(el.querySelector("[data-bump]")?.textContent, "1");
+    assert.equal(pageScroller.scrollTop, 300);
+  } finally {
+    document.body.style.height = "";
+    mountedTree.close();
   }
 });
 

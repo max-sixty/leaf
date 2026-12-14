@@ -17,7 +17,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { subscribeViewReveal } from "./base/view-reveals.js";
+import { Views } from "./base/views.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
@@ -30,11 +30,11 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { openingView, showView, viewMembers } from "./records/views.js";
+import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
 import {
@@ -596,25 +596,25 @@ export const Busy = Component.define({
 
 export type HolderViews = {
   readonly members: readonly Element[];
-  opening(): Element | null;
-  show(member: Element | null, leaving?: Element | null): () => void;
+  /** The member the holder opens on, else null, and the widget opens its first. */
+  opening(): Effect.Effect<Element | null>;
+  /** Tell Leaf the widget shows `member`, having moved off `from`, from a Command or
+   *  Mount of the widget's own. */
+  show(member: Element | null, from?: Element | null): Effect.Effect<void>;
+  /** Each member of the holder that travel reveals. */
   readonly reveals: Stream.Stream<Element>;
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const opening = (): Element | null => openingView(holder);
   return {
     get members() {
       return viewMembers(holder);
     },
-    opening,
-    show(member: Element | null, leaving: Element | null = null) {
-      return showView(holder, member, leaving);
-    },
+    opening: () => Effect.sync(() => getService(Views).opening(holder)),
+    show: (member: Element | null, from: Element | null = null) =>
+      Effect.suspend(() => getService(Views).show(holder, member, from)),
     get reveals() {
-      return listenEvents<Element>((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening() === member),
-      );
+      return Stream.suspend(() => getService(Views).reveals(holder));
     },
   };
 }

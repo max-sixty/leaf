@@ -1,26 +1,35 @@
-/* Atom-backed view owner (`Views`): which member a widget (`views`) shows, its name
-   in the URL fragment (`data-lf-page-views`), and the user's reading place per member.
+/* Atom-backed view owner (`Views`, base/views.js): which member a widget (`views`)
+   shows, its name in the URL fragment (`data-lf-page-views`), and the user's reading
+   place per member.
 
    A views widget opens on the member it last showed on this page, else the one the URL
    fragment or the tab's saved member names (a reload counts the saved member first),
    else its first: the seat passes the named member as `activeView` (`activeViewId`),
-   null where nothing names one, and `viewsOf(holder).opening()` gives it as an element
-   (`openingView`), both by one order (`openingOf`). The member each holder last showed
-   is held twice, in `lastShownAtom` for the seat and in `lastShownIds` for the DOM's
-   reading, written together by `keepView`, until item 13 moves views onto Effect state
-   and the DOM copy goes. Registers its reveal handler with
-   `base/view-reveals.js` so `dom/widget-elements.js` (`reveal`) opens hidden view
-   members without depending on `records/views.js`. */
-import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+   null where nothing names one, and `viewsOf(holder).opening()` gives it as an element,
+   both by one order (`openingOf`) over one store, `lastShownAtom`.
+
+   The widget's Model holds the member it shows. It tells Leaf with
+   `viewsOf(holder).show(member, from)`, run in a Command or Mount of its own, `from`
+   being the member it moved off, so Leaf holds no copy of the live member. On a
+   page-flow holder (`inPageFlow`) a switch saves the reader's place in `from` at once,
+   while it is still drawn, and restores their place in `member` once a flush of the
+   widget's tree draws it (Effect UI's `Renderer.onFlush`): the flush Leaf's own write
+   sets going, since such a widget draws the member its `activeView` names.
+
+   Travel to a place inside a hidden member asks `Views.reveal`: Leaf shows the member
+   and publishes it to the holder's widget (`reveals`). */
+import {
+  Atom,
+  AtomRegistry,
+  Effect,
+  Layer,
+  PubSub,
+  Renderer,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
-import {
-  claimViewExit,
-  emitViewReveal,
-  finishViewExit,
-  registerViewReveal,
-} from "../base/view-reveals.js";
+import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
@@ -28,7 +37,6 @@ import { pageScroller } from "../dom/scrolling.js";
 import { reveal } from "../dom/widget-elements.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import {
   capturePlace,
@@ -59,16 +67,15 @@ const placeIn = (holder: Element, member: Element) =>
   stateOf(tabValue(`lf-view-place:${holder.id}:${member.id}`));
 
 // The id of the member each holder, by its `id`, last showed on this page: null before it
-// showed one, or where that member has no id. Unlike `shown`, it outlasts a revision that
-// draws the holder anew.
+// showed one, or where that member has no id. It outlasts a revision that draws the
+// holder anew.
 const lastShownAtom = Atom.family((_id: string) =>
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
 );
-const lastShownIds = new Map<string, string | null>();
 
-// The live member each holder shows, or null where it shows none: what the next switch
-// leaves. A holder absent from it has shown nothing through here yet.
-const shown = new WeakMap<Element, Element | null>();
+// The id the store keeps for a member: its own, else the first one inside it.
+const memberIdOf = (member: Element) =>
+  member.id || member.querySelector("[id]")?.id || null;
 
 const memberSelector = (holder: Element) =>
   registry[holder.localName]?.views?.members ??
@@ -108,19 +115,16 @@ const namingIds = (saved: unknown): string[] => {
     : [...fragment, saved];
 };
 
-// The member a holder opens on, of `members`: the one it shows while that is still a
-// member, else the first one an id names in this order: the member the holder last
-// showed on this page (`last`), the URL fragment, the tab's saved member (`namingIds`).
-// Null where none does, and the widget opens its first member. `holds` says whether a
-// member holds an id, as itself or a descendant.
+// The member a holder opens on, of `members`: the first one an id names in this order:
+// the member the holder last showed on this page (`last`), the URL fragment, the tab's
+// saved member (`namingIds`). Null where none does, and the widget opens its first
+// member. `holds` says whether a member holds an id, as itself or a descendant.
 function openingOf<M>(
   last: string | null,
   saved: unknown,
   members: readonly M[],
   holds: (member: M, id: string) => boolean,
-  live: M | null = null,
 ): M | null {
-  if (live !== null && members.includes(live)) return live;
   const ids = namingIds(saved);
   for (const id of last ? [last, ...ids] : ids) {
     const member = members.find((each) => holds(each, id));
@@ -129,22 +133,7 @@ function openingOf<M>(
   return null;
 }
 
-/** The member `holder` opens on, as `viewsOf(holder).opening()` gives it (`openingOf`). */
-export const openingView = (holder: Element): Element | null =>
-  openingOf(
-    lastShownIds.get(holder.id) ?? null,
-    holder.id ? stateOf(openedIn(holder.id)).peek() : undefined,
-    viewMembers(holder),
-    (member, id) =>
-      member.id === id || member.querySelector(`[id="${CSS.escape(id)}"]`) !== null,
-    shown.get(holder) ?? null,
-  );
-
-const showDomMembers = (
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null = null,
-) => {
+const showDomMembers = (holder: Element, member: Element | null) => {
   const members = viewMembers(holder);
   const memberSet = new Set(members);
   const parent = members[0]?.parentElement ?? holder;
@@ -154,33 +143,12 @@ const showDomMembers = (
     if (wasMember !== isMember)
       each.toggleAttribute(PAGE_PAINT_ATTRIBUTE.viewMember, isMember);
     if (!wasMember && !isMember) continue;
-    const hidden = isMember && each !== member && each !== leaving ? "" : null;
+    const hidden = isMember && each !== member ? "" : null;
     if (each.getAttribute("hidden") === hidden) continue;
     if (hidden === null) each.removeAttribute("hidden");
     else each.setAttribute("hidden", hidden);
   }
 };
-
-const keepView = (
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null = null,
-) => {
-  // A widget draws its members' `hidden` itself.
-  if (!isWidgetHost(holder)) showDomMembers(holder, member, leaving);
-  if (!member || !holder.id) return;
-  const memberId = member.id || member.querySelector("[id]")?.id || null;
-  documentRuntime.registry.set(lastShownAtom(holder.id), memberId);
-  lastShownIds.set(holder.id, memberId);
-  stateOf(openedIn(holder.id)).set(memberId ?? undefined);
-};
-
-/** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks (effect-widget.js). */
-export const showView = (
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null,
-) => show(holder, member, leaving, false);
 
 const matchesSimpleSelector = (child: SourceElement, raw: string): boolean => {
   const sel = raw.trim();
@@ -276,55 +244,136 @@ export function activeViewId(
   return member && firstSourceId(member);
 }
 
-registerViewReveal((holder, member) => {
-  if (shown.get(holder) === member) return;
-  show(holder, member, null, true);
-  emitViewReveal(holder, member);
-});
+/** The document's views (`Views`), over its atom registry: the member each holder opens
+ *  on, Leaf's half of each switch a widget makes, and the reveals travel asks for. */
+export const viewsLayer = Layer.effect(
+  Views,
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const hub = yield* PubSub.unbounded<{ holder: Element; member: Element }>();
+    yield* Effect.addFinalizer(() => PubSub.shutdown(hub));
+
+    const keep = (holder: Element, member: Element | null) => {
+      // A widget draws its members' `hidden` itself.
+      if (!isWidgetHost(holder)) showDomMembers(holder, member);
+      if (!member || !holder.id) return;
+      const memberId = memberIdOf(member);
+      registry.set(lastShownAtom(holder.id), memberId);
+      stateOf(openedIn(holder.id)).set(memberId ?? undefined);
+    };
+
+    // Whether showing `member` changes the member `holder` shows, and the member it
+    // leaves where the reader's place moves with the switch, on a page-flow holder.
+    const plan = (holder: Element, member: Element | null, from: Element | null) => {
+      const shown = holder.id ? registry.get(lastShownAtom(holder.id)) : undefined;
+      const changes =
+        member !== null && (shown === undefined || shown !== memberIdOf(member));
+      const switched = changes && from !== null && member !== from;
+      const left = switched && from.id && member.id && inPageFlow(holder) ? from : null;
+      return { switched, left };
+    };
+
+    // Name `member` in the address, keep it as the member last shown, and save the
+    // reader's place in the member the switch leaves, which is still drawn.
+    const begin = (
+      holder: Element,
+      member: Element | null,
+      { switched, left }: ReturnType<typeof plan>,
+      revealed: boolean,
+      settled: Promise<void>,
+    ) => {
+      if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
+      const change = () => {
+        if (left) leave(holder, left);
+        keep(holder, member);
+      };
+      if (left)
+        void preserveReadingRegions(holder, () => {
+          change();
+          return settled;
+        });
+      else change();
+    };
+
+    return Views.of({
+      opening: (holder) =>
+        openingOf(
+          holder.id ? registry.get(lastShownAtom(holder.id)) : null,
+          holder.id ? registry.get(openedIn(holder.id)) : undefined,
+          viewMembers(holder),
+          (member, id) =>
+            member.id === id ||
+            member.querySelector(`[id="${CSS.escape(id)}"]`) !== null,
+        ),
+      show: (holder, member, from) =>
+        Effect.gen(function* () {
+          const switching = plan(holder, member, from);
+          const settled = Promise.withResolvers<void>();
+          const top = pageScroller.scrollTop;
+          const arrive = () => {
+            settled.resolve();
+            if (
+              member &&
+              holder.isConnected &&
+              member.isConnected &&
+              !member.hasAttribute("hidden")
+            )
+              open(holder, member, top);
+          };
+          // A widget host draws `member` in a flush of its tree that this write sets
+          // going, as its `activeView` changes: the place in it is restored once that
+          // flush commits. The wait runs beside the widget's Command, which goes on, so
+          // what it does next, such as focusing a tab, comes before the restore, and
+          // its scope ends the flush's registration.
+          if (
+            switching.left &&
+            member &&
+            isWidgetHost(holder) &&
+            member.hasAttribute("hidden")
+          ) {
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const drawn = Promise.withResolvers<void>();
+                yield* Renderer.onFlush({
+                  after: () => {
+                    if (!member.hasAttribute("hidden") || !member.isConnected)
+                      drawn.resolve();
+                  },
+                });
+                yield* Effect.promise(() => drawn.promise);
+              }),
+            ).pipe(
+              Effect.andThen(Effect.sync(arrive)),
+              Effect.forkDetach({ startImmediately: true }),
+            );
+            begin(holder, member, switching, false, settled.promise);
+          } else {
+            begin(holder, member, switching, false, settled.promise);
+            if (switching.left) arrive();
+            else settled.resolve();
+          }
+        }),
+      reveal: (holder, member) => {
+        const from =
+          viewMembers(holder).find(
+            (each) => each !== member && !each.hasAttribute("hidden"),
+          ) ?? null;
+        if (!from && !member.hasAttribute("hidden")) return;
+        begin(holder, member, plan(holder, member, from), true, Promise.resolve());
+        PubSub.publishUnsafe(hub, { holder, member });
+      },
+      reveals: (holder) =>
+        Stream.fromPubSub(hub).pipe(
+          Stream.filter((revealed) => revealed.holder === holder),
+          Stream.map(({ member }) => member),
+        ),
+    });
+  }),
+);
 
 const isPageViews = (holder: Element): boolean =>
   holder.hasAttribute(PAGE_VIEWS) ||
   holder.querySelector(`:scope > [${PAGE_VIEWS}]`) !== null;
-
-function show(
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null,
-  revealed: boolean,
-): () => void {
-  const previous = shown.get(holder);
-  const switched = member !== null && previous !== undefined && member !== previous;
-  const finish = claimViewExit(holder, leaving, member, () => {
-    shown.set(
-      holder,
-      finishViewExit(holder, member, {
-        members: viewMembers,
-        opening: openingView,
-        keep: keepView,
-      }),
-    );
-  });
-  if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
-  const left =
-    switched && previous?.id && member.id && inPageFlow(holder) ? previous : null;
-  const swap = () => {
-    const from = left ? pageScroller.scrollTop : 0;
-    if (left) leave(holder, left);
-    keepView(holder, member, leaving);
-    shown.set(holder, member);
-    if (left && member && !revealed) {
-      if (isWidgetHost(holder) && member.hasAttribute("hidden")) {
-        return afterDraw(() => {
-          if (shown.get(holder) === member) open(holder, member, from);
-        });
-      }
-      open(holder, member, from);
-    }
-  };
-  if (left) void preserveReadingRegions(holder, swap);
-  else swap();
-  return finish;
-}
 
 function name(member: Element, stepped: boolean, revealed: boolean) {
   if (!member.id) return;
@@ -382,7 +431,7 @@ export function entryView(url: URL, mayReveal: () => boolean) {
   const target = holder && elementNamed(readAtom, url.hash);
   const member =
     holder && target && viewMembers(holder).find((each) => under(target, each));
-  if (!holder || !member || member === shown.get(holder)) return null;
+  if (!holder || !member || !member.hasAttribute("hidden")) return null;
   return async () => {
     await reveal(member, mayReveal).ready;
     return false;

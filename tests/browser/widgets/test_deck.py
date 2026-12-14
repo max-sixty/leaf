@@ -349,6 +349,29 @@ def test_a_revision_that_keeps_the_deck_drawn_keeps_the_reader_on_their_card(
     open_card(page, f"{lands}-ask")
 
 
+def test_a_revision_that_removes_the_card_still_arriving_leaves_one_card_after_it(
+    browser, serve
+):
+    """The reader moves to a card while the one they leave still fades out, and a
+    revision removes the card they moved to before the fade ends. The deck shows the
+    card that came after it, alone once the fade ends, and the tab keeps that card, so a
+    reload opens it."""
+    names = ["store", "beta", "notes", "docs"]
+    page = open_page(browser, live_url(serve(deck_of(*names))))
+    open_card(page, "store-ask")
+    page.add_style_tag(content=":root { --lf-motion-fold: 4s; }")
+    pip(page, 1)
+    expect(page.locator("lf-deck > [data-lf-deck-leaving]")).to_have_count(1)
+    stamp_page(serve.page_dir, deck_of("store", "notes", "docs"), "drop beta")
+    wait_for_revision(page, 2)
+    open_card(page, "notes-ask")
+    expect(page.locator("lf-deck > [data-lf-deck-leaving]")).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(1)
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    open_card(page, "notes-ask")
+
+
 def test_a_revision_that_reorders_cards_with_no_id_keeps_the_reader_on_their_card(
     browser, serve
 ):

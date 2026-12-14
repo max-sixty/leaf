@@ -59,6 +59,7 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
     });
     const show = story.pending[0].command;
     assert.equal(show.name, "ShowComparedRecording");
-    assert.deepEqual(show.args, { selected: 1 });
+    // It names the recording the comparison moved off, for Leaf's half of the switch.
+    assert.deepEqual(show.args, { selected: 1, from: 0 });
     story.resolve(show, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));

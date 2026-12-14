@@ -182,16 +182,22 @@ const ShowRecording = Command.make(
   {
     args: {
       selected: Schema.Number,
+      // The recording the comparison moved off, where the reader chose another.
+      from: Schema.optional(Schema.Number),
       fromReveal: Schema.optional(Schema.Boolean),
     },
   },
-  ({ selected, fromReveal }) =>
+  ({ selected, from, fromReveal }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(ComparisonRoot));
       if (!host) return Component.noop;
       const views = viewsOf(host).members;
-      if (!fromReveal) viewsOf(host).show(views[selected] ?? null);
+      if (!fromReveal)
+        yield* viewsOf(host).show(
+          views[selected] ?? null,
+          from === undefined ? null : (views[from] ?? null),
+        );
       layoutChanged(host);
       return Component.noop;
     }),
@@ -310,7 +316,7 @@ export const TraceComparison = Html.component({
             }
           : {};
       return $.evolve({ selected: next.id, ...transfer }).run(
-        ShowRecording.make({ selected: index }),
+        ShowRecording.make({ selected: index, ...(shown >= 0 && { from: shown }) }),
       );
     },
     RevealedView: ($, { index }) => {

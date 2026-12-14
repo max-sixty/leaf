@@ -93,15 +93,12 @@
 import {
   Command,
   Component,
-  Context,
   Effect,
   Html,
   HtmlCommand,
   HtmlSubscription,
   Mount,
-  Layer,
   Option,
-  PubSub,
   Queue,
   Renderer,
   Schema,
@@ -769,8 +766,18 @@ export const ImageView = Schema.Struct({
  *  capture encodings of different native sizes, empty points and resizes. */
 
 
+// What a comparison asks of the recordings it holds: each one it hides lands on a
+// result one of them picked, named by the result's key; the one it shows takes the
+// image view the user left on the recording they switched from, null for a fit.
+const CompareTarget = Schema.NullOr(
+  Schema.Union([
+    Schema.Struct({ key: Schema.String }),
+    Schema.Struct({ view: Schema.NullOr(ImageView) }),
+  ]),
+);
 export const TraceCompareState = Schema.Struct({
   activeId: Schema.NullOr(Schema.String),
+  target: CompareTarget,
 });
 
 
@@ -780,59 +787,20 @@ export const TraceCompareReport = Schema.Struct({
 });
 
 
+export const TraceCompareMessage = UiSchema.TaggedEnum({
+  PickedResult: { key: Schema.String },
+});
+
 /** Shared key provided by `<lf-trace-compare>` to its recordings: the one it shows,
- *  which pauses the others, and each recording's image view, which it carries to the
- *  recording the user switches to. */
+ *  which pauses the others, and what it asks of them (`CompareTarget`). A recording
+ *  tells it the result it picked (`PickedResult`) and reports its image view. */
 export const TraceCompareShare = Component.sharedKey({
   name: "TraceCompare",
   schema: TraceCompareState,
+  message: TraceCompareMessage,
+  receives: ["PickedResult"],
   reports: TraceCompareReport,
 });
-
-/** A choice one recording of a comparison makes that the others follow: a result it
- *  paired by its key, which each other recording lands on, and the image view the user
- *  carried to the recording they switched to. */
-export const ComparisonPick = UiSchema.TaggedEnum({
-  Paired: { from: Schema.String, key: Schema.String },
-  Inspected: { to: Schema.String, view: Schema.NullOr(ImageView) },
-});
-
-
-/** The picks a comparison's recordings hear from each other, which `<lf-trace-compare>`
- *  provides to the recordings it holds. Each pick arrives as a message, so a result
- *  picked again brings back a recording the user moved off it. */
-export class ComparisonPicks extends Context.Service
-
-
-
-
-
- ()("lf-trace/ComparisonPicks") {
-  static          layer = Layer.effect(
-    ComparisonPicks,
-    Effect.gen(function* () {
-      const hub = yield* PubSub.unbounded                ();
-      yield* Effect.addFinalizer(() => PubSub.shutdown(hub));
-      return ComparisonPicks.of({
-        pick: (pick) => Effect.asVoid(PubSub.publish(hub, pick)),
-        picks: Stream.fromPubSub(hub),
-      });
-    }),
-  );
-}
-
-/** Tells the comparison holding the recording a pick its other recordings follow. A
- *  recording no comparison holds tells none. */
-export const TellComparison = Command.make(
-  "TellComparison",
-  { args: { pick: ComparisonPick } },
-  ({ pick }) =>
-    Effect.gen(function* () {
-      const picks = yield* Effect.serviceOption(ComparisonPicks);
-      if (Option.isSome(picks)) yield* picks.value.pick(pick);
-      return Component.noop;
-    }),
-);
 
 // How the user looks at one scope: the point the playhead stands on and, between
 // captures, its time, the image's inspected view, and the timeline's window.
@@ -1006,10 +974,8 @@ const Message = UiSchema.TaggedEnum({
   // A part Leaf asks to see, on a trip of its own (`WidgetReveal`) where `trip` names one.
   Revealed: { id: Schema.String, trip: Schema.optional(Schema.Number) },
   Reached: { id: Schema.Number, at: Schema.NullOr(Schema.String) },
-  Paired: { key: Schema.NullOr(Schema.String) },
-  SetInspection: { view: Schema.NullOr(ImageView) },
-  // The comparison holding the recording shows `activeId`.
-  ShowedMember: { activeId: Schema.NullOr(Schema.String) },
+  // The comparison holding the recording changed what it shows or what it asks.
+  Compared: { shared: TraceCompareState },
   ReachedMoment: {
     bookmark: Schema.Number,
     stands: Schema.Boolean,
@@ -1360,28 +1326,15 @@ function reveal(
 }
 
 // The comparison pairs one declared result. Each recording resolves the key against
-// its own data, and keeps it until a delivery holds its target.
-const pairedBookmark = (ctx         , key        ) =>
-  ctx.moments.find((moment) => moment.key === key);
-const pairable = (ctx         , key        ) => {
-  const match = pairedBookmark(ctx, key);
-  return (
-    !!match &&
-    match.target !== null &&
-    !!ctx.index &&
-    destinationOf(ctx.index, match.target) !== null
-  );
-};
-// A pairing still owed, landed where this recording's data holds its target.
+// its own data, and keeps it until a delivery holds its target: the moment the key
+// names lands, and the pairing it owed is paid.
 function landPairing(ctx         , model       )        {
-  return model.pairing && pairable(ctx, model.pairing)
-    ? { ...revealMoment(ctx, model, model.pairing), pairing: null }
-    : model;
-}
-function revealMoment(ctx         , model       , key        )        {
-  const match = pairedBookmark(ctx, key);
-  return match && match.target !== null && pairable(ctx, key)
-    ? reveal(ctx, model, match.target, match.index)
+  const match =
+    model.pairing === null
+      ? undefined
+      : ctx.moments.find((moment) => moment.key === model.pairing);
+  return match?.target && ctx.index && destinationOf(ctx.index, match.target)
+    ? { ...reveal(ctx, model, match.target, match.index), pairing: null }
     : model;
 }
 
@@ -1921,25 +1874,6 @@ const decodeFrame = (image            ) =>
     Stream.fromEffect(
       Effect.map(decoded(image), (done) =>
         Message.DecodedFrame({ id: image.id, decoded: done }),
-      ),
-    ),
-  );
-// What the recording hears of the comparison holding it (`ComparisonPicks`): a result
-// another of its recordings paired, and the image view carried to this one.
-const heardPicks = (id        ) =>
-  Subscription.make("comparison", id, (id) =>
-    Stream.unwrap(
-      Effect.map(Effect.serviceOption(ComparisonPicks), (picks) =>
-        Option.isSome(picks) ? picks.value.picks : Stream.empty,
-      ),
-    ).pipe(
-      Stream.filter((pick) =>
-        pick._tag === "Paired" ? pick.from !== id : pick.to === id,
-      ),
-      Stream.map((pick) =>
-        pick._tag === "Paired"
-          ? Message.Paired({ key: pick.key })
-          : Message.SetInspection({ view: pick.view }),
       ),
     ),
   );
@@ -3368,8 +3302,7 @@ export const Trace = Html.component({
           ? model.pendingInspection.view
           : here(model).image,
       }),
-      onChange: (shared) =>
-        shared ? Message.ShowedMember({ activeId: shared.activeId }) : undefined,
+      onChange: (shared) => (shared ? Message.Compared({ shared }) : undefined),
     },
     reveal: {
       provider: WidgetReveal,
@@ -3392,8 +3325,7 @@ export const Trace = Html.component({
   subscriptions: ({ props, model }) => {
     const ctx = contextOf(props);
     const picture = pictureOf(ctx, model);
-    const heard = heardPicks(traceIdOf(props));
-    if (!model.playing) return [heard];
+    if (!model.playing) return [];
     const place = picture.place;
     const at = positionOf(place, model);
     const upcoming = new Map(
@@ -3405,7 +3337,6 @@ export const Trace = Html.component({
         : [],
     );
     return [
-      heard,
       HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),
@@ -3628,22 +3559,25 @@ export const Trace = Html.component({
       );
     },
     Reached: ($, { id, at }) => $.evolve({ answered: () => ({ id, at }) }),
-    // A pairing lands once this recording's data holds its target (`landPairing`);
-    // `null` clears it.
-    Paired: ($, { key }) =>
-      commit(
-        $,
-        landPairing(contextOf($.props), { ...$.model, compared: key, pairing: key }),
-      ),
-    SetInspection: ($, { view }) =>
-      contextOf($.props).index
-        ? commit($, withImageView($.model, view))
-        : $.evolve({ pendingInspection: { view } }),
-    // Another recording showing pauses this one where it stands.
-    ShowedMember: ($, { activeId }) =>
-      activeId !== null && activeId !== traceIdOf($.props) && $.model.playing
-        ? commit($, paused($.model))
-        : $,
+    // Another recording showing pauses this one where it stands. A recording the
+    // comparison hides lands on the result another picked, once its data holds the
+    // result's target (`landPairing`); the one it shows takes the image view carried
+    // to it, which a recording that hasn't arrived shows once it does.
+    Compared: ($, { shared: { activeId, target } }) => {
+      const ctx = contextOf($.props);
+      const shown = activeId === traceIdOf($.props);
+      const model = activeId !== null && !shown ? paused($.model) : $.model;
+      if (target && "key" in target && !shown)
+        return commit(
+          $,
+          landPairing(ctx, { ...model, compared: target.key, pairing: target.key }),
+        );
+      if (target && "view" in target && shown)
+        return ctx.index
+          ? commit($, withImageView(model, target.view))
+          : commit($, { ...model, pendingInspection: { view: target.view } });
+      return model === $.model ? $ : commit($, model);
+    },
     // A saved element lands on its row (`LandOnRow`). A picture comes to the middle of
     // the window where the user does not already see it whole, as a pane or the floating
     // panel can keep it from them.
@@ -3715,12 +3649,8 @@ function visitMoment(
         }),
       )
     : commit($, next);
-  return key
-    ? step.run(
-        TellComparison.make({
-          pick: ComparisonPick.Paired({ from: traceIdOf($.props), key }),
-        }),
-      )
+  return key && $.reads.compare !== undefined
+    ? step.send(TraceCompareShare, TraceCompareMessage.PickedResult({ key }))
     : step;
 }
 

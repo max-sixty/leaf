@@ -15,9 +15,10 @@
  * - Reads recording views directly from `props.children` (`SourceNode[]`) and draws
  *   them as children of its own `<lf-trace-compare>` via `drawSource` with
  *   `data-lf-view` and `hidden`.
- * - Shares the recording it shows with its `<lf-trace>` widgets (`TraceCompareShare`),
- *   and carries each pick one makes to the others as a message (`ComparisonPicks`),
- *   with no imperative element properties or DOM custom events. */
+ * - Synchronizes sibling `<lf-trace>` widgets purely through `TraceCompareShare`
+ *   (no imperative element properties or DOM custom events): the recording it shows,
+ *   and what it asks of its recordings (`CompareTarget`), which a result one of them
+ *   picks, a switch of source, a reveal and a revision set. */
 import {
   Command,
   Component,
@@ -47,10 +48,7 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
-  ComparisonPick,
-  ComparisonPicks,
-  ImageView,
-  TellComparison,
+  TraceCompareMessage,
   TraceCompareReport,
   TraceCompareShare,
   TraceCompareState,
@@ -134,34 +132,54 @@ const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
   RevealedView: { index: Schema.Number },
   Revised: { before: Schema.Array(Schema.String) },
-  CollectedTraces: { reports: Schema.Array(TraceCompareReport) },
+  PickedResult: { key: Schema.String },
   MeasuredHeader: { height: Schema.Number },
 });
 type Msg = typeof Message.Type;
 
-const ScopeMsg = UiSchema.TaggedEnum({
-  Collected: { reports: Schema.Array(TraceCompareReport) },
+// What the comparison asks of its recordings, as it holds it: a result picked by its
+// key, or the image view of the recording `from` names, which the user switched from.
+const Asked = Schema.NullOr(
+  Schema.Union([
+    Schema.Struct({ key: Schema.String }),
+    Schema.Struct({ from: Schema.String }),
+  ]),
+);
+const ScopeProps = Schema.Struct({
+  activeId: Schema.NullOr(Schema.String),
+  asked: Asked,
 });
 
+// The comparison's recordings read from it the one it shows and what it asks of them,
+// the image view carried from the recording the user switched from read off that
+// recording's own report.
 const TraceCompareScope = Html.component({
   name: "TraceCompare",
-  props: TraceCompareState,
+  props: ScopeProps,
   model: Schema.Null,
-  message: ScopeMsg,
-  events: ScopeMsg,
+  message: TraceCompareMessage,
+  events: TraceCompareMessage,
   shares: {
     key: TraceCompareShare,
     schema: TraceCompareState,
-    value: ({ props }) => ({ activeId: props.activeId }),
-    collects: {
-      schema: TraceCompareReport,
-      onChange: (reports) => ScopeMsg.Collected({ reports }),
-    },
+    value: ({ props: { activeId, asked }, collected }) => ({
+      activeId,
+      target:
+        asked && "from" in asked
+          ? {
+              view:
+                collected.find((report) => report.id === asked.from)?.inspectionView ??
+                null,
+            }
+          : asked,
+    }),
+    receives: ["PickedResult"],
+    collects: { schema: TraceCompareReport },
   },
 }).make({
   init: () => null,
   update: {
-    Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })),
+    PickedResult: ($, message) => $.emit(message),
   },
   parts: () => ({}),
 });
@@ -247,7 +265,7 @@ export const TraceComparison = Html.component({
   props: Props,
   model: Schema.Struct({
     selected: Schema.NullOr(Schema.String),
-    inspections: Schema.Record(Schema.String, Schema.NullOr(ImageView)),
+    asked: Asked,
     headHeight: Schema.NullOr(Schema.Number),
   }),
   message: Message,
@@ -257,7 +275,7 @@ export const TraceComparison = Html.component({
     const selected = initialSelectedOf($.props, parsed);
     return $.set({
       selected: parsed.members[selected]?.id ?? null,
-      inspections: {},
+      asked: null,
       headHeight: null,
     }).run(ShowRecording.make({ selected }));
   },
@@ -274,7 +292,7 @@ export const TraceComparison = Html.component({
       const selected = heldMember($.model.selected, before, ids);
       if (selected === $.model.selected) return $;
       const at = selected === null ? -1 : ids.indexOf(selected);
-      const shown = $.evolve({ selected });
+      const shown = $.evolve({ selected, asked: null });
       return at >= 0 ? shown.run(ShowRecording.make({ selected: at })) : shown;
     },
     ChoseSource: ($, { index }) => {
@@ -282,40 +300,26 @@ export const TraceComparison = Html.component({
       const next = members[index];
       const shown = indexOfRecording(members, $.model.selected);
       if (!next || index === shown) return $;
-      const previous = members[shown];
-      const step = $.evolve({ selected: next.id }).run(
-        ShowRecording.make({ selected: index }),
-      );
       // The recording the user switches to takes the image view they left.
-      return previous && next.id
-        ? step.run(
-            TellComparison.make({
-              pick: ComparisonPick.Inspected({
-                to: next.id,
-                view: $.model.inspections[previous.id] ?? null,
-              }),
-            }),
-          )
-        : step;
+      const previous = members[shown];
+      return $.evolve({
+        selected: next.id,
+        asked: previous ? { from: previous.id } : null,
+      }).run(ShowRecording.make({ selected: index }));
     },
     RevealedView: ($, { index }) => {
       const { members } = viewsFromProps($.props);
       const view = members[index];
       if (!view || index === indexOfRecording(members, $.model.selected)) return $;
-      return $.evolve({ selected: view.id }).run(
+      return $.evolve({ selected: view.id, asked: null }).run(
         ShowRecording.make({ selected: index, fromReveal: true }),
       );
     },
-    CollectedTraces: ($, { reports }) => {
-      const inspections: Record<string, typeof ImageView.Type | null> = {};
-      for (const report of reports) {
-        if (report.id) inspections[report.id] = report.inspectionView;
-      }
-      return $.evolve({ inspections });
-    },
+    // Each recording the comparison hides lands on a result one of them picked.
+    PickedResult: ($, { key }) => $.evolve({ asked: { key } }),
     MeasuredHeader: ($, { height }) => $.evolve({ headHeight: height }),
   },
-  view: (h, { selected: key, headHeight }) => {
+  view: (h, { selected: key, asked, headHeight }) => {
     const { views, members } = viewsFromProps(h.props);
     const exhibit = Boolean(h.props.exhibit);
     const selected = indexOfRecording(members, key);
@@ -347,9 +351,9 @@ export const TraceComparison = Html.component({
             ),
           views.length
             ? TraceCompareScope(h, {
-                props: { activeId },
+                props: { activeId, asked },
                 onEmit: {
-                  Collected: ({ reports }) => Message.CollectedTraces({ reports }),
+                  PickedResult: ({ key }) => Message.PickedResult({ key }),
                 },
                 view: () =>
                   contents(
@@ -365,8 +369,4 @@ export const TraceComparison = Html.component({
   },
 });
 
-// Each comparison carries its own recordings' picks.
-export default defineWidget(
-  "lf-trace-compare",
-  Component.provide(TraceComparison, ComparisonPicks.layer, { local: true }),
-);
+export default defineWidget("lf-trace-compare", TraceComparison);

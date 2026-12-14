@@ -20,8 +20,8 @@ import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
-  ComparisonPick,
   Trace,
+  TraceCompareMessage,
   TraceCompareShare,
   keptOf,
 } from "../../packages/playwright/widgets/lf-trace.js";
@@ -142,15 +142,14 @@ const settleTravels = (s) =>
       return command.args.bookmark;
     });
 
-// Answer each pick the story told the comparison holding it (`TellComparison`), and
-// return the picks.
-const settleTold = (s) =>
-  s.pending
-    .filter(({ command }) => command.name === "TellComparison")
-    .map(({ command }) => {
-      s.resolve(command, Component.noop);
-      return command.args.pick;
-    });
+// A comparison holding the story's recording, hidden, which asks it nothing yet: a
+// recording follows what the comparison asks once it changes, not the value it finds
+// as it mounts. @param {any} s
+const hidden = (s) => s.shared(TraceCompareShare, { activeId: "other", target: null });
+// The comparison asks the hidden recording to land on the result another recording
+// picked, by its key. @param {any} s @param {string} key
+const picked = (s, key) =>
+  s.shared(TraceCompareShare, { activeId: "other", target: { key } });
 
 /** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
 const settleKept = (s) => {
@@ -192,8 +191,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () => {
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
-    // Stopped, the recording hears only the comparison holding it.
-    assert.deepEqual(s.subscriptions, ['comparison:"walk"']);
+    assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
     assert.ok(s.subscriptions.includes("effect/ui/html/animationFrame"));
@@ -281,14 +279,12 @@ test("a press on Play carries what it saw as the pointer went down across a cloc
 test("a moment from the list settles on its capture, names its key, and brings it into view", () =>
   story(
     (s) => {
-      s.shared(TraceCompareShare, { activeId: "walk" });
+      s.shared(TraceCompareShare, { activeId: "walk", target: null });
       assert.equal(here(s.model).selected, phase("goto", "after"));
       s.send({ _tag: "Stepped", delta: -4 });
       settleKept(s);
       s.send({ _tag: "PressedMoment", index: 0 });
-      assert.deepEqual(settleTold(s), [
-        ComparisonPick.Paired({ from: "walk", key: "done" }),
-      ]);
+      s.sent(TraceCompareShare, TraceCompareMessage.PickedResult({ key: "done" }));
       // The press travels to the moment once its capture stands.
       assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
@@ -296,9 +292,7 @@ test("a moment from the list settles on its capture, names its key, and brings i
       assert.equal(s.model.chosenBookmark, 0);
       // A second visit travels again.
       s.send({ _tag: "PressedMoment", index: 0 });
-      assert.deepEqual(settleTold(s), [
-        ComparisonPick.Paired({ from: "walk", key: "done" }),
-      ]);
+      s.sent(TraceCompareShare, TraceCompareMessage.PickedResult({ key: "done" }));
       assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
     },
@@ -385,7 +379,8 @@ test("a paired moment lands once a later delivery of the archive holds its targe
   story(
     (s) => {
       const before = here(s.model).selected;
-      s.send({ _tag: "Paired", key: "later" }).expectNone();
+      hidden(s);
+      picked(s, "later").expectNone();
       assert.equal(here(s.model).selected, before);
       s.props((given) => ({
         ...given,
@@ -402,8 +397,6 @@ test("a paired moment lands once a later delivery of the archive holds its targe
       settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
-      s.send({ _tag: "Paired", key: null }).expectNone();
-      assert.equal(s.model.compared, null);
     },
     {
       bookmarks: [
@@ -587,12 +580,10 @@ test("a recording taken out and put back in a later task keeps how the user look
 test("a moment the user chooses replaces a pairing still waiting for its target", () =>
   story(
     (s) => {
-      s.shared(TraceCompareShare, { activeId: "walk" });
-      s.send({ _tag: "Paired", key: "earlier" }).expectNone();
+      hidden(s);
+      picked(s, "earlier").expectNone();
       s.send({ _tag: "PressedMoment", index: 0 });
-      assert.deepEqual(settleTold(s), [
-        ComparisonPick.Paired({ from: "walk", key: "chosen" }),
-      ]);
+      s.sent(TraceCompareShare, TraceCompareMessage.PickedResult({ key: "chosen" }));
       settleTravels(s);
       settleKept(s);
       s.props((given) => ({
@@ -623,7 +614,11 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
 test("a fit asked for before the recording arrives replaces the view the tab kept", () =>
   story(
     (s) => {
-      s.send({ _tag: "SetInspection", view: null }).expectNone();
+      s.shared(TraceCompareShare, { activeId: "walk", target: null });
+      s.shared(TraceCompareShare, {
+        activeId: "walk",
+        target: { view: null },
+      }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
       settleKept(s);
       assert.equal(here(s.model).image, null);
@@ -634,13 +629,13 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
 test("a member asked to fit before its recording arrives reports the fit", () =>
   story(
     (s) => {
-      s.shared(TraceCompareShare, { activeId: "fit-trace" });
+      s.shared(TraceCompareShare, { activeId: "fit-trace", target: null });
       assert.deepEqual(s.current.reports.compare, {
         id: "fit-trace",
         inspectionView: { width: 2, x: 0, y: 0 },
       });
       // A comparison carries a fit (`view: null`) here before the recording arrives.
-      s.subscription('comparison:"fit-trace"', { _tag: "SetInspection", view: null });
+      s.shared(TraceCompareShare, { activeId: "fit-trace", target: { view: null } });
       assert.deepEqual(s.current.reports.compare, {
         id: "fit-trace",
         inspectionView: null,
@@ -786,14 +781,15 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
       assert.equal(here(s.model).selected, explicitBefore);
       assert.ok(!here(s.model).selected.includes(`phase-trace-${sha}-`));
       // Pairing by defaulted key `enter-ask` jumps to the group's last successful action's `after` phase.
-      s.send({ _tag: "Paired", key: "enter-ask" });
+      hidden(s);
+      picked(s, "enter-ask");
       settleKept(s);
       assert.equal(
         here(s.model).selected,
         `trace-${sha}-phase-stream-s1-call-c1-after`,
       );
       // Explicit `phase="action"` resolves to the action checkpoint.
-      s.send({ _tag: "Paired", key: "click-action" });
+      picked(s, "click-action");
       settleKept(s);
       assert.equal(
         here(s.model).selected,

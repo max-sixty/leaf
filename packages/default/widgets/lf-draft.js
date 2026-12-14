@@ -26,8 +26,7 @@
  * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
  * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
  * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
- * and owns the words while it does (`text`), and whether focus stands in the draft
- * (`inside`), which a closing reads to keep the user on it; the view draws the CodeMirror editor
+ * and owns the words while it does (`text`), and the view draws the CodeMirror editor
  * (`leaf-text`, bound as `TextField`) in the room on them. A mark's press, by pointer or
  * key, acts in `update`; the caret, focus and scroll that follow an opening are
  * Commands; what the draft hears beyond its own nodes while it edits are Subscriptions.
@@ -153,10 +152,6 @@ const DraftModel = Schema.Struct({
   // The editor as the user last closed it, which an opening on the same words takes up,
   // so ⌘Z there walks back the typing that made them (`ArriveInEditor`).
   history: History,
-  // Whether focus stands in the draft, as its own focus events tell: the draft's
-  // element hears focus arrive and leave, and the editor, whose leaving it hears first,
-  // says focus left it (`LeftEditor`), which focus arriving on the toolbar then corrects.
-  inside: Schema.Boolean,
 });
 const DraftMessage = UiSchema.TaggedEnum({
   // A press that opens the editor, with the caret it carries, or none, and the unsent
@@ -169,14 +164,15 @@ const DraftMessage = UiSchema.TaggedEnum({
   // Words the draft store gave back while a save was in flight, which the editor opens
   // on again.
   ReturnedEdit: { text: Schema.String, arrive: Schema.Boolean },
-  // The editor closed: the height its room folds back from, where a press of Discard
-  // asked for the fold, and the editor as it closed.
+  // The editor closed: whether the user was in the draft, the height its room folds
+  // back from, where a press of Discard asked for the fold, and the editor as it closed.
   ClosedEditor: {
+    focused: Schema.Boolean,
     fold: Schema.NullOr(Schema.Number),
     history: History,
   },
   // The draft store's edit went, as another tab's save or an undo takes it.
-  ClearedEdit: {},
+  ClearedEdit: { focused: Schema.Boolean },
   // Another tab's words for the open editor.
   ChangedElsewhere: { text: Schema.String },
   TypedInEditor: { text: Schema.String },
@@ -184,8 +180,6 @@ const DraftMessage = UiSchema.TaggedEnum({
   RestedTyping: { text: Schema.String },
   KeptTools: {},
   LeftEditor: {},
-  EnteredDraft: {},
-  LeftDraft: {},
   PointedAtTools: {},
   LeftTools: {},
   HoveredProse: { on: Schema.Boolean, held: Schema.Boolean },
@@ -195,10 +189,11 @@ const DraftMessage = UiSchema.TaggedEnum({
   // A press away from the draft while it edits, which saves it.
   PressedAway: {},
   // The words the user saves and the generation of the draft that holds them
-  // (`attempt`), which the save sends.
+  // (`attempt`), which the save sends; whether the user was in the draft.
   StartedSave: {
     text: Schema.String,
     attempt: Schema.optional(Schema.String),
+    focused: Schema.Boolean,
     history: History,
   },
   CompletedSave: {},
@@ -574,7 +569,7 @@ const ShowsDraft = Mount.makeStream(
         (text) =>
           send(
             text === null
-              ? DraftMessage.ClearedEdit()
+              ? DraftMessage.ClearedEdit({ focused: document.activeElement === editor })
               : DraftMessage.ChangedElsewhere({ text }),
           ),
         { input: editor },
@@ -601,15 +596,18 @@ const SaveEdit = Command.make(
   ({ id, saved, text }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
+      const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) {
         edit.clear();
-        return DraftMessage.ClosedEditor({ fold: null, history });
+        return DraftMessage.ClosedEditor({ focused, fold: null, history });
       }
       const attempt = edit.read()?.attempt;
       return DraftMessage.StartedSave({
         text,
+        focused,
         history,
         ...(attempt && { attempt }),
       });
@@ -634,11 +632,12 @@ const DiscardEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
+      const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) edit.clear();
       else edit.discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
-      return DraftMessage.ClosedEditor({ fold, history });
+      return DraftMessage.ClosedEditor({ focused, fold, history });
     }),
 );
 
@@ -699,14 +698,12 @@ const LeaveEditor = Command.make("LeaveDraftEditor", {}, () =>
   Effect.sync(() => (document.hasFocus() ? DraftMessage.KeptTools() : Component.noop)),
 );
 
-// Puts the user back in the open editor, as a press on the draft's frame does. A press
-// there while the user is already in the editor places them on it again, which moves
-// nothing and counts as the user's own placement (dom/focus.js, `focusDestination`).
+// Puts the user back in the open editor, as a press on the draft's frame does.
 const FocusEditor = Command.make("FocusDraftEditor", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const editor = Option.getOrNull(yield* refs.lookup(EditorRef));
-    if (editor) focusDestination(editor, "press");
+    if (editor && document.activeElement !== editor) focusDestination(editor, "press");
     return Component.noop;
   }),
 );
@@ -941,7 +938,6 @@ export const Draft = Html.component({
       armed: false,
       fold: null,
       history: null,
-      inside: false,
     };
   },
   update: {
@@ -963,10 +959,10 @@ export const Draft = Html.component({
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
-    // A closing keeps the user on the draft where they stood in it as it closed.
-    ClosedEditor: ($, { fold, history }) =>
-      closeEditor($.evolve({ history }), $.model.inside, fold),
-    ClearedEdit: ($) => ($.model.editing ? closeEditor($, $.model.inside, null) : $),
+    ClosedEditor: ($, { focused, fold, history }) =>
+      closeEditor($.evolve({ history }), focused, fold),
+    ClearedEdit: ($, { focused }) =>
+      $.model.editing ? closeEditor($, focused, null) : $,
     ChangedElsewhere: ($, { text }) =>
       $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
@@ -984,12 +980,7 @@ export const Draft = Html.component({
           )
         : $,
     RestedTyping: ($, { text }) => ($.model.editing ? $.evolve({ held: text }) : $),
-    LeftEditor: ($) => {
-      const left = $.model.inside ? $.evolve({ inside: false }) : $;
-      return $.model.editing ? left.run(LeaveEditor.make()) : left;
-    },
-    EnteredDraft: ($) => ($.model.inside ? $ : $.evolve({ inside: true })),
-    LeftDraft: ($) => ($.model.inside ? $.evolve({ inside: false }) : $),
+    LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
     // The tools take presses once the user leaves the editor or rests the pointer on
     // them, by which time the typing has rested, so Copy takes every word typed.
     KeptTools: ($) =>
@@ -1010,10 +1001,10 @@ export const Draft = Html.component({
       const armed = $.model.hovering && held;
       return $.model.armed === armed ? $ : $.evolve({ armed });
     },
-    StartedSave: ($, { text, attempt, history }) =>
+    StartedSave: ($, { text, attempt, focused, history }) =>
       closeEditor(
         $.evolve({ submitted: text, failed: false, history }),
-        $.model.inside,
+        focused,
         null,
         text,
       ).run(
@@ -1056,10 +1047,6 @@ export const Draft = Html.component({
               COPY_KEY,
             )
             .ref(DraftRoot)
-            .on("focusin", () => DraftMessage.EnteredDraft())
-            .on("focusout", ({ within }) =>
-              within ? undefined : DraftMessage.LeftDraft(),
-            )
             .attr(
               "data-lf-armed",
               armed && !editing && available && submitted === null ? "" : undefined,

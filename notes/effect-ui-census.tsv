@@ -297,8 +297,12 @@ dom-read	packages/default/widgets/lf-chart.ts	FollowFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
+dom-read	packages/default/widgets/lf-draft.ts	DiscardEdit	2
+dom-read	packages/default/widgets/lf-draft.ts	FocusEditor	1
 dom-read	packages/default/widgets/lf-draft.ts	HostDraft	2
 dom-read	packages/default/widgets/lf-draft.ts	RestOnTools	1
+dom-read	packages/default/widgets/lf-draft.ts	SaveEdit	2
+dom-read	packages/default/widgets/lf-draft.ts	ShowsDraft	1
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
 dom-read	packages/default/widgets/lf-filter.ts	Watch	1
 dom-read	packages/default/widgets/lf-gloss.ts	Card	4
@@ -308,6 +312,7 @@ dom-read	packages/default/widgets/lf-options.ts	ReachAnother	1
 dom-read	packages/default/widgets/lf-options.ts	ShowChoice	3
 dom-read	packages/default/widgets/lf-sample.ts	ShowFullView	1
 dom-read	packages/default/widgets/lf-sample.ts	commanded	1
+dom-read	packages/default/widgets/lf-tabs.ts	FocusDrawer	2
 dom-read	packages/default/widgets/lf-tabs.ts	HideDrawer	1
 dom-read	packages/default/widgets/lf-tabs.ts	OpenPanel	1
 dom-read	packages/default/widgets/lf-tabs.ts	createPanelSearchIndex	5

@@ -213,7 +213,6 @@ atom-read	browser/runtime/state/semantic-state.ts	documentStage	1
 atom-read	browser/runtime/state/widget-output.ts	dropSourceIndex	1
 atom-read	browser/runtime/state/widget-output.ts	setSourceIndex	1
 atom-read	browser/runtime/transport/copy-control.ts	copyThroughSelection	1
-atom-read	packages/default/widgets/lf-draft.ts	DraftEditing	1
 atom-read	packages/default/widgets/lf-options.ts	allOptions	1
 atom-read	packages/default/widgets/lf-options.ts	asking	1
 atom-read	packages/default/widgets/lf-options.ts	default	1
@@ -260,7 +259,7 @@ bus	browser/runtime/readings/presentation.ts	markPageUpgraded	1
 bus	browser/runtime/records/thread/message-edit.ts	openMessageEditIn	1
 bus	browser/runtime/records/thread/message-edit.ts	openWalkedRewrite	1
 bus	browser/runtime/transport/copy-control.ts	wireCopy	2
-bus	packages/default/widgets/lf-draft.ts	DraftEditing	1
+bus	packages/default/widgets/lf-draft.ts	SayWaitForSave	1
 chrome-root	browser/leaf.ts	boot	2
 chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	1
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
@@ -278,10 +277,9 @@ counter	browser/widgets/lf-suggestion.ts	Suggestion	1
 counter	packages/deck/widgets/lf-deck.ts	Deck	1
 counter	packages/deck/widgets/lf-deck.ts	endDrag	1
 counter	packages/deck/widgets/lf-deck.ts	requestMove	1
-counter	packages/default/widgets/lf-draft.ts	Draft	1
 counter	packages/default/widgets/lf-sample.ts	SampleComponent	1
 counter	packages/detail/widgets/dial.ts	Dial	2
-counter	packages/diff/widgets/lf-diff.ts	Diff	1
+counter	packages/diff/widgets/lf-diff.ts	Diff	2
 counter	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 counter	packages/playwright/widgets/lf-trace-compare.ts	TraceComparison	2
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	9
@@ -304,7 +302,12 @@ dom-read	packages/default/widgets/lf-chart.ts	FollowFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
-dom-read	packages/default/widgets/lf-draft.ts	DraftEditing	5
+dom-read	packages/default/widgets/lf-draft.ts	DiscardEdit	2
+dom-read	packages/default/widgets/lf-draft.ts	FocusEditor	1
+dom-read	packages/default/widgets/lf-draft.ts	HostDraft	2
+dom-read	packages/default/widgets/lf-draft.ts	RestOnTools	1
+dom-read	packages/default/widgets/lf-draft.ts	SaveEdit	2
+dom-read	packages/default/widgets/lf-draft.ts	ShowsDraft	1
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
 dom-read	packages/default/widgets/lf-filter.ts	Watch	2
 dom-read	packages/default/widgets/lf-gloss.ts	Card	4
@@ -402,7 +405,6 @@ dom-write	packages/deck/widgets/lf-deck.ts	Drag	4
 dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
-dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	5
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-text-document.ts	ListingDrawing	4
 dom-write	packages/default/widgets/lf-text-document.ts	Readings	8
@@ -1010,7 +1012,6 @@ module-state	packages/default/widgets/chart-drawing.ts	ChartDrawing	2
 module-state	packages/default/widgets/lf-chart.ts	plotReady	1
 module-state	packages/default/widgets/lf-code.ts	gestures	1
 module-state	packages/default/widgets/lf-code.ts	hands	1
-module-state	packages/default/widgets/lf-draft.ts	DraftEditing	11
 module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 module-state	packages/default/widgets/lf-tabs.ts	nextStripId	1
 module-state	packages/default/widgets/lf-tabs.ts	revealFlash	1
@@ -1252,7 +1253,9 @@ stateful-mount	browser/widgets/lf-suggestion.ts	SuggestionMount	7
 stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	3
 stateful-mount	packages/deck/widgets/lf-deck.ts	WatchDeck	2
 stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	15
-stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
+stateful-mount	packages/default/widgets/lf-draft.ts	HearProse	1
+stateful-mount	packages/default/widgets/lf-draft.ts	HostDraft	3
+stateful-mount	packages/default/widgets/lf-draft.ts	RestOnTools	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	6

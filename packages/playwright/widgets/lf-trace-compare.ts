@@ -15,8 +15,9 @@
  * - Reads recording views directly from `props.children` (`SourceNode[]`) and draws
  *   them as children of its own `<lf-trace-compare>` via `drawSource` with
  *   `data-lf-view` and `hidden`.
- * - Synchronizes sibling `<lf-trace>` widgets purely through `TraceCompareShare`
- *   (no imperative element properties or DOM custom events). */
+ * - Shares the recording it shows with its `<lf-trace>` widgets (`TraceCompareShare`),
+ *   and carries each pick one makes to the others as a message (`ComparisonPicks`),
+ *   with no imperative element properties or DOM custom events. */
 import {
   Command,
   Component,
@@ -46,9 +47,10 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
+  ComparisonPick,
+  ComparisonPicks,
   ImageView,
-  TraceCompareInspection,
-  TraceComparePaired,
+  TellComparison,
   TraceCompareReport,
   TraceCompareShare,
   TraceCompareState,
@@ -132,14 +134,12 @@ const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
   RevealedView: { index: Schema.Number },
   Revised: { before: Schema.Array(Schema.String) },
-  ChoseMoment: { id: Schema.String, key: Schema.String },
   CollectedTraces: { reports: Schema.Array(TraceCompareReport) },
   MeasuredHeader: { height: Schema.Number },
 });
 type Msg = typeof Message.Type;
 
 const ScopeMsg = UiSchema.TaggedEnum({
-  ChoseMoment: { id: Schema.String, key: Schema.String },
   Collected: { reports: Schema.Array(TraceCompareReport) },
 });
 
@@ -152,12 +152,7 @@ const TraceCompareScope = Html.component({
   shares: {
     key: TraceCompareShare,
     schema: TraceCompareState,
-    value: ({ props }) => ({
-      activeId: props.activeId,
-      paired: props.paired,
-      inspection: props.inspection,
-    }),
-    receives: ["ChoseMoment"],
+    value: ({ props }) => ({ activeId: props.activeId }),
     collects: {
       schema: TraceCompareReport,
       onChange: (reports) => ScopeMsg.Collected({ reports }),
@@ -166,7 +161,6 @@ const TraceCompareScope = Html.component({
 }).make({
   init: () => null,
   update: {
-    ChoseMoment: ($, { id, key }) => $.emit(ScopeMsg.ChoseMoment({ id, key })),
     Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })),
   },
   parts: () => ({}),
@@ -253,10 +247,6 @@ export const TraceComparison = Html.component({
   props: Props,
   model: Schema.Struct({
     selected: Schema.NullOr(Schema.String),
-    pairSeq: Schema.Number,
-    paired: Schema.NullOr(TraceComparePaired),
-    inspectionSeq: Schema.Number,
-    inspection: Schema.NullOr(TraceCompareInspection),
     inspections: Schema.Record(Schema.String, Schema.NullOr(ImageView)),
     headHeight: Schema.NullOr(Schema.Number),
   }),
@@ -267,10 +257,6 @@ export const TraceComparison = Html.component({
     const selected = initialSelectedOf($.props, parsed);
     return $.set({
       selected: parsed.members[selected]?.id ?? null,
-      pairSeq: 0,
-      paired: null,
-      inspectionSeq: 0,
-      inspection: null,
       inspections: {},
       headHeight: null,
     }).run(ShowRecording.make({ selected }));
@@ -297,21 +283,20 @@ export const TraceComparison = Html.component({
       const shown = indexOfRecording(members, $.model.selected);
       if (!next || index === shown) return $;
       const previous = members[shown];
-      const nextSeq = $.model.inspectionSeq + 1;
-      const transfer =
-        previous && next.id
-          ? {
-              inspectionSeq: nextSeq,
-              inspection: {
-                targetId: next.id,
-                view: $.model.inspections[previous.id] ?? null,
-                seq: nextSeq,
-              },
-            }
-          : {};
-      return $.evolve({ selected: next.id, ...transfer }).run(
+      const step = $.evolve({ selected: next.id }).run(
         ShowRecording.make({ selected: index }),
       );
+      // The recording the user switches to takes the image view they left.
+      return previous && next.id
+        ? step.run(
+            TellComparison.make({
+              pick: ComparisonPick.Inspected({
+                to: next.id,
+                view: $.model.inspections[previous.id] ?? null,
+              }),
+            }),
+          )
+        : step;
     },
     RevealedView: ($, { index }) => {
       const { members } = viewsFromProps($.props);
@@ -320,13 +305,6 @@ export const TraceComparison = Html.component({
       return $.evolve({ selected: view.id }).run(
         ShowRecording.make({ selected: index, fromReveal: true }),
       );
-    },
-    ChoseMoment: ($, { id, key }) => {
-      const seq = $.model.pairSeq + 1;
-      return $.evolve({
-        pairSeq: seq,
-        paired: { sourceId: id, key, seq },
-      });
     },
     CollectedTraces: ($, { reports }) => {
       const inspections: Record<string, typeof ImageView.Type | null> = {};
@@ -337,7 +315,7 @@ export const TraceComparison = Html.component({
     },
     MeasuredHeader: ($, { height }) => $.evolve({ headHeight: height }),
   },
-  view: (h, { selected: key, paired, inspection, headHeight }) => {
+  view: (h, { selected: key, headHeight }) => {
     const { views, members } = viewsFromProps(h.props);
     const exhibit = Boolean(h.props.exhibit);
     const selected = indexOfRecording(members, key);
@@ -369,9 +347,8 @@ export const TraceComparison = Html.component({
             ),
           views.length
             ? TraceCompareScope(h, {
-                props: { activeId, paired, inspection },
+                props: { activeId },
                 onEmit: {
-                  ChoseMoment: ({ id, key }) => Message.ChoseMoment({ id, key }),
                   Collected: ({ reports }) => Message.CollectedTraces({ reports }),
                 },
                 view: () =>
@@ -388,4 +365,8 @@ export const TraceComparison = Html.component({
   },
 });
 
-export default defineWidget("lf-trace-compare", TraceComparison);
+// Each comparison carries its own recordings' picks.
+export default defineWidget(
+  "lf-trace-compare",
+  Component.provide(TraceComparison, ComparisonPicks.layer, { local: true }),
+);

@@ -3,8 +3,9 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { TraceComparison } from "../../packages/playwright/widgets/lf-trace-compare.js";
+import { ComparisonPick } from "../../packages/playwright/widgets/lf-trace.js";
 
-test("a comparison pairs the explicit bookmark key and transfers inspection across source switches", () =>
+test("a comparison carries the image view to the recording the user switches to", () =>
   Effect.gen(function* () {
     const recording = (id, label) => ({
       tag: "lf-trace",
@@ -28,20 +29,6 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
     story.resolve(opened, Component.noop);
     story.expectNone();
 
-    story.send({ _tag: "ChoseMoment", id: "before", key: "open" }).expectNone();
-    assert.deepEqual(story.model.paired, {
-      sourceId: "before",
-      key: "open",
-      seq: 1,
-    });
-
-    story.send({ _tag: "ChoseMoment", id: "before", key: "closed" }).expectNone();
-    assert.deepEqual(story.model.paired, {
-      sourceId: "before",
-      key: "closed",
-      seq: 2,
-    });
-
     const view = { width: 2, x: 0.1, y: 0.2 };
     story
       .send({
@@ -52,13 +39,10 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
 
     story.send({ _tag: "ChoseSource", index: 1 });
     assert.equal(story.model.selected, "after");
-    assert.deepEqual(story.model.inspection, {
-      targetId: "after",
-      view,
-      seq: 1,
-    });
-    const show = story.pending[0].command;
+    const [show, told] = story.pending.map(({ command }) => command);
     assert.equal(show.name, "ShowComparedRecording");
     assert.deepEqual(show.args, { selected: 1 });
-    story.resolve(show, Component.noop);
+    assert.equal(told.name, "TellComparison");
+    assert.deepEqual(told.args.pick, ComparisonPick.Inspected({ to: "after", view }));
+    story.resolve(show, Component.noop).resolve(told, Component.noop).expectNone();
   }).pipe(Effect.scoped, Effect.runSync));

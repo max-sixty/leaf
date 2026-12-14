@@ -1298,6 +1298,54 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     assert image_view(before) == pytest.approx(inspected, abs=1)
 
 
+def test_a_result_picked_again_brings_back_a_recording_the_user_moved_off_it(
+    browser, serve
+):
+    """The user picks a result in one recording, moves the other recording off it, and
+    picks the same result again: the other recording stands on it again."""
+    source = named_source("playwright-trace-gallery")
+    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    actions = [action for action in record["actions"] if action["input"]]
+    target = trace_id(
+        record["archive"]["sha256"], "phase", f"{actions[-1]['id']}-after"
+    )
+    bookmark = (
+        f'<lf-trace-bookmark key="result" label="Result" target="{target}">'
+        "</lf-trace-bookmark>"
+    )
+    viewers = "".join(
+        f'<lf-trace id="{name}" label="{name.title()}" source="recording">{bookmark}</lf-trace>'
+        for name in ("before", "after")
+    )
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Matched result",
+            f'<h1>Matched result</h1><lf-trace-compare id="pair">{viewers}</lf-trace-compare>',
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "recording", record)
+    user = open_page(browser, url)
+    before = user.locator("#before")
+    after = user.locator("#after")
+    expect(before.get_by_role("button", name="Play", exact=True)).to_be_visible()
+    stands = after.locator(".lf-trace-phase")
+    before.locator(".lf-trace-bookmark").click()
+    user.get_by_role("radio", name="After", exact=True).click()
+    expect(stands).to_have_attribute("data-lf-datum", target)
+    after.get_by_role("button", name="Start", exact=True).click()
+    expect(stands).not_to_have_attribute("data-lf-datum", target)
+    user.get_by_role("radio", name="Before", exact=True).click()
+    before.locator(".lf-trace-bookmark").click()
+    user.get_by_role("radio", name="After", exact=True).click()
+    expect(stands).to_have_attribute("data-lf-datum", target)
+
+
 def test_a_capture_left_before_its_image_arrives_builds_no_second_viewer(
     browser, serve
 ):

@@ -286,13 +286,15 @@ lines is no bar (the maintainer).
      handed to the keyboard where they stop (`base/field-keys.ts`, `handKey`): a key at
      a control out of sight, which lets go of it (`panel/page-keys/controller.ts`), and
      a key typed into one of Leaf's fields (`keepFieldKeys`).
-   - Where the two stops go: a native listener in a Mount on its owner's own node, the
-     let-go's on the root's node and each field's on the field, its owner hearing the
-     field's keys. A stop has to prevent the default of a key Leaf takes within the
-     key's dispatch, as Cmd+S in a draft's editor would otherwise open the browser's
-     Save Page, and a Mount reports by message after the dispatch has ended. So the
-     stops wait for a form in which the keyboard answers a Mount's key in its dispatch,
-     and until then they share the handed keys.
+   - The two stops share one set of handed keys, which joins Effect's own source in one
+     place, the `GlobalEvents` Layer `keyboard.ts` gives `KeyListener`. They share it
+     because whether Leaf takes a key has to be decided inside the key's dispatch, so
+     its default is prevented there, and a Mount reports by message after the dispatch
+     has ended: Cmd+S in a draft's editor would also open the browser's Save Page, and
+     `/` after a let-go would also open Firefox's Quick Find. Each stop belongs in a
+     native listener in a Mount on its owner's own node, the let-go's on the root's and
+     each field's on the field, its owner hearing the field's keys. That form lands once
+     Effect UI decides the default of a key a Mount reports within its dispatch.
    - Last, `dom/focus-layers.ts`' and `dom/focus.ts`' suppression counters (`closing`,
      `landingLayer`, `deferredLanding`, `withoutFocusIn`, `withoutFocusEvents`) go with
      their last caller. Their callers are spread over several items, so each item that

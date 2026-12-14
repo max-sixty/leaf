@@ -50,7 +50,7 @@ import { isNativeLayer } from "../../lib/shadow-tree.js";
 import { TitleWhereCut } from "../../lib/tooltip.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
-import { anchorLabel, draftWords } from "../../records/thread/messages.js";
+import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { composerOutlet } from "../../records/thread/outlets.js";
 import { threadList } from "../../records/thread/state.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
@@ -160,10 +160,10 @@ const standsOn = (anchor        ) => {
     words.length > 0 &&
     sameSegments(words, wordsOf(its));
 };
-/** The name of what `anchor` points at, as the bar says it, without the section sign
- *  a heading's name starts with. */
-export const targetName = (anchor        , about               ) =>
-  anchorLabel(anchor, about).replace(/^§\s*/, "");
+/** The name of what `anchor` points at, as the bar says it, read through `get`, without
+ *  the section sign a heading's name starts with. */
+export const targetName = (get          , anchor        , about               ) =>
+  anchorLabelWith(get, anchor, about).replace(/^§\s*/, "");
 /** Other responses on the bar's target, read through `get`: Suggest, where the composer
  *  offers it, and how many reactions, once the page offers them; whether any stands,
  *  and whether they would open now, which takes a target. */
@@ -243,8 +243,8 @@ const restFace = (get          ) => {
   const ctx = composerCtx(target.anchor);
   const draft = get(draftsAtom).find(({ context }) => context === ctx);
   return {
-    label: targetName(target.anchor, null),
-    words: draft ? draftWords(draft) : "",
+    label: targetName(get, target.anchor, null),
+    words: draft ? draftWords(draft, get) : "",
     key,
   };
 };
@@ -253,10 +253,11 @@ const readBar = (get          )             => {
   const anchor = get(barAnchor.atom);
   const draft = composerDraft(get);
   const open = draft.open;
-  const label = anchor ? targetName(anchor, draft.about) : "";
+  const label = anchor ? targetName(get, anchor, draft.about) : "";
   // The quote says the open draft's target; the page shows a target it finds, unless the
   // comment is about the interface.
-  const quoted = open && draft.anchor ? anchorLabel(draft.anchor, draft.about) : "";
+  const quoted =
+    open && draft.anchor ? anchorLabelWith(get, draft.anchor, draft.about) : "";
   const resolved = pendingPlacement(get);
   const located = Boolean(resolved && resolved.status !== "outdated");
   const settled = savedReadingSettled(get);

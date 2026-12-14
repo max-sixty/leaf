@@ -808,7 +808,7 @@ export function createSelectionComposer({
       // What the box is about, as its bar names it (surface.js, `paintFab`).
       accessibleName: (get) => {
         const anchor = get(barAnchor.atom);
-        const label = anchor ? targetName(anchor, get(pendingAbout.atom)) : "";
+        const label = anchor ? targetName(get, anchor, get(pendingAbout.atom)) : "";
         return label ? `Comment on ${label}` : "Comment";
       },
       sends: () => (suggesting.peek() ? "suggest" : "comment"),

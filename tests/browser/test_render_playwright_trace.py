@@ -689,10 +689,30 @@ def test_a_page_without_images_leaves_no_capture_to_comment_on(browser, serve):
     expect(captures).to_have_count(0)
 
 
-def test_a_recording_with_nothing_captured_says_so(browser, serve):
-    """A recording whose manifest holds no stream, as one that captured nothing does,
-    draws its controls and says it has no recorded points, with no timeline to scrub,
-    where it failed while reserving room for a time it doesn't have."""
+@pytest.mark.parametrize(
+    "streams",
+    [
+        pytest.param([], id="no-stream"),
+        # A stream that captured nothing has no clock to start its times from.
+        pytest.param(
+            [
+                {
+                    "id": "s",
+                    "origin": "library",
+                    "playwrightVersion": None,
+                    "wallTime": None,
+                    "monotonicTime": None,
+                }
+            ],
+            id="empty-stream",
+        ),
+    ],
+)
+def test_a_recording_with_nothing_captured_says_so(browser, serve, streams):
+    """A recording that captured nothing, whose manifest holds no stream or a stream
+    with no clock, draws its controls and says it has no recorded points, with no
+    timeline to scrub, where it failed while reserving room for a time it doesn't
+    have."""
     url = serve(
         leaf_page(
             "Nothing captured",
@@ -706,7 +726,7 @@ def test_a_recording_with_nothing_captured_says_so(browser, serve):
         {
             "archive": {"sha256": "0" * 64, "format": 10},
             "viewerUrl": "https://example.com/trace",
-            "streams": [],
+            "streams": streams,
             "pages": [],
             "actions": [],
             "images": [],

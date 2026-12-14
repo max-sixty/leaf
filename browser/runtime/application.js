@@ -193,7 +193,7 @@ function createApplication({
     pressComment: () => responseSurface.bar.pressComment(),
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
-    optionsClosed: () => responseSurface.bar.optionsClosed(),
+    closeOptions: () => responseSurface.bar.closeOptions(),
     react: (emoji) => reactions.reactOnBar(emoji),
   });
   let targets                                       ;
@@ -500,11 +500,7 @@ function createApplication({
     actions: threadActions,
     undo,
   };
-  const reactionView = {
-    registerSurface: (...args                                                   ) =>
-      reactions.registerReactSurface(...args),
-    actions: threadActions,
-  };
+  const reactionView = { actions: threadActions };
   const inlineView = {
     reply: replyView,
     settlement: settlementView,

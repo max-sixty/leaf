@@ -774,7 +774,7 @@
         // where the ring has an unscaled, opaque colour the screenshot can read.
         coverPoints: readable ? coverPoints : [],
         here,
-        mark: el.matches("[data-lf-marked]"),
+        mark: el.matches("[data-lf-mark]"),
         pseudo: pseudo ? "after" : null,
         carrier: outlined ? "outline" : "box-shadow",
         focused: own,

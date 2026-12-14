@@ -25,18 +25,14 @@
    Leaf's next step rather than the browser's closing it, and its control's
    `aria-expanded` is the component's to keep.
 
-   Where a press on a declarative control (`popovertarget`, `commandfor`) opens a layer,
-   the opening puts the user on the control first: the platform's return as the layer
-   closes, like `closeNativeLayer`'s, hands the user back to wherever focus stood as it
-   opened, and Safari and Firefox on macOS leave a pressed button unfocused. The document
-   hears the press, which reaches it from every tree, so an opening that names the
-   pressed control as its source within the press's task is the press's; any other
-   opening that names a source, a scripted one or one a hover starts, leaves focus where
-   it was. A control that opens a popover declares `aria-expanded`,
-   and the opening that names it as its source (`ToggleEvent.source`) keeps it current,
-   through every closing, light dismissal included, so a control's face can follow it as
-   well as a reader's. The widget moves the user into the layer, where it has a control
-   to land on, from its `toggle` event.
+   A control that opens a popover declares `aria-expanded`, and the opening that names
+   it as its source (`ToggleEvent.source`) keeps it current, through every closing,
+   light dismissal included, so a control's face can follow it as well as a reader's.
+   The widget moves the user into the layer, where it has a control to land on, from its
+   `toggle` event. Where focus goes as a layer opens and closes is the browser's: Safari
+   and Firefox on macOS leave a pressed button unfocused, so the platform's return as a
+   popover a page's `popovertarget` opened closes hands the user back to wherever focus
+   stood as it opened.
 
    A hint popover (`popover="hint"`) holds no control and takes no key, and the platform
    closes it as any other popover opens, so it is no layer here: its opening changes
@@ -63,11 +59,9 @@
 
 import { Effect, Stream, Subscription } from "/vendor/effect-ui.js";
 import { releaseFocus, closeLayer, handBack } from "./focus-layers.js";
-import { focusDestination } from "./focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { canPlaceFocus, deepFocus } from "./focus-targets.js";
 import {
-  closestAcross,
   isElement,
   isNativeLayer,
   nativeLayerKind,
@@ -123,7 +117,6 @@ const isLayer = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLElement &&
   target.matches("[popover], dialog") &&
   !isHint(target);
-const DECLARATIVE = "[popovertarget], [commandfor]";
 
 function keepExpanded(control: Element | null | undefined, open: boolean) {
   if (control?.hasAttribute("aria-expanded"))
@@ -142,8 +135,6 @@ function opened(event: ToggleEvent) {
     return;
   const source = event.source ?? null;
   keepExpanded(source, true);
-  if (source && source === pressing && canPlaceFocus() && deepFocus() !== source)
-    focusDestination(source, "press");
   const holding = deepFocus();
   const opener = holding && holding !== document.body ? holding : null;
   const unwatch = watchOwner(target, {
@@ -186,22 +177,8 @@ function closing(event: ToggleEvent) {
     releaseFocus();
 }
 
-// The declarative control a press is activating, from its click until the task that
-// runs its activation ends: an opening that names it as its source is the press's.
-let pressing: Element | null = null;
-function pressed(event: MouseEvent) {
-  const at = event.composedPath()[0];
-  const control = isElement(at) ? closestAcross(at, DECLARATIVE) : null;
-  if (!control) return;
-  pressing = control;
-  setTimeout(() => {
-    if (pressing === control) pressing = null;
-  });
-}
-
 /** Hear the layers that open and close in `root`, the document or a shadow root Leaf
- *  enrolls, until the call this returns. The document hears the presses that open one
- *  too, which reach it from every tree. */
+ *  enrolls, until the call this returns. */
 export function hearLayers(root: Document | ShadowRoot) {
   const listening = new AbortController();
   const options = { capture: true, signal: listening.signal };
@@ -213,7 +190,6 @@ export function hearLayers(root: Document | ShadowRoot) {
   root.addEventListener("toggle", toggled, options);
   // A dialog's `close`, which an engine that fires no `toggle` for a dialog still fires.
   root.addEventListener("close", changed, options);
-  if (root === document) root.addEventListener("click", pressed as never, options);
   return () => listening.abort();
 }
 

@@ -2785,6 +2785,17 @@ def open_views_holding(page, node) -> None:
         ).click()
 
 
+def let_window_focus_go(page):
+    """Turn off the emulation that keeps `page` focused whatever has the window, so
+    another page of its context brought to the front takes its focus, as a switch to
+    another tab does (`window_focus_browser`). Navigation turns the emulation back on,
+    so call this once the page has navigated."""
+    page.context.new_cdp_session(page).send(
+        "Emulation.setFocusEmulationEnabled", {"enabled": False}
+    )
+    page.bring_to_front()
+
+
 def open_page(
     browser,
     url,

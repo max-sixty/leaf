@@ -2548,3 +2548,59 @@ def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
             )
             assert measured["floor"] == 44
             assert measured["short"] == [], f"at {width}px: {measured['short']}"
+
+
+def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
+    """A playground among another's controls keeps its fields: moving its slider
+    changes its own output and leaves the outer playground's field where it stood,
+    though both fields share a name."""
+    nested = leaf_page(
+        "Nested playgrounds",
+        """<h1>Nested playgrounds</h1>
+<lf-group id="outer-ask" label="How round is the outer card?">
+<h2 id="outer-ask-h">How round is the outer card?</h2>
+<lf-playground id="outer">
+  <aside><label>Outer radius <input type="range" name="radius" min="0" max="28"
+    value="12"></label>
+    <lf-group id="inner-ask" label="How round is the inner card?">
+    <h3 id="inner-ask-h">How round is the inner card?</h3>
+    <lf-playground id="inner">
+      <aside><label>Inner radius <input type="range" name="radius" min="0" max="28"
+        value="4"></label>
+        <label><input type="checkbox" name="compact"> Inner compact</label></aside>
+      <article id="inner-preview"><p>Inner preview.</p></article>
+      <lf-playground-output id="inner-out">Inner <output for="radius"></output>px
+      </lf-playground-output>
+    </lf-playground>
+    </lf-group>
+  </aside>
+  <article id="outer-preview"><p>Outer preview.</p>
+    <button id="outer-try" type="button">Try the card</button></article>
+  <lf-playground-output id="outer-out">Outer <output for="radius"></output>px
+  </lf-playground-output>
+</lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(nested))
+    expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
+    expect(page.locator("#inner-out")).to_contain_text("Inner 4px")
+    inner = page.get_by_role("slider", name="Inner radius")
+    inner.focus()
+    for _ in range(3):
+        inner.press("ArrowRight")
+    expect(page.locator("#inner-out")).to_contain_text("Inner 7px")
+    expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
+    # A press on the nested slider is the nested playground's: the outer playground,
+    # whose preview the user was in, doesn't hold its preview's place against it.
+    page.locator("#outer-try").focus()
+    box = inner.bounding_box()
+    page.mouse.click(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#inner-out")).to_contain_text("Inner 28px")
+    expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
+    expect(inner).to_be_focused()
+    # So does a press on its checkbox, which takes the user and its check.
+    page.locator("#outer-try").focus()
+    compact = page.get_by_role("checkbox", name="Inner compact")
+    compact.click()
+    expect(compact).to_be_checked()
+    expect(compact).to_be_focused()

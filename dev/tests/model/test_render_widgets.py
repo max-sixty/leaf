@@ -26,14 +26,29 @@ def test_the_composed_corpus_carries_each_examples_head_modules():
 
 
 def test_the_composed_corpus_preserves_stylesheet_access():
-    """Each source stylesheet keeps its declarations when the corpus hoists it."""
+    """Each source stylesheet keeps its declarations and its attributes, such as
+    `data-controls`, when the corpus hoists it into its tab's `@scope`; a leading
+    `@import`, which `@scope` can't hold, stays in a sheet of its own."""
     composed = SourceDocument(
         corpus_model.build(corpus_model.sources())
     ).authoring.style_blocks
     for source in corpus_model.sources():
         for sheet in SourceDocument(source.read_text()).authoring.style_blocks:
+            lines = sheet["css"].strip().splitlines()
+            imports = [
+                line.strip() for line in lines if line.strip().startswith("@import")
+            ]
+            rules = "\n".join(
+                line for line in lines if not line.strip().startswith("@import")
+            ).strip()
+            carrying = [item for item in composed if item["attrs"] == sheet["attrs"]]
             assert any(
-                item["css"].strip() == sheet["css"].strip()
-                and item["attrs"] == sheet["attrs"]
-                for item in composed
+                item["css"].strip().startswith(f"@scope (#corpus-{source.stem})")
+                and rules in item["css"]
+                for item in carrying
             ), source.name
+            for statement in imports:
+                assert any(
+                    statement in item["css"] and "@scope" not in item["css"]
+                    for item in carrying
+                ), (source.name, statement)

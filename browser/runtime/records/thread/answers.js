@@ -41,9 +41,13 @@ import { carried, showsContents } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { wholeThread } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
-import { threadChange, transcriptMessage,                   } from "./held-news.js";
-import { transcriptRowKey, transcriptRows,                    } from "./transcript.js";
+import {
+  threadChange,
+  transcriptMessage,
 
+
+} from "./held-news.js";
+import { transcriptRowKey, transcriptRows,                    } from "./transcript.js";
 
 
 
@@ -72,7 +76,7 @@ export const answerWaitAtom = Atom.family((key        ) =>
 );
 
 // The user's last turn in a thread, by its key, as threadChange reads it (held-news.js).
-const lastTurn = (model                 ) =>
+const lastTurn = (model               ) =>
   model.messages.findLast((message) => message.author === "user" && !message.progress)
     ?.key;
 
@@ -97,7 +101,7 @@ export function threadAnswers({
 
 
  ) {
-  let drawn                         = null;
+  let drawn                       = null;
   let priorRows                           = [];
   let pendingUnfold
 
@@ -265,7 +269,7 @@ export function threadAnswers({
     });
   }
 
-  function trackUnfold(model                 , unfolds         ) {
+  function trackUnfold(model               , unfolds         ) {
     if (!unfolds) pendingUnfold = null;
     const rows = transcriptRows(model.messages, model.summaries, model.working);
     const hadFace = priorRows.some((row) => row.kind === "face");
@@ -348,7 +352,7 @@ export function threadAnswers({
     },
     /** The thread draws `model`, unfolding a turn that arrives at its tail where
      *  `unfolds`: reads what changed since the reading it last drew. */
-    drawing(model                 , unfolds         ) {
+    drawing(model               , unfolds         ) {
       const prior = drawn;
       drawn = model;
       const scroller = box();

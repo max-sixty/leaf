@@ -41,9 +41,13 @@ import { carried, showsContents } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { wholeThread } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
-import { threadChange, transcriptMessage, type ThreadChange } from "./held-news.js";
+import {
+  threadChange,
+  transcriptMessage,
+  type ChangeReading,
+  type ThreadChange,
+} from "./held-news.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
-import type { ThreadViewModel } from "./thread-card.js";
 
 type Answer = NonNullable<ThreadChange["answers"]>;
 type Extent = { extent: number; limit: number };
@@ -72,7 +76,7 @@ export const answerWaitAtom = Atom.family((key: string) =>
 );
 
 // The user's last turn in a thread, by its key, as threadChange reads it (held-news.js).
-const lastTurn = (model: ThreadViewModel) =>
+const lastTurn = (model: ChangeReading) =>
   model.messages.findLast((message) => message.author === "user" && !message.progress)
     ?.key;
 
@@ -97,7 +101,7 @@ export function threadAnswers({
   wait: Atom.Writable<AnswerWait | null>;
   registry: AtomRegistry.AtomRegistry;
 }) {
-  let drawn: ThreadViewModel | null = null;
+  let drawn: ChangeReading | null = null;
   let priorRows: readonly TranscriptRow[] = [];
   let pendingUnfold: {
     kind: "message" | "face";
@@ -265,7 +269,7 @@ export function threadAnswers({
     });
   }
 
-  function trackUnfold(model: ThreadViewModel, unfolds: boolean) {
+  function trackUnfold(model: ChangeReading, unfolds: boolean) {
     if (!unfolds) pendingUnfold = null;
     const rows = transcriptRows(model.messages, model.summaries, model.working);
     const hadFace = priorRows.some((row) => row.kind === "face");
@@ -348,7 +352,7 @@ export function threadAnswers({
     },
     /** The thread draws `model`, unfolding a turn that arrives at its tail where
      *  `unfolds`: reads what changed since the reading it last drew. */
-    drawing(model: ThreadViewModel, unfolds: boolean) {
+    drawing(model: ChangeReading, unfolds: boolean) {
       const prior = drawn;
       drawn = model;
       const scroller = box();

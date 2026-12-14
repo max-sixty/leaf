@@ -17,7 +17,7 @@
    is). Where it starts on screen:
 
    - the thread the user is in, by focus or by a gesture of theirs still in flight
-     (`gesturedOn`), draws what its news adds at once, as a chat does, and the seat
+     (`thread.gestured`), draws what its news adds at once, as a chat does, and the seat
      keeps the control they are on still by scrolling what stands above it up by the
      growth (readings/user-place.js, `holdUserPlace`). That control is where the user
      is: a message they stand on stays and the reply box below it moves down by the
@@ -43,7 +43,7 @@
    at the thread's end shows at once where that edge keeps still what the user is on,
    and waits otherwise (thread-preview.js, `endNewsMoves`);
    everything else waits, but a settlement, which keeps the editor it interrupts
-   (card.ts, `newsMoves`). An answer ending the step before it is such an
+   (`decide`). An answer ending the step before it is such an
    appended message where that step's face stands at the thread's end, as the agent's
    acknowledgement does. Ending a step above a user's later message changes earlier
    content and uses the ordinary reading hold. A step itself is no reply: it is the
@@ -66,21 +66,22 @@
    were, and a press on one means what it drew (actions.js, `setReaction` and
    `setResolved`) and shows what the thread holds.
 
-   A thread's card is that one owner, for every card of the thread (card.ts, `CardWork`
-   and `shownNext`). It reads every reading against the one the thread's cards last drew
-   (`shownAtom`), the only baseline: news is whatever the seat would draw differently, the
+   One owner, keyed by the thread in the document's registry, decides what each place
+   drawing the thread shows (`placesAtom`). A place is a card on a surface (card.ts), or
+   the parts a primary reader draws of the thread (primary-reader.ts), its messages and
+   its reply box, whose notice stands at the end of the first message part's head
+   (transcript.ts), else in the reply part. Each place reads every reading against the
+   one it last drew, its only baseline: news is whatever it would draw differently, the
    notice says exactly that difference, and a reading back to what is drawn holds
-   nothing. The parts a primary reader draws of a thread apart from any card, its
-   messages and its reply box, hold their news by the same rule against the reading they
-   last drew (`HeldNews`): news waits while a part it would redraw stands where growth
-   moves what the reader sees (primary-reader.ts, `partsMove`), and its notice stands
-   at the end of the first message part's head (transcript.ts), else in the reply part.
-   That is a second home for one decision, kept because parts draw in chrome roots of
-   their own, outside the document root's place hold (readings/user-place.js,
-   `ReadingPlace`), and no card decides for a thread drawn only as parts. It ends once
-   parts read the per-thread decision the card's update makes (`shownAtom`) or draw in
-   the document root.
-   The gestures that show what a thread holds are the ones that take the user to it:
+   nothing. The place reports what it measures (`Measure`): the news (`threadChange`),
+   whether growth where the news lands would move what its reader sees, and whether the
+   user stands in it. The owner decides from that, the page's readiness, the reading's
+   continuity and the user's gestures in the thread what the place shows, with its
+   notice and the summaries it keeps open (`decide`). Each place holds for its own
+   reader, so a seat scrolled out of sight shows what it held while the floating
+   panel's view of the same thread keeps its hold.
+   The gestures that show what a thread holds are the ones that take the user to it,
+   and they show it in every place drawing the thread (`showHeld`):
 
    - pressing its notice;
    - opening the thread: the floating panel's view opening it, or a package's reader
@@ -93,17 +94,20 @@
      settlement still waits for its notice. Coming back
      to the thread they were in is a stay, whatever puts them there, as when the runtime
      puts back a reply box a surface stopped drawing, and so is a move within it;
-   - acting in it (`gesturedOn`): a reply, a reaction on one of its messages, settling
-     it, an action on a widget one of them holds or one that closes it, as accepting
-     the suggestion it asked for does;
+   - acting in it (`thread.gestured`): a reply, a reaction on one of its messages,
+     settling it, an action on a widget one of them holds or one that closes it, as
+     accepting the suggestion it asked for does;
    - changing the panel's view, which moves its cards anyway.
 
-   Held news also shows once growth anywhere in the seat would move nothing the user
-   sees: none of it stands where a change of size moves what is seen (dom/geometry.js,
-   `growthIsSeen`), as when it is scrolled under the chrome. Where a route's destination
-   is itself held, a message or an obligation in a held turn, the route shows it first
-   (`showHeld`), since nothing undrawn can take focus. Anything held in a seat is not
-   drawn, so it stays unread until it shows.
+   A place also shows what it holds once growth anywhere in it would move nothing the
+   user sees: none of it stands where a change of size moves what is seen
+   (dom/geometry.js, `growthIsSeen`), as when it is scrolled under the chrome or out of
+   the window. That ends only its own hold. A place that starts drawing the thread, as
+   the thread moves between surfaces, starts from what the place it took over from held,
+   or what another place still drawing it holds, so a hold survives a move. Where a
+   route's destination is itself held, a message or an obligation in a held turn, the
+   route shows it first (`showHeld`), since nothing undrawn can take focus. Anything
+   held in a place is not drawn there, so it stays unread until it shows.
 
    Decisions. An idle open panel card shows appended messages (the user's decision,
    over a blanket hold), and an answer ending the step at the thread's end (the
@@ -151,7 +155,7 @@ import {
   whenNone,
 } from "../../dom/geometry.js";
 import { actionPress } from "../../lib/controls.js";
-import { callbackRef, contents } from "../../lib/effect-helpers.js";
+import { contents } from "../../lib/effect-helpers.js";
 import {
   Atom,
   Command,
@@ -160,27 +164,28 @@ import {
   Html,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
-import { threadIdNamed, threadNamed, threadStateAtom } from "./state.js";
-import { drawnThreadId, THREAD, wholeThread } from "./selectors.js";
-import { runtime } from "../../state/context.js";
-import { whenDocumentPresented } from "../../state/semantic-state.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { threadNamed, threadStateAtom } from "./state.js";
+import { THREAD, wholeThread } from "./selectors.js";
+import { runtime, runtimeAtoms } from "../../state/context.js";
+import { agentAtom } from "../../state/semantic-state.js";
+import { focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import {
+  continuousAtom,
   readingIsContinuous,
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
 import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
-import { holdUserPlace } from "../../readings/user-place.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
-
+import { threadReading,                                       } from "./thread-card.js";
 
 
 
@@ -213,6 +218,7 @@ function messageChange(prior                            , message               
   return rewritten(prior) === rewritten(message) ? "grew" : "rewritten";
 }
 
+/** What a thread's news is read from (`threadChange`). */
 
 
 
@@ -233,7 +239,7 @@ function messageChange(prior                            , message               
 // names the user's turn and the first reply answering it (null while only work
 // has arrived), when the user had the last turn as drawn: all of
 // it, the reply, the work under way on it and that work's fold, lies after that turn,
-// which the floating panel's view shows at once (card.ts, `newsMoves`). A message the log
+// which the floating panel's view shows at once (`decide`). A message the log
 // took back is no news: it goes. Null where nothing differs.
 export function threadChange(was               , now               ) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
@@ -456,15 +462,12 @@ const NEWS_ROOM = newsCount(99);
 // What a notice says: the count (`text`), and each fact of the news, most telling
 // first, as the line its title, and so its accessible description, reads (`label`).
 // Null where only the working message changed, which waits with no notice (the header).
-export const said = (news                      ) => {
+const said = (news                      ) => {
   const { settled, replies, messages, edits, reactions, summaries } = news;
   const total = (settled ? 1 : 0) + replies + messages + edits + reactions + summaries;
   return total ? { text: newsCount(total), label: newsParts(news).join(" · ") } : null;
 };
 
-
-/** A notice of what a primary reader's parts hold of their thread (`HeldNews`), with
- *  what shows it (`open`), which its press, its key and the parts' own acts run. */
 
 
 /** The control that says what a thread holds back and shows it, drawn from the reading's
@@ -545,37 +548,34 @@ export const newsNoticeView =      (
         .children(h.span.attr("data-lf-voice", "leaf").children(news.text)),
   );
 
-/** Shows what a primary reader's parts hold of a thread: a press on their notice or its
- *  key (`HeldNotice.open`). */
-export const OpenNews = Command.make(
-  "HeldNews.open",
-  { args: { open: callbackRef            () } },
-  ({ open }) =>
+/** Shows what every place holds of the thread `thread` names, by any of its names
+ *  (`showHeld`): a press on a notice of what the thread holds, or its key. */
+export const ShowHeld = Command.make(
+  "ThreadPlaces.showHeld",
+  { args: { thread: Schema.String } },
+  ({ thread }) =>
     Effect.sync(() => {
-      open();
+      showHeld(thread);
       return Component.noop;
     }),
 );
 
-export const HeldNoticeSchema = Schema.declare(
-  (value)                      => typeof value === "object" && value !== null,
-);
 const PartNewsMessage = UiSchema.TaggedEnum({ Pressed: {} });
-/** The notice of what a primary reader's parts hold of a thread, drawn where no view of
- *  the thread's message stands around it: in a reply part (primary-reader.ts). A message
- *  part draws it in its message's head (transcript.ts). */
+/** The notice of what a primary reader's parts hold of the thread `thread`, drawn where
+ *  no view of the thread's message stands around it: in a reply part
+ *  (primary-reader.ts). A message part draws it in its message's head (transcript.ts). */
 export const PartNews = Html.component({
   name: "leaf/PartNews",
-  props: Schema.Struct({ news: Schema.NullOr(HeldNoticeSchema) }),
+  props: Schema.Struct({
+    news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+    thread: Schema.String,
+  }),
   model: Schema.Null,
   message: PartNewsMessage,
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) => {
-      const news = $.props.news;
-      return news ? $.run(OpenNews.make({ open: news.open })) : $.model;
-    },
+    Pressed: ($) => $.run(ShowHeld.make({ thread: $.props.thread })),
   },
   view: (h) => {
     const news = h.props.news;
@@ -589,69 +589,6 @@ export const PartNews = Html.component({
         }),
     ]);
   },
-});
-
-// What the cards of each thread show (card.ts), by its key: the reading they last drew,
-// held news and all. A card drawn next starts from it, so a hold survives a move; a
-// release or a route sets it anew, and every card of the thread then draws it. Each
-// thread's is an atom of its own, so a card writing its thread's wakes no other
-// thread's cards, and it reads as nothing once its thread has left the page.
-const shownValue = Atom.family((_key        ) =>
-  Atom.make                   (null).pipe(Atom.keepAlive),
-);
-export const shownAtom = Atom.family((key        ) =>
-  Atom.writable(
-    (get)                    =>
-      threadNamed(key, get(threadStateAtom)) ? get(shownValue(key)) : null,
-    (ctx, shown                   ) => ctx.set(shownValue(key), shown),
-  ),
-);
-
-// Every live HeldNews, so an arrival can show what any of them holds of its thread.
-const holders = new Set          ();
-
-/** Shows what every surface holds of the thread `id` names, a message's id naming its
- *  thread: an arrival at it, or a route whose destination it holds. Its cards show it in
- *  the flush this starts (`shownAtom`; card.ts, `CardWork`); a HeldNews draws it as the
- *  reader whose parts it holds draws them again. Gives those draws (`HeldNews.show`), or
- *  null where no HeldNews held anything of it. */
-export function showHeld(id        ) {
-  const state = readAtom(threadStateAtom);
-  const record = threadNamed(id, state);
-  const shown = record && shownAtom(threadKey(record));
-  const { registry } = documentRuntime;
-  if (shown && registry.get(shown)?.held) registry.set(shown, null);
-  const thread = threadIdNamed(id, state);
-  const draws = [...holders].flatMap((held) => held.show(thread) ?? []);
-  return draws.length ? Promise.all(draws) : null;
-}
-
-// The thread the user is in, and their arrivals at another, for the parts a HeldNews
-// holds (a card hears its own, card.ts). A move or a step there shows what it holds. A
-// press there puts the user in it, so each reader holding it draws its parts again and
-// the parts' rule for a user in it decides. No reading brings either draw, so an arrival
-// on a control in the thread, as a press into its reply box, takes the hold a reading
-// takes, which keeps that control where it stood (readings/user-place.js,
-// `holdUserPlace`). An arrival on the thread itself, by a walk or a press on one of its
-// messages, takes none: the hold would keep its reply box still, and so move what they
-// arrived on up by the news.
-let currentLocation                = null;
-onCurrentLocation((node             , cause        ) => {
-  // A drop leaves them in the thread, for its owner to put them back in.
-  if (cause === "drop") return;
-  const thread = node && closestAcross(node, THREAD);
-  const id = drawnThreadId(thread);
-  const arrived = id !== null && id !== currentLocation;
-  currentLocation = id;
-  if (!arrived || cause === "return") return;
-  const holding = [...holders].filter((held) => held.holds(id));
-  if (!holding.length) return;
-  const keep = node === thread ? () => {} : holdUserPlace();
-  // The keep follows the draws this arrival starts.
-  const draws = holding.map((held) =>
-    cause === "press" ? held.redraw(id) : held.show(id),
-  );
-  void Promise.all(draws).then(keep);
 });
 
 
@@ -740,6 +677,83 @@ export function keptOpenSummaries(
     .map(({ id }) => id);
 }
 
+// ---------------------------------------------------------------------------
+// What each place drawing a thread shows
+// ---------------------------------------------------------------------------
+
+/** The places that draw a thread: a card, named by its surface, a widget's seat
+ *  (inline.ts), the margin's floating card (card.ts, `FloatingThread`), the floating
+ *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts a
+ *  primary reader draws of the thread, its messages and reply box. */
+export const SEAT = "outlet";
+export const FLOATING = "margin";
+export const PANEL = "panel";
+export const READER = "reader";
+export const PARTS = "parts";
+
+/** The thread as one place draws it: as it stands, or as the place drew it, holding news
+ *  (`held`), with the notice of what it holds, which a hold of the working message alone
+ *  goes without (`said`), and the summaries the place keeps open (`keptOpen`). */
+
+
+
+
+
+
+
+/** The reading as it stands, nothing held, its summaries kept open as `keptOpen` says. */
+export const plain = (
+  reading               ,
+  keptOpen                    = [],
+)              =>
+  Object.freeze({
+    ...reading,
+    held: false,
+    news: null,
+    keptOpen: Object.freeze([...keptOpen]),
+  });
+
+// The thread as `drawn` shows it, holding back the news `change` of `reading`, read as
+// the page that calls its agent `agent` reads it: what the news changes stands as drawn
+// (`withheld`), the working message keeping its drawn presence while its arrival or
+// departure is held, and the summaries `drawn` kept open where they still stand.
+function heldReading(
+  drawn             ,
+  reading               ,
+  change              ,
+  agent        ,
+)              {
+  const held = threadReading(withheld(drawn.source, reading.source), agent);
+  const present = new Set(held.summaries.map(({ id }) => id));
+  return Object.freeze({
+    ...held,
+    working: change.news.working ? drawn.working : reading.working,
+    held: true,
+    news: said(change.news),
+    keptOpen: Object.freeze(drawn.keptOpen.filter((id) => present.has(id))),
+  });
+}
+
+/** What a place measured of a reading against what it draws: whether growth where the
+ *  news lands would move what its reader sees (`moves`), and growth at the settlement it
+ *  draws in its body (`settlement`); whether the user stands in it (`inside`) and whether
+ *  it stands folded in a closed disclosure (`folded`); and the summaries it keeps open
+ *  once it shows the reading as it stands (`kept`): those it kept, and each arriving over
+ *  a message the reader is on or reading (`keptOpenSummaries`). */
+
+
+
+
+
+
+
+
+/** What the owner of a thread's places hears (`placesAtom`):
+ *  - `Measured`: the place `place` measured `reading` against what it draws, `against`
+ *    (null where it draws the thread as it stands), whose news is `change`;
+ *  - `Released`: a gesture that takes the user to the thread shows what every place
+ *    holds;
+ *  - `Left`: the place `place` stopped drawing the thread. */
 
 
 
@@ -750,219 +764,185 @@ export function keptOpenSummaries(
 
 
 
-// Whether this page's ledger holds a gesture of the user's on the thread `id`, of any
-// kind, the refusal that takes one back included until the reading it restores is
-// drawn, among `gestured`, the threads the application publisher says each stands in
-// (`thread.gestured`). Their words from another tab arrive like the agent's. The
-// reader's reading holds `gestured`, so its parts draw again as each gesture leaves the
-// ledger.
-const gesturedOn = (gestured                   , id        ) => gestured.includes(id);
-
-/** A thread as a primary reader's parts draw it (`HeldNews`): as it stands, or as they
- *  drew it, holding news, with the notice of what it holds, which a hold of the working
- *  message alone goes without (`said`). */
 
 
-// A reader's whole reading of the threads it draws parts of, and of the page they stand
-// on: whether the page has read the log (`ready`), and the threads the user's gestures
-// stand in (`gestured`).
+/** One place's state: what it draws (`shown`), the reading it last measured
+ *  (`standing`), and the summaries it keeps open once it shows that reading (`kept`), so
+ *  a release shows it at once. */
 
 
 
 
 
+/** What the places drawing a thread show: each place's state, by its name, and what a
+ *  place that stopped drawing the thread held, which the next place to draw it starts
+ *  from (`handed`). */
 
-/** The parts a primary reader draws of its threads hold back news that would move what
- *  the reader reads, as a card does (the header); a card holds its own. It reads every
- *  reading against the one the parts drew last, the only baseline. `moves(key, change)`
- *  says whether the news `change` of the thread `key` would move what the reader reads
- *  of its parts, false where it draws none; `changed()` draws the parts again from the
- *  reading the reader holds, and its promise is that draw's. */
-export class HeldNews {
-  #owner;
-  #moves;
-  #changed;
-  // The reading last drawn, the one each reading is read against; the threads it draws
-  // holding news; the threads whose news the user asked to see, which the next reading
-  // draws as they stand, each settled once that reading is on screen; the wait `show`
-  // gives for a thread while the draw it asked for runs; and each thread's key by its id.
-  #shown                        = null;
-  #holds              = new Set();
-  #released                                          = new Map();
-  #waiting                                = new Map();
-  #keys                      = new Map();
-  #stopWatching                      = null;
 
-  constructor(
-    owner         ,
-    moves                                                ,
-    changed                        ,
-  ) {
-    this.#owner = owner;
-    this.#moves = moves;
-    // A reader taken off the page draws nothing again: its parts would take back
-    // controls the live one now holds.
-    this.#changed = () => (owner.isConnected ? changed() : null);
-    holders.add(this);
-  }
 
-  // The reading to draw from `reading`, the reader's whole reading of its threads. The
-  // first reading drawn from the read log is what the parts show on arrival, so none of
-  // it is news; one drawn before the log is read, or while the server is away, is no
-  // baseline either. Only the candidate actually drawn becomes the baseline for the next
-  // comparison (`commit`), which its drawer says once it has drawn, and gives the draw
-  // that puts it on screen (`drawn`), so a release it takes settles once it shows.
-  prepare                     (reading   ) {
-    const read = reading.ready;
-    if (!read || !readingIsContinuous()) this.#forget();
-    const prior = read ? this.#shown : null;
-    this.#keys = new Map(reading.threads.map(({ id, key }) => [id, key]));
-    const shown = this.#draw(prior, reading);
-    const released = new Map(this.#released);
-    // Waiting for all of the reader to go keeps news held a little longer than it
-    // needs, never shorter. A hidden tab ends the reading the holds protect, so they
-    // show then too, whether or not anything else draws the parts again.
-    if (this.#holds.size) this.#stopWatching ??= this.#watch();
-    else this.#stop();
-    return {
-      reading: shown,
-      commit: (drawn                       = Promise.resolve()) => {
-        // A release issued while this candidate awaited paint belongs to the next
-        // reading. Consume only the intents this candidate actually drew.
-        const taken                               = [];
-        for (const [key, release] of released)
-          if (this.#released.get(key) === release) {
-            this.#released.delete(key);
-            taken.push(release);
-          }
-        this.#shown = read ? shown : null;
-        const settle = () => {
-          for (const release of taken) release.resolve();
-        };
-        if (taken.length) void Promise.resolve(drawn).then(settle, settle);
-      },
+
+const NO_PLACES         = Object.freeze({ places: Object.freeze({}), handed: null });
+
+/** What `place` draws of a thread whose places stand as `state`: its own reading, else
+ *  what a place that stopped drawing the thread held, else a hold another place drawing
+ *  it keeps, else null, the thread as it stands. */
+export const shownIn = (state        , place        )                     =>
+  state.places[place]?.shown ??
+  state.handed ??
+  Object.values(state.places).find(({ shown }) => shown.held)?.shown ??
+  null;
+
+// What the owner reads besides a place's measure: whether the page has read the log,
+// whether the reader has seen the page throughout (base/reading-continuity.js), whether a
+// gesture of the user's stands in the thread, of any kind, the refusal that takes one
+// back included until the reading it restores is drawn (`thread.gestured`), the thread's
+// record as it stands, and what the page calls its agent, which a reading is read with.
+
+
+
+
+
+
+
+
+// Whether `place` holds the news `change`, by what it measured: only once the page has
+// read the log, the reading goes on and no gesture of the user's stands in the thread,
+// and where the news would move what its reader sees, at what the news changes
+// (`moves`) or, for a settlement, at the settlement it draws (`settlement`); nothing
+// moves in a closed disclosure. Each surface's own rule (the header): the floating
+// panel's view makes room itself for the answer to the user's last turn; the margin's
+// floating card shows a settlement at once, keeping the editor it interrupts; and a seat
+// in the page's flow, whose control the page holds still for a reader in it
+// (readings/user-place.js), shows that reader all but a settlement, which moves the
+// thread between its open threads and its Resolved disclosure.
+function holds(place        , change              , measure         , facts       ) {
+  const { ready, continuous, gestured } = facts;
+  if (!ready || !continuous || gestured || measure.folded) return false;
+  const { settled } = change.news;
+  if (place === PANEL && change.answers) return false;
+  if (place === FLOATING && settled) return false;
+  if (place === SEAT && !settled && measure.inside) return false;
+  return measure.moves || Boolean(settled && measure.settlement);
+}
+
+const sameIds = (a                   , b                   ) =>
+  a.length === b.length && a.every((id, at) => id === b[at]);
+
+/** What the places drawing a thread show once `news` arrives, as they stood as `state`,
+ *  by `facts`. A measure of what a place no longer draws is dropped, for the place to
+ *  measure again as it draws anew, and a reading decided as it was leaves `state` as it
+ *  was. */
+export function decide(state        , news           , facts       )         {
+  if (news._tag === "Released") {
+    const entries = Object.entries(state.places);
+    if (!state.handed && !entries.some(([, { shown }]) => shown.held)) return state;
+    // Each place that holds shows the thread as it stands, with the summaries it measured
+    // it would keep open, where they still stand.
+    let current                       = null;
+    const show = ({ standing, kept }       )        => {
+      const now =
+        standing.source === facts.record
+          ? standing
+          : (current ??= threadReading(facts.record, facts.agent));
+      const present = new Set(now.summaries.map(({ id }) => id));
+      const keeps = kept.filter((id) => present.has(id));
+      return Object.freeze({ shown: plain(now, keeps), standing: now, kept: keeps });
     };
-  }
-
-  // Each thread as it stands, except one whose news would move what the reader reads,
-  // which stands as it was drawn, its notice saying what waits, if anything but the
-  // working message does.
-  #draw                     (
-    prior                       ,
-    reading   ,
-  )                                      {
-    this.#holds.clear();
-    const drawn = new Map(prior?.threads.map((thread) => [thread.key, thread]));
-    const threads = reading.threads.map((thread)           => {
-      const was = drawn.get(thread.key);
-      const change =
-        was && !this.#released.has(thread.key) && threadChange(was, thread);
-      if (
-        !was ||
-        !change ||
-        gesturedOn(reading.gestured, thread.id) ||
-        !this.#moves(thread.key, change)
-      )
-        return { ...thread, held: false, news: null };
-      this.#holds.add(thread.key);
-      const notice = said(change.news);
-      const key = thread.key;
-      // What the news changes stands as drawn.
-      return {
-        ...thread.reread(withheld(was.source, thread.source)),
-        // Workflows and to-dos update in place, but the working message itself keeps
-        // its drawn presence while its arrival or departure is held.
-        working: change.news.working ? was.working : thread.working,
-        held: true,
-        news: notice
-          ? { ...notice, open: was.news?.open ?? (() => void showHeld(key)) }
-          : null,
-      };
+    return Object.freeze({
+      places: Object.freeze(
+        Object.fromEntries(
+          entries.map(([name, place]) => [
+            name,
+            place.shown.held ? show(place) : place,
+          ]),
+        ),
+      ),
+      handed: null,
     });
-    return Object.freeze({ ...reading, threads: Object.freeze(threads) });
   }
-
-  // Whether the parts hold news of the thread `id`.
-  holds(id        ) {
-    const key = this.#keys.get(id);
-    return key !== undefined && this.#holds.has(key);
-  }
-
-  // Shows what the parts hold of the thread `id`, and gives the wait for the draw that
-  // shows it, which settles once a reading the reader draws takes the release and is
-  // on screen, or once the draw this asked for ends without drawing it. Callers while
-  // that draw runs share its wait; a call after it asks for another. Null where the
-  // parts hold nothing of the thread.
-  show(id        )                          {
-    const key = this.#keys.get(id);
-    if (key === undefined || !this.#holds.has(key)) return null;
-    const waiting = this.#waiting.get(key);
-    if (waiting) return waiting;
-    let release = this.#released.get(key);
-    if (!release) this.#released.set(key, (release = Promise.withResolvers()));
-    // A thread held while the user acts in it has a newer reading on its way, which
-    // draws it as it stands; drawing the one held now would show a state that reading
-    // replaces in the same task. That reading's draw is the page's pass under way, if
-    // one is.
-    const drawing = gesturedOn(readAtom(threadStateAtom).gestured, id)
-      ? whenDocumentPresented()
-      : this.#changed();
-    if (!drawing) return Promise.resolve();
-    const settled = () => {};
-    const wait = Promise.race([release.promise, drawing.then(settled, settled)]);
-    this.#waiting.set(key, wait);
-    void wait.then(() => {
-      if (this.#waiting.get(key) === wait) this.#waiting.delete(key);
+  if (news._tag === "Left") {
+    const left = state.places[news.place];
+    if (!left) return state;
+    const { [news.place]: _, ...places } = state.places;
+    return Object.freeze({
+      places: Object.freeze(places),
+      handed: left.shown.held ? left.shown : state.handed,
     });
-    return wait;
   }
+  const { place, reading, against, change, measure } = news;
+  const drawn = shownIn(state, place);
+  if (against !== drawn) return state;
+  const held =
+    drawn !== null && change !== null && holds(place, change, measure, facts)
+      ? heldReading(drawn, reading, change, facts.agent)
+      : null;
+  const entry = state.places[place];
+  const kept = measure.kept;
+  if (
+    entry?.standing === reading &&
+    entry.shown.held === Boolean(held) &&
+    sameIds(entry.kept, kept)
+  )
+    return state;
+  return Object.freeze({
+    places: Object.freeze({
+      ...state.places,
+      [place]: Object.freeze({
+        // A hold decided again for the same reading keeps what it draws.
+        shown:
+          entry?.standing === reading && entry.shown.held && held
+            ? entry.shown
+            : (held ?? plain(reading, kept)),
+        standing: reading,
+        kept: Object.freeze([...kept]),
+      }),
+    }),
+    // A place drawing the thread anew takes up what the place it took over from held.
+    handed: entry ? state.handed : null,
+  });
+}
 
-  // Draws the parts again where they hold the thread `id`, so the thread's rule for a
-  // user now in it decides, and gives that draw, or null where it starts none.
-  redraw(id        ) {
-    return this.holds(id) ? this.#changed() : null;
-  }
+const placesValue = Atom.family((_key        ) =>
+  Atom.make        (NO_PLACES).pipe(Atom.keepAlive),
+);
+/** What the places drawing the thread `key` names show (`Places`), which reads as none
+ *  once the thread has left the page. Each place writes what it measured, a gesture's
+ *  release or its leaving (`PlaceNews`), and `decide` answers it with the page's facts as
+ *  they stand. Each thread's is an atom of its own, so a place writing its thread's wakes
+ *  no other thread's places. */
+export const placesAtom = Atom.family((key        ) =>
+  Atom.writable(
+    (get)         =>
+      threadNamed(key, get(threadStateAtom)) ? get(placesValue(key)) : NO_PLACES,
+    (ctx, news           ) => {
+      const state = ctx.get(threadStateAtom);
+      const thread = threadNamed(key, state);
+      const was = ctx.get(placesValue(key));
+      const next = thread
+        ? decide(was, news, {
+            ready: ctx.get(runtimeAtoms.phase) === "ready",
+            continuous: ctx.get(continuousAtom),
+            gestured: state.gestured.includes(thread.id),
+            record: thread,
+            agent: ctx.get(agentAtom),
+          })
+        : NO_PLACES;
+      if (next !== was) ctx.set(placesValue(key), next);
+    },
+  ),
+);
+/** The places drawing each thread, as a component reads and writes them, by the thread's
+ *  key. */
+export const ThreadPlaces = UiAtom.family(placesAtom, { name: "ThreadPlaces" });
 
-  // The next reading draws every thread as it stands, as when the user changes what
-  // the reader shows, which moves its parts anyway.
-  release() {
-    this.#forget();
-  }
-
-  #all = () => {
-    if (!this.#holds.size) return;
-    this.#forget();
-    void this.#changed();
-  };
-
-  // Every thread the parts hold shows on the next reading.
-  #forget() {
-    for (const thread of this.#shown?.threads ?? [])
-      if (!this.#released.has(thread.key))
-        this.#released.set(thread.key, Promise.withResolvers());
-  }
-
-  #watch() {
-    const unwatch = whenNone([this.#owner], growthIsSeen, this.#all);
-    const uninterrupt = watchReadingContinuity((continuous) => {
-      if (!continuous) this.#all();
-    });
-    return () => {
-      unwatch();
-      uninterrupt();
-    };
-  }
-
-  #stop() {
-    this.#stopWatching?.();
-    this.#stopWatching = null;
-  }
-
-  dispose() {
-    this.#stop();
-    holders.delete(this);
-    for (const release of this.#released.values()) release.resolve();
-  }
+const RELEASED            = Object.freeze({ _tag: "Released" });
+/** Shows what every place holds of the thread `id` names, a message's id naming its
+ *  thread: a gesture that takes the user to it, or a route whose destination it holds.
+ *  Each place that holds it draws the thread as it stands in the flush this starts
+ *  (`decide`). */
+export function showHeld(id        ) {
+  const record = threadNamed(id, readAtom(threadStateAtom));
+  if (record) documentRuntime.registry.set(placesAtom(threadKey(record)), RELEASED);
 }
 
 // A growth change can wait while it would move the reader's place.

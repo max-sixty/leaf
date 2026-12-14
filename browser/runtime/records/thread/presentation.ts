@@ -33,7 +33,11 @@ import { getService } from "../../base/document-context.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions } from "./replies.js";
-import { createPrimaryReader, type PrimaryParts } from "./primary-reader.js";
+import {
+  createPrimaryReader,
+  readerHoldsAtom,
+  type PrimaryParts,
+} from "./primary-reader.js";
 import { declareOutletSide, seatComposer, surfaceFocusTarget } from "./surfaces.js";
 import { composerOutlet, outletsOf, type PartOffer } from "./outlets.js";
 import { surfaceContext } from "./inline.js";
@@ -187,8 +191,10 @@ export function createThreadPresentation({
   const readRegion = (get: AtomRead) => ({
     collection: get(threadCollectionAtom),
     outlets: offeredOutlets(get),
-    // The outlets the primary reader's view draws, which it draws parts of threads in.
+    // The outlets the primary reader's view draws, which it draws parts of threads in,
+    // and what its place holds of each thread (primary-reader.ts, `readerHoldsAtom`).
     parts: primary?.parts(get) ?? NO_PARTS,
+    held: get(readerHoldsAtom),
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),

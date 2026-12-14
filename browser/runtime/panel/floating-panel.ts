@@ -193,7 +193,7 @@
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom, Component, Layer } from "/vendor/effect-ui.js";
-import { drawnAtom, PanelThread } from "../records/thread/card.js";
+import { panelDrawnAtom, PanelThread } from "../records/thread/card.js";
 import { settlementProps, type ThreadCommands } from "../records/thread/thread-card.js";
 import { ChromeOutlets } from "../records/thread/outlets.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
@@ -1713,15 +1713,15 @@ export function createFloatingPanel({
             !inMessage && wouldChoose(false) ? `${BESIDE_PASSAGES} from now on` : null,
         };
     }
-    // The thread's controls as its cards draw it, held news included (card.ts).
-    const shown = thread ? get(drawnAtom(thread.key)) : null;
+    // The thread's controls as the view's card draws it, held news included (card.ts).
+    const shown = thread ? get(panelDrawnAtom(thread.key)) : null;
     return {
       threadId: thread?.id ?? null,
       question: threadQuestion(get, thread),
       threadHead: shown && {
         resolved: shown.resolved,
         news: shown.news,
-        settlement: shown.settlement ? settlementProps(shown, shown.settlement) : null,
+        settlement: settlementProps(shown),
         unread: state.unreadSeat ? shown.source.unread.length > 0 : null,
       },
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,

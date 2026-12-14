@@ -118,7 +118,7 @@ import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { HeldNoticeSchema, newsNoticeView, OpenNews } from "./held-news.js";
+import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
@@ -442,9 +442,9 @@ const ThreadMessagePropsSchema = Schema.Struct({
   place: PlaceSchema,
   folded: Schema.Boolean,
   arrived: Schema.Boolean,
-  // What a standalone part's reader holds of its thread, whose notice the first message
-  // part draws in its head (held-news.ts, `HeldNews`).
-  news: Schema.NullOr(HeldNoticeSchema),
+  // The notice of what a standalone part's reader holds of its thread, which the first
+  // message part draws in its head (primary-reader.ts).
+  news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
   asked: AskedSchema,
   // A standalone part's key scopes, which its node names, the thread its keys act in,
   // and whether Enter there lands in a reply the reader draws (primary-reader.ts).
@@ -975,14 +975,14 @@ export const ThreadMessage = Html.component({
     PressedKey: ($, { command }) => {
       if (command === "thread.primary")
         return $.emit(ThreadMessageEvent.RequestedReply());
-      const news = $.props.news;
-      return command === "thread.news" && news
-        ? $.run(OpenNews.make({ open: news.open }))
+      const { news, keys } = $.props;
+      return command === "thread.news" && news && keys
+        ? $.run(ShowHeld.make({ thread: keys.of }))
         : $.model;
     },
     ClickedNews: ($) => {
-      const news = $.props.news;
-      return news ? $.run(OpenNews.make({ open: news.open })) : $.model;
+      const { news, keys } = $.props;
+      return news && keys ? $.run(ShowHeld.make({ thread: keys.of })) : $.model;
     },
     Asked: ($, { command }) =>
       $.evolve({

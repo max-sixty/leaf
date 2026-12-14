@@ -34,9 +34,8 @@
    draws its messages as every reader of a whole thread does, folds and working message
    included (transcript.js), around them its head's controls and its reply box, which
    the panel stands apart. Surfaces receive whole-thread geometry readings rather than
-   descendant nodes. The reading decides nothing by its surface, which read tracking
-   reports (transcript.js) and which ranks where a message's authored widgets stand
-   (`threadReading`).
+   descendant nodes. The reading is one for every surface (`threadReading`); the card
+   names its surface to read tracking (transcript.js).
 
    A container whose head line holds a place for it offers Next unread there, which
    goes to the thread's first reply not yet read, a fold or the scroller's edge perhaps
@@ -93,7 +92,10 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
+import { Atom } from "/vendor/effect-ui.js";
 import { turns, threadKey } from "../../state/thread/model.js";
+import { agentAtom } from "../../state/semantic-state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import {
   anchorPlaceWith,
   goneLabel,
@@ -114,14 +116,13 @@ import {
 import { leafSays } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import { authoredTitle } from "../../base/tab-title.js";
-import { type SettlementProps } from "./thread-head.js";
+import type { SettlementProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
-import type { NewsNotice } from "./held-news.js";
 import type { MessageCommands } from "./messages.js";
 import type { ReplyCommands } from "./replies.js";
 import type { createReadTracking } from "./read.js";
@@ -147,7 +148,6 @@ export type ThreadReading = {
   name: string;
   id: string;
   attempt: string | null;
-  surface: string;
   resolved: boolean;
   attention: ReturnType<typeof threadAttention>;
   resolvedBy: string;
@@ -156,7 +156,6 @@ export type ThreadReading = {
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
   source: ThreadRecord;
-  reread: (held: ThreadRecord) => ThreadReading;
 };
 
 // What a thread says of the words it is about: where they stand, the words, whether they
@@ -362,13 +361,9 @@ function workingMessage(
   });
 }
 
-// A thread as the surface `surface` draws it, from its record and `agent`, what the page
-// calls its agent.
-export function threadReading(
-  thread: ThreadRecord,
-  surface: string,
-  agent: string,
-): ThreadReading {
+// A thread as every surface draws it, from its record and `agent`, what the page calls its
+// agent.
+export function threadReading(thread: ThreadRecord, agent: string): ThreadReading {
   const resolved = Boolean(thread.resolved);
   // A settlement in flight has already flipped `resolved`, because what the page can
   // draw of a gesture stands in the turn that sends it. The control the user is left
@@ -422,7 +417,6 @@ export function threadReading(
     name: threadName(thread),
     id: thread.id,
     attempt: thread.root.attempt ?? null,
-    surface,
     resolved,
     attention,
     // Where a resolved thread stands already says it is resolved: in a seat's Resolved
@@ -439,18 +433,25 @@ export function threadReading(
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
     working: workingMessage(thread, messages, agent),
-    // The thread this reads, and the same reading of another state of it: the one a
-    // seat holding news draws, the thread as it drew it (held-news.js).
+    // The thread this reads.
     source: thread,
-    reread: (held) => threadReading(held, surface, agent),
   });
 }
 
-export type ThreadViewModel = Omit<ThreadReading, "settlement"> & {
-  settlement: ThreadReading["settlement"] | null;
-  news?: NewsNotice | null;
-  keptOpen?: readonly string[];
-};
+/** The thread `key` names, as the page's state reads it. */
+export const threadRecordAtom = Atom.family((key: string) =>
+  Atom.make((get) => threadNamed(key, get(threadStateAtom))),
+);
+/** The reading every place drawing the thread `key` names draws from, read once as its
+ *  record or the page's agent changes, or null once the thread has left the page. It
+ *  stays one value while neither changes, whether or not a card reads it, since the
+ *  thread's places tell a reading they decided on by it (held-news.ts, `decide`). */
+export const threadReadingAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const record = get(threadRecordAtom(key));
+    return record ? threadReading(record, get(agentAtom)) : null;
+  }).pipe(Atom.keepAlive),
+);
 
 export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {
   reply: ReplyCommands & MessageCommands["reply"];
@@ -471,14 +472,14 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
 
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one.
-export const settlementProps = (
-  model: ThreadViewModel,
-  state: NonNullable<ThreadViewModel["settlement"]>,
-): SettlementProps => {
-  const reopen = state.kind === "unresolve";
+export const settlementProps = ({
+  settlement,
+  resolvedBy,
+}: Pick<ThreadReading, "settlement" | "resolvedBy">): SettlementProps => {
+  const reopen = settlement.kind === "unresolve";
   return {
     reopen,
     label:
-      reopen && model.resolvedBy ? `${model.resolvedBy} · ${state.label}` : state.label,
+      reopen && resolvedBy ? `${resolvedBy} · ${settlement.label}` : settlement.label,
   };
 };

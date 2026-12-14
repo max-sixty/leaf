@@ -21,6 +21,7 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    told,
     undo,
     word_point,
     write,
@@ -28,9 +29,12 @@ from render_harness import (
 
 from browser.navigation.test_reading_place import ITEMS_LAYER, ITEMS_WIDGETS
 from browser.threads import (
+    PANEL_NEWS,
     PANEL_REPLY,
+    SEAT_WORDS,
     append_agent_reply,
     open_panel_thread,
+    seated_page,
     summarize_thread,
 )
 from leaf.source.render_checks import wait_until_ready
@@ -711,3 +715,65 @@ def test_show_on_page_while_writing_carries_the_reply_back_whole(browser, serve)
     reply.focus()
     page.keyboard.press("ControlOrMeta+z")
     assert reply.evaluate("f => f.value") != "Written in the panel"
+
+
+@pytest.mark.parametrize("first", ["news", "scroll"])
+def test_a_seat_scrolled_away_leaves_the_panel_holding_its_news(browser, serve, first):
+    """A thread seated on the page and open in the panel, the user writing its reply
+    there: an edit that would move the panel's messages waits behind the panel's notice,
+    whether the seat scrolls off screen after the edit arrives or before. Each place
+    drawing the thread holds for what its own reader sees, so the seat leaving the
+    window shows the edit there and leaves the panel's hold standing
+    (records/thread/held-news.ts, `placesAtom`)."""
+    url, host = seated_page(serve, "task")
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Opening remark. " + SEAT_WORDS,
+            "anchor": {"section": host[1:]},
+        },
+    )["id"]
+    answer = append_agent_reply(serve.page_dir, root, "A short answer.")["id"]
+    page = open_page(browser, url)
+    resized(page, 1920, 900)
+    seat = page.locator(f'{host} .lf-page-thread[data-lf-thread="{root}"]')
+    view = open_panel_thread(page, root)
+    seat.scroll_into_view_if_needed()
+    scroll_settled(page)
+    page.locator(PANEL_REPLY).click()
+    page.keyboard.type("Half a thought")
+    words = view.locator(f'[data-lf-event="{answer}"] .lf-msg-text')
+    expect(words).to_have_text("A short answer.")
+    before = words.evaluate("node => node.getBoundingClientRect().top")
+
+    def scroll_seat_away():
+        page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+        scroll_settled(page)
+        assert seat.evaluate("node => node.getBoundingClientRect().top") > 900
+
+    if first == "scroll":
+        scroll_seat_away()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "message": answer,
+            "text": "A much longer edited answer. " * 25,
+        },
+    )
+    told(page)
+    if first == "news":
+        rendered(page)
+        expect(seat.locator(".lf-thread-news")).to_be_visible()
+        scroll_seat_away()
+    rendered(page)
+    # The seat, out of sight, shows the edit; the panel keeps it behind its notice.
+    expect(seat.locator(".lf-thread-news")).to_have_count(0)
+    expect(page.locator(PANEL_NEWS)).to_be_visible()
+    expect(words).to_have_text("A short answer.")
+    assert words.evaluate("node => node.getBoundingClientRect().top") == before
+    expect(page.locator(PANEL_REPLY)).to_be_focused()

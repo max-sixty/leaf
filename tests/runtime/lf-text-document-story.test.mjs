@@ -117,11 +117,16 @@ test("a new file still drawing leaves the caption, count and marks on the words 
       () => Stream.empty,
     );
     const Listing = Mount.makeStream("Listing", { args: {} }, () => Stream.empty);
+    // The listing's Copy, which copies the words its rows show.
+    const PresentCopy = Mount.make("PresentCopy", { args: {} }, () =>
+      Effect.succeed(Component.noop),
+    );
     const s = yield* Scene.make(TextDocument, props);
     s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     s.expectMount(SyncPreviewTabs);
+    s.expectMount(PresentCopy);
     // Each tab's panel scrolls within the document's bound, and the listing scrolls.
     for (const tab of ["Preview", "Source"])
       s.expectMount(
@@ -137,7 +142,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveAttribute("data-lf-identity", `source:${/** @type {any} */ (file).key}`)
         .expect(Locator.attr("data-lf-datum", "preview"))
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
-        .expect(Locator.tag("button"))
+        .expect(Locator.className("lf-text-document-more"))
         .toHaveText(`Show all ${count} lines`)
         // The rows, as a scene reads text, its white space collapsed.
         .expect(Locator.tag("code"))

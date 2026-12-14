@@ -280,6 +280,24 @@ lf-text-document .lf-text-document-listing > pre {
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
 }
+/* The listing's Copy, a toolbar of one mark just inside its top-right corner, over the
+   lines and the ring, which the listing shows while a pointer is over it or the user is
+   in it (integration.css seats the mark). Hidden, it takes no presses, so the words
+   beneath it take them. */
+lf-text-document .lf-text-document-bar {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--lf-block-control-inset);
+  inset-inline-end: var(--lf-block-control-inset);
+  opacity: 0;
+  pointer-events: none;
+}
+lf-text-document
+  .lf-text-document-listing:is(:hover, :focus-within)
+  > .lf-text-document-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
 
 /* Source and preview share one inspection viewport, whose height the preview sets
    (lf-text-document.js, `holdSource`), so switching keeps the strip and following page

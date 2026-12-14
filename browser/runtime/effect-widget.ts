@@ -67,7 +67,7 @@ export {
   TakeBack,
   type LeafServices,
 } from "./host/leaf-services.js";
-export { drawRoot, WidgetOutput } from "./readings/widget-primitives.js";
+export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -143,7 +143,7 @@ export type WidgetOptions = WidgetMeta;
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
-const DECLARED = ["lfParts", "lfCopy", "lfBar"] as const;
+const DECLARED = ["lfParts"] as const;
 
 export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
@@ -212,6 +212,10 @@ export type DrawnRow<Msg> = {
   readonly native?: boolean | undefined;
   /** It takes the user somewhere, so its result may move what they pressed it on. */
   readonly travels?: boolean | undefined;
+  /** Only where the user is on an element the view marks with the scope itself, not
+   *  on something within it, as Enter copies a block but leaves a block inside it its
+   *  own Enter. */
+  readonly itself?: boolean | undefined;
   /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and On Me's card included
@@ -286,6 +290,7 @@ const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
   ...(row.repeat && { repeat: true }),
   ...(row.native && { native: true }),
   ...(row.travels && { travels: true }),
+  ...(row.itself && { itself: true }),
 });
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand

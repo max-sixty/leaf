@@ -3798,7 +3798,6 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
           Effect.sync(() => {
             cleanups.push(
               declare(node, {
-                lfCopy: () => nextLabel,
                 lfParts: { read: () => [], find: () => null, label: () => nextLabel },
               }),
             );
@@ -3832,23 +3831,20 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     await whenApplicationPresented();
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
-    assert.equal(el.lfCopy?.(), "first");
     assert.equal(el.lfParts?.label("part"), "first");
 
     // Re-declare with a new label, then run the older cleanup: replacement stays intact.
     label.set("second");
     await settled();
     assert.equal(cleanups.length, 2);
-    assert.equal(el.lfCopy?.(), "second");
+    assert.equal(el.lfParts?.label("part"), "second");
     const layoutsBefore = layouts;
     cleanups[0]();
-    assert.equal(el.lfCopy?.(), "second");
     assert.equal(el.lfParts?.label("part"), "second");
     assert.equal(layouts, layoutsBefore);
 
-    // Running the owning cleanup withdraws both keys and fires lf-layout.
+    // Running the owning cleanup withdraws the declaration and fires lf-layout.
     cleanups[1]();
-    assert.equal(el.lfCopy, undefined);
     assert.equal(el.lfParts, undefined);
     assert.equal(layouts, layoutsBefore + 1);
   } finally {

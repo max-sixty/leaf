@@ -1,50 +1,16 @@
-/* Compiled from native-content.ts by build/typescript.mjs; edit that file. */ /* Native HTML runtime watchers for widget-drawn content:
-   - `watchNativeContent`: external link marks (`base/links.ts`) and `<details data-lf-open-key>`
-     fold persistence in `tabStore` (`state/tab-store.ts`).
-   - `watchQuietWords`: screen-reader-only `.lf-quiet` spans for widget parts declaring
-     `data-lf-quiet` (`lf-code`, `lf-timeline`, `lf-suggestion`). */
+/* Compiled from native-content.ts by build/typescript.mjs; edit that file. */ /* The native HTML runtime watcher for widget-drawn content (`watchNativeContent`):
+   external link marks (`base/links.ts`) and `<details data-lf-open-key>` fold
+   persistence in `tabStore` (`state/tab-store.ts`). */
 import { watchArrivals } from "../dom/arrivals.js";
-import { move } from "../dom/dom-move.js";
 import { focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
-import { generatedElement } from "../dom/widget-elements.js";
 import { markExternalLink } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom } from "../base/state-atom.js";
-import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
+import { drawingWidget } from "../base/widget-roots.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";
-
-const quietWords = new WeakMap                  ();
-
-function quietWord(el         , word               ) {
-  const holder = authoredHolder(el);
-  const seat = holder.firstChild;
-  const existing = quietWords.get(el);
-  if (existing) {
-    if (existing === seat && existing.textContent === word) return;
-    existing.remove();
-    quietWords.delete(el);
-  }
-  if (!word) return;
-  const span = Object.assign(document.createElement("span"), {
-    className: "lf-ui lf-quiet",
-    textContent: word,
-  });
-  generatedElement(span);
-  move(holder, span, holder.firstChild);
-  quietWords.set(el, span);
-}
-
-/** Paint `.lf-quiet` screen-reader spans for widget parts declaring `data-lf-quiet`. */
-export function watchQuietWords() {
-  const { quiet } = PAGE_PAINT_ATTRIBUTE;
-  watchArrivals(`[${quiet}]`, [quiet], {
-    arrive: (el) => quietWord(el, el.getAttribute(quiet)),
-    leave: (el) => quietWord(el, ""),
-  });
-}
 
 const keptFolds = new WeakSet                    ();
 

@@ -43,6 +43,7 @@ import {
   type DrawnKeys,
   drawRoot,
   Kept,
+  quietWord,
   type SourceElement,
   type SourceNode,
   type WidgetKeys,
@@ -639,8 +640,8 @@ export const Timeline = Html.component({
     const laneName = (lane: TimelineLane) =>
       h.span
         .class("lf-timeline-step-lane")
-        .attr("data-lf-quiet", lane.abbr ? lane.label : undefined)
         .children(
+          quietWord(h, lane.abbr ? lane.label : null),
           lane.abbr
             ? h.span.attr("aria-hidden", "true").children(lane.abbr)
             : lane.label,
@@ -818,11 +819,11 @@ export const Timeline = Html.component({
                                     ? {}
                                     : { gridColumn: String(column + 2) },
                                 )
-                                .attr(
-                                  "data-lf-quiet",
-                                  run === null ? undefined : reading.runs[run]?.label,
-                                )
                                 .children(
+                                  quietWord(
+                                    h,
+                                    run === null ? null : reading.runs[run]?.label,
+                                  ),
                                   events.map((event) =>
                                     h.span
                                       .class("lf-timeline-step-event")

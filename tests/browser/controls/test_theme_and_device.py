@@ -1012,7 +1012,7 @@ CODE_CONTRAST = """() => {
     // out of the block, and the one on lf-code's toolbar, beside its source.
     const copies = Object.fromEntries([
         ['hovered', document.querySelector('.lf-block-controls .lf-code-copy-hover')],
-        ['lf-code', code.querySelector('.lf-code-bar .lf-code-copy')],
+        ['lf-code', code.querySelector('.lf-code-bar [aria-label="Copy code"]')],
     ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {
         canvases,

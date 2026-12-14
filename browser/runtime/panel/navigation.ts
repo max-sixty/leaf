@@ -15,7 +15,6 @@ import {
 import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { PageNavigation } from "../host/app-services.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sendToHost } from "../base/sample-port.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -547,18 +546,11 @@ const NavigationScope = UiAtom.share(
   { name: "NavigationScope", schema: KeyScope },
 );
 
-/** A press of a walk: the step the walk's owner takes for it (`createNavigation`), on
- *  the page's walks (`PageNavigation`). */
+/** A press of a walk: the step the walk's owner takes for it (`createNavigation`, whose
+ *  layer the application provides). */
 class Walk extends Command.Service<Walk>()("leaf/Walk", {
   args: { command: Schema.String },
 }) {}
-/** The walks' Command, which the application provides beside `PageNavigation`. */
-export const walkLayer = Walk.toLayer(
-  Effect.gen(function* () {
-    const navigation = yield* PageNavigation;
-    return ({ command }) => Effect.sync(() => navigation.walk(command));
-  }),
-);
 const NavigationKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String },
 });
@@ -668,6 +660,7 @@ export function createNavigation({
 
   return {
     arriveAtThread: arriveAtThreadById,
-    walk,
+    // The walks' Command, which the application provides.
+    layer: Walk.toLayer(({ command }) => Effect.sync(() => walk(command))),
   };
 }

@@ -117,7 +117,7 @@ import {
 } from "./panel/page-map-dialog.js";
 import { createQueueWalk } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
-import { createNavigation, walkLayer } from "./panel/navigation.js";
+import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
@@ -1048,22 +1048,18 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
-    walkLayer.pipe(
-      Layer.provideMerge(
-        Layer.succeed(PageNavigation, {
-          navigateToDatum: anchorTravel.navigateToDatum,
-          openObligation,
-          nextObligation: (within, caller) => {
-            const drawing = drawingOf(caller.scope);
-            const region = drawing && elementNamed(readAtom, within, drawing);
-            return region
-              ? queueWalk.nextWithin({ within: region })
-              : Promise.resolve(false);
-          },
-          walk: navigation.walk,
-        }),
-      ),
-    ),
+    navigation.layer,
+    Layer.succeed(PageNavigation, {
+      navigateToDatum: anchorTravel.navigateToDatum,
+      openObligation,
+      nextObligation: (within, caller) => {
+        const drawing = drawingOf(caller.scope);
+        const region = drawing && elementNamed(readAtom, within, drawing);
+        return region
+          ? queueWalk.nextWithin({ within: region })
+          : Promise.resolve(false);
+      },
+    }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );
 

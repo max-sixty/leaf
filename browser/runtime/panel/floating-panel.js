@@ -2135,7 +2135,7 @@ export function createFloatingPanel({
     revealResponse: clearRow,
     // The thread whose row in Threads holds `under`, the element under the pointer, and
     // the row Threads draws for a thread, through which hover links a row and its
-    // passage both ways (annotations/anchor-paint.js, `markRow`). Each asks the rows' own markup, so
+    // passage both ways (annotations/comment-marks.js, `row`). Each asks the rows' own markup, so
     // a pointer move costs the same however many threads Threads lists.
     hoveredThread: (under                ) => {
       const row = showing({ view: "threads" })

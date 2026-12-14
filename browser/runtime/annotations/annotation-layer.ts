@@ -24,7 +24,7 @@
    `tabEntry`), as the toggle runs, and the document's root draws
    `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)
    for the stylesheets; the margin takes focus and its card off what the layer hides,
-   and the passage paint empties the durable marks (`anchor-paint.js`, `paintDurable`).
+   and the comment marks take the durable highlight away (`comment-marks.js`, `shown`).
    Readers ask `annotationsHidden()` or read the atom, rather than the attribute, which is
    a rendering; a renderer that reads the atom repaints when it changes. The margin's pins
    and change bars stand in the chrome and read the attribute through its root; the

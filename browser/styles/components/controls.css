@@ -2248,7 +2248,7 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
-   annotations/anchor-paint.js, `markRow`) wears that passage's hover wash, so the row and the lit
+   annotations/comment-marks.js, `row`) wears that passage's hover wash, so the row and the lit
    words read as one thread. */
 .lf-row.lf-mark-hover {
   background: var(--lf-mark-hover);

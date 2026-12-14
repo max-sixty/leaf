@@ -30,7 +30,7 @@
   cursor: pointer;
 }
 /* The hand over a mark stands on the element under the pointer, painted from the hit
-   test a press uses (annotations/anchor-paint.js, `paintHand`), so it shows only where a press
+   test a press uses (annotations/comment-marks.js, `hand`), so it shows only where a press
    opens a thread: on a passage's marked words, but not where they stand in a control or
    field, which keeps its own press; not on a mark in the chrome, which a press never
    opens; not while the annotations are hidden. Armed, a press is the aim's, and where
@@ -82,9 +82,9 @@
   color: var(--lf-danger-ink);
 }
 /* Passage annotation highlights, which the runtime's highlight registry paints without
-   wrapping their words, on every page, whoever draws its margin (annotations/anchor-paint.js).
+   wrapping their words, on every page, whoever draws its margin (annotations/comment-marks.js).
    The highlights rank, from the bottom, `lf-mark-hover`, `lf-mark-here` and `lf-mark`,
-   then `lf-pending` (annotations/anchor-paint.js sets each one's priority). A comment
+   then `lf-pending` (annotations/comment-marks.js sets each one's priority). A comment
    sets its words in violet ink over a faint violet wash; pointing at it and standing in
    its thread deepen the wash under it, so pointing at one comment while standing in
    another still says both. Those two set no ink: under the comment's mark its ink
@@ -96,11 +96,11 @@
    The words take the mark's ink rather
    than a line under them: Chromium rechecks a highlight's text decoration across the
    whole page on every click and keystroke. Hiding the annotations (`g H`) empties the
-   durable highlight, `lf-mark` (annotations/anchor-paint.js, `paintDurable`), so no rule here
+   durable highlight, `lf-mark` (annotations/comment-marks.js, `shown`), so no rule here
    depends on it.
 
    The rules name the elements holding the words the highlights paint, which the runtime
-   marks `data-lf-marked-words` (lib/keeps.js, `holdWords`), so a mark reads its
+   marks `data-lf-marked-words` (annotations/comment-marks.js, `holds`), so a mark reads its
    colours on the element its words stand in: words marked in a dark panel on a light
    page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
    widget's host, recolours the marks inside it. A rule matching every element cost a

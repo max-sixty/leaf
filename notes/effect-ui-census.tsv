@@ -1,5 +1,4 @@
 class	file	declaration	sites
-atom-pump	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-pump	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2
 atom-pump	browser/runtime/annotations/composing/input.ts	makeDictationAtom	1
 atom-pump	browser/runtime/annotations/composing/input.ts	wireInput	1
@@ -1031,7 +1030,6 @@ named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.pendin
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.seated	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.visualActionGroups	1
 named	browser/runtime/annotations/anchor-note-view.ts	createAnchorNoteProjection.claims	1
-named	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint.paintHand	1
 named	browser/runtime/annotations/annotation-overlay/floating.ts	floatingPlacement	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.contributionNotices	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.spills	1
@@ -1150,7 +1148,7 @@ service-bridge	browser/runtime/annotations/composing/region-selector.ts	createRe
 service-bridge	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	2
 service-bridge	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	12
 service-bridge	browser/runtime/annotations/reactions.ts	createReactionController	2
-service-bridge	browser/runtime/application.ts	createApplication	12
+service-bridge	browser/runtime/application.ts	createApplication	14
 service-bridge	browser/runtime/base/document-context.ts	getService	1
 service-bridge	browser/runtime/check-api.ts	dispatchWidget	1
 service-bridge	browser/runtime/check-api.ts	notice	1
@@ -1229,7 +1227,6 @@ setter	browser/runtime/records/draft-delivery.ts	keepDiscardsWith	1
 setter	browser/runtime/records/history.ts	mountHistory	7
 setter	browser/runtime/records/thread/thread-keys.ts	standThreadsAt	1
 setter	browser/runtime/state/visual-parts.ts	declaredVisuals	1
-stage	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	2
 stage	browser/runtime/application.ts	createApplication	2
 stage	browser/runtime/features/version.ts	createVersionController	2
 stage	browser/runtime/host/pending-tasks.ts	hearTasks	1

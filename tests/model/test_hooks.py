@@ -139,19 +139,21 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
 
 
 @pytest.mark.parametrize(
-    ("name", "on_me", "first", "last"),
+    ("name", "on_me", "restarting", "first", "last"),
     [
-        ("Fix the build", 2, "🍃2 Fix the build", None),
-        ("🍃1 Fix the build", 0, "Fix the build", "Fix the build"),
+        ("Fix the build", 2, False, "🍃2 Fix the build", None),
+        ("🍃1 Fix the build", 0, False, "Fix the build", "Fix the build"),
+        ("🍃2 Fix the build", 2, True, None, "Fix the build"),
     ],
-    ids=["counted", "cleared"],
+    ids=["counted", "cleared", "restarting"],
 )
 def test_pages_follower_lists_the_name_that_shows_on_me(
-    claimed, monkeypatch, capsys, name, on_me, first, last
+    claimed, monkeypatch, capsys, name, on_me, restarting, first, last
 ):
     """Under Claude Code the follower lists the name the session takes to show how
     much is On Me on its pages, only where its name must change, down to the name
-    without Leaf's count once the session holds no page."""
+    without Leaf's count once the session holds no page. A page whose server has
+    published no row yet, as after a restart, leaves the name as it is."""
     record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
     record.parent.mkdir(parents=True, exist_ok=True)
     cleanup_model.write_json(
@@ -173,7 +175,12 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
         "threads": {"open": 0, "unread": 0},
         "activity": {},
     }
-    monkeypatch.setattr(presence_model, "live_leaves", lambda _held: [(claimed, leaf)])
+    if restarting:
+        serving(claimed, 1)
+    else:
+        monkeypatch.setattr(
+            presence_model, "live_leaves", lambda _held: [(claimed, leaf)]
+        )
 
     def release(_marks, _timeout):
         sessions_model.end_session("s1")
@@ -182,7 +189,7 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
     hooks_model.cmd_pages({"session_id": "s1"})
     listed, released = map(json.loads, capsys.readouterr().out.splitlines())
     assert listed.get("title") == first
-    assert listed["pages"] == [leaf]
+    assert listed["pages"] == ([] if restarting else [leaf])
     assert released == {"pages": [], "do": [], **({"title": last} if last else {})}
 
 

@@ -11,8 +11,8 @@
    holds their place across each of its draws (`keepAcross`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container` (an empty chrome container or `<body>` for the
-   document root, paired with `head: false`) with
+   `component` into `container` (an empty chrome container, or `<body>` for the
+   document root, which alone writes the document's head: `head: true`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
    with the services the component's type still asks for and the Scope the root stands
@@ -120,8 +120,9 @@ export const withDevToolsFrame = <A>(
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
- *  root's events and `fallback` draws in the root's place where it fails, as
- *  `BrowserHost.mountEffect` takes them. */
+ *  root's events, `fallback` draws in the root's place where it fails and `head` says
+ *  whether the root writes the document's head, as `BrowserHost.mountEffect` takes
+ *  them. */
 export const mountRoot = <Props, Model, Msg, Events, R>(
   component: Component.Component<
     string,
@@ -137,7 +138,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
   container: Element,
   options: { key: string } & Pick<
     BrowserHost.MountOptions<Html.Elements, never, Events>,
-    "onEmit" | "fallback"
+    "onEmit" | "fallback" | "head"
   >,
 ) =>
   Effect.flatMap(Effect.context<never>(), (outer) =>

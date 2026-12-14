@@ -16,8 +16,9 @@ lf-code {
 /* The authored `<pre>` shown before upgrade wears the same wrapped block frame and code
    typography as the rendered source whatever theme the page takes (`ui`, `reading`
    or none), so upgrade keeps the block's height steady. Its hang is at most its width
-   (`.lf-code-line`). */
-lf-code > pre {
+   (`.lf-code-line`). The drawn source is a `<pre>` child of `<lf-code>` too, so these
+   rules name only the authored one. */
+lf-code > pre:where(:not(.lf-code-source)) {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -35,7 +36,7 @@ lf-code > pre {
 }
 /* The browser sets `<code>` in its own `monospace`, which is a different face from
    `--lf-mono` on macOS, and two faces in one line stand taller than either alone. */
-lf-code > pre > code {
+lf-code > pre:where(:not(.lf-code-source)) > code {
   font: inherit;
 }
 @property --lf-code-gutter {
@@ -307,7 +308,7 @@ lf-code lf-note code {
    deeper hang a wrapped line takes from its indent. */
 @scope (html[data-lf-interactive] lf-code) {
   :scope:is(lf-code) {
-    & > pre {
+    & > pre:where(:not(.lf-code-source)) {
       background: var(--lf-pre-bg);
       border: 1px solid var(--lf-code-border);
       border-radius: var(--lf-r);

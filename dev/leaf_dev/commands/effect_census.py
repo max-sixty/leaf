@@ -1,5 +1,6 @@
 """Count the old imperative architecture left in the browser runtime and the widget
-modules, which the move onto Effect UI retires (`notes/effect-ui-transition.md`).
+modules, which the move onto Effect UI retires (`notes/effect-ui-transition.md`), and
+list apart the forms the plan names as its end state.
 
 The census lists, for each class of old owner or bridge, each top-level declaration of a
 TypeScript module that holds sites of it, with how many: a module of the runtime
@@ -61,14 +62,14 @@ only in widget modules:
 
 - `dom-write`: a call or assignment that writes the DOM by the platform's name
   (`setAttribute`, `append`, `classList.add`, `textContent =`, …), or Leaf's `keeps`,
-  `setChildLists` or `setRenderedChildren`.
+  `setChildLists` or `setRenderedChildren`, other than an end-state form's.
 - `dom-read`: a read of the drawn tree by name (`querySelector`, `closest`,
-  `getAttribute`, `matches`, `contains`, `activeElement`, `parentElement`, …);
-  measuring a box is none.
+  `getAttribute`, `matches`, `contains`, `activeElement`, `parentElement`, …), other
+  than an end-state form's; measuring a box is none.
 - `impure-component`: in a component's `init`, `update` or `view` as it runs, a write
   to the module's top-level state, a call of a module function that writes it or
   reaches for the browser's globals, or a reach for those globals (`document`,
-  `window`, `location`, `matchMedia`, …) itself.
+  `window`, `location`, `matchMedia`, …) itself. A memo is no such state.
 - `stateful-mount`: a `let`, record, array or collection a Mount declares that a
   function inside it changes, so the Mount holds state from one call of that function
   to the next, or an instance it makes of a class the module declares that changes its
@@ -80,6 +81,48 @@ only in widget modules:
 as Effect's `Array.append`, is no site, and a field of a name bound to an object
 literal is no element's. They point a reviewer at candidates, so a zero there doesn't
 show that ownership moved.
+
+The forms the plan names as the end state are no old architecture. The census lists
+them below the old architecture's entries, under a header of their own, and neither
+enforces them nor reports their growth:
+
+- `mount-box`: in a widget module, a DOM site whose receiver is the element a Mount
+  stands on, or its `style`, `dataset` or `classList`: a write to the box, unless it
+  moves the box (`remove`, `before`, `after`, `replaceWith`, `outerHTML =`, an
+  `insertAdjacent…` beside it), or a read of its own attributes (`getAttribute`,
+  `hasAttribute`, `classList.contains`). A read of the nodes inside the box
+  (`querySelector`, `children`, `firstChild`, `textContent`, `contains`, …) stays in
+  `dom-read`, since the view may have drawn them, and so does a write to what it
+  finds. Where the module writes the box's whole content (`innerHTML =`,
+  `textContent =`, `replaceChildren`), the view can't draw there too, so the nodes
+  inside are the Mount's drawing, and work on them and reads into them are the box's
+  as well. A read that reaches out of a node (`closest`, `parentElement`, `matches`,
+  whose selector may name ancestors, …) always stays.
+- `detached-parse`: in a widget module, a DOM site on the platform's parse of markup
+  (a `<template>` element and its `content`, `DOMParser`'s `parseFromString`,
+  `createContextualFragment`, `parseHTMLUnsafe`) or on the nodes inside it: any write,
+  and a read of its own attributes, `matches` included, or the nodes inside it.
+- `memo`: in a widget module, a top-level `const` WeakMap whose key type names no node
+  type, which the module only reads with `get` or `has`, and fills only where a lookup
+  missed: each `set` follows a `get` of the same key bound to a name, inside an
+  `if (!name)` or after an `if` on the name that returns the hit or a value bound from
+  it.
+
+A receiver's origin is followed through a function's own bindings, each declared or
+assigned whole, and a parameter of a function or constructor every call in the module
+fills alike, so a helper a Mount alone hands its box to works on the box. A node of a
+parse or a Mount's drawing that the code inserts into a node outside them is no longer
+theirs. What the rule can't follow keeps its site in the old class: a function another
+module may call, as an export is, or one the module hands on; a top-level binding,
+which is module state; a value a call returns or a field holds, as `refs.lookup` and a
+class's `this.host` do, though a ref may name the box a Mount draws in; a node the Mount
+makes, which it may then hand to a node the view drew; and a library's drawing, which
+arrives by a dynamic import or inside a box the module doesn't fill. An event's target
+stays too, though a Mount may check it is inside its drawing. The rule also sees less
+than it moves: one write of a box's whole content, even on a failure's path, makes the
+box the Mount's; a write into the box doesn't check the node it inserts, which the view
+may have drawn elsewhere, though the read that found it still counts; and a memo's
+check doesn't see writes through the value it stores, or a node type behind an alias.
 
 The census leaves two things to the reviewer:
 
@@ -122,6 +165,7 @@ from leaf_dev import ROOT
 
 INVENTORY = "notes/effect-ui-census.tsv"
 HEADER = ("class", "file", "declaration", "sites")
+END_STATE_HEADER = ("end-state form", "file", "declaration", "sites")
 RUNTIME = "browser/runtime"
 
 # What must run before the entry module (`notes/effect-ui-transition.md`, "Before the
@@ -144,12 +188,10 @@ KEPT = frozenset(
         "browser/runtime/bootstrap.ts\tarrived",
         "browser/runtime/bootstrap.ts\tscript",
         "browser/runtime/bootstrap.ts\troot",
-        # The root, the tab store and the root-state registry, which prepaint and a
-        # sample's connection write through before any module runs.
+        # The root and the tab store, which prepaint writes through before any module
+        # runs.
         "browser/runtime/prepaint.ts\troot",
         "browser/runtime/prepaint.ts\ttabStore",
-        "browser/runtime/prepaint.ts\truntimeAttributes",
-        "browser/runtime/prepaint.ts\truntimeStyles",
         # The handoff prepaint writes as the page leaves, which a page that can't start
         # passes on.
         "browser/runtime/prepaint.ts\tgone",
@@ -281,7 +323,7 @@ NAMED = (
     # History, views and the thread address.
     ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),
-    ("records/views.ts", "viewMembers activeViewAtom"),
+    ("records/views.ts", "viewMembers lastShownAtom"),
     ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
     # Document scheduler.
@@ -324,6 +366,9 @@ ENFORCED = frozenset(
     }
 )
 
+# The forms the plan names as the end state, which the census lists apart.
+END_STATE = frozenset({"mount-box", "detached-parse", "memo"})
+
 Entry = tuple[str, str, str]
 
 
@@ -352,8 +397,20 @@ def census(root: Path) -> Counter[Entry]:
 
 
 def render(entries: Counter[Entry]) -> str:
-    rows = [HEADER, *((*entry, str(n)) for entry, n in sorted(entries.items()))]
-    return "".join("\t".join(row) + "\n" for row in rows)
+    """The old architecture's entries, then, below them, the end-state forms'."""
+
+    def table(header: tuple[str, ...], end_state: bool) -> str:
+        rows = [
+            (*entry, str(n))
+            for entry, n in sorted(entries.items())
+            if (entry[0] in END_STATE) == end_state
+        ]
+        return "".join("\t".join(row) + "\n" for row in [header, *rows])
+
+    end_state = any(kind in END_STATE for kind, *_ in entries)
+    return table(HEADER, False) + (
+        "\n" + table(END_STATE_HEADER, True) if end_state else ""
+    )
 
 
 def census_at(revision: str) -> Counter[Entry]:
@@ -373,9 +430,9 @@ def census_at(revision: str) -> Counter[Entry]:
 
 
 def growth(baseline: Counter[Entry], current: Counter[Entry]) -> dict[str, str]:
-    """Each class that holds more sites than in `baseline`, with how many more and the
-    entries that grew. Sites that moved, between declarations or modules, add nothing
-    while their class holds no more than before."""
+    """Each class of the old architecture that holds more sites than in `baseline`, with
+    how many more and the entries that grew. Sites that moved, between declarations or
+    modules, add nothing while their class holds no more than before."""
     classes: Counter[str] = Counter()
     for (kind, *_), n in current.items():
         classes[kind] += n
@@ -390,7 +447,7 @@ def growth(baseline: Counter[Entry], current: Counter[Entry]) -> dict[str, str]:
             and current[kind, file, declaration] > baseline[kind, file, declaration]
         )
         for kind, n in sorted(classes.items())
-        if n > 0
+        if n > 0 and kind not in END_STATE
     }
 
 
@@ -407,7 +464,7 @@ def growth(baseline: Counter[Entry], current: Counter[Entry]) -> dict[str, str]:
 )
 def effect_census(check: bool, write: bool) -> None:
     """Print the census of the old architecture in the browser runtime and widget
-    modules, or check or rewrite the committed one."""
+    modules, with the end-state forms apart, or check or rewrite the committed one."""
     current = census(ROOT)
     if not (check or write):
         click.echo(render(current), nl=False)

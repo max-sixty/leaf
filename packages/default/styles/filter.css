@@ -12,16 +12,117 @@ lf-filter {
 .lf-filter-search {
   flex: 1 1 9rem;
 }
-.lf-filter-tools > select {
+/* Multi-select facet trigger + anchored Leaf popover menu. The trigger wears the `word`
+   role face (controls.css); rules here only place its icon and anchor the popover. */
+.lf-filter-anchor {
+  anchor-scope: --lf-filter-trigger;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.lf-filter-anchor > .lf-filter-trigger {
+  anchor-name: --lf-filter-trigger;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lf-sp-1);
+  white-space: nowrap;
+}
+.lf-filter-chev {
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+  opacity: 0.7;
+}
+.lf-filter-anchor > .lf-filter-menu:popover-open {
+  position: fixed;
+  position-anchor: --lf-filter-trigger;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin: var(--lf-sp-1) 0 0;
+  padding: var(--lf-sp-1) 0;
+  min-inline-size: 14rem;
+  max-inline-size: min(20rem, calc(100vw - 24px));
+  max-block-size: min(22rem, 60vh);
+  overflow: auto;
+  font: var(--lf-font-ui);
+}
+.lf-filter-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lf-sp-2);
+  padding: var(--lf-sp-1) var(--lf-sp-2) var(--lf-sp-1) var(--lf-sp-3);
+  font: var(--lf-font-heading);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lf-muted);
+}
+.lf-filter-menu-clear {
+  font: var(--lf-font-small);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.lf-filter-menu-list {
+  display: flex;
+  flex-direction: column;
+}
+.lf-filter-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  padding: var(--lf-sp-1) var(--lf-sp-3);
+  cursor: pointer;
+  color: var(--lf-ink);
+  font: var(--lf-font-small);
+  user-select: none;
+}
+.lf-filter-menu-row[data-lf-zero] {
+  opacity: 0.45;
+}
+@media (hover: hover) {
+  .lf-filter-menu-row:hover {
+    box-shadow: var(--lf-offer-hover-shadow);
+  }
+}
+.lf-filter-state {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-1);
+  inline-size: fit-content;
   max-inline-size: 100%;
+  min-block-size: var(--lf-chooser);
+  padding: 2px;
+  border: 1px solid var(--lf-rule);
+  border-radius: calc(var(--lf-r) * 2);
+  background: var(--lf-ground);
+}
+.lf-filter-state > button {
+  font: var(--lf-font-choice);
+  margin: 0;
+}
+.lf-filter-menu-val {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.lf-filter-menu-cnt {
+  flex: none;
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
 }
 .lf-filter-results {
   display: flex;
   flex-basis: 100%;
   align-items: center;
   justify-content: space-between;
+  gap: var(--lf-sp-2);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
+}
+/* Nested options fill the filter's width so wide/workspace filtered lists stay flush. */
+lf-filter lf-options {
+  max-inline-size: none;
 }
 
 @media not print {
@@ -43,6 +144,18 @@ lf-filter {
     margin-block: 0 !important;
     padding-block: 0 !important;
     border-block-width: 0 !important;
+  }
+
+  /* Joined lf-options is a 1px-gap CSS Grid; pull hidden options out of grid flow so
+     filtered items leave zero gap tracks while keeping hidden="until-found" searchable. */
+  lf-option[data-lf-filter-hidden][hidden="until-found"] {
+    position: absolute !important;
+    inline-size: 0 !important;
+    overflow: hidden;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    pointer-events: none;
   }
 }
 @media print {

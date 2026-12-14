@@ -107,6 +107,7 @@ import {
   WidgetRootRef,
 } from "../readings/widget-primitives.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { repaint } from "../dom/repaint.js";
 import {
   EMPTY_UNIT_ORIGINS,
   unitOriginsAtom,
@@ -115,9 +116,8 @@ import {
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
 import {
-  initialViewId,
+  activeViewId,
   matchesSourceSelector,
-  readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
@@ -383,13 +383,8 @@ const seatExternalAtom = Atom.family(
         get(replaysAtom) > 0 && rawState
           ? Equal.byReferenceUnsafe({ ...rawState })
           : rawState;
-      // A stored `null` means the holder shows no view; only `undefined` (no selection
-      // yet) falls back to the authored opening view.
-      const storedView = decl?.views && id ? readActiveView(get, id) : undefined;
       const activeView = decl?.views
-        ? storedView !== undefined
-          ? storedView
-          : initialViewId(id, node.children, decl.views.members)
+        ? activeViewId(get, id, node.children, decl.views.members)
         : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
@@ -648,6 +643,19 @@ const PresentDocument = Command.make("leaf/SeatPresentDocument", {}, () =>
   }),
 );
 
+// Asks for the repaint frame (dom/repaint.js) as the widget's place switches between its
+// loading, drawn and failure views. Each draws its own `<tag>`, so the switch replaces the
+// element a painter may have stamped, as the current location's ring stamps the question
+// the user stands in. The page's walk tells the painters of that replacement only in the
+// page's own words, not inside Leaf's surfaces such as a thread card
+// (records/obligations/view.js, `repaintAsPageChanges`).
+const RepaintMarks = Command.make("leaf/SeatRepaintMarks", {}, () =>
+  Effect.sync(() => {
+    repaint();
+    return Component.noop;
+  }),
+);
+
 // A Stream that holds `claim` while a component's `subscriptions` issue it.
 const claiming = (claim       ) =>
   Stream.fromEffectDrain(
@@ -845,7 +853,8 @@ const viewRoot = (root            )             =>
   root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
 
 // While a widget loads, its authored children show as written, with every view but the
-// open one hidden as the loaded widget will hide them, inside the inert `<tag>`.
+// one it opens on (`activeView`, else its first) hidden as the loaded widget will hide
+// them, inside the inert `<tag>`.
 const drawLoadingAuthored =      (
   h             ,
   root            ,
@@ -853,15 +862,16 @@ const drawLoadingAuthored =      (
   activeView                           ,
 ) => {
   const memberSelector = registry[root.source.tag]?.views?.members;
+  let first = true;
   const children = authoredChildren.map((child) => {
     if (
       typeof child === "string" ||
       !memberSelector ||
-      activeView === undefined ||
       !matchesSourceSelector(child, memberSelector)
     )
       return drawSource(h, child);
-    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
+    first = false;
     return drawSource(h, child, {
       attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
     });
@@ -1061,8 +1071,9 @@ const SeatRootProps = Schema.Struct({
 // `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
 // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
 // beside the drawing is told from the box that shows it (`drawRoot`). It stands drawn in
-// each data delivery at the readings its widget drew once it owes nothing, and presents
-// the page as the widget first stands rendered.
+// each data delivery at the readings its widget drew once it owes nothing, presents
+// the page as the widget first stands rendered, and asks the painters to read the page
+// again as its place switches views (`RepaintMarks`).
 const settle = ($            ) => {
   const { external, presentation: reports, host, refused } = $.reads;
   const tried = failureIn(reports);
@@ -1081,9 +1092,9 @@ const settle = ($            ) => {
       readings: phase.owes ? null : (mountedWith(reports) ?? null),
     }),
   );
-  return before !== "rendered" && phase.status === "rendered"
-    ? drawn.run(PresentDocument.make())
-    : drawn;
+  if (before === phase.status) return drawn;
+  const switched = drawn.run(RepaintMarks.make());
+  return phase.status === "rendered" ? switched.run(PresentDocument.make()) : switched;
 };
 
 // The seat draws no element: its widget's place draws the widget's `<tag>` from what

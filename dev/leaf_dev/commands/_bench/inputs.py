@@ -583,7 +583,8 @@ SHOWN_RULER = (
 
 def aim_at_trace(tab: Tab) -> Goals:
     """Bring the middle recording's timeline into view, where a scrub presses."""
-    timelines = tab.page.locator(SHOWN_RULER)
+    # A comparison shows one of its recordings; the others stand hidden.
+    timelines = tab.page.locator(f"{SHOWN_RULER} >> visible=true")
     ruler = timelines.nth(timelines.count() // 2)
     ruler.scroll_into_view_if_needed()
     box = ruler.bounding_box()

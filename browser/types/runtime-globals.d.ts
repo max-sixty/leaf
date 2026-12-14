@@ -45,14 +45,11 @@ interface Window {
   lfStorage: {
     stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
     tabStore: LeafStore;
-    /** The handoff the reload that loaded this document handed it (prepaint.js). */
-    readonly handoff: object | null;
-    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
-    readonly handedFocus: boolean;
-    /** Whether the handoff puts the user back where they were, here (prepaint.js). */
-    placesUser(): boolean;
-    /** What this document hands on as it goes from now on (prepaint.js). */
-    handOnWith(handingOn: () => object | null): void;
+    /** The checkpoint of the entry this document arrived at, taken as it started
+     *  (prepaint.js, records/history.js). */
+    readonly checkpoint: object | null;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keepCheckpoint(checkpoint: object): void;
   };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */

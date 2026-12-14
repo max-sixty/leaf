@@ -732,7 +732,7 @@ export const FileEditor = Html.component({
       );
     },
     RetryPressed: ($) => retry($, "retry"),
-    FocusedStatus: ($, { on }) => ($.model.on === on ? $.model : $.evolve({ on })),
+    FocusedStatus: ($, { on }) => $.evolve({ on }),
     FileChanged: ($, { binding }) => {
       const file = $.model.open;
       if (file.binding !== binding) return $;
@@ -1167,7 +1167,10 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     .attr("aria-disabled", busy ? "true" : undefined)
                     .on("click", Msg.RetryPressed())
                     .on("focusin", Msg.FocusedStatus({ on: "retry" }))
-                    .on("focusout", Msg.FocusedStatus({ on: null })),
+                    // The window losing focus leaves the user on the control.
+                    .on("focusout", () =>
+                      Msg.FocusedStatus({ on: document.hasFocus() ? null : "retry" }),
+                    ),
               ),
               actionPress(
                 h,
@@ -1187,7 +1190,11 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     .attr("aria-expanded", "false")
                     .attr("tabindex", menuOpen ? "-1" : undefined)
                     .on("focusin", Msg.FocusedStatus({ on: "conflict" }))
-                    .on("focusout", Msg.FocusedStatus({ on: null }))
+                    .on("focusout", () =>
+                      Msg.FocusedStatus({
+                        on: document.hasFocus() ? null : "conflict",
+                      }),
+                    )
                     .children(
                       failure ? "Not saved" : "Changed on disk",
                       iconSvg(h, "down", "lf-file-editor-icon"),

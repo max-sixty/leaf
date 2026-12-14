@@ -54,7 +54,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { noop, ownEvent } from "/runtime/lib/effect-helpers.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import {
   agentName,
   answerWords,
@@ -745,8 +745,7 @@ const WatchDeck = Mount.makeStream(
                 if (
                   event.pointerType !== "touch" ||
                   !(target instanceof Element) ||
-                  // A press on a nested deck is that deck's.
-                  !ownEvent(event, host) ||
+                  target.closest("lf-deck") !== host ||
                   target.closest(TOUCH_CONTROLS)
                 )
                   return;

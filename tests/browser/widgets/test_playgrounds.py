@@ -2566,7 +2566,8 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     <h3 id="inner-ask-h">How round is the inner card?</h3>
     <lf-playground id="inner">
       <aside><label>Inner radius <input type="range" name="radius" min="0" max="28"
-        value="4"></label></aside>
+        value="4"></label>
+        <label><input type="checkbox" name="compact"> Inner compact</label></aside>
       <article id="inner-preview"><p>Inner preview.</p></article>
       <lf-playground-output id="inner-out">Inner <output for="radius"></output>px
       </lf-playground-output>
@@ -2597,3 +2598,9 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     expect(page.locator("#inner-out")).to_contain_text("Inner 28px")
     expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
     expect(inner).to_be_focused()
+    # So does a press on its checkbox, which takes the user and its check.
+    page.locator("#outer-try").focus()
+    compact = page.get_by_role("checkbox", name="Inner compact")
+    compact.click()
+    expect(compact).to_be_checked()
+    expect(compact).to_be_focused()

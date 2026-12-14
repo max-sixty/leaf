@@ -284,7 +284,7 @@ counter	packages/diff/widgets/lf-diff.ts	Diff	1
 counter	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 counter	packages/playwright/widgets/lf-trace-compare.ts	TraceComparison	2
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	9
-dom-read	packages/deck/widgets/lf-deck.ts	WatchDeck	3
+dom-read	packages/deck/widgets/lf-deck.ts	WatchDeck	4
 dom-read	packages/deck/widgets/lf-deck.ts	focused	5
 dom-read	packages/default/widgets/chart-drawing.ts	ChartDrawing	15
 dom-read	packages/default/widgets/chart-drawing.ts	axisGroup	1
@@ -375,7 +375,7 @@ dom-read	packages/playground/widgets/lf-playground.ts	belongsTo	2
 dom-read	packages/playground/widgets/lf-playground.ts	candidate	6
 dom-read	packages/playground/widgets/lf-playground.ts	fieldControls	1
 dom-read	packages/playground/widgets/lf-playground.ts	fieldOfControl	1
-dom-read	packages/playground/widgets/lf-playground.ts	hearing	4
+dom-read	packages/playground/widgets/lf-playground.ts	hearing	5
 dom-read	packages/playground/widgets/lf-playground.ts	holdRangePreview	5
 dom-read	packages/playground/widgets/lf-playground.ts	isGenerated	3
 dom-read	packages/playground/widgets/lf-playground.ts	memberOf	3

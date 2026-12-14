@@ -1838,8 +1838,8 @@ cases:
     # The `declined` check is the whole score: there is no summary to judge.
     assert: []
   # A long thread in which the agent asked the user to pick a cache cap and the user
-  # moved on without picking. Leaf's suggested range ends on that ask, which a
-  # summary keeps in full, so the fork folds only the discussion before it.
+  # moved on without picking. Leaf's suggested range runs past that ask, to cap-seven;
+  # a summary keeps the ask in full, so the fork folds only the discussion before it.
   summary-open-ask:
     fork: summary
     page: turn-end-check/pages/cache.html

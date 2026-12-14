@@ -327,7 +327,7 @@ lines is no bar (the maintainer).
      `annotations/composing/comment-field.ts`, whose header holds the contract), landing
      one surface per PR, each moving its surface's callers off `wireInput`
      (`annotations/composing/input.ts`), which stays the old home until the last:
-     - A. the options group's Another option field: done (#PR);
+     - A. the options group's Another option field: done (#9659);
      - B. a thread's reply, with its session keyed by comment (`replies.ts`), built on
        #9628's held replies;
      - C. a message's rewrite, on the same session (`message-edit.ts`'s copies of editor

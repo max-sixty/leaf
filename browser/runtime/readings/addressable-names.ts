@@ -36,7 +36,6 @@ import {
   CAPTIONS,
   elementReading,
   followFiling,
-  followWords,
   HEADING,
   named,
   SUMMARY,
@@ -313,15 +312,15 @@ const saysItself = (node: Nameable) =>
     ? [...authoredHolder(node).childNodes].some((child) => bareWords(child)?.trim())
     : node.children.some((child) => typeof child === "string" && child.trim()));
 // The label is read from the authored Source handed it, which a reader that takes `get`
-// follows with the settlements and the modules' options, or from a drawn element, which
-// it follows as the walk tells of a change to its words (`followWords`) or to what
-// names it, such as a <label> for it or a caption over it (`followFiling`).
+// follows with the settlements and the modules' options, or from a drawn element. A
+// drawn element's label follows the words it is read from, each reading following its
+// own (`elementReading`, `named`): a section named by its heading follows the heading,
+// not a counter a script rewrites further down. It follows what names the element, such
+// as a heading opening it, a <label> for it or a caption over it, as the walk refiles
+// (`followFiling`).
 export function addressableLabelWith(get: AtomRead, node: Nameable | null | undefined) {
   if (!node) return "";
-  if (drawn(node)) {
-    followWords(get, node);
-    followFiling(get);
-  }
+  if (drawn(node)) followFiling(get);
   const own = namingWords(get, ownNamingOf(get, node));
   if (own) return own;
   const said = widgetSays(get, node);

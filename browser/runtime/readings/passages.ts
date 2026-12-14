@@ -313,7 +313,7 @@ export const settlementsWith = (get: AtomRead): Settlements => get(settled.atom)
  * as a widget or a script redraws them. A reader of a Source element's words follows the
  * Source it holds and the settlements alone (`named`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
-export function followWords(get: AtomRead, node: Node) {
+function followWords(get: AtomRead, node: Node) {
   followDrawn(get, node);
   settlementsWith(get);
 }

@@ -80,7 +80,7 @@ atom-read	browser/runtime/features/details-shelf.ts	ring	1
 atom-read	browser/runtime/features/margin-bars.ts	createMarginBars	1
 atom-read	browser/runtime/features/version-comparison.ts	changedSince	1
 atom-read	browser/runtime/features/version-continuity.ts	createVersionContinuity	6
-atom-read	browser/runtime/features/version.ts	createVersionController	8
+atom-read	browser/runtime/features/version.ts	createVersionController	7
 atom-read	browser/runtime/features/version.ts	endComparison	1
 atom-read	browser/runtime/features/version.ts	pressComparison	1
 atom-read	browser/runtime/features/version.ts	toggleChangeCard	1
@@ -1187,7 +1187,7 @@ service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
 service-bridge	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
-service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	3
+service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
 service-bridge	browser/runtime/features/version.ts	comparisonLoad	2
 service-bridge	browser/runtime/features/version.ts	createVersionController	3

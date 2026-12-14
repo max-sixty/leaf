@@ -14,7 +14,7 @@
  * this module captures what the author wrote (`captureInitialDocument`) and writes what
  * a revision changes of it on `<html>` and `<body>` (`reviseAttributes`) and in the head
  * (`activateHead`), `records/leaf-root.js` draws each revision's body, and
- * `features/version-continuity.js` owns reading/editing continuity and reload handoff.
+ * `features/version-continuity.js` owns reading/editing continuity and document arrival.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
  * `changesSince` counts a comparison's changes without marking them.
@@ -723,9 +723,6 @@ export function createVersionController({
   // The delivery root removed when comparing this revision with the next.
   let authoredRoot = layerRoot(document);
   const seenAssetRoots: string[] = authoredRoot ? [authoredRoot] : [];
-  // The revision a revision's reload lands at; a reload into another runtime lands this
-  // one's.
-  let reloadRevision: number | null = null;
   let cancelReloadWait: (() => void) | null = null;
 
   const continuity = createVersionContinuity({
@@ -733,11 +730,6 @@ export function createVersionController({
     refreshThread,
     captureObligationCurrentLocation,
     restoreObligationCurrentLocation,
-    getAuthoredSource: () => authoredSource,
-    getReloadRevision: () => reloadRevision,
-    selectedBase: () => readAtom(selectedBaseAtom),
-    setPendingComparison: (base) => setDiff(false, null, base),
-    showComparison,
   });
 
   // A stamped version is historical and always pins. The active working document owns
@@ -1005,7 +997,6 @@ export function createVersionController({
   // Changed executable identity requires a fresh document.
   const reloadInto = (target: ServedRevision) => () => {
     forceActivation = false;
-    reloadRevision = target.revision;
     const marked = new URL(location.href);
     marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
     reloadAt(marked);

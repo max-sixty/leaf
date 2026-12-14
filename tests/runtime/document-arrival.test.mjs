@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const {
-  acceptHandoff,
   isRestoredNavigation,
   normalizeNavigationKind,
   readNavigationKind,
@@ -13,9 +12,6 @@ const baseInput = (overrides = {}) => ({
   offline: false,
   navigation: "navigate",
   hasEntryRecord: false,
-  hasHandoff: false,
-  handoffPlacesUser: false,
-  handoffHandedFocus: false,
   hasSavedView: false,
   savedViewRevision: undefined,
   threadId: null,
@@ -40,78 +36,15 @@ test("normalizeNavigationKind and isRestoredNavigation reconcile both browser AP
   assert.equal(readNavigationKind(), "navigate");
 });
 
-test("acceptHandoff enforces revision bounds", () => {
-  const older = { revision: 3 };
-  const same = { revision: 5 };
-  const newer = { revision: 6 };
-
-  assert.equal(acceptHandoff(null, 5), null);
-  assert.equal(acceptHandoff(undefined, 5), null);
-  assert.equal(acceptHandoff(same, null), null);
-  assert.equal(acceptHandoff({ carry: [] }, 5), null);
-  assert.equal(acceptHandoff(older, 5), older);
-  assert.equal(acceptHandoff(same, 5), same);
-  assert.equal(acceptHandoff(newer, 5), null);
-  assert.equal(acceptHandoff({ revision: 4.5 }, 5), null);
-  assert.equal(acceptHandoff({ revision: null }, 5), null);
-  assert.equal(acceptHandoff({ revision: "3" }, 5), null);
-  assert.equal(acceptHandoff({ revision: Number.NaN }, 5), null);
-  assert.equal(acceptHandoff({ revision: Number.POSITIVE_INFINITY }, 5), null);
-});
-
-test("Leaf reload handoff on the same entry yields focus when handed", () => {
-  const withHandedFocus = resolveDocumentArrival(
-    baseInput({
-      navigation: "reload",
-      hasEntryRecord: true,
-      hasHandoff: true,
-      handoffPlacesUser: true,
-      handoffHandedFocus: true,
-      threadId: "m1",
-    }),
-  );
-  assert.equal(withHandedFocus.handoffScope, "placed");
-  assert.equal(withHandedFocus.returnsRecordFocus, false);
-  assert.equal(withHandedFocus.aimsFragment, false);
-  assert.deepEqual(withHandedFocus.thread, { kind: "none" });
-  assert.equal(withHandedFocus.opensSavedComposer, false);
-
-  const withoutHandedFocus = resolveDocumentArrival(
-    baseInput({
-      navigation: "reload",
-      hasEntryRecord: true,
-      hasHandoff: true,
-      handoffPlacesUser: true,
-      handoffHandedFocus: false,
-    }),
-  );
-  assert.equal(withoutHandedFocus.returnsRecordFocus, true);
-
-  const noHandoff = resolveDocumentArrival(
-    baseInput({
-      navigation: "reload",
-      hasHandoff: false,
-      handoffPlacesUser: true,
-      handoffHandedFocus: true,
-    }),
-  );
-  assert.equal(noHandoff.handoffScope, "none");
-  assert.equal(noHandoff.returnsRecordFocus, true);
-});
-
-test("Back-before-boot handoff onto another entry applies document state only", () => {
+test("a reload's record places the page, whoever asked for the reload", () => {
   const arrival = resolveDocumentArrival(
-    baseInput({
-      navigation: "traverse",
-      hasEntryRecord: true,
-      hasHandoff: true,
-      handoffPlacesUser: false,
-      handoffHandedFocus: true,
-    }),
+    baseInput({ navigation: "reload", hasEntryRecord: true, threadId: "m1" }),
   );
-  assert.equal(arrival.handoffScope, "document");
-  assert.equal(arrival.returnsRecordFocus, true);
+  assert.equal(arrival.aimsFragment, false);
+  assert.deepEqual(arrival.thread, { kind: "none" });
+  assert.equal(arrival.opensSavedComposer, false);
   assert.equal(arrival.restoresSavedView(false, 5), false);
+  assert.equal(arrival.landsAutofocus(false, 5), false);
 });
 
 test("thread URL arrival obeys record precedence and fragment coexistence", () => {
@@ -199,11 +132,6 @@ test("savedView uses live currentRevision for restore and updated notice", () =>
   );
   assert.equal(missingRev.showsUpdatedNotice(5), false);
 
-  const withHandoff = resolveDocumentArrival(
-    baseInput({ hasHandoff: true, hasSavedView: true, savedViewRevision: 3 }),
-  );
-  assert.equal(withHandoff.restoresSavedView(false, 5), false);
-
   const onReload = resolveDocumentArrival(
     baseInput({
       navigation: "reload",
@@ -221,15 +149,12 @@ test("offline export keeps fragment aiming and thread URL arrival, disables onli
       offline: true,
       navigation: "navigate",
       hasEntryRecord: true,
-      hasHandoff: true,
-      handoffPlacesUser: true,
       hasSavedView: true,
       savedViewRevision: 1,
       threadId: "m2",
       hasFragmentTarget: true,
     }),
   );
-  assert.equal(offlineFresh.handoffScope, "none");
   assert.equal(offlineFresh.aimsFragment, true);
   assert.equal(offlineFresh.opensSavedComposer, false);
   assert.equal(offlineFresh.showsUpdatedNotice(5), false);

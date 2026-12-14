@@ -69,23 +69,51 @@
   // `page_delivery`).
   root.toggleAttribute("data-lf-interactive", true);
 
+  // The checkpoint the entry keeps for a reload (records/history.js): the record of
+  // where the user was, with the words and values typed into the page (`controls`).
+  type Carried = { words?: string; label?: string };
+  const carried = () =>
+    window.navigation?.currentEntry?.getState() as { controls?: Carried[] } | undefined;
+  // The words and values are the document's, not the entry's, so a document whose
+  // runtime hasn't started passes on those the checkpoint it arrived with carries to the
+  // entry it leaves from, wherever in the document the user has stepped by then, as with
+  // Back taken before Leaf starts. A runtime that has started writes its own checkpoint
+  // after this, over it (records/history.js).
+  const arrived = carried()?.controls;
+  const passOn = () => {
+    const checkpoint = carried();
+    if (arrived && !checkpoint?.controls)
+      window.navigation.updateCurrentEntry({
+        state: { ...checkpoint, controls: arrived },
+      });
+  };
+  window.addEventListener("beforeunload", passOn);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") passOn();
+  });
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
-  // wheel turn, on a page that shows is them acting here (`handingOn`). Delivery sends
-  // the body inside the source template (`#lf-source`), which shows nothing. The page
-  // shows once it has parsed and either Leaf's root has drawn it, removing the
-  // template (document-root.js, `mountDocument`), or a startup fault, which names
-  // itself on the root, has shown a copy of the source (`revealSource`). Firefox can
-  // send an arriving sandboxed window an inaccessible foreign wheel object, which is
-  // not this realm's Event.
-  let acted = false;
-  const shows = () =>
-    document.readyState !== "loading" &&
-    (!document.getElementById("lf-source") ||
-      root.hasAttribute("data-lf-startup-error"));
+  // wheel turn, on a page that couldn't start is them leaving the place the entry's
+  // checkpoint holds (records/history.js), which the reload that starts the page would
+  // otherwise put them back to, so the checkpoint keeps only the words and values it
+  // carries (`keepWords`). Delivery sends the body inside the source template
+  // (`#lf-source`), which shows nothing, and a startup fault, which names itself on the
+  // root, shows a copy of the source (`revealSource`). A page that starts writes its
+  // own checkpoint as it leaves. Firefox can send an arriving sandboxed window an
+  // inaccessible foreign wheel object, which is not this realm's Event.
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
     if (event.type !== "wheel") stayed();
-    if (shows()) acted = true;
+    if (
+      document.readyState === "loading" ||
+      !root.hasAttribute("data-lf-startup-error") ||
+      document.body.hasAttribute("data-lf-upgraded")
+    )
+      return;
+    const checkpoint = carried();
+    if (Object.keys(checkpoint ?? {}).some((key) => key !== "controls"))
+      window.navigation.updateCurrentEntry({
+        state: checkpoint?.controls ? { controls: checkpoint.controls } : {},
+      });
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
     window.addEventListener(type, heard, { capture: true, passive: true });
@@ -134,18 +162,9 @@
   const lockPage = () => {
     if (document.body.hasAttribute("data-lf-upgraded")) return;
     lock(document);
-    // What the document before this one carried: the handoff's, or where a reload hands
-    // none, as the user's own does, the record its entry keeps (records/history.js,
-    // `controls`).
-    const carried =
-      handoff?.carry ??
-      (
-        window.navigation?.currentEntry?.getState() as
-          | { controls?: Carried[] }
-          | undefined
-      )?.controls ??
-      [];
-    keepWords(carried);
+    // What the document before this one carried: the checkpoint its entry keeps
+    // (records/history.js, `controls`).
+    keepWords(carried()?.controls ?? []);
   };
   const onceParsed = (work: () => void) => {
     if (document.readyState === "loading")
@@ -314,33 +333,6 @@
     };
   };
   const tabStore = stored(() => sessionStorage, "session", scope);
-  // The handoff a reload hands the document it loads (features/version-continuity.js,
-  // `captureHandoff`): taken once from tab storage when this entry matches, and written
-  // back on departure or tab hide through `handOnWith`.
-  const HANDOFF_KEY = "lf-revision-handoff";
-  const entryId = () => window.navigation?.currentEntry?.id ?? null;
-  type Carried = { focus?: boolean; part?: string; words?: string; label?: string };
-  const handoff: { carry?: Carried[]; entry?: unknown } | null = (() => {
-    const storedHandoff = tabStore.get(HANDOFF_KEY);
-    tabStore.set(HANDOFF_KEY, null);
-    try {
-      const value = JSON.parse(storedHandoff || "null");
-      return value && value.entryId === (entryId() ?? false) ? value : null;
-    } catch {
-      return null;
-    }
-  })();
-  const placesUser = () =>
-    handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  const handedFocus = Boolean(
-    handoff?.carry?.some((record) => record.focus && record.part === undefined),
-  );
-  // A page whose runtime never starts hands on what came before as it came, apart from
-  // where the user was, once they have acted here (`entry`), until the runtime says what
-  // it hands on (`handOnWith`), and shows the words in it where the user can copy them
-  // (`keepWords`); a page that starts puts them back.
-  let handingOn: () => object | null = () =>
-    handoff && { ...handoff, ...(acted && { entry: null }) };
   // The words a reload carried into a page that couldn't start, each after the label of
   // the control they were typed in, after the notice that says so, in a box the user
   // can copy them from.
@@ -364,32 +356,5 @@
     kept.append("What you typed, kept until Leaf starts", box);
     document.body.prepend(kept);
   }
-  const handOn = (value: object | null) =>
-    tabStore.set(
-      HANDOFF_KEY,
-      value ? JSON.stringify({ ...value, entryId: entryId() }) : null,
-    );
-  let gone = false;
-  addEventListener("pagehide", (event) => {
-    gone = !event.persisted;
-    handOn(handingOn());
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") handOn(null);
-    else if (!gone) handOn(handingOn());
-  });
-  addEventListener("pageshow", (event) => {
-    if (event.persisted) handOn(null);
-  });
-  if (document.visibilityState === "hidden") handOn(handingOn());
-  window.lfStorage = {
-    stored,
-    tabStore,
-    handoff,
-    placesUser,
-    handedFocus,
-    handOnWith: (next) => {
-      handingOn = next;
-    },
-  };
+  window.lfStorage = { stored, tabStore };
 })();

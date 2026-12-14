@@ -726,11 +726,8 @@ NAME_AND_TOWN = (
     '<p id="later">Later.</p>'
 )
 
-# The handoff the tab holds for the page, if any (prepaint.js).
-STORED_HANDOFF = """() => {
-  const key = Object.keys(sessionStorage).find((key) => key.endsWith("lf-revision-handoff"));
-  return key ? JSON.parse(sessionStorage.getItem(key)) : null;
-}"""
+# The checkpoint the entry keeps for a reload, if any (records/history.js).
+CHECKPOINT = "() => navigation.currentEntry.getState() ?? null"
 
 # The page going hidden, as when the user switches tabs; a hidden tab the browser
 # discards goes with no `pagehide`, so what the tab holds then is what its next load
@@ -742,12 +739,12 @@ SHOW_AS = """(state) => {
 
 
 def carried_values(page):
-    """The values the tab's stored handoff carries, by control id, apart from the words
+    """The values the entry's checkpoint carries, by control id, apart from the words
     typed there it carries beside them."""
-    stored = page.evaluate(STORED_HANDOFF) or {}
+    stored = page.evaluate(CHECKPOINT) or {}
     return {
         record["id"]: record.get("state", {}).get("value")
-        for record in stored.get("carry", [])
+        for record in stored.get("controls", [])
         if "words" not in record
     }
 
@@ -1783,13 +1780,14 @@ def test_recovery_reloads_where_the_tab_keeps_nothing_and_nothing_needs_keeping(
 
 
 @pytest.mark.parametrize("arrives", ["back at its entry", "at another entry"])
-def test_a_handoff_written_as_the_page_hid_comes_back_only_to_its_entry(
+def test_a_checkpoint_a_page_hid_before_leaf_started_comes_back_only_to_its_entry(
     browser, serve, arrives
 ):
-    """The handoff a page writes as it hides, before Leaf has put back what a reload
-    carried, comes back to a document arriving at the same entry, as Back to a
-    document the browser didn't keep, or a discarded tab's return, brings, and to no
-    document at another entry of the page."""
+    """What a reload Leaf asked for carried stays in its entry's checkpoint while the
+    document it brought is hidden before Leaf starts, so it comes back to a document
+    arriving at the same entry, as Back to a document the browser didn't keep, or a
+    discarded tab's return, brings, and to no document at another entry of the
+    page."""
     url = live_url(serve(leaf_page("Restarted", NAME_AND_TOWN)))
     page = open_page(browser, url)
     page.locator("#who").fill("Ada")
@@ -1928,9 +1926,9 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     expect(thread_one).to_be_focused()
 
 
-def test_a_page_that_starts_hidden_keeps_its_handoff_in_the_tab(browser, serve):
+def test_a_page_that_starts_hidden_keeps_its_checkpoint(browser, serve):
     """A document a reload brings into a hidden tab, as Leaf's reload of a background
-    tab does, leaves the handoff it was given in the tab while it stays hidden, so a
+    tab does, leaves its entry's checkpoint as it came while it stays hidden, so a
     discard before Leaf has put back what it carries loses nothing."""
     page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
     page.locator("#who").fill("Ada")
@@ -1963,9 +1961,9 @@ def test_a_page_that_starts_hidden_keeps_its_handoff_in_the_tab(browser, serve):
 
 def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser, serve):
     """A page hidden before Leaf has started, after the user clicked in its prose, keeps
-    in the tab the values the reload Leaf asked for carried, which haven't reached the
-    page yet, for a tab the browser discards while hidden; shown again, it keeps
-    none."""
+    in its entry's checkpoint the values the reload Leaf asked for carried, which
+    haven't reached the page yet, for a tab the browser discards while hidden, and puts
+    them back once Leaf starts."""
     page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
     page.locator("#who").fill("Ada")
     page.locator("#town").fill("Paris")
@@ -1985,7 +1983,6 @@ def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser,
         page.evaluate(SHOW_AS, "hidden")
         hidden = carried_values(page)
         page.evaluate(SHOW_AS, "visible")
-        shown = page.evaluate(STORED_HANDOFF)
     finally:
         page.unroute("**/leaf.js")
         for route in module:
@@ -1994,7 +1991,8 @@ def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser,
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
     assert hidden == {"who": "Ada", "town": "Paris"}
-    assert shown is None
+    expect(page.locator("#who")).to_have_value("Ada")
+    expect(page.locator("#town")).to_have_value("Paris")
 
 
 def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
@@ -2063,24 +2061,12 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
     expect(page.locator("#who")).to_have_value("Ada")
 
 
-def test_a_reload_s_arrival_leaves_no_handoff_in_the_tab(browser, serve):
-    """Once the document a reload Leaf asked for brought has put back what it carried,
-    the tab holds no handoff, so no later load can bring those values back over the
-    user's newer ones."""
-    page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
-    page.locator("#who").fill("Ada")
-    page.evaluate("document.activeElement.blur()")
-    restart_under_another_runtime(page, serve)
-    expect(page.locator("#who")).to_have_value("Ada")
-    assert page.evaluate(STORED_HANDOFF) is None
-
-
 def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
     browser, serve
 ):
     """A page whose own leave prompt kept it from a reload Leaf asked for, and which
-    is then hidden, hands on the value the user typed after the earlier reload's
-    values came back, not the one that reload carried."""
+    is then hidden, writes into its checkpoint the value the user typed after the
+    earlier reload's values came back, not the one that reload carried."""
     page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
     page.locator("#who").fill("Ada")
     page.evaluate("document.activeElement.blur()")
@@ -2270,7 +2256,7 @@ def test_a_reload_returns_a_selection_beside_focus_on_a_control_of_the_page(
 ):
     """A passage the user selected on the page comes back after a reload Leaf asks
     for, though focus stands on a checkbox of the page's own, which holds no caret: the
-    handoff puts focus back on the checkbox, and the entry's record the selection."""
+    entry's checkpoint puts focus back on the checkbox and the selection beside it."""
     url = serve(
         leaf_page(
             "Restarted",

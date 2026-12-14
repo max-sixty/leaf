@@ -41,6 +41,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf.serving import server_rows as server_rows_model
+from leaf_dev.commands.preview import mark_preview
 
 DRIVER = Path(__file__).parents[1].joinpath("claude_code_driver.mjs")
 
@@ -316,6 +317,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
         "on_user": 3,
         "on_user_names": ["Which route?", "Poll interval"],
         "threads": {"open": 2, "unread": 1},
+        "preview": False,
         "activity": {
             "presence": "here",
             "state": "running",
@@ -384,6 +386,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         "on_user": 2,
         "on_user_names": ["Which route?", "Poll interval"],
         "threads": {"open": 0, "unread": 0},
+        "preview": False,
         "activity": {
             "presence": "here",
             "state": "waiting",
@@ -800,6 +803,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
         "on_user": 0,
         "on_user_names": [],
         "threads": {"open": 0, "unread": 0},
+        "preview": False,
         "activity": {
             "presence": "here",
             "state": "waiting",
@@ -1377,6 +1381,45 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     own.settle()
     assert own.environ.empty()
     own.quit()
+
+
+def test_the_band_draws_no_line_for_a_developer_preview(
+    page_dir, initialized_page, monkeypatch, spawn, sessionless, tmp_path
+):
+    """A session shows the user a developer preview, such as an example for Leaf's
+    catalog, from a page they work on together, so the band draws no line for the
+    preview. The session still holds it, so its long commands are limited while the
+    preview is the only page it holds."""
+    preview = initialized_page(tmp_path / "preview", ())
+    mark_preview(Path("example.html"), preview, Path("leaf"), True, "authored")
+    driven = ClaudeCode(spawn, "cc-preview", {})
+    holding_page(driven, preview, monkeypatch)
+    server_id = read_record(preview / "service.json")["server_id"]
+    server_rows_model.RowPublisher(preview, server_id).refresh()
+    assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
+    driven.settle()
+    while not driven.bands.empty():
+        drawn = driven.bands.get()
+        assert all(band_lines(drawn[s], s) == [] for s in ("terminal", "desktop"))
+    claim_page(page_dir)
+    serving(page_dir, 2)
+    hosting_model.handoff_page(page_dir)
+    server_id = read_record(page_dir / "service.json")["server_id"]
+    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    server = server_model.running_server(page_dir)
+    assert server is not None
+    row = rows_model.ROW.read(rows_model.row_path(page_dir))
+    assert row is not None
+    line = [(f"Leaf {row['row']['title']}", server["url"])]
+    wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        lambda drawn: all(
+            band_lines(drawn[surface], surface) == line
+            for surface in ("terminal", "desktop")
+        ),
+        failure="the band never showed the working page alone",
+    )
+    driven.quit()
 
 
 def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(

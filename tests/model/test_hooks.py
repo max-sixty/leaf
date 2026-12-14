@@ -226,7 +226,7 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
     hooks_model.cmd_pages({"session_id": "s1"})
     listed, released = map(json.loads, capsys.readouterr().out.splitlines())
     assert listed.get("title") == first
-    assert listed["pages"] == ([] if restarting else [leaf])
+    assert listed["pages"] == ([] if restarting else [{**leaf, "preview": False}])
     assert released == {"pages": [], "do": [], **({"title": last} if last else {})}
 
 

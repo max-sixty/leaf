@@ -39,7 +39,8 @@ import { unhandledRunner } from "../base/effect-runtime.js";
 import { Traffic, type TrafficService } from "../transport/traffic.js";
 import { Presence } from "../state/presence.js";
 import { DocumentConfig, type DocumentConfigShape, runtime } from "../state/context.js";
-import { applicationState } from "../state/semantic-state.js";
+import { readAtom } from "../base/state-atom.js";
+import { applicationState, stateApplying } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp } from "../transport/http.js";
 import { LiveLeaves } from "./live-leaves.js";
@@ -72,7 +73,6 @@ export type BufferedRead =
 export type StateFeedOptions = Readonly<{
   invalidateDom: () => Promise<unknown>;
   prepareActivation: ReturnType<typeof createVersionController>["prepareActivation"];
-  stateApplying?: () => boolean;
   stateInHand?: () => ServedState | null;
   receiveState?: (state: CompletedState) => Promise<unknown>;
 }>;
@@ -323,8 +323,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         );
         const runHttpPromise = yield* FiberSet.makeRuntimePromise();
 
-        const stateApplying =
-          options.stateApplying ?? (() => stateApplication.isApplying());
         const stateInHand =
           options.stateInHand ?? (() => stateApplication.stateInHand());
         const receiveState = options.receiveState ?? stateApplication.receiveState;
@@ -382,10 +380,10 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         // The clock has no state to replay; time-dependent paints remember their own
         // displayed readings.
         async function tick() {
-          if (stateApplying()) return;
+          if (readAtom(stateApplying.atom)) return;
           // A repaint through a reading paint has already reported its own failure.
           presence.tickClock(layerClient.reportCarried);
-          if (stateApplying()) return;
+          if (readAtom(stateApplying.atom)) return;
           registry.update(ticksAtom, (n) => n + 1);
         }
 
@@ -421,7 +419,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         }
 
         async function heartbeat() {
-          if (stateApplying()) return;
+          if (readAtom(stateApplying.atom)) return;
           try {
             if (
               runtime.statePhase === "ready" &&
@@ -492,7 +490,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           // The reading's own completions below ask less, since a newer read still in flight
           // would otherwise hold a return open for as long as that read takes.
           const feedQuiet = () =>
-            slot.phase === "idle" && !applyingReads && !stateApplying();
+            slot.phase === "idle" && !applyingReads && !readAtom(stateApplying.atom);
           const runReadLoop = () => {
             if (disposed) return;
             runReadHandle(
@@ -520,7 +518,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                           // An overtaken candidate may fulfill before the newer candidate
                           // finishes preparing or painting. Only the last applying read
                           // can restore protection; otherwise the freshness look closes it.
-                          if (applyingReads === 1 && !stateApplying())
+                          if (applyingReads === 1 && !readAtom(stateApplying.atom))
                             completeReadingReturn(returned);
                         },
                         async (error) => {
@@ -540,7 +538,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                     void readNothing(outcome.answer.fault)
                       .then(async () => {
                         await present();
-                        if (!applyingReads && !stateApplying())
+                        if (!applyingReads && !readAtom(stateApplying.atom))
                           completeReadingReturn(returned);
                       })
                       .catch(failed);

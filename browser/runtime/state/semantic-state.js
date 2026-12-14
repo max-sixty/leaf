@@ -4,7 +4,12 @@
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
-import {                invalidate, invalidation } from "../base/state-atom.js";
+import {
+
+  createStateAtom,
+  invalidate,
+  invalidation,
+} from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   createDocumentPass,
@@ -45,6 +50,11 @@ export const applicationState = createSemanticApplication({
 
 // The root, read once.
 export const readApplication = applicationState.peek;
+/** Whether an adopted reading is still being presented: Undo's key reads it through `get`,
+ *  so the key follows it as the presentation ends, and the state feed holds its reads
+ *  back while it is. `StateApplication` alone sets it (host/state-application.js,
+ *  `receiveState`); a test stands in for that. */
+export const stateApplying = createStateAtom(false);
 // A selection of one part of the root, its `atom` in `documentRuntime.registry`, kept
 // mounted for the page's life so one-off reads (`readAtom`) reuse the cached node.
 export const selectPart =    (

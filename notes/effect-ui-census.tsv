@@ -51,7 +51,7 @@ atom-read	browser/runtime/annotations/place-preview.ts	readPlace	1
 atom-read	browser/runtime/annotations/reactions.ts	anchorChoices	2
 atom-read	browser/runtime/annotations/reactions.ts	createReactionController	15
 atom-read	browser/runtime/annotations/reactions.ts	reactionChip	2
-atom-read	browser/runtime/application.ts	createApplication	11
+atom-read	browser/runtime/application.ts	createApplication	10
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
 atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
 atom-read	browser/runtime/base/snapshot.ts	createApplicationPublisher	3
@@ -83,7 +83,6 @@ atom-read	browser/runtime/features/version.ts	createVersionController	8
 atom-read	browser/runtime/features/version.ts	endComparison	1
 atom-read	browser/runtime/features/version.ts	pressComparison	1
 atom-read	browser/runtime/features/version.ts	toggleChangeCard	1
-atom-read	browser/runtime/host/state-application.ts	buildStateApplication	1
 atom-read	browser/runtime/panel/change-walk.ts	changeQualifier	1
 atom-read	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 atom-read	browser/runtime/panel/change-walk.ts	position	1
@@ -194,9 +193,9 @@ atom-read	browser/runtime/records/thread/replies.ts	remember	1
 atom-read	browser/runtime/records/thread/replies.ts	replyDraftsHold	1
 atom-read	browser/runtime/records/thread/replies.ts	restoreReplyEditing	1
 atom-read	browser/runtime/records/thread/replies.ts	setSessionOpen	1
-atom-read	browser/runtime/records/undo.ts	createUndo	15
-atom-read	browser/runtime/records/undo.ts	gestureWords	2
+atom-read	browser/runtime/records/undo.ts	createUndo	13
 atom-read	browser/runtime/records/undo.ts	placeOf	1
+atom-read	browser/runtime/records/undo.ts	retainGesture	1
 atom-read	browser/runtime/records/undo.ts	writtenIn	2
 atom-read	browser/runtime/records/views.ts	entryView	1
 atom-read	browser/runtime/records/views.ts	holds	1
@@ -395,7 +394,7 @@ dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
-dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
+dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	5
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-text-document.ts	ListingDrawing	4
 dom-write	packages/default/widgets/lf-text-document.ts	Readings	8
@@ -457,10 +456,6 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresente
 draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
 element-channel	packages/default/widgets/lf-chart.ts	ChartSurface	1
-element-channel	packages/default/widgets/lf-code.ts	Code	1
-element-channel	packages/default/widgets/lf-code.ts	ConnectCode	1
-element-channel	packages/default/widgets/lf-draft.ts	DraftEditing	1
-element-channel	packages/default/widgets/lf-text-document.ts	TextDocument	1
 element-channel	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
 element-channel	packages/playwright/widgets/lf-trace.ts	ConnectTrace	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
@@ -901,13 +896,11 @@ module-state	browser/runtime/records/block-controls.ts	cuts	1
 module-state	browser/runtime/records/block-controls.ts	footprints	1
 module-state	browser/runtime/records/block-controls.ts	home	1
 module-state	browser/runtime/records/block-controls.ts	placed	1
-module-state	browser/runtime/records/block-controls.ts	pressedPath	1
 module-state	browser/runtime/records/block-controls.ts	restanding	1
 module-state	browser/runtime/records/code-copy.ts	controls	1
 module-state	browser/runtime/records/code-copy.ts	copyable	1
 module-state	browser/runtime/records/code-copy.ts	deferred	1
 module-state	browser/runtime/records/code-copy.ts	focusedCopy	1
-module-state	browser/runtime/records/code-copy.ts	guardedBars	1
 module-state	browser/runtime/records/code-copy.ts	prepareDocumentBlocks	1
 module-state	browser/runtime/records/code-copy.ts	showing	1
 module-state	browser/runtime/records/code-copy.ts	wantedCopy	1
@@ -949,7 +942,6 @@ module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
 module-state	browser/runtime/records/media.ts	loading	1
 module-state	browser/runtime/records/media.ts	zoomableImages	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
-module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
@@ -975,6 +967,8 @@ module-state	browser/runtime/records/thread/thread-keys.ts	threadAtPlace	1
 module-state	browser/runtime/records/thread/threads-in-panel.ts	inPanel	1
 module-state	browser/runtime/records/thread/transcript.ts	nextSurface	1
 module-state	browser/runtime/records/thread/transcript.ts	nextTranscript	1
+module-state	browser/runtime/records/undo.ts	discards	1
+module-state	browser/runtime/records/undo.ts	gestures	1
 module-state	browser/runtime/records/views.ts	lastShownIds	1
 module-state	browser/runtime/records/views.ts	shown	1
 module-state	browser/runtime/records/walk-position.ts	walking	1

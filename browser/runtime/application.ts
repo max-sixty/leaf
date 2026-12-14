@@ -194,8 +194,6 @@ function createApplication({
 
   let queuedInvalidation = false;
   const stateApplication = () => getService(StateApplication);
-  const stateApplying = (get: AtomRead = readAtom) =>
-    stateApplication().isApplying(get);
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -368,7 +366,6 @@ function createApplication({
   });
 
   engagement = createEngagement({
-    hasPending,
     fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
     targetPickerOpen: () => targets.targetPickerOpen(readAtom),
   });
@@ -408,8 +405,6 @@ function createApplication({
 
   const undo = createUndo({
     post,
-    stateApplying,
-    unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
     arrive: anchorTravel.arrive,
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
@@ -1049,6 +1044,7 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
+    undo.layer,
     navigation.layer,
     walkOnMeLayer(() => queueWalk),
     goToLayer(() => goToSequence),

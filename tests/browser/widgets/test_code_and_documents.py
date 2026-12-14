@@ -5,7 +5,7 @@ import json
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
@@ -1144,13 +1144,38 @@ def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
     listing = page.locator("#log pre")
     expect(listing).to_be_visible()
     expect(listing).to_have_attribute("tabindex", "0")
-    expect(page.locator(".lf-code-copy")).to_have_count(1)
+    expect(page.get_by_role("button", name="Copy code")).to_have_count(1)
     rendered(page)
     assert page.evaluate("window.linesAsked") == 0
     page.get_by_role("tab", name="Long", exact=True).focus()
     page.keyboard.press("Tab")
     expect(page.locator("#tab-long")).to_be_focused()
     page.keyboard.press("Tab")
+    expect(listing).to_be_focused()
+
+
+def test_enter_on_a_text_document_copies_its_words(browser, serve):
+    """Enter on a text document's listing copies the document, as its Copy does, and
+    the listing names that key while the user is on it."""
+    url = serve(
+        leaf_page(
+            "Copied document",
+            '<lf-text-document id="doc" source="doc-text" class="language-python">'
+            "</lf-text-document>",
+        )
+    )
+    text = "first = 1\nsecond = 2\n"
+    page_data_model.cmd_data_set(serve.page_dir, "doc-text", text)
+    page = open_page(browser, url)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    listing = page.locator("#doc pre")
+    listing.focus()
+    expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator("#doc .lf-text-document-bar > *")).to_have_accessible_name(
+        "Code copied"
+    )
+    assert page.evaluate("navigator.clipboard.readText()") == text
     expect(listing).to_be_focused()
 
 
@@ -2283,7 +2308,7 @@ def test_a_tap_that_shows_a_blocks_toolbar_presses_none_of_its_marks(browser, se
     """A tap on a block shows its toolbar under the finger, so the tap's click can land
     on a mark the press never touched; only a press that began on the toolbar presses a
     mark. That holds for a mark whose own view hears its press, as Notes does, as for
-    Copy."""
+    Copy, a code listing's and a text document's alike."""
     url = serve(
         leaf_page(
             "notes",
@@ -2297,11 +2322,17 @@ def bracket(temp):
 </code></pre>
 <lf-note id="freeze" at="2">Freezing is the only threshold that matters.</lf-note>
 </lf-code>
+<lf-text-document id="doc" label="capture.log"><pre>first line
+second line</pre></lf-text-document>
+<p id="away">Words away from both blocks.</p>
 """,
         ),
     )
     context = browser.new_context(
-        viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True
+        viewport={"width": 390, "height": 760},
+        has_touch=True,
+        is_mobile=True,
+        permissions=["clipboard-read", "clipboard-write"],
     )
     page = open_page(browser, url, context=context)
     bar = page.locator("#walk .lf-code-bar")
@@ -2319,6 +2350,61 @@ def bracket(temp):
     expect(toggle).to_have_attribute("aria-label", "Hide notes")
     page.touchscreen.tap(*at)
     expect(note).to_be_hidden()
+
+    for block, toolbar in (
+        ("#walk .lf-code-source", bar),
+        ("#doc pre", page.locator("#doc .lf-text-document-bar")),
+    ):
+        # A tap away from the block, where no heading's link can take it, puts it away.
+        page.locator("#away").tap()
+        expect(toolbar).to_have_css("opacity", "0")
+        page.evaluate("navigator.clipboard.writeText('cleared')")
+        copy = toolbar.get_by_role("button", name="Copy code")
+        box = copy.bounding_box()
+        assert box
+        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.touchscreen.tap(*at)
+        expect(toolbar).not_to_have_css("opacity", "0")
+        rendered(page)
+        assert page.evaluate("navigator.clipboard.readText()") == "cleared", block
+        page.touchscreen.tap(*at)
+        expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
+        assert page.evaluate("navigator.clipboard.readText()") != "cleared", block
+
+
+def test_enter_on_a_code_block_in_a_note_copies_that_code(browser, serve):
+    """A code block in a listing's note is a block of its own: Enter on it copies its
+    code, and Enter on the listing's source copies the listing."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Note with code",
+                """
+<h1 id="t">Brackets</h1>
+<lf-code id="walk"><pre><code class="language-python">
+def bracket(temp):
+    return "steel"
+</code></pre>
+<lf-note id="hint" at="2">Try <pre><code>bracket(-1)</code></pre></lf-note>
+</lf-code>
+""",
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+
+    def copies(selector, expected):
+        page.locator(selector).focus()
+        page.keyboard.press("Enter")
+        wait_for(
+            lambda: page.evaluate("navigator.clipboard.readText()").strip(),
+            lambda text: text == expected,
+            failure=f"Enter on {selector} never copied {expected!r}",
+        )
+
+    copies("#hint pre", "bracket(-1)")
+    copies("#walk .lf-code-source", 'def bracket(temp):\n    return "steel"')
 
 
 def test_a_reader_hides_a_blocks_notes_to_read_its_code_whole(browser, serve):
@@ -2360,7 +2446,9 @@ print("no notes")
         "marks => marks.map(m => m.getAttribute('aria-label'))"
     ) == ["Hide notes", "Copy code"]
     expect(page.locator("#plain .lf-code-bar > *")).to_have_count(1)
-    expect(page.locator("#plain .lf-code-bar > .lf-code-copy")).to_have_count(1)
+    expect(
+        page.locator('#plain .lf-code-bar > [aria-label="Copy code"]')
+    ).to_have_count(1)
     expect(note).to_be_visible()
     page.mouse.move(0, 0)
     expect(bar).to_have_css("opacity", "0")

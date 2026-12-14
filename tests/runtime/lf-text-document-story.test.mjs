@@ -1,9 +1,9 @@
 /* A text document's update as stories (`Story`, effect/ui/testing): what the press
    under its readings does, what the measures its drawing reports change, and what a
    double-click in the preview of an editor's file asks of Leaf, with no page behind
-   it; and, as a scene, what its view names while a new value is still drawing. The
-   drawing itself, its rows, colour and measures, is the browser suite's
-   (tests/browser/widgets/test_code_and_documents.py). */
+   it; and, as a scene, what its view names and the rows it draws while a new value is
+   still drawing. The browser's work on the drawing, its colour and measures, is the
+   browser suite's (tests/browser/widgets/test_code_and_documents.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
@@ -40,6 +40,8 @@ const props = {
 };
 const rest = {
   drawn: undefined,
+  listing: { runs: [], made: 0 },
+  lineLength: null,
   settled: undefined,
   failed: null,
   all: false,
@@ -69,9 +71,11 @@ test("the measures the drawing reports are what the view draws", () =>
   story((s) => {
     s.send(TextDocumentMessage.HeldSource({ block: "212.5px" }));
     s.send(TextDocumentMessage.Overflowed({ overflows: true }));
-    assert.deepEqual(s.model, { ...rest, overflows: true, previewBlock: "212.5px" });
+    s.send(TextDocumentMessage.MeasuredLines({ columns: 80, tab: 2 }));
+    const measured = { previewBlock: "212.5px", lineLength: { columns: 80, tab: 2 } };
+    assert.deepEqual(s.model, { ...rest, ...measured, overflows: true });
     s.send(TextDocumentMessage.Overflowed({ overflows: false }));
-    assert.deepEqual(s.model, { ...rest, previewBlock: "212.5px" });
+    assert.deepEqual(s.model, { ...rest, ...measured });
   }));
 
 test("a double-click in an editor's preview puts the editor's caret on its line", () =>
@@ -112,6 +116,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
       { args: {} },
       () => Stream.empty,
     );
+    const Listing = Mount.makeStream("Listing", { args: {} }, () => Stream.empty);
     const s = yield* Scene.make(TextDocument, props);
     s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
@@ -133,10 +138,15 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .expect(Locator.attr("data-lf-datum", "preview"))
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
         .expect(Locator.tag("button"))
-        .toHaveText(`Show all ${count} lines`);
+        .toHaveText(`Show all ${count} lines`)
+        // The rows, as a scene reads text, its white space collapsed.
+        .expect(Locator.tag("code"))
+        .toHaveText(/** @type {any} */ (file).text.replace(/\s+/g, " ").trim());
     s.expectMount(readings(readmeReading, undefined));
+    s.expectMount(Listing);
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
     s.expectMount(readings(readmeReading, readmeReading));
+    s.expectMount(Listing);
     named(readme, "3");
     // The editor opens another file: the readings start drawing it, and until its rows
     // stand, what the view says is of the file on screen.
@@ -145,6 +155,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     named(readme, "3");
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
     s.expectMount(readings(configReading, configReading));
+    s.expectMount(Listing);
     named(config, "4");
     // A drawing that fails shows why, unless its file has given way to another.
     const failures = () =>

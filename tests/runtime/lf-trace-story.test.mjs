@@ -247,11 +247,19 @@ test("a capture that stands while focus is in the image viewport takes the focus
     s.send({ _tag: "CommittedPicture", id: "i2", viewed: true });
     assert.deepEqual(focusing(), ["Trace.canvas[i2]"]);
     for (const { command } of [...s.pending]) s.resolve(command, Component.noop);
-    // A capture that fails to show takes nothing, and focus that leaves the viewport
-    // leaves the next capture to stand without it.
+    // A capture that fails to show takes nothing.
     s.send({ _tag: "CommittedPicture", id: "i3", viewed: false });
     assert.deepEqual(focusing(), []);
-    s.send({ _tag: "FocusedViewport", holds: false });
+    // Focus that left the viewport is read where it went: the window losing it keeps
+    // it there.
+    s.send({ _tag: "LeftViewport" });
+    const [{ command: away }] = s.pending;
+    assert.equal(away.name, "LeaveTraceViewport");
+    s.resolve(away, { _tag: "FocusedViewport", holds: true });
+    assert.equal(s.model.viewportFocused, true);
+    // Focus that leaves the viewport leaves the next capture to stand without it.
+    s.send({ _tag: "LeftViewport" });
+    s.resolve(s.pending[0].command, { _tag: "FocusedViewport", holds: false });
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     assert.deepEqual(focusing(), []);
   }));

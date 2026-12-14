@@ -968,6 +968,7 @@ const Message = UiSchema.TaggedEnum({
   PannedImage: { x: Schema.Number, y: Schema.Number },
   CommittedPicture: { id: Schema.String, viewed: Schema.Boolean },
   FocusedViewport: { holds: Schema.Boolean },
+  LeftViewport: {},
   InspectedPicture: { id: Schema.String, view: ImageView, ratio: Schema.Number },
   ScaledPicture: { id: Schema.String, ratio: Schema.Number, canvas: Size },
   GrabbedPicture: { touch: Schema.Boolean },
@@ -2041,6 +2042,25 @@ const partRank = (element: Element) =>
 const isRecording = (value: unknown): value is Recording =>
   typeof value === "object" && value !== null && "archive" in value;
 
+// Where focus that left the image viewport went, read once the work that moved it has
+// run, since a capture that takes the last one's place moves focus out of the removed
+// canvas and into its own. It holds where the viewport keeps the active element of its
+// tree, a host standing for focus in its own shadow tree, as it does while the window
+// is in the background, the reader in the terminal while the agent records.
+const LeaveViewport = Command.make("LeaveTraceViewport", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+    const root = viewport?.getRootNode();
+    return Message.FocusedViewport({
+      holds:
+        viewport !== null &&
+        (root instanceof Document || root instanceof ShadowRoot) &&
+        viewport.contains(root.activeElement),
+    });
+  }),
+);
+
 // A moment chosen from the Moments list travels to its evidence once its capture
 // stands. The gesture behind it is captured as the travel starts, before any wait
 // (dom/user-intent.js); the travel waits for the capture to decode, the load playback
@@ -2954,12 +2974,9 @@ function draw(
                 h.div
                   .ref(ImageViewportRef)
                   .class(IMAGE_VIEWPORT)
-                  // Focus stays in the viewport while the window is in the
-                  // background, where the document has lost focus but kept its
-                  // active element, so a capture that stands meanwhile takes it.
                   .on("focusin", () => Message.FocusedViewport({ holds: true }))
                   .on("focusout", ({ within }) =>
-                    Message.FocusedViewport({ holds: within || !document.hasFocus() }),
+                    within ? undefined : Message.LeftViewport(),
                   )
                   .attrs({
                     style: extent
@@ -3549,6 +3566,7 @@ export const Trace = Html.component({
           ? $.evolve({ frame: id, failed: null })
           : $,
     FocusedViewport: ($, { holds }) => $.evolve({ viewportFocused: holds }),
+    LeftViewport: ($) => $.run(LeaveViewport.make()),
     MeasuredViewport: ($, { width }) =>
       width === 0 && $.model.playing
         ? commit($, {

@@ -261,9 +261,9 @@ range.
 
 Fold what compresses most: settled detail and finished exchanges whose outcome a few
 sentences carry. Keep in full messages whose exact wording still matters to the current
-exchange (such as a question a kept answer replies to, or a framing opener). Folded
-messages that still ask the user something stay on On Me and unfold when navigated to;
-keep them in full or state what they ask in the summary if needed. Include any earlier
+exchange (such as a question a kept answer replies to, or a framing opener), and every
+message that still asks the user something. Where a question no longer applies, retire it
+(`authoring-on-me.md`) before folding its message. Include any earlier
 summaries in the new range so it replaces them into one unified account rather than a row
 of summaries (`leaf thread summarize` notes when multiple active summaries remain).
 

@@ -53,6 +53,7 @@ import {
   RecordAction,
   type SourceElement,
   type SourceNode,
+  sourceText,
   TakeBack,
   type WidgetKeys,
   WidgetOutput,
@@ -63,6 +64,7 @@ import {
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
+import { FilterShare, type FilterReport } from "./filter-share.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
@@ -151,28 +153,33 @@ const EMPTY_REFS: Readonly<Record<string, GroupRef>> = Object.freeze({});
 const EMPTY_FACTS: GroupFacts = Object.freeze({ changes: 0, refs: EMPTY_REFS });
 const EMPTY_FACTS_ATOM = Atom.make<GroupFacts>(EMPTY_FACTS);
 
-// Reactive page facts needed only when a group is `settled` (comparison change count) or
-// has options pointing at >1 distinct `for="..."` target blocks. Returns a shared zero-
-// subscription constant atom for ordinary groups.
+/** What a group's page facts read: its id, whether it is `settled`, and the distinct
+ *  `for` targets its options point at. */
+type FactsKey = Readonly<{ id: string; settled: boolean; targets: readonly string[] }>;
+
+const pageFactsOf = Atom.family((key: FactsKey) =>
+  Atom.make((get): GroupFacts => {
+    const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
+    if (!key.targets.length) return { changes, refs: EMPTY_REFS };
+    const refs: Record<string, GroupRef> = {};
+    for (const target of key.targets) {
+      if (!target || refs[target]) continue;
+      const block = sourceById(get, target) as SourceElement | undefined;
+      refs[target] = {
+        target,
+        text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
+      };
+    }
+    return { changes, refs };
+  }),
+);
+
+// A group reads page facts only when it is `settled` (its comparison change count) or
+// its options point at more than one distinct `for` target block. Every other group
+// shares one constant atom that subscribes to nothing.
 const GroupPageFacts = UiAtom.family(
-  (key: string) => {
-    if (!key) return EMPTY_FACTS_ATOM;
-    const [id = "", settledFlag = "0", targetsKey = ""] = key.split("\0");
-    return Atom.make((get): GroupFacts => {
-      const changes = settledFlag === "1" && id ? comparisonChanges(get, id).length : 0;
-      if (!targetsKey) return { changes, refs: EMPTY_REFS };
-      const refs: Record<string, GroupRef> = {};
-      for (const target of targetsKey.split(",")) {
-        if (!target || refs[target]) continue;
-        const block = sourceById(get, target) as SourceElement | undefined;
-        refs[target] = {
-          target,
-          text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
-        };
-      }
-      return { changes, refs };
-    });
-  },
+  (key: FactsKey) =>
+    key.settled || key.targets.length ? pageFactsOf(key) : EMPTY_FACTS_ATOM,
   { name: "Options.pageFacts" },
 );
 
@@ -235,10 +242,9 @@ const groupConfig = (props: OptionsProps): GroupConfig => {
   };
 };
 
-const factsKeyFor = (props: OptionsProps): string => {
-  const config = groupConfig(props);
-  if (!config.settled && !config.forTargets.length) return "";
-  return `${config.id}\0${config.settled ? "1" : "0"}\0${config.forTargets.join(",")}`;
+const factsKeyFor = (props: OptionsProps): FactsKey => {
+  const { id, settled, forTargets } = groupConfig(props);
+  return { id, settled, targets: forTargets };
 };
 
 type OptionEntry = Readonly<{
@@ -310,6 +316,32 @@ const choiceOutput = (
 };
 type ChoiceOutput = ReturnType<typeof choiceOutput>;
 
+const optionsFilterReport = (props: OptionsProps): FilterReport => {
+  const { authored } = groupConfig(props);
+  const options = allOptions(props);
+  const picked = new Set(pickedIds(props, options));
+  const authoredById = new Map(authored.map((o) => [o.attrs.id ?? "", o]));
+  const groupData: Record<string, string> = {};
+  for (const [k, v] of Object.entries(props.attrs ?? {})) {
+    if (k.startsWith("data-")) groupData[k] = v;
+  }
+  return options.map((option) => {
+    const node = authoredById.get(option.id);
+    const attrs: Record<string, string> = { ...groupData };
+    if (node) {
+      for (const [k, v] of Object.entries(node.attrs)) {
+        if (k.startsWith("data-")) attrs[k] = v;
+      }
+    }
+    return {
+      key: node ? node.key : `added:${option.id}`,
+      selected: picked.has(option.id),
+      attrs,
+      text: node ? `${option.name} ${sourceText(node)}` : option.name,
+    };
+  });
+};
+
 const identitiesOf = (config: GroupConfig, optionIds: readonly string[]) =>
   config.choosable
     ? [
@@ -353,7 +385,12 @@ const groupKeys = (
   config: GroupConfig,
   state: WidgetState | undefined,
   identities: readonly string[],
-  faces: readonly { id: string; title: string; recommended: boolean }[],
+  faces: readonly {
+    id: string;
+    title: string;
+    recommended: boolean;
+    filteredOut: boolean;
+  }[],
   picked: ReadonlySet<string>,
 ): DrawnKeys<OptionsMessage> => {
   const { offered, multiple, choosable } = config;
@@ -367,14 +404,14 @@ const groupKeys = (
   return {
     title: SECTION,
     rows: [
-      ...faces.map(({ id: optId, title, recommended }) => ({
+      ...faces.map(({ id: optId, title, recommended, filteredOut }) => ({
         id: `option.choose-${optId}`,
         contextKeys: digit(`choose:${optId}`),
         decision: true,
         title,
         recommended,
         chosen: picked.has(optId),
-        when: choosing,
+        when: choosing && !filteredOut,
         message: OptionsMessage.Picked({ id: optId }),
       })),
       ...(offered
@@ -419,6 +456,7 @@ interface DrawnOption {
   readonly id: string;
   readonly title: string;
   readonly recommended: boolean;
+  readonly filteredOut: boolean;
   readonly face: Face;
 }
 
@@ -440,6 +478,7 @@ const renderGroupChildren = (
   offered: boolean,
   faceById: ReadonlyMap<string, Face>,
   collapsed: boolean,
+  visibleKeys: ReadonlySet<string> | null,
 ) => [
   ...children.map((child) => {
     if (isSourceOption(child)) {
@@ -454,6 +493,7 @@ const renderGroupChildren = (
           offered,
           face,
           collapsed,
+          filteredOut: visibleKeys !== null && !visibleKeys.has(child.key),
         });
     }
     return drawSource(h, child);
@@ -472,6 +512,7 @@ const renderGroupChildren = (
         offered,
         face,
         collapsed,
+        filteredOut: visibleKeys !== null && !visibleKeys.has(`added:${id}`),
       }),
     ];
   }),
@@ -497,6 +538,11 @@ export const Options = Html.component({
     facts: {
       provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
+    },
+    filter: {
+      provider: FilterShare,
+      optional: true,
+      report: (_model, props) => optionsFilterReport(props),
     },
   },
 }).make({
@@ -593,6 +639,10 @@ export const Options = Html.component({
       authored,
     } = config;
     const { changes, refs } = h.reads.facts;
+    const filter = h.reads.filter;
+    const visibleKeys =
+      filter !== null && filter !== undefined ? new Set(filter) : null;
+    const authoredById = new Map(authored.map((o) => [o.attrs.id ?? "", o]));
     const options = allOptions(props, refs);
     const picked = new Set(pickedIds(props, options));
     const { open } = model;
@@ -604,10 +654,12 @@ export const Options = Html.component({
     const faces: DrawnOption[] = options.map((option, index) => {
       const checked = picked.has(option.id);
       const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
+      const key = authoredById.get(option.id)?.key ?? `added:${option.id}`;
       return {
         id: option.id,
         title: option.name,
         recommended: option.recommended,
+        filteredOut: visibleKeys !== null && !visibleKeys.has(key),
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
@@ -668,6 +720,7 @@ export const Options = Html.component({
               offered,
               faceById,
               collapsed,
+              visibleKeys,
             ),
             offered
               ? h.form

@@ -2891,6 +2891,75 @@ def test_a_wheel_up_a_card_as_its_answer_arrives_goes_where_it_takes_the_reader(
     assert transcript.evaluate("list => list.scrollTop") < stood - 200
 
 
+def test_an_answer_that_widens_its_card_is_placed_in_the_card_at_its_new_width(
+    browser, serve
+):
+    """A long answer widens the slim card it arrives in (thread-preview.js,
+    `standsTall`), and the card places the answer once its box stands at the new width
+    (card.ts, `CardWork`): with the user's comment above it, the answer fits the wider
+    card, so the card shows it whole, where at the card's first width it ran past the
+    box's foot and would have stood behind New reply."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 2000, 500)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    slim = preview.bounding_box()["width"]
+    agent_says(page, serve.page_dir, "Each closes elsewhere. " * 24)
+    expect(preview.locator(".lf-msg", has_text="Each closes")).to_have_count(1)
+    rendered(page)
+    assert preview.bounding_box()["width"] > slim + 100
+    expect(preview.locator(".lf-new-reply")).to_have_count(0)
+    transcript = preview.locator(".lf-thread-transcript")
+    assert (
+        transcript.evaluate(
+            "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+        )
+        <= 2
+    )
+
+
+def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
+    browser, serve
+):
+    """A pass of the margin's layout that stands the card where it stood, its box at the
+    same size, places nothing in the card again: the user's turn and New reply stay
+    where the answer's placement left them (card.ts, `CardWork`)."""
+    page, preview, transcript = open_long_thread(browser, serve)
+    press = preview.locator(".lf-new-reply")
+    preview.locator(".lf-thread-reply leaf-text").click()
+    page.keyboard.insert_text("And over the weekend?")
+    with sending(page, "the turn"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    rendered(page)
+    agent_says(
+        page,
+        serve.page_dir,
+        "It would. " + "Someone stays on call through Sunday. " * 60,
+    )
+    expect(press).to_have_text("New reply")
+    rendered(page)
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    page.mouse.move(5, 5)
+    transcript.evaluate("list => list.scrollBy(0, -40)")
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    stood = transcript.evaluate("list => [list.scrollTop, list.clientHeight]")
+    passes = page.evaluate(
+        """() => new Promise((done) => {
+          let passes = 0;
+          document.addEventListener('lf-margin-layout', () => passes++);
+          document.dispatchEvent(new CustomEvent('lf-margin-layout'));
+          requestAnimationFrame(() => requestAnimationFrame(() => done(passes)));
+        })"""
+    )
+    assert passes >= 1
+    rendered(page)
+    assert transcript.evaluate("list => [list.scrollTop, list.clientHeight]") == stood
+    expect(press).to_have_text("New reply")
+
+
 @pytest.mark.parametrize("progress", [False, True])
 def test_an_answer_a_card_followed_says_new_reply_once_its_picture_outgrows_it(
     browser, serve, progress

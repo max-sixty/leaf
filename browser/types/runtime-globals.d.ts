@@ -1,33 +1,3 @@
-/** A control's state as a reload carries it, one kind per control. */
-type ControlState =
-  | { open: boolean }
-  | { checked: boolean }
-  | { chosen: string[] }
-  | { value: string };
-
-/** Document input vocabulary and the controls the user changed, from the earliest
- *  installed owner. */
-interface DocumentInputs {
-  readonly textField: "leaf-text";
-  readonly textBox: string;
-  holdsTick(node: Element): node is HTMLInputElement;
-  holdsValue(node: Element): node is HTMLElement & { value: string };
-  /** The state a reload carries for a control (`base/document-inputs.js`). */
-  controlState(node: Element): ControlState | null;
-  /** The controls the user has changed in this document (base/document-inputs.js). */
-  readonly changed: Iterable<Element> & {
-    has(node: Element): boolean;
-    add(node: Element): void;
-    delete(node: Element): void;
-  };
-  /** Whether a field has held a password, whose words nothing carries or records. */
-  secret(node: EventTarget | null | undefined): boolean;
-  /** The words `records` carry, each after its control's label. */
-  wordsOf(records: readonly { words?: string; label?: string }[]): string;
-  /** Whether the user has changed `node` in this document (base/document-inputs.js). */
-  edited(node: Element): boolean;
-}
-
 // What Leaf's classic scripts hang on the page's globals for its modules to read.
 // `prepaint.js` and `bootstrap.js` run before any module, so they cannot export
 // what they build. Required document-runtime capabilities belong to `window`;
@@ -68,35 +38,6 @@ type LeafActionRole =
   | "fold"
   | "proxy";
 
-/** Root-state writers required by bootstrap before runtime modules load. */
-interface LeafRootState {
-  setRuntimeRootAttribute(node: Element, name: string, value: unknown): void;
-  setRuntimeRootStyle(
-    node: ElementCSSInlineStyle,
-    property: string,
-    value: string,
-    priority?: string,
-  ): void;
-  removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  attributes(node: Element): Set<string>;
-  styles(node: ElementCSSInlineStyle): Set<string>;
-}
-
-/** A sample child's channel to the page that embeds it (`bootstrap.js`). */
-interface LeafSampleBridge {
-  ready: Promise<void>;
-  readonly settings: import("../runtime/base/sample-protocol.js").SampleSettings;
-  send(value: import("../runtime/base/sample-protocol.js").ChildMessage): void;
-  receive(
-    callback: (
-      data: import("../runtime/base/sample-protocol.js").ParentMessage,
-    ) => void,
-  ): void;
-  present(): void;
-  /** Set once the bootstrap has built what a connected sample wears. */
-  install(): void;
-}
-
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
@@ -113,13 +54,16 @@ interface Window {
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
   };
-  lfRootState: LeafRootState;
+  /** A live sample's connection to the page that frames it, once its host offers one;
+   *  undefined in a document no host frames (`bootstrap.js`). */
+  lfSampleConnection?: Promise<
+    import("../runtime/base/sample-protocol.js").SampleConnection
+  >;
 }
 
 interface HTMLElement {
   /** The exception behind the first startup fault, kept before modules load. */
   lfStartupException?: { name: string; message: string; stack?: string } | null;
-  lfSample?: LeafSampleBridge;
 }
 
 interface Element {
@@ -165,11 +109,6 @@ interface HTMLScriptElement {
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
   lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
-}
-
-interface Window {
-  /** The sample bridge, kept across a sample child's document swaps. */
-  lfSampleBridge?: LeafSampleBridge;
 }
 
 /** The runtime's own elements, by tag, as each module defines it. */

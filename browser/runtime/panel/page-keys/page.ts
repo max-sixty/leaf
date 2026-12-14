@@ -17,7 +17,7 @@
 
    Boot reports them (`declarePageKeys`, leaf.ts). */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { sampleNotice } from "../../host/sample-child.js";
+import { inSample, sendToHost } from "../../base/sample-port.js";
 import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
@@ -68,7 +68,7 @@ const SAMPLE_RETURN = "navigation.sample.return";
 const escapeAt = (get: AtomRead): KeyRow | null => {
   const on = focused(get, document);
   if (!on || on === document.body)
-    return document.documentElement.lfSample
+    return inSample
       ? {
           command: SAMPLE_RETURN,
           title: "return to containing page",
@@ -154,7 +154,7 @@ export function declarePageKeys() {
         case BACK_TO_PAGE:
           return letGo();
         case SAMPLE_RETURN:
-          return sampleNotice({ type: "return" });
+          return sendToHost({ type: "return" });
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
           return nativePress(focused(readAtom))?.();

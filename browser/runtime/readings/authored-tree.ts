@@ -456,20 +456,20 @@ export type FlushHook = Readonly<{
   dispose?: () => void;
 }>;
 
-/** Tree-level `Renderer.onFlush` subscription running the hook `makeHook` gives before
- *  and after each draw, `before` hearing whether `sourceAtom` changed since the last
- *  flush: the page's source, where that is a live revision, or what a surface draws,
- *  such as Page Map's entries. */
+/** Tree-level `Renderer.onFlush` subscription running the hook `makeHook` gives, from
+ *  the tree's atom registry, before and after each draw, `before` hearing whether
+ *  `sourceAtom` changed since the last flush: the page's source, where that is a live
+ *  revision, or what a surface draws, such as Page Map's entries. */
 export const flushSubscription = (
   name: string,
-  makeHook: () => FlushHook,
+  makeHook: (registry: AtomRegistry.AtomRegistry) => FlushHook,
   sourceAtom: Atom.Atom<unknown>,
 ): Subscription.Subscription<never, AtomRegistry.AtomRegistry> =>
   Subscription.make(name, [], () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const hook = makeHook();
         const registry = yield* AtomRegistry.AtomRegistry;
+        const hook = makeHook(registry);
         let lastSeen = registry.get(sourceAtom);
         yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
         yield* Renderer.onFlush({

@@ -26,11 +26,6 @@ import {
   PlaygroundShare,
 } from "../../packages/playground/widgets/lf-playground.js";
 
-window.lfRootState ??= {
-  setRuntimeRootAttribute(root, name, value) {
-    root.setAttribute(name, value);
-  },
-};
 markPagePresented();
 
 /** @type {Map<string, { values: any, instruction: any, send: (msg: any) => void }>} */

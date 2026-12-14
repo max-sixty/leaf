@@ -6270,10 +6270,10 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
     assert 0 <= start["top"] and start["bottom"] <= 600, start
 
 
-# What the page hears as it starts that its input clock counts as the user's
-# (base/document-inputs.js), and where focus lands: startup reopens a saved draft only while
+# What the page hears as it starts that it counts as the user's input
+# (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
 # neither has moved (`recoverComposer` in leaf.js). Registered before the reload, so its
-# listeners come before the clock's.
+# listeners come before the count's.
 HEARD_AS_IT_STARTS = """(() => {
   const heard = (window.__lfHeard = []);
   const named = (node) =>

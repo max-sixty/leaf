@@ -202,7 +202,6 @@ import { overlapsAcross } from "../../lib/rect.js";
 
 
 
-
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
@@ -421,6 +420,18 @@ sheet.replaceSync(`
 
 
 
+/** The words, selection and undo history a field holds, as data another field takes up
+ *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
+ *  editor's state. */
+
+
+
+
+
+
+
+
+
 // The field's editor (field-editor.js), once CodeMirror under it has loaded. It loads as
 // soon as the page has presented, as an arrival the page answers for, so a field the
 // user arrives in builds its editor in the turn that brings them, as it did when
@@ -435,6 +446,16 @@ afterPresentation(loadEditor);
 // builds.
 // `base` is the words the history starts from, which a `value` write sets and the
 // user's typing doesn't.
+// A draft's words, caret and steps in a draft of its own, which a field may go on
+// changing while another holds the first.
+const copyDraft = (draft       ) =>
+  Object.assign(new Draft(draft.text), {
+    base: draft.base,
+    anchor: draft.anchor,
+    head: draft.head,
+    steps: [...draft.steps],
+  });
+
 class Draft {
 
 
@@ -1119,32 +1140,32 @@ class LeafText extends HTMLElement {
     this.#change((module) => module.startHistory());
   }
 
-  /** Adopt words, selection, and CodeMirror undo/redo history from another `<leaf-text>`,
-   *  rebinding editor hooks to this host without moving DOM nodes. */
-  restore(from            ) {
-    if (!(from instanceof LeafText) || from === this) return;
-    const content = from.#content;
+  /** The words, selection and undo history this field holds, as data (`FieldHeld`). */
+  get held()            {
+    const content = this.#content;
+    if (content.kind === "draft") {
+      if (this.#root.activeElement === this.#rest) this.#readRest(content.draft);
+      return {
+        kind: "draft",
+        text: content.draft.text,
+        draft: copyDraft(content.draft),
+      };
+    }
+    const state = content.kind === "view" ? content.view.state : content.state;
+    return { kind: "state", text: state.doc.toString(), state, module: content.module };
+  }
+
+  /** Take up the words, selection and undo history another field held (`held`),
+   *  rebinding its editor's hooks to this host. */
+  adopt(held           ) {
     const next =
-      content.kind === "draft"
-        ? (() => {
-            if (from.#root.activeElement === from.#rest) from.#readRest(content.draft);
-            return {
-              kind: "draft"         ,
-              draft: Object.assign(new Draft(content.draft.text), {
-                base: content.draft.base,
-                anchor: content.draft.anchor,
-                head: content.draft.head,
-                steps: [...content.draft.steps],
-              }),
-            };
-          })()
+      held.kind === "draft"
+        ? { kind: "draft"         , draft: copyDraft(held.draft) }
         : {
             kind: "state"         ,
-            state: (content.kind === "view"
-              ? content.view.state
-              : content.state
-            ).update(content.module.rebind(this.#hooks(content.module))).state,
-            module: content.module,
+            state: held.state.update(held.module.rebind(this.#hooks(held.module)))
+              .state,
+            module: held.module,
           };
     if (this.#content.kind === "view") {
       const { module, view } = this.#content;

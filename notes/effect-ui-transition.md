@@ -186,11 +186,14 @@ its own failure. Each piece names what a reader would lose without it:
   page keeps a reading place they have since left from winning on that reload.
 - **Words carried across a failed reload.** The failed page shows the words the reload
   before it carried, for the reader to copy, and passes them on (`skills/leaf/SOUL.md`).
-  That takes one checkpoint the reload reads, not a general store: the Navigation API's
-  entry state carries the words through failed loads in Chromium, Firefox and WebKit,
-  with `sessionStorage` blocked. Prepaint's storage factory and a sample's memory
-  emulation go once the checkpoint replaces them, after checking the Router's renames,
-  since Effect's Router writes `history.state`.
+  That takes one checkpoint the reload reads, not a general store: an entry in the tab's
+  session storage that the page writes at `pagehide`, after the reader's last keystroke,
+  kept in the tab's store beside its other entries (item 20 C). Where a browser refuses
+  session storage, a reload carries nothing (the watch's call, which the maintainer may
+  reverse). The history entry's state would carry the checkpoint there too, but Firefox
+  keeps no write to it made once the page has started to leave, so words typed during a
+  slow reload would be lost. Nor does either browser report a reload the reader
+  stopped, so the page can't refuse typing while it leaves.
 - **A sample's handshake.** A sample's host can't see into its frame, so bootstrap
   connects the port and sends a startup failure, which the host would otherwise wait on
   forever. That failure includes an entry module that fails to load, which prepaint

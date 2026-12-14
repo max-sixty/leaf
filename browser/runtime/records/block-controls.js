@@ -5,8 +5,12 @@
    Copy with it (`actionPress` with `PresentCopy`).
 
    The view that draws a Source supplies its blocks: it draws, on every `pre` holding
-   code and every heading but those of a live sample, the attribute that names the
-   block's anchor, from a key unique to that view (readings/block-anchors.js). So the
+   code and every heading but those of a live sample, the block's anchor name, from a key
+   unique to that view, in the block's own style beside any name the page gives it there,
+   and the attribute the control finds the block by (readings/block-anchors.js). A name
+   the page's stylesheet gives the block gives way to Leaf's, so the control always
+   stands by its own block, and an element of the page's anchored to the block by a
+   stylesheet name loses that anchor. So the
    page's blocks have controls, and so do the blocks a draft draws from its saved
    Markdown, and a block a page script writes has none, since Leaf serves what its views
    draw. The controls of blocks in the page are one view the chrome draws
@@ -102,6 +106,16 @@ const targetOf = (block         )         => ({
   id: block.getAttribute(BLOCK) ,
   kind: kindOf(block),
 });
+// The page block control `at` stands in, as the block it stands for.
+function controlIn(at                            )                {
+  const control = at?.closest(`.lf-block-controls [${CONTROL_FOR}]`);
+  return control
+    ? {
+        id: control.getAttribute(CONTROL_FOR) ,
+        kind: control.matches(".lf-code-copy") ? "code" : "heading",
+      }
+    : null;
+}
 
 // ---------- headings ----------
 
@@ -132,19 +146,11 @@ const standing = Atom.make((get) => {
   const raw = focused(get);
   const at = raw instanceof Element ? raw : null;
   const heading = inPage(at) ? headingOn(at) : null;
-  const control = at?.closest(`.lf-block-controls [${CONTROL_FOR}]`);
   return {
     code: inPage(at) && at.matches(`pre[${BLOCK}]`) ? at.getAttribute(BLOCK) : null,
     heading: heading?.getAttribute(BLOCK) ?? null,
     onHeading: !!heading && heading === at,
-    control: control
-      ? {
-          id: control.getAttribute(CONTROL_FOR) ,
-          kind: control.matches(".lf-code-copy")
-            ? ("code"         )
-            : ("heading"         ),
-        }
-      : null,
+    control: controlIn(at),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 const Standing = UiAtom.share(standing, { name: "BlockStanding" });
@@ -163,7 +169,6 @@ const Line = Schema.Struct({
   endGap: Schema.Number,
 });
 const Measure = Schema.Struct({
-  anchor: Schema.String,
   addressed: Schema.Boolean,
   scheme: Schema.String,
   // Each frame's style, outermost first (`cutFrameStyle`).
@@ -209,17 +214,6 @@ function headingLine(heading         ) {
     endGap: box.right - line.right,
   };
 }
-// The name a block's control anchors to: the one its view drew, or where the page names
-// the block itself, which outranks the view's (marks.css), the page's first. A name the
-// page gives several blocks anchors the control to the last of them.
-function anchorIn(block         ) {
-  const own = block.getAttribute(BLOCK) ;
-  const names = getComputedStyle(block)
-    .anchorName.split(",")
-    .map((name) => name.trim());
-  return names.includes(own) || !names[0]?.startsWith("--") ? own : names[0];
-}
-
 // Everything a control's stand reads of its block, before the frames' anchor names are
 // written (`cutFrameStyle`).
 function measure(block         , kind           )          {
@@ -228,7 +222,6 @@ function measure(block         , kind           )          {
   const insets = readInsets(block);
   const line = kind === "heading" ? headingLine(block) : null;
   return {
-    anchor: anchorIn(block),
     addressed: kind === "code" || headingAddress(block) !== null,
     scheme: style.colorScheme,
     insets,
@@ -242,23 +235,23 @@ function measure(block         , kind           )          {
 }
 
 /** The Mount on a control's stand, which measures where the control stands over its
- *  block as it is drawn and in the frame a window resize draws, and finds no block to
- *  stand over once a revision draws the block as no longer one, as code taken out of
- *  its `pre`, while the user stays on it. */
+ *  block: as it is drawn, in the frame a window resize draws, and as a revision draws
+ *  the block as no longer one, as code taken out of its `pre` while the user stays on
+ *  it, and as one again. */
 const MeasureBlock = Mount.makeStream(
   "BlockControls.measure",
   { args: Target.fields },
   (_stand             , { id, kind }) =>
     listenEvents                ((send, signal) => {
-      const report = () => {
-        const block = blockElement(id);
-        if (block && drawn(block)) send(measure(block, kind));
-      };
-      report();
       const block = blockElement(id);
-      const redrawn = new MutationObserver(() => {
-        if (block?.getAttribute(BLOCK) !== id) send(null);
-      });
+      const report = () =>
+        send(
+          block?.getAttribute(BLOCK) === id && drawn(block)
+            ? measure(block, kind)
+            : null,
+        );
+      report();
+      const redrawn = new MutationObserver(report);
       if (block) redrawn.observe(block, { attributes: true, attributeFilter: [BLOCK] });
       let frame = 0;
       window.addEventListener(
@@ -424,7 +417,7 @@ const BlockControl = Html.component({
           .attr("tabindex", "-1")
           .on("keydown", tabbing(ControlMessage.TabbedOut()), { preventDefault: true })
           .style({
-            positionAnchor: measure.anchor,
+            positionAnchor: id,
             colorScheme: measure.scheme || undefined,
             "--lf-block-control-dx": measure.insets.dx
               ? layoutPx(measure.insets.dx)
@@ -488,21 +481,13 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       (event) => {
         if (event.pointerType === "touch") return;
         const target = event.target instanceof Element ? event.target : null;
-        const control = target?.closest(`.lf-block-controls [${CONTROL_FOR}]`);
         const block = target?.closest(`[${BLOCK}]`);
         // A heading the page gave no address has no link to show.
         const linked =
           inPage(block) && (block.localName === "pre" || headingAddress(block));
         send(
           Message.Pointed({
-            target: control
-              ? {
-                  id: control.getAttribute(CONTROL_FOR) ,
-                  kind: control.matches(".lf-code-copy") ? "code" : "heading",
-                }
-              : linked
-                ? targetOf(block)
-                : null,
+            target: controlIn(target) ?? (linked ? targetOf(block) : null),
           }),
         );
       },

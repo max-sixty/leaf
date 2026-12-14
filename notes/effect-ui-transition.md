@@ -400,10 +400,8 @@ lines is no bar (the maintainer).
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend and inspect label, the writing beacon and
-    the surface grip, block controls
-    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
-    (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
-    margin bars, floating placement
+    the surface grip, reactions (`annotations/reactions.ts`, whose palette item 2 moves
+    onto the kit's `Popover`), margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,
@@ -412,16 +410,19 @@ lines is no bar (the maintainer).
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
     to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. The provider is the item's last step: the entries it retires are the yields
-    that the panel, the margin card and the comment box hear, so it follows items 10, 9
-    and 6 moving those into the tree. Design mode moves first and whole, since its legend
-    and inspect label are its own surfaces, then key badges; area capture, target picking
-    and Draw move with the panel and composer they draw into, and the writing beacon and
-    the surface grip with the comment box and the thread card that draw them. The view that draws an author's code block draws its Copy, and
-    `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
-    `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
-    window resize places chrome in the same frame; badge and legend work stays near the
-    window; bars follow their block as it scrolls.
+    surfaces. The provider is the item's last step: the entries it retires are the
+    yields that the panel, the margin card and the comment box hear, so it follows items
+    10, 9 and 6 moving those into the tree. Design mode moves first and whole, since its
+    legend and inspect label are its own surfaces, then key badges; area capture, target
+    picking and Draw move with the panel and composer they draw into, and the writing
+    beacon and the surface grip with the comment box and the thread card that draw them.
+    Block controls moved: the view that draws a Source supplies its blocks, drawing each
+    block's anchor name in its style; Copy and a heading's link are drawn by a view the
+    chrome draws only while they show, each measured by a Mount that only measures, and
+    a message's Copy by the message's view; the page-wide discovery and `keepParts` are
+    gone (#9614; `records/block-controls.ts`'s header). _Test first:_ a window resize
+    places chrome in the same frame; badge and legend work stays near the window; bars
+    follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer. Done so far
     (#9391, #9395): a widget still drawing reports it through Effect UI's collects
     (`Busy`), and its seat draws `aria-busy` on the widget's element;

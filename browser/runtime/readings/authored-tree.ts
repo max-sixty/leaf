@@ -51,7 +51,7 @@ import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/obligations/source.js";
-import { blockAttributes } from "./block-anchors.js";
+import { blockAttributes, codeOf } from "./block-anchors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
@@ -236,6 +236,7 @@ type MutableSource = {
   shadow?: DeclaredShadowSpec | undefined;
   opaque?: boolean | undefined;
   ns?: string | undefined;
+  code?: true | undefined;
 };
 
 // A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
@@ -304,6 +305,7 @@ export function walkSource(
       };
     }
     const extractedShadow = extractShadow(element);
+    const code = !ns && element.localName === "pre" && codeOf(element) !== undefined;
     if (holdsMarkup(element, declarations)) {
       return {
         tag: element.localName,
@@ -312,6 +314,7 @@ export function walkSource(
         children: [],
         markup: element.innerHTML,
         ...(ns && { ns }),
+        ...(code && { code }),
         ...(extractedShadow && { shadow: extractedShadow.shadow }),
       };
     }
@@ -331,6 +334,7 @@ export function walkSource(
       attrs,
       children,
       ...(ns && { ns }),
+      ...(code && { code }),
       ...(extractedShadow && { shadow: extractedShadow.shadow }),
     };
   };
@@ -398,6 +402,7 @@ export function walkSource(
       ...(node.shadow && { shadow: node.shadow }),
       ...(node.opaque && { opaque: true }),
       ...(node.ns && { ns: node.ns }),
+      ...(node.code && { code: true }),
       scope,
       inExhibit,
     });

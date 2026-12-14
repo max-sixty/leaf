@@ -1479,6 +1479,81 @@ def test_tab_from_a_pressed_control_goes_back_to_its_block(browser, serve):
     expect(page.locator("#part-h")).to_be_focused()
 
 
+def test_copy_comes_back_when_a_revision_restores_a_focused_block_s_code(
+    browser, serve
+):
+    """The user stays on an authored stop while one revision takes its code away and
+    another puts it back. Copy shows again on the block, and Enter copies it."""
+    coded = '<pre id="stop" tabindex="0"><code>restored()</code></pre>'
+    page = open_page(browser, live_url(serve(leaf_page("Code back", coded))))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    stop = page.locator("#stop")
+    stop.focus()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    for markup in ('<pre id="stop" tabindex="0">restored()</pre>', coded):
+        (serve.page_dir / "index.html").write_text(leaf_page("Code back", markup))
+        assert revisioning_model.activate_source(serve.page_dir).error is None
+        expect(stop.locator("code")).to_have_count(1 if markup == coded else 0)
+    expect(stop).to_be_focused()
+    stop.hover()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    page.keyboard.press("Enter")
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_accessible_name(
+        "Code copied"
+    )
+    assert page.evaluate("navigator.clipboard.readText()") == "restored()"
+
+
+def test_a_code_block_holding_a_widget_beside_its_code_has_copy(browser, serve):
+    """A `pre` holding its `code` beside a widget, such as a gloss, is a code block, and
+    Copy copies its code."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Code and gloss",
+                    '<pre id="glossed"><code>run()</code> '
+                    "<lf-gloss>term<span popover>a word</span></lf-gloss></pre>",
+                )
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.locator("#glossed").hover()
+    copy = page.locator(".lf-chrome .lf-code-copy")
+    expect(copy).to_be_visible()
+    copy.click()
+    expect(copy).to_have_accessible_name("Code copied")
+    assert page.evaluate("navigator.clipboard.readText()") == "run()"
+
+
+def test_copy_stands_by_its_own_block_whatever_the_stylesheet_names_it(browser, serve):
+    """A stylesheet that gives every code block one anchor name leaves each Copy at its
+    own block, since the name Leaf draws in the block's style outranks it."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Shared name",
+                    '<pre id="one"><code>one</code></pre><p>Between.</p>'
+                    '<pre id="two"><code>two</code></pre>',
+                    head="<style>pre { anchor-name: --code; }</style>",
+                )
+            )
+        ),
+    )
+    block = page.locator("#one")
+    block.hover()
+    copy = page.locator(".lf-chrome .lf-code-copy")
+    expect(copy).to_be_visible()
+    box = block.bounding_box()
+    face = copy.bounding_box()
+    assert box and face
+    assert box["y"] <= face["y"] < box["y"] + box["height"], (box, face)
+
+
 def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     """Copy is a mark, one size on every block, compact or tall, and its reach keeps
     the aim floor."""

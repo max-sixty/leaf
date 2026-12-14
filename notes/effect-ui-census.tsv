@@ -281,7 +281,7 @@ counter	packages/deck/widgets/lf-deck.ts	requestMove	1
 counter	packages/default/widgets/lf-draft.ts	Draft	1
 counter	packages/default/widgets/lf-sample.ts	SampleComponent	1
 counter	packages/detail/widgets/dial.ts	Dial	2
-counter	packages/diff/widgets/lf-diff.ts	Diff	1
+counter	packages/diff/widgets/lf-diff.ts	Diff	2
 counter	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 counter	packages/playwright/widgets/lf-trace-compare.ts	TraceComparison	2
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	9

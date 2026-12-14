@@ -5,6 +5,7 @@
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
+   - `StopPips`: a walk's stops as pips, which lead the panel's fields while the walk stands.
    - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
@@ -24,6 +25,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
+
 import {
   KeySequence,
   keySequenceModel,
@@ -182,6 +184,34 @@ export const statusNodes =      (
   }
   return nodes;
 };
+
+/** A walk's stops as pips (records/walk-position.js, `WalkStops`), each marked for the
+ *  theme to colour (floating-panel.css), the one the user is at among them, with news's
+ *  one dot on a stop holding unread news. The pips stand in for the walk's position in
+ *  words, so a reader who can't see them hears those words as the strip's name. */
+export const StopPips =      (h             , { stops, at, label }           ) =>
+  h.span
+    .key("pips")
+    .class("lf-stops")
+    .attr("role", "img")
+    .attr("aria-label", label)
+    .attr("style", `--lf-stops: ${stops.length}`)
+    .children(
+      stops.map((stop, index) =>
+        h.span
+          .class("lf-stop")
+          .attr("data-lf-stop", stop.mark)
+          .attr("data-lf-current", index === at ? "" : undefined)
+          .attr("data-lf-working", stop.working ? "" : undefined)
+          .children(
+            stop.unread
+              ? h.span
+                  .class("lf-unread-dot")
+                  .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
+              : null,
+          ),
+      ),
+    );
 
 /** An age the panel shows, whose tooltip is the clock time behind it as every age's is
  *  (`state/clock-words.js`): short in `.lf-fp-age` at a line's end, or in Leaf's voice

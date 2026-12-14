@@ -11,7 +11,7 @@ import {
   voicedNodes,
   wordsText,
 } from "/runtime/base/voice.js";
-import { statusNodes } from "/runtime/panel/panel-helpers.js";
+import { statusNodes, StopPips } from "/runtime/panel/panel-helpers.js";
 
 // A seat draws each word in its speaker's face, and one that holds a single face, such
 // as the field's native placeholder, takes the run's one voice or none.
@@ -84,6 +84,47 @@ test("an age in a run draws as Leaf's ticking age and stays out of its one line"
   assert.equal(wordsText(run), "On it");
   // An age is said by no one, so it leaves a run's one voice as it was.
   assert.equal(voiceOf([agentSays("On it"), ageSince(since)]), "agent");
+});
+
+test("a walk's pips draw a mark per stop, named by the walk's words", async (t) => {
+  const pips = {
+    stops: [
+      { mark: "user", unread: true, working: false },
+      { mark: "thread", unread: false, working: true },
+      { mark: "draft", unread: false, working: false },
+    ],
+    at: 1,
+    label: "Thread 2 of 3",
+  };
+  const Seat = Html.component({
+    name: "PipSeat",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(StopPips(h, pips)),
+  });
+  const host = document.createElement("div");
+  const root = mountChrome(Seat, host, Atom.make({}));
+  t.after(() => root.close());
+  const stops = [...host.querySelectorAll(".lf-stops > .lf-stop")];
+  assert.deepEqual(
+    stops.map((stop) => stop.dataset.lfStop),
+    ["user", "thread", "draft"],
+  );
+  assert.deepEqual(
+    stops.map((stop) => stop.hasAttribute("data-lf-current")),
+    [false, true, false],
+  );
+  // News's one dot, green on a stop that waits on the user; the sheen's mark on work.
+  assert.equal(stops[0].querySelector(".lf-unread-dot")?.dataset.lfTurn, "user");
+  assert.equal(stops[1].hasAttribute("data-lf-working"), true);
+  // A reader who can't see the pips hears the walk's words as their name.
+  const strip = host.querySelector(".lf-stops");
+  assert.equal(strip?.getAttribute("role"), "img");
+  assert.equal(strip?.getAttribute("aria-label"), "Thread 2 of 3");
 });
 
 test("inline key sequences draw as standard keycaps in panel status seats without breaking voice or plain text", async (t) => {

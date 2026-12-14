@@ -153,10 +153,6 @@ PREFIX = """() => {
     .map((chip) => chip.dataset.lfHintCode ?? '');
   return codes.length ? { prefix: codes.find((code) => code.length > 1)?.[0] ?? '' } : null;
 }"""
-# The target of the margin row whose thread card is open.
-OPEN_ROW = """() => document
-  .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
-  ?.closest("[data-lf-margin-for]")?.dataset.lfMarginFor"""
 # The first card not in its board's first column, and the column left of it.
 MOVABLE = """() => {
   for (const card of document.querySelectorAll("lf-card")) {
@@ -852,9 +848,12 @@ def send(tab: Tab) -> None:
 def aim_at_resolve(tab: Tab) -> Goals:
     """Send a comment as `comment` does, on the next passage so that its row is its
     thread's alone, wait for the page to take in the server's reading of it, and rest
-    the mouse over Resolve in its thread's card. Resolving takes the thread's row out
-    of the margin, so the row's leaving marks it painted. A card an earlier input left
-    open is put away first, since it can stand over the passage."""
+    the mouse over Resolve in its thread's card. Resolving takes the thread's message
+    off the page, and the message's leaving marks the input painted. Where the row is
+    the thread's alone, the row leaves the margin in the same frame. On a page with no
+    second paragraph, such as `document`'s, the comment falls on the title, where a
+    thread `comment` left keeps the row. A card an earlier input left open is put away
+    first, since it can stand over the passage."""
     for _ in range(2):
         tab.page.keyboard.press("Escape")
     tab.page.mouse.move(4, 4)
@@ -864,13 +863,12 @@ def aim_at_resolve(tab: Tab) -> Goals:
     resolve = tab.page.locator(".lf-margin-preview .lf-resolve")
     resolve.wait_for(state="visible")
     ended(tab.page)
-    target = until(tab.page, OPEN_ROW, "the thread's card names no row")
     box = resolve.bounding_box()
     assert box is not None
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(400)
     return {
-        "painted": ("rowLeft", target),
+        "painted": ("messageLeft", tab.words),
         "shown": ("delivered", {"kind": "resolve"}),
     }
 

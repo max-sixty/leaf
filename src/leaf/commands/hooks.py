@@ -28,7 +28,10 @@ reading or receiving page input. Pi calls it after its SDK reserves the run;
 accepted message finalization or a live turn boundary confirms the receipt.
 
 The payload names the session and turn: hook subprocesses need not have the tool
-process's environment. Stop or Interrupt closes that observed turn, including a
+process's environment. It also names the session's directory (`cwd`), and a claim
+the prompt hook takes back records that directory rather than the hook's working
+directory (`reconnect`), since Claude Code's module starts Leaf in its own copy
+(`hooks/claude-code.ts`). Stop or Interrupt closes that observed turn, including a
 turn not yet claimed by any page; a newer prompt protects its own epoch. A payload
 that names no turn can state when the turn ended (`ended_at`, in POSIX seconds),
 as the Interrupt from Pi's extension does (`sessions.close_session_turn` says which
@@ -192,7 +195,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             # starts where the session's last one ended or names another process.
             from leaf.commands.reconnect import serve_again
 
-            unserved = serve_again(hooked, started)
+            unserved = serve_again(hooked, started, payload.get("cwd"))
         expected = prompt_turn(sid, turn_id)
         if expected is None or event == "TurnStart":
             return
@@ -318,7 +321,8 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     return watch_between_turns(watching, payload)
 
 
-# What `cmd_pages` prints of each page, so a change to anything else stays quiet.
+# What `cmd_pages` prints of each page's row, beside whether the page is a developer
+# preview (`_listing`), so a change to anything else stays quiet.
 SHOWN_FIELDS = (
     "page_key",
     "url",
@@ -339,7 +343,9 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     Under Claude Code, the module draws the pages beside the prompt and runs
     each instruction once: a completion each page server asks of the session
     (`completions.listed`) and a line fork for each round of the user's that
-    awaits the agent's working line (`forks.look`). Under Pi, the extension
+    awaits the agent's working line (`forks.look`). The listing marks each
+    developer preview (`preview`, `service.is_preview`), which the module draws no
+    line for. Under Pi, the extension
     runs only completions, so the follower skips Claude Code's module tracking,
     live-page listing and forks lane, waking on `completions.watch` and exiting
     once the session holds no page.
@@ -472,14 +478,23 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 def _listing(
     sid: str, claude: bool, leaves: list, do: list, counted: bool = True
 ) -> dict:
-    """What the follower prints: the pages `leaves` holds, the instructions `do`,
+    """What the follower prints: the pages `leaves` holds, each marked where it is a
+    developer preview (`preview`), the instructions `do`,
     and under Claude Code the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
     (`hooks/claude-code.ts`). Where `counted` is false, a served page had no row
     this pass, so the count is unknown and the listing has no title."""
+    from leaf.base.service import is_preview
+
     listed: dict = {
-        "pages": [{field: leaf[field] for field in SHOWN_FIELDS} for _, leaf in leaves],
+        "pages": [
+            {
+                **{field: leaf[field] for field in SHOWN_FIELDS},
+                "preview": is_preview(page),
+            }
+            for page, leaf in leaves
+        ],
         "do": do,
     }
     if claude:

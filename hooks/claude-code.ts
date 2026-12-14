@@ -26,9 +26,14 @@
  * ends, `leaf session-end`. Claude Code records and reads a module's context as it
  * does a command hook's, and a Stop's context continues the turn (measured at
  * 2.1.335). Running them here lets one owner see every launch fail, so a broken
- * launcher is reported once rather than after every prompt, tool batch and stop. The
- * first hook or pages follower that fails (`hook` says how) pauses every launch the
- * module makes, until the user retries with `/reload-plugins`, which raises
+ * launcher is reported once rather than after every prompt, tool batch and stop.
+ * Every process the module starts runs in the root of its copy of Leaf rather than
+ * in the session's directory, where Claude Code would start it. The agent can remove
+ * that directory under the session, as merging a worktree from inside it does, and a
+ * process started there fails as if its launcher were missing, which would pause
+ * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
+ * The first hook or pages follower that fails (`hook` says how) pauses every launch
+ * the module makes, until the user retries with `/reload-plugins`, which raises
  * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
  * or the session ends: its diagnostic goes to the transcript (`pause`) and the
  * band says Leaf paused. A report of an instruction that fails is that
@@ -107,13 +112,16 @@
  * as a hook's environment does. That process is the parent of every process the
  * module starts (measured at Claude Code 2.1.291).
  *
- * The band has a line for each live page the session holds: the word Leaf in the
- * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
- * user with the name of the first of it, the agent's status, and how many
- * threads hold words the user hasn't read. These are the marks the panel makes, its
- * count over the leaf and its dot for an unread reply; the panel makes no mark of
- * the open threads, since On Me lists each thread message that waits on the user,
- * which the user chose (`panel/floating-panel.js`, "The row"). The user ranked
+ * The band has a line for each live page the session works on with the user, which
+ * is each page it holds but a developer preview. A session shows the user a preview,
+ * such as an example for Leaf's catalog, from a page they work on together
+ * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's Leaf panel
+ * gives its leaf, a link to the page, how much is On the user with the name of the
+ * first of it, the agent's status, and how many threads hold words the user hasn't
+ * read. These are the marks the panel makes, its count over the leaf and its dot
+ * for an unread reply; the panel makes no mark of the open threads, since On Me
+ * lists each thread message that waits on the user, which the user chose
+ * (`panel/floating-panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
  * short keeps them in that order. While anything is On the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the
@@ -207,9 +215,11 @@ let remote: boolean | undefined;
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 
-// A live page the session holds, as the follower prints it (`hooks.cmd_pages`).
+// A live page the session holds, as the follower prints it (`hooks.cmd_pages`), and
+// whether it is a developer preview.
 type Leaf = {
   page_key: string;
+  preview: boolean;
   url: string;
   title: string;
   on_user: number;
@@ -267,8 +277,9 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
   return presence === "away" ? "Away" : "";
 }
 
-// The follower's last list, how to stop the follower while one runs, and whether
-// something asked for one while it ran, which may have outlived its last read.
+// The pages the band draws from the follower's last list, how to stop the follower
+// while one runs, and whether something asked for one while it ran, which may have
+// outlived its last read.
 let leaves: Leaf[] = [];
 // The pages whose On Me the user listed under their line, by `page_key`.
 const listing = new Set<string>();
@@ -297,7 +308,9 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
-    claudePid = (await $.process.run(["/bin/sh", "-c", "echo $PPID"])).stdout.trim();
+    claudePid = (
+      await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
+    ).stdout.trim();
   })().catch((error) => {
     // A read that failed is read again by the next hook.
     initialized = undefined;
@@ -381,6 +394,7 @@ async function hook(
   };
   try {
     const ran = await $.process.run([launcher($), ...args], {
+      cwd: $.plugin.root,
       env: environment(await sessionOf($)),
       stdin: JSON.stringify(payload),
       timeoutMs,
@@ -438,7 +452,9 @@ async function openPage(
       else $.ui.log(`Leaf: the link to ${title} was not copied (${copied.reason})`);
       return;
     }
-    const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url]);
+    const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url], {
+      cwd: $.plugin.root,
+    });
     if (ran.exitCode !== 0)
       $.ui.log(`Leaf: opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
   } catch (error) {
@@ -450,7 +466,7 @@ async function openPage(
 let leafCommands = 0;
 
 function show($: EngineInterface, listed: Leaf[], since = leafCommands) {
-  leaves = listed;
+  leaves = listed.filter((page) => !page.preview);
   $.ui.invalidate("ui.render");
   // A listing the follower took before the latest `leaf` command may predate a page
   // that command took on, so it can't take the limit back.
@@ -536,6 +552,7 @@ function follow($: EngineInterface, session: string) {
         "--if-claimed",
         "--pages",
       ],
+      cwd: $.plugin.root,
       env: environment(session),
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
@@ -608,6 +625,7 @@ async function tellLeaf(
   const ran = await $.process.run(
     [launcher($), "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
     {
+      cwd: $.plugin.root,
       env: environment(session),
       stdin: JSON.stringify({
         hook_event_name: "Fork",

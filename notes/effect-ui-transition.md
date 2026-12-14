@@ -144,11 +144,13 @@ form it would have to take apart.
   ordinary use; a rarer fault gets a line, and a cut no user would notice goes in before
   landing. A recheck asks only whether each fix does what its finding asked and whether
   it broke something (the maintainer). The builder opens its PR as a draft and tells the
-  watch, marks it ready once the watch has cleared its head, and converts it back
-  (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to another author's
-  PR. A PR from any session that edits the census's `KEPT` or `named` lists, or whose
-  inventory diff retires entries, says for each whether the code was deleted or only
-  reclassified.
+  watch once its focused tests pass, and runs `leaf-dev bench`, base beside head, while
+  the reviews run, since a run takes most of an hour. The watch marks the PR ready once
+  it has cleared the head and the bench shows no new `!`, and the builder converts it
+  back (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to another
+  author's PR. A PR from any session that edits the census's `KEPT` or `named` lists, or
+  whose inventory diff retires entries, says for each whether the code was deleted or
+  only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page. Each
   choice put to the maintainer starts from the most idiomatic Effect UI form and says
   what stands between Leaf and it, telling Effect UI's own limits (cited at the source
@@ -193,8 +195,8 @@ its own failure. Each piece names what a reader would lose without it:
   reports as `lf-startup-fault`.
 - **First-paint marks.** `data-lf-interactive` keeps startup styling and holds back
   transitions until the root draws, and `data-lf-sample-connecting` hides a sample until
-  its settings apply. `data-lf-live`, which reserves the chrome's space, moves from
-  bootstrap to delivery, which knows whether the page is live (item 20 A).
+  its settings apply. Delivery writes `data-lf-live`, which reserves the chrome's space,
+  since it knows whether the page is live.
 - **Which faults are the page's.** `window.lfDocumentLifetime` holds back a fault that a
   navigation away caused until the document is known to have stayed, for the failed
   page's reports and the running app's (`transport/layer-client.ts`) alike, so it is the
@@ -443,14 +445,15 @@ lines is no bar (the maintainer).
     documents, replays no rich markup and keeps no caret encoding of its own. The carry
     of typed words, revision admission (`annotations/composing/engagement.ts`) and the
     interaction log read which controls the user changed and which fields held a
-    password from the root's input Layer (item 20). The rest of the handoff goes
-    (`version-continuity.ts`'s `captureHandoff` and `keepReplySession`,
-    `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and with it what only
-    the handoff keeps: an inner scroller's or bounded region's place, an open popover,
-    the version comparison, the pointer's place and a resolved thread's reply session,
-    which a reload Leaf forces then loses as the reader's own does. _Test first:_ views
-    in holders without an `id`, and each part of the place a reader's own reload keeps
-    (line, open thread, a reply at its caret, focus, selection) that no test covers yet.
+    password from `UserInputs`, which the document's core provides (item 20 A). The
+    rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
+    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and
+    with it what only the handoff keeps: an inner scroller's or bounded region's place,
+    an open popover, the version comparison, the pointer's place and a resolved thread's
+    reply session, which a reload Leaf forces then loses as the reader's own does. _Test
+    first:_ views in holders without an `id`, and each part of the place a reader's own
+    reload keeps (line, open thread, a reply at its caret, focus, selection) that no
+    test covers yet.
 
 14. _Parallel:_ **Registrations from Mounts**, the rest. The reading-region registry and
     the reader's region in `readings/reading-regions.ts` (`regions`, `byHost`, `byBody`,
@@ -542,13 +545,17 @@ lines is no bar (the maintainer).
       - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
       - reaching into what `drawSource` drew, which needs a way to reach a node
         `drawSource` draws, since `DrawOverrides` gives none;
-      - the text document's listing, whose rows become keyed children, one element per
-        line, keyed by the line ids the Mount's diff already computes. Every line a
-        revision leaves alone keeps its node, so a selection on any other line survives.
-        A selection inside a line the revision rewrites moves to that line's start (the
-        watch's call, which the maintainer may reverse): keeping it would take a
-        span-only text write Effect doesn't offer, or keeping that one write outside the
-        view;
+      - the text document's listing: done (#9538); `lf-text-document.ts`'s header holds
+        the contract. Its rows are keyed children, one element per line, in runs the
+        browser draws only in view, so a line a revision leaves alone keeps its node. A
+        line the revision rewrites takes only its changed words, so a selection outside
+        them stays. Three rarer revisions lose a selection (the watch's call, which the
+        maintainer may reverse): one that grows a run past 256 lines, twice a full run,
+        by inserting inside it, for a selection in the stretch that splits off, since
+        keyed children match only within one parent; one that adds and removes more
+        than 1,000 lines in all, which the line walk treats as a new text; and, as
+        before, one that deletes the first of two identical lines, for a selection on
+        the second;
       - the chart's drawing Mount, which stands on the host and reaches the box it fills
         through `refs.lookup(DrawingBox)` (`lf-chart.ts`): it moves onto `DrawingBox`,
         and so does any drawing Mount that reaches its box through a lookup,
@@ -614,16 +621,16 @@ lines is no bar (the maintainer).
     `:focus-within` (what that costs: `css-no-has-focus` in
     `src/leaf/source/css_lint.py`). A frame's ring follows `shownFocus`, which
     `lf-sample` reads, and a face's geometry is `dom/focus-box.ts`'s.
-20. **The running app's half of the startup scripts**, _parallel_. Step A depends on
-    nothing; C and D move each piece with its readers.
-    - **A. Input tracking.** The controls the user changed, the exclusive groups and the
-      fields that held a password (`base/document-inputs.ts`'s `changed`,
-      `changedGroups` and `secrets`) join the input Layer the root acquires before it
-      draws (`dom/user-inputs.ts`), as scoped native listeners, since Effect UI's
-      subscriptions carry no `beforeinput` or raw event path. Prepaint keeps only the
-      pure formatting it uses (`wordsOf`); the inline tracker delivery writes and
-      `Symbol.for("leaf.inputs")` go, and delivery writes `data-lf-live` in place of
-      bootstrap.
+20. **The running app's half of the startup scripts**, _parallel_. Steps C and D move
+    each piece with its readers.
+    - **A. Input tracking.** Done (#9531): the controls the user changed, the exclusive
+      groups and the fields that held a password are a service the document's core
+      provides (`dom/user-inputs.ts`, `UserInputs`), heard by scoped native listeners
+      from before the root draws, since the interaction log reads it from boot and
+      Effect UI's subscriptions carry no `beforeinput` or raw event path. A field its
+      author wrote as a password stays secret after a show-password control makes it
+      text. The carry, the arrival and revision admission look the service up until
+      their own items move them into the tree, and delivery writes `data-lf-live`.
     - **B. A sample's traffic and appearance.** Done (#9512): a Layer the root provides
       holds the port and its incoming stream (`base/sample-port.ts`), a root
       Subscription hears the host and Commands reply (`host/sample-child.ts`), and the

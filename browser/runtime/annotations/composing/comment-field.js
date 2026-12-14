@@ -90,7 +90,7 @@ import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { errorOver, Errors,                  } from "../../transport/errors.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
-import {                readAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { standsFor } from "../../dom/press.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
 import { sharedDictationAtom } from "./dictation-atom.js";
@@ -144,9 +144,6 @@ const CommentFieldProps = Schema.Struct({
   hintParts: Schema.optional(Schema.NullOr(HintWordsSchema)),
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   enters: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, RestPress]))),
-  // The key that enters the box where it is the comment key's destination now
-  // (surface.js, `commentHint`).
-  enteringHint: Schema.optional(Schema.String),
   // Whether the box takes no words now, as the panel's field while a stance stands: its
   // draft stays, unwritable, and it offers neither Send nor the microphone.
   closed: Schema.optional(Schema.Boolean),
@@ -280,6 +277,32 @@ export const writesIn = (get          , editor                ) => {
     (draft !== null && get(sharedDictationAtom(draft)).phase !== "idle")
   );
 };
+
+// The box `c` enters from where the user is, and the key that enters it, which the
+// application reads with the geometry its repaint reads (surface.js, `commentHint`); the
+// box it names says the key as the key that enters it (`enteringHint`).
+const enteringHint = createStateAtom                                        ({
+  box: null,
+  label: "",
+});
+export const publishEnteringHint = (
+  hint                                               ,
+) => enteringHint.set({ box: hint?.box ?? null, label: hint?.label ?? "" });
+/** The key that enters `box` where it is the comment key's destination now, read
+ *  through `get`. */
+export const enteringHintAt = (get          , box         ) => {
+  const hint = get(enteringHint.atom);
+  return hint.box === box ? hint.label : "";
+};
+// The key that enters the box whose words stand in the key scope `scope`.
+const EnteringHint = UiAtom.family(
+  (scope        ) =>
+    Atom.make((get) => {
+      const { box, label } = get(enteringHint.atom);
+      return box?.getAttribute(KEY_SCOPE) === scope ? label : "";
+    }),
+  { name: "CommentField.enteringHint" },
+);
 
 // An owner's attributes on the editor, one null where the owner draws none.
 const drawnAttrs = (attrs                ) =>
@@ -656,6 +679,7 @@ const CommentFieldNoDeps = Html.component({
     },
     advertises: AdvertisesKeys,
     dictation: { provider: Dictation, select: (_model, props) => dictationKey(props) },
+    entering: { provider: EnteringHint, select: (model) => model.scope },
   },
 }).make({
   init: ($) => {
@@ -780,7 +804,7 @@ const CommentFieldNoDeps = Html.component({
           ? sendKeys
           : press
             ? ""
-            : (props.enteringHint ?? "");
+            : h.reads.entering;
     // Where Return sends a box that holds lines, the box says which key makes one,
     // beside the key that sends, so a writer meets Shift+Return before Return sends
     // half a message; the send control's tooltip says the same.

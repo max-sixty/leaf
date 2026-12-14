@@ -122,7 +122,6 @@ import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import {
 
-  createStateAtom,
   invalidate,
   invalidation,
   readAtom,
@@ -153,6 +152,7 @@ import {
 } from "../../records/composition-input.js";
 
 import { makeDictationAtom, sharedDictationAtom } from "./dictation-atom.js";
+import { enteringHintAt, publishEnteringHint } from "./comment-field.js";
 
 
 
@@ -214,10 +214,6 @@ export const coveredBox = (
   get          ,
   ta                                                              ,
 ) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
-// Contextual destinations include geometry the application reads in its repaint.
-// Publish those two values; each field reads them with its other reactive inputs.
-const hintedBox = createStateAtom                (null);
-const hintLabel = createStateAtom("");
 // A box's press stands only while a key of its would make it
 // (panel/page-keys/touch-controls.ts, `pressesOf`), which the keyboard's reading decides
 // from where the user is and the scopes reported rather than from anything a box reads, so this frame
@@ -227,8 +223,7 @@ const pressing                                                              = ne
 export function publishInputHint(
   hint                                                = null,
 ) {
-  hintedBox.set(hint?.box ?? null);
-  hintLabel.set(hint?.label ?? "");
+  publishEnteringHint(hint);
   for (const [seat, { moved, refresh }] of pressing)
     if (!seat.isConnected) pressing.delete(seat);
     else if (moved()) refresh();
@@ -327,9 +322,7 @@ export function wireInput(
   const focusInBoxAtom = Atom.make((get) => {
     return currentLocationIn(get, seat);
   });
-  const enteringHintAtom = Atom.make((get) =>
-    get(hintedBox.atom) === ta ? get(hintLabel.atom) : "",
-  );
+  const enteringHintAtom = Atom.make((get) => enteringHintAt(get, ta));
   // The error over the box's words: one about this field, or about the draft it holds
   // (records/draft-editors.js, `draftIn`).
   const inputErrorAtom = Atom.make((get) => errorOver(get, ta, draftIn(ta, get)));

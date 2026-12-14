@@ -469,7 +469,7 @@ const PaintLegend = Mount.make("Design.legend", {}, (root             ) =>
 const LabelAim = Mount.make(
   "Design.inspect",
   { args: { name: Schema.NullOr(Schema.String), placed: Schema.Number } },
-  (host             , shown, changes) =>
+  (host             , _args, changes) =>
     Effect.gen(function* () {
       const stand = yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -488,7 +488,7 @@ const LabelAim = Mount.make(
           keepsText(label, name);
           labelAim(stand, label);
         });
-      yield* show(shown);
+      // `changes` starts with the args the view drew first.
       yield* Stream.runForEach(changes, show).pipe(Effect.forkScoped);
       return Component.noop;
     }),

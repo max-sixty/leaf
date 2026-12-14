@@ -949,7 +949,7 @@ function createApplication({
       commentOnTarget: responseSurface.commentOnTarget,
       updateFab: responseSurface.updateFab,
       readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
-      armChanged: () => aim.armChanged(),
+      armChanged: () => aim.refreshAim(),
       searchPanel: floatingPanel.searchPanel,
     });
     drawing = createDrawingController({

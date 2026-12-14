@@ -188,12 +188,15 @@ its own failure. Each piece names what a reader would lose without it:
   before it carried, for the reader to copy, and passes them on (`skills/leaf/SOUL.md`).
   That takes one checkpoint the reload reads, not a general store: an entry in the tab's
   session storage that the page writes at `pagehide`, after the reader's last keystroke,
-  kept in the tab's store beside its other entries (item 20 C). Where a browser refuses
-  session storage, a reload carries nothing (the watch's call, which the maintainer may
-  reverse). The history entry's state would carry the checkpoint there too, but Firefox
-  keeps no write to it made once the page has started to leave, so words typed during a
-  slow reload would be lost. Nor does either browser report a reload the reader
-  stopped, so the page can't refuse typing while it leaves.
+  kept in the tab's store beside its other entries (item 20 C). The failed page reads the
+  entry before any runtime starts, so the entry's key, its page prefix and its encoding
+  live in one module that both the store and prepaint import, and prepaint reads session
+  storage through it. Where a browser refuses session storage, a reload carries nothing
+  (the watch's call, which the maintainer may reverse). The history entry's state would
+  carry the checkpoint there too, but Firefox keeps no write to it made once the page has
+  started to leave, so words typed during a slow reload would be lost. Nor does Chromium
+  or Firefox report a reload the reader stopped, so the page can't refuse typing while it
+  leaves.
 - **A sample's handshake.** A sample's host can't see into its frame, so bootstrap
   connects the port and sends a startup failure, which the host would otherwise wait on
   forever. That failure includes an entry module that fails to load, which prepaint
@@ -394,7 +397,11 @@ lines is no bar (the maintainer).
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
     to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. The view that draws an author's code block draws its Copy, and
+    surfaces. The provider is the item's last step: the entries it retires are the yields
+    that the panel, the margin card and the comment box hear, so it follows items 10, 9
+    and 6 moving those into the tree. Design mode moves first and whole, since its legend,
+    beacon and grip are its own surfaces, then key badges; area capture, target picking
+    and Draw move with the panel and composer they draw into. The view that draws an author's code block draws its Copy, and
     `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
     `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
     window resize places chrome in the same frame; badge and legend work stays near the

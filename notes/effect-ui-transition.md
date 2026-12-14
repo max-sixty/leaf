@@ -550,11 +550,12 @@ lines is no bar (the maintainer).
         browser draws only in view, so a line a revision leaves alone keeps its node. A
         line the revision rewrites takes only its changed words, so a selection outside
         them stays. Three rarer revisions lose a selection (the watch's call, which the
-        maintainer may reverse): one that grows a run past twice its size by inserting
-        inside it, for a selection in the stretch that splits off, since keyed children
-        match only within one parent; one that adds and removes more than 1,000 lines
-        in all, which the line walk treats as a new text; and, as before, one that
-        deletes the first of two identical lines, for a selection on the second;
+        maintainer may reverse): one that grows a run past 256 lines, twice a full run,
+        by inserting inside it, for a selection in the stretch that splits off, since
+        keyed children match only within one parent; one that adds and removes more
+        than 1,000 lines in all, which the line walk treats as a new text; and, as
+        before, one that deletes the first of two identical lines, for a selection on
+        the second;
       - the chart's drawing Mount, which stands on the host and reaches the box it fills
         through `refs.lookup(DrawingBox)` (`lf-chart.ts`): it moves onto `DrawingBox`,
         and so does any drawing Mount that reaches its box through a lookup,

@@ -75,7 +75,9 @@
  * changes the words; the second announces the updated value and layout. A
  * write to `value` fires nothing, keeps the caret and selection where they stand in
  * the words it leaves as they were, and starts a new undo history, so undo never walks
- * back into a draft the runtime swapped out.
+ * back into a draft the runtime swapped out. A write of the words the field already
+ * holds changes nothing, its history included, so an owner that keeps one field across
+ * openings goes on with that history.
  * `edit(text)` replaces the words as external text input, such as dictation: it keeps
  * undo history and emits the same before-edit/input bracket as native typing.
  * That bracket bubbles across enclosing shadow stages, as a textarea's input does.

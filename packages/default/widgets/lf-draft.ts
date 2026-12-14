@@ -17,7 +17,9 @@
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). Discard has
- * no key, and ⌘Z takes a discard back (records/undo.js).
+ * no key, and ⌘Z takes a discard back (records/undo.js). An editor opened again on the
+ * words it last held, as after a save, goes on with its undo history while the draft
+ * stands, so ⌘Z there walks back the typing that made them.
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, gives its keys from its view
@@ -222,6 +224,12 @@ class DraftEditing {
   readonly #edit: ReturnType<typeof draft>;
   readonly #send: (message: DraftMsg) => void;
   #args: EditArgs;
+  // The draft's one editor, kept while it is closed, so an opening on the words it last
+  // held goes on with its undo history and caret, and an opening on other words starts
+  // both afresh (`leaf-text`'s `value`). Its CodeMirror view waits for its first
+  // opening.
+  readonly #field: Editor;
+  // The editor while it is open.
   #editor: Editor | null = null;
   #armed = false;
   #hover: PointerEvent | null = null;
@@ -254,6 +262,18 @@ class DraftEditing {
       point: () => send(DraftMessage.PointedAtTools()),
       arm: () => this.#keepTools(),
       unpoint: () => send(DraftMessage.LeftTools()),
+    });
+    const editor = (this.#field = offer("leaf-text", "lf-draft-edit"));
+    editor.dataset.lfRuntime = "";
+    // The draft's keys work in the editor, ahead of the keys its text claims.
+    keepsAttributes(editor, {}, args.field);
+    // It stands where the body did, and reads its words as the body does.
+    editor.toggleAttribute("file", true);
+    editor.addEventListener("input", () => {
+      this.#arming.reset();
+      this.#edit.save(editor.value);
+      this.#restText();
+      this.#send(DraftMessage.TypedInEditor());
     });
     this.#listen();
     // A recovered edit outranks the authored text: the user typed it and never got it
@@ -379,7 +399,7 @@ class DraftEditing {
   show(args: EditArgs) {
     const { asked } = args;
     const pressed = asked && asked.count !== this.#args.asked?.count;
-    keepsAttributes(this.#editor, this.#args.field, args.field);
+    keepsAttributes(this.#field, this.#args.field, args.field);
     this.#args = args;
     // A mark's press, which its key makes too: the view drew it live (`Draft`).
     if (pressed && asked.tool === "edit")
@@ -424,22 +444,11 @@ class DraftEditing {
     this.#returnMotion?.cancel();
     this.#returnMotion = null;
     if (this.#editor) return;
-    const editor = offer("leaf-text", "lf-draft-edit");
-    editor.dataset.lfRuntime = "";
-    // The draft's keys work in the editor, ahead of the keys its text claims.
-    keepsAttributes(editor, {}, this.#args.field);
-    // It stands where the body did, and reads its words as the body does.
-    editor.toggleAttribute("file", true);
+    const editor = this.#field;
     const saved = this.#args.saved;
     editor.value = seed ?? this.#edit.read()?.text ?? saved;
     editor.readOnly = !this.#args.available;
     editor.setAttribute("aria-label", `Edit ${this.#named()}`);
-    editor.addEventListener("input", () => {
-      this.#arming.reset();
-      this.#edit.save(editor.value);
-      this.#restText();
-      this.#send(DraftMessage.TypedInEditor());
-    });
     this.#editor = editor;
     this.#watch();
     this.#room.append(editor);

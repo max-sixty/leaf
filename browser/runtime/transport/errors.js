@@ -107,7 +107,9 @@ const about = (
   error             ,
   subject                            ,
   draft                           ,
-) => error.subject === subject || (draft != null && error.draft === draft);
+) =>
+  (subject != null && error.subject === subject) ||
+  (draft != null && error.draft === draft);
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */

@@ -203,6 +203,7 @@ import { mountChrome } from "../readings/effect-root.js";
 import {
 
   FloatingPanelView,
+  PanelReplyOutlet,
 
   isInPanelList,
 
@@ -241,7 +242,6 @@ import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 
 
-import { keeps } from "../lib/keeps.js";
 import { statusEntryAtom } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 
@@ -255,7 +255,14 @@ import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
-import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
+import {
+  drawnThreadId,
+  messageWithId,
+  SAY_ROW,
+  THREAD,
+} from "../records/thread/selectors.js";
+import { PANEL, placesAtom, shownIn } from "../records/thread/held-news.js";
+import { lastEditableIn, openWalkedRewrite } from "../records/thread/message-edit.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
 import { landSent } from "../records/thread/landing.js";
@@ -339,6 +346,7 @@ const initialPanelProps = (callbacks                )                     => ({
   controls: null,
   expanded: false,
   activeEditor: null,
+  reply: null,
   searchMode: "",
   searchPrompt: SEARCH_PROMPTS.threads,
   query: "",
@@ -414,7 +422,7 @@ export function createFloatingPanel({
       if (
         prev.trail.at(-1)?.thread &&
         !next.trail.at(-1)?.thread &&
-        editorSeat.contains(replyOutlet) &&
+        editorSeat.contains(replyOutlet()) &&
         currentLocationIn(readAtom, editorSeat) &&
         !activeSearch(next)
       )
@@ -457,6 +465,28 @@ export function createFloatingPanel({
       case "OfferedUnread":
         store.dispatch({ _tag: "OfferUnread", openingId: getOpening().id });
         return;
+      // The open thread's reply box: a send it made, which lands on the view; the
+      // press its field offers at rest; and ↑ from its empty field, which opens the
+      // user's last words the view draws.
+      case "SentReply":
+        replySent(event.thread);
+        return;
+      case "PressedReplyRest":
+        pressReplyRest(
+          event.thread,
+          shownIn(readAtom(placesAtom(event.thread)), PANEL),
+        );
+        return;
+      case "PressedReplyEditLast": {
+        const last = lastEditableIn(
+          (shownIn(readAtom(placesAtom(event.thread)), PANEL)?.messages ?? []).filter(
+            (message) => !message.progress,
+          ),
+        );
+        const node = last && openView()?.querySelector(messageWithId(last.id));
+        if (node) openWalkedRewrite(node);
+        return;
+      }
       case "PressedShowOnPage": {
         const top = getTrail().at(-1);
         const thread = threadOf(top, readAtom(threadStateAtom));
@@ -601,7 +631,21 @@ export function createFloatingPanel({
       stage: top ? stageProps(top, state, get) : null,
       controls: top && closeAtFoot ? controlsProps(top, search, state, get) : null,
       expanded,
-      activeEditor: top?.thread ? replyOutlet : pageEditor().box,
+      activeEditor: top?.thread ? null : pageEditor().box,
+      // The open thread's reply box, which the view draws in the field, its words read
+      // from the thread as its card in the view draws it, held news included.
+      reply: top?.thread
+        ? {
+            ...replyFace(top.thread, shownIn(get(placesAtom(top.thread)), PANEL), get),
+            heading: get(shownThreadAtom),
+            editsLast:
+              lastEditableIn(
+                (shownIn(get(placesAtom(top.thread)), PANEL)?.messages ?? []).filter(
+                  (message) => !message.progress,
+                ),
+              ) !== null,
+          }
+        : null,
       searchMode: search,
       searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
@@ -709,12 +753,18 @@ export function createFloatingPanel({
   // field's place for its reply box and the view's landing (records/thread/card.js,
   // `PanelThread`), both made once the panel's host stands.
   const panelThread = Layer.succeed(PanelThread, {
-    replyOutlet: () => replyOutlet,
-    replyOptions: (key) => replyOptionsFor(key),
+    reply: () => replyOutlet()?.querySelector             (SAY_ROW) ?? null,
     drawn: (key) => threadDrawn(key),
   });
   const chrome = mountChrome(
-    Component.provide(PanelWithOutlets, Layer.mergeAll(panelThread, commentBox)),
+    Component.provide(
+      PanelWithOutlets,
+      Layer.mergeAll(
+        panelThread,
+        commentBox,
+        Layer.succeed(PanelReplyOutlet, { declare: (outlet) => declareReply(outlet) }),
+      ),
+    ),
     mountPoint,
     panelPropsAtom,
     {
@@ -889,7 +939,8 @@ export function createFloatingPanel({
     pageEditor,
     replyOutlet,
     replyInput,
-    replyOptionsFor,
+    replyFace,
+    pressReplyRest,
     fieldInput,
     standingInput,
     pageComment,
@@ -914,17 +965,18 @@ export function createFloatingPanel({
     onPageDraftCleared: () => {
       store.dispatch({ _tag: "ClearFieldExpanded" });
     },
-    onReplySent: (key) => {
-      // The user's turn lets go of the height a press held (`pressAt`).
-      getOpening().room = null;
-      getOpening().rewriting = false;
-      setReplyLanding(key);
-      queueMicrotask(() => {
-        syncRoom(openView());
-        void present();
-      });
-    },
   });
+  // A reply the open thread's field sent lands on its view: the user's turn lets go of
+  // the height a press held (`pressAt`).
+  const replySent = (key        ) => {
+    getOpening().room = null;
+    getOpening().rewriting = false;
+    setReplyLanding(key);
+    queueMicrotask(() => {
+      syncRoom(openView());
+      void present();
+    });
+  };
   // The way out between the field and the leaf: a search's, or a stance's while one
   // stands, on the page and in a thread alike. An open view's Close stands on the
   // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
@@ -1456,6 +1508,7 @@ export function createFloatingPanel({
   const {
     openView,
     viewParts,
+    declareReply,
     mountView,
     drawn: threadDrawn,
     showNews,
@@ -2000,14 +2053,6 @@ export function createFloatingPanel({
       missingThreadAtom,
       (missing) => {
         if (missing) close();
-      },
-      { immediate: true },
-    );
-    registry.subscribe(
-      shownThreadAtom,
-      (heading) => {
-        keeps(replyOutlet, "data-lf-thread", heading);
-        keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
       },
       { immediate: true },
     );

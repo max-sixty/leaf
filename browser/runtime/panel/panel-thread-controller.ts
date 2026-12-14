@@ -79,7 +79,7 @@ export interface PanelThreadControllerOptions {
   head: HTMLElement;
   stage: HTMLElement;
   field: HTMLElement;
-  replyOutlet: HTMLElement;
+  replyOutlet: () => HTMLElement | null;
   threadActions: ThreadActions;
   settlement: ThreadCommands["settlement"];
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
@@ -369,7 +369,6 @@ export function createPanelThreadController({
     };
   }
   declareView(head);
-  declareView(replyOutlet);
 
   // A thread's view, its head and its reply stand at what the thread is about, and an On
   // card at the obligation it shows (records/current-target.js, `declareSide`), as the side
@@ -382,7 +381,9 @@ export function createPanelThreadController({
   // (`beside`).
   declareSide(
     (get, node) => {
-      const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
+      const part = [openView(), head, replyOutlet()].find(
+        (at) => at && under(node, at),
+      );
       const thread = part && openIn(part);
       if (thread) return placedThread(get, thread.id)?.place ?? null;
       const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
@@ -627,7 +628,8 @@ export function createPanelThreadController({
         const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
           if (top?.thread) {
-            if (shown) releaseReplyIn(replyOutlet);
+            const outlet = shown ? replyOutlet() : null;
+            if (outlet) releaseReplyIn(outlet);
             close({ handedOn: shown });
           }
           return false;
@@ -653,6 +655,8 @@ export function createPanelThreadController({
   return {
     openView,
     viewParts,
+    // The open thread's reply box, which the field draws, is a drawing of the thread.
+    declareReply: declareView,
     mountView,
     drawn,
     showNews,

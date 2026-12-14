@@ -297,7 +297,7 @@ export function openMessageEditIn(thread                , id        ) {
   });
 }
 
-const openWalkedRewrite = (node                ) =>
+export const openWalkedRewrite = (node                ) =>
   node?.dispatchEvent(
     new CustomEvent(OPEN_MESSAGE_EDIT, {
       cancelable: true,
@@ -316,6 +316,27 @@ const openWalkedRewrite = (node                ) =>
  * answers the drawn thread around message `node`, which the user is on once the
  * editor goes where the box is out of view; `opening()` runs the reader's own share
  * when a rewrite opens, such as showing held news. */
+/** The user's latest words among `messages`, or the latest before message `before`, which
+ *  ↑ opens: from the empty reply box, or from the start of a rewrite already open. A
+ *  message with no words, such as a bare drawing, is passed over; none while the words
+ *  found cannot be rewritten, such as a message still sending, rather than older words. */
+export function lastEditableIn(
+  messages                           ,
+  before                = null,
+) {
+  const end =
+    before === null ? messages.length : messages.findIndex(({ id }) => id === before);
+  const message = messages
+    .slice(0, Math.max(end, 0))
+    .findLast(
+      (item) =>
+        item.author === "user" &&
+        item.body.kind !== "reaction" &&
+        Boolean(item.body.text),
+    );
+  return message?.editable ? message : null;
+}
+
 export function threadRewrites({
   messages,
   messageNode,
@@ -337,19 +358,8 @@ export function threadRewrites({
   // open. A message with no words, such as a bare drawing, is passed over; none while
   // the words found cannot be rewritten, such as a message still sending, rather than
   // older words.
-  const lastEditable = (before                = null) => {
-    const all = messages();
-    const end = before === null ? all.length : all.findIndex(({ id }) => id === before);
-    const message = all
-      .slice(0, Math.max(end, 0))
-      .findLast(
-        (item) =>
-          item.author === "user" &&
-          item.body.kind !== "reaction" &&
-          Boolean(item.body.text),
-      );
-    return message?.editable ? message : null;
-  };
+  const lastEditable = (before                = null) =>
+    lastEditableIn(messages(), before);
   return {
     edit: {
       // The rung above a rewrite Discard or unchanged Escape takes back is the thread's reply box,

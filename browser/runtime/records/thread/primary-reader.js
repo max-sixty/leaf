@@ -1,7 +1,7 @@
 /* Compiled from primary-reader.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of Thread conversations: the one presentation, a
    package's or the floating panel's, that draws threads, or parts of them, in outlets it
    names (records/thread/presentation.js, `attachPresentation`). */
-import { Atom, Html, Schema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
 import { randomId } from "../../base/ids.js";
@@ -23,7 +23,7 @@ import { ThreadCard } from "./card.js";
 import { messageReading,                     } from "./messages.js";
 import { threadAttention } from "./workflow.js";
 import { ALONE, ThreadMessage } from "./transcript.js";
-import { createReplyView } from "./replies.js";
+import { ReplyBox } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -37,7 +37,7 @@ import {
   wholeThread,
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
-import { threadRewrites } from "./message-edit.js";
+import { lastEditableIn, threadRewrites } from "./message-edit.js";
 import { orderChildren } from "../../dom/dom-children.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { onCurrentLocation } from "../../dom/focus.js";
@@ -173,7 +173,6 @@ export const readerHoldsAtom = Atom.make((get) =>
 
 
 
-
 // The widgets that messages draw.
 const threadWidgets = (descriptors                                 ) =>
   [...descriptors.values()]
@@ -222,6 +221,45 @@ const WholeThread = Html.component({
         key: h.props.thread,
         props: { thread: h.props.thread, surface: "reader", folded: false },
       }),
+    ]),
+});
+// A reply part: the thread's reply box, and after it, in room the part keeps for it
+// (surfaces.css, `.lf-primary-news`), the notice of what the parts hold.
+const ReaderReplyEvent = UiSchema.TaggedEnum({ Changed: {}, EditLast: {} });
+const ReaderReplyMessage = UiSchema.TaggedEnum({ Changed: {}, EditLast: {} });
+const ReaderReply = Html.component({
+  name: "leaf/PrimaryReply",
+  props: Schema.Struct({
+    thread: Schema.String,
+    news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+    editsLast: Schema.Boolean,
+  }),
+  model: Schema.Null,
+  message: ReaderReplyMessage,
+  events: ReaderReplyEvent,
+}).make({
+  init: () => null,
+  update: {
+    Changed: ($) => $.emit(ReaderReplyEvent.Changed()),
+    EditLast: ($) => $.emit(ReaderReplyEvent.EditLast()),
+  },
+  view: (h) =>
+    contents(h, [
+      ReplyBox(h, {
+        key: h.props.thread,
+        props: { thread: h.props.thread, editsLast: h.props.editsLast },
+        onEmit: {
+          Changed: () => ReaderReplyMessage.Changed(),
+          EditLast: () => ReaderReplyMessage.EditLast(),
+          Sent: () => undefined,
+          PressedRest: () => undefined,
+        },
+      }),
+      h.div
+        .key("news")
+        .children(
+          PartNews(h, { props: { news: h.props.news, thread: h.props.thread } }),
+        ),
     ]),
 });
 // The box a part stands in, which Leaf generates and draws.
@@ -357,20 +395,21 @@ export function createPrimaryReader(
     }
     return null;
   };
+  // The thread's messages the reader draws, in the thread's order.
+  const messagesOf = (key        ) => {
+    const order = shown.get(key)?.source.msgs.map((message) => message.key);
+    return partsOf(key, "message")
+      .toSorted(
+        (a, b) =>
+          (order?.indexOf(a.messageKey) ?? 0) - (order?.indexOf(b.messageKey) ?? 0),
+      )
+      .flatMap((view) => (view.reading ? [view.reading] : []));
+  };
   const rewritesOf = (key        ) => {
     let rewrite = rewrites.get(key);
     if (!rewrite) {
       rewrite = threadRewrites({
-        messages: () => {
-          const order = shown.get(key)?.source.msgs.map((message) => message.key);
-          return partsOf(key, "message")
-            .toSorted(
-              (a, b) =>
-                (order?.indexOf(a.messageKey) ?? 0) -
-                (order?.indexOf(b.messageKey) ?? 0),
-            )
-            .flatMap((view) => (view.reading ? [view.reading] : []));
-        },
+        messages: () => messagesOf(key),
         messageNode: (id) =>
           partsOf(key, "message")
             .find((view) => view.reading?.id === id)
@@ -587,31 +626,26 @@ export function createPrimaryReader(
     node.tabIndex = -1;
     node.dataset.lfOffer = "";
     if (item.kind === "reply") {
-      let joined = false;
-      // What the box reads, when it holds its sends and how a send lands are the
-      // presentation's (replies.js, `createReplyView`).
-      const reply = createReplyView(item.key, commands.reply, {
-        onChange: () => {
-          if (joined) void update().catch(() => {});
-        },
-        editLast: rewritesOf(item.key).editLast,
+      // The box's changes are the next pass's to present, and ↑ from its empty field
+      // opens the user's last words the reader draws.
+      const rewrites = rewritesOf(item.key);
+      const reply = partView(ReaderReply, node, (event) => {
+        if (event._tag === "Changed") void update().catch(() => {});
+        else rewrites.editLast.open();
       });
-      joined = true;
-      // The notice of what the parts hold, drawn after the box in room the part keeps
-      // for it (surfaces.css, `.lf-primary-news`).
-      const noticeBox = document.createElement("div");
-      const notice = partView(PartNews, noticeBox);
-      node.append(reply.node, noticeBox);
       return {
         kind: "reply",
         key: item.key,
         node,
-        notice: (news) => notice.draw({ news, thread: item.key }),
-        reply,
-        dispose: () => {
-          notice.close();
-          reply.dispose();
-        },
+        // The notice of what the parts hold, drawn with the box, which reads whether ↑
+        // reaches the user's last words as the reader draws them.
+        notice: (news) =>
+          reply.draw({
+            thread: item.key,
+            news,
+            editsLast: lastEditableIn(messagesOf(item.key)) !== null,
+          }),
+        dispose: () => reply.close(),
       };
     }
     // A press on a reply's reactions is the user acting in this thread, so what the

@@ -46,11 +46,7 @@ import {
   saveDraft,
   tellDraft,
 } from "../drafts.js";
-import {
-  captureDraftEditing,
-  draftEditingStands,
-  mirrorDraft,
-} from "../draft-editors.js";
+import { captureDraftEditing, draftEditingStands } from "../draft-editors.js";
 import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -59,23 +55,32 @@ import { onPressAway } from "../../dom/press.js";
 import { threadKey } from "../../state/thread/model.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
-import { offer } from "../../lib/controls.js";
-import { Atom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { createHeightTransition } from "../../dom/motion.js";
+import { heightTransitionOf } from "../../dom/motion.js";
+import { offerAttributes } from "../../lib/controls.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
+import { CommentField } from "../../annotations/composing/comment-field.js";
+import { sharedDictationAtom } from "../../annotations/composing/dictation-atom.js";
+import { HintWordsSchema } from "../../annotations/composing/field-frame.js";
+import { ThreadActions } from "./actions.js";
 
-import type {
-  Cell,
-  WireInput,
-  HeldField,
-  InputField,
-  InputOptions,
-} from "../composition-input.js";
+import type { WireInput, HeldField, InputField } from "../composition-input.js";
 import type { createThreadActions } from "./actions.js";
-import type { threadRewrites } from "./message-edit.js";
 import type { ThreadRecord } from "./thread-card.js";
 import type { landInThread, landSent } from "./landing.js";
 
@@ -91,59 +96,35 @@ export type ReplyCommands = {
   landSent: typeof landSent;
   landInThread: typeof landInThread;
 };
-export type ReplyOptions = Partial<
-  Pick<
-    InputOptions,
-    | "hint"
-    | "hintParts"
-    | "hintLead"
-    | "enters"
-    | "accessibleName"
-    | "busy"
-    | "closed"
-    | "cornerAtRest"
-  >
-> & {
-  onChange?: () => void;
-  editLast?: ReturnType<typeof threadRewrites>["editLast"] | null;
-  sent?: (() => unknown) | null;
-};
 
-type ReplySurface = {
-  readonly context: string;
-  readonly key: string;
-  readonly input: InputField;
-  readonly sync: ReturnType<WireInput>;
-  readonly onChange: () => void;
-  disposed: boolean;
-  // The surface's thread left it for another surface (`release`), rather than the
-  // surface being put away, as a closed margin card is: `held` where the user was in its
-  // box as it went, `left` where they were elsewhere.
+// The editor a thread's reply box writes in.
+type Editor = InputField;
+
+type ReplyState = {
+  // The editor of the box the session is written in.
+  owner: Editor | null;
+  // The words, caret and undo history the owner's editor held as it went, as data the
+  // next editor on the thread takes up.
+  field: HeldField | null;
+  // The editors the thread's boxes draw now, in the page or out of it during a pass.
+  readonly editors: Set<Editor>;
+  editing: NonNullable<ReturnType<typeof captureDraftEditing>> | undefined;
+  continuing?: boolean;
+  // The owner's thread left its box for another surface, rather than the box being
+  // put away, as a closed margin card's is: `held` where the user was in its editor as
+  // it went, `left` where they were elsewhere.
   released: "held" | "left" | null;
 };
 
-type ReplyState = {
-  owner: ReplySurface | null;
-  // The words, caret and undo history the owner's field held as it left, as data the
-  // next field on the thread takes up.
-  field: HeldField | null;
-  readonly surfaces: Set<ReplySurface>;
-  editing: NonNullable<ReturnType<typeof captureDraftEditing>> | undefined;
-  continuing?: boolean;
-};
-
-const rowSurfaces = new WeakMap<Element, ReplySurface>();
-// Tracks focused Send buttons so `replyControlDestination` and `replyThreadKey` still
-// identify a Send button after `CompositionFrame` detaches it on disconnect.
-const sendSurfaces = new WeakMap<Element, ReplySurface>();
 // Per-context reply state kept alive by `replySessionsAtom` while a session is open and
-// by each mounted reply surface until it disposes.
+// by each drawn reply box until it goes.
 const replyStateAtom = Atom.family((_context: string) =>
   Atom.make<ReplyState>(() => ({
     owner: null,
     field: null,
-    surfaces: new Set(),
+    editors: new Set(),
     editing: undefined,
+    released: null,
   })),
 );
 const sessions = createStateAtom<ReadonlySet<string>>(new Set());
@@ -167,63 +148,73 @@ const setSessionOpen = (context: string, open: boolean) => {
   // `replyStateAtom(context)` even when no view is subscribed yet.
   readAtom(replySessionsAtom);
 };
-const available = (surface: ReplySurface | null | undefined) =>
-  Boolean(surface && !surface.disposed && surface.input.isConnected);
-const liveSurface = (context: string) => {
-  const state = readAtom(replyStateAtom(context));
-  return available(state.owner)
+const stateOf = (context: string) => readAtom(replyStateAtom(context));
+// A box stands while its editor is drawn for the thread and in the page.
+const available = (state: ReplyState, editor: Editor | null | undefined) =>
+  Boolean(editor && state.editors.has(editor) && editor.isConnected);
+const liveEditor = (context: string) => {
+  const state = stateOf(context);
+  return available(state, state.owner)
     ? state.owner
-    : ([...state.surfaces].find(available) ?? null);
+    : ([...state.editors].find((editor) => available(state, editor)) ?? null);
 };
 
-// What the thread's reply holds now: the owner's field while it stands, connected or
-// not, since a field a move has taken out of the page still holds its words, caret and
-// history; else what that field held as it left.
+// What the thread's reply holds now: the owner's editor while its box stands, in the
+// page or not, since an editor a move has taken out of the page still holds its words,
+// caret and history; else what that editor held as it left.
 const heldNow = (state: ReplyState) =>
-  state.owner && !state.owner.disposed ? state.owner.input.held : state.field;
-// A field takes up what the reply held where it shows the same words, as a draft saved
-// meanwhile from another tab would not.
-const carry = (held: HeldField | null | undefined, target: InputField) => {
+  state.owner && state.editors.has(state.owner) ? state.owner.held : state.field;
+// An editor takes up what the reply held where it shows the same words, as a draft
+// saved meanwhile from another tab would not.
+const carry = (held: HeldField | null | undefined, target: Editor) => {
   if (held && held.text === target.value) target.adopt?.(held);
 };
 
-function adopt(context: string, surface: ReplySurface) {
-  const state = readAtom(replyStateAtom(context));
-  if (state.owner !== surface) carry(heldNow(state), surface.input);
-  state.owner = surface;
-  // The owner's field holds the reply now.
+function adopt(context: string, editor: Editor) {
+  const state = stateOf(context);
+  if (state.owner !== editor) carry(heldNow(state), editor);
+  state.owner = editor;
+  state.released = null;
+  // The owner's editor holds the reply now.
   state.field = null;
   setSessionOpen(context, true);
-  remember(surface);
+  remember(context, editor);
 }
 
-function remember(surface: ReplySurface) {
-  if (!isSessionOpen(surface.context)) return;
-  const state = readAtom(replyStateAtom(surface.context));
-  if (state.owner !== surface) return;
-  const editing = captureDraftEditing(surface.input);
+function remember(context: string, editor: Editor) {
+  if (!isSessionOpen(context)) return;
+  const state = stateOf(context);
+  if (state.owner !== editor) return;
+  const editing = captureDraftEditing(editor);
   if (editing) state.editing = editing;
 }
 
-const surfaceOf = (node: Element | null | undefined) => {
+// The thread's reply box under `node`: its row, the thread it answers and its editor.
+const replyAt = (node: Element | null | undefined) => {
   const row = closestAcross(node ?? null, SAY_ROW);
-  return (row && rowSurfaces.get(row)) || (node && sendSurfaces.get(node));
+  const key = row?.getAttribute("data-lf-reply") ?? null;
+  const editor = row?.querySelector<Editor>(`:scope ${TEXT_FIELD}`) ?? null;
+  if (!row || key === null || !editor) return null;
+  return { row, key, context: replyContext(key), editor };
 };
-// The thread leaves a surface for another one, so the next thread pass continues an
-// editing session the surface owns where the thread now stands (`holdReplyCompositions`).
-const release = (surface: ReplySurface) => {
-  surface.released = focused(readAtom) === surface.input ? "held" : "left";
+const sendOf = (row: Element) =>
+  row.querySelector<HTMLButtonElement>("button.lf-compose-submit");
+// The thread leaves a box for another surface, so the next thread pass continues an
+// editing session the box owns where the thread now stands (`holdReplyCompositions`).
+const release = (context: string, editor: Editor) => {
+  const state = stateOf(context);
+  if (state.owner === editor)
+    state.released = focused(readAtom) === editor ? "held" : "left";
 };
 // The thread the reply box under `node` draws leaves it for another surface, as the
 // floating panel's does when the page takes its thread.
 export const releaseReplyIn = (node: Element) => {
-  const surface = surfaceOf(node.querySelector(SAY_ROW));
-  if (surface) release(surface);
+  const reply = replyAt(node.querySelector(SAY_ROW));
+  if (reply) release(reply.context, reply.editor);
 };
-const replyDraftContext = (node: Element | null) => surfaceOf(node)?.context ?? null;
-export const replyThreadKey = (node: Element | null) => surfaceOf(node)?.key ?? null;
+export const replyThreadKey = (node: Element | null) => replyAt(node)?.key ?? null;
 
-// Capture active reply owners before preparation can detach their surfaces. A complete
+// Capture active reply owners before preparation can detach their boxes. A complete
 // cohort then continues through the core destination policy, independently of its own
 // presentation ticket: revealing that route may need another Thread presentation.
 export function holdReplyCompositions(
@@ -239,37 +230,49 @@ export function holdReplyCompositions(
   const retained: {
     context: string;
     state: ReplyState;
-    owner: ReplySurface;
+    owner: Editor;
+    released: ReplyState["released"];
     id: string;
     intent: ReturnType<typeof retainUserIntent>;
   }[] = [];
   const retired: [string, ReplyState][] = [];
   const holds: (() => void)[] = [];
   for (const context of sessions.peek()) {
-    const state = readAtom(replyStateAtom(context));
+    const state = stateOf(context);
     const thread = current.get(context);
     if (!thread) {
       retired.push([context, state]);
       continue;
     }
     const owner = state.owner;
-    // A pass continues a surface it displaces, or one its thread already left for another
-    // (`release`), as a seat a widget stops drawing does. A surface put away, such as a
-    // closed margin card's seat, keeps its field state for the next surface that mounts on
+    // A pass continues a box it displaces, or one its thread already left for another
+    // (`release`), as a seat a widget stops drawing does. A box put away, such as a
+    // closed margin card's, keeps its editor's state for the next box that mounts on
     // its thread; continuing it here would open that card again.
-    if (!owner || state.continuing || (owner.disposed && !owner.released)) continue;
-    const editing = captureDraftEditing(owner.input) ?? state.editing;
+    if (
+      !owner ||
+      state.continuing ||
+      (!state.editors.has(owner) && state.released === null)
+    )
+      continue;
+    const editing = captureDraftEditing(owner) ?? state.editing;
     if (!editing) continue;
     state.editing = editing;
-    // Mounting `writingAtom` keeps any shared dictation atom subscribed across surface
-    // handoffs through Effect's atom dependency graph.
-    holds.push(documentRuntime.registry.mount(owner.sync.writingAtom));
+    // The reply's dictation keeps listening through the handoff.
+    holds.push(documentRuntime.registry.mount(sharedDictationAtom(context)));
     const intent = restrictUserIntent(
       retainUserIntent(),
       () =>
         isSessionOpen(context) && state.owner === owner && draftEditingStands(editing),
     );
-    retained.push({ context, state, owner, intent, id: thread.id });
+    retained.push({
+      context,
+      state,
+      owner,
+      released: state.released,
+      intent,
+      id: thread.id,
+    });
   }
   const clearHold = () => {
     for (const release of holds.splice(0)) release();
@@ -278,33 +281,33 @@ export function holdReplyCompositions(
     clearHold,
     finish: async (restore: (() => unknown) | null | undefined) => {
       for (const [context, state] of retired)
-        if (isSessionOpen(context) && readAtom(replyStateAtom(context)) === state)
-          endSession(context)?.anySurface?.sync.cancelDictation();
+        if (isSessionOpen(context) && stateOf(context) === state)
+          dismissContext(context);
       const displaced = retained.filter(
         ({ state, owner, intent }) =>
-          !available(owner) && !state.continuing && intent(),
+          !available(state, owner) && !state.continuing && intent(),
       );
       // Focus restoration can itself reveal a route and start another Thread cohort.
       // Claim the whole continuation before that wait, not just its nonfocus tail.
       for (const { state } of displaced) state.continuing = true;
       try {
         await restore?.();
-        for (const { context, state, owner, intent, id } of displaced) {
-          if (available(state.owner) || !intent()) continue;
+        for (const { context, state, released, intent, id } of displaced) {
+          if (available(state, state.owner) || !intent()) continue;
           const destination = await realize(id, intent);
           // Native Tab may move the current location while this route paints. The
           // session still owns its caret; only focus and scroll require placement intent.
           if (!intent.available()) continue;
           const replacement =
-            surfaceOf(destination) ?? surfaceOf(destination?.querySelector(SAY_ROW));
-          if (!replacement || !drawn(replacement.input)) continue;
-          // A user writing in a box their thread left goes on writing where it stands now,
-          // even where the surface that let it go put them elsewhere meanwhile. Focus
+            replyAt(destination) ?? replyAt(destination?.querySelector(SAY_ROW));
+          if (!replacement || !drawn(replacement.editor)) continue;
+          // A user writing in a box their thread left goes on writing where it stands
+          // now, even where the box that let it go put them elsewhere meanwhile. Focus
           // goes first, since adopting places the carried caret, which is a newer
           // placement than the one this continuation holds.
-          if (owner.released === "held")
-            intent.handoff(() => focusDestination(replacement.input, "move"));
-          adopt(context, replacement);
+          if (released === "held")
+            intent.handoff(() => focusDestination(replacement.editor, "move"));
+          adopt(context, replacement.editor);
         }
       } finally {
         for (const { state } of displaced) state.continuing = false;
@@ -319,30 +322,21 @@ export function holdReplyCompositions(
 export const replyDraftsHold = (retains: (input: Element | undefined) => boolean) =>
   [...sessions.peek()].some(
     (context) =>
-      loadDraft(context) !== null &&
-      !retains(readAtom(replyStateAtom(context)).owner?.input),
+      loadDraft(context) !== null && !retains(stateOf(context).owner ?? undefined),
   );
 
 // A composition is the reply's editing session, not the saved draft and not focus.
 // Native Tab walks its controls and the surrounding page without dismissing it.
-function endSession(context: string) {
-  if (!isSessionOpen(context)) return null;
-  const state = readAtom(replyStateAtom(context));
-  const owner = state.owner;
-  const anySurface = owner ?? [...state.surfaces][0] ?? null;
+function dismissContext(context: string) {
+  if (!isSessionOpen(context)) return;
+  const state = stateOf(context);
   state.owner = null;
-  // An ended session carries nothing to the next field on the thread.
+  // An ended session carries nothing to the next editor on the thread.
   state.field = null;
   state.editing = undefined;
+  state.released = null;
   setSessionOpen(context, false);
-  return { owner, anySurface };
-}
-
-function dismissContext(context: string) {
-  const ended = endSession(context);
-  if (!ended) return;
-  ended.anySurface?.sync.cancelDictation();
-  ended.owner?.onChange();
+  readAtom(sharedDictationAtom(context)).slot.cancel();
 }
 
 export const dismissReply = (key: string) => dismissContext(replyContext(key));
@@ -352,10 +346,10 @@ export const dismissReply = (key: string) => dismissContext(replyContext(key));
 // the same scope.
 const pressContext = (target: EventTarget | undefined) => {
   const node = target instanceof Element ? target : null;
-  const row = replyDraftContext(node);
+  const row = replyAt(node)?.context ?? null;
   if (row !== null) return row;
   const thread = closestAcross(node, THREAD);
-  return thread ? replyDraftContext(threadPart(thread, "reply")) : null;
+  return thread ? (replyAt(threadPart(thread, "reply"))?.context ?? null) : null;
 };
 
 // A press away puts the composition away (dom/press.js, `onPressAway`); a drag into
@@ -370,67 +364,58 @@ onPressAway(
 );
 
 export const dismissReplyAt = (node: Element | null) => {
-  const context = replyDraftContext(node);
+  const context = replyAt(node)?.context ?? null;
   if (context !== null) dismissContext(context);
 };
 
-// Maps a focused reply control on a retiring surface to its counterpart on the thread's
-// replacement surface.
+// Maps a focused reply control on a retiring box to its counterpart on the thread's
+// replacement box: the editor or Send.
 export function replyControlDestination(node: Element | null) {
-  if (!node) return null;
-  const sendSurface = sendSurfaces.get(node);
-  const surface = sendSurface ?? surfaceOf(node);
-  if (!surface) return null;
+  const reply = replyAt(node);
+  if (!node || !reply) return null;
   const part =
-    sendSurface || surface.sync.button() === node
-      ? "send"
-      : surface.input === node
-        ? "input"
-        : null;
+    node === reply.editor ? "input" : node === sendOf(reply.row) ? "send" : null;
   if (!part) return null;
   return (thread: Element | null) => {
-    const target = surfaceOf(thread?.querySelector(SAY_ROW));
+    const target = replyAt(thread?.querySelector(SAY_ROW));
     if (!target) return null;
-    if (isSessionOpen(target.context)) adopt(target.context, target);
-    else if (target !== surface) carry(surface.input.held, target.input);
-    return part === "input" ? target.input : target.sync.button();
+    if (isSessionOpen(target.context)) adopt(target.context, target.editor);
+    else if (target.editor !== reply.editor) carry(reply.editor.held, target.editor);
+    return part === "input" ? target.editor : sendOf(target.row);
   };
 }
 
-// Make this surface the owner of its thread's session, opening the session where none
+// Make this box the owner of its thread's session, opening the session where none
 // stands.
-function beginIn(surface: ReplySurface) {
-  adopt(surface.context, surface);
-  surface.onChange();
-}
+const beginIn = (context: string, editor: Editor) => {
+  if (stateOf(context).editors.has(editor)) adopt(context, editor);
+};
 
 // A command that takes the user into a box says so as it lands (landing.js, `landInThread`).
 export const beginReplyAt = (node: Element | null) => {
-  const surface = surfaceOf(node);
-  if (surface && !surface.disposed) beginIn(surface);
+  const reply = replyAt(node);
+  if (reply) beginIn(reply.context, reply.editor);
 };
 
-// Focus arriving in a reply surface records its Send control identity and adopts an
-// existing session, words in the box, or an explicit Tab into the row; any other caret
-// begins nothing (header).
+// Focus arriving in a reply box adopts an existing session, words in the box, or an
+// explicit Tab into the row; any other caret begins nothing (header).
 onCurrentLocation((node, cause, left) => {
-  const surface = surfaceOf(node);
-  if (!surface || surface.disposed) return;
-  if (node && node === surface.sync.button()) sendSurfaces.set(node, surface);
+  const reply = replyAt(node);
+  if (!reply) return;
   if (
-    isSessionOpen(surface.context) ||
-    surface.input.value !== "" ||
-    (cause === "step" && surfaceOf(left) !== surface)
+    isSessionOpen(reply.context) ||
+    reply.editor.value !== "" ||
+    (cause === "step" && replyAt(left)?.row !== reply.row)
   )
-    beginIn(surface);
+    beginIn(reply.context, reply.editor);
 });
 
 // null means this is not a reply composition. False is the useful third state: a row
 // opened by the runtime but never edited, whose empty focus is a landing rather than
 // a composition the next live revision must preserve.
 export const replyCompositionHasDraft = (node: Element | null) => {
-  const ctx = replyDraftContext(node);
-  return ctx ? loadDraft(ctx) !== null : null;
+  const context = replyAt(node)?.context;
+  return context ? loadDraft(context) !== null : null;
 };
 
 // Editing belongs to the reply's session, including Send and native Tab browsing.
@@ -462,170 +447,295 @@ export async function restoreReplyEditing(
   try {
     return await land();
   } finally {
-    if (
-      openedHere &&
-      isSessionOpen(context) &&
-      !available(readAtom(replyStateAtom(context)).owner)
-    )
+    const state = stateOf(context);
+    if (openedHere && isSessionOpen(context) && !available(state, state.owner))
       setSessionOpen(context, false);
   }
 }
 
-// Native editor construction has one home; cards and package fragments share its draft,
-// input, delivery, and recovery lifetime rather than constructing another one.
-export function createReplyView(
-  key: string,
-  commands: ReplyCommands,
-  {
-    onChange = () => {},
-    editLast = null,
-    hint = () => REPLY_HINT,
-    hintParts = null,
-    hintLead = () => "",
-    enters = () => "",
-    accessibleName = "Reply",
-    busy = () => false,
-    closed = () => false,
-    cornerAtRest = () => true,
-    sent = null,
-  }: ReplyOptions = {},
-) {
-  const draftCtx = replyContext(key);
-  const row = offer("div", "lf-thread-reply");
-  row.classList.add("lf-comment-box");
-  const input = offer(TEXT_FIELD);
-  input.name = "reply";
-  input.setAttribute("data-lf-voice", "leaf");
-  input.value = loadDraft(draftCtx)?.text ?? "";
-  row.append(input);
+// ---------------------------------------------------------------------------
+// The box
+// ---------------------------------------------------------------------------
 
-  const shrink = createHeightTransition(row);
-  const read = (cell: Cell<string> | null) =>
-    typeof cell === "function" ? cell(readAtom) : cell;
-  let surface: ReplySurface | undefined;
+const ReplyRowRef = Html.ref("ReplyBox.row", "div");
+// The box's row and its editor, as the latest draw left them.
+const lookUp = Effect.gen(function* () {
+  const refs = yield* Renderer.Refs;
+  const row = Option.getOrNull(yield* refs.lookup(ReplyRowRef));
+  const editor = row?.querySelector<Editor>(`:scope ${TEXT_FIELD}`) ?? null;
+  return row && editor ? { row, editor } : null;
+});
 
-  const sync = commands.wireInput(input, {
-    hint: () => read(hint) ?? "",
-    hintParts: () => hintParts?.() ?? null,
-    hintLead,
-    enters,
-    accessibleName: () => read(accessibleName) ?? "",
-    busy,
-    closed,
-    cornerAtRest,
-    sends: "send",
-    sendClass: "lf-thread-send",
-    dictationKey: draftCtx,
-    // localStorage notifies other tabs but skips this document. Page, margin, and panel
-    // reply boxes are views of one draft here, so they take the same bus directly.
-    save: (v) => {
-      saveDraft(draftCtx, v);
-      tellDraft(draftCtx, v);
-      if (!surface || surface.disposed) return;
-      if (!isSessionOpen(draftCtx)) {
-        adopt(draftCtx, surface);
-        surface.onChange();
+// The words the user writes go to the thread's reply draft, which every view of the
+// thread holds, and begin the reply's session: the box that saves them owns it.
+const KeepReply = Command.make(
+  "ReplyBox.keep",
+  { args: { thread: Schema.String, value: Schema.String } },
+  ({ thread, value }) =>
+    Effect.gen(function* () {
+      const context = replyContext(thread);
+      saveDraft(context, value);
+      // Every view of the draft in this document hears it, as another tab's do.
+      tellDraft(context, value);
+      const box = yield* lookUp;
+      if (box) {
+        heightTransitionOf(box.row).cancel();
+        if (!isSessionOpen(context)) beginIn(context, box.editor);
+        remember(context, box.editor);
       }
-      remember(surface);
-    },
-    // The new turn is drawn above the box, and the send leaves the user on the thread;
-    // the landing shows the turn with the box, read before the send draws.
-    send: (_text, raw, owns) => {
-      const land = sendLanding(input);
-      if (!shrink.active()) shrink.cancel();
-      shrink.capture();
-      // A refusal returns the user to whichever connected view currently holds this
-      // thread's reply box.
-      const back = () => {
-        const target = input.isConnected ? input : liveSurface(draftCtx)?.input;
-        return target && commands.landInThread(target);
-      };
-      if (
-        !sendMessage(
-          draftCtx,
-          owns,
-          (attempt) => commands.actions.reply(key, raw, { attempt }),
+      return Component.noop;
+    }),
+);
+
+// The user's own act in the box, a press on its words or a dictation begun there,
+// begins the reply.
+const BeginReply = Command.make(
+  "ReplyBox.begin",
+  { args: { thread: Schema.String } },
+  ({ thread }) =>
+    Effect.gen(function* () {
+      const box = yield* lookUp;
+      if (box) beginIn(replyContext(thread), box.editor);
+      return Component.noop;
+    }),
+);
+
+// What another view of the draft, another tab or a send's settlement did with it: a
+// provisional send masks the words, and only settlement ends their session. A refusal
+// restores the same generation unless the user already put it away.
+const HeardReply = Command.make(
+  "ReplyBox.heard",
+  { args: { thread: Schema.String, value: Schema.NullOr(Schema.String) } },
+  ({ thread, value }) =>
+    Effect.gen(function* () {
+      const context = replyContext(thread);
+      if (value === null && !draftHasContent(context)) dismissContext(context);
+      const box = yield* lookUp;
+      if (box) remember(context, box.editor);
+      return Component.noop;
+    }),
+);
+
+// A send draws its turn above the box and leaves the user on the thread, the landing
+// showing the turn with the box, read before the send draws. A refusal returns the user
+// to whichever box now holds the thread's reply. The row shrinks back as the thread's
+// answer settles (answers.js), from the height it stood at as it sent. A box whose
+// owner lands the send itself (`landsItself`), as the panel's does, says it was sent.
+class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
+  args: { thread: Schema.String, raw: Schema.String, landsItself: Schema.Boolean },
+  success: Schema.Boolean,
+}) {}
+const sendReplyLayer = SendReply.toLayer(
+  Effect.gen(function* () {
+    const { commands } = yield* ThreadActions;
+    return ({ thread, raw, landsItself }) =>
+      Effect.gen(function* () {
+        const box = yield* lookUp;
+        if (!box) return false;
+        const { row, editor } = box;
+        const context = replyContext(thread);
+        const land = sendLanding(editor);
+        const shrink = heightTransitionOf(row);
+        if (!shrink.active()) shrink.cancel();
+        shrink.capture();
+        const back = () => {
+          const target = editor.isConnected ? editor : liveEditor(context);
+          return target && commands.reply.landInThread(target);
+        };
+        const sent = sendMessage(
+          context,
+          () => loadDraft(context)?.text === raw,
+          (attempt) => commands.reply.actions.reply(thread, raw, { attempt }),
           back,
-        )
-      ) {
-        shrink.cancel();
-        return;
-      }
-      commands.landSent(input);
-      if (sent) return sent();
-      land();
-    },
-    // ↑ from an empty box reaches back to the user's own last words in the thread, to
-    // rewrite them where they stand (`message-edit.js`).
-    keys: {
-      rows: (get, box) => [
-        {
-          command: "message.edit.last",
-          title: "edit last message",
-          keys: ["ArrowUp"],
-          does: box.empty(get) && editLast?.available(get) ? "runs" : "unavailable",
-        },
-      ],
-      press: () => editLast?.open(),
-    },
-  });
+        );
+        if (!sent) {
+          shrink.cancel();
+          return false;
+        }
+        commands.reply.landSent(editor);
+        if (landsItself) return true;
+        land();
+        return false;
+      });
+  }),
+);
 
-  const made: ReplySurface = {
-    context: draftCtx,
-    key,
-    input,
-    sync,
-    onChange,
-    disposed: false,
-    released: null,
-  };
-  surface = made;
-  rowSurfaces.set(row, made);
+// The box's row: its editor stands for the thread's reply while the box is drawn, and
+// takes up what the reply held. A box a seat stops drawing lets its thread go on to the
+// next surface (`release`); any other that goes puts its reply away for the next box
+// of its thread.
+const ReplyRow = Mount.make(
+  "ReplyBox.row",
+  { args: { thread: Schema.String, releases: Schema.Boolean } },
+  (row: HTMLElement, { thread, releases }) =>
+    Effect.gen(function* () {
+      const context = replyContext(thread);
+      const editor = row.querySelector<Editor>(`:scope ${TEXT_FIELD}`);
+      if (!editor) return Component.noop;
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const state = stateOf(context);
+          state.editors.add(editor);
+          carry(heldNow(state), editor);
+          return documentRuntime.registry.mount(replyStateAtom(context));
+        }),
+        (unmount) =>
+          Effect.sync(() => {
+            if (releases) release(context, editor);
+            heightTransitionOf(row).cancel();
+            const state = stateOf(context);
+            if (state.owner === editor) state.field = editor.held ?? null;
+            state.editors.delete(editor);
+            unmount();
+          }),
+      );
+      return Component.noop;
+    }),
+);
 
-  const unmountState = documentRuntime.registry.mount(replyStateAtom(draftCtx));
-  const state = readAtom(replyStateAtom(draftCtx));
-  state.surfaces.add(made);
-  carry(heldNow(state), made.input);
-  sync();
+const ReplyOpen = UiAtom.family(
+  (thread: string) =>
+    Atom.make((get) => get(replySessionsAtom).has(replyContext(thread))),
+  { name: "ReplyBox.open" },
+);
 
-  // Only a press on the editor itself begins a session; slotted field-end presses
-  // (such as Show on page or Undo) live as light-DOM children of `input` and leave the
-  // session closed.
-  const begin = (event: PointerEvent) => {
-    if (event.target === input && !sync.closed(readAtom)) beginIn(made);
-  };
-  const stopMirror = mirrorDraft(input, sync, draftCtx, {
-    retained: true,
-    mirrored: true,
-    onChange: (value) => {
-      // A provisional send masks words; only settlement ends their native session.
-      // Refusal restores the same generation unless the user already put it away.
-      if (value === null && !draftHasContent(draftCtx)) dismissContext(draftCtx);
-      remember(made);
-      onChange();
+const RestPress = Schema.Struct({
+  word: Schema.String,
+  keys: Schema.Array(Schema.String),
+});
+
+const ReplyBoxMessage = UiSchema.TaggedEnum({
+  Edited: { value: Schema.String },
+  Sent: { raw: Schema.String },
+  Landed: { itself: Schema.Boolean },
+  Heard: { value: Schema.NullOr(Schema.String) },
+  Pressed: {},
+  PressedKey: { command: Schema.String },
+  PressedRest: {},
+  Opened: {},
+});
+
+/** What a reply box tells the place that draws it: the box changed what it holds or
+ *  whether it is written in, so a card that fits its box fits it again (`Changed`); a
+ *  send was made where the owner lands it itself (`Sent`); ↑ from the empty box asks
+ *  for the user's last words in the thread (`EditLast`); and the press the box offers
+ *  at rest was pressed (`PressedRest`). */
+export const ReplyBoxEvent = UiSchema.TaggedEnum({
+  Changed: {},
+  Sent: {},
+  EditLast: {},
+  PressedRest: {},
+});
+
+/** A thread's reply box, which each place that draws the thread draws: its row, with
+ *  the comment box's field on the thread's reply draft. The place says what the box's
+ *  empty words say (the thread's own reply words where it says nothing), whether ↑
+ *  reaches the user's last words (`editsLast`), whether the box takes words, and
+ *  whether it lands a send itself (`landsItself`). */
+const ReplyBoxNoDeps = Html.component({
+  name: "ReplyBox",
+  props: Schema.Struct({
+    thread: Schema.String,
+    hint: Schema.optional(Schema.String),
+    hintParts: Schema.optional(Schema.NullOr(HintWordsSchema)),
+    hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
+    enters: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, RestPress]))),
+    label: Schema.optional(Schema.String),
+    // Attributes the place draws on the box's editor, as the panel says whose words
+    // its placeholder says (panel/field-controller.ts, `sayingFace`).
+    attrs: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+    closed: Schema.optional(Schema.Boolean),
+    cornerAtRest: Schema.optional(Schema.Boolean),
+    editsLast: Schema.optional(Schema.Boolean),
+    landsItself: Schema.optional(Schema.Boolean),
+    // A seat that stops drawing the box lets its thread go on to the next surface.
+    releases: Schema.optional(Schema.Boolean),
+  }),
+  model: Schema.Struct({}),
+  message: ReplyBoxMessage,
+  events: ReplyBoxEvent,
+  reads: {
+    open: {
+      provider: ReplyOpen,
+      select: (_model, props) => props.thread,
+      onChange: () => ReplyBoxMessage.Opened(),
     },
-  });
-  input.addEventListener("pointerdown", begin);
-  input.addEventListener("input", shrink.cancel);
-
-  return {
-    node: row,
-    input,
-    playShrink: () => shrink.play({ durationToken: "--lf-motion-fold" }),
-    cancelShrink: shrink.cancel,
-    // Paint the box again where what its `hint` reads has changed.
-    sync: () => sync(),
-    release: () => release(made),
-    dispose: () => {
-      if (made.disposed) return;
-      made.disposed = true;
-      shrink.cancel();
-      stopMirror();
-      input.removeEventListener("pointerdown", begin);
-      input.removeEventListener("input", shrink.cancel);
-      if (state.owner === made) state.field = input.held ?? null;
-      state.surfaces.delete(made);
-      unmountState();
-    },
-  };
-}
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    Edited: ($, { value }) =>
+      $.run(KeepReply.make({ thread: $.props.thread, value })).emit(
+        ReplyBoxEvent.Changed(),
+      ),
+    Sent: ($, { raw }) =>
+      $.run(
+        SendReply.make({
+          thread: $.props.thread,
+          raw,
+          landsItself: $.props.landsItself ?? false,
+        }).pipe(Command.map((itself) => ReplyBoxMessage.Landed({ itself }))),
+      ),
+    Landed: ($, { itself }) => (itself ? $.emit(ReplyBoxEvent.Sent()) : $),
+    Heard: ($, { value }) =>
+      $.run(HeardReply.make({ thread: $.props.thread, value })).emit(
+        ReplyBoxEvent.Changed(),
+      ),
+    Pressed: ($) => $.run(BeginReply.make({ thread: $.props.thread })),
+    PressedKey: ($, { command }) =>
+      command === "message.edit.last" ? $.emit(ReplyBoxEvent.EditLast()) : $,
+    PressedRest: ($) => $.emit(ReplyBoxEvent.PressedRest()),
+    Opened: ($) => $.emit(ReplyBoxEvent.Changed()),
+  },
+  view: (h) => {
+    const props = h.props;
+    const context = replyContext(props.thread);
+    return h.div
+      .ref(ReplyRowRef)
+      .attrs(offerAttributes("div", "lf-thread-reply lf-comment-box"))
+      .attr("data-lf-reply", props.thread)
+      .onMount(ReplyRow({ thread: props.thread, releases: props.releases ?? false }))
+      .children(
+        CommentField(h, {
+          key: "field",
+          props: {
+            draft: context,
+            initialValue: loadDraft(context)?.text ?? "",
+            name: "reply",
+            label: props.label ?? "Reply",
+            attrs: props.attrs ?? {},
+            hint: props.hint ?? REPLY_HINT,
+            hintParts: props.hintParts ?? null,
+            hintLead: props.hintLead ?? null,
+            enters: props.enters ?? "",
+            closed: props.closed ?? false,
+            cornerAtRest: props.cornerAtRest ?? true,
+            sends: "send",
+            sendClass: "lf-thread-send",
+            mirrored: true,
+            retained: true,
+            // ↑ from an empty box reaches back to the user's own last words in the
+            // thread, to rewrite them where they stand (message-edit.js).
+            emptyKeys: [
+              {
+                command: "message.edit.last",
+                title: "edit last message",
+                keys: ["ArrowUp"],
+                does: props.editsLast ? "runs" : "unavailable",
+              },
+            ],
+            leaves: true,
+          },
+          onEmit: {
+            Edited: ({ value }) => ReplyBoxMessage.Edited({ value }),
+            RequestedSend: ({ raw }) => ReplyBoxMessage.Sent({ raw }),
+            PressedKey: ({ command }) => ReplyBoxMessage.PressedKey({ command }),
+            PressedRest: () => ReplyBoxMessage.PressedRest(),
+            PressedWords: () => ReplyBoxMessage.Pressed(),
+            Heard: ({ value }) => ReplyBoxMessage.Heard({ value }),
+          },
+        }),
+      );
+  },
+});
+export const ReplyBox = Component.provide(ReplyBoxNoDeps, [sendReplyLayer]);

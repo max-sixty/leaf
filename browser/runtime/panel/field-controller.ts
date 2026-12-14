@@ -6,7 +6,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
-import { standsAtItsBox } from "../annotations/composing/comment-field.js";
+import { standsAtItsBox, writesIn } from "../annotations/composing/comment-field.js";
 import {
   holdsDraftWith,
   wireInput,
@@ -50,10 +50,13 @@ import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { BoxPress, Hint, HintView } from "../records/composition-input.js";
 import {
+  draftHasContent,
+  draftsAtom,
   latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
+  replyContext,
   saveDraft,
   tellDraft,
 } from "../records/drafts.js";
@@ -61,7 +64,7 @@ import { draftIn, mirrorDraft, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import type { DrawnThread, ThreadReplyOptions } from "../records/thread/card.js";
+import type { DrawnThread } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, walkWords, type WalkStops } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
@@ -211,7 +214,6 @@ export interface FieldControllerOptions {
   whenCommitted: () => Promise<void>;
   focusPageField: (source?: unknown) => void;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
-  onReplySent: (key: string) => void;
   onPageDraftCleared: () => void;
 }
 
@@ -233,22 +235,20 @@ export function createFieldController({
   whenCommitted,
   focusPageField,
   resumeDraft,
-  onReplySent,
   onPageDraftCleared,
 }: FieldControllerOptions) {
   const { registry } = documentRuntimeFor(host.ownerDocument);
-  const replyOutlet = el("div", "lf-fp-reply-outlet");
-  const replyInput = () => replyOutlet.querySelector(TEXT_FIELD);
-  const replyOutletMoved = Atom.make((get) => {
-    let moves = 0;
-    const observer = new MutationObserver(() => Atom.batch(() => get.setSelf(++moves)));
-    observer.observe(replyOutlet, { childList: true, subtree: true });
-    get.addFinalizer(() => observer.disconnect());
-    return moves;
-  });
+  // The open thread's reply, which the panel's view draws in the field
+  // (panel-view.ts, `.lf-fp-reply-outlet`), and its editor.
+  const replyOutlet = () => field.querySelector<HTMLElement>(".lf-fp-reply-outlet");
+  const replyInput = () => replyOutlet()?.querySelector(TEXT_FIELD) ?? null;
+  // Whether the field's draft holds words: the page's editor's, or the open thread's
+  // reply draft.
   const fieldDraftAtom = Atom.make((get) => {
-    get(replyOutletMoved);
-    return holdsDraftWith(get, fieldInput(get));
+    const thread = getTop(get)?.thread;
+    if (!thread) return holdsDraftWith(get, fieldInput(get));
+    get(draftsAtom);
+    return draftHasContent(replyContext(thread));
   });
   const hasFieldDraft = (get: AtomRead = readAtom) => get(fieldDraftAtom);
 
@@ -509,7 +509,7 @@ export function createFieldController({
     const reading = readField({
       thread: !page,
       keys: advertisesKeys(get),
-      writing: writesInWith(get, input),
+      writing: writesInWith(get, input) || writesIn(get, input),
       error: error && {
         message: error.message,
         press: error.press?.stands(get) ? pressReading(error.press) : null,
@@ -553,10 +553,11 @@ export function createFieldController({
     key: string | null,
     input: Element | null,
     drawn: DrawnThread,
+    get: AtomRead = readAtom,
   ): Hint | null {
-    if (fieldReading(key, input).says !== "turn") return null;
-    const thread = threadByKey(key, readAtom(threadStateAtom));
-    const { walk } = readAtom(statusContextAtom);
+    if (fieldReading(key, input, null, get).says !== "turn") return null;
+    const thread = threadByKey(key, get(threadStateAtom));
+    const { walk } = get(statusContextAtom);
     const position = !walk
       ? ""
       : walk.kind === "thread" && walk.target === thread?.id
@@ -565,7 +566,7 @@ export function createFieldController({
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    const away = Boolean(position) && !currentLocationIn(readAtom, host);
+    const away = Boolean(position) && !currentLocationIn(get, host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = away
       ? null
@@ -613,13 +614,27 @@ export function createFieldController({
     input: Element | null,
     drawn: DrawnThread | null = null,
   ) {
-    const { says, words, offers } = fieldReading(key, input, drawn);
-    if (input) {
-      keeps(input, "data-lf-says", says);
-      keeps(input, "data-lf-voice", voiceOf(words));
-      keeps(input, "data-lf-offers", offers ? "" : null);
-    }
-    return wordsText(words);
+    const { text, attrs } = sayingFace(key, input, drawn);
+    if (input)
+      for (const [name, value] of Object.entries(attrs)) keeps(input, name, value);
+    return text;
+  }
+  // What `saying` writes on the editor, as attributes a view draws on it.
+  function sayingFace(
+    key: string | null,
+    input: Element | null,
+    drawn: DrawnThread | null = null,
+    get: AtomRead = readAtom,
+  ) {
+    const { says, words, offers } = fieldReading(key, input, drawn, get);
+    return {
+      text: wordsText(words),
+      attrs: {
+        "data-lf-says": says,
+        "data-lf-voice": voiceOf(words),
+        "data-lf-offers": offers ? "" : null,
+      },
+    };
   }
 
   // The empty words drawn as parts in the editor's light tree, in their speakers'
@@ -633,8 +648,9 @@ export function createFieldController({
     key: string | null,
     input: Element | null,
     drawn: DrawnThread | null = null,
+    get: AtomRead = readAtom,
   ): Hint | null {
-    const { says, words, lead, pips } = fieldReading(key, input, drawn);
+    const { says, words, lead, pips } = fieldReading(key, input, drawn, get);
     if (!wordsText(words) && !pips) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
@@ -779,34 +795,32 @@ export function createFieldController({
   // and a reply reopens the thread, as the user expects and as every thread card does.
   // Rejected: a field that takes no words there and says only Resolved, so writing in a
   // resolved thread takes Reopen first.
-  const replyOptions = new Map<string, ThreadReplyOptions>();
-  const replyOptionsFor = (key: string): ThreadReplyOptions => {
-    let options = replyOptions.get(key);
-    if (!options)
-      replyOptions.set(
-        key,
-        (options = {
-          // The thread's view hands its words the thread as it draws it (`drawn`).
-          hint: (drawn) => saying(key, replyInput(), drawn),
-          hintParts: (drawn) => fieldHint(key, replyInput(), drawn),
-          hintLead: (drawn) => turnLead(key, replyInput(), drawn),
-          // A notice passing over the thread's field offers its press at the field's
-          // end, as over the page's (field-readings.js, `end`).
-          enters: (drawn) => fieldReading(key, replyInput(), drawn).end,
-          closed: stanceHolds,
-          cornerAtRest: () => false,
-          accessibleName: () =>
-            `Reply to ${threadTitle(key, readAtom(threadStateAtom))}`,
-          // A turn the log refuses takes its room back from the view, and the words it
-          // hands back grow the field as typing does, so the view's head and the
-          // controls over the field move with them. The user chose this over holding
-          // the head and the field's height through the refusal: the words the user is
-          // about to send show whole first, the path is rare, and a hold for it costs
-          // code.
-          sent: () => onReplySent(key),
-        }),
-      );
-    return options;
+  const replyFace = (key: string, drawn: DrawnThread | null, get: AtomRead) => {
+    const input = replyInput();
+    const reading = fieldReading(key, input, drawn, get);
+    const { text, attrs } = sayingFace(key, input, drawn, get);
+    const end = reading.end;
+    return {
+      thread: key,
+      // The thread's view hands its words the thread as it draws it (`drawn`).
+      hint: text,
+      hintParts: fieldHint(key, input, drawn, get),
+      hintLead: drawn ? turnLead(key, input, drawn, get) : null,
+      // A notice passing over the thread's field offers its press at the field's end,
+      // as over the page's (field-readings.js, `end`).
+      enters:
+        end === null || typeof end === "string"
+          ? end
+          : { word: end.word, keys: [...end.keys] },
+      closed: stanceHolds(get),
+      label: `Reply to ${threadTitle(key, get(threadStateAtom))}`,
+      attrs,
+    };
+  };
+  // The press the thread's field offers at its end, as its box drew it.
+  const pressReplyRest = (key: string, drawn: DrawnThread | null) => {
+    const end = fieldReading(key, replyInput(), drawn).end;
+    if (end !== null && typeof end !== "string") end.run();
   };
 
   // The editor standing in the row now, the page's or the open thread's reply, which
@@ -903,7 +917,8 @@ export function createFieldController({
     pageEditor,
     replyOutlet,
     replyInput,
-    replyOptionsFor,
+    replyFace,
+    pressReplyRest,
     fieldInput,
     standingInput,
     pageComment,

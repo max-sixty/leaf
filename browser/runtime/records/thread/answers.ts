@@ -43,7 +43,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
 import { carried, showsContents } from "../../dom/geometry.js";
-import { motionPlays, unfoldBlock } from "../../dom/motion.js";
+import { heightTransitionOf, motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { wholeThread } from "./selectors.js";
 import { threadReadingAtom } from "./thread-card.js";
 import {
@@ -56,7 +56,6 @@ import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcri
 
 type Answer = NonNullable<ThreadChange["answers"]>;
 type Extent = { extent: number; limit: number };
-type Shrinking = { playShrink: () => void; cancelShrink: () => void };
 
 // A step's face (transcript.js), the working message among them, standing for the work
 // under way where a thread reads the answer to the user's turn (`fit`); and the key
@@ -107,7 +106,7 @@ export function threadAnswers({
   transcript: () => HTMLElement;
   box: () => HTMLElement | null;
   redraw: () => void;
-  reply: () => Shrinking | null;
+  reply: () => HTMLElement | null;
   wait: Atom.Writable<AnswerWait | null>;
   registry: AtomRegistry.AtomRegistry;
 }) {
@@ -417,10 +416,12 @@ export function threadAnswers({
       else if (scroller && stood) listen(scroller);
       if (scroller && !waiting() && scrollLimit(scroller) <= 0.5) {
         unfoldArrival();
-        reply()?.playShrink();
+        const row = reply();
+        if (row) heightTransitionOf(row).play({ durationToken: "--lf-motion-fold" });
       } else {
         pendingUnfold = null;
-        reply()?.cancelShrink();
+        const row = reply();
+        if (row) heightTransitionOf(row).cancel();
       }
     },
     /** A box following its end asks this as the end moves, with how the box stood

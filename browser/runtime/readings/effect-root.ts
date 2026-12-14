@@ -82,6 +82,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
+import type { Errors } from "../transport/errors.js";
+import type { Notifications } from "../transport/notifications.js";
+import type { LayerClient } from "../transport/layer-client.js";
+import type { ThreadActions } from "../records/thread/actions.js";
 import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { TooltipDismissal } from "../dom/tooltip-keys.js";
 import { focusDestination } from "../dom/focus.js";
@@ -118,6 +122,10 @@ export const withDevToolsFrame = <A>(
     }),
   ).pipe(Layer.provideMerge(layer));
 
+// The document's services a chrome view's Commands may ask for, which the shared document
+// context holds once the page's layers stand (`mountChrome`).
+type ChromeServices = Errors | Notifications | LayerClient | ThreadActions;
+
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events, `fallback` draws in the root's place where it fails and `head` says
@@ -152,9 +160,10 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
       },
     ).pipe(
       Effect.provideContext(
-        Context.merge(documentContextFor(container.ownerDocument), outer).pipe(
-          Context.add(Scheduler.Scheduler, syncScheduler),
-        ),
+        Context.merge(
+          documentContextFor<ChromeServices>(container.ownerDocument),
+          outer,
+        ).pipe(Context.add(Scheduler.Scheduler, syncScheduler)),
       ),
     ),
   );
@@ -229,6 +238,7 @@ export type ChromeComponent<Props, Model, Msg, Events> = Component.Component<
   Msg,
   Events,
   | AtomRegistry.AtomRegistry
+  | ChromeServices
   | Component.Shared<"KeyReports">
   | Component.Shared<"KeyPresses">,
   Html.Elements,

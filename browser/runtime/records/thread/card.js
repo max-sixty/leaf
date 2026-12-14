@@ -110,11 +110,13 @@ import {
 
 
 } from "./held-news.js";
-import { createReplyView, dismissReply } from "./replies.js";
-import { threadRewrites } from "./message-edit.js";
+import { dismissReply } from "./replies.js";
+import { lastEditableIn, threadRewrites } from "./message-edit.js";
 import { settleThread,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import { pinnedReply, scrollThreadIntoView } from "./reply-landing.js";
+import { heightTransitionOf } from "../../dom/motion.js";
+import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import {
   messageWithId,
   SAY_BOX,
@@ -130,8 +132,6 @@ import {
   nameDrawing,
   threadQuestion,
 } from "./thread-keys.js";
-
-
 
 // ---------------------------------------------------------------------------
 // The thread as the registry reads it, one member for each thread
@@ -194,25 +194,12 @@ export class FloatingThread extends Context.Service
  *  whether it is resolved and by which agent, and whose turn it is (workflow.js,
  *  `threadAttention`). */
 
-/** What a surface that stands a card's reply box apart says of the box (`PanelThread`):
- *  the box's options, its words read from the thread as the card draws it. */
-
-
-
-
-
-
-
-
-
-
 /** What a card the floating panel's view draws reads of the panel
- *  (panel/panel-thread-controller.ts): the field's element its reply box stands in and
- *  what the box says there (`replyOutlet`, `replyOptions`), and what the view does each
- *  time the card has drawn the thread, before the card fits its answer: it lands the
- *  reader where its opening, a send or a press on its news asked (`drawn`). */
+ *  (panel/panel-thread-controller.ts): the reply row its field draws for the thread
+ *  (`reply`), and what the view does each time the card has drawn the thread, before
+ *  the card fits its answer: it lands the reader where its opening, a send or a press on
+ *  its news asked (`drawn`). */
 export class PanelThread extends Context.Service
-
 
 
 
@@ -235,9 +222,8 @@ const isObject = (value         )                  =>
 const ShownSchema = strictRef((value)                       => isObject(value));
 const ChangeSchema = strictRef((value)                        => isObject(value));
 
-/** What the card acts by beside its view (`CardWork`): its reply box, its rewrites of
- *  the user's own messages, and what its transcript acts by. */
-
+/** What the card acts by beside its view (`CardWork`): its rewrites of the user's own
+ *  messages, and what its transcript acts by. */
 
 
 
@@ -284,7 +270,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   // Whether this opening offers Next unread, read once its first placement stands.
   UnreadSeat: { offered: Schema.Boolean },
   // The words in its reply box changed, which moves a floating card's frame.
-  ReplyChanged: {},
   // The surface asked the card to take the user (`focus`).
   FocusAsked: {},
   // The view's first draw of the thread has committed.
@@ -350,7 +335,7 @@ function floatingMoves(
 // Whether growth where `change` lands would move what the reader sees of the card
 // `node`'s transcript (held-news.ts, `transcriptNewsMoves`): a reply `reply` pinned to its
 // scrollport takes growth at the thread's end.
-function transcriptMoves(node         , reply         , change              ) {
+function transcriptMoves(node         , reply                , change              ) {
   const transcript = node.querySelector(".lf-thread-transcript");
   if (!transcript) return false;
   const pinned = pinnedReply(reply);
@@ -451,62 +436,29 @@ const CardWork = Mount.makeStream(
                 });
               }),
             );
-            const helpers = yield* Effect.acquireRelease(
-              Effect.sync(()          => {
-                const drawn = () => current.shown ?? plain(current.reading);
-                const drawnThread = ()              => {
-                  const { resolved, resolvedBy, attention } = drawn();
-                  return { resolved, resolvedBy, attention };
-                };
-                const rewrites = threadRewrites({
-                  messages: () =>
-                    drawn().messages.filter((message) => !message.progress),
-                  messageNode: (id) => node.querySelector(messageWithId(id)),
-                  box: () => reply.input,
-                  home: () => node,
-                  // Opening a rewrite shows what the thread holds.
-                  opening: release,
-                });
-                // What the panel's field says of the box, else the thread's own words.
-                const { hint, hintParts, hintLead, enters, ...options } =
-                  panel?.replyOptions(key) ?? {};
-                const reply = createReplyView(key, commands.reply, {
-                  hint: hint
-                    ? () => hint(drawnThread())
-                    : () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
-                  ...(hintParts && { hintParts: () => hintParts(drawnThread()) }),
-                  ...(hintLead && { hintLead: () => hintLead(drawnThread()) }),
-                  ...(enters && { enters: () => enters(drawnThread()) }),
-                  ...options,
-                  editLast: rewrites.editLast,
-                  // A floating card's frame follows what its reply box holds.
-                  ...(args.surface === FLOATING && {
-                    onChange: () => offer(ThreadCardMessage.ReplyChanged()),
-                  }),
-                });
-                // The panel's field holds the box, which no view of Leaf's draws yet.
-                panel?.replyOutlet().replaceChildren(reply.node);
-                // A press on a reply's reactions is the user acting in the thread, so what
-                // it holds shows with it.
-                const transcript = {
-                  ...commands,
-                  reaction: { ...commands.reaction, pressed: release },
-                  edit: rewrites.edit,
-                };
-                return { reply, rewrites, transcript };
-              }),
-              // A seat that stops drawing the card lets its thread go on to the next
-              // surface (replies.ts, `release`); a card that closes elsewhere puts its
-              // reply away, for the next card of its thread to take up, and the panel
-              // hands it on itself where the page takes its thread
-              // (panel-thread-controller.ts, `reveal`).
-              ({ reply }) =>
-                Effect.sync(() => {
-                  if (args.surface === SEAT) reply.release();
-                  if (panel) reply.node.remove();
-                  reply.dispose();
-                }),
-            );
+            // The thread's reply row, which the card's view draws, or the panel's field
+            // where the card stands in the panel.
+            const replyRow = ()                     =>
+              panel ? panel.reply() : node.querySelector             (THREAD_SAY_ROW);
+            const helpers = (()          => {
+              const drawn = () => current.shown ?? plain(current.reading);
+              const rewrites = threadRewrites({
+                messages: () => drawn().messages.filter((message) => !message.progress),
+                messageNode: (id) => node.querySelector(messageWithId(id)),
+                box: () => replyRow()?.querySelector(TEXT_FIELD) ?? null,
+                home: () => node,
+                // Opening a rewrite shows what the thread holds.
+                opening: release,
+              });
+              // A press on a reply's reactions is the user acting in the thread, so what
+              // it holds shows with it.
+              const transcript = {
+                ...commands,
+                reaction: { ...commands.reaction, pressed: release },
+                edit: rewrites.edit,
+              };
+              return { rewrites, transcript };
+            })();
             offer(ThreadCardMessage.Acquired({ helpers }));
 
             // The transcript the view draws once the card's acts stand, and the box that
@@ -532,7 +484,7 @@ const CardWork = Mount.makeStream(
               redraw: () => {
                 if (awaited() === current.awaited) answers.awaitedDrawn();
               },
-              reply: () => helpers.reply,
+              reply: replyRow,
               wait: answerWaitAtom(key),
               registry,
             });
@@ -609,7 +561,7 @@ const CardWork = Mount.makeStream(
                       change &&
                       (floating
                         ? floatingMoves(node, change, drawn, floating)
-                        : transcriptMoves(node, helpers.reply.node, change)),
+                        : transcriptMoves(node, replyRow(), change)),
                     ),
                     settlement: Boolean(
                       change?.news.settled && settlement && growthIsSeen(settlement),
@@ -650,11 +602,13 @@ const CardWork = Mount.makeStream(
               }
               if (next.scope !== was.scope) nameDrawing(node, next.scope);
               if (next.shown !== was.shown) {
-                helpers.reply.sync();
                 helpers.rewrites.drawn();
                 // In-flow seats draw arrivals at their settled height at once, so scroll
                 // anchoring and a send's landing hold the page still.
-                if (!boxed(next)) helpers.reply.cancelShrink();
+                if (!boxed(next)) {
+                  const row = replyRow();
+                  if (row) heightTransitionOf(row).cancel();
+                }
               }
               // What the view drew, read after its draw (answers.ts, `drawing`). The
               // panel's view lands it, and the card then fits its answer (`settle`).
@@ -775,6 +729,13 @@ const LandInReply = Command.make("ThreadCard.landInReply", { args: {} }, () =>
     landInThread(node?.querySelector(SAY_BOX) ?? null);
     return Component.noop;
   }),
+);
+// ↑ from the reply box's empty field opens the user's last words in the thread.
+const EditLast = Command.make(
+  "ThreadCard.editLast",
+  { args: { helpers: HelpersSchema } },
+  ({ helpers }) =>
+    Effect.sync(() => (helpers.rewrites.editLast.open(), Component.noop)),
 );
 const AlreadyResolved = Command.make(
   "ThreadCard.alreadyResolved",
@@ -994,7 +955,6 @@ const ThreadCardNoDeps = Html.component({
         : $.evolve({ unreadSeat: () => offered }).emit(
             ThreadCardEvents.OfferedUnread(),
           ),
-    ReplyChanged: ($) => $.emit(ThreadCardEvents.ReplyChanged()),
     FocusAsked: ($) => $.run(HtmlCommand.focus(CardRef, noop)),
     Heard: ($, { event }) => {
       const thread = $.reads.source.reading;
@@ -1016,6 +976,15 @@ const ThreadCardNoDeps = Html.component({
           return $.emit(ThreadCardEvents.Dismissed());
         case "RequestedReply":
           return $.run(LandInReply.make({}));
+        // A floating card's frame follows what its reply box holds.
+        case "ReplyChanged":
+          return $.props.surface === FLOATING
+            ? $.emit(ThreadCardEvents.ReplyChanged())
+            : $.model;
+        case "RequestedEditLast":
+          return $.model.helpers
+            ? $.run(EditLast.make({ helpers: $.model.helpers }))
+            : $.model;
         case "RequestedNews":
           return $.run(ShowHeld.make({ thread: thread.key }));
         case "RequestedAlreadyResolved":
@@ -1115,7 +1084,20 @@ const ThreadCardNoDeps = Html.component({
                 settlement,
                 unread:
                   line && model.unreadSeat ? drawn.source.unread.length > 0 : null,
-                reply: apart ? null : helpers.reply.node,
+                // The panel's field draws the reply apart (panel-view.ts).
+                reply: apart
+                  ? null
+                  : {
+                      thread: drawn.key,
+                      hint: drawn.resolved ? REOPEN_HINT : REPLY_HINT,
+                      editsLast:
+                        lastEditableIn(
+                          drawn.messages.filter((message) => !message.progress),
+                        ) !== null,
+                      // A seat that stops drawing the card lets its thread go on to the
+                      // next surface (replies.ts, `release`).
+                      releases: surface === SEAT,
+                    },
                 keys: { scope, of: drawn.id, replies: !apart },
                 transcript: {
                   thread: drawn.key,

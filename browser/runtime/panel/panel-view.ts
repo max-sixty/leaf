@@ -28,6 +28,7 @@ import {
   AtomRegistry,
   Command,
   Component,
+  Context,
   Effect,
   Equal,
   Html,
@@ -88,6 +89,8 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
+import { HintWordsSchema } from "../annotations/composing/field-frame.js";
+import { ReplyBox } from "../records/thread/replies.js";
 import {
   keepsFocus,
   ListboxRef,
@@ -310,6 +313,28 @@ const FloatingPanelProps = Schema.Struct({
   controls: Schema.NullOr(PanelControlsProps),
   expanded: Schema.Boolean,
   activeEditor: Schema.NullOr(Schema.declare(isNode)),
+  // The open thread's reply box, which the field draws while a thread is the view
+  // (records/thread/replies.ts, `ReplyBox`): the thread, its heading, and what the
+  // field says of the box, read from the thread as its card in the view draws it.
+  reply: Schema.NullOr(
+    Schema.Struct({
+      thread: Schema.String,
+      heading: Schema.NullOr(Schema.String),
+      hint: Schema.String,
+      hintParts: Schema.NullOr(HintWordsSchema),
+      hintLead: Schema.NullOr(HintWordsSchema),
+      enters: Schema.NullOr(
+        Schema.Union([
+          Schema.String,
+          Schema.Struct({ word: Schema.String, keys: Schema.Array(Schema.String) }),
+        ]),
+      ),
+      closed: Schema.Boolean,
+      label: Schema.String,
+      editsLast: Schema.Boolean,
+      attrs: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+    }),
+  ),
   searchMode: Schema.String,
   searchPrompt: Schema.String,
   query: Schema.String,
@@ -342,6 +367,11 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedJoined: {},
   // This opening of the open thread offers Next unread on the head line.
   OfferedUnread: {},
+  // The open thread's reply box: a send it made, the press its field offers at rest,
+  // and ↑ from its empty field.
+  SentReply: { thread: Schema.String },
+  PressedReplyRest: { thread: Schema.String },
+  PressedReplyEditLast: { thread: Schema.String },
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -424,6 +454,52 @@ type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
 
 const emit = (event: FloatingPanelEvents) => FloatingPanelMessage.Emit({ event });
+
+/** Where the panel's controller hears the open thread's reply box stand in the field,
+ *  which it declares as a drawing of the thread, as the view and its head are
+ *  (panel-thread-controller.ts, `declareView`). */
+export class PanelReplyOutlet extends Context.Service<
+  PanelReplyOutlet,
+  Readonly<{ declare: (outlet: Element) => unknown }>
+>()("leaf/PanelReplyOutlet") {}
+const DeclaredReply = Mount.make("FloatingPanel.reply", {}, (outlet: HTMLElement) =>
+  Effect.gen(function* () {
+    (yield* PanelReplyOutlet).declare(outlet);
+    return Component.noop;
+  }),
+);
+
+// The open thread's reply box in the field. The field's words stand in the box's
+// placeholder, wearing the face of whose words they are (`data-lf-says`, `data-lf-voice`,
+// floating-panel.css); the field shows Send only while the user writes there.
+const replyBox = (
+  h: Html.H<FloatingPanelMessage>,
+  reply: NonNullable<FloatingPanelProps["reply"]>,
+) =>
+  ReplyBox(h, {
+    key: reply.thread,
+    props: {
+      thread: reply.thread,
+      hint: reply.hint,
+      hintParts: reply.hintParts,
+      hintLead: reply.hintLead,
+      enters: reply.enters,
+      closed: reply.closed,
+      cornerAtRest: false,
+      label: reply.label,
+      editsLast: reply.editsLast,
+      landsItself: true,
+      attrs: reply.attrs,
+    },
+    onEmit: {
+      Changed: () => undefined,
+      Sent: () => emit(FloatingPanelEvents.SentReply({ thread: reply.thread })),
+      PressedRest: () =>
+        emit(FloatingPanelEvents.PressedReplyRest({ thread: reply.thread })),
+      EditLast: () =>
+        emit(FloatingPanelEvents.PressedReplyEditLast({ thread: reply.thread })),
+    },
+  });
 
 // Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
 const onErrorsEvent = (event: ErrorsListEvents) =>
@@ -601,6 +677,7 @@ const threadScope = ({
   head,
   stage,
   activeEditor,
+  reply,
 }: FloatingPanelProps): KeyScope | null => {
   const settlement = head?.threadHead?.settlement ?? null;
   if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
@@ -611,7 +688,7 @@ const threadScope = ({
     title: "In a thread",
     stands: "around",
     rows: threadRows({
-      reply: activeEditor ? "runs" : "unavailable",
+      reply: activeEditor || reply ? "runs" : "unavailable",
       settlement: { reopen: settlement?.reopen ?? false, drawn: Boolean(settlement) },
       move: onPage ? "Show on page" : null,
       news: Boolean(head?.threadHead?.news),
@@ -1708,12 +1785,23 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .children(
-        props.activeEditor
+        props.reply
           ? h.div
-              .key("live")
-              .style({ display: "contents" })
-              .onMount(Adopt({ nodes: [props.activeEditor] }))
-          : h.div.key("live").style({ display: "contents" }),
+              .key(`reply:${props.reply.thread}`)
+              .class("lf-fp-reply-outlet")
+              .attr("data-lf-thread", props.reply.heading ?? undefined)
+              .attr(
+                "data-lf-thread-view",
+                props.reply.heading === null ? undefined : "",
+              )
+              .onMount(DeclaredReply({}))
+              .children(replyBox(h, props.reply))
+          : props.activeEditor
+            ? h.div
+                .key("live")
+                .style({ display: "contents" })
+                .onMount(Adopt({ nodes: [props.activeEditor] }))
+            : h.div.key("live").style({ display: "contents" }),
       );
     // The leaf names `o`, the page's key that presses it, where that key runs it
     // (`aria-keyshortcuts`), and so does its tooltip.

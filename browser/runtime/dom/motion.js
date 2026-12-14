@@ -377,3 +377,14 @@ export function createHeightTransition(
     targetHeight: () => target,
   };
 }
+
+const heightTransitions = new WeakMap                               ();
+/** The one height transition of `el` (`createHeightTransition`), made as it is first
+ *  asked for, so each code that moves the box moves the same one: a reply row's own box
+ *  captures its height as it sends, and the thread it stands in plays the shrink once
+ *  its answer settles (records/thread/answers.js). */
+export function heightTransitionOf(el             ) {
+  let transition = heightTransitions.get(el);
+  if (!transition) heightTransitions.set(el, (transition = createHeightTransition(el)));
+  return transition;
+}

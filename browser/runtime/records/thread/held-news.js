@@ -748,12 +748,14 @@ function heldReading(
 
 
 
-/** What the owner of a thread's places hears (`placesAtom`):
+/** What the owner of a thread's places hears (`placesAtom`), each place's news signed
+ *  by the drawing that sends it (`by`), a token no other drawing of the thread shares:
  *  - `Measured`: the place `place` measured `reading` against what it draws, `against`
  *    (null where it draws the thread as it stands), whose news is `change`;
  *  - `Released`: a gesture that takes the user to the thread shows what every place
  *    holds;
- *  - `Left`: the place `place` stopped drawing the thread. */
+ *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
+
 
 
 
@@ -767,8 +769,9 @@ function heldReading(
 
 
 /** One place's state: what it draws (`shown`), the reading it last measured
- *  (`standing`), and the summaries it keeps open once it shows that reading (`kept`), so
- *  a release shows it at once. */
+ *  (`standing`), the summaries it keeps open once it shows that reading (`kept`), so a
+ *  release shows it at once, and the drawing that last measured there (`by`). */
+
 
 
 
@@ -831,7 +834,9 @@ const sameIds = (a                   , b                   ) =>
 /** What the places drawing a thread show once `news` arrives, as they stood as `state`,
  *  by `facts`. A measure of what a place no longer draws is dropped, for the place to
  *  measure again as it draws anew, and a reading decided as it was leaves `state` as it
- *  was. */
+ *  was. A drawing that leaves a place another drawing has measured at since leaves it to
+ *  that one, as a seat's card leaves its place to the card of the outlet its thread
+ *  moved to, which can measure before the first card's end runs. */
 export function decide(state        , news           , facts       )         {
   if (news._tag === "Released") {
     const entries = Object.entries(state.places);
@@ -839,14 +844,20 @@ export function decide(state        , news           , facts       )         {
     // Each place that holds shows the thread as it stands, with the summaries it measured
     // it would keep open, where they still stand.
     let current                       = null;
-    const show = ({ standing, kept }       )        => {
+    const show = (place       )        => {
+      const { standing, kept } = place;
       const now =
         standing.source === facts.record
           ? standing
           : (current ??= threadReading(facts.record, facts.agent));
       const present = new Set(now.summaries.map(({ id }) => id));
       const keeps = kept.filter((id) => present.has(id));
-      return Object.freeze({ shown: plain(now, keeps), standing: now, kept: keeps });
+      return Object.freeze({
+        ...place,
+        shown: plain(now, keeps),
+        standing: now,
+        kept: keeps,
+      });
     };
     return Object.freeze({
       places: Object.freeze(
@@ -862,14 +873,14 @@ export function decide(state        , news           , facts       )         {
   }
   if (news._tag === "Left") {
     const left = state.places[news.place];
-    if (!left) return state;
+    if (!left || left.by !== news.by) return state;
     const { [news.place]: _, ...places } = state.places;
     return Object.freeze({
       places: Object.freeze(places),
       handed: left.shown.held ? left.shown : state.handed,
     });
   }
-  const { place, reading, against, change, measure } = news;
+  const { place, by, reading, against, change, measure } = news;
   const drawn = shownIn(state, place);
   if (against !== drawn) return state;
   const held =
@@ -880,6 +891,7 @@ export function decide(state        , news           , facts       )         {
   const kept = measure.kept;
   if (
     entry?.standing === reading &&
+    entry.by === by &&
     entry.shown.held === Boolean(held) &&
     sameIds(entry.kept, kept)
   )
@@ -895,6 +907,7 @@ export function decide(state        , news           , facts       )         {
             : (held ?? plain(reading, kept)),
         standing: reading,
         kept: Object.freeze([...kept]),
+        by,
       }),
     }),
     // A place drawing the thread anew takes up what the place it took over from held.

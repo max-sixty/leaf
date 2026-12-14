@@ -396,6 +396,44 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 
 // A key asking whether the user is on the entry the card hangs from reads what the card
 // shows through `get` (`onOpener`), so it follows the card onto another control.
+// New reply's wait is the thread's, for the answer to the user's last turn
+// (answers.ts, `answerWaitAtom`): a turn the user sends from any surface, as a primary
+// reader's reply part, which no card hears, takes it away.
+test("New reply's wait ends once the turn it answers is no longer the user's last", async () => {
+  const { answerWaitAtom } = await import("/runtime/records/thread/answers.js");
+  const { threadReadingAtom } = await import("/runtime/records/thread/thread-card.js");
+  const { registry } = documentRuntime;
+  pagePart("wait-turn");
+  const said = (id, seq, author, text) => ({
+    id,
+    kind: "reply",
+    author,
+    parent: "wait",
+    text,
+    seq,
+    ts: "2026-12-02T12:00:00+00:00",
+  });
+  const asked = [opening("wait", "wait-turn"), said("answer", 2, "agent", "Because.")];
+  const [thread] = serveThreads("wait-turn", [{ messages: asked }]);
+  const lastTurn = () =>
+    registry
+      .get(threadReadingAtom(thread.key))
+      ?.messages.findLast((message) => message.author === "user")?.key;
+  const answer = registry
+    .get(threadReadingAtom(thread.key))
+    ?.messages.find((message) => message.author === "agent")?.key;
+  const turn = lastTurn();
+  assert.ok(turn && answer);
+  const wait = answerWaitAtom(thread.key);
+  registry.set(wait, { message: answer, label: "New reply", turn });
+  assert.equal(registry.get(wait)?.message, answer);
+  serveThreads("wait-turn", [
+    { messages: [...asked, said("next", 3, "user", "And?")] },
+  ]);
+  assert.notEqual(lastTurn(), turn);
+  assert.equal(registry.get(wait), null);
+});
+
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");

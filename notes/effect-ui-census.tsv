@@ -109,7 +109,7 @@ atom-read	browser/runtime/panel/page-keys/touch-controls.ts	placeStanceExit	1
 atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapActions	1
 atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapDialogContains	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	9
-atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	26
+atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	22
 atom-read	browser/runtime/panel/queue-controller.ts	ageProps	1
 atom-read	browser/runtime/panel/queue-controller.ts	answerGesture	1
 atom-read	browser/runtime/panel/queue-controller.ts	createQueueController	12

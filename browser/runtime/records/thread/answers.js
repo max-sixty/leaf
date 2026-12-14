@@ -6,8 +6,8 @@
      that scrolls it stands at its size (`settled`): where it fits below the turn with
      the box at its end, the box follows it there; otherwise New reply waits at the
      box's foot, the turn stays in sight, and a press on New reply, or a scroll bringing
-     the answer's start above it, shows the answer (`showAnswer`). A user's next turn
-     takes New reply away (`replied`).
+     the answer's start above it, shows the answer (`showAnswer`). A user's next turn,
+     sent from any surface, takes New reply away (`answerWaitAtom`).
    - A box following its end asks `placesEnd` as the end moves: the thread places that
      end while an answer is its to place, and again once an answer the end followed into
      sight grows, as a picture in it loads.
@@ -18,8 +18,12 @@
    The owner calls `drawing` with each reading it draws, before its draw commits, or
    after it where it called `measure` as the draw began. New reply's wait is the
    thread's (`answerWaitAtom`), so the thread drawn on another surface that scrolls it
-   still says it; the owner draws New reply as that says, `redraw` asks it to draw again,
-   and it calls `awaitedDrawn` once its committed draw shows New reply. */
+   still says it, and it lasts no longer than some card could show it: a box that takes
+   it up ends it where the answer already stands in sight there (`settled`), and a card
+   no box scrolls, as a seat, which shows the answer in the page's flow, ends it as it
+   first draws the answer (`drawing`). The owner draws New reply as the wait says,
+   `redraw` asks it to draw again, and it calls `awaitedDrawn` once its committed draw
+   shows New reply. */
 import { Atom,                   } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused } from "../../dom/focus.js";
@@ -40,7 +44,7 @@ import { renderedOrder } from "../../lib/shadow-tree.js";
 import { carried, showsContents } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { wholeThread } from "./selectors.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { threadReadingAtom } from "./thread-card.js";
 import {
   threadChange,
   transcriptMessage,
@@ -60,25 +64,38 @@ const WORKING = ".lf-thread-working";
 const FACE = "face:";
 
 /** The answer waiting past the foot of the box that scrolls a thread behind New reply, by
- *  its first message or the face of the step that stands for it, and New reply's words. */
+ *  its first message or the face of the step that stands for it, New reply's words, and
+ *  the user's turn it answers. */
 
 const waitValue = Atom.family((_key        ) =>
   Atom.make                   (null).pipe(Atom.keepAlive),
-);
-/** New reply's wait in the thread `key` names, which reads as none once the thread has
- *  left the page. */
-export const answerWaitAtom = Atom.family((key        ) =>
-  Atom.writable(
-    (get)                    =>
-      threadNamed(key, get(threadStateAtom)) ? get(waitValue(key)) : null,
-    (ctx, wait                   ) => ctx.set(waitValue(key), wait),
-  ),
 );
 
 // The user's last turn in a thread, by its key, as threadChange reads it (held-news.js).
 const lastTurn = (model               ) =>
   model.messages.findLast((message) => message.author === "user" && !message.progress)
     ?.key;
+
+/** New reply's wait in the thread `key` names, which reads as none once the thread has
+ *  left the page or the turn it answers is no longer the user's last. */
+export const answerWaitAtom = Atom.family((key        ) =>
+  Atom.writable(
+    (get)                    => {
+      const wait = get(waitValue(key));
+      const reading = wait && get(threadReadingAtom(key));
+      return reading && lastTurn(reading) === wait.turn ? wait : null;
+    },
+    (ctx, wait                   ) => ctx.set(waitValue(key), wait),
+  ),
+);
+
+// Whether `rows` draw the answer a wait names (`AnswerWait`, `message`).
+const drawsAnswer = (rows                          , key        ) =>
+  rows.some((row) =>
+    row.kind === "message"
+      ? row.message.key === key
+      : row.kind === "face" && FACE + row.id === key,
+  );
 
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
  *  `box()`, drawn again by `redraw`; `reply()` is its reply row, which shrinks with an
@@ -121,6 +138,9 @@ export function threadAnswers({
   let pending                    = null;
   const waiting = () => pending ?? registry.get(wait);
   let listening                     = null;
+  // The wait this box last stood holding: one it placed, or one the thread brought from
+  // another surface, which it reads as it first stands holding it (`settled`).
+  let heard                    = null;
   // How the box and the transcript stood as the latest draw began (`measure`).
   let measured                                       = null;
   // The glide that brings the user's turn into sight above New reply, once the draw
@@ -150,21 +170,29 @@ export function threadAnswers({
     registry.set(wait, null);
   };
 
+  // Whether the answer `stood` waits for stands in sight in the box `scroller`: its start
+  // above New reply's foot, or within the box where New reply isn't drawn yet.
+  function inSight(stood            , scroller             ) {
+    const answer = answerNode(stood.message);
+    if (!answer) return false;
+    const start = answer.firstElementChild ?? answer;
+    const press = node().querySelector(".lf-new-reply");
+    const foot = press
+      ? (press.parentElement ?? press).getBoundingClientRect().top
+      : scroller.getBoundingClientRect().bottom;
+    return start.getBoundingClientRect().top < foot;
+  }
+
   // Scrolling the answer's start into sight above New reply takes New reply away, the
   // box keeping its height. A scroll Leaf makes, as keeping the box's foot beside a
   // growing field (dom/scrolling.js, `keepFoot`), is not the user going there.
   function sawAnswer() {
     const stood = waiting();
     if (!stood || !listening || !browserScrolls(listening)) return;
-    const answer = answerNode(stood.message);
     const press = node().querySelector(".lf-new-reply");
-    if (!answer || !press) return;
     // Focusing New reply can scroll this box to reveal the press. That scroll must not
     // remove the focused press before its Enter can activate it.
-    if (press === focused(readAtom)) return;
-    const start = answer.firstElementChild ?? answer;
-    const foot = press.parentElement ?? press;
-    if (start.getBoundingClientRect().top >= foot.getBoundingClientRect().top) return;
+    if (!press || press === focused(readAtom) || !inSight(stood, listening)) return;
     stopWaiting();
     redraw();
   }
@@ -224,8 +252,10 @@ export function threadAnswers({
     const next             = {
       message,
       label: answer.reply ? "New reply" : "New message",
+      turn: answer.turn,
     };
     pending = next;
+    heard = next;
     listen(scroller);
     // New reply joins the box, whose children other observers watch, so it is drawn in
     // the next frame, after the transcript is drawn.
@@ -269,9 +299,8 @@ export function threadAnswers({
     });
   }
 
-  function trackUnfold(model               , unfolds         ) {
+  function trackUnfold(rows                          , unfolds         ) {
     if (!unfolds) pendingUnfold = null;
-    const rows = transcriptRows(model.messages, model.summaries, model.working);
     const hadFace = priorRows.some((row) => row.kind === "face");
     const list = transcript();
     const facePriorSize =
@@ -356,6 +385,16 @@ export function threadAnswers({
       const prior = drawn;
       drawn = model;
       const scroller = box();
+      const rows = transcriptRows(model.messages, model.summaries, model.working);
+      // A card no box scrolls shows the answer in the page's flow, so the draw that first
+      // shows the answer a wait stands for ends the wait.
+      const stood = scroller ? null : waiting();
+      if (
+        stood &&
+        drawsAnswer(rows, stood.message) &&
+        !drawsAnswer(priorRows, stood.message)
+      )
+        stopWaiting();
       const change = prior && scroller ? threadChange(prior, model) : null;
       if (followed && lastTurn(model) !== followed.turn) followed = null;
       if (change?.answers && scroller)
@@ -366,7 +405,7 @@ export function threadAnswers({
             limit: measured?.limit ?? scrollLimit(scroller),
           },
         };
-      trackUnfold(model, unfolds && Boolean(scroller) && prior !== null);
+      trackUnfold(rows, unfolds && Boolean(scroller) && prior !== null);
       measured = null;
     },
     /** The container has stood the thread where it draws it: its box at its size. Fits
@@ -375,11 +414,20 @@ export function threadAnswers({
     settled() {
       fit();
       const scroller = box();
-      // A wait the thread brought from another surface is heard in this one's box, and
-      // ends where what it waits for is gone, as a step's face is once its answer came
-      // while no box drew the thread.
+      // A wait the thread brought from another surface is heard in this one's box. It
+      // ends where the answer it waits for already stands in sight here, read as the box
+      // first stands holding it, as the user scrolling it there ends one (`sawAnswer`);
+      // and any wait ends where what it waits for is gone, as a step's face is once its
+      // answer came while no box drew the thread.
       const stood = waiting();
-      if (stood && !answerNode(stood.message)) stopWaiting();
+      const carried = stood !== heard;
+      heard = stood;
+      if (
+        stood &&
+        (!answerNode(stood.message) ||
+          (carried && scroller && inSight(stood, scroller)))
+      )
+        stopWaiting();
       else if (scroller && stood) listen(scroller);
       if (scroller && !waiting() && scrollLimit(scroller) <= 0.5) {
         unfoldArrival();
@@ -423,8 +471,6 @@ export function threadAnswers({
       if (to === "end") scrollToEnd(scroller, "smooth");
       else glideTo(scroller, 0);
     },
-    /** The user sent a turn, which takes New reply away. */
-    replied: stopWaiting,
     /** Stops hearing the box and the arriving turn's unfold, as the thread's view ends;
      *  New reply's wait stays the thread's. */
     stop() {

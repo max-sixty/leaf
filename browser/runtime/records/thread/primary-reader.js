@@ -267,6 +267,10 @@ export function createPrimaryReader(
   const views = new Map                      ();
   const destinations = new Map                        ();
   const { registry } = documentRuntimeFor(owner.ownerDocument);
+  // The reader's own name among the drawings of each thread, which signs what its parts
+  // tell the thread's places, so its leaving drops only a place it measured at last
+  // (held-news.ts, `decide`).
+  const by = randomId();
   // Each thread the reader holds, by its key, as the pass that last placed parts drew it,
   // held news and all, as its card or its parts show it.
   let shown = new Map                     ();
@@ -320,7 +324,7 @@ export function createPrimaryReader(
   // The reader stops drawing the parts of every thread it holds.
   const leave = () => {
     for (const key of shown.keys())
-      registry.set(placesAtom(key), { _tag: "Left", place: PARTS });
+      registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
   };
   // Each thread's rewrites over the message parts of it this reader draws
   // (`threadRewrites`): its messages in the thread's order, and its reply box. A whole
@@ -451,6 +455,7 @@ export function createPrimaryReader(
       registry.set(places, {
         _tag: "Measured",
         place: PARTS,
+        by,
         reading,
         against: drawn,
         change,

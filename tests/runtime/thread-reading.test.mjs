@@ -1239,15 +1239,16 @@ const placesOf = async () => {
     folded: false,
     kept: [],
   };
-  // What `place` measured of `now` against what it draws in `state`, `measure` over
-  // growth that moves what its reader sees.
-  const measured = (state, place, now, measure = MOVES, more = {}) => {
+  // What the drawing `by` at `place` measured of `now` against what it draws in
+  // `state`, `measure` over growth that moves what its reader sees.
+  const measured = (state, place, now, measure = MOVES, more = {}, by = place) => {
     const against = shownIn(state, place);
     return decide(
       state,
       {
         _tag: "Measured",
         place,
+        by,
         reading: now,
         against,
         change: against && threadChange(against, now),
@@ -1319,7 +1320,7 @@ test("a hold survives a move between places", async () => {
   state = measured(state, "margin", edited);
   const held = shownIn(state, "margin");
   assert.equal(held?.held, true);
-  state = decide(state, { _tag: "Left", place: "margin" }, facts(edited));
+  state = decide(state, { _tag: "Left", place: "margin", by: "margin" }, facts(edited));
   assert.equal(
     shownIn(state, "panel"),
     held,
@@ -1334,6 +1335,7 @@ test("a hold survives a move between places", async () => {
     {
       _tag: "Measured",
       place: "panel",
+      by: "panel",
       reading: edited,
       against: held,
       change: null,
@@ -1342,6 +1344,21 @@ test("a hold survives a move between places", async () => {
     facts(edited),
   );
   assert.equal(stale, state);
+});
+
+// A place is named by its surface, so a seat's card that a card at another outlet
+// replaces can end after the new card measured: its leaving drops nothing of the new
+// card's, which keeps the summary it keeps open over the message the user reads.
+test("a card leaving a place another card took over leaves that card's measure", async () => {
+  const { decide, shownIn, reading, facts, measured, MOVES } = await placesOf();
+  const now = reading("Ready.");
+  const quiet = { ...MOVES, moves: false };
+  let state = measured(EMPTY_PLACES, "outlet", now, quiet, {}, "first seat");
+  state = measured(state, "outlet", now, { ...quiet, kept: ["fold"] }, {}, "next seat");
+  assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
+  const left = (by) => decide(state, { _tag: "Left", place: "outlet", by }, facts(now));
+  assert.equal(left("first seat"), state, "the replaced card's end drops nothing");
+  assert.equal(left("next seat").places.outlet, undefined);
 });
 
 // What holds where (held-news.js, `holds`): nothing before the page has read the log,

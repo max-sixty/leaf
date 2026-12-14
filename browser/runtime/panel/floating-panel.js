@@ -194,7 +194,7 @@
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom, Component, Layer } from "/vendor/effect-ui.js";
 import { panelDrawnAtom, PanelThread } from "../records/thread/card.js";
-import { settlementProps,                     } from "../records/thread/thread-card.js";
+import { settlementProps } from "../records/thread/thread-card.js";
 import { ChromeOutlets } from "../records/thread/outlets.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
@@ -379,7 +379,6 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
-
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
 
 export function createFloatingPanel({
@@ -388,7 +387,6 @@ export function createFloatingPanel({
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread, observeFeedback },
-  settlement,
   queueActions,
   onMe,
   withdraw,
@@ -443,9 +441,6 @@ export function createFloatingPanel({
         return;
       case "PressedNews":
         showNews(event.thread);
-        return;
-      case "PressedSettlement":
-        settle(event.thread, event.key, event.reopen);
         return;
       case "PressedJoined":
         showJoined();
@@ -708,6 +703,7 @@ export function createFloatingPanel({
     replyOutlet: () => replyOutlet,
     replyOptions: (key) => replyOptionsFor(key),
     drawn: (key) => threadDrawn(key),
+    landing: (key, reopen) => settlementLanding(key, reopen),
   });
   const chrome = mountChrome(
     Component.provide(PanelWithOutlets, panelThread),
@@ -1467,7 +1463,7 @@ export function createFloatingPanel({
     mountView,
     drawn: threadDrawn,
     showNews,
-    settle,
+    settlementLanding,
     present,
     hasPrimaryReader,
     isPackageReader,
@@ -1488,7 +1484,6 @@ export function createFloatingPanel({
     field,
     replyOutlet,
     threadActions,
-    settlement,
     registerChromeThreadPresentation,
     replyInput,
     fieldInput,

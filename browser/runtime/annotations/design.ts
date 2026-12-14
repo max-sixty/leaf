@@ -7,7 +7,7 @@ import { paintSet, paintStand } from "../readings/target-paint-geometry.js";
 import { labelAim } from "../readings/target-paint.js";
 import { choosingTarget } from "./composing/target-picker.js";
 import { el } from "../lib/elements.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabEntry } from "../state/storage.js";
 import {
   isAddressable,
   ADDRESSABLE,
@@ -44,6 +44,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  stateOf,
   type AtomRead,
 } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
@@ -73,6 +74,13 @@ import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
 // Whether the user is in Design mode. `createDesignMode`'s setter writes it; the mode's
 // keys, its legend and the aim read it through `get`, so they follow it.
 const designMode = createStateAtom(false);
+// Whether this tab was in Design mode, kept for the page until the tab closes, so a reload
+// returns to it (`restore`).
+const designModeKept = tabEntry({
+  key: DESIGN_MODE_KEY,
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
 const DesignMode = UiAtom.share(designMode.atom, { name: "DesignMode" });
 // The name of what the aim marks while Design mode stands, which the aim writes at each
 // refresh (composing/aim.js, `refreshAim`): the aim's edge until the aim is a view.
@@ -547,14 +555,15 @@ export function createDesignMode({
   composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
 }) {
-  // Live activation belongs to this controller. Historical travel restores it through
-  // DESIGN_MODE_KEY. Another page mode entering takes Design mode off through the page-mode
+  // Live activation belongs to this controller, which a reload restores from what the tab
+  // kept (`restore`). Another page mode entering takes Design mode off through the page-mode
   // slot's exit (dom/page-modes.js), the slot's own edge until the slot is the root's.
+  const kept = stateOf(designModeKept);
   function setDesignMode(on: boolean) {
     if (on) enterPageMode("design", () => setDesignMode(false));
     else leavePageMode("design");
     designMode.set(on);
-    tabStore.set(DESIGN_MODE_KEY, on ? "1" : null);
+    kept.set(on);
     syncGeneral(); // the general box's hint says which of the two it posts
     refreshAim(); // the box and name follow the mode, not only the pointer
     repaint();
@@ -585,8 +594,10 @@ export function createDesignMode({
 
   return {
     active: (get: AtomRead = readAtom) => get(designMode.atom),
-    // The tab's kept mode, restored without a word (state/restore-state.js).
-    setActive: setDesignMode,
+    // The tab's kept mode, restored without a word as the page starts.
+    restore: () => {
+      if (kept.peek()) setDesignMode(true);
+    },
     // The renderings are the eye's copy; a press of the mode's key says the change, or it
     // is silent to exactly the user who can't see them. Another mode taking it off, or a
     // restore after a reload, changes nothing the user asked for here, so it says nothing.

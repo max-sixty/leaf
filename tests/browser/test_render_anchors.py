@@ -1554,6 +1554,37 @@ def test_copy_stands_by_its_own_block_whatever_the_stylesheet_names_it(browser, 
     assert box["y"] <= face["y"] < box["y"] + box["height"], (box, face)
 
 
+def test_copy_stands_by_a_block_whose_own_style_names_it_important(browser, serve):
+    """A name the author's own style gives a block with `!important` stays beside the
+    one Leaf draws, which takes the same priority, so Copy stands at its block. The
+    block's view builds its style from what the author wrote on every draw, so
+    revisions add no second name."""
+    block = (
+        '<pre id="important" style="color: inherit; anchor-name: --mine !important">'
+        "<code>important()</code></pre>"
+    )
+    page = open_page(
+        browser, live_url(serve(leaf_page("Important name", block + "<p>One.</p>")))
+    )
+    for words in ("Two.", "Three."):
+        (serve.page_dir / "index.html").write_text(
+            leaf_page("Important name", f"{block}<p>{words}</p>")
+        )
+        assert revisioning_model.activate_source(serve.page_dir).error is None
+        expect(page.locator("main p")).to_have_text(words)
+    pre = page.locator("#important")
+    style = pre.get_attribute("style") or ""
+    assert style.count("--lf-block-") == 1, style
+    assert "--mine" in pre.evaluate("e => getComputedStyle(e).anchorName"), style
+    pre.hover()
+    copy = page.locator(".lf-chrome .lf-code-copy")
+    expect(copy).to_be_visible()
+    box = pre.bounding_box()
+    face = copy.bounding_box()
+    assert box and face
+    assert box["y"] <= face["y"] < box["y"] + box["height"], (box, face)
+
+
 def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     """Copy is a mark, one size on every block, compact or tall, and its reach keeps
     the aim floor."""

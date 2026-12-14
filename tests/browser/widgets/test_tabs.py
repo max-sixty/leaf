@@ -2225,6 +2225,30 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
     assert phone["stripTop"] == 0, phone
 
 
+def test_two_side_lists_each_open_their_own_drawer(browser, serve):
+    """On a window too narrow for side lists, each set's bar opens that set's drawer and
+    no other: its toggle names the drawer by an id no other set on the page gives its
+    own."""
+    sets = "".join(
+        f'<lf-tabs id="{name}" list="side">'
+        f'<lf-tab id="{name}-a" label="{name} one"><p>{name} one.</p></lf-tab>'
+        f'<lf-tab id="{name}-b" label="{name} two"><p>{name} two.</p></lf-tab>'
+        "</lf-tabs>"
+        for name in ("first", "second")
+    )
+    page = open_page(
+        browser,
+        serve(leaf_page("Two side lists", sets, layout=None)),
+        context=browser.new_context(viewport={"width": 543, "height": 996}),
+    )
+    for opened, other in (("first", "second"), ("second", "first")):
+        page.locator(f"#{opened} > .lf-tabbar .lf-tabbar-toggle").click()
+        expect(page.locator(f"#{opened} > .lf-tabstrip")).to_be_visible()
+        expect(page.locator(f"#{other} > .lf-tabstrip")).to_be_hidden()
+        page.keyboard.press("Escape")
+        expect(page.locator(f"#{opened} > .lf-tabstrip")).to_be_hidden()
+
+
 def test_narrow_side_list_keeps_panel_flush_and_toggle_still_on_press(browser, serve):
     """Below 41.5rem on a tall viewport whose open view is shorter than the window,
     the views grid keeps the open panel flush under `.lf-tabbar` with no blank band

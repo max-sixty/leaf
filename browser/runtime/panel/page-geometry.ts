@@ -32,16 +32,12 @@ import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createDesignMode } from "../annotations/design.js";
-
-type DesignMode = ReturnType<typeof createDesignMode>;
+import { legendScrolled, queueLegend } from "../annotations/design.js";
 
 export function createPageGeometry({
   refreshAnchorHover,
   refreshAim,
   shiftDrawings,
-  queueLegend,
-  legendScrolled,
   activeActionAnchor,
   refreshActionBar,
   scheduleThreadPreviewPosition,
@@ -50,8 +46,6 @@ export function createPageGeometry({
   refreshAnchorHover?: (() => unknown) | undefined;
   refreshAim?: (() => unknown) | undefined;
   shiftDrawings: () => unknown;
-  queueLegend: DesignMode["queueLegend"];
-  legendScrolled: DesignMode["legendScrolled"];
   activeActionAnchor: () => Anchor | null;
   refreshActionBar: () => unknown;
   scheduleThreadPreviewPosition?: (() => unknown) | undefined;

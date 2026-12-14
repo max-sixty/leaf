@@ -920,7 +920,6 @@ module-state	browser/runtime/records/current-target.ts	heldPlace	1
 module-state	browser/runtime/records/current-target.ts	nextFlightToken	1
 module-state	browser/runtime/records/current-target.ts	sides	1
 module-state	browser/runtime/records/draft-delivery.ts	keepDiscarded	1
-module-state	browser/runtime/records/draft-delivery.ts	openedFrom	1
 module-state	browser/runtime/records/draft-delivery.ts	refusing	1
 module-state	browser/runtime/records/draft-editors.ts	draftEditors	1
 module-state	browser/runtime/records/draft-editors.ts	prefixHosts	1
@@ -931,7 +930,7 @@ module-state	browser/runtime/records/drafts.ts	heard	1
 module-state	browser/runtime/records/drafts.ts	inherited	1
 module-state	browser/runtime/records/drafts.ts	listed	1
 module-state	browser/runtime/records/drafts.ts	listing	1
-module-state	browser/runtime/records/drafts.ts	sentAttempts	1
+module-state	browser/runtime/records/drafts.ts	sending	1
 module-state	browser/runtime/records/drafts.ts	writingPlace,earlierPlaces	2
 module-state	browser/runtime/records/heading-links.ts	borrowers	1
 module-state	browser/runtime/records/heading-links.ts	links	1

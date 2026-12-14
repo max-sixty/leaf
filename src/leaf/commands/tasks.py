@@ -16,7 +16,7 @@ from leaf.agents.thread import agent_title
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.log.event_log import new_event_id
+from leaf.log.event_log import new_event_id, read_events
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
@@ -108,10 +108,10 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
 
 def cmd_show(page_dir: Path, item: str) -> dict:
     """The same standing the page shows, even for a to-do opened in a reply."""
-    with PageTransaction(page_dir) as page:
-        for record in read_work(page_dir, page.events).records:
-            if record["id"] == item and record["source"]["kind"] == "todo":
-                return record
+    # A transaction would require write access and could finish a publication.
+    for record in read_work(page_dir, read_events(page_dir)).records:
+        if record["id"] == item and record["source"]["kind"] == "todo":
+            return record
     raise Rejected([Finding("unknown-todo", values={"todo": item})])
 
 

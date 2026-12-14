@@ -165,8 +165,8 @@ no to-do.
 
 For work on another page, `leaf page list` gives its directory and `claim_session`.
 Ask its agent through your harness for the to-do id and a message when the work ends.
-An agent's request carries no approval from the user. To save the address alongside
-your reason for waiting, then check the result even with the other server stopped:
+An agent's request carries no approval from the user. Save the address with your
+reason for waiting. You can check the result later even if the other server stops.
 
 ```bash
 leaf task status <your-page> <your-id> on-hold --text "<what>" --follow <other-page> <other-id>

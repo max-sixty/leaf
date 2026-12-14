@@ -2036,8 +2036,7 @@ def task_status(
 
     --follow saves the directory and task id without checking either. The directory
     may be unavailable until handoff. When accessible, `leaf task show PAGE ID`
-    checks the address. Use a directory from `leaf page list`. A browser URL can
-    contain an access key that would end up in the log and deliveries.
+    checks the address.
 
     A question you asked in a thread is the user's to answer, not a to-do: once they
     answer it elsewhere, or you see the step it asked for take effect, or it no longer
@@ -2050,6 +2049,7 @@ def task_status(
     if follow:
         if status != "on-hold":
             raise click.UsageError("--follow is only used with on-hold")
+        # A pasted browser URL could persist its access key in the log and deliveries.
         if any("://" in part for part in follow):
             raise click.UsageError(
                 "--follow takes a directory from `leaf page list` and a task id, not a URL"

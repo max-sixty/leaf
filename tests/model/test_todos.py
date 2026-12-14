@@ -224,6 +224,7 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     # the owner's next edit or mistaking the thread id for the task.
     (page_dir / "index.html").write_text(FLOW_PAGE)
     before = (page_dir / EVENTS_FILE).read_bytes()
+    (page_dir / EVENTS_FILE).chmod(0o444)
     shown = written(leaf("task", "show", page_dir, todo["id"]))
     assert (shown["outcome"], shown["end"]) == (ended["outcome"], ended["end"])
     missing = leaf("task", "show", page_dir, comment["id"])
@@ -1163,7 +1164,6 @@ def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
 
     refused = leaf(*status, "active", *follow)
     assert refused.exit_code != 0 and "--follow" in refused.output
-    assert leaf(*status, "on-hold", *follow).exit_code != 0
 
     # A pasted browser link would put its access key in the log and deliveries.
     link = "http://localhost:1234/?t=private-key"

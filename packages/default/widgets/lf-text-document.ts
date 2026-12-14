@@ -142,7 +142,13 @@ import {
 import { textWidth } from "/runtime/lib/text-width.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
-import { copyMark, PressCopy } from "./copy-mark.js";
+import {
+  CODE_BLOCK_KEYS,
+  COPY_KEY,
+  copyMark,
+  copyRow,
+  PressCopy,
+} from "./copy-mark.js";
 import type { DataTextDocument as DocumentValue } from "../../../browser/types/contract.js";
 
 // A fragment's words, as a heading's address spells them (`headingSlugs`).
@@ -1917,16 +1923,8 @@ export const TextDocument = Html.component({
     const rows = withKeys(
       h,
       {
-        title: "On a code block",
-        rows: [
-          {
-            id: "code.copy",
-            keys: ["Enter"],
-            title: "copy code",
-            message: TextDocumentMessage.PressedCopy(),
-            itself: true,
-          },
-        ],
+        title: CODE_BLOCK_KEYS,
+        rows: [copyRow("code", TextDocumentMessage.PressedCopy())],
       },
       (keys) =>
         h.div
@@ -1934,7 +1932,7 @@ export const TextDocument = Html.component({
           .class("lf-text-document-listing lf-ring-frame")
           .children(
             keys
-              .control(keys.scope(h.pre), "code.copy")
+              .control(keys.scope(h.pre), COPY_KEY)
               .ref(ListingPre)
               .style({ "--lf-number-digits": digits(count) })
               .attrs({

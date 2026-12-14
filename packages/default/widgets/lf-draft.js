@@ -66,7 +66,13 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
-import { copyMark, PressCopy } from "./copy-mark.js";
+import {
+  CODE_BLOCK_KEYS,
+  COPY_KEY,
+  copyMark,
+  copyRow,
+  PressCopy,
+} from "./copy-mark.js";
 import { MAC, plainPress, watchModifier } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
@@ -677,19 +683,9 @@ const draftKeys = (
 // words keeps its own Enter. The open editor keeps Enter for its lines, so the row stands
 // only while the draft is closed.
 const copyKeys = (editing         )                      => ({
-  title: "On a code block",
+  title: CODE_BLOCK_KEYS,
   at: "host",
-  rows: editing
-    ? []
-    : [
-        {
-          id: "code.copy",
-          keys: ["Enter"],
-          title: "copy Markdown",
-          message: DraftMessage.PressedCopy(),
-          itself: true,
-        },
-      ],
+  rows: editing ? [] : [copyRow("Markdown", DraftMessage.PressedCopy())],
 });
 
 // Puts the user on the draft itself, as Leaf returns them there.
@@ -808,7 +804,7 @@ export const Draft = Html.component({
           copying
             .control(
               submitted !== null ? root.attr("aria-busy", "true") : root,
-              "code.copy",
+              COPY_KEY,
             )
             .ref(DraftRoot)
             .attr(

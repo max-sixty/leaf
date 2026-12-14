@@ -52,7 +52,13 @@ import {
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { copyMark, PressCopy } from "./copy-mark.js";
+import {
+  CODE_BLOCK_KEYS,
+  COPY_KEY,
+  copyMark,
+  copyRow,
+  PressCopy,
+} from "./copy-mark.js";
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane.
@@ -502,24 +508,14 @@ export const Code = Html.component({
         : []),
       // Enter on the source copies it; a code block, link or button in a note keeps its
       // own Enter.
-      ...(interactive
-        ? [
-            {
-              id: "code.copy",
-              keys: ["Enter"],
-              title: "copy code",
-              message: Message.PressedCopy(),
-              itself: true,
-            },
-          ]
-        : []),
+      ...(interactive ? [copyRow("code", Message.PressedCopy())] : []),
     ];
     // The keys stand on the block's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root.class("lf-code-frame").children(
         withKeys(
           h,
-          { title: "On a code block", rows: rowsOfKeys, at: "host" },
+          { title: CODE_BLOCK_KEYS, rows: rowsOfKeys, at: "host" },
           (keys) => [
             hold,
             // The listing scrolls its long lines sideways, from a part's layer beside the
@@ -528,7 +524,7 @@ export const Code = Html.component({
               key: "source",
               view: (regions) =>
                 keys
-                  .control(keys.scope(regions.region(h.pre, { name: "" })), "code.copy")
+                  .control(keys.scope(regions.region(h.pre, { name: "" })), COPY_KEY)
                   .ref(Source)
                   .class("lf-code-source")
                   .attrs({

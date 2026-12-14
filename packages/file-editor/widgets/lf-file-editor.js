@@ -220,6 +220,7 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   Saved: { binding: Schema.String, saved: SaveResult },
   RequestFailed: { binding: Schema.String, message: Schema.String },
   FocusedStatus: { on: ReturnFrom },
+  LeftStatus: {},
   Waited: { binding: Schema.String, id: Schema.Number },
   MenuChanged: { open: Schema.Boolean },
   ChoiceFocused: { index: Schema.Number },
@@ -377,6 +378,15 @@ export const WaitForFile = Command.make(
     group: ["binding"],
   },
   (args) => Effect.as(Effect.sleep(SECOND), Msg.Waited(args)),
+);
+
+// Focus leaving a status control leaves it, unless the window lost it, as a switch to
+// another tab does: the control stays the document's active element there, and the user
+// on it.
+const LeaveStatus = Command.make("LeaveFileStatus", {}, () =>
+  Effect.sync(() =>
+    document.hasFocus() ? Msg.FocusedStatus({ on: null }) : Component.noop,
+  ),
 );
 
 const failed = (binding        ) => (error       ) =>
@@ -733,6 +743,7 @@ export const FileEditor = Html.component({
     },
     RetryPressed: ($) => retry($, "retry"),
     FocusedStatus: ($, { on }) => $.evolve({ on }),
+    LeftStatus: ($) => $.run(LeaveStatus.make({})),
     FileChanged: ($, { binding }) => {
       const file = $.model.open;
       if (file.binding !== binding) return $;
@@ -1167,10 +1178,7 @@ function draw(h             , model       , props       ) {
                     .attr("aria-disabled", busy ? "true" : undefined)
                     .on("click", Msg.RetryPressed())
                     .on("focusin", Msg.FocusedStatus({ on: "retry" }))
-                    // The window losing focus leaves the user on the control.
-                    .on("focusout", () =>
-                      Msg.FocusedStatus({ on: document.hasFocus() ? null : "retry" }),
-                    ),
+                    .on("focusout", Msg.LeftStatus()),
               ),
               actionPress(
                 h,
@@ -1190,11 +1198,7 @@ function draw(h             , model       , props       ) {
                     .attr("aria-expanded", "false")
                     .attr("tabindex", menuOpen ? "-1" : undefined)
                     .on("focusin", Msg.FocusedStatus({ on: "conflict" }))
-                    .on("focusout", () =>
-                      Msg.FocusedStatus({
-                        on: document.hasFocus() ? null : "conflict",
-                      }),
-                    )
+                    .on("focusout", Msg.LeftStatus())
                     .children(
                       failure ? "Not saved" : "Changed on disk",
                       iconSvg(h, "down", "lf-file-editor-icon"),

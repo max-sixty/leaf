@@ -15,7 +15,7 @@ import {
 import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { sayRan } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -130,7 +130,7 @@ const goTo = createGoToSequence({
 /** @param {string} key @param {KeyboardEventInit} [init] */
 const press = async (key, init = {}) => {
   const event = new window.KeyboardEvent("keydown", { key, cancelable: true, ...init });
-  const handled = hearKey(event);
+  const handled = handKey(event);
   await settled();
   await settled();
   return { handled, prevented: event.defaultPrevented };

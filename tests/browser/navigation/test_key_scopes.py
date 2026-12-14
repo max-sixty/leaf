@@ -825,17 +825,15 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     letting go of a control is what Leaf does with an Escape nothing else took, read
     after every listener the page has.
 
-    Every other key, printed letters included, Leaf reads on the root element, after a
-    listener on any element and before the page's on the document and the window. So a
-    page widget that answers a letter Leaf's page also uses, as a film plays on `k`,
-    keeps it while focus is in the widget, and a letter it leaves unprevented goes on to
-    Leaf's page command. With nothing focused, a key is aimed at the page itself, and
-    Leaf's command for it runs first, so a listener on `body` that prevents the letter
-    neither hears it nor acts beside Leaf. A command declared on a focused element runs before a page-wide
-    shortcut for the same key, which hears only what Leaf leaves; Escape leaves Design
-    mode before a page listener that prevents every Escape hears it, from a focused page
-    control too, and that listener hears the next Escape. Go-to owns the keyboard while it
-    is armed, so its Escape closes it before that listener hears the key."""
+    Every other key, printed letters included, Leaf reads on the document, as Effect UI
+    hears a key: after a listener on any element, `body` among them. So a page widget
+    that answers a letter Leaf's page also uses, as a film plays on `k`, keeps it while
+    focus is in the widget, and a letter it leaves unprevented goes on to Leaf's page
+    command; with nothing focused, a listener on `body` that prevents the letter keeps it
+    too. A page's listener on the window comes after Leaf's and hears a key Leaf took as
+    prevented: a command declared on a focused element runs before a page-wide shortcut
+    for the same key; Escape leaves Design mode first, from a focused page control too,
+    and the listener hears the next Escape as its own; Go-to's Escape closes it first."""
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""() => {
       const trigger = document.createElement('button');
@@ -910,12 +908,13 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     expect(page.locator("#tip")).to_be_hidden()
     expect(page.locator("#info")).to_be_focused()
 
+    # Whether each Escape the page's window listener heard was already taken.
     page.evaluate("""() => {
-      window.escapes = 0;
+      window.escapes = [];
       window.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
+        window.escapes.push(event.defaultPrevented);
         event.preventDefault();
-        window.escapes += 1;
       });
       document.activeElement.blur();
     }""")
@@ -924,20 +923,20 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
         expect_design_mode(page)
         if focus:
             focus.focus()
-        page.evaluate("() => { window.escapes = 0; }")
+        page.evaluate("() => { window.escapes = []; }")
         page.keyboard.press("Escape")
         expect_design_mode(page, on=False)
-        assert page.evaluate("() => window.escapes") == 0
+        assert page.evaluate("() => window.escapes") == [True]
         page.keyboard.press("Escape")
-        assert page.evaluate("() => window.escapes") == 1
+        assert page.evaluate("() => window.escapes") == [True, False]
 
     trigger.focus()
     page.keyboard.press("g")
     expect(body).to_have_attribute("data-lf-go-to-active", "")
-    page.evaluate("() => { window.escapes = 0; }")
+    page.evaluate("() => { window.escapes = []; }")
     page.keyboard.press("Escape")
     expect(body).not_to_have_attribute("data-lf-go-to-active", "")
-    assert page.evaluate("() => window.escapes") == 0
+    assert page.evaluate("() => window.escapes") == [True]
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
@@ -953,8 +952,8 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
          run: () => stepper.dataset.steps = String(Number(stepper.dataset.steps ?? 0) + 1)},
       ] });
       window.arrows = 0;
-      document.addEventListener('keydown', (event) => {
-        if (!event.key.startsWith('Arrow')) return;
+      window.addEventListener('keydown', (event) => {
+        if (!event.key.startsWith('Arrow') || event.defaultPrevented) return;
         event.preventDefault();
         window.arrows += 1;
       });
@@ -1000,7 +999,7 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
       document.activeElement.blur();
     }""")
     page.keyboard.press("k")
-    assert page.evaluate("() => [window.heard, window.ran]") == [0, ["scroll.up"]]
+    assert page.evaluate("() => [window.heard, window.ran]") == [1, []]
 
 
 def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):

@@ -13,7 +13,7 @@ import {
   createTargetPicker,
   pickerLayer,
 } from "/runtime/annotations/composing/target-picker.js";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -58,7 +58,7 @@ test("the target picker's way out says where it goes as search opens over the hi
       : null;
   };
   const pressed = async (key) => {
-    const taken = hearKey(
+    const taken = handKey(
       new window.KeyboardEvent("keydown", { key, cancelable: true }),
     );
     await settled();

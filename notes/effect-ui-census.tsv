@@ -11,7 +11,6 @@ atom-pump	browser/runtime/features/margin-bars.ts	createMarginBars	3
 atom-pump	browser/runtime/features/version.ts	createVersionController	1
 atom-pump	browser/runtime/panel/field-controller.ts	createFieldController	1
 atom-pump	browser/runtime/panel/floating-panel.ts	createFloatingPanel	6
-atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
 atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
@@ -47,7 +46,7 @@ atom-read	browser/runtime/annotations/place-preview.ts	placeName	1
 atom-read	browser/runtime/annotations/place-preview.ts	question	1
 atom-read	browser/runtime/annotations/place-preview.ts	readPlace	1
 atom-read	browser/runtime/annotations/reactions.ts	anchorChoices	2
-atom-read	browser/runtime/annotations/reactions.ts	createReactionController	14
+atom-read	browser/runtime/annotations/reactions.ts	createReactionController	15
 atom-read	browser/runtime/application.ts	createApplication	8
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
 atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
@@ -96,7 +95,6 @@ atom-read	browser/runtime/panel/navigation.ts	createNavigation	5
 atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
-atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	2
 atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	9
 atom-read	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	1
@@ -487,6 +485,7 @@ impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
 impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
+listener-set	browser/runtime/base/field-keys.ts	hearers	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1
 listener-set	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
 listener-set	browser/runtime/base/rendering.ts	preparationObservers	1
@@ -498,7 +497,6 @@ listener-set	browser/runtime/dom/focus.ts	readers	1
 listener-set	browser/runtime/dom/focus.ts	typingEndReaders	1
 listener-set	browser/runtime/dom/geometry.ts	covers	1
 listener-set	browser/runtime/dom/geometry.ts	watches	1
-listener-set	browser/runtime/dom/keyboard/key-events.ts	listeners	1
 listener-set	browser/runtime/dom/layer-stack.ts	changeListeners	1
 listener-set	browser/runtime/dom/page-modes.ts	leaveYields	1
 listener-set	browser/runtime/dom/page-modes.ts	modeYields	1
@@ -589,7 +587,7 @@ module-state	browser/runtime/base/chrome.ts	chromeRoot	1
 module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
-module-state	browser/runtime/base/field-keys.ts	readers	1
+module-state	browser/runtime/base/field-keys.ts	hearers	1
 module-state	browser/runtime/base/frame-visibility.ts	admitted	1
 module-state	browser/runtime/base/frame-visibility.ts	containingView	1
 module-state	browser/runtime/base/frame-visibility.ts	observers	1
@@ -691,7 +689,6 @@ module-state	browser/runtime/dom/geometry.ts	restClips	1
 module-state	browser/runtime/dom/geometry.ts	unlisten	1
 module-state	browser/runtime/dom/geometry.ts	watchPass	1
 module-state	browser/runtime/dom/geometry.ts	watches	1
-module-state	browser/runtime/dom/keyboard/key-events.ts	listeners	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	asked	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	declared	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	pressed	1

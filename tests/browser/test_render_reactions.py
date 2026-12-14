@@ -778,15 +778,18 @@ def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serv
 
 
 def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serve):
-    """A target's own action can retire its words without leaving a reaction mode."""
+    """A target whose reactions were raised can be decided from Page Map, and the
+    decision leaves none of the reactions' temporary choices behind."""
     target, action = "sug-delete", "accept"
     page = open_page(browser, serve(PROPOSED_PAGE))
     item = page.locator(f'[data-lf-margin-for="{target}"]')
     item.locator('[data-lf-margin-entry-key="accept"]').focus()
     page.keyboard.press("e")
     expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
-    # The full inventory remains available to Page Map while the focused rail view
-    # shows reactions alone.
+    # A printed key the reactions leave puts them away, and Page Map holds the full
+    # inventory, the decision the rail showed beside the reactions included.
+    page.keyboard.press("g")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(0)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     sheet = page.get_by_role("dialog", name="Page Map", exact=True)

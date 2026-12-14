@@ -596,17 +596,32 @@ CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
 def test_an_arrow_under_go_to_scrolls_the_page_and_go_to_stands(browser, serve):
     """Go-to binds no arrow, so an arrow scrolls the page as it would without Go-to, and
     Go-to stays: its chips ride with the links they name and stand on what the page
-    shows once it rests, and a code typed then takes its link."""
+    shows once it rests, and a code typed then takes its link. A printed key no chip
+    or row answers still puts Go-to away and runs nothing."""
     page = open_page(browser, serve(DENSE_LINKS))
     resized(page, 1280, 900)
-    page.keyboard.press("g")
-    expect(page.locator(CHIPS).first).to_be_visible()
-    rendered(page)
-    page.keyboard.press("ArrowDown")
-    page.wait_for_function("() => scrollY > 0")
-    scroll_settled(page)
+    chips = page.locator(CHIPS)
+
+    def arrow_under_go_to():
+        page.keyboard.press("g")
+        expect(chips.first).to_be_visible()
+        rendered(page)
+        at = page.evaluate("scrollY")
+        page.keyboard.press("ArrowDown")
+        page.wait_for_function("(at) => scrollY > at", arg=at)
+        scroll_settled(page)
+
+    arrow_under_go_to()
     page.keyboard.type(address_code(page, "Link", "lk8"))
     page.wait_for_url(re.compile(r"#top$"))
+
+    arrow_under_go_to()
+    page.keyboard.press(";")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile(r"No g ; shortcut here")
+    )
 
 
 def test_a_window_resize_seats_go_to_s_chips_in_the_frame_it_draws(browser, serve):

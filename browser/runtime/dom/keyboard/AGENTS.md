@@ -68,12 +68,15 @@ control's own editing keys an action (such as making Enter submit a comment fiel
 `text-entry.ts` for the keys controls reserve), declare that command in a scope on the
 control itself. A surface that captures the entire keyboard declares `claims: "all"`.
 
-Leaf hears most keys on the root element: after the listeners on the focused control and
-on each element around it, the page's among them, and before the page's listeners on the
-document and the window, which hear only a key Leaf leaves. Any key whose default is
-already prevented by then stays with the handler that prevented it.
-`panel/page-keys/controller.ts` says which keys Leaf hears elsewhere, and
-`base/field-keys.ts` how a key typed into one of Leaf's fields stops there.
+Leaf hears keys on the document, as Effect UI does (`keyboard.ts`, `KeyListener`): after
+the listeners on the focused control and on each element around it, the page's among
+them. A page's own listener on `body`, or on the document ahead of Leaf's, hears a key
+first, in Leaf's chrome too. Any key whose default is already prevented by then stays
+with the handler that prevented it, and a key Leaf takes reaches the page's later
+listeners prevented. Two kinds of key stop short of the document and are handed to the
+keyboard (`base/field-keys.ts`, `handKey`): a key at a control out of sight, which lets go of it
+(`panel/page-keys/controller.ts`), and a key typed into one of Leaf's fields
+(`base/field-keys.ts`).
 
 ## Escape
 

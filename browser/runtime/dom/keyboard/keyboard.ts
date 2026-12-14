@@ -29,7 +29,7 @@ import {
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { QuickShortcuts, bindingEnabledFor, parsed } from "./bindings.js";
-import { keyEvents, nativeKeyEvents } from "./key-events.js";
+import { hearHandedKeys } from "../../base/field-keys.js";
 import { KEY_SCOPE, KeyLocationShare } from "./key-location.js";
 import {
   KeyAddress,
@@ -187,10 +187,13 @@ const shortcuts = (bindings: readonly KeyBinding[]) =>
     .flatMap(({ binding, repeat, to }) =>
       pressesOf(binding).flatMap((press) => {
         const message = ListenerMessage.PressedKey({ binding, to });
+        // The reading has already weighed the field the user types in and the modal
+        // around them (key-reading.ts), so every row it binds runs there.
+        const there = { ...press, whileTyping: true, whileModal: true };
         return [
-          { ...press, message },
+          { ...there, message },
           {
-            ...press,
+            ...there,
             repeat: true,
             message: repeat ? message : ListenerMessage.HeldKey(),
           },
@@ -206,6 +209,15 @@ const printed = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
   return letter ? `${shift ? "Shift+" : ""}${key.toLowerCase()}` : key;
 };
 
+/* Hears the keys the reading binds where Effect UI hears a key, on the document after
+   the focused element and everything around it have had it, and a key handed over from
+   short of the document (base/field-keys.ts, `handKey`), in the same dispatch. A page's
+   own listener on `body`, or on the document ahead of Leaf's, hears a key first, and one
+   it prevents runs nothing of Leaf's; Leaf's own key leaves the page's later listeners
+   its key, prevented. A
+   `native` listener takes its keys and leaves the browser its own answer as well, as
+   Tab goes on from a list a command closes. The taking listener stands first, so a key
+   it takes is prevented by the time the native one reads it. */
 const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
@@ -217,48 +229,62 @@ const KeyListener = Html.component({
     // A miss stands in for a printed key no row binds, so the quick shortcuts preference
     // that turns off printed bindings turns off their misses too.
     quick: Schema.Boolean,
+    native: Schema.Boolean,
   }),
   model: Schema.Null,
   message: ListenerMessage,
-}).make({
-  init: () => null,
-  update: {
-    PressedKey: ($, { binding, to }) =>
-      $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
-    HeldKey: ($) => $.model,
-  },
-  subscriptions: ({ props: { bindings, misses, spares, quick } }) => {
-    const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
-    return [
-      HtmlSubscription.onDocument(
-        "keydown",
-        (press) => {
-          const bound = table(press);
-          if (bound || !misses || press.defaultPrevented || press.composing)
-            return bound;
-          const binding = printed(press);
-          if (
-            !binding ||
-            spares.includes(binding) ||
-            !bindingEnabledFor(binding, quick)
-          )
-            return undefined;
-          return press.repeat
-            ? ListenerMessage.HeldKey()
-            : ListenerMessage.PressedKey({ binding, to: misses });
-        },
-        { preventDefault: true },
+})
+  .make({
+    init: () => null,
+    update: {
+      PressedKey: ($, { binding, to }) =>
+        $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
+      HeldKey: ($) => $.model,
+    },
+    subscriptions: ({ props: { bindings, misses, spares, quick, native } }) => {
+      const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
+      const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
+        const bound = table(press);
+        if (bound || !misses || press.defaultPrevented || press.composing) return bound;
+        const binding = printed(press);
+        if (!binding || spares.includes(binding) || !bindingEnabledFor(binding, quick))
+          return undefined;
+        return press.repeat
+          ? ListenerMessage.HeldKey()
+          : ListenerMessage.PressedKey({ binding, to: misses });
+      };
+      return [
+        HtmlSubscription.onDocument("keydown", hear, {
+          preventDefault: native ? undefined : true,
+        }),
+      ];
+    },
+    view: (h) => contents(h, []),
+  })
+  .pipe(
+    // The host's own source, with the keys handed over from short of the document heard
+    // as a key on the document is, in the same dispatch.
+    Component.provide(
+      Layer.effect(
+        HtmlSubscription.GlobalEvents,
+        Effect.gen(function* () {
+          const host = yield* HtmlSubscription.GlobalEvents;
+          return {
+            listen: (target, event, options, listener) => {
+              const off = host.listen(target, event, options, listener);
+              if (target !== "document" || event !== "keydown" || options.capture)
+                return off;
+              const offHanded = hearHandedKeys(listener);
+              return () => {
+                off();
+                offHanded();
+              };
+            },
+          } satisfies HtmlSubscription.GlobalEvents;
+        }),
       ),
-    ];
-  },
-  view: (h) => contents(h, []),
-});
-const hearing = (events: HtmlSubscription.GlobalEvents) =>
-  KeyListener.pipe(
-    Component.provide(Layer.succeed(HtmlSubscription.GlobalEvents, events)),
+    ),
   );
-const TakingListener = hearing(keyEvents);
-const NativeListener = hearing(nativeKeyEvents);
 
 /* The platform's close request: Android's back gesture, or an Escape that no listener on
    the page prevented (HTML, "Close requests and close watchers"). Every step Escape has can
@@ -397,9 +423,9 @@ const KeysMessage = UiSchema.TaggedEnum({
  *  reaches the listener as a prop. Effect UI draws the components above a listener
  *  before it hands the listener a key, and a provider the root hosts is not among them,
  *  so the listener reads the scopes and the user's place as they stand when the key is
- *  heard: a key that closes Go-to or reactions as they leave it unanswered reads on
- *  without them in the same press (panel/page-keys/controller.ts). Every other reader
- *  takes `Keyboard`'s, through the mirror or `reads`. */
+ *  heard: a key the let-go hands over reads from where it left the user
+ *  (panel/page-keys/controller.ts). Every other reader takes `Keyboard`'s, through the
+ *  mirror or `reads`. */
 export const Keys = Html.component({
   name: "Keys",
   model: Schema.Null,
@@ -419,22 +445,24 @@ export const Keys = Html.component({
     const { bindings, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
-      TakingListener(h, {
+      KeyListener(h, {
         key: "keys",
         props: {
           bindings: bindings.filter(({ native }) => !native),
           misses,
           spares: input.location.control.presses,
           quick: h.reads.quick,
+          native: false,
         },
       }),
-      NativeListener(h, {
+      KeyListener(h, {
         key: "native",
         props: {
           bindings: bindings.filter(({ native }) => native),
           misses: null,
           spares: [],
           quick: h.reads.quick,
+          native: true,
         },
       }),
       closes && CloseRequests(h, { key: "closes", props: { closes, layers } }),

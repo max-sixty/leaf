@@ -276,15 +276,23 @@ lines is no bar (the maintainer).
      enrolled root's Mount report, becomes state a provider on the root holds, which its
      readers read. It is a step of its own, since the popovers leave those reports and
      readers in place.
-   - _After the popovers_: the `key-events.ts` listener set that
-     `panel/page-keys/controller.ts` feeds becomes a `GlobalEvents` Layer the root
-     provides to `Keys`. It waits for the popovers because the controller disarms Go-to
-     and the reaction palette on a key they don't take, and once the palette is a
-     `Popover` the fold dismisses it. The step starts by weighing Effect's default
-     source, which hears keys on `document`, against each place Leaf hears a key today:
-     the root in bubble, the chrome, capture for a let-go or for `body`, and a field's
-     edges. It names what each place gives a user, and builds the default where no user
-     would notice the difference in ordinary use.
+   - Done: Leaf hears keys where Effect UI does, on the document after the focused
+     element and everything around it (`keyboard.ts`, `KeyListener`). A page's own
+     listener on `body`, or on the document ahead of Leaf's, hears a key first, in
+     Leaf's chrome too, and one it prevents runs nothing of Leaf's. Go-to and the
+     margin's reactions take their own keys and put themselves away on a printed key
+     they don't bind, which runs nothing else; any other key keeps its native meaning
+     and leaves them standing. Two kinds of key stop short of the document and are
+     handed to the keyboard where they stop (`base/field-keys.ts`, `handKey`): a key at
+     a control out of sight, which lets go of it (`panel/page-keys/controller.ts`), and
+     a key typed into one of Leaf's fields (`keepFieldKeys`).
+   - Where the two stops go: a native listener in a Mount on its owner's own node, the
+     let-go's on the root's node and each field's on the field, its owner hearing the
+     field's keys. A stop has to prevent the default of a key Leaf takes within the
+     key's dispatch, as Cmd+S in a draft's editor would otherwise open the browser's
+     Save Page, and a Mount reports by message after the dispatch has ended. So the
+     stops wait for a form in which the keyboard answers a Mount's key in its dispatch,
+     and until then they share the handed keys.
    - Last, `dom/focus-layers.ts`' and `dom/focus.ts`' suppression counters (`closing`,
      `landingLayer`, `deferredLanding`, `withoutFocusIn`, `withoutFocusEvents`) go with
      their last caller. Their callers are spread over several items, so each item that
@@ -330,6 +338,8 @@ lines is no bar (the maintainer).
      get Leaf's tooltip through `actionPress` (item 3). An outlet that turns the box away
      is then judged in the seat's reading, before the home gives the box up. The step
      sequences against item 2's popovers, which rewrite `selection.ts`'s options.
+     Every field the box draws keeps stopping its keys with `keepFieldKeys` until
+     item 2's stops move into Mounts.
 
    _Test first:_ a failed save that outlives its editor keeps retrying and keeps the
    unload prompt and the `pagehide` resend; a refused Send returns its words without

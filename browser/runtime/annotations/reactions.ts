@@ -60,11 +60,11 @@ import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
-import { focused } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import { drawn } from "../dom/focus-targets.js";
+import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
 import {
@@ -404,8 +404,8 @@ export function createReactionController({
         repeat: true,
         does: live(true),
       },
-      // Leaf's own press, since a key the list doesn't take while it stands puts it away
-      // (panel/page-keys/controller.ts).
+      // Leaf's own press, since a printed key the list doesn't take puts it away, Space
+      // among them (`reaction.dismiss`).
       {
         command: "response.activate",
         listed: "keys",
@@ -418,6 +418,16 @@ export function createReactionController({
         keys: ["Escape"],
         title: "cancel",
         does: live(true),
+      },
+      // A printed key no row binds puts the list away and runs nothing else, as in Go-to
+      // and a reply's reactions.
+      {
+        command: "reaction.dismiss",
+        title: "put the reactions away",
+        keys: [],
+        does: live(true),
+        misses: true,
+        listed: "never",
       },
     ];
     return [
@@ -435,7 +445,8 @@ export function createReactionController({
     // The list stands whole around the ring, so the step says no position.
     if (row.command === "reaction.move")
       return stepFocus(marginEntryChoices?.(fabTargetAt()) ?? [], binding ?? "Tab");
-    if (row.command === "reaction.cancel") return setReact(false);
+    if (row.command === "reaction.cancel" || row.command === "reaction.dismiss")
+      return setReact(false);
     // The choice focus is on, where it is one of the open list's.
     if (row.command === "response.activate") {
       const at = focused(readAtom);
@@ -459,6 +470,14 @@ export function createReactionController({
   function mount() {
     document.addEventListener("lf-margin-entry-options-closed", () => {
       if (reactArmed.peek()) setReact(false);
+    });
+    // The mode rests as focus enters a box, whose typing its digits would otherwise
+    // take, as Go-to does (go-to-sequence.ts, `mountGoToSequence`). A control with an
+    // Escape step of its own leaves it standing: the list stands over it, so Escape
+    // cancels the list first and takes the control's step next (dom/keyboard/
+    // key-reading.ts, `PLACES`).
+    onCurrentLocation(() => {
+      if (reactArmed.peek() && takesLetters(focused(readAtom))) setReact(false);
     });
     // A reaction put on or taken back, in this tab or another, changes the threads,
     // which say which of the bar's chips and of the margin's offer stand pressed.

@@ -40,7 +40,7 @@ import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
+import { retainUserIntent,                 } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";
 import {
   alreadyShown,
@@ -223,6 +223,11 @@ function landThread(
 // destination through those fits under the original gesture's authority: focus alone
 // cannot authorize moving a reader who has since scrolled elsewhere. Weak ownership
 // follows the thread's node lifetime, and a replay never captures fresh user intent.
+// A landing on a control inside a box that keeps its end, as a card's transcript does,
+// places that box meanwhile, so the keeper leaves its reader on the control as the box
+// grows (`landingPlaces`; card.ts, `followEnd`): a fold opened by its press or by
+// travel to a message it held grows the transcript below the control, and following
+// the end carried the reader past what they had just opened.
 const landings
 
 
@@ -231,15 +236,27 @@ const landings
 
 
   = new WeakMap();
-export function keepThreadLanding(held                ) {
-  if (!held) return;
+const standing = (held         ) => {
   const landing = landings.get(held);
-  if (!landing) return;
-  if (!landing.mayLand()) {
-    landings.delete(held);
-    return;
-  }
-  landThread(held, landing.control, "instant", landing.block);
+  if (landing && !landing.mayLand()) landings.delete(held);
+  return landings.get(held);
+};
+export function keepThreadLanding(held                ) {
+  const landing = held ? standing(held) : undefined;
+  if (held && landing) landThread(held, landing.control, "instant", landing.block);
+}
+
+// Whether a landing standing in thread `held` is on a control inside `box` (above).
+export function landingPlaces(held                , box         ) {
+  const landing = held && standing(held);
+  return Boolean(landing && under(landing.control, box));
+}
+
+// Keeps a landing a route made on `control` itself, as travel does, through later fits,
+// under the gesture `mayLand` retained.
+export function keepLanding(control         , mayLand            ) {
+  const held = control.closest(THREAD);
+  if (held) landings.set(held, { control, block: "nearest", mayLand });
 }
 
 export function scrollThreadIntoView(

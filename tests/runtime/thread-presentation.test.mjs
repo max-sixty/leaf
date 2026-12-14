@@ -107,7 +107,6 @@ function threadPresenter({
   const counts = { passes: 0, returns: 0 };
   const presenter = createThreadPresentation({
     surfaceView,
-    anchorPaint: { paint() {} },
     anchorControls: { render() {}, withholdVisualActions() {} },
     drawingPaint: { paint() {} },
     pageGeometry: { pageShifted },

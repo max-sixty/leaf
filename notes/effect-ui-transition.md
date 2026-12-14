@@ -369,16 +369,18 @@ lines is no bar (the maintainer).
 
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
-   `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
-   `features/contribution-controls.ts`, `inline-contributions.ts`). The inventory is a
-   reading the margin and the Page Map take through `get`, each item carrying its act as
-   data (#9605; `features/annotation-inventory.ts`'s header holds the contract). Left:
-   comment highlights paint from a Mount, as `lf-suggestion`'s and
-   `lf-text-document`'s already do; the anchor marks and contribution controls; and the
-   margin rail, a view of its own that reads the inventory rather than keeping what it
-   last painted. _Test first:_ More's
-   `aria-controls` names a labelled group; marks on shadow hosts; a contribution control
-   inside a message.
+   `anchor-controls.ts`, `anchor-note-view.ts`, `features/contribution-controls.ts`,
+   `inline-contributions.ts`). The inventory is a reading the margin and the Page Map
+   take through `get`, each item carrying its act as data (#9605;
+   `features/annotation-inventory.ts`'s header holds the contract). A comment's marks
+   are Subscriptions of the headless `CommentMarks` in the chrome, each keyed by what it
+   paints and reaching the page through the `CommentMarkSurface` service: the marks are
+   the page's words, which no node the chrome draws holds, so no Mount stands for them
+   (`annotations/comment-marks.ts`'s header holds the contract). Left: the anchor
+   controls and notes, the contribution controls, and the margin rail, a view of its
+   own that reads the inventory rather than keeping what it last painted. _Test first:_
+   More's `aria-controls` names a labelled group; a contribution control inside a
+   message.
 10. **Floating panel and status** (`panel/floating-panel.ts`, `panel/*-controller.ts`,
     `panel-state.ts`, `page-status.ts`, `transport/notifications.ts`), with the menu's
     rows (`base/page-controls.ts`) as reports to a provider on the root, which retires

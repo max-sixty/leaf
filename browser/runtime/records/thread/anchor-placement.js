@@ -161,9 +161,9 @@ function heldIn(anchor        , threads                   ) {
     : null;
 }
 
-// A range over each of a passage's segments, which the anchor paint paints: the last
+// A range over each of a passage's segments, which the comment marks paint: the last
 // reading's own where they still stand where this reading resolved the passage, so a
-// reading that moves nothing keeps the ranges the anchor paint painted and indexed. A
+// reading that moves nothing keeps the ranges the comment marks painted and indexed. A
 // node of a segment taken out of the page, even to stand elsewhere, collapses every
 // range over it to the parent it left (the DOM's removal steps), so a passage whose
 // element moved, as into another section, takes new ranges and is placed again, which
@@ -256,7 +256,7 @@ function createAnchorPlacement(
   }
 
   // The draft's anchor as it resolves now, a passage over the ranges `was` had where
-  // they still stand, as a thread's is (`place`), so the anchor paint marks the draft's
+  // they still stand, as a thread's is (`place`), so the comment marks mark the draft's
   // words from ranges a reading that moves nothing keeps, as it marks a thread's.
   function placePending(was                                  , pass             ) {
     const resolved = pendingAnchor ? resolveAnchor(pendingAnchor, pass) : null;

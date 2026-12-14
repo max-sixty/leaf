@@ -280,7 +280,7 @@ test("placement stands where a fresh resolution does, after every change", async
 });
 
 test("placement keeps a range over a passage's words, a thread's and the draft's", () => {
-  // The anchor paint marks a passage from its `ranges`, a thread's and the draft's
+  // The comment marks mark a passage from its `ranges`, a thread's and the draft's
   // alike. A reading that moves nothing keeps the ranges it had, so the paint keeps
   // the highlights and the index it built of them. A browser also moves a live range
   // with words written ahead of it, which this document doesn't

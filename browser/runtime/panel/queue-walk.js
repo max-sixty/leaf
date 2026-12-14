@@ -45,7 +45,7 @@
    The walk's position marks each of its stops, in its order, so the panel draws a pip
    per stop as it does for the thread walk (records/walk-position.js, `StopMark`). Every
    stop waits on the user, so each pip is the user's mark, with the dot of its thread's
-   news where the stop stands in a thread (`stopMarks`). The user asked for the thread
+   news where the stop stands in a thread (`stopsAmong`). The user asked for the thread
    walk's pips on this walk too.
 
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
@@ -132,7 +132,11 @@ import {
 
 } from "../state/obligations/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { beginWalk, listWalkPosition,               } from "../records/walk-position.js";
+import {
+  beginWalk,
+  listWalkPosition,
+
+} from "../records/walk-position.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
@@ -153,7 +157,9 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
 
 
-// A walk's stops, with the records its obligation stops stand for and their place names.
+// A walk's stops, each one's pip, and the records its obligation stops stand for and
+// their place names.
+
 
 
 
@@ -165,13 +171,6 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 // Each stop's pip (header): the user's mark, with its thread's news where it has any.
 const ON_ME           = Object.freeze({ mark: "user", unread: false, working: false });
 const ON_ME_NEWS           = Object.freeze({ ...ON_ME, unread: true });
-const stopMarks = (stops                      ) => {
-  const state = readAtom(threadStateAtom);
-  return stops.map((stop) => {
-    const thread = stop.thread && threadNamed(stop.thread, state);
-    return thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
-  });
-};
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
@@ -473,7 +472,12 @@ export function createQueueWalk({
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],
     );
-    return { list, records, placeNames: obligationPlaceNames(records) };
+    const threads = get(threadStateAtom);
+    const marks = list.map((stop) => {
+      const thread = stop.thread && threadNamed(stop.thread, threads);
+      return thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
+    });
+    return { list, marks, records, placeNames: obligationPlaceNames(records) };
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
   // read once where the walk reads it (`readAtom`).
@@ -653,7 +657,7 @@ export function createQueueWalk({
       at && {
         ...at,
         qualifier: qualifier(region, stops.list),
-        marks: stopMarks(stops.list),
+        marks: stops.marks,
       }
     );
   }

@@ -95,6 +95,10 @@ export const GO_TO_OPEN = "navigation.go-to.open";
  *  page's own. This is the one order of what closes next and of which mode answers a key:
  *  a surface the user is in closes before any of these, and the page's step comes after
  *  every surface has had its turn. */
+/** The places beside the user a thread's messages' copy keys stand at, each with one
+ *  owner, nearer first: the message the user is in, then the latest message's Copy and
+ *  the opening one's Copy link (records/thread/thread-keys.ts, `MessageKeys`). */
+export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"] as const;
 const PLACES = [
   // Over the user.
   "preview",
@@ -106,12 +110,9 @@ const PLACES = [
   "target picker",
   "region capture",
   // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
-  // messages' copy keys each in one of their own, nearer first (records/thread/
-  // thread-keys.ts, `MessageKeys`).
+  // messages' copy keys each in one of their own.
   "card",
-  "card.messages",
-  "card.latest",
-  "card.opening",
+  ...MESSAGE_PLACES,
   "composer",
   "selection",
   "change card",

@@ -5,7 +5,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from interact_support import append_carried_log_record, element_declaration, wait_for
+from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_OBLIGATION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
@@ -1865,12 +1865,10 @@ def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
     def copied(key, expected, control):
         page.evaluate("navigator.clipboard.writeText('cleared')")
         page.keyboard.press(key)
-        wait_for(
-            lambda: page.evaluate("navigator.clipboard.readText()"),
-            lambda text: expected(text),
-            failure=f"{key} never copied what it should",
-        )
+        # The control shows the copy only for a moment, so it is read first; it says
+        # success once the clipboard holds the words.
         expect(control).to_have_attribute("data-lf-copy-status", "success")
+        assert expected(page.evaluate("navigator.clipboard.readText()")), key
 
     def link_to(id):
         return lambda text: dict(parse_qsl(urlsplit(text).query)).get("thread") == id

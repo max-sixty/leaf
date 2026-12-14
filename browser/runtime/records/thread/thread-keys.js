@@ -28,7 +28,11 @@ import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
 import { selectionAtom, userCaret } from "../../dom/native-selection.js";
 import { InKeyScope } from "../../dom/keyboard/key-location.js";
-import { KeyRow,               } from "../../dom/keyboard/key-reading.js";
+import {
+  KeyRow,
+
+  MESSAGE_PLACES,
+} from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { questionScope } from "../../state/obligations/source.js";
 import { obligationAt } from "../current-target.js";
@@ -130,7 +134,7 @@ const standing = (
   { scope, of }                               ,
   here         ,
   rows                   ,
-  place                                                            = "card",
+  place                        = "card",
 )           =>
   here
     ? { scope, of, title: TITLE, stands: "around", rows }
@@ -255,12 +259,16 @@ const settlementRows = (reopen         , drawn         )           => [
 // The messages'
 // ---------------------------------------------------------------------------
 
-/** The names the element standing for a drawing's messages carries, nearer first: the
- *  messages' own (`messages`), where the message the user is in reports its keys, then
- *  the latest message's and the opening one's, where those report while the user is in
- *  none of the drawing's messages. Each scope has one owner (key-location.ts). */
+
+// The scope around a drawing that stands for each place of its messages' copy keys: the
+// messages' own (`messages`) for the message the user is in, then the latest's and the
+// opening one's, where those report while the user is in none of the drawing's
+// messages. Each scope has one owner (key-location.ts), in `MESSAGE_PLACES`' order.
+const aroundName = (messages        , place              ) =>
+  place === "card.messages" ? messages : `${messages}.${place.slice("card.".length)}`;
+/** The names the element standing for a drawing's messages carries, nearer first. */
 export const messageScopes = (messages        ) =>
-  `${messages} ${messages}.latest ${messages}.opening`;
+  MESSAGE_PLACES.map((place) => aroundName(messages, place)).join(" ");
 
 // Each drawn message's element, by its logged id and the scope its drawing's messages
 // report under (transcript.ts, `MessageNode`).
@@ -345,24 +353,18 @@ const MessageTargets = Html.component({
       does: message.links ? "runs" : "unavailable",
     };
     // Each owner its own scope, around the drawing or beside the user.
-    const report = (
-      name        ,
-      place                                                  ,
-      rows                   ,
-    ) =>
+    const report = (place              , rows                   ) =>
       KeyScopeRows(h, {
-        key: name,
-        props: { scope: standing({ scope: name, of }, here, rows, place) },
+        key: place,
+        props: {
+          scope: standing({ scope: aroundName(scope, place), of }, here, rows, place),
+        },
         onEmit: { Pressed: (pressed) => pressed },
       });
     return contents(h, [
-      !inNone && at.id === message.id
-        ? report(scope, "card.messages", [copy, link])
-        : null,
-      inNone && latest ? report(`${scope}.latest`, "card.latest", [copy]) : null,
-      inNone && message.id === of
-        ? report(`${scope}.opening`, "card.opening", [link])
-        : null,
+      !inNone && at.id === message.id ? report("card.messages", [copy, link]) : null,
+      inNone && latest ? report("card.latest", [copy]) : null,
+      inNone && message.id === of ? report("card.opening", [link]) : null,
     ]);
   },
 });

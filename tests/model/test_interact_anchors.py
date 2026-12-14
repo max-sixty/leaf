@@ -1915,6 +1915,45 @@ def test_a_restated_draft_takes_the_pen_back_from_the_reading(page_dir):
     assert unplaced(again) is None
 
 
+@pytest.mark.parametrize("publisher", ["read", "reply"])
+def test_a_restated_draft_takes_the_pen_back_whichever_command_publishes_it(
+    page_dir, publisher
+):
+    """A revision marking the draft `restated` retracts the user's edit when a read
+    of the saved page or a reply publishes it, with no stamp: the marker is the
+    revision's, not the stamp's."""
+    drafted(page_dir)
+    edit(page_dir, "Adds --dry-run to purge and rebuild only.")
+    asked = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": files_model.latest_revision(page_dir),
+            "text": "Typo in my edit?",
+            "anchor": {"section": "note"},
+        },
+    )
+    (page_dir / "index.html").write_text(RESTATED)
+    if publisher == "read":
+        activate_source(page_dir)
+    else:
+        replied = leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, asked),
+            "--text",
+            "Rewrote the draft.",
+        )
+        assert replied.exit_code == 0, replied.output
+    assert files_model.latest_revision(page_dir) == 2
+    gone = comment(page_dir, "--quote", "purge and rebuild only", "--text", "x")
+    assert unplaced(gone) == 0
+    kept = comment(page_dir, "--quote", "the rest apply live", "--text", "x")
+    assert unplaced(kept) is None
+
+
 def test_repeating_restatement_retracts_a_new_edit_without_blocking_revision(page_dir):
     """Each revision may restate its draft, including after a fresh user edit."""
     drafted(page_dir)

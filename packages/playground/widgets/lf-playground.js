@@ -1286,13 +1286,12 @@ function holdRangePreview(
   const target = start.composedPath()[0];
   if (!(target instanceof Element)) return;
   const range = target.closest('input[type="range"]');
-  const pressed = target.closest(ONE_PRESS);
   const stage = stageOf(host);
   if (
     !range ||
     !stage ||
-    pressed?.closest("lf-playground") !== host ||
-    stage.contains(pressed)
+    range.closest("lf-playground") !== host ||
+    stage.contains(range)
   )
     return;
   const currentLocation = previewLocation(

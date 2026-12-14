@@ -776,6 +776,23 @@ def browser(_browser, request):
         yield lent
 
 
+@pytest.fixture
+def window_focus_browser(_playwright, request):
+    """Full Chromium, where a page has the window's focus to lose, as it does when the
+    user switches to another tab: the headless shell `browser` lends keeps every page
+    focused. A page here loses focus to another page of its context brought to the
+    front, once its focus emulation is off (`render_harness.let_window_focus_go`).
+    Browser problems are rejected as in `browser`."""
+    from render_harness import WatchedBrowser, clean_browser
+
+    chromium = _playwright.chromium.launch(channel="chromium")
+    try:
+        with clean_browser(request.node):
+            yield WatchedBrowser(chromium)
+    finally:
+        chromium.close()
+
+
 @pytest.fixture(scope="session")
 def _firefox(_playwright):
     """Desktop Firefox, launched once per worker that asks for it, as `_browser` is:

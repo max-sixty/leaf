@@ -8,9 +8,11 @@ from render_cases_interaction import live_url
 from render_harness import (
     clocked,
     consume_browser_errors,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
+    let_window_focus_go,
     one_frame,
     open_page,
     rendered,
@@ -21,6 +23,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
+from leaf.source.render_checks import wait_until_ready
 
 
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(
@@ -750,3 +753,44 @@ def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
     page.mouse.up(click_count=2)
     expect(page).to_have_url(re.compile("#preview:preview:the-end$"))
     expect(editor).not_to_be_focused()
+
+
+def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_editor(
+    window_focus_browser, serve, tmp_path
+):
+    """The reader presses Retry and leaves the window before the file answers. The
+    window losing focus leaves them on Retry, so they come back in the editor, as one
+    who stayed does."""
+    file = tmp_path / "notes.md"
+    file.write_text("Notes.\n")
+    url = serve(
+        leaf_page(
+            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    # The file is gone as the editor first reads it, and back before the retry.
+    file.unlink()
+    context = window_focus_browser.new_context()
+    user = context.new_page()
+    user.goto(live_url(url))
+    wait_until_ready(user)
+    let_window_focus_go(user)
+    widget = user.locator("lf-file-editor")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    file.write_text("Notes.\n")
+    with hold_routes(user, "**/api/files/notes") as held:
+        retry.focus()
+        user.keyboard.press("Enter")
+        holding(user, held, 1, "the read the retry sends")
+        away = context.new_page()
+        away.bring_to_front()
+        user.wait_for_function("() => !document.hasFocus()", polling=50)
+    expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
+    user.bring_to_front()
+    expect(
+        widget.get_by_role("textbox", name="File contents", exact=True)
+    ).to_be_focused()
+    consume_browser_errors(user, http_error_console(400))

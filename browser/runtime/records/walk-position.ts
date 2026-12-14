@@ -22,11 +22,12 @@
    place before an open thread's Reply show.
 
    A walk whose stops have marks draws them as pips at the start of the panel's fields
-   for as long as it stands (`walkStops`; panel/field-controller.ts, `fieldPips`), before
-   whatever the field says, and on the page's field its position stands as long too,
-   rather than for its step's moment, so the pips lead the field, still, while the user
-   steps, and give the field back to the status once the user leaves the stop. The
-   folded leaf's peek keeps the moment. The user chose this for
+   for as long as it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and
+   `turnLead`), in place of its position's words, which name the pips for a listener.
+   After them the field says what it would without the walk, so the pips lead the
+   field, still, while the user steps, and leave it to the status once the user leaves
+   the stop. The folded leaf's peek still says the position for its step's moment. The
+   user chose this for
    the thread walk, in a playground of where the pips stand, how long, and whether `t`
    enters a mode, over pips after the list's name, which move with the words before
    them; pips beside the walk's press, which keep the status in view; standing for the

@@ -88,6 +88,7 @@ import { alreadyShown } from "../readings/landing-scroll.js";
 import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Effect,
   Equal,
@@ -99,7 +100,6 @@ import {
 import { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PageNavigation } from "../host/app-services.js";
-import { contents } from "../lib/effect-helpers.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
@@ -184,10 +184,14 @@ const ON_ME_NEWS: StopMark = Object.freeze({ ...ON_ME, unread: true });
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
-const QUEUE_WALK_KEYS = Object.freeze(["m", "Shift+m"]);
+const QUEUE_WALK = [
+  { command: "queue.next", key: "m", title: "Next On Me" },
+  { command: "queue.previous", key: "Shift+m", title: "Previous On Me" },
+] as const;
+const QUEUE_WALK_KEYS = QUEUE_WALK.map(({ key }) => key);
 export const NEXT_ON_ME = Object.freeze({
   action: "next-on-me",
-  command: "queue.next",
+  command: QUEUE_WALK[0].command,
 });
 const NOUNS = Object.freeze({
   thread: "Thread",
@@ -268,48 +272,37 @@ const givesUser = (step: PlanStep): boolean =>
 // a level, so the current scope lets go of whichever one they end on. An item reached
 // through the panel leaves the panel a level of its own on the way out, whether this
 // walk opened it or the user already had it.
-const QUEUE_WALK = [
-  { command: "queue.next", key: "m", title: "Next On Me", dir: 1 },
-  { command: "queue.previous", key: "Shift+m", title: "Previous On Me", dir: -1 },
-] as const;
-const queueWalkScopes = Atom.make((get): readonly KeyScope[] => {
-  const does = savedReadingSettled(get) ? "runs" : "pending";
-  return [
-    {
-      scope: "page",
-      stands: "page",
-      title: null,
-      rows: QUEUE_WALK.map(({ command, key, title }) => ({
-        command,
-        title,
-        keys: [key],
-        does,
-        repeat: true,
-        travels: true,
-      })),
-    },
-  ];
-}).pipe(Atom.withEquality(Equal.equals));
-const QueueWalkScopes = UiAtom.share(queueWalkScopes, {
-  name: "QueueWalkScopes",
-  schema: Schema.Array(KeyScope),
-});
+const QueueWalkScope = UiAtom.share(
+  Atom.make((get): KeyScope => ({
+    scope: "page",
+    stands: "page",
+    title: null,
+    rows: QUEUE_WALK.map(({ command, key, title }) => ({
+      command,
+      title,
+      keys: [key],
+      does: savedReadingSettled(get) ? "runs" : "pending",
+      repeat: true,
+      travels: true,
+    })),
+  })).pipe(Atom.withEquality(Equal.equals)),
+  { name: "QueueWalkScope", schema: KeyScope },
+);
 
-/** A press of the On Me walk: a step through On Me's list where it holds something, or
- *  word that it holds nothing. */
+/** A press of the On Me walk: a step through On Me's list in `dir` where it holds
+ *  something, or word that it holds nothing. */
 class WalkOnMe extends Command.Service<WalkOnMe>()("leaf/WalkOnMe", {
-  args: { command: Schema.String },
+  args: { dir: Schema.Literals([1, -1]) },
 }) {}
 /** The On Me walk's Command, which the application provides beside `PageNavigation`. */
 export const walkOnMeLayer = WalkOnMe.toLayer(
   Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
     const navigation = yield* PageNavigation;
     const notifications = yield* Notifications;
-    return ({ command }) =>
+    return ({ dir }) =>
       Effect.sync(() => {
-        const dir = QUEUE_WALK.find((walk) => walk.command === command)?.dir;
-        if (dir === undefined) return;
-        const reading = readAtom(queuesAtom);
+        const reading = registry.get(queuesAtom);
         if (reading.on_user.length) void navigation.walkOnMe(dir);
         else notifications.notice(emptyOnList(reading.phase, "me"));
       });
@@ -323,23 +316,19 @@ export const QueueWalkKeys = Html.component({
   name: "QueueWalkKeys",
   model: Schema.Null,
   message: QueueWalkKeysMessage,
-  reads: { scopes: QueueWalkScopes },
+  reads: { scope: QueueWalkScope },
 }).make({
   init: () => null,
-  update: { Pressed: ($, { command }) => $.run(WalkOnMe.make({ command })) },
+  update: {
+    // `KeyScopeRows` hands on only this scope's rows, so the command is one of the walk's.
+    Pressed: ($, { command }) =>
+      $.run(WalkOnMe.make({ dir: command === NEXT_ON_ME.command ? 1 : -1 })),
+  },
   view: (h) =>
-    contents(
-      h,
-      h.reads.scopes.map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.scope,
-          props: { scope },
-          onEmit: {
-            Pressed: ({ command }) => QueueWalkKeysMessage.Pressed({ command }),
-          },
-        }),
-      ),
-    ),
+    KeyScopeRows(h, {
+      props: { scope: h.reads.scope },
+      onEmit: { Pressed: ({ command }) => QueueWalkKeysMessage.Pressed({ command }) },
+    }),
 });
 
 export function createQueueWalk({

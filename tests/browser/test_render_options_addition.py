@@ -315,16 +315,25 @@ def test_a_pick_made_while_an_option_is_in_flight_cannot_strand_it(held_events, 
     expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
 
 
+@pytest.mark.parametrize("across", [False, True], ids=["stacked", "across"])
 @pytest.mark.parametrize("group", ["jobs", "bracket"])
-def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
+def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group, across):
     """The option the user writes lands in the row its field held, and stays there.
 
     Submitting resizes nothing, in the titled cards as in the compact rows: the
-    field already wears the inset of the option it becomes. A later version leaves
-    the option out of its markup, as the instructions ask, and the page keeps it
-    after the authored options where the user put it, so no revision moves it.
+    field already wears the inset of the option it becomes. In a group laid
+    `across` the field spans the row under the author's options, and so does the
+    option, while the author's options keep the row they had. A later version
+    leaves the option out of its markup, as the instructions ask, and the page
+    keeps it after the authored options where the user put it, so no revision
+    moves it.
     """
-    page = open_page(browser, live_url(serve(OBLIGATION_PAGE)))
+    source = OBLIGATION_PAGE
+    if across:
+        source = source.replace(
+            f'<lf-options id="{group}"', f'<lf-options id="{group}" across'
+        )
+    page = open_page(browser, live_url(serve(source)))
     form = page.locator(f"#{group} .lf-another")
     field = text_field(form, name="Another option", exact=True)
     write(field, "Ask the neighbours first")
@@ -333,13 +342,24 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
     # The row inside the hairline any cell but the last draws under itself.
     inner = """el => { const r = el.getBoundingClientRect();
                        const s = getComputedStyle(el);
-                       return [r.y, r.height - parseFloat(s.borderBottomWidth)]; }"""
+                       return [r.x, r.y, r.width,
+                               r.height - parseFloat(s.borderBottomWidth)]; }"""
+    authored_rects = f"""() => [...document.querySelectorAll(
+                 '#{group} lf-option:not([data-lf-added])')].map(o => {{
+                 const r = o.getBoundingClientRect(); return [r.x, r.y, r.width]; }})"""
     row = form.evaluate(inner)
+    authored_boxes = page.evaluate(authored_rects)
+    if across:
+        assert len({round(y) for _, y, _ in authored_boxes}) == 1, authored_boxes
     page.keyboard.press("Enter")
     added = page.locator(f"#{group} lf-option[data-lf-added]")
     expect(added).to_have_attribute("selected", "")
     round_trip(page)
     assert added.evaluate(inner) == pytest.approx(row, abs=0.5)
+    for before, after in zip(
+        authored_boxes, page.evaluate(authored_rects), strict=True
+    ):
+        assert after == pytest.approx(before, abs=0.5), (authored_boxes, after)
     authored = page.locator(f"#{group} lf-option:not([data-lf-added])").evaluate_all(
         "options => options.map(option => option.id)"
     )
@@ -348,7 +368,7 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
     assert page.evaluate(order) == [*authored, added_id]
 
     (serve.page_dir / "index.html").write_text(
-        OBLIGATION_PAGE.replace("Plastic, and one came", "Plastic, and the second came")
+        source.replace("Plastic, and one came", "Plastic, and the second came")
     )
     assert stamp(serve.page_dir, "Revised the mounts").exit_code == 0
     told(page)

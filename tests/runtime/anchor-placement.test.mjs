@@ -15,7 +15,6 @@
    with a space before it, which the page's index of quotes doesn't keep, so it reads
    the page by a pass of its own (readings/quote-search.js, `copiesOf`). */
 // Stages watched as the page's are, which the page's walk hears inside.
-import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -35,7 +34,7 @@ import {
 import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { registry } from "/runtime/state/registry.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 
 import { random } from "./seeded.mjs";
 

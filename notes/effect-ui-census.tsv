@@ -296,8 +296,8 @@ dom-read	packages/default/widgets/lf-card.ts	boardColumnsOf	1
 dom-read	packages/default/widgets/lf-card.ts	cardHolding	1
 dom-read	packages/default/widgets/lf-card.ts	gripOf	1
 dom-read	packages/default/widgets/lf-card.ts	stacked	2
-dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	2
-dom-read	packages/default/widgets/lf-chart.ts	followFocus	1
+dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	3
+dom-read	packages/default/widgets/lf-chart.ts	FollowFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
@@ -363,7 +363,7 @@ dom-read	packages/diff/widgets/prose-diff.ts	isMathPre	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	focusOnStatus	7
-dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	6
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	3
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
@@ -386,7 +386,6 @@ dom-read	packages/playground/widgets/lf-playground.ts	stageOf	1
 dom-read	packages/playground/widgets/lf-playground.ts	tipOf	3
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
-dom-read	packages/playwright/widgets/lf-trace.ts	ViewPicture	1
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
 dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	18
@@ -397,7 +396,6 @@ dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
-dom-write	packages/default/widgets/lf-chart.ts	ChartSurface	1
 dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-sample.ts	SampleElement	1
@@ -413,7 +411,7 @@ dom-write	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	1
 dom-write	packages/diff/widgets/lf-diff.ts	pathSizes	2
 dom-write	packages/diff/widgets/pierre.ts	markSyntax	1
 dom-write	packages/diff/widgets/prose-diff.ts	markBlock	1
-dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
+dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
 dom-write	packages/playground/widgets/lf-playground.ts	showing	23
@@ -743,7 +741,6 @@ module-state	browser/runtime/dom/scrolling.ts	started	1
 module-state	browser/runtime/dom/scrolling.ts	starts	1
 module-state	browser/runtime/dom/scrolling.ts	travel	1
 module-state	browser/runtime/dom/scrolling.ts	waiting	1
-module-state	browser/runtime/dom/shadow-stage.ts	integration	1
 module-state	browser/runtime/dom/shadow.ts	loading	1
 module-state	browser/runtime/dom/shadow.ts	refusedRoots	1
 module-state	browser/runtime/dom/shadow.ts	shadowRules	1
@@ -977,7 +974,7 @@ module-state	browser/runtime/records/views.ts	shown	1
 module-state	browser/runtime/records/walk-position.ts	walking	1
 module-state	browser/runtime/records/widget-descriptors.ts	drawn	1
 module-state	browser/runtime/records/widget-loader.ts	lazyWidgets	1
-module-state	browser/runtime/stage-integration.ts	styles	1
+module-state	browser/runtime/shadow-stage.ts	styles	1
 module-state	browser/runtime/state/page-source.ts	indexKeys	1
 module-state	browser/runtime/state/page-source.ts	indexLabels	1
 module-state	browser/runtime/state/page-source.ts	indexParents	1
@@ -1251,7 +1248,6 @@ setter	browser/runtime/dom/focus-layers.ts	declareReading	1
 setter	browser/runtime/dom/focus-layers.ts	declareRelease	1
 setter	browser/runtime/dom/focus.ts	declareFocusPlace	1
 setter	browser/runtime/dom/repaint.ts	mountRepaint	1
-setter	browser/runtime/dom/shadow-stage.ts	installStageIntegration	1
 setter	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
@@ -1341,3 +1337,4 @@ mount-box	packages/diagram/widgets/lf-diagram.ts	Paint	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	namedParts	1
+mount-box	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	8

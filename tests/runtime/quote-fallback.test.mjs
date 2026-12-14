@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* Where a stored quote stands when the page doesn't show its words once
    (`resolveAnchor`): on its section, as a fallback, or nowhere where the anchor names
    none or names a section the page doesn't hold. An agent's quote of words the page's

@@ -7,7 +7,6 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
-import { adoptShadowStage } from "/runtime/dom/shadow-stage.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
 import { selectsPageWords } from "/runtime/annotations/composing/capture.js";
 import {
@@ -52,13 +51,15 @@ test("a reading of the layers through get reads a modal once the task that opene
   assert.deepEqual(heard, [true]);
 });
 
-// A layer stays in the tree it opens in, so a shadow root Leaf stages hears its own, and
-// one no one stages, as a web component's own, is heard by nobody. A layer taken out of
-// the page, which closes with no event, is let go of as it leaves.
+// A layer stays in the tree it opens in, so a shadow root that hears its layers, as
+// every stage Leaf builds does (shadow-stage.js), hears its own, and one no one hears,
+// as a web component's own, is heard by nobody. A layer taken out of the page, which
+// closes with no event, is let go of as it leaves.
 test("a reading of the layers hears a modal in a staged root, and none in a root no one stages", async (t) => {
   const stopHearing = hearLayers(document);
   const outer = document.createElement("div");
-  const outerRoot = adoptShadowStage(outer.attachShadow({ mode: "open" }));
+  const outerRoot = outer.attachShadow({ mode: "open" });
+  const stopHearingStage = hearLayers(outerRoot);
   const staged = outerRoot.appendChild(document.createElement("dialog"));
   const inner = outerRoot.appendChild(document.createElement("div"));
   const unstaged = inner
@@ -71,6 +72,7 @@ test("a reading of the layers hears a modal in a staged root, and none in a root
   t.after(() => {
     stop();
     stopHearing();
+    stopHearingStage();
     outer.remove();
   });
   unstaged.showModal();

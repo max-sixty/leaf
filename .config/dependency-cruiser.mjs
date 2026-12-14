@@ -149,12 +149,15 @@ export default {
       to: { path: isModule("state/semantic-application.js") },
     },
     {
-      name: "page-keyboard-from-boot-only",
+      name: "page-keyboard-from-the-root-only",
       comment:
-        "panel/page-keys/page.js holds the page's own keys; only leaf.js imports it, to " +
-        "report them as the page boots.",
+        "panel/page-keys/page.js holds the page's own keys; only the document's root " +
+        "imports it, to draw them in the chrome.",
       severity: "error",
-      from: { path: owners, pathNot: isModule("panel/page-keys/page.js") },
+      from: {
+        path: owners,
+        pathNot: [isModule("panel/page-keys/page.js"), isModule("document-root.js")],
+      },
       to: { path: isModule("panel/page-keys/page.js") },
     },
     {

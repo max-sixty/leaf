@@ -26,7 +26,6 @@ import {
 
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { Errors,                    } from "../transport/errors.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 
@@ -274,15 +273,13 @@ function createDelivery({
           const answers = [entry.answer, ...dependents.map(({ answer }) => answer)];
           void Promise.all(answers).then(() =>
             afterScript(() => {
-              const refused = keepRefusedWords([entry.event.attempt, ...covered]);
-              // The boxes that took the words back show in the draw their reopening
-              // asked for (records/draft-delivery.js, `read`).
-              void afterDraw(() => {
-                const { said, field, press } = refused.read();
-                errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
-                  subject: field,
-                  press,
-                });
+              const { said, draft, press } = keepRefusedWords([
+                entry.event.attempt,
+                ...covered,
+              ]);
+              errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
+                draft,
+                press,
               });
             }),
           );

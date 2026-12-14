@@ -431,7 +431,6 @@ draw-wait	browser/runtime/features/anchor-travel.ts	scrollToRange	1
 draw-wait	browser/runtime/features/inline-contributions.ts	createInlineContributions	1
 draw-wait	browser/runtime/features/version.ts	comparisonLoad	1
 draw-wait	browser/runtime/features/version.ts	createVersionController	1
-draw-wait	browser/runtime/host/delivery.ts	createDelivery	1
 draw-wait	browser/runtime/host/pending-tasks.ts	hearTasks	1
 draw-wait	browser/runtime/host/presentation-claims.ts	presentationClaims	1
 draw-wait	browser/runtime/host/since-seen.ts	sinceSeenLayer	1
@@ -1167,7 +1166,7 @@ service-bridge	browser/runtime/annotations/composing/capture.ts	createPassageSel
 service-bridge	browser/runtime/annotations/composing/drawing.ts	createDrawingController	10
 service-bridge	browser/runtime/annotations/composing/engagement.ts	createEngagement	1
 service-bridge	browser/runtime/annotations/composing/input.ts	makeDictationAtom	2
-service-bridge	browser/runtime/annotations/composing/input.ts	wireInput	16
+service-bridge	browser/runtime/annotations/composing/input.ts	wireInput	13
 service-bridge	browser/runtime/annotations/composing/region-capture.ts	createRegionCapture	1
 service-bridge	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	2
 service-bridge	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	2

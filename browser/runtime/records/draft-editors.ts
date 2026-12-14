@@ -165,6 +165,18 @@ function editorForField(node: EventTarget | null): DraftEditor | null {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }
+/** The draft the field `field` holds, read through `get` where one is given, so its cover
+ *  follows an error about that draft to whichever field takes it up
+ *  (transport/errors.js). */
+export const draftIn = (field: Element, get?: AtomRead) => {
+  get?.(boxesMoved);
+  return editorForField(field)?.ctx ?? null;
+};
+/** The box on screen that shows `ctx`'s words (`shownIn`), read through `get`. */
+export const shownBox = (get: AtomRead, ctx: string) => {
+  get(boxesMoved);
+  return shownIn(ctx);
+};
 /** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
  *  and closing. */
 export const readEditorsForContext = (get: AtomRead, ctx: string) => {

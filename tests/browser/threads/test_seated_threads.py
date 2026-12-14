@@ -18,6 +18,7 @@ from render_harness import (
     await_browser_errors,
     consume_browser_errors,
     expect_preview_words,
+    http_error_console,
     is_problem,
     leaf_page,
     open_page,
@@ -1570,6 +1571,69 @@ def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user
     expect(page.locator(".lf-fp-response .lf-fab-input")).to_be_focused()
     expect(box).to_have_js_property("value", "Keep this draft and more")
     assert page.evaluate("() => window.scrollY") == scrolled
+
+
+def test_a_comment_refused_in_a_file_s_outlet_comes_back_covered_by_its_refusal(
+    browser, serve
+):
+    """A comment the log refuses comes back to the box in the file's outlet it was sent
+    from, with the user in it and the refusal over its words. The first Enter there
+    only lifts the refusal, as a key in any covered box does, and sends nothing; the
+    next sends the words again."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    seated = page.locator(
+        'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']'
+    )
+    box = seated.locator(".lf-fab-input")
+    expect(box).to_be_focused()
+    page.keyboard.type("Send this twice")
+    comments = []
+
+    def refuse(route):
+        sent = route.request.post_data_json or {}
+        if sent.get("kind") != "comment":
+            return route.continue_()
+        comments.append(sent["attempt"])
+        route.fulfill(
+            status=400,
+            json={
+                "ok": False,
+                "attempt": sent["attempt"],
+                "error": "refused before append",
+                "final": True,
+            },
+        )
+
+    page.route("**/api/event", refuse)
+    page.keyboard.press("Enter")
+    expect(box).to_have_js_property("value", "Send this twice")
+    expect(box).to_be_focused()
+    expect(seated.locator(".lf-compose-error")).to_be_visible()
+    assert len(comments) == 1
+    page.keyboard.press("Enter")
+    expect(seated.locator(".lf-compose-error")).to_be_hidden()
+    expect(box).to_have_js_property("value", "Send this twice")
+    assert len(comments) == 1
+    page.unroute("**/api/event", refuse)
+    with page.expect_request(
+        lambda request: (
+            request.url.endswith("/api/event")
+            and (request.post_data_json or {}).get("kind") == "comment"
+        )
+    ):
+        page.keyboard.press("Enter")
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed_since(

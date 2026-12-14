@@ -57,7 +57,7 @@ import {
   saveDraft,
   tellDraft,
 } from "../records/drafts.js";
-import { mirrorDraft } from "../records/draft-editors.js";
+import { draftIn, mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -263,7 +263,9 @@ export function createFieldController({
   function sayable(get           = readAtom) {
     if (isFolded(get)) return [];
     if (hasFieldDraft(get) || !fieldInput(get)) return [];
-    return get(errorsAtom).filter((error) => !error.passed && error.subject === null);
+    return get(errorsAtom).filter(
+      (error) => !error.passed && error.subject === null && error.draft === null,
+    );
   }
 
   // The words selected on the page that a press on the page's field comments on, as
@@ -296,7 +298,7 @@ export function createFieldController({
   ) {
     const said = reading?.says === "error" ? fieldError(get) : null;
     return get(errorsAtom).some(
-      (error) => !error.seen && error !== said && !standsAtItsBox(error),
+      (error) => !error.seen && error !== said && !standsAtItsBox(get, error),
     );
   }
 
@@ -681,8 +683,9 @@ export function createFieldController({
           },
         ],
         press: () => {
-          if (errorOver(readAtom, input)) {
-            getService(Errors).passErrorsAt(input);
+          const draft = draftIn(input);
+          if (errorOver(readAtom, input, draft)) {
+            getService(Errors).passErrorsAt(input, draft);
             return;
           }
           if (sync.value().trim()) {

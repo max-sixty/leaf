@@ -74,7 +74,7 @@
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { rememberWriting } from "../../records/draft-editors.js";
+import { draftIn, rememberWriting, shownBox } from "../../records/draft-editors.js";
 import { alike } from "../../records/drafts.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
 import { showAction } from "../../lib/icon-paths.js";
@@ -362,13 +362,14 @@ export const coveredBox = (
   get: AtomRead,
   ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
 ) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
-// Whether an error stands at a box, which says it there on the cover its frame draws;
-// the panel's dot marks only those that stand nowhere. A box that stops showing the
-// words passes its errors, so a standing one is always on screen.
-export const standsAtItsBox = (error: RaisedError) => {
-  const subject: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined =
-    error.subject;
-  return Boolean(subject?.[INPUT_DRAFT]?.composition().field) && !error.passed;
+// Whether an error stands at a box, read through `get`, which says it there on the
+// cover its frame draws: the box it is about, or the box on screen holding the draft it
+// is about. The panel's dot marks only those that stand nowhere. A box that stops
+// showing the words passes its own errors, so a standing one is always on screen.
+export const standsAtItsBox = (get: AtomRead, error: RaisedError) => {
+  const box: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined =
+    error.subject ?? (error.draft === null ? null : shownBox(get, error.draft));
+  return Boolean(box?.[INPUT_DRAFT]?.composition().field) && !error.passed;
 };
 // Contextual destinations include geometry the application reads in its repaint.
 // Publish those two values; each field reads them with its other reactive inputs.
@@ -486,7 +487,11 @@ export function wireInput(
   const enteringHintAtom = Atom.make((get) =>
     get(hintedBox.atom) === ta ? get(hintLabel.atom) : "",
   );
-  const inputErrorAtom = Atom.make((get) => errorOver(get, ta));
+  // The error over the box's words: one about this field, or about the draft it holds
+  // (records/draft-editors.js, `draftIn`).
+  const inputErrorAtom = Atom.make((get) => errorOver(get, ta, draftIn(ta, get)));
+  // The user coming back to the box passes what covers it, the draft's errors included.
+  const passHere = () => getService(Errors).passErrorsAt(ta, draftIn(ta));
   // A one-line field, such as an option's title, has no line for Return to break, so
   // Return sends it from every keyboard, a phone's included.
   const oneLine = ta.hasAttribute("one-line");
@@ -546,7 +551,7 @@ export function wireInput(
   const dictationStatus = () => readAtom(dictationAtom).status;
   // A send key on covered words lifts the cover and sends nothing.
   const uncover = () => {
-    getService(Errors).passErrorsAt(ta);
+    passHere();
     const end = ta.value.length;
     focusDestination(ta, "move", { caret: [end, end] });
   };
@@ -1178,7 +1183,7 @@ export function wireInput(
     "lf-before-edit",
     () => {
       readBoxPlace(ta);
-      getService(Errors).passErrorsAt(ta);
+      passHere();
     },
     { capture: true },
   );
@@ -1187,7 +1192,7 @@ export function wireInput(
   // key only lifts it, through the box's own send binding (`pressed`), so nothing is
   // sent unseen and the next press sends. A modifier alone, Tab and Escape neither
   // edit nor move the caret, so none of them lifts it.
-  ta.addEventListener("lf-caret-move", () => getService(Errors).passErrorsAt(ta));
+  ta.addEventListener("lf-caret-move", passHere);
   if (offersDictation) {
     whileConnected(ta, (signal) => {
       const unmount = documentRuntime.registry.mount(dictationAtom);
@@ -1208,7 +1213,7 @@ export function wireInput(
   // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
   // user's own change rather than for news.
   sync.addMedia = (images: readonly Blob[]) => {
-    if (images.length) getService(Errors).passErrorsAt(ta);
+    if (images.length) passHere();
     if (!images.length || sending || upload || held(readAtom))
       return Promise.resolve(false);
     cancelDictation();
@@ -1347,7 +1352,7 @@ export function wireInput(
   // A send key, or Send reached by the keyboard, in a covered box lifts the cover and
   // sends nothing (`uncover`).
   const pressed = (alternate = false) => {
-    if (errorOver(readAtom, ta)) return uncover();
+    if (readAtom(inputErrorAtom)) return uncover();
     const from = focused(readAtom);
     void submit(alternate);
     if (from !== ta && focused(readAtom) === from) focusDestination(ta, "return");

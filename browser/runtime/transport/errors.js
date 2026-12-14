@@ -16,7 +16,10 @@
    An error about a text field stands at that field, wherever it is, covering the
    field's words and actions until the user comes back to them, by a key or an image
    there, a press on the cover or Resume writing (`g i`), or the field stops showing
-   them (`passErrorsAt`, `errorOver`; annotations/composing/input.js). The floating panel's field
+   them (`passErrorsAt`, `errorOver`; annotations/composing/input.js). An error about a
+   draft's words (`draft`), as a refused send's are once they come back, stands the same
+   way at whichever field holds that draft, so a box drawn afresh for it takes it up
+   (records/draft-editors.js, `draftIn`). The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
    user's first edit there (panel/floating-panel.js). An error no field stands for, or one the user has
    passed, waits in the Errors list in the leaf's menu, with a dot on the leaf and on
@@ -79,6 +82,8 @@ import { Notifications } from "./notifications.js";
 
 
 
+
+
 // The list keeps the latest errors only; older ones have long stopped mattering.
 const KEPT = 20;
 const errors = createStateAtom                        (Object.freeze([]));
@@ -90,15 +95,22 @@ const publish = (next                        ) => {
 /** The standing errors, newest first. */
 export const errorsAtom = errors.atom;
 
-const errorOverIn = (
-  list                        ,
+// Whether `error` is about the field `subject`, or about the draft `draft` it holds.
+const about = (
+  error             ,
   subject                            ,
-) => list.find((error) => error.subject === subject && !error.passed) ?? null;
+  draft                           ,
+) => error.subject === subject || (draft != null && error.draft === draft);
 
-/** The newest error about a text field the user has not come back to, which covers its
- * words, read through `get`. */
-export const errorOver = (get          , subject                            ) =>
-  errorOverIn(get(errors.atom), subject);
+/** The newest error about a text field the user has not come back to, or about the draft
+ * it holds, which covers its words, read through `get`. */
+export const errorOver = (
+  get          ,
+  subject                            ,
+  draft                ,
+) =>
+  get(errors.atom).find((error) => about(error, subject, draft) && !error.passed) ??
+  null;
 
 function createErrorsService({
   speak,
@@ -120,6 +132,7 @@ function createErrorsService({
     say         ,
     replaced               ,
     press                     = null,
+    draft                = null,
   )              {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -138,6 +151,7 @@ function createErrorsService({
         id,
         message,
         subject,
+        draft,
         press,
         at: Date.now(),
         revision: runtime.currentRevision ?? null,
@@ -148,15 +162,20 @@ function createErrorsService({
       ...errors.peek().filter((entry) => entry.id !== replaced),
     ]);
     // An error about no field is the panel's to say, and its leaf shakes at it.
-    if (!subject) beat("error");
+    if (!subject && !draft) beat("error");
     return Object.freeze({ id, clear: () => dismissErrorFn(id) });
   }
 
   function raiseErrorFn(
     message        ,
-    { subject = null, announce: speak = true, press = null }                    = {},
+    {
+      subject = null,
+      draft = null,
+      announce: speak = true,
+      press = null,
+    }                    = {},
   ) {
-    return raise(message, subject, speak, null, press);
+    return raise(message, subject, speak, null, press, draft);
   }
 
   function passErrorsFn(ids                   ) {
@@ -172,11 +191,11 @@ function createErrorsService({
       );
   }
 
-  function passErrorsAtFn(subject                ) {
+  function passErrorsAtFn(subject                , draft                = null) {
     passErrorsFn(
       errors
         .peek()
-        .filter((entry) => entry.subject === subject)
+        .filter((entry) => about(entry, subject, draft))
         .map((entry) => entry.id),
     );
   }

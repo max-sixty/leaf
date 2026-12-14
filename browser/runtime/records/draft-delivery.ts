@@ -43,7 +43,11 @@ import {
   unmaskSentAttempt,
   widgetDraft,
 } from "./drafts.js";
-import { firstEditorForContext, shownIn, watchDraft } from "./draft-editors.js";
+import {
+  editorsForContext,
+  firstEditorForContext,
+  watchDraft,
+} from "./draft-editors.js";
 import type { ActiveDraft, DraftPayload, WritingPlace } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
@@ -305,15 +309,15 @@ export function giveBackWords(
 // edited, carried elsewhere or not (`sendMessage`). Resume writing, shown in the
 // withdrawn box, moves to that draft, the one place the user acts to get them back.
 //
-// Words back in a box on screen need no sentence. Words back only in a box out of view
-// are the ones a refusal otherwise appears to lose, so they become the Resume writing
-// destination, a content change to that draft like any other, and the refusal's error
-// says they are kept (host/delivery.js). Where they stand is read once the boxes their
-// owners reopened have drawn (`read`), since a box a view draws shows in the draw its
-// reopening asks for. The error is about the box on screen the sending
-// gesture's words came back to, where there is one (`field`); otherwise it is about no
-// box and offers Resume writing as its press (`press`), since a box's cover draws no
-// press (transport/errors.js).
+// Words back in a box need no sentence. Words back in no box are the ones a refusal
+// otherwise appears to lose, so they become the Resume writing destination, a content
+// change to that draft like any other, and the refusal's error says they are kept
+// (host/delivery.js). A box holds words once a field is registered for their draft, as
+// an owner's reopening registers one at once, though a view may draw the field later or
+// draw it afresh. So the error is about the draft the sending gesture's words came back
+// to, where a box holds it (`draft`), and stands at whichever field holds that draft
+// (transport/errors.js); otherwise it is about no box and offers Resume writing as its
+// press (`press`), since a box's cover draws no press.
 //
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
@@ -354,13 +358,14 @@ export function keepRefusedWords(attempts: readonly string[]) {
     );
     return ctx === undefined ? [] : [ctx];
   });
-  return { read: () => whereRefusedWordsStand(returned, held) };
+  return whereRefusedWordsStand(returned, held);
 }
-// Where the words a refusal gave back stand, once their boxes have drawn
-// (`keepRefusedWords`): what the refusal's error says of them, the box on screen it is
-// about, and the press it offers where it is about none.
+// Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's
+// error says of them, the draft a box holds that it is about, and the press it offers
+// where it is about none.
+const boxed = (ctx: string) => [...editorsForContext(ctx)].some(({ input }) => input);
 function whereRefusedWordsStand(returned: readonly string[], held: number) {
-  const hidden = returned.filter((ctx) => !shownIn(ctx));
+  const hidden = returned.filter((ctx) => !boxed(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at
   // the start of the box the send emptied.
   const place = currentWritingPlace();
@@ -376,11 +381,11 @@ function whereRefusedWordsStand(returned: readonly string[], held: number) {
     hidden.length && "Draft kept",
     held && "Reply kept — it comes back once its comment is saved",
   ].filter(Boolean);
-  const field = returned.map(shownIn).find(Boolean) ?? null;
+  const draft = returned.find(boxed) ?? null;
   return {
     said: sentences.length ? sentences.join(". ") : null,
-    field,
-    press: hidden.length && currentWritingPlace() && !field ? RESUME_WRITING : null,
+    draft,
+    press: hidden.length && currentWritingPlace() && !draft ? RESUME_WRITING : null,
   };
 }
 

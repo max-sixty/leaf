@@ -252,10 +252,10 @@ function scrollMargin(where             , side             = "Top")         {
 // card rings for a message its transcript holds and a file editor rings its frame for
 // the content its scroller holds.
 function shownFor(where             )              {
+  if (where instanceof Range) return where;
   const ring = ringBox(where);
   if (ring === where) return where;
-  const from = where instanceof Range ? where.commonAncestorContainer : where;
-  for (let at = renderedParent(from); at && at !== ring; at = renderedParent(at))
+  for (let at = renderedParent(where); at && at !== ring; at = renderedParent(at))
     if (scrollContainer(at)) return where;
   const box = placeBox(ring);
   const room = roomAround(ring, where);

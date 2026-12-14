@@ -236,7 +236,12 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
   tell(
     (s) => {
-      // Native popover toggle opening focuses the open tab inside the drawer.
+      // A drawer opened while the user stands outside the set leaves them there.
+      s.send(TabsMessage.DrawerChanged({ open: true })).expectNone();
+      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
+      // Native popover toggle opening from inside the set focuses the open tab inside
+      // the drawer.
+      s.send(TabsMessage.EnteredSet());
       s.send(TabsMessage.DrawerChanged({ open: true }))
         .expectExact(FocusDrawer.make({ id: "one" }))
         .resolve(FocusDrawer, Component.noop);
@@ -277,6 +282,7 @@ test("a thin side list's popover drawer opens, steps, and closes on Tab or widen
 test("a root side list closes its thin drawer when widened back to a side rail", () =>
   tell(
     (s) => {
+      s.send(TabsMessage.EnteredSet());
       s.send(TabsMessage.DrawerChanged({ open: true }))
         .expectExact(FocusDrawer.make({ id: "one" }))
         .resolve(FocusDrawer, Component.noop);

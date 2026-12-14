@@ -143,6 +143,8 @@ const TabsModel = Schema.Struct({
   thin: Schema.Boolean,
   // Whether a thin side list or page-of-parts vertical overlay popover drawer is open.
   drawerOpen: Schema.Boolean,
+  // Whether focus stands in the set, as the set's own focus events tell.
+  inside: Schema.Boolean,
   // The panel a key's step last opened, while the reader stands on its tab, and the
   // count of steps that names each (`WalkStop`).
   walked: Schema.NullOr(Schema.Struct({ id: Schema.String, step: Schema.Number })),
@@ -155,6 +157,8 @@ export const TabsMessage = UiSchema.TaggedEnum({
   SteppedToTab: { id: Schema.String },
   DrawerChanged: { open: Schema.Boolean },
   LeftDrawer: {},
+  EnteredSet: {},
+  LeftSet: {},
   RevealedPanel: { id: Schema.String },
   PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
   ScrolledStrip: {},
@@ -414,12 +418,10 @@ export const FocusDrawer = Command.make(
   ({ id }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(SetRef));
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       const tab =
         id !== null ? Option.getOrNull(yield* refs.lookup(TabRef.at(id))) : null;
-      const inSet = host?.contains(document.activeElement);
-      if (strip && tab && inSet && strip.checkVisibility()) {
+      if (strip && tab && strip.checkVisibility()) {
         focusDestination(tab, "move");
         showTab(tab, strip);
       }
@@ -944,6 +946,7 @@ export const TabSet = Html.component({
       rtl,
       thin: false,
       drawerOpen: false,
+      inside: false,
       walked: null,
     }).run(
       OpenPanel.make({
@@ -984,10 +987,17 @@ export const TabSet = Html.component({
       );
       return next ? $.set(next.model).run(next.command) : $.model;
     },
+    // A drawer that opens while the user stands in the set takes them to its open tab;
+    // one opened from outside, or by a press that took no focus, as a button press on
+    // macOS Firefox and Safari takes none, leaves them where they stand.
     DrawerChanged: ($, { open }) => {
       const next = $.evolve({ drawerOpen: open });
-      return open ? next.run(FocusDrawer.make({ id: $.model.open })) : next;
+      return open && $.model.inside
+        ? next.run(FocusDrawer.make({ id: $.model.open }))
+        : next;
     },
+    EnteredSet: ($) => ($.model.inside ? $.model : $.evolve({ inside: true })),
+    LeftSet: ($) => ($.model.inside ? $.evolve({ inside: false }) : $.model),
     LeftDrawer: ($) => ($.model.drawerOpen ? $.run(HideDrawer.make()) : $.model),
     RevealedPanel: ($, { id }) => {
       const side = $.props.attrs?.list === "side";
@@ -1254,6 +1264,8 @@ export const TabSet = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(SetRef)
+        .on("focusin", () => TabsMessage.EnteredSet())
+        .on("focusout", ({ within }) => (within ? undefined : TabsMessage.LeftSet()))
         .onMount(FollowReveals())
         .children(
           bar,

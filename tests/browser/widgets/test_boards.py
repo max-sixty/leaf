@@ -611,9 +611,11 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     if cancel == "Escape":
         page.keyboard.press("Escape")
     else:
+        # The browser cancels a captured press at the element holding it, the grip.
         page.evaluate(
-            """() => document.dispatchEvent(new PointerEvent('pointercancel',
-              {pointerId: window.__lfPointer, isPrimary: true, bubbles: true}))"""
+            """() => document.querySelector('#card-heater .lf-grip').dispatchEvent(
+              new PointerEvent('pointercancel',
+                {pointerId: window.__lfPointer, isPrimary: true, bubbles: true}))"""
         )
     expect(page.locator("#col-todo #card-heater")).to_have_count(1)
     expect(page.locator(".lf-ghost, .lf-lift, .lf-inhand")).to_have_count(0)

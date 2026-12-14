@@ -53,6 +53,7 @@ import {
   RecordAction,
 
 
+  sourceText,
   TakeBack,
 
   WidgetOutput,
@@ -63,6 +64,7 @@ import {
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
+import { FilterShare,                   } from "./filter-share.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
@@ -314,6 +316,32 @@ const choiceOutput = (
 };
 
 
+const optionsFilterReport = (props              )               => {
+  const { authored } = groupConfig(props);
+  const options = allOptions(props);
+  const picked = new Set(pickedIds(props, options));
+  const authoredById = new Map(authored.map((o) => [o.attrs.id ?? "", o]));
+  const groupData                         = {};
+  for (const [k, v] of Object.entries(props.attrs ?? {})) {
+    if (k.startsWith("data-")) groupData[k] = v;
+  }
+  return options.map((option) => {
+    const node = authoredById.get(option.id);
+    const attrs                         = { ...groupData };
+    if (node) {
+      for (const [k, v] of Object.entries(node.attrs)) {
+        if (k.startsWith("data-")) attrs[k] = v;
+      }
+    }
+    return {
+      key: node ? node.key : `added:${option.id}`,
+      selected: picked.has(option.id),
+      attrs,
+      text: node ? `${option.name} ${sourceText(node)}` : option.name,
+    };
+  });
+};
+
 const identitiesOf = (config             , optionIds                   ) =>
   config.choosable
     ? [
@@ -357,7 +385,12 @@ const groupKeys = (
   config             ,
   state                         ,
   identities                   ,
-  faces                                                                ,
+  faces
+
+
+
+
+     ,
   picked                     ,
 )                            => {
   const { offered, multiple, choosable } = config;
@@ -371,14 +404,14 @@ const groupKeys = (
   return {
     title: SECTION,
     rows: [
-      ...faces.map(({ id: optId, title, recommended }) => ({
+      ...faces.map(({ id: optId, title, recommended, filteredOut }) => ({
         id: `option.choose-${optId}`,
         contextKeys: digit(`choose:${optId}`),
         decision: true,
         title,
         recommended,
         chosen: picked.has(optId),
-        when: choosing,
+        when: choosing && !filteredOut,
         message: OptionsMessage.Picked({ id: optId }),
       })),
       ...(offered
@@ -435,6 +468,7 @@ const choose = (next          , says        ) =>
 
 
 
+
 const renderGroupChildren = (
   h                        ,
   keys            ,
@@ -444,6 +478,7 @@ const renderGroupChildren = (
   offered         ,
   faceById                           ,
   collapsed         ,
+  visibleKeys                            ,
 ) => [
   ...children.map((child) => {
     if (isSourceOption(child)) {
@@ -458,6 +493,7 @@ const renderGroupChildren = (
           offered,
           face,
           collapsed,
+          filteredOut: visibleKeys !== null && !visibleKeys.has(child.key),
         });
     }
     return drawSource(h, child);
@@ -476,6 +512,7 @@ const renderGroupChildren = (
         offered,
         face,
         collapsed,
+        filteredOut: visibleKeys !== null && !visibleKeys.has(`added:${id}`),
       }),
     ];
   }),
@@ -501,6 +538,11 @@ export const Options = Html.component({
     facts: {
       provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
+    },
+    filter: {
+      provider: FilterShare,
+      optional: true,
+      report: (_model, props) => optionsFilterReport(props),
     },
   },
 }).make({
@@ -597,6 +639,10 @@ export const Options = Html.component({
       authored,
     } = config;
     const { changes, refs } = h.reads.facts;
+    const filter = h.reads.filter;
+    const visibleKeys =
+      filter !== null && filter !== undefined ? new Set(filter) : null;
+    const authoredById = new Map(authored.map((o) => [o.attrs.id ?? "", o]));
     const options = allOptions(props, refs);
     const picked = new Set(pickedIds(props, options));
     const { open } = model;
@@ -608,10 +654,12 @@ export const Options = Html.component({
     const faces                = options.map((option, index) => {
       const checked = picked.has(option.id);
       const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
+      const key = authoredById.get(option.id)?.key ?? `added:${option.id}`;
       return {
         id: option.id,
         title: option.name,
         recommended: option.recommended,
+        filteredOut: visibleKeys !== null && !visibleKeys.has(key),
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
@@ -672,6 +720,7 @@ export const Options = Html.component({
               offered,
               faceById,
               collapsed,
+              visibleKeys,
             ),
             offered
               ? h.form

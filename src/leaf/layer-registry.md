@@ -1,174 +1,184 @@
 # Layer composition and registry contract
 
-A page records the packages it selects in `layer.json`
-(`registry.storage.LAYER`), never the layer itself. Every Leaf that serves, checks or
-exports the page composes the layer from that selection, its own core and bundled
-packages and the user's installed ones, in the order and at the merge grains of
-`../../skills/leaf/references/extending-leaf.md`, "Layout and commands"; `source/registry/layer.py`
-is the merge and `layer.selected_layer` holds the result. The browser
-runtime comes from the same Leaf (`runtime_selection.py`), so a page's widgets,
-theme, vocabulary and runtime always ship together. Each revision captures its
-authored content, its own declarations and modules, and names the selection, so an
-approved version keeps what its user wrote and decided while the current Leaf draws
-it. `page init` writes the selection; re-running it with another selection restarts a
-served page's server (`../../skills/leaf/references/serving-pages.md`, "Leaf
-updates"). `vendoring.cmd_init` decides whether it changes anything, and `page init
---dry-run` reports that decision as `changed` without writing or stopping the server.
-The page lock serializes it with service changes and contract-bearing writes
-(`page-storage.md`).
+A page records the packages it selects in `layer.json` (`registry.storage.LAYER`), never
+the composed layer itself. Every Leaf process that serves, checks, or exports the page
+composes the layer from that selection, its own core and bundled packages, and the user's
+installed packages, using the order and merge granularity in
+`../../skills/leaf/references/extending-leaf.md`, "Layout and commands"
+(`source/registry/layer.py` performs the merge and `layer.selected_layer` holds the
+result). The browser runtime comes from the same Leaf (`runtime_selection.py`), so a
+page's widgets, theme, vocabulary, and runtime always ship together. Each revision
+captures its authored content, its own declarations and modules, and the package
+selection, so an approved version keeps what the user wrote and decided while the current
+Leaf draws it. `page init` writes the selection; re-running it with a different
+selection restarts a served page's server (`../../skills/leaf/references/serving-pages.md`,
+"Leaf updates"). `vendoring.cmd_init` decides whether the selection changed, and
+`page init --dry-run` reports that result as `changed` without writing or stopping the
+server. The page lock serializes `page init` with service changes and contract-bearing
+writes (`page-storage.md`).
 
-A selection must compose, and the page's own declarations must validate over the
-layer, before `page init` writes it. Historical actions and reports never veto a
-layer. Each admitted state gesture records its operation and detail domain in
-`meaning.state`, so a decision the current domain still accepts keeps painting, and
-one outside it, or whose sender is gone, stays in history only.
+Before `page init` writes a selection, the selection must compose and the page's own
+declarations must validate against the composed layer. Historical actions and reports
+never block a layer change. Each admitted state gesture records its operation and detail
+domain in `meaning.state`, so a past decision that the new domain still accepts keeps
+painting, while one outside the domain (or whose operation the widget no longer declares)
+stays in history only.
 
-Reading a page's documents, state or instructions needs only its layer's
-vocabulary: the merged registry, the paths of the widget modules and the packages'
-instructions. Leaf validates the merged registry, and parses the layer's sheets and
-modules, only to serve, export, check or inspect the page, or to capture a revision
-whose markup names a file the layer serves. A package that stops composing after
-`page init`, as a copy edited in place or a registry or sheet a stricter Leaf
-refuses, is refused there: `page check` and `server start` refuse it, naming the
-repair, while hooks and reads of the page go on.
+Reading a page's documents, state, or instructions requires only the layer's vocabulary:
+the merged registry, the paths of widget modules, and the packages' instructions. Leaf
+validates the merged registry and parses the layer's stylesheets and modules only when
+serving, exporting, checking, or inspecting the page, or when capturing a revision whose
+markup references a file served by the layer. If a package stops composing after
+`page init` (for example, after an in-place edit or under a stricter Leaf that rejects a
+registry or stylesheet), `page check` and `server start` reject it and name the repair,
+while hooks and read-only commands continue to work.
 
-The layer record holds the selection and an identity, and its `format` names the
-page protocol ("Page protocol"):
+The layer record holds the package selection and a generation identity, and its `format`
+field names the page protocol ("Page protocol"):
 
-- `packages` records the packages the page selects, in the order every Leaf composes
-  them after the mandatory layer. A page's theme is one of them, Leaf's bundled
-  `reading` included: Leaf composes no package the page doesn't list, so a page that
-  lists no theme starts from the browser's defaults (`vendoring.py` states the
-  decision). Re-running `page init` preserves the selection until `--package` or
-  `--no-packages` replaces it. `extending-leaf.md`, "Cascade layers, sheets, and tokens", documents the
-  authoring interface.
-- `generation`, a fresh epoch whenever the selection or the page protocol changes.
-  The served registry names it under `$layer`, a served document names the
-  generation of the revision it shows, event requests carry it, and contract
-  responses repeat it, so a tab holding an old selection refuses a foreign answer
-  rather than letting a replacement server interpret its event. The tab reloads only
-  once its registry probe also reports the new generation, since a server running
-  behind the document it served would hand back the same document. A revision's
-  executable digest includes the generation, so a new selection gives an open tab a
-  new document rather than a patch.
+- **`packages`**: lists the selected packages in the order every Leaf composes them after
+  the mandatory layer. A page's theme is one of them, including Leaf's bundled `reading`
+  theme: Leaf composes only the packages listed here, so a page with no theme starts from
+  browser defaults (`vendoring.py` records this decision). Re-running `page init` keeps
+  the existing selection unless `--package` or `--no-packages` replaces it.
+  `extending-leaf.md`, "Cascade layers, sheets, and tokens", documents the authoring
+  interface.
+- **`generation`**: a fresh epoch generated whenever the package selection or page
+  protocol changes. The served registry includes it under `$layer`, each served document
+  carries the generation of the revision it shows, event requests include it, and contract
+  responses echo it — so a tab holding an older selection rejects a mismatched response
+  instead of letting a replacement server misinterpret its event. The tab reloads only
+  after its registry probe also reports the new generation, preventing reload loops
+  against a server still running older code. A revision's executable digest includes the
+  generation, so a new selection delivers a fresh document to open tabs rather than a DOM
+  patch.
 
-The runtime and layer a document executes are named apart from these, by the identity
-`runtime_selection.py` gives the serving Leaf's runtime, which covers every layer
-input its tree holds. Where no website release names the runtime, a served document
-names it (`data-lf-runtime-identity`), its resources are addressed under it, and every
-answer names the server's (`Leaf-Runtime`), so a tab from before a restart under an
-updated Leaf refuses the answer and reloads rather than reading a newer server's state
-with older code. The served state names the layer's `fingerprint` and this Leaf
-as its `producer` (`layer.served_layer`), which the panel's menu (Copy Leaf
-version) shows.
+The runtime and layer that a document executes are identified separately by the runtime
+identity (`runtime_selection.py`), which hashes every layer input in the serving Leaf's
+tree. When no website release names the runtime, each served document carries it in
+`data-lf-runtime-identity`, its assets are served under it, and every response carries
+the server's identity in `Leaf-Runtime`. A tab opened before a restart under an updated
+Leaf therefore rejects mismatched responses and reloads rather than reading newer server
+state with older browser code. Served state also reports the layer's `fingerprint` and
+this Leaf as its `producer` (`layer.served_layer`), which the panel menu's **Copy Leaf
+version** displays.
 
 A served page's bootstrap (`runtime/bootstrap.js`) reloads the tab when the server
-incarnation (`Leaf-Server`), the layer generation or the website release changes, and
-once, marked, when a page that could not start for lack of something it needs finds
-its own server answering. A rejected or unchanged `page init` keeps the server and
-the generation, so open tabs don't reload.
+incarnation (`Leaf-Server`), the layer generation, or the website release changes. It
+also reloads once (marked so it doesn't loop) when a page that failed to start later
+reaches its own server. A rejected or unchanged `page init` keeps the existing server and
+generation, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol, `$events.protocol` in `kernel-registry.json`, is a page's only
-version: a Leaf serves and writes only pages at its own number. Bump it for any logged
-event change the build refuses below, or wherever a Leaf at the current number would
-misread an event that another Leaf at that number logged, such as a logged value given
-a new meaning. A record Leaf keeps beside a page's log numbers its own shape instead
-(below). A change to what the serving Leaf supplies keeps the number,
-even where it alters how a logged message draws or how a comment's quote resolves.
-Once Leaf is released, only a bump may break an existing page. While Leaf is in alpha,
-a page's own code and installed packages' modules may face public package API changes
-without a bump (`page check --render` and `package check --render` report broken
-modules). A page's protocol is the number in its layer record's `format`,
-`leaf-layer/<protocol>`, which `page init` writes at the protocol of the Leaf running
-it.
+The page protocol (`$events.protocol` in `kernel-registry.json`) is a page's only version:
+a Leaf installation serves and writes only pages at its own protocol number. Bump it for
+any logged event change that the build rejects below, or whenever a Leaf at the current
+number would misread an event logged by another Leaf at that number (for example, when an
+existing logged value takes a new meaning). Records that Leaf keeps outside a page's log
+version their own schemas separately (below). Changes to what the serving Leaf supplies —
+even changes to how logged messages draw or how comment quotes resolve — don't bump the
+protocol. Once Leaf is released, only a protocol bump may break an existing page. While
+Leaf is in alpha, public package APIs may change without a bump (`page check --render`
+and `package check --render` report broken modules). A page stores its protocol in its
+layer record's `format` field (`leaf-layer/<protocol>`), written by `page init`.
 
-Every reader of the layer record decides by that number before it reads a field
-(`registry.storage.layer_record`). At any number but this Leaf's, every page server
-and the append door refuse the page, and so does every command that reads the page's
-layer without renewing it, each naming the repair: a newer Leaf for a higher number,
-since no Leaf takes a page down, and `page init` under this Leaf for a lower one. The
-session holding a page at a lower number renews it at its first command that writes to
-the page or hook that reads its pages (`vendoring.renew_layer` says which do); a
-command that only reads the page leaves it and its server alone. Renewal keeps the
-page's log, so after a bump that changed how a kind is logged, this Leaf may fail to
-read it, or find a kind the bump renamed or dropped, which every reading would skip.
-Renewal then refuses the page as unreadable (`refusals.PageUnreadable`), the
-session's hooks, watch and pages follower skip it and name it to the agent, and the
-agent moves the page to a new directory. A session's hooks and watch run the copy of
-Leaf its harness loaded; `session-lifetime.md`, "Which Leaf runs a session", says what
-another Leaf may do to the pages the session holds.
+Every reader of `layer.json` checks that protocol number before reading any field
+(`registry.storage.layer_record`). When the protocol number differs from this Leaf's:
 
-A change to the layer record's shape keeps `packages` as the page's selection, with the
-same meaning. It is the one field a Leaf reads from another Leaf's record, so that
-renewal keeps the page's selection (`registry.storage.layer_packages`).
+- Page servers, event admission, and commands that read the layer without renewing it
+  refuse the page and name the repair: upgrade to a newer Leaf for a higher protocol
+  (no Leaf downgrades a page), or run `page init` under this Leaf for a lower protocol.
+- A session holding a page at a lower protocol renews it on the first command that writes
+  to the page or the first hook that reads its pages (`vendoring.renew_layer` lists which
+  ones renew); read-only commands leave the page and its server alone.
+- Renewal keeps the page's event log. If this Leaf fails to read a line of that log, or
+  finds an event kind it doesn't know, renewal refuses the page as unreadable
+  (`refusals.PageUnreadable`), since every reading would otherwise skip that kind without
+  a word. Hooks, `watch`, and page followers then skip it and report it to the agent,
+  which moves the page to a new directory. A session's hooks and watch run the copy of
+  Leaf that its harness loaded; `session-lifetime.md`, "Which Leaf runs a session",
+  explains what another Leaf may do to pages held by that session.
 
-A Leaf's readings skip an event kind it doesn't know, so a new kind moves the number
-as a changed or dropped one does, and every Leaf at one number knows the same kinds.
+Any schema change to the layer record keeps `packages` as the page's selection with the
+same meaning. It is the one field a Leaf reads from another Leaf's layer record so
+renewal preserves the package selection (`registry.storage.layer_packages`).
 
-`build/browser/protocol-baseline.json` keeps `$events`, each `state.Record` schema and
-the composer's draft as they last stood, and the build (`build/browser/protocol.mjs`)
-refuses any change to an event record beyond its annotations, or a new or dropped kind,
-until the number moves.
+Because Leaf's readers skip event kinds they don't know, adding a new event kind bumps the
+protocol just like changing or dropping one, so every Leaf at a given protocol knows the
+same event kinds.
 
-Each record Leaf keeps outside a page's log and document, every `state.Record` in a
-page directory or the state home and the composer's draft (`$events.draft`), carries
-`leaf-<kind>/<since>` in its `format`, where `since` numbers that record's shapes
-apart from the page protocol: a shape change, or a value given a new meaning, moves it
-up by one, and a bump leaves it where it was. A new kind starts at 1. The build refuses a shape change that leaves
-`since` where it was, or a `since` moved down.
+`build/browser/protocol-baseline.json` records the schemas for `$events`, each
+`state.Record`, and the composer draft as they last stood. The build (`build/browser/protocol.mjs`)
+rejects any change to an event record beyond annotations, or any added or removed kind,
+until `$events.protocol` increments.
 
-Each shape of a record has a file of its own, named with its `since`
-(`state.Record.file`), and a Leaf reads and replaces only the files of its own
-shapes. So a Leaf finds a record of another shape as it finds none, and the Leaf that
-wrote it finds it as it left it, however the two run beside each other. A record that
-arbitrates between the Leaves on the machine, a page's claim with its session's
-lifecycle, a page's service or a grant, holds while a file of any shape of it stands, whatever that file says: a Leaf refuses to act against it and
-names the repair, and the acts that end one, a session's end, a stop, a withdrawal or
-a takeover of the page, end it at every shape (`state.Record`). A session that ended
-or died under a Leaf of another shape leaves that shape's lifecycle standing, so after
-a `SESSION` shape change its pages stay held for
-the newer Leaf until an agent's session takes each over with `leaf page claim` or
-`leaf server start` (`session-lifetime.md`, "Which Leaf runs a session"). `page check`
-names a drafts store of
-another shape, the user's unsent words, for the agent to point the user at; the
-other records of other shapes are disposable. The layer record keeps one file, since its `format` is the page's
-protocol (`registry.storage.write_layer`): its `since` is the current protocol, so a
-layer record at another format is another Leaf's page, read as above, and its shape
-changes only with a bump.
+Every persisted record outside a page's log and document — each `state.Record` in a page
+directory or the state home, plus the composer draft (`$events.draft`) — stores
+`format: "leaf-<kind>/<since>"`. The `since` integer versions that record's schema
+independently of `$events.protocol`:
+
+- A new record kind starts at `1`.
+- Increment `since` by `1` whenever the record's schema changes or an existing value takes
+  a new meaning; a `$events.protocol` bump alone doesn't change `since`.
+- The build rejects any schema change that leaves `since` unchanged or decreases it.
+
+Each schema version lives in its own file, named with `@<since>` before its suffix
+(`state.Record.file`). A Leaf installation reads and overwrites only files matching its
+own `since`, so two Leaf versions running side by side ignore each other's files and never
+corrupt them. Some record categories behave specially across schema versions:
+
+- **Cross-Leaf coordination records** (a page claim and its session lifecycle, a page
+  service record, or a grant): if a file of _any_ schema version exists, Leaf treats the
+  record as active regardless of its contents, refuses conflicting actions, and names the
+  repair. Operations that end the record (session end, server stop, grant withdrawal, or
+  page takeover) delete files of all schema versions (`state.Record`).
+  (`session-lifetime.md`, "Which Leaf runs a session", explains how an ended session's
+  older `SESSION` file affects page claims.)
+- **Drafts (`drafts@<since>.json`):** `page check` reports a drafts file from another
+  schema version so the agent can point the user to their unsent words; all other
+  non-coordination records from other schema versions are disposable.
+- **Layer record (`layer.json`):** keeps a single un-suffixed file whose `since` is
+  `$events.protocol` (`registry.storage.write_layer`). Its schema changes only on a
+  protocol bump, and a file at another protocol belongs to another Leaf version (handled
+  as above).
 
 ## Composition stamps
 
-Every composition, `page init`'s layer and a page's own declarations over it, writes
-`$modules`, the module each declared element has among the files it composes
-(`source/registry/contract.MODULES`): `widgets/<tag>.js` in the kernel or a package, or
-`page/widgets/<tag>.js`, which wins. A tag with a module is an upgraded widget, and no
-declaration says so. Composition also writes into each declaration the defaults it
-leaves out (`source/registry/contract.complete_declarations`): its `content`, its attribute
-schema, the `type` and `additionalProperties` of that schema and of each verb's
-`detail` schema, each verb's `unit` and its record's `kind`, and each attribute an
-input binds by, as a string in the attribute
-schema and, for the one its `reference` names, in `refers`. It writes them before
-validation, so validation and every later reader read them whether the declaration or
-composition wrote them.
+Every composition (`page init`'s layer and a page's own declarations over it) fills in
+derived entries before validation so validation and all later readers see the same
+complete schema:
 
-Composition then stamps the facts the browser reads rather than derives
-(`source/registry/layer.stamp_composition`), overwriting any a layer declared: `$decisions`,
-each widget's deciding verb (`verbs`) and the member tags each of its outcomes
-retires, and `$states`, each verb's writer and the operation definition an admitted
-event records. It also completes the attribute schemas validation reads: an attribute
-naming one of the layer's words, such as a tone, takes the layer's list as its `enum`,
-every element takes an `id`, an attribute holding a name Leaf looks up, such as that
-id, takes the name's grammar as its `pattern`, and a widget with a verb whose unit is
-the whole widget takes the boolean attribute a version sets to take that verb back,
-`restated` for the user's and `overruled` for the agent's.
+- **`$modules`** (`source/registry/contract.MODULES`): maps each declared element that has
+  a module to its module path among the composed files — `widgets/<tag>.js` in the kernel
+  or a package, or `page/widgets/<tag>.js` (which takes precedence). Having a module makes
+  a tag an upgraded widget without a separate flag in the declaration.
+- **Declaration defaults** (`source/registry/contract.complete_declarations`): fills in
+  omitted `content`, attribute schema, `type` and `additionalProperties` on attribute and
+  verb `detail` schemas, each verb's `unit` and record `kind`, and each attribute bound by
+  an input (as a string in the attribute schema, and in `refers` for the attribute named
+  by its `reference`).
 
-The kernel registry, `browser/runtime/kernel-registry.json`, declares the other facts
-both runtimes read (`registry.layer.KERNEL_FACTS`, described in `source/registry/kernel.py`'s
-header, and the classifications on each `$events.kinds` entry). It is part of the
-runtime, so both read the serving Leaf's copy, the browser through
-`runtime/state/kernel-facts.js`. Composition lays each layer over it and keeps the
-kernel's value of each, none is stamped for the browser to read, and the commands that
-check a layer's own declarations name a change to one to its author
-(`registry.layer.kernel_fact_advice`).
+Composition then stamps browser-facing facts (`source/registry/layer.stamp_composition`),
+overwriting any values a layer declared, and finishes the attribute schemas that
+validation reads:
+
+- **`$decisions`**: each widget's deciding verb (`verbs`) and the member tags that each of
+  its outcomes retires.
+- **`$states`**: each verb's writer and the operation definition that an admitted event
+  records.
+- **Completed attribute schemas**: attributes naming a layer vocabulary (such as a tone)
+  receive the layer's list as `enum`; every element accepts `id`; attributes holding a
+  name that Leaf looks up (such as `id`) receive the name grammar as `pattern`; and a
+  widget with a verb whose unit is the whole widget receives the boolean attribute a
+  revision sets to take that verb back (`restated` for user verbs, `overruled` for agent
+  verbs).
+
+The kernel registry (`browser/runtime/kernel-registry.json`) declares the remaining facts
+read by both runtimes (`registry.layer.KERNEL_FACTS`, described in
+`source/registry/kernel.py`'s header, plus the classifications on each `$events.kinds`
+entry). Because it ships with the runtime, both Python and the browser read the serving
+Leaf's copy (the browser through `runtime/state/kernel-facts.js`). Composition layers
+packages over it while keeping the kernel's values for those facts (none of them are
+stamped into the composed layer for the browser), and check commands warn the author if a
+layer tries to override one (`registry.layer.kernel_fact_advice`).

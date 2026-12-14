@@ -245,6 +245,9 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     thread.click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(thread).to_have_attribute("aria-expanded", "true")
+    # The card opens under the pointer, and a rest there opens its age's clock time,
+    # which would take the Escape below meant for the card.
+    page.mouse.move(0, 0)
 
     thread.focus()
     page.evaluate(

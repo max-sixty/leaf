@@ -47,6 +47,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import { connectOwner } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { keeps } from "../../lib/keeps.js";
+import { focusDestination } from "../../dom/focus.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
@@ -92,6 +93,9 @@ import { alike, composerCtx, draftsAtom } from "../../records/drafts.js";
  *  which only one bar stands at a time to wear. */
 export const RESPONSE_OPTIONS = "lf-response-options";
 const COMPOSER = "lf-composer";
+/** The id of the field the user writes the comment in, which Other responses stand
+ *  over (selection.ts, `standBox`). */
+export const COMMENT_FIELD = "lf-comment-field";
 export const COMPOSER_QUOTE = "lf-composer-quote";
 
 // What the page's threads draw of the comment box (`composerDraft`): whether it is
@@ -177,14 +181,14 @@ const standsOn = (anchor: Anchor) => {
  *  the section sign a heading's name starts with. */
 export const targetName = (get: AtomRead, anchor: Anchor, about: string | null) =>
   anchorLabelWith(get, anchor, about).replace(/^§\s*/, "");
-/** Other responses on the bar's target, read through `get`: Suggest, where the composer
- *  offers it, and how many reactions, once the page offers them; whether any stands,
- *  and whether they would open now, which takes a target. */
+/** Other responses on the bar's target, read through `get`: whether any stands, Suggest
+ *  where the composer offers it or a reaction once the page offers them, and whether
+ *  they would open now, which takes a target. */
 export const responseOffer = (get: AtomRead) => {
-  const suggest = get(suggestOffered.atom);
-  const reactions = get(reactionCommands.atom) ? reactionEmoji().length : 0;
-  const stands = suggest || reactions > 0;
-  return { suggest, reactions, stands, opens: stands && get(barAnchor.atom) !== null };
+  const stands =
+    get(suggestOffered.atom) ||
+    (get(reactionCommands.atom) !== null && reactionEmoji().length > 0);
+  return { stands, opens: stands && get(barAnchor.atom) !== null };
 };
 /** The bar's chips on `anchor`, read through `get`: every reaction the page offers, each
  *  in force where it stands on the target, as a reply's strip wears them. */
@@ -352,7 +356,7 @@ export class CommentBox extends Context.Service<
     pressComment: () => unknown;
     pressRest: () => unknown;
     pressSuggest: () => unknown;
-    optionsClosed: () => unknown;
+    closeOptions: () => unknown;
     react: (emoji: string) => unknown;
   }>
 >()("leaf/CommentBox") {}
@@ -369,7 +373,7 @@ const pressLayer = PressBar.toLayer(
         if (press === "comment") box.pressComment();
         else if (press === "rest") box.pressRest();
         else if (press === "suggest") box.pressSuggest();
-        else if (press === "close-options") box.optionsClosed();
+        else if (press === "close-options") box.closeOptions();
         else box.react(emoji);
       });
   }),
@@ -438,6 +442,20 @@ const ComposerField = Mount.make(
       );
       return Component.noop;
     }),
+);
+
+// Moves the user onto the first reaction where Other responses, already open, are asked
+// for it, as `e` asks; as they open, the kit puts the user there (`initialFocus`).
+const FirstReaction = Mount.make(
+  "CommentBar.firstReaction",
+  { args: { focus: Schema.Literals(["first", "reaction"]) } },
+  (reactions: HTMLElement, _args, changes) =>
+    Stream.runForEach(changes, ({ focus }) =>
+      Effect.sync(() => {
+        const first = reactions.querySelector(".lf-react");
+        if (focus === "reaction" && first) focusDestination(first, "move");
+      }),
+    ).pipe(Effect.as(Component.noop)),
 );
 
 // The floating bar, which the overlay places beside its target while it stands.
@@ -731,7 +749,7 @@ const CommentBarNoDeps = Html.component({
           id: RESPONSE_OPTIONS,
           // Over the field's end, where the ⋯ stands while the field is empty and its
           // words stand once they have taken the ⋯'s place.
-          anchor: COMPOSER,
+          anchor: COMMENT_FIELD,
           side: "top",
           align: "end",
           sideOffset: 4,
@@ -747,7 +765,7 @@ const CommentBarNoDeps = Html.component({
           Settled: () => undefined,
         },
         view: (popover) =>
-          popover.portal(h.div.class("lf-response-layer"))?.children(
+          popover.portal(h.div)?.children(
             popover.positioner(h.div).children(
               popover
                 .popup(
@@ -773,6 +791,9 @@ const CommentBarNoDeps = Html.component({
                         .class("lf-react-palette")
                         .attr("role", "group")
                         .attr("aria-label", "Reactions for this selection or element")
+                        .onMount(
+                          FirstReaction({ focus: bar.optionsOpen?.focus ?? "first" }),
+                        )
                         .children(
                           reactions.chips.map(({ emoji, pressed }, at) => {
                             const chip = responsePress(h, "lf-react", {

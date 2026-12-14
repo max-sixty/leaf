@@ -63,7 +63,7 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { onCurrentLocation, focusDestination } from "../../dom/focus.js";
+import { onCurrentLocation } from "../../dom/focus.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
@@ -97,6 +97,7 @@ import { wireInput } from "./input.js";
 import {
   barAnchor,
   barPlane,
+  COMMENT_FIELD,
   COMPOSER_QUOTE,
   composerOpen,
   optionsOpen,
@@ -390,11 +391,6 @@ export function createSelectionComposer({
     syncResponseOptions();
     repaint(); // the submit action says which of the two the box will do
   }
-  // The field the user writes the comment in, where a box stands.
-  const returnToField = () => {
-    const input = commentBox()?.input;
-    if (input) focusDestination(input, "return");
-  };
   function setSuggestionMode(suggest: boolean) {
     suggesting.set(Boolean(suggest));
     if (suggesting.peek() && syncComposer.hasMedia()) {
@@ -403,7 +399,6 @@ export function createSelectionComposer({
       getService(Errors).raiseError(
         "Remove attached images before suggesting replacement text",
       );
-      returnToField();
       return;
     }
     // Entering suggestion mode seeds the box with the passage to edit in place.
@@ -412,7 +407,6 @@ export function createSelectionComposer({
       syncComposer.load((seededQuote = quote));
     syncSuggestMode();
     saveComposerDraft();
-    returnToField();
   }
 
   // Whether Other responses stand open, read through `get`.
@@ -421,17 +415,24 @@ export function createSelectionComposer({
 
   // Other responses opening on the choice `focus` names, the first that stands or the
   // first reaction, by the input `method` names, or closing, which the bar's popover
-  // follows (comment-bar.ts).
+  // follows (comment-bar.ts). Asked for the first reaction while they stand open, as `e`
+  // asks, they move the user there.
   function setResponseOptions(
     open: boolean,
     { focus = "first", method = "keyboard" }: Partial<OptionsOpen> = {},
   ) {
     const next = open && responseOffer(readAtom).opens;
-    if (next === responseOptionsAreOpen()) return next;
+    const standing = optionsOpen.peek();
+    if (next && standing) {
+      if (focus === "reaction") optionsOpen.set({ ...standing, focus });
+      return next;
+    }
+    if (next === Boolean(standing)) return next;
     if (next) setReact(false);
     optionsOpen.set(next ? { focus, method } : null);
     return next;
   }
+  const closeResponseOptions = () => setResponseOptions(false);
 
   const toggleOptions = (method: OptionsOpen["method"] = "keyboard") =>
     setResponseOptions(!responseOptionsAreOpen(), { method });
@@ -446,10 +447,6 @@ export function createSelectionComposer({
     );
     if (responseOptionsAreOpen() && !responseOffer(readAtom).stands)
       setResponseOptions(false);
-  }
-
-  function resetResponseOptions() {
-    setResponseOptions(false);
   }
 
   // Whether the composer is up, and the only thing that decides it. The stylesheet renders
@@ -899,8 +896,9 @@ export function createSelectionComposer({
     // press outside it; the bar keeps `aria-expanded` (comment-bar.ts, `ComposerField`).
     trigger.setAttribute("aria-controls", RESPONSE_OPTIONS);
     trigger.setAttribute("aria-expanded", "false");
-    // The kit's popover hands focus back here as Other responses close, the field the
-    // user writes in (Dialog's `finalFocus`).
+    // The kit's popover stands Other responses over this field, and hands focus back
+    // here as they close, the field the user writes in (Dialog's `finalFocus`).
+    input.id = COMMENT_FIELD;
     input.setAttribute("data-final-focus", RESPONSE_OPTIONS);
     const prior = session.peek();
     const from = prior.box;
@@ -1007,7 +1005,6 @@ export function createSelectionComposer({
     setResponseOptions(false);
     setSuggestionMode(!suggesting.peek());
   };
-  const optionsClosed = () => setResponseOptions(false);
 
   function mount() {
     onCurrentLocation((node: Element | null) => {
@@ -1030,7 +1027,7 @@ export function createSelectionComposer({
     toggleOptions,
     setResponseOptions,
     syncResponseOptions,
-    resetResponseOptions,
+    closeResponseOptions,
     openComposer,
     openComposerWithMedia,
     hideComposer,
@@ -1038,7 +1035,6 @@ export function createSelectionComposer({
     openDraft,
     pressComment,
     pressSuggest,
-    optionsClosed,
     mount,
   };
 }

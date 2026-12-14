@@ -404,6 +404,8 @@ def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, s
 
     bar = page.locator(".lf-fab-bar")
     expect(bar.locator(".lf-react:visible")).to_have_count(11)
+    # The options take focus on the frame after they open.
+    expect(bar.locator(".lf-response-options :focus")).to_have_count(1)
     with sending(page, "the ninth reaction shortcut"):
         page.keyboard.press("9")
     sent = events_model.read_events(serve.page_dir)[-1]
@@ -608,6 +610,28 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(page.locator(".lf-floating-panel .lf-react-strip")).to_have_count(0)
     page_comment(page)
     expect(page.locator(".lf-floating-panel .lf-react-strip")).to_have_count(0)
+
+
+def test_e_with_the_other_responses_open_moves_to_their_first_reaction(browser, serve):
+    """`e` asks for the comment's reactions, so with Other responses already open on
+    Suggest it moves the user to their first reaction, and Enter there reacts."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    select_paragraph(page, "#how-cap")
+    bar = page.locator(".lf-fab-bar")
+    options = bar.locator(".lf-response-options")
+    page.keyboard.press("c")
+    page.keyboard.press("Tab")
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    page.keyboard.press("e")
+    expect(options.locator('.lf-react[data-lf-emoji="👍"]')).to_be_focused()
+    with sending(page, "the 👍 Enter pressed"):
+        page.keyboard.press("Enter")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["emoji"], sent["anchor"]["section"]) == (
+        "comment",
+        "👍",
+        "how-cap",
+    )
 
 
 @ENGINES
@@ -1965,6 +1989,8 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
         part.click(modifiers=["Alt"])
     expect(page.locator(".lf-fab-input")).to_be_focused()
     page.keyboard.press("Tab")
+    # The options take focus on the frame after they open.
+    expect(page.locator(".lf-response-options :focus")).to_have_count(1)
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator(".lf-fab-bar")).to_be_hidden()

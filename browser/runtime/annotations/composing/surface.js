@@ -533,7 +533,7 @@ export function createResponseSurface({
   // ways it goes, put away and refused room on opening, end here.
   function clearFab() {
     fabTakingFocus.set(false);
-    composer.resetResponseOptions();
+    composer.closeResponseOptions();
     floating()?.release();
     if (readAtom(composerOpen.atom)) composer.hideComposer();
     fabPoint = null;
@@ -559,7 +559,7 @@ export function createResponseSurface({
       const same = sameAnchor(previous, anchor);
       const keptInline = seated() && same;
       if (!same) {
-        if (previous) composer.resetResponseOptions();
+        if (previous) composer.closeResponseOptions();
         floating()?.release();
       }
       // A gesture opening the bar says where in its target the bar stands, `null` for
@@ -1806,7 +1806,7 @@ export function createResponseSurface({
       pressComment: composer.pressComment,
       pressRest,
       pressSuggest: composer.pressSuggest,
-      optionsClosed: composer.optionsClosed,
+      closeOptions: composer.closeResponseOptions,
     },
     mount,
   };

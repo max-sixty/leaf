@@ -599,9 +599,6 @@ module-state	browser/runtime/base/chrome.ts	chromeForeground	1
 module-state	browser/runtime/base/chrome.ts	chromeRoot	1
 module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
-module-state	browser/runtime/base/document-inputs.ts	changed	1
-module-state	browser/runtime/base/document-inputs.ts	changedGroups	1
-module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
 module-state	browser/runtime/base/field-keys.ts	readers	1
 module-state	browser/runtime/base/frame-visibility.ts	admitted	1
@@ -1197,6 +1194,7 @@ service-bridge	browser/runtime/annotations/anchor-controls.ts	createAnchorContro
 service-bridge	browser/runtime/annotations/annotation-layer.ts	toggleAnnotations	1
 service-bridge	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
 service-bridge	browser/runtime/annotations/composing/drawing.ts	createDrawingController	10
+service-bridge	browser/runtime/annotations/composing/engagement.ts	createEngagement	1
 service-bridge	browser/runtime/annotations/composing/input.ts	makeDictationAtom	2
 service-bridge	browser/runtime/annotations/composing/input.ts	wireInput	16
 service-bridge	browser/runtime/annotations/composing/region-capture.ts	createRegionCapture	1
@@ -1216,7 +1214,7 @@ service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
 service-bridge	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
-service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
+service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	3
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
 service-bridge	browser/runtime/features/version.ts	comparisonLoad	2
 service-bridge	browser/runtime/features/version.ts	createVersionController	3
@@ -1242,6 +1240,7 @@ service-bridge	browser/runtime/readings/key-badges/hints.ts	createHintSession	5
 service-bridge	browser/runtime/readings/passages.ts	pageWalk	1
 service-bridge	browser/runtime/readings/reading-place.ts	geometry	1
 service-bridge	browser/runtime/readings/syntax.ts	highlightBlocks	1
+service-bridge	browser/runtime/records/carry.ts	userInputs	1
 service-bridge	browser/runtime/records/current-target.ts	stepWalk	1
 service-bridge	browser/runtime/records/draft-delivery.ts	sendDraft	2
 service-bridge	browser/runtime/records/draft-delivery.ts	sendMessage	3

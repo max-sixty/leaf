@@ -78,6 +78,7 @@ from render_harness import (
     still_page,
     take_browser_errors,
     wait_for_revision,
+    wide_width,
 )
 
 from browser.threads import open_panel_thread
@@ -3453,7 +3454,9 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
     """The track's clearance is already present when a box gains horizontal overflow.
 
     A scroll-state query added it on the next frame, shifting the following control
-    after both the first layout and the layout caused by a resize.
+    after both the first layout and the layout caused by a resize. Each box stands in a
+    plain wrapper, since in a flow a code block or table would grow into the wide room
+    rather than overflow.
     """
     words = "0123456789" * 6
     boxes = {
@@ -3467,8 +3470,8 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
             leaf_page(
                 "Stable scrollbar clearance",
                 "".join(
-                    f'<section id="{name}" style="width:1000px">{box}'
-                    "<button>Following control</button></section>"
+                    f'<div id="{name}" style="width:1000px">{box}'
+                    "<button>Following control</button></div>"
                     for name, box in boxes.items()
                 ),
             )
@@ -3972,12 +3975,14 @@ def test_a_table_held_open_by_a_cell_s_kept_spaces_is_reported_squeezed(
             }, reading["squeezed"]
 
 
-def test_a_table_too_wide_to_wrap_scrolls_inside_the_column(browser, serve, subtests):
+def test_a_table_too_wide_to_wrap_scrolls_inside_the_wide_room(
+    browser, serve, subtests
+):
     """The theme's answer for a table with more in it than the column holds. Its
-    columns hold what is in them, so it takes the measure only when it needs to
-    and wraps its cells past that; when even wrapping can't fit it scrolls inside
-    itself — like pre, like lf-board — rather than out into the margin
-    where a suggestion's controls hang. `width: 100%` has no third case: the
+    columns hold what is in them, so it grows from the prose's start edge into the wide
+    room only as far as they need, as a code block does, and wraps its cells past
+    that; when even wrapping can't fit it scrolls inside itself — like pre, like
+    lf-board — rather than out past the room. `width: 100%` has no third case: the
     table would spill, and at this viewport the window is wide enough that nothing
     would scroll to say so.
 
@@ -3997,16 +4002,17 @@ def test_a_table_too_wide_to_wrap_scrolls_inside_the_column(browser, serve, subt
     with subtests.test("column"):
         measured = page.locator("#sessions").evaluate(
             """(t) => {
-            const main = t.closest('main'), pad = parseFloat(getComputedStyle(main).paddingRight);
-            const column = main.getBoundingClientRect().right - pad;
-            return { past: Math.round(t.getBoundingClientRect().right - column),
+            const main = t.closest('main'), pad = parseFloat(getComputedStyle(main).paddingLeft);
+            const start = main.getBoundingClientRect().left + pad;
+            const box = t.getBoundingClientRect();
+            return { start: Math.round(box.left - start), width: Math.round(box.width),
                      scrolls: Math.round(t.scrollWidth - t.clientWidth) };
         }"""
         )
         # Where the width went, then that there was width to go anywhere: a table
         # narrow enough to fit satisfies the first of these while proving nothing,
         # and it is the second that says this one was never such a table.
-        assert measured["past"] <= 0
+        assert measured["start"] == 0 and measured["width"] <= wide_width(page) + 1
         assert measured["scrolls"] > 0, "this table fits, so it proves nothing"
         assert root_overflow(page) == 0
     with subtests.test("quiet word"):
@@ -4931,7 +4937,8 @@ def test_a_table_keeps_its_columns_natural_width_wherever_it_stands(browser, ser
     which is a limit rather than a size, and in an obligation, even an obligation inside the granted
     figure. Spreading the columns over a frame worked in Chrome alone, since Firefox
     never widens a table's grid to its caption. One granted room stands where the prose
-    starts. A table too wide for the panel still scrolls inside it.
+    starts. A table too wide for the wide room still scrolls inside it, and its section
+    reaches round it.
     Code in a cell is set relative to the cell's text rather than at the chip size."""
     page = open_page(browser, serve(FRAMED_TABLES_PAGE))
     measured = page.evaluate(
@@ -4963,7 +4970,8 @@ def test_a_table_keeps_its_columns_natural_width_wherever_it_stands(browser, ser
                 - bare.querySelector('tr').getBoundingClientRect().left),
             asked,
             wideScrolls: wide.scrollWidth - wide.clientWidth,
-            wideInside: Math.round(inner(wide.parentElement) - wide.getBoundingClientRect().right),
+            wideInside: Math.round(wide.parentElement.getBoundingClientRect().right
+                - wide.getBoundingClientRect().right),
             codeRatio: parseFloat(getComputedStyle(code).fontSize)
                 / parseFloat(getComputedStyle(cell).fontSize),
         };

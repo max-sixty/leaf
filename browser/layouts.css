@@ -286,16 +286,20 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        /* A code block that states no width is as wide as its longest line, from the
-         * prose's measure up to the wide room, as a table is as wide as its columns, so
-         * a line wraps only past that room. Its flow reaches
-         * round it as round a wide block (`declared-marks.ts`), so a comment's card
-         * beside the flow stands clear of the block. */
+        /* A code block that states no width is as wide as its longest line, and a table
+         * that states no width or `wide` is as wide as its columns need, each up to the
+         * wide room, so a line wraps and a table scrolls only past that room. A code
+         * block is never narrower than the prose's measure. Their flow reaches round
+         * them as round a wide block (`declared-marks.ts`), so a comment's card beside
+         * the flow stands clear of the block. */
+        > pre:not([data-lf-space]),
+        > table:not([data-lf-space="available"]) {
+          inline-size: max-content;
+          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
+        }
         > pre:not([data-lf-space]) {
           box-sizing: border-box;
-          inline-size: max-content;
           min-inline-size: 100%;
-          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         > [data-lf-space="available"] {
           position: relative;
@@ -308,9 +312,6 @@
         }
         &:dir(rtl) > [data-lf-space="available"] {
           margin-right: calc(-1 * var(--lf-free));
-        }
-        > table[data-lf-space] {
-          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         /* An available table is as wide as its content and stands on the room's axis:
          * from the room's start, where its margin puts it, its start is moved to the

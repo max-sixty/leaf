@@ -1644,6 +1644,45 @@ def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, 
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_table_takes_its_columns_width_up_to_wide(request, serve, engine):
+    """A table that states no width is as wide as its columns need, up to the wide room
+    (layouts.css), as a code block is as wide as its longest line: a short one keeps
+    within the column, and one whose columns ask for more grows from the prose's start
+    edge and stops at wide. Its flow reaches round it (`declared-marks.ts`), so a
+    comment's card beside the flow stands clear of the table. The engine sizes the
+    table to its content, so Firefox runs it too."""
+
+    def row(cells: int) -> str:
+        return "<tr>" + "".join(f"<td>measured-value-{i:02}</td>" for i in range(cells))
+
+    source = leaf_page(
+        "Table widths",
+        f"""
+<h1 id="title">Table widths</h1>
+<p id="prose">Standard prose.</p>
+<section id="tables">
+  <table id="short">{row(2)}{row(2)}</table>
+  <table id="long">{row(12)}{row(12)}</table>
+</section>
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    resized(page, 1440, 900)
+    at = page.evaluate("""() => Object.fromEntries(
+      ['prose', 'tables', 'short', 'long'].map(id => {
+        const {left, right, width} = document.getElementById(id).getBoundingClientRect();
+        return [id, {left, right, width}];
+      }))""")
+    prose, wide = at["prose"]["width"], wide_width(page)
+    assert at["short"]["width"] < prose, at
+    assert at["long"]["width"] == pytest.approx(wide, abs=1), at
+    assert at["tables"]["right"] >= at["long"]["right"] - 1, at
+    for id in ("short", "long"):
+        assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
+    assert root_overflow(page) == 0
+
+
 def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
     """A widget's preferred minimum never claims more than the room the column grants.
     Native wide and available blocks read the same capacity; four, five and six board
@@ -2210,18 +2249,18 @@ def test_what_an_outer_column_draws_outside_itself_stays_whole(
 def test_a_tables_rows_span_the_prose_and_its_outer_words_stand_in_alike(
     browser, serve, direction
 ):
-    """A table as wide as the column runs its row lines from where the prose starts to
-    where it ends, and sets its first column's words, a short heading's included, as far
-    inside the start as its last column's stop inside the end, in either direction. A
-    right-to-left table that kept the left-to-right gutter on its first column's right
-    would set its words from the left."""
+    """A table as wide as the column, as a plain wrapper holds it, runs its row lines
+    from where the prose starts to where it ends, and sets its first column's words, a
+    short heading's included, as far inside the start as its last column's stop inside
+    the end, in either direction. A right-to-left table that kept the left-to-right
+    gutter on its first column's right would set its words from the left."""
     words = "Each column holds enough words to fill its share of the measure. "
     body = (
         f"<h1>Columns</h1><p id='prose'>{words * 4}</p>"
-        '<table id="columns"><thead><tr><th scope="col">Name</th>'
+        '<div><table id="columns"><thead><tr><th scope="col">Name</th>'
         '<th scope="col">Note</th><th scope="col">More</th></tr></thead>'
         f"<tbody><tr><td>{words}</td><td>{words}</td><td>{words}</td></tr></tbody>"
-        "</table>"
+        "</table></div>"
     )
     source = leaf_page("Columns", body).replace(
         '<html lang="en">', f'<html lang="en" dir="{direction}">', 1

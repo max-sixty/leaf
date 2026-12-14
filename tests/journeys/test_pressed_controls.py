@@ -29,14 +29,16 @@ VIEWS = ".lf-fp-view, .lf-fp-aux"
 # The pages whose On Me items and threads reach each kind of panel control, with the
 # controls by name and the gestures whose press each page's sweep must read. The panel
 # draws the same controls on every page, so a page joins only for a kind of control no
-# other here holds. A Resolve's press is read only where a control still stands under
-# the pointer after it, which differs between Linux and macOS, so each thread's
-# Resolve or Reopen is required instead.
+# other here holds. A press is read only where a control still stands under the pointer
+# after it. After a Resolve that differs between Linux and macOS, so each thread's
+# Resolve or Reopen is required instead. A reaction picked from the palette closes the
+# palette, and whatever then lies under the pointer belongs to the thread's layout, so
+# the 👍 is required as a control and its reply's press is not read.
 PAGES = {
     # A single choice in On Me, and threads with Resolve, Reopen and reactions.
     "ship-review": (
         {"Resolve thread", "Reopen", "👍"},
-        {"action", "reply", "undo", "unresolve"},
+        {"action", "undo", "unresolve"},
     ),
     # A multiple choice with Done, and a suggestion's Accept.
     "deck": ({"Accept", "Done"}, {"action", "undo"}),

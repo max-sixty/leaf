@@ -25,7 +25,7 @@ REGISTRY = {
 }
 
 RATING_WIDGET = """import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawRoot, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
 const VALUES = ["1", "2", "3", "4", "5"];
@@ -50,7 +50,7 @@ const Rating = Html.component({
   },
   view: (h) => {
     const rate = h.props.state?.rate;
-    return h.div.class("ratings").children(
+    return drawRoot(h, (root) => root.class("ratings").children(
       VALUES.map((value) =>
         h.button
           .attrs(pressAttributes("answer"))
@@ -60,7 +60,7 @@ const Rating = Html.component({
           .on("click", Message.Rate({ value }))
           .children(value),
       ),
-    );
+    ));
   },
 });
 

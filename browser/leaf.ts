@@ -98,10 +98,7 @@ import { AgeElement } from "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-// The page's own keyboard parts join the register as this module evaluates; every other
-// owner contributes its own as it is constructed in `mountApplication`.
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
-import { declarePageKeys } from "./runtime/panel/page-keys/page.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
@@ -402,7 +399,6 @@ async function boot() {
       reactArmed: reactions.isReactArmed,
       setReact: reactions.setReact,
     });
-    declarePageKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past

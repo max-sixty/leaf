@@ -8,7 +8,7 @@
    Leaf dresses each stage with the page's theme, shared marks and cross-root watches:
    focus and passage watches belong to the host, not to a widget's staging lifecycle.
    Dressing a stage again restores the shared adopted sheets without discarding a
-   renderer's own, and returns the theme node, which staging keeps beside the rendering.
+   renderer's own, and staging keeps the theme node first, beside the rendering.
    The theme is a `<style data-lf-gen="1">` sibling rather than a shared adopted
    `CSSStyleSheet`: in Chromium, an adopted sheet's contents keep `HasOneClient()`, so
    active-style updates re-merge the whole shadow sheet once per shadow root
@@ -19,7 +19,6 @@
 import { marksSheet } from "./base/stylesheets.js";
 import { watchArrivalsIn } from "./dom/arrivals.js";
 import { setChildren } from "./dom/dom-children.js";
-import { move } from "./dom/dom-move.js";
 import { watchCurrentLocationIn } from "./dom/focus.js";
 import { hearLayers } from "./dom/layer-stack.js";
 import { shadowRules } from "./dom/shadow.js";
@@ -27,7 +26,8 @@ import { stagesFailure } from "./lib/failure.js";
 import { watchPassageRoot } from "./readings/passages.js";
 
 const styles = new WeakMap                              ();
-// The page's theme, shared marks and watches on `root`, and the nodes they keep there.
+// The page's theme, shared marks and watches on `root`, and the theme node, which
+// staging places first.
 function dress(root            ) {
   if (root.adoptedStyleSheets.at(-1) !== marksSheet) {
     const others = root.adoptedStyleSheets.filter((sheet) => sheet !== marksSheet);
@@ -41,16 +41,15 @@ function dress(root            ) {
     styles.set(root, style);
   }
   if (style.textContent !== shadowRules) style.textContent = shadowRules;
-  if (style.parentNode !== root) move(root, style, root.firstChild);
   watchPassageRoot(root);
-  return [style];
+  return style;
 }
 
 export function shadowStage(host         , nodes                ) {
   const root = host.shadowRoot ?? stageFor(host);
   watchArrivalsIn(root);
   // Keep retained nodes connected, preserving their focus and widget lifecycle.
-  setChildren(root, [...dress(root), ...nodes]);
+  setChildren(root, [dress(root), ...nodes]);
   for (const child of [...host.childNodes]) child.remove();
   host.removeAttribute("data-lf-failed");
   return root;

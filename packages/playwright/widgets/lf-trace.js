@@ -1805,16 +1805,14 @@ const ViewPicture = Mount.makeStream(
         // A press on the image stops playback to inspect it, and puts the user on it,
         // since Viewer takes the press's default. A touch press may start page
         // scrolling; its tap or drawing claim decides.
-        const lifetime = new AbortController();
         canvas.addEventListener(
           "pointerdown",
           (event) =>
             send(Message.GrabbedPicture({ touch: event.pointerType === "touch" })),
-          { signal: lifetime.signal },
+          { signal: yield* Effect.abortSignal },
         );
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            lifetime.abort();
             sizes.disconnect();
             const image = committed?.image;
             if (image) for (const name of MARKS) image.removeAttribute(name);
@@ -2054,9 +2052,7 @@ const ConnectTrace = Mount.makeStream(
             previous.marked === shown.marked
           )
             return;
-          host.dispatchEvent(
-            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-          );
+          layoutChanged(host);
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

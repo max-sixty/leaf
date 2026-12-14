@@ -48,6 +48,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
@@ -141,22 +142,13 @@ const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 // Focus landing on the chart's own element, as Leaf's reading of where the user is
 // tells it.
 const FollowFocus = Mount.makeStream("FollowChartFocus", {}, (host: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.gen(function* () {
-      const signal = yield* Effect.abortSignal;
-      const focus = (stepped: boolean) =>
-        queueMicrotask(() => {
-          if (!signal.aborted && host.matches(":focus-visible"))
-            Queue.offerUnsafe(queue, Message.Focused({ stepped }));
-        });
-      yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          onCurrentLocation((node, cause) => {
-            if (node === host) focus(cause === "step");
-          }),
-        ),
-        (release) => Effect.sync(release),
-      );
+  listenEvents<Msg>((send, signal) =>
+    onCurrentLocation((node, cause) => {
+      if (node !== host) return;
+      queueMicrotask(() => {
+        if (!signal.aborted && host.matches(":focus-visible"))
+          send(Message.Focused({ stepped: cause === "step" }));
+      });
     }),
   ),
 );
@@ -208,8 +200,7 @@ const ChartSurface = Mount.makeStream(
   (node: HTMLElement, initial, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const controller = new AbortController();
-        const { signal } = controller;
+        const signal = yield* Effect.abortSignal;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding<void>(1);
         // The walk stop a key's step landed on, while the reader stays at its point.
@@ -276,7 +267,6 @@ const ChartSurface = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            controller.abort();
             room.disconnect();
             legend.disconnect();
             cancelRender(frame);

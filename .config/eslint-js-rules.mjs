@@ -870,6 +870,86 @@ const isEffectBoundaryCall = (node) => {
   return null;
 };
 
+// Code a pure phase holds that runs later, outside the phase: a function inside an Effect
+// boundary's arguments (a Command's, a Mount's, a Subscription's stream and its builder, a
+// Layer's), and a lazy `.prop(name, fn)` browser callback (such as `lfCommands`). What a
+// boundary's arguments evaluate eagerly is the rule's own check of eager arguments.
+const isDeferred = (n) => {
+  const parent = n.parent;
+  if (parent?.type === "CallExpression" && methodOf(parent) === "prop")
+    return parent.arguments[1] === n;
+  if (!isFunctionNode(n)) return false;
+  for (let child = n, at = parent; at; child = at, at = at.parent)
+    if (isEffectBoundaryCall(at) && at.arguments.includes(child)) return true;
+  return false;
+};
+
+// The array methods that call the function they are given before they return, so a
+// module function passed to one from a pure phase runs in the phase.
+const CALLS_NOW = new Set([
+  "map",
+  "flatMap",
+  "filter",
+  "forEach",
+  "some",
+  "every",
+  "find",
+  "findIndex",
+  "findLast",
+  "reduce",
+  "toSorted",
+  "sort",
+]);
+
+// The function of this module that `node` calls, or passes to an array method that calls
+// it at once, with its name; null for anything else, an import included.
+function calledHelper(node, sourceCode) {
+  let ref = null;
+  if (node.type === "CallExpression" && node.callee?.type === "Identifier")
+    ref = node.callee;
+  else if (
+    node.type === "Identifier" &&
+    node.parent?.type === "CallExpression" &&
+    node.parent.arguments.includes(node) &&
+    CALLS_NOW.has(methodOf(node.parent))
+  )
+    ref = node;
+  if (!ref) return null;
+  const def = resolveVariable(ref.name, ref, sourceCode)?.defs[0];
+  if (def?.type === "FunctionName" && isFunctionNode(def.node))
+    return { name: ref.name, fn: def.node };
+  if (def?.type === "Variable" && isFunctionNode(def.node.init))
+    return { name: ref.name, fn: def.node.init };
+  return null;
+}
+
+/** Calls `visit` on every node a pure phase runs, `root`, and every function of the
+ *  module it calls, followed transitively, each once, with the names of the helpers the
+ *  phase reached it through. Deferred code (`isDeferred`) is no part of the phase. */
+function walkPhase(root, sourceCode, visit, follow = true) {
+  const { visitorKeys } = sourceCode;
+  const walked = [root];
+  const inWalked = (fn) =>
+    walked.some((w) => w.range[0] <= fn.range[0] && fn.range[1] <= w.range[1]);
+  const queue = [{ node: root, via: [] }];
+  while (queue.length) {
+    const { node, via } = queue.shift();
+    walkScoped(
+      node,
+      visitorKeys,
+      (inner) => {
+        visit(inner, via);
+        const helper = follow && calledHelper(inner, sourceCode);
+        if (!helper || inWalked(helper.fn)) return;
+        walked.push(helper.fn);
+        queue.push({ node: helper.fn, via: [...via, helper.name] });
+      },
+      isDeferred,
+    );
+  }
+}
+const through = (via) => (via.length ? `, through \`${via.join("` → `")}\`` : "");
+
 export const effectComponentHardeningRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -883,27 +963,6 @@ export const effectComponentHardeningRule = {
           if (prop.type !== "Property" || prop.computed || !prop.key?.name) continue;
           const phase = prop.key.name;
           if (!PURE_COMPONENT_PHASES.has(phase)) continue;
-          // Stop before Subscription.make's 3rd-argument stream builder and lazy `.prop(...)`
-          // browser callbacks (such as `lfCommands`), which run outside pure component evaluation.
-          const skipDeferred = (n) => {
-            const parent = n.parent;
-            if (
-              parent?.type === "CallExpression" &&
-              isEffectBoundaryCall(parent) === "Subscription.make" &&
-              parent.arguments[2] === n
-            ) {
-              return true;
-            }
-            if (
-              parent?.type === "CallExpression" &&
-              methodOf(parent) === "prop" &&
-              parent.arguments[1] === n &&
-              isFunctionNode(n)
-            ) {
-              return true;
-            }
-            return false;
-          };
           walkScoped(
             prop.value,
             visitorKeys,
@@ -921,7 +980,7 @@ export const effectComponentHardeningRule = {
                 });
               }
             },
-            skipDeferred,
+            isDeferred,
           );
         }
       },
@@ -1010,11 +1069,22 @@ const isEffectRunCall = (node) =>
 export const effectPurityRule = {
   meta: {
     type: "problem",
-    schema: [],
+    // `helpersPending`: modules whose phases are read without the functions they call,
+    // each until the open pull request that moves its helpers' I/O lands.
+    schema: [
+      {
+        type: "object",
+        properties: { helpersPending: { type: "array", items: { type: "string" } } },
+        additionalProperties: false,
+      },
+    ],
   },
   create(context) {
     const { sourceCode } = context;
     const { visitorKeys } = sourceCode;
+    const follow = !(context.options[0]?.helpersPending ?? []).includes(
+      relPosix(context.filename),
+    );
     return {
       CallExpression(node) {
         if (isHtmlComponentMake(node)) {
@@ -1029,45 +1099,26 @@ export const effectPurityRule = {
               continue;
             }
             const phase = prop.key.name;
-            const skipDeferred = (n) => {
-              const parent = n.parent;
-              if (
-                parent?.type === "CallExpression" &&
-                isEffectBoundaryCall(parent) === "Subscription.make" &&
-                parent.arguments[2] === n
-              ) {
-                return true;
-              }
-              if (
-                parent?.type === "CallExpression" &&
-                methodOf(parent) === "prop" &&
-                parent.arguments[1] === n &&
-                isFunctionNode(n)
-              ) {
-                return true;
-              }
-              return false;
-            };
-            walkScoped(
+            walkPhase(
               prop.value,
-              visitorKeys,
-              (inner) => {
+              sourceCode,
+              (inner, via) => {
                 const io = isHostIoNode(inner, sourceCode);
                 if (io) {
                   context.report({
                     node: inner,
-                    message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`; move it into a Command, Mount, Subscription, Query, or Layer.`,
+                    message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`${through(via)}; move it into a Command, Mount, Subscription, Query, or Layer.`,
                   });
                 }
                 const escape = isEffectRunCall(inner);
                 if (escape) {
                   context.report({
                     node: inner,
-                    message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`; return a Command, Subscription, or Mount instead.`,
+                    message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`${through(via)}; return a Command, Subscription, or Mount instead.`,
                   });
                 }
               },
-              skipDeferred,
+              follow,
             );
           }
           return;

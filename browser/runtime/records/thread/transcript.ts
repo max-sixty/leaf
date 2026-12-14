@@ -147,29 +147,6 @@ import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import type { ThreadCommands, ThreadReading, WorkingMessage } from "./thread-card.js";
 import type { MessageCommands, MessageReading } from "./messages.js";
 
-// A summary's words, led by the name its agent gave the range as their first
-// paragraph's run-in head, closed by a stop where the name has none. Words that open
-// with no paragraph, as a list does, and a summary with no words, hold the name as a
-// paragraph of its own.
-function summaryWords({ text, label }: { text: string; label?: string }) {
-  const words = document.createElement("template");
-  words.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
-  if (!label) return words.innerHTML;
-  const name = document.createElement("strong");
-  name.className = "lf-summary-label";
-  name.textContent = label;
-  const first = words.content.firstChild;
-  if (first instanceof Element && first.localName === "p") {
-    if (!/[.!?:…]$/u.test(label)) name.append(".");
-    first.prepend(name, " ");
-  } else {
-    const named = document.createElement("p");
-    named.append(name);
-    words.content.prepend(named);
-  }
-  return words.innerHTML;
-}
-
 // ---------------------------------------------------------------------------
 // Schemas and row derivation
 // ---------------------------------------------------------------------------
@@ -403,6 +380,36 @@ const MarkdownWords = Mount.make(
   },
   (text: HTMLElement, _args, changes) =>
     dressEach(text, changes, ({ markup }) => drawWords(text, markup)),
+);
+
+// A summary's words, led by the name its agent gave the range as their first
+// paragraph's run-in head, closed by a stop where the name has none. Words that open
+// with no paragraph, as a list does, and a summary with no words, hold the name as a
+// paragraph of its own. Written into the summary's box as it draws and as they change.
+const SummaryWords = Mount.make(
+  "ThreadMessages.summary",
+  { args: { text: Schema.String, label: Schema.String } },
+  (box: HTMLElement, _args, changes) => {
+    const write = ({ text, label }: typeof _args) => {
+      box.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
+      if (!label) return;
+      const name = document.createElement("strong");
+      name.className = "lf-summary-label";
+      name.textContent = label;
+      const first = box.firstChild;
+      if (first instanceof Element && first.localName === "p") {
+        if (!/[.!?:…]$/u.test(label)) name.append(".");
+        first.prepend(name, " ");
+      } else {
+        const named = document.createElement("p");
+        named.append(name);
+        box.prepend(named);
+      }
+    };
+    return Stream.runForEach(changes, (next) => Effect.sync(() => write(next))).pipe(
+      Effect.as(Component.noop),
+    );
+  },
 );
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
@@ -1464,7 +1471,7 @@ function summaryView(
   commands: TranscriptCommands,
 ) {
   const { observeSummary } = commands.read;
-  const html = row.summary.text || row.summary.label ? summaryWords(row.summary) : null;
+  const { text, label = "" } = row.summary;
   const checkpoint = h.div.class("lf-summary-checkpoint");
   return h.section
     .key(`summary:${row.id}`)
@@ -1508,7 +1515,9 @@ function summaryView(
                 ),
           ),
         ),
-        html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
+        text || label
+          ? h.div.class("lf-summary-text").onMount(SummaryWords({ text, label }))
+          : null,
       ),
     );
 }

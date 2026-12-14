@@ -267,6 +267,79 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
   }
 });
 
+test("effect-purity follows a pure phase into the module's functions it calls", () => {
+  const globals = { document: "readonly", window: "readonly" };
+  const reports = (code) =>
+    ruleReports(effectPurityRule, code, { filename: pkgTsFile, globals });
+
+  // A view that hands off to a helper of the module is held to the view's purity, through
+  // a chain of helpers and a helper an array method calls at once.
+  for (const [code, through] of [
+    [
+      `const draw = (h, model) => h.div.attr("data-focus", document.hasFocus() ? "" : undefined);
+       Html.component({ name: "Helper" }).make({ init: () => null, update: {}, view: (h, model) => draw(h, model) });`,
+      "`draw`",
+    ],
+    [
+      `function focusMark() { return document.hasFocus(); }
+       function draw(h) { return h.div.attr("data-focus", focusMark() ? "" : undefined); }
+       Html.component({ name: "Chain" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`,
+      "`draw` → `focusMark`",
+    ],
+    [
+      `const row = (item) => item + window.scrollY;
+       Html.component({ name: "Rows" }).make({ init: () => null, update: {}, view: (h) => h.div(h.props.items.map(row)) });`,
+      "`row`",
+    ],
+  ]) {
+    const found = reports(code);
+    assert.equal(found.length, 1, code);
+    assert.ok(found[0].includes(`through ${through}`), found[0]);
+  }
+
+  // A helper the phase reaches only inside a Command, a Mount or a Subscription's stream
+  // runs at effect time, and one the module imports is another module's concern.
+  assert.deepEqual(
+    reports(`
+      const read = () => document.title;
+      const Cmd = Command.make("C", { args: {} }, () => Effect.sync(() => read()));
+      const Mnt = Mount.make("M", { args: {} }, () => Effect.sync(() => read()));
+      const load = (path) =>
+        Subscription.make(path, Stream.fromEffect(Effect.tryPromise({ try: () => read(), catch: (e) => e })));
+      import { drawn } from "./elsewhere.js";
+      Html.component({ name: "Deferred" }).make({
+        init: () => null,
+        update: { Go: ($) => $.run(Cmd.make({})) },
+        subscriptions: () => [load("a")],
+        view: (h) => h.div.onMount(Mnt({})).children(drawn(h)),
+      });
+    `),
+    [],
+  );
+
+  // A module still waiting on the pull request that moves its helpers' I/O is read
+  // without them.
+  const waiting = `const draw = (h) => h.div.attr("data-focus", document.hasFocus() ? "" : undefined);
+    Html.component({ name: "Waits" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`;
+  assert.deepEqual(
+    ruleReports(effectPurityRule, waiting, {
+      filename: pkgTsFile,
+      globals,
+      options: [{ helpersPending: ["packages/example/widgets/lf-example.js"] }],
+    }),
+    [],
+  );
+
+  // Recursion, direct and mutual, ends: each helper is read once.
+  const recursive = reports(`
+    function a(n) { return n ? b(n - 1) : document.title; }
+    function b(n) { return a(n); }
+    function self(n) { return n ? self(n - 1) : 0; }
+    Html.component({ name: "Loop" }).make({ init: () => null, update: {}, view: (h) => h.div(a(3), self(2)) });
+  `);
+  assert.equal(recursive.length, 1);
+});
+
 test("no-get-animations-mutation allows read-only getAnimations and tracked handles while refusing playback mutations on getAnimations", () => {
   const allowed = `
     const own = motion(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 100 });

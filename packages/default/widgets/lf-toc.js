@@ -991,7 +991,6 @@ export const TocMessage = UiSchema.TaggedEnum({
 // The contents' own `<lf-toc>`, from which its outline is resolved.
 const TocRoot = Renderer.ref             ("Toc.root");
 const NavRef = Html.ref("Toc.nav", "nav");
-const RowsRef = Html.ref("Toc.rows", "div");
 const MarkersRef = Html.ref("Toc.markers", "div");
 const LensRef = Html.ref("Toc.lens", "span");
 
@@ -1024,17 +1023,19 @@ export const ScrollToSection = Command.make(
     }),
 );
 
+// The map's fold, on the disclosure that holds it: its summary hides where the map
+// stands exposed, which opens the rows whatever the reader chose, and a narrower view
+// folds them again unless the reader opened them or is in them.
 export const FollowPosture = Mount.makeStream(
   "FollowPosture",
   {},
-  (summary             ) =>
-    Stream.callback                               ((queue) =>
+  (details                    ) =>
+    Stream.callback         ((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
+        const summary = details.querySelector             (":scope > summary");
+        if (!summary) return;
         let exposed                     ;
         let chosen = false;
-        const details = summary.parentElement                      ;
         const folded = () => {
           if (!exposed) {
             Queue.offerUnsafe(queue, details.open);
@@ -1058,7 +1059,9 @@ export const FollowPosture = Mount.makeStream(
             if (!details.open) chosen = false;
             const focused = (summary.getRootNode()                         )
               .activeElement;
-            open = chosen || Boolean(focused && rows?.contains(focused));
+            open =
+              chosen ||
+              Boolean(focused && focused !== summary && details.contains(focused));
           }
           if (details.open !== open) details.open = open;
         });
@@ -1291,6 +1294,11 @@ export const Toc = Html.component({
               h.details
                 .class("lf-toc-disclosure")
                 .attr("open", model.open ? "" : undefined)
+                .onMount(
+                  FollowPosture().pipe(
+                    Mount.map((open         ) => TocMessage.Folded({ open })),
+                  ),
+                )
                 .children(
                   h.summary
                     .class("lf-toc-toggle lf-label lf-disclosure-marker")
@@ -1302,14 +1310,8 @@ export const Toc = Html.component({
                       firstWords
                         ? h.span.class("lf-toc-start-says").children(` · ${firstWords}`)
                         : null,
-                    )
-                    .onMount(
-                      FollowPosture().pipe(
-                        Mount.map((open         ) => TocMessage.Folded({ open })),
-                      ),
                     ),
                   h.div
-                    .ref(RowsRef)
                     .class("lf-toc-rows")
                     .onMount(
                       FitMap({

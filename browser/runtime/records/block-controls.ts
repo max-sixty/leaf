@@ -8,10 +8,11 @@
    code and every heading but those of a live sample, an attribute holding the block's
    anchor name, from a key unique to that view, which one rule names the block by
    (marks.css) and the control finds it by (readings/block-anchors.js). A name the page
-   gives the block itself, in its style or its stylesheet, outranks the rule's, and the
-   control stands by the page's name then; a name the page gives several blocks stands
-   it by the last of them. An engine older than typed `attr()` names no block, so its
-   controls draw nothing there and Enter on a block still copies it (integration.css).
+   gives the block itself, in its style or its stylesheet, outranks the rule's; there the
+   control's Mount writes the block's own name beside the page's in its style, so the
+   page keeps its names and the control reaches its block whatever the page calls it.
+   An engine older than typed `attr()` names no block, so its controls draw nothing
+   there and Enter on a block still copies it (integration.css).
    So the
    page's blocks have controls, and so do the blocks a draft draws from its saved
    Markdown, and a block a page script writes has none, since Leaf serves what its views
@@ -61,7 +62,13 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { anchorBox, cutFrameStyle, headerLevels } from "../dom/css-anchors.js";
+import {
+  anchorBox,
+  anchorReading,
+  cutFrameStyle,
+  headerLevels,
+  nameAnchor,
+} from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress } from "../lib/controls.js";
@@ -171,7 +178,6 @@ const Line = Schema.Struct({
   endGap: Schema.Number,
 });
 const Measure = Schema.Struct({
-  anchor: Schema.String,
   addressed: Schema.Boolean,
   scheme: Schema.String,
   // Each frame's style, outermost first (`cutFrameStyle`).
@@ -217,25 +223,25 @@ function headingLine(heading: Element) {
     endGap: box.right - line.right,
   };
 }
-// The name a block's control anchors to: the one its view drew, or where the page names
-// the block itself, which outranks the view's (marks.css), the page's first.
-function anchorIn(block: Element) {
+// A name the page gives a block outranks the rule that names the block by its attribute
+// (marks.css). Where one does, this writes the block's own name into its style after the
+// page's names (dom/css-anchors.js, `anchorReading`), so the control reaches its block
+// whatever the page names it, even inside an `anchor-scope` of the page's.
+function nameBlock(block: Element) {
   const own = block.getAttribute(BLOCK)!;
-  const names = getComputedStyle(block)
-    .anchorName.split(",")
-    .map((name) => name.trim());
-  return names.includes(own) || !names[0]?.startsWith("--") ? own : names[0];
+  const names = getComputedStyle(block).anchorName.split(",");
+  if (!names.some((name) => name.trim() === own)) nameAnchor(anchorReading(block, own));
 }
 
-// Everything a control's stand reads of its block, before the frames' anchor names are
-// written (`cutFrameStyle`).
+// Everything a control's stand reads of its block, once the block holds its own name and
+// before the frames' anchor names are written (`cutFrameStyle`).
 function measure(block: Element, kind: BlockKind): Measure {
+  nameBlock(block);
   const levels = headerLevels(block);
   const style = getComputedStyle(block);
   const insets = readInsets(block);
   const line = kind === "heading" ? headingLine(block) : null;
   return {
-    anchor: anchorIn(block),
     addressed: kind === "code" || headingAddress(block) !== null,
     scheme: style.colorScheme,
     insets,
@@ -431,7 +437,7 @@ const BlockControl = Html.component({
           .attr("tabindex", "-1")
           .on("keydown", tabbing(ControlMessage.TabbedOut()), { preventDefault: true })
           .style({
-            positionAnchor: measure.anchor,
+            positionAnchor: id,
             colorScheme: measure.scheme || undefined,
             "--lf-block-control-dx": measure.insets.dx
               ? layoutPx(measure.insets.dx)

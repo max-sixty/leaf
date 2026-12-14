@@ -1559,6 +1559,50 @@ def test_copy_stands_by_a_block_whose_own_style_names_it_important(browser, serv
     assert box["y"] <= face["y"] < box["y"] + box["height"], (box, face)
 
 
+def test_a_pointer_reaches_a_block_control_whatever_the_page_names_the_block(
+    browser, serve
+):
+    """A page that names a heading inside a scope of its own, or names a code block
+    `none`, keeps its names, and a pointer still reaches the heading's link and the
+    block's Copy, each standing at its own block."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Own names",
+                    '<section id="part"><h2 id="scoped">Scoped</h2><p>Words.</p>'
+                    '<pre id="unnamed"><code>unnamed()</code></pre></section>',
+                    head="<style>section { anchor-scope: --h; } h2 { anchor-name: --h; }"
+                    " pre { anchor-name: none; }</style>",
+                )
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    for block, control in (
+        ("#unnamed", ".lf-chrome .lf-code-copy"),
+        ("#scoped", ".lf-chrome .lf-heading-link"),
+    ):
+        element = page.locator(block)
+        element.hover(position={"x": 30, "y": 5})
+        face = page.locator(control)
+        expect(face).to_be_visible()
+        box = element.bounding_box()
+        at = face.bounding_box()
+        assert box and at
+        assert box["y"] - at["height"] <= at["y"] <= box["y"] + box["height"], (
+            block,
+            box,
+            at,
+        )
+        face.click()
+        expect(face).to_have_accessible_name(re.compile("copied"))
+    assert "--h" in page.locator("#scoped").evaluate(
+        "e => getComputedStyle(e).anchorName"
+    )
+
+
 def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     """Copy is a mark, one size on every block, compact or tall, and its reach keeps
     the aim floor."""

@@ -25,8 +25,9 @@
  *   `--lf-playground-field-*`) and the sample share carries them into child pages.
  *   `Show`, the Mount on `<lf-playground>`, syncs native fields, output slots and
  *   authored submit/reset buttons, and hears the user's edits and presses.
- * - While the pointer rests on a preset or the keyboard reaches it, the view draws on
- *   each control the preset sets what it would do there (`data-lf-playground-aimed`). */
+ * - While the pointer rests on a preset or the keyboard reaches it, the view marks each
+ *   control the preset would change (`data-lf-playground-aimed`), which defaults.css
+ *   draws with the face the pointer gives an option. */
 import {
   Command,
   Component,
@@ -1488,43 +1489,38 @@ const Popover = Mount.make(
 
 // ---------- declarative drawing of presets and output ----------
 
-/** What the aimed preset would do to one authored control: `takes` where it would select
- *  the option or change the value, `keeps` where it would leave the pick as it is, and
- *  `leaves` on the option it would unselect. */
-function aimedMark(
+/** Whether the aimed preset would change one authored control: select this option, or
+ *  give this field a value it doesn't hold. */
+function aimedChanges(
   node               ,
   fields                  ,
   values               ,
   aimed                           ,
 ) {
-  const name = node.attrs.name;
-  const field = fields.find((each) => each.name === name);
-  if (!aimed || !field || !Object.hasOwn(aimed, field.name)) return undefined;
-  const value = values[field.name] ?? null;
+  const field = fields.find((each) => each.name === node.attrs.name);
+  if (!aimed || !field || !Object.hasOwn(aimed, field.name)) return false;
   const set = aimed[field.name] ;
-  const mark = same(value, set) ? "keeps" : "takes";
-  const option = node.attrs.value;
-  if (field.kind !== "radios" || option === set) return mark;
-  return option === value ? "leaves" : undefined;
+  if (same(values[field.name] ?? null, set)) return false;
+  return field.kind !== "radios" || node.attrs.value === set;
 }
 
-/** The authored nodes, each control the aimed preset sets drawn with its mark. */
+/** The authored nodes, each control the aimed preset would change drawn marked. */
 const drawAimed = (
   h             ,
   nodes                       ,
-  mark                                             ,
+  changes                                  ,
 )                     => {
   const holds = (node            )          =>
     typeof node !== "string" &&
     !isOwnedStop(node) &&
-    (mark(node) !== undefined || node.children.some(holds));
+    (changes(node) || node.children.some(holds));
   return nodes.flatMap((node) =>
     typeof node === "string" || !holds(node)
       ? (drawSource(h, [node])             )
       : [
           drawSource(h, node, {
-            attrs: { "data-lf-playground-aimed": mark(node) },
-            children: drawAimed(h, node.children, mark),
+            attrs: { "data-lf-playground-aimed": changes(node) ? "" : undefined },
+            children: drawAimed(h, node.children, changes),
           }),
         ],
   )                                 ;
@@ -1893,8 +1889,8 @@ export const Playground = Html.component({
             const railAsideItems = toolbar ? asides : [...lenses, ...asides];
             const aimed =
               model.aimed === null ? undefined : presets[model.aimed]?.settings;
-            const mark = (node               ) =>
-              aimedMark(node, fields, model.values, aimed);
+            const changes = (node               ) =>
+              aimedChanges(node, fields, model.values, aimed);
             const presetsLabelId = `${id}-presets-label`;
             // With no asides, the presets scroll the controls' region.
             const presetsBar = !presets.length
@@ -1947,7 +1943,7 @@ export const Playground = Html.component({
                       .class("lf-playground-asides")
                       .attr("data-lf-authored", "")
                       .pipe(asReadingRegion({ name: "controls" }))
-                      .children(drawAimed(h, railAsideItems, mark))
+                      .children(drawAimed(h, railAsideItems, changes))
                   : null,
               );
             const controlsPane = toolbar
@@ -2080,7 +2076,7 @@ export const Playground = Html.component({
                   .class("lf-playground-stage")
                   .attr("data-lf-authored", "")
                   .pipe(asReadingRegion({ name: "preview" }))
-                  .children(drawAimed(h, stage, mark)),
+                  .children(drawAimed(h, stage, changes)),
               );
 
             const railHasControls =

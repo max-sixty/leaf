@@ -64,8 +64,6 @@ import { type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import type { Words } from "../base/voice.js";
 import type { SemanticNews } from "../../types/domain.js";
 
@@ -451,20 +449,9 @@ export class Notifications extends Context.Service<
         gesture: gestureInLayer,
       };
 
-      // Words a widget gives with the element they are about, which say its keys too: the
-      // keys of the scopes that element carries.
+      // Words a page's own script gives for a listener (`lf-announce`).
       const onAnnounce = ({ detail }: WindowEventMap[typeof ANNOUNCE]) =>
-        announceInLayer(
-          typeof detail === "object" && detail !== null && "element" in detail
-            ? (get: AtomRead) => {
-                const names = detail.element?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
-                const keys = names.length
-                  ? sayKeys(get, ({ scope }) => names.includes(scope))
-                  : "";
-                return [detail.words, keys].filter(Boolean).join(" — ");
-              }
-            : detail,
-        );
+        announceInLayer(detail);
       addEventListener(ANNOUNCE, onAnnounce);
       const stopUserInput = onUserInput((event) => {
         if (seat.kind !== "notice" || !seat.holding) return;

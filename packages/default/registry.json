@@ -4,7 +4,7 @@
       "choice": {
         "description": "A pick among options, shaped like a `<select>`'s. `value` is the value of the picked option, the one value every picked option carries where the pick holds several, and the empty string where the pick is empty or its options carry different values. `options` lists each option in order, with the `value` it answers with and the `label` that names it. `disabled` is true while the user can't change the pick.",
         "instructions": {
-          "producer": "Take the invoker command `--choose`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, make the pick that option, or empty it, and record it as the user's change, named by the button's words. Refuse any other request with `preventDefault()`, inside the command's listener: a value two options carry doesn't say which the user picks. Move `choice` and say `change` in the task that takes the request, and whenever else the published value changes."
+          "producer": "Take the invoker command `--choose`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, make the pick that option, or empty it, and record it as the user's change, named by the button's words. Take no other request: a value two options carry doesn't say which the user picks. Move `choice` and say `change` in the task that takes the request, and whenever else the published value changes."
         },
         "schema": {
           "type": "object",

@@ -372,7 +372,9 @@ export function keepRefusedWords(attempts                   ) {
 // opens one for words that come back, as a draft at rest reopens its editor.
 const boxed = (ctx        ) =>
   [...editorsForContext(ctx)].some(({ input, retained, resume }) =>
-    input ? !retained || (input.isConnected && input.checkVisibility()) : resume !== null,
+    input
+      ? !retained || (input.isConnected && input.checkVisibility())
+      : resume !== null,
   );
 function whereRefusedWordsStand(returned                   , held        ) {
   const hidden = returned.filter((ctx) => !boxed(ctx));

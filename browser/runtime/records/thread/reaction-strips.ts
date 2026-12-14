@@ -1,152 +1,254 @@
 /* The strip below a reply's words, which holds its reactions: each a toggle whose emoji
-   is its face and, read by its Unicode name, its accessible name. Closed, the list is the
-   strip's own row of the reactions in force; open, it is a popover over the thread
-   (controls.css). Its trigger stands with the message's other controls at its head.
+   is its face and, read by its Unicode name, its accessible name. Closed, the strip is
+   the row of the user's reactions in force, each their receipt and its eraser; open, the
+   list of every reaction stands over the thread, hung below its trigger at the
+   message's head (controls.css).
 
-   The view of a thread's messages draws both (transcript.js), the strip with
-   `reactionStrip` and the trigger with `reactionTrigger`, from the reply's reading
-   (messages.js, `messageReading`), and hears a reaction pressed as the message
-   `picked` makes. The list's opening and closing belong to the reaction controller
-   (annotations/reactions.js), which the strip's Mount registers the strip and its trigger
-   with (`ReactionList`): the view writes `popover` as an attribute and leaves the list's
-   state to that controller and the browser. */
+   The list is the kit's `Popover` (effect/ui/kit), its trigger the kit's detached trigger
+   among the message's head controls (`reactionTrigger`). The view of a thread's messages
+   draws both (transcript.ts) from the reply's reading (messages.ts, `messageReading`),
+   holds whether the list stands open, and hears each press of a reaction as the message
+   `picked` makes. The kit asks to open the list from its trigger and to close it on a
+   press outside it or focus leaving it, and as it closes hands focus back to the trigger
+   where focus was inside. While the list stands it keeps the keyboard (`reactionKeys`): a
+   digit presses its reaction, an arrow or Tab steps through them, Escape closes the
+   list, and any other printed key puts it away, so the keyboard's one fold of what each
+   key does dismisses it before the kit could. A list whose trigger the user has
+   scrolled out of view closes (`Departs`), since it would stand where nothing shows it
+   while its keys still answered. */
 import {
+  Command,
   Component,
   Effect,
   Html,
   Mount,
   Option,
+  Popover,
+  PopoverTrigger,
+  Queue,
   Renderer,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { callbackRef } from "../../lib/effect-helpers.js";
+import { contents } from "../../lib/effect-helpers.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
+import { shownRect, whenNone } from "../../dom/geometry.js";
+import { scrollIntoView } from "../../readings/landing-scroll.js";
+import { cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import { rowArrows } from "../../lib/keys.js";
 import type { createThreadActions } from "./actions.js";
 import type { MessageReading } from "./messages.js";
 
 export type ReactionCommands = {
-  registerSurface: (
-    surface: Element,
-    picker: { palette: HTMLElement; trigger: HTMLElement },
-  ) => { toggle: () => unknown; close: () => unknown };
   actions: Pick<ReturnType<typeof createThreadActions>, "setReaction">;
+  // What the thread holds back, shown once a reaction is pressed (thread-card.ts).
   pressed?: () => void;
 };
 type StripReading = NonNullable<MessageReading["reactions"]>;
 
-// The strip registers with the reaction controller once its draw has committed, with its
-// list and the trigger its message's head drew (`TriggerRef`, by the list's id), and
-// answers for both while it stands: a press on the trigger opens or closes the list, the
-// list closing tells the controller, and a reaction pressed closes the list and shows
-// what the thread holds back (thread-card.js), after the view's own handler has sent the
-// reaction (`picked`), as Effect UI hears a press before the strip does. It lets go as
-// the strip leaves.
+/** The id of the trigger of the list `palette` names, which the list hangs from. */
+const triggerOf = (palette: string) => `${palette}-trigger`;
+
 const TriggerRef = Html.ref("ReactionStrip.trigger", "button");
-const PaletteRef = Html.ref("ReactionStrip.palette", "span");
-const ReactionList = Mount.make(
-  "ReactionList",
-  {
-    args: {
-      palette: Schema.String,
-      register: callbackRef<ReactionCommands["registerSurface"]>(),
-      pressed: Schema.NullOr(callbackRef<() => void>()),
-    },
-  },
-  (strip: HTMLElement, args, changes) =>
+const ListRef = Html.ref("ReactionStrip.list", "div");
+
+/** Moves focus one reaction on through the open list `palette`, or back for the key
+ *  that steps back, coming round at either end, from the one focus is on, or from the
+ *  end the step faces where it is on none. */
+export const StepReaction = Command.make(
+  "ReactionStrip.step",
+  { args: { palette: Schema.String, binding: Schema.String } },
+  ({ palette, binding }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const palette = Option.getOrNull(yield* refs.lookup(PaletteRef.at(args.palette)));
-      const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(args.palette)));
-      if (!palette || !trigger) return Component.noop;
-      let { pressed } = args;
-      const registration = args.register(strip, { palette, trigger });
-      const toggle = () => registration.toggle();
-      const closed = (event: Event) => {
-        if (event instanceof ToggleEvent && event.newState === "closed")
-          registration.close();
-      };
-      const reacted = (event: Event) => {
-        const chosen = event
-          .composedPath()
-          .some(
-            (node) =>
-              node instanceof HTMLButtonElement &&
-              node.matches(".lf-react[data-lf-emoji]"),
-          );
-        if (!chosen) return;
-        registration.close();
-        pressed?.();
-      };
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          trigger.addEventListener("click", toggle);
-          palette.addEventListener("toggle", closed);
-          palette.addEventListener("click", reacted);
-        }),
-        () =>
-          Effect.sync(() => {
-            trigger.removeEventListener("click", toggle);
-            palette.removeEventListener("toggle", closed);
-            palette.removeEventListener("click", reacted);
-            registration.close();
-          }),
+      const list = Option.getOrNull(yield* refs.lookup(ListRef.at(palette)));
+      const choices = list ? [...list.querySelectorAll(".lf-react")] : [];
+      if (!hasRows(choices)) return Component.noop;
+      const backward = [rowArrows(choices[0])[0], "ArrowUp", "Shift+Tab"].includes(
+        binding,
       );
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          pressed = next.pressed;
-        }),
+      focusDestination(
+        cycledRow(choices, focused(readAtom), backward ? -1 : 1),
+        "move",
       );
       return Component.noop;
     }),
 );
 
-/** The reply's strip, its reactions each a toggle, pressed where the user's is in force;
- * `picked(emoji)` is the message a press on one sends. */
+/** Brings the trigger of the list `palette` into view, as `e` opens the list on a reply
+ *  the user may have scrolled away from: a list hung from a trigger out of view would
+ *  neither show nor stay open (`Departs`). */
+export const RevealReactions = Command.make(
+  "ReactionStrip.reveal",
+  { args: { palette: Schema.String } },
+  ({ palette }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(palette)));
+      if (trigger) scrollIntoView(trigger, { block: "nearest", behavior: "instant" });
+      return Component.noop;
+    }),
+);
+
+/** Says once the trigger of the open list `palette` is out of view: none of it within the
+ *  window and the boxes around it (`shownRect`). The list stands in the top layer, above
+ *  the floating panel, so the room the panel takes doesn't take it away; a scroll
+ *  carrying the trigger out of sight does. */
+const Departs = Mount.makeStream(
+  "ReactionStrip.departs",
+  { args: { palette: Schema.String } },
+  (_strip: HTMLElement, { palette }) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(palette)));
+        return Stream.callback<"departed">((queue) =>
+          trigger
+            ? Effect.acquireRelease(
+                Effect.sync(() =>
+                  whenNone([trigger], shownRect, () =>
+                    Queue.offerUnsafe(queue, "departed"),
+                  ),
+                ),
+                (stop) => Effect.sync(stop),
+              )
+            : Effect.void,
+        );
+      }),
+    ),
+);
+
+/** The keys of the open list `palette`, which stands over whatever the user is in and
+ *  keeps every key but `?` from the scopes around them: a digit presses its reaction,
+ *  an arrow or Tab steps to the next, Escape closes the list, and any other printed key
+ *  puts it away. */
+export const reactionKeys = (palette: string, choices: number): KeyScope => {
+  const count = Math.min(choices, 9);
+  const rows: KeyRow[] = [
+    {
+      command: "reaction.choose",
+      listed: "keys",
+      keys: Array.from({ length: count }, (_, at) => String(at + 1)),
+      label: count > 1 ? `1–${count}` : "1",
+      title: "react",
+      does: "runs",
+    },
+    {
+      command: "reaction.move",
+      listed: "keys",
+      keys: ["Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+      title: "move",
+      repeat: true,
+      does: "runs",
+    },
+    { command: "reaction.cancel", keys: ["Escape"], title: "cancel", does: "runs" },
+    {
+      command: "reaction.dismiss",
+      title: "put the reactions away",
+      keys: [],
+      does: "runs",
+      misses: true,
+      listed: "never",
+    },
+  ];
+  return {
+    scope: "reactions",
+    of: palette,
+    title: "With reactions open",
+    stands: "over",
+    claims: "all",
+    rows,
+  };
+};
+
+const reaction = <Msg>(
+  h: Html.H<Msg>,
+  { emoji, inForce }: StripReading["choices"][number],
+  picked: (emoji: string) => Msg,
+) =>
+  h.button
+    .key(emoji)
+    .attrs(pressAttributes("reaction", "lf-react"))
+    .attr("data-lf-emoji", emoji)
+    .attr("aria-pressed", `${Boolean(inForce)}`)
+    .on("click", picked(emoji))
+    .children(h.span.class("lf-react-glyph").children(emoji));
+
+/** The reply's strip, its reactions each a toggle, pressed where the user's is in force:
+ *  closed, the row of those in force, and open, the list of every reaction over the
+ *  thread. `picked(emoji)` is the message a press on one sends, and `asked(open)` the
+ *  one the kit's request to open or close the list sends, and its trigger leaving view
+ *  as a close. */
 export const reactionStrip = <Msg>(
   h: Html.H<Msg>,
   reactions: StripReading,
   palette: string,
   {
+    open,
     picked,
-    commands,
-  }: { picked: (emoji: string) => Msg; commands: Omit<ReactionCommands, "actions"> },
-) =>
-  h.div
-    .key("reactions")
-    .class("lf-react-strip lf-react-surface", reactions.latest && "lf-open")
-    .onMount(
-      ReactionList({
-        palette,
-        register: commands.registerSurface,
-        pressed: commands.pressed ?? null,
-      }),
-    )
-    .children(
-      h.span
-        .ref(PaletteRef.at(palette))
-        .class("lf-react-palette lf-popover")
-        .attr("id", palette)
-        .attr("popover", "auto")
-        .attr("role", "group")
-        .attr("aria-label", "Reactions for this reply")
-        .children(
-          reactions.choices.map(({ emoji, inForce }) =>
-            h.button
-              .key(emoji)
-              .attrs(pressAttributes("reaction", "lf-react"))
-              .attr("data-lf-emoji", emoji)
-              .attr("aria-pressed", `${Boolean(inForce)}`)
-              .on("click", picked(emoji))
-              .children(h.span.class("lf-react-glyph").children(emoji)),
-          ),
-        ),
-    );
+    asked,
+  }: {
+    open: boolean;
+    picked: (emoji: string) => Msg;
+    asked: (open: boolean) => Msg;
+  },
+) => {
+  const strip = h.div.key("reactions").class("lf-react-strip lf-react-surface");
+  return (
+    open
+      ? strip.onMount(Departs({ palette }).pipe(Mount.map(() => asked(false))))
+      : strip
+  ).children(
+    open
+      ? null
+      : reactions.choices
+          .filter(({ inForce }) => inForce)
+          .map((choice) => reaction(h, choice, picked)),
+    Popover(h, {
+      key: "list",
+      props: {
+        open,
+        id: palette,
+        triggerId: triggerOf(palette),
+        align: "end",
+        sideOffset: 4,
+        collisionPadding: 8,
+      },
+      onEmit: {
+        RequestedOpen: () => asked(true),
+        RequestedClose: () => asked(false),
+        Settled: () => undefined,
+      },
+      view: (popover) =>
+        popover.portal(h.div)?.children(
+          // The keyboard's place for the list, so its keys stand over a user in a modal
+          // it stands within (dom/keyboard/key-location.ts).
+          popover
+            .positioner(h.div.attr(KEY_SCOPE, "reactions"))
+            .children(
+              popover
+                .popup(
+                  h.div
+                    .ref(ListRef.at(palette))
+                    .class("lf-react-palette lf-popover")
+                    .attr("aria-label", "Reactions for this reply"),
+                )
+                .children(
+                  reactions.choices.map((choice) => reaction(h, choice, picked)),
+                ),
+            ),
+        ) ?? contents(h, []),
+    }),
+  );
+};
 
-/** The strip's trigger, among its message's head controls. Its `aria-expanded` is the
- * layer stack's to keep as the list opens and closes (dom/layer-stack.js), so
- * the view writes it once, as the trigger arrives. */
-export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string) =>
+/** The strip's trigger, among its message's head controls, which opens the list
+ *  `palette` names and wears whether it stands open. */
+export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string, open: boolean) =>
   actionPress(
     h,
     "symbol",
@@ -157,8 +259,8 @@ export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string) =>
       key: "react",
     },
     (press) =>
-      press
-        .ref(TriggerRef.at(palette))
-        .attr("aria-expanded", "false")
-        .attr("aria-controls", palette),
+      PopoverTrigger(h, {
+        element: press.ref(TriggerRef.at(palette)).attr("id", triggerOf(palette)),
+        props: { open, popupId: palette },
+      }),
   );

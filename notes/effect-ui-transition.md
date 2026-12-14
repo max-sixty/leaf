@@ -384,16 +384,20 @@ lines is no bar (the maintainer).
     rows (`base/page-controls.ts`) as reports to a provider on the root, which retires
     `panel/page-keys/touch-controls.ts`' `registered`, and `host/sample-child.ts`'s
     `commands` as a root Subscription on the sample port's messages
-    (`07_browser/20_document-events.ts`) once item 8 opens a thread from state. The
-    panel's field hands selected words to the comment box as a
-    press is released. From a document listener its own Mount holds, it cancels the
-    click the browser may send after a touch tap (`claimReleaseClick`, `dom/press.ts`),
-    so that click doesn't press the control now under the finger. A click that continues
-    a run presses no control the panel drew since the run began. Drawn under the
-    document's root, the panel also retires what its own root costs today:
-    - its root provides only the registry and the key services, so the head line's
-      Resolve and Reopen settle through `settleThreadAt` from the panel's controller
-      rather than the card's `SettleThread` command;
+    (`07_browser/20_document-events.ts`), the item's last step. That step needs a thread
+    opened from state: `OpenThread` sets the state of the place that draws the thread,
+    the panel's once the panel is under the root or the page's seat, and the sample's
+    `thread` request uses it. The panel's field hands selected words to
+    the comment box as a press is released. From a document listener its own Mount
+    holds, it cancels the click the browser may send after a touch tap
+    (`claimReleaseClick`, `dom/press.ts`), so that click doesn't press the control now
+    under the finger. A click that continues a run presses no control the panel drew
+    since the run began. The head line's Resolve and Reopen settle through
+    `settleThreadAt` from the panel's controller, because the card's `SettleThread`
+    command is private to `ThreadCard` (`records/thread/card.ts`). Under the root they
+    keep one settlement operation, and the panel keeps its own landing: the held height,
+    the held news it releases, and the next thread or Back. Drawn under the document's root, the panel also retires what
+    its own root costs today:
     - it hears the keyboard through the `Keys` relay, which can draw two readings in one
       task, and `tests/write_watch.js` credits that double write (`panelBodyKeyFlip`);
     - its click capture runs ahead of the root, so the height hold and the news landing
@@ -610,7 +614,8 @@ lines is no bar (the maintainer).
     - **Then, by interaction.** Once step F takes a Mount's own-box work, memos and
       template parsing out of the count, what the widgets' census lists is old
       architecture:
-      - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
+      - the board card: done (#9617); `lf-board.ts`'s and `lf-card.ts`'s headers hold
+        the contract, and `lf-options` hears `--choose` in a Mount that holds nothing;
       - reaching into what `drawSource` drew, which needs a way to reach a node
         `drawSource` draws, since `DrawOverrides` gives none. The deck's swipe waits on
         it and on item 13, since its motion Mounts work on the authored card in view;
@@ -754,4 +759,6 @@ whichever had focus, `Atom.kvs` reading its key only once and storing its defaul
 under a missing key (`state/storage.ts`, `preference`), and `open(true)` drawing a
 non-modal dialog through `show()`, which moves focus into it, so a dialog drawn open on
 load takes the page's focus (`internal/dom.ts`, `showDialog`; `lf-sample` sets the
-`open` attribute instead).
+`open` attribute instead), and `Renderer.onFlush` hearing every write to the tree, so a
+FLIP Mount in a one-tree app measures on every draw anywhere (`lf-board.ts`'s
+`MoveCards` keeps each card's last box instead).

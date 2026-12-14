@@ -1332,7 +1332,7 @@ _TEXT = {
     ),
     "js-spelled-key": lambda at, v: (
         f"{v['file']}:{v['line']}: offer the action as a press or announce its key"
-        " through `lf-announce` rather than spelling a shortcut glyph in copy"
+        " with `Announce` and `keys: true` rather than spelling a shortcut glyph in copy"
     ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"

@@ -2,11 +2,21 @@
  * Alignment reads the browser's current selection/focus and the owning reading region;
  * it changes only vertical scroll, retaining focus, selection and browser history. */
 import { userCaret, pageRange } from "../dom/native-selection.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Effect,
+  Equal,
+  Html,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
-import { GO_TO_OPEN, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { PageNavigation } from "../host/app-services.js";
+import { contents } from "../lib/effect-helpers.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sendToHost } from "../base/sample-port.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -479,6 +489,107 @@ function stepAlong(from: Element, amount: number, unit: "page" | "pixel") {
   else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
 }
 
+// Align at top is reached through Go-to, `g z`, and by a finger from the menu, from
+// where the reader stands.
+const alignTopRow: KeyRow = {
+  command: "reading.align.top",
+  title: "Align current item at top",
+  keys: [],
+  through: { command: GO_TO_OPEN, binding: "z" },
+  does: "runs",
+  travels: true,
+  touch: { words: "Align current item at top", group: "keys", retains: true },
+};
+
+// Travel's own page keys. A walk's letter names its category and Shift reverses it,
+// so the page's walks share one compact, repeatable grammar. The thread walk needs a
+// visible destination, not the complete saved inventory: local sends, and the drafts
+// the document was served with, are usable destinations while the first reading is
+// still loading. The walk moves the user laterally: it is the surface it reaches
+// through, rather than the walk, that Escape takes off. It stands them on a thread a
+// widget seats on the page, or opens the margin's thread view, or the floating
+// panel's, for a thread with no seat, and that view's own step dismisses it, as a
+// comment's box does.
+const WALKS = [
+  { command: "thread.next", key: "t", title: "Next thread or draft" },
+  { command: "thread.previous", key: "Shift+t", title: "Previous thread or draft" },
+  { command: "page.down", key: "d", title: "page down" },
+  { command: "page.up", key: "u", title: "page up" },
+  { command: "scroll.down", key: "j", title: "scroll down" },
+  { command: "scroll.up", key: "k", title: "scroll up" },
+] as const;
+
+// What the page's walks offer now: the thread walk waits for the threads a step can
+// reach, and the reading steps and Align run wherever the user is.
+const navigationScopes = Atom.make((get): readonly KeyScope[] => {
+  const threadsReady =
+    savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
+  return [
+    {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [
+        ...WALKS.map(({ command, key, title }) => ({
+          command,
+          title,
+          keys: [key],
+          does:
+            command.startsWith("thread.") && !threadsReady
+              ? ("pending" as const)
+              : ("runs" as const),
+          repeat: true,
+          travels: true,
+        })),
+        alignTopRow,
+      ],
+    },
+  ];
+}).pipe(Atom.withEquality(Equal.equals));
+const NavigationScopes = UiAtom.share(navigationScopes, {
+  name: "NavigationScopes",
+  schema: Schema.Array(KeyScope),
+});
+
+/** A press of a walk: the step the walk's owner takes for it (`createNavigation`), on
+ *  the page's walks (`PageNavigation`). */
+class Walk extends Command.Service<Walk>()("leaf/Walk", {
+  args: { command: Schema.String },
+}) {}
+/** The walks' Command, which the application provides beside `PageNavigation`. */
+export const walkLayer = Walk.toLayer(
+  Effect.gen(function* () {
+    const navigation = yield* PageNavigation;
+    return ({ command }) => Effect.sync(() => navigation.walk(command));
+  }),
+);
+const NavigationKeysMessage = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String },
+});
+/** The page's walks, reported while the chrome draws them (document-root.js). */
+export const NavigationKeys = Html.component({
+  name: "NavigationKeys",
+  model: Schema.Null,
+  message: NavigationKeysMessage,
+  reads: { scopes: NavigationScopes },
+}).make({
+  init: () => null,
+  update: { Pressed: ($, { command }) => $.run(Walk.make({ command })) },
+  view: (h) =>
+    contents(
+      h,
+      h.reads.scopes.map((scope) =>
+        KeyScopeRows(h, {
+          key: scope.scope,
+          props: { scope },
+          onEmit: {
+            Pressed: ({ command }) => NavigationKeysMessage.Pressed({ command }),
+          },
+        }),
+      ),
+    ),
+});
+
 export function createNavigation({
   threadDestinations,
   showDraft,
@@ -528,35 +639,6 @@ export function createNavigation({
     });
   };
   const move = stepReading;
-  // Align at top is reached through Go-to, `g z`, and by a finger from the menu, from
-  // where the reader stands.
-  const alignTopRow: KeyRow = {
-    command: "reading.align.top",
-    title: "Align current item at top",
-    keys: [],
-    through: { command: GO_TO_OPEN, binding: "z" },
-    does: "runs",
-    travels: true,
-    touch: { words: "Align current item at top", group: "keys", retains: true },
-  };
-
-  // Travel's own page keys. A walk's letter names its category and Shift reverses it,
-  // so the page's walks share one compact, repeatable grammar. The thread walk needs a
-  // visible destination, not the complete saved inventory: local sends, and the drafts
-  // the document was served with, are usable destinations while the first reading is
-  // still loading. The walk moves the user laterally: it is the surface it reaches
-  // through, rather than the walk, that Escape takes off. It stands them on a thread a
-  // widget seats on the page, or opens the margin's thread view, or the floating
-  // panel's, for a thread with no seat, and that view's own step dismisses it, as a
-  // comment's box does.
-  const WALKS = [
-    { command: "thread.next", key: "t", title: "Next thread or draft" },
-    { command: "thread.previous", key: "Shift+t", title: "Previous thread or draft" },
-    { command: "page.down", key: "d", title: "page down" },
-    { command: "page.up", key: "u", title: "page up" },
-    { command: "scroll.down", key: "j", title: "scroll down" },
-    { command: "scroll.up", key: "k", title: "scroll up" },
-  ] as const;
   const walk = (command: string) => {
     switch (command) {
       case "thread.next":
@@ -575,37 +657,6 @@ export function createNavigation({
         return alignTop();
     }
   };
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] => {
-      const threadsReady =
-        savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
-      return [
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: [
-            ...WALKS.map(({ command, key, title }) => ({
-              command,
-              title,
-              keys: [key],
-              does:
-                command.startsWith("thread.") && !threadsReady
-                  ? ("pending" as const)
-                  : ("runs" as const),
-              repeat: true,
-              travels: true,
-            })),
-            alignTopRow,
-          ],
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      sayRan(row, binding);
-      walk(row.command);
-    },
-  );
   // A sample's spent step arrives at its frame (host/sample.js). It goes on only while the
   // user is still in that frame: one that lands after they have left was not theirs to
   // finish. The child's scripts are the page author's, like the page's own, so the
@@ -631,5 +682,6 @@ export function createNavigation({
   return {
     arriveAtThread: arriveAtThreadById,
     stepReading: move,
+    walk,
   };
 }

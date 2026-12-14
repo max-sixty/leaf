@@ -85,7 +85,7 @@ type WireCopyOptions = {
   error: string;
   action?: string | undefined;
   from?: string | undefined;
-  beforeCopy?: (() => string) | undefined;
+  beforeCopy?: ((button: HTMLButtonElement) => string) | undefined;
 };
 
 function textFrom(button: HTMLElement, from: string) {
@@ -148,7 +148,7 @@ function wireCopy(
       beforeCopy,
     } = current();
     const value = beforeCopy
-      ? beforeCopy()
+      ? beforeCopy(button)
       : explicit !== undefined
         ? explicit
         : button.value || (from ? textFrom(button, from) : "");
@@ -180,8 +180,9 @@ function wireCopy(
   };
 }
 
-const BeforeCopy = strictRef<() => string>(
-  (value): value is () => string => typeof value === "function",
+type ReadCopy = (button: HTMLButtonElement) => string;
+const BeforeCopy = strictRef<ReadCopy>(
+  (value): value is ReadCopy => typeof value === "function",
 );
 
 const CopyMountArgs = {
@@ -194,9 +195,10 @@ const CopyMountArgs = {
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
- *  `pressAttributes`): its value (or `from` element id, or `beforeCopy` callback),
- *  outcome messages, and optional `action` symbol to restore after feedback. A key that
- *  copies presses the button (lib/effect-helpers.ts, `Press`). */
+ *  `pressAttributes`): its value (or `from` element id, or `beforeCopy`, which reads it
+ *  from the pressed button), outcome messages, and optional `action` symbol to restore
+ *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
+ *  `Press`). */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   { args: CopyMountArgs },

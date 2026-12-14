@@ -309,13 +309,14 @@ const PlaceOnBlock = Command.make(
     }),
 );
 
-// What a press copies, read from the block as it stands when pressed.
-const copied = (id: string, kind: BlockKind) => () => {
-  const block = blockElement(id);
-  if (kind === "code") return (block && codeOf(block)?.textContent) ?? "";
-  const address = block && headingAddress(block);
+// What a press on a block's `control` copies, read from its block as it stands then.
+function copied(control: HTMLButtonElement) {
+  const block = blockElement(control.getAttribute(CONTROL_FOR)!);
+  if (!block) return "";
+  if (kindOf(block) === "code") return codeOf(block)?.textContent ?? "";
+  const address = headingAddress(block);
   return address ? fragmentUrl(address) : "";
-};
+}
 const WORDS = {
   code: {
     role: "mark",
@@ -459,7 +460,7 @@ const BlockControl = Html.component({
               success: words.success,
               error: words.error,
               action: words.action,
-              beforeCopy: copied(id, kind),
+              beforeCopy: copied,
             }),
           ),
     );
@@ -694,7 +695,7 @@ export const MessageCopies = Html.component({
                   success: WORDS.code.success,
                   error: WORDS.code.error,
                   action: WORDS.code.action,
-                  beforeCopy: copied(id, "code"),
+                  beforeCopy: copied,
                 }),
               ),
         ),

@@ -309,6 +309,7 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     thread.click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(thread).to_have_attribute("aria-expanded", "true")
+    page.mouse.move(0, 0)
     # A click leaves the caret in the reply, Escape stands the user on the thread,
     # and from there the card closes as a key's does: one press.
     expect(page.locator(".lf-margin-preview leaf-text")).to_be_focused()

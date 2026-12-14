@@ -103,8 +103,7 @@ function textFrom(button             , from        ) {
 
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
- *  Returns the press as a click makes it (`copy`), and a teardown (`stop`) that removes
- *  the listener and cancels any pending icon reset. */
+ *  Returns the teardown that removes the listener and cancels any pending icon reset. */
 function wireCopy(
   button                   ,
   current                       ,
@@ -175,13 +174,10 @@ function wireCopy(
     void copy();
   };
   button.addEventListener("click", onClick);
-  return {
-    copy,
-    stop: () => {
-      active = false;
-      button.removeEventListener("click", onClick);
-      clearReset();
-    },
+  return () => {
+    active = false;
+    button.removeEventListener("click", onClick);
+    clearReset();
   };
 }
 
@@ -219,24 +215,19 @@ const CopyMountArgs = {
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
  *  `pressAttributes`): its value (or `from` element id, or `beforeCopy` callback),
- *  outcome messages, and optional `action` symbol to restore after feedback. `asked`, a
- *  count its view raises for a key that asks for the press, makes the press a click
- *  would; the count it mounts with, and an ask it has already made, make none. */
+ *  outcome messages, and optional `action` symbol to restore after feedback. A key that
+ *  copies presses the button (lib/effect-helpers.ts, `Press`). */
 export const PresentCopy = Mount.make(
   "PresentCopy",
-  { args: { ...CopyMountArgs, asked: Schema.optional(Schema.Number) } },
+  { args: CopyMountArgs },
   (button                   , args, changes) =>
     Effect.gen(function* () {
       let latest                  = args;
-      let asked = args.asked;
-      const { copy, stop } = wireCopy(button, () => latest);
+      const stop = wireCopy(button, () => latest);
       yield* Effect.addFinalizer(() => Effect.sync(stop));
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           latest = next;
-          if (next.asked === undefined || next.asked === asked) return;
-          asked = next.asked;
-          void copy();
         }),
       );
       return Component.noop;
@@ -253,7 +244,7 @@ export const WatchCopy = Mount.makeStream(
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
         let latest                  = args;
-        const { stop } = wireCopy(
+        const stop = wireCopy(
           button,
           () => latest,
           (outcome) => Queue.offerUnsafe(queue, outcome),

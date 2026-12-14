@@ -126,6 +126,7 @@ import { threadReplyInput } from "./focus.js";
 import {
   askedQuestion,
   drawingScopes,
+  messageScopes,
   nameDrawing,
   threadQuestion,
 } from "./thread-keys.js";
@@ -1076,7 +1077,7 @@ const ThreadCardNoDeps = Html.component({
           apart
             ? undefined
             : drawingScopes(
-                `${scope} ${messages}`,
+                `${scope} ${messageScopes(messages)}`,
                 surface === FLOATING ? source.held : askedQuestion(drawn.source),
               ),
         )

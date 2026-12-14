@@ -57,7 +57,7 @@ import {
   COPY_KEY,
   copyMark,
   copyRow,
-  PressCopy,
+  pressCopy,
 } from "./copy-mark.js";
 
 // An input event from the followed widget may come from script. Only the document's
@@ -428,7 +428,7 @@ export const Code = Html.component({
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
-    PressedCopy: ($) => $.run(PressCopy.make()),
+    PressedCopy: ($) => $.run(pressCopy()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const nextWrap = !wrapped;
       const offset = wrapped ? $.model.horizontal : horizontal;

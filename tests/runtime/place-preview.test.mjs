@@ -7,7 +7,6 @@
    (`tests/browser/controls/test_previews.py`); which heading's part a conversation
    counts in is the outline's, held here. */
 
-import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -27,7 +26,7 @@ import { addressableLabel } from "/runtime/readings/addressable-names.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 import { pageText } from "/runtime/readings/passages.js";
 import { servedState, servedThread } from "../served.mjs";
 

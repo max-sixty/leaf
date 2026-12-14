@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* Which layer a node stands in, read across the boundaries a shadow root draws, and
    when the page's one reading of those layers may change.
 
@@ -45,7 +44,7 @@ import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
 import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
-import { adoptShadowStage, shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [
@@ -375,18 +374,18 @@ test("a reply's changes leave the page's reading as it was", () => {
     <lf-staged></lf-staged></div></div>`;
   document.body.append(chrome);
   try {
-    const root = shadowStage(chrome.querySelector("lf-staged"), [
-      Object.assign(document.createElement("p"), {
-        textContent: "Reply words.",
-      }),
-    ]);
+    const host = chrome.querySelector("lf-staged");
+    const words = Object.assign(document.createElement("p"), {
+      textContent: "Reply words.",
+    });
+    shadowStage(host, [words]);
     const page = pageText();
     // A reply is a document of its own, so its widget redrawing is no change to the page.
-    root.querySelector("p").textContent = "Reply changed.";
+    words.textContent = "Reply changed.";
     assert.equal(pageText(), page);
-    // A root the walk already watches reports its own changes, as a reply's diff is
-    // adopted again when its module loads.
-    adoptShadowStage(root);
+    // A root the walk already watches reports its own changes, as a stage staged again
+    // after its library draws does.
+    shadowStage(host, [words]);
     assert.equal(pageText(), page);
   } finally {
     chrome.remove();

@@ -2,7 +2,6 @@
    (toc-marks.js), and the words a row's link previews them in. How the marks draw, and
    that the widget reads them again as the readings change, is the browser's to show
    (`tests/browser/widgets/test_contents_and_glosses.py`). */
-import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";

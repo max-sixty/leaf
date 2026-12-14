@@ -50,7 +50,7 @@ export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
-export { shadowStage } from "./dom/shadow-stage.js";
+export { shadowStage } from "./shadow-stage.js";
 export { asSearchField } from "./dom/control-labels.js";
 export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";

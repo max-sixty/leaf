@@ -1,5 +1,5 @@
 /* The rules that dress both sides of a shadow boundary. A widget declaring `shadow`
- * renders into a tree no document selector reaches (runtime/dom/shadow-stage.js), and the
+ * renders into a tree no document selector reaches (runtime/shadow-stage.js), and the
  * controls, threads and composer a widget seats there are the layer's own. So what they
  * need is stated here, once: the stage copies the composed shadow.css into each declared
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),

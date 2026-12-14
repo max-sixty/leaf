@@ -73,7 +73,7 @@ def sample_events(
             if event["undoes"] in walk:
                 undone.add(event["undoes"])
             walk.withdraw(event["undoes"])
-        elif event["kind"] == "note":
+        elif "restated" in event:
             walk.restate(event)
     standing = walk.standing()
     kept = standing.keys() | undone
@@ -94,7 +94,7 @@ def sample_events(
             **{
                 key: value
                 for key, value in event.items()
-                if key not in {"seq", "publication", "replaced"}
+                if key not in {"seq", "publication", "replaced", "restated"}
             },
             **({"revision": 1} if "revision" in event else {}),
         }
@@ -275,7 +275,7 @@ def thread_memberships(
                 [in_force.admit(event)]
                 if kind == "action"
                 else in_force.restate(event)
-                if kind == "note"
+                if "restated" in event
                 else []
             )
         named = [
@@ -755,7 +755,7 @@ def unsent_at_messages(
             moved(in_force.admit(event))
         elif kind == "undo":
             moved(in_force.withdraw(event["undoes"]))
-        elif kind == "note":
+        elif "restated" in event:
             for change in in_force.restate(event):
                 moved(change)
     return found

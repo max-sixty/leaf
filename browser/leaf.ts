@@ -9,7 +9,6 @@
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import { inSample } from "./runtime/base/sample-port.js";
-import "./runtime/stage-integration.js";
 import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
   offlineInteractive,

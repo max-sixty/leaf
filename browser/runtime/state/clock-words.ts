@@ -3,47 +3,22 @@
    makes to an age (panel/page-keys/go-to-sequence.js, `pageAges`), shows when it was.
 
    The kit's tooltip stands on a button or a link alone, and a time is neither, so this
-   hears the aim itself and places the face as a widget does for a place of its own.
+   hears the aim with `aims` and places the face as a widget does for a place of its own.
    An `<lf-age>` draws in a shadow root of its own, while the user points at and stands
    on the element, so there the aim is heard on the root's host. */
-import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Option,
-  Renderer,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { contents, listenEvents } from "../lib/effect-helpers.js";
-import { hearRest, placedTip, TooltipReading } from "../lib/tooltip.js";
+import { contents } from "../lib/effect-helpers.js";
+import { aims, placedTip } from "../lib/tooltip.js";
 import { keeps } from "../lib/keeps.js";
 import { clockTime } from "../lib/clock-time.js";
 
-const ClockMessage = UiSchema.TaggedEnum({ Focused: {}, Opened: {}, Left: {} });
-const Time = Html.ref("ClockWords.time", "time");
+const ClockMessage = UiSchema.TaggedEnum({ Opened: {}, Left: {} });
 // The element the user points at: `node`, or the host whose shadow root it stands in.
 const aimedAt = (node: Element) => {
   const root = node.getRootNode();
   return root instanceof ShadowRoot ? root.host : node;
 };
-const ReadStep = Command.make("ClockWords.readStep", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const node = Option.getOrNull(yield* refs.lookup(Time));
-    if (!node) return Component.noop;
-    // Focus a Tab, or Go-to standing in for one, put on the time shows it.
-    const reading = yield* Effect.serviceOption(TooltipReading);
-    const opens =
-      Option.isNone(reading) ||
-      (yield* Effect.promise(() => reading.value.opens(aimedAt(node))));
-    return opens ? ClockMessage.Opened() : Component.noop;
-  }),
-);
 /** Hears the aim on the time, and describes it by `says` to a listener while that shows. */
 const HearAim = Mount.makeStream(
   "ClockWords.hearAim",
@@ -51,12 +26,9 @@ const HearAim = Mount.makeStream(
   (node: Element, _args, changes) => {
     const at = aimedAt(node);
     return Stream.merge(
-      listenEvents<typeof ClockMessage.Type>((send, signal) => {
-        const left = () => send(ClockMessage.Left());
-        hearRest(at, { rests: () => send(ClockMessage.Opened()), left }, signal);
-        at.addEventListener("focus", () => send(ClockMessage.Focused()), { signal });
-        at.addEventListener("blur", left, { signal });
-      }),
+      aims(at).pipe(
+        Stream.map((aim) => (aim ? ClockMessage.Opened() : ClockMessage.Left())),
+      ),
       Stream.drain(
         Stream.mapEffect(changes, ({ says }) =>
           Effect.sync(() => keeps(at, "aria-description", says)),
@@ -80,7 +52,6 @@ const ClockTime = Html.component({
 }).make({
   init: () => ({ open: false }),
   update: {
-    Focused: ($) => $.run(ReadStep.make()),
     Opened: ($) => $.evolve({ open: true }),
     Left: ($) => ($.model.open ? $.evolve({ open: false }) : $),
   },
@@ -90,7 +61,6 @@ const ClockTime = Html.component({
     const id = h.id("time");
     return contents(h, [
       h.time
-        .ref(Time)
         .class(className)
         .attr("datetime", datetime ?? undefined)
         .attr("data-lf-clock", id)

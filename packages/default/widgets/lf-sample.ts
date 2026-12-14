@@ -232,11 +232,8 @@ const LivePage = Mount.makeStream(
     },
   },
   (frame: HTMLIFrameElement, initial, changes) =>
-    Stream.callback<SampleMessage, never, Renderer.Refs>((out) =>
+    Stream.callback<SampleMessage>((out) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const host = Option.getOrNull(yield* refs.lookup(SampleRoot));
-        if (!host) throw new Error("sample needs its element");
         const notices = yield* Queue.unbounded<"loading" | "departed">();
         const signal = yield* Effect.abortSignal;
         let args = initial;
@@ -274,8 +271,10 @@ const LivePage = Mount.makeStream(
           if (signal.aborted || cancelled(error)) return;
           send(Message.FailedLoad({ failure: describeFailure(error) }));
         };
+        // A failure goes out from the frame, which Leaf names for the sample it stands
+        // in (`failureContext`, lib/failure.js).
         const report = (error: unknown) => {
-          if (!signal.aborted && !cancelled(error)) reportFailure(host, error);
+          if (!signal.aborted && !cancelled(error)) reportFailure(frame, error);
         };
         const setWindow = () => {
           if (!child || !loaded || args.asWindow === asWindow) return;

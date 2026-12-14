@@ -278,8 +278,12 @@ lines is no bar (the maintainer).
    retires `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
    `surface.ts`'s hand moves (`composition.seat` and `restore`, and the rescue as a seat
    unmounts), `drafts.ts`' listener tables and `message-edit.ts`'s copies of editor
-   state. The same-element and zero-blur tests stay. _Test first:_ a move keeps the
-   words, caret and undo history and leaves focus in the new box; a failed save that
+   state. A box that keeps its surface, as when a keyed outlet reorders, stays the same
+   element and never blurs, and its tests say so. A box that changes surface is a new
+   element, and Chromium blurs the old one as it is removed, so those tests assert what
+   the user keeps instead. _Test first:_ a move keeps the words, caret, selection and
+   undo history, leaves focus in the new box in the same task, and the old box's blur
+   changes nothing the user sees; a failed save that
    outlives its editor keeps retrying and keeps the unload prompt and the `pagehide`
    resend; a refused Send returns its words without displacing the next draft; Tab into
    an empty reply is told from Tab within it.
@@ -289,37 +293,32 @@ lines is no bar (the maintainer).
    the owners it serves: an imperative owner's `keep` and `holdFocus` with that owner,
    and the placement generation with the last of them; `dom/focus.ts`'s reader set as
    items 8 to 11 and 13 move its readers into components; and its suppression counters
-   with item 2's rest. Showing held news stays a release its imperative callers await
-   until item 8's panel step.
-8. **Thread cards.** Seats and the margin card are done (#9470): a widget's outlet binds
-   a `ThreadCard` for each thread it seats (`Component.childMany`), the margin card
-   draws one for its thread, and what a move between surfaces keeps lives in atoms keyed
-   by thread in the document's registry, which every root reads
-   (`records/thread/card.ts`'s header). The next step, in a PR of its own, is the
-   panel's whole-thread part (`records/thread/primary-reader.ts`), which still draws
-   through `ThreadView` (`thread-card.ts`); `ThreadView` shares the answer's fit, New
-   reply and the arrival unfold with the card (`records/thread/answers.ts`). Drawing
-   `ThreadCard` there needs the card to take its head drawn apart (`drawThreadHead`),
-   its reply placed apart (`reply.outlet`), the quote outlet, `landing` and
-   `answersAtOnce`, and a scroller the panel's outlet gives rather than its transcript.
-   The step retires `ThreadView` and the root it mounts, `HeldNews` with `#shown`, its
-   resolvers and the release race, `ViewOutlets.scroller`, the `CardOutlets` fields
-   nothing reads (`line`, `endNewsMoves`, `standsAtEnd`, `onStep`, `onOpenInPanel`,
-   `onDismiss`, `region`), and the attributes `answers.ts` writes on nodes
-   `ThreadMessages` draws (`data-lf-awaits`, `data-lf-append-tail`), which the
-   transcript draws instead. It also moves two decisions still local to a card. The
-   card's Mount decides what the card shows (`decide()` builds the whole next reading,
-   held news and notice, and captures a live node in the notice's `open`; `Decided`
-   publishes it and a route's `showHeld` clears it); in the idiomatic form the Mount
-   reports only what it measures, whether the change would move what the user sees and
-   the geometry it read, and `update` decides the held reading and its release. The
-   explicit fold choices (`ThreadMessages`, `model.folds`) and New reply's wait
-   (`threadAnswers`) move from the card into the per-thread atoms, since a move into the
-   panel is where a user meets them lost. After that step, a thread Leaf forced into the
-   panel goes back to the page as the page can draw it again, retiring `returnToPage`'s
-   last-resort list and its retry loop (`records/thread/destination.ts`), and the
-   thread's document-pass stage goes with item 12. _Guides:_
-   `02_composition/50_bound-children.ts`.
+   with item 2's rest.
+8. **Thread cards.** Done in its main form (#9470, #9535): seats, the margin card, the
+   floating panel and a package reader's whole thread each draw the one `ThreadCard`.
+   One reducer decides each thread's held news for every place that draws it, from what
+   each place's Mount measured (`records/thread/held-news.ts`, `decide`). Folds, the
+   reply session and New reply's wait are atoms keyed by thread, so a move between
+   surfaces keeps them (`records/thread/card.ts`'s header). What remains:
+   - A thread Leaf forced into the panel goes back to the page once the page can draw
+     it again, which retires `returnToPage`'s last-resort list and its retry loop
+     (`records/thread/destination.ts`). The thread's document-pass stage goes with
+     item 12.
+   - A reader's layout release (`primary-reader.ts`, `release`) releases every place
+     that draws the thread. Scoping it to the reader's own card, parts and handoff ends
+     two rarer faults: pressing Shelf with the same thread seated above it moves the
+     seat 210 px, and leaving a conversation that shows "1 new" for another and then
+     pressing Shelf holds the first answer back until a second press.
+   - A seat hands focus to a reopened card through a prop that counts up (`Reach`, the
+     card's `focus` and `FocusAsked`), which Effect UI's guide rules out
+     (`05_state/10_who-owns-the-state.ts`). `HandOn` (`inline.ts`) can instead focus the
+     card through `surfaceFocusTarget` once the card has drawn, at the cost of one atom
+     read.
+   - A package reader's whole thread mounts a root of its own (`partView`), so a reader
+     laid out in a shadow root keeps the conversation in the document's scope.
+
+   _Guides:_ `02_composition/50_bound-children.ts`.
+
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
@@ -342,7 +341,17 @@ lines is no bar (the maintainer).
     press is released. From a document listener its own Mount holds, it cancels the
     click the browser may send after a touch tap (`claimReleaseClick`, `dom/press.ts`),
     so that click doesn't press the control now under the finger. A click that continues
-    a run presses no control the panel drew since the run began.
+    a run presses no control the panel drew since the run began. Drawn under the
+    document's root, the panel also retires what its own root costs today:
+    - its root provides only the registry and the key services, so the head line's
+      Resolve and Reopen settle through `settleThreadAt` from the panel's controller
+      rather than the card's `SettleThread` command;
+    - it hears the keyboard through the `Keys` relay, which can draw two readings in one
+      task, and `tests/write_watch.js` credits that double write (`panelBodyKeyFlip`);
+    - its click capture runs ahead of the root, so the height hold and the news landing
+      read the panel's state before the press draws;
+    - the card stands its reply box in the panel's field by hand
+      (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
@@ -544,7 +553,8 @@ lines is no bar (the maintainer).
       architecture:
       - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
       - reaching into what `drawSource` drew, which needs a way to reach a node
-        `drawSource` draws, since `DrawOverrides` gives none;
+        `drawSource` draws, since `DrawOverrides` gives none. The deck's swipe waits on
+        it and on item 13, since its motion Mounts work on the authored card in view;
       - the text document's listing: done (#9538); `lf-text-document.ts`'s header holds
         the contract. Its rows are keyed children, one element per line, in runs the
         browser draws only in view, so a line a revision leaves alone keeps its node. A
@@ -556,11 +566,19 @@ lines is no bar (the maintainer).
         than 1,000 lines in all, which the line walk treats as a new text; and, as
         before, one that deletes the first of two identical lines, for a selection on
         the second;
-      - the chart's drawing Mount, which stands on the host and reaches the box it fills
-        through `refs.lookup(DrawingBox)` (`lf-chart.ts`): it moves onto `DrawingBox`,
-        and so does any drawing Mount that reaches its box through a lookup,
-        `shadowStage` (the file tree's Trees) or a callback, since only then does its
-        work leave the old-architecture count (step F);
+      - the drawing Mounts: done (#9544); `shadow-stage.ts`'s header holds the stage
+        contract. The chart's Mount stands on the box Plot draws in and each trace
+        capture's Viewer on the canvas it draws into, and the census counts the stage
+        `shadowStage(box, …)` builds as its Mount's own drawing;
+      - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
+        works on a node by standing on it, and tells whether an event came from another
+        node by the event's path, as the kit's `Dismissal` does; a ref stays for a
+        Command, the only place the kit looks one up. Left: the timeline's scroller, the
+        shot's root and toolbar, the draft's root, body and tools, the motion study's
+        controls, the code's bar and playhead row, the sample's root, the file tree's
+        root (for focus to its search), the table of contents, the tabs' strip, the
+        gloss card, and the trace's and trace comparison's source image, viewport and
+        gestures;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

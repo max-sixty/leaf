@@ -89,7 +89,7 @@ import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.j
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
-import { ANNOUNCE, hold } from "/runtime/lib/widget-events.js";
+import { ANNOUNCE, hold, layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   BoardCardShare,
   boardColumnsOf,
@@ -1201,10 +1201,7 @@ class BoardLight {
         }
       }
     }
-    const layout = () =>
-      host.dispatchEvent(
-        new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-      );
+    const layout = () => layoutChanged(host);
     layout();
     if (movements.length) void Promise.allSettled(movements).then(layout);
   }

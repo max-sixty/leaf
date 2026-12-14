@@ -6,7 +6,7 @@
    `toggle` and `close` stay in the tree they fire in, so each root Leaf enrolls hears its
    own (`hearLayers`): the document from its root's subscription (`hearDocumentLayers`,
    document-root.ts), each shadow root a widget stages as it is staged
-   (dom/shadow-stage.ts), and each declared shadow root of the page as the root draws it
+   (shadow-stage.ts), and each declared shadow root of the page as the root draws it
    (readings/authored-tree.ts). Every opening reports the layer, whoever opened it: Leaf,
    the page's markup or a script. An opening is reported as it is announced
    (`beforetoggle`), so the command that caused it reads it at once, and read again once

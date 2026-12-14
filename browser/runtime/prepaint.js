@@ -69,51 +69,26 @@
   // `page_delivery`).
   root.toggleAttribute("data-lf-interactive", true);
 
-  // The checkpoint the entry keeps for a reload (records/history.js): the record of
-  // where the user was, with the words and values typed into the page (`controls`).
-
-  const carried = () =>
-    window.navigation?.currentEntry?.getState()                                        ;
-  // The words and values are the document's, not the entry's, so a document whose
-  // runtime hasn't started passes on those the checkpoint it arrived with carries to the
-  // entry it leaves from, wherever in the document the user has stepped by then, as with
-  // Back taken before Leaf starts. A runtime that has started writes its own checkpoint
-  // after this, over it (records/history.js).
-  const arrived = carried()?.controls;
-  const passOn = () => {
-    const checkpoint = carried();
-    if (arrived && !checkpoint?.controls)
-      window.navigation.updateCurrentEntry({
-        state: { ...checkpoint, controls: arrived },
-      });
-  };
-  window.addEventListener("beforeunload", passOn);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") passOn();
-  });
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
   // wheel turn, on a page that couldn't start is them leaving the place the entry's
-  // checkpoint holds (records/history.js), which the reload that starts the page would
-  // otherwise put them back to, so the checkpoint keeps only the words and values it
-  // carries (`keepWords`). Delivery sends the body inside the source template
-  // (`#lf-source`), which shows nothing, and a startup fault, which names itself on the
-  // root, shows a copy of the source (`revealSource`). A page that starts writes its
-  // own checkpoint as it leaves. Firefox can send an arriving sandboxed window an
-  // inaccessible foreign wheel object, which is not this realm's Event.
+  // record holds (records/history.js), which the reload that starts the page would
+  // otherwise put them back to, so the entry drops it, and what the page passes on
+  // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
+  // Delivery sends the body inside the source template (`#lf-source`), which shows
+  // nothing, and a startup fault, which names itself on the root, shows a copy of the
+  // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
+  // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
+  // which is not this realm's Event.
   const heard = (event       ) => {
     if (!(event instanceof Event)) return;
     if (event.type !== "wheel") stayed();
     if (
-      document.readyState === "loading" ||
-      !root.hasAttribute("data-lf-startup-error") ||
-      document.body.hasAttribute("data-lf-upgraded")
+      document.readyState !== "loading" &&
+      root.hasAttribute("data-lf-startup-error") &&
+      !document.body.hasAttribute("data-lf-upgraded") &&
+      window.navigation?.currentEntry?.getState() != null
     )
-      return;
-    const checkpoint = carried();
-    if (Object.keys(checkpoint ?? {}).some((key) => key !== "controls"))
-      window.navigation.updateCurrentEntry({
-        state: checkpoint?.controls ? { controls: checkpoint.controls } : {},
-      });
+      window.navigation.updateCurrentEntry({ state: null });
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
     window.addEventListener(type, heard, { capture: true, passive: true });
@@ -163,8 +138,8 @@
     if (document.body.hasAttribute("data-lf-upgraded")) return;
     lock(document);
     // What the document before this one carried: the checkpoint of the entry this one
-    // arrived at (records/history.js, `controls`), wherever the user has stepped since.
-    keepWords(arrived ?? []);
+    // arrived at (`checkpoint`), wherever the user has stepped since.
+    keepWords(checkpoint?.controls ?? []);
   };
   const onceParsed = (work            ) => {
     if (document.readyState === "loading")
@@ -333,6 +308,7 @@
     };
   };
   const tabStore = stored(() => sessionStorage, "session", scope);
+
   // The words a reload carried into a page that couldn't start, each after the label of
   // the control they were typed in, after the notice that says so, in a box the user
   // can copy them from.
@@ -356,5 +332,62 @@
     kept.append("What you typed, kept until Leaf starts", box);
     document.body.prepend(kept);
   }
-  window.lfStorage = { stored, tabStore };
+  // The checkpoint of each entry a document left, in the tab's storage under the
+  // entry's key: where the user was (records/history.js, `readRecord`), with the words
+  // and values typed into the page (`controls`). The document leaving writes it, as it
+  // goes (`keepCheckpoint`), whether or not its runtime has started, and only the
+  // entries the tab still holds keep one.
+  const CHECKPOINT = "lf-checkpoint:";
+  const keepCheckpoint = (checkpoint        ) => {
+    const at = window.navigation?.currentEntry?.key;
+    if (!at) return;
+    const standing = new Set(window.navigation.entries().map(({ key }) => key));
+    for (const key of tabStore.keys())
+      if (key.startsWith(CHECKPOINT) && !standing.has(key.slice(CHECKPOINT.length)))
+        tabStore.set(key, null);
+    tabStore.set(CHECKPOINT + at, JSON.stringify(checkpoint));
+  };
+  // The document arriving at an entry takes its checkpoint once, as it starts. The
+  // record is the entry's, so it goes into the entry's state, where the arrival reads
+  // it, and so does a step back to the entry after the user left it within the document
+  // before Leaf started, as with Back while the page loads. The words and values are
+  // the document's, wherever in it the user stands: the runtime reads them here, and a
+  // document whose runtime hasn't started passes them on as it goes, with the record of
+  // the entry it leaves from, so a reload into a page that couldn't start loses none.
+  const arrivedAt = window.navigation?.currentEntry?.key ?? null;
+  let checkpoint                                              = null;
+  if (arrivedAt !== null) {
+    try {
+      checkpoint = JSON.parse(tabStore.get(CHECKPOINT + arrivedAt) || "null");
+    } catch {
+      // What the tab can't read is no checkpoint.
+    }
+    tabStore.set(CHECKPOINT + arrivedAt, null);
+  }
+  if (checkpoint) {
+    const { controls: _, ...record } = checkpoint;
+    window.navigation.updateCurrentEntry({ state: record });
+  }
+  const passOn = () => {
+    if (checkpoint)
+      keepCheckpoint({
+        ...(window.navigation.currentEntry?.getState()                             ),
+        controls: checkpoint.controls,
+      });
+  };
+  addEventListener("pagehide", passOn);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") passOn();
+  });
+  // A document that starts hidden, as Leaf's reload of a background tab brings, may be
+  // discarded before it shows.
+  if (document.visibilityState === "hidden") passOn();
+  window.lfStorage = {
+    stored,
+    tabStore,
+    get checkpoint() {
+      return checkpoint;
+    },
+    keepCheckpoint,
+  };
 })();

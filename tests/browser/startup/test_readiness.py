@@ -726,8 +726,11 @@ NAME_AND_TOWN = (
     '<p id="later">Later.</p>'
 )
 
-# The checkpoint the entry keeps for a reload, if any (records/history.js).
-CHECKPOINT = "() => navigation.currentEntry.getState() ?? null"
+# The checkpoint the tab keeps for the entry the page stands on, if any
+# (records/history.js).
+CHECKPOINT = """() => JSON.parse(sessionStorage.getItem(
+  document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
+  + navigation.currentEntry.key) ?? 'null')"""
 
 # The page going hidden, as when the user switches tabs; a hidden tab the browser
 # discards goes with no `pagehide`, so what the tab holds then is what its next load
@@ -1053,22 +1056,11 @@ def test_a_reload_puts_back_a_named_field_and_moves_other_words_to_the_draft_onc
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_keys_pressed_while_a_reload_leaf_asked_for_loads_lose_no_words(
-    request, serve, engine
-):
-    """Once a reload Leaf asks for has begun, the page it leaves takes no typing, so the
-    words a field holds as the next document arrives are the ones that document puts
-    back, in either engine: nothing typed while it loads is lost."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))),
-    )
-    who = page.locator("#who")
-    who.fill("Ada")
-    page.evaluate("document.activeElement.blur()")
-    box = who.bounding_box()
-    # What the field holds as the page goes, which the next document reads back.
+def reload_held_by_leaf(page, serve, document):
+    """A reload Leaf asks for, as a server restarted under another Leaf causes, whose
+    next document `document(route)` answers or holds, once the page has stashed in the
+    tab what its field `#who` holds as it goes, for the next document to read back.
+    Returns the routes held."""
     page.evaluate(
         """() => addEventListener('pagehide', () => sessionStorage.setItem(
           'lf-test-left', document.getElementById('who').value))"""
@@ -1082,6 +1074,7 @@ def test_keys_pressed_while_a_reload_leaf_asked_for_loads_lose_no_words(
             and route.request.frame == page.main_frame
         ):
             documents.append(route)
+            document(route)
         else:
             route.fallback()
 
@@ -1091,27 +1084,118 @@ def test_keys_pressed_while_a_reload_leaf_asked_for_loads_lose_no_words(
         {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
     )
     holding(page, documents, 1, "the reload's document")
-    # The page as it stands while its next document loads, which Playwright's locators
-    # and evaluations wait out, as its mouse and keyboard don't.
+    return documents
+
+
+def type_into_who(page, box, words):
+    """Type `words` at the end of `#who`, by the mouse and keyboard alone, which work on
+    a page whose next document is loading, as Playwright's locators and evaluations
+    wait that out."""
     page.mouse.click(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2)
-    page.keyboard.type(" Lovelace")
+    page.keyboard.press("End")
+    page.keyboard.type(words)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_words_typed_while_a_reload_leaf_asked_for_loads_come_back(
+    request, serve, engine
+):
+    """The page a reload Leaf asks for leaves still takes typing while the next document
+    loads, and that document puts back what its field held as the page went, in either
+    engine: nothing typed while it loads is lost."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))),
+    )
+    who = page.locator("#who")
+    who.fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    box = who.bounding_box()
+    documents = reload_held_by_leaf(page, serve, lambda route: None)
+    type_into_who(page, box, " Lovelace")
+    with page.expect_navigation(wait_until="commit"):
+        documents.pop().continue_()
     page.unroute("**/*")
-    documents.pop().continue_()
     wait_until_ready(page)
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
-    left = page.evaluate("sessionStorage.getItem('lf-test-left')")
-    assert left is not None
-    expect(who).to_have_value(left)
+    assert page.evaluate("sessionStorage.getItem('lf-test-left')") == "Ada Lovelace"
+    expect(who).to_have_value("Ada Lovelace")
 
 
-def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(browser, serve):
-    """The user's reload of a document a reload Leaf asked for brought, while that
-    document still waits on a page script and so hasn't put back what it carried, carries
-    those words on: the next document puts the named field's back and moves the rest to
-    the page's own draft."""
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reload_leaf_asked_for_that_never_arrives_leaves_the_page_taking_typing(
+    request, serve, engine
+):
+    """A reload Leaf asks for whose next document never comes, as one the user stops or
+    one answered with nothing, leaves the page as it was: it takes typing, and the
+    user's own reload after brings back what they typed."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))),
+    )
+    who = page.locator("#who")
+    who.fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    box = who.bounding_box()
+    reload_held_by_leaf(page, serve, lambda route: route.fulfill(status=204))
+    page.unroute("**/*")
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    type_into_who(page, box, " Lovelace")
+    expect(who).to_have_value("Ada Lovelace")
+    page.reload()
+    wait_until_ready(page)
+    expect(who).to_have_value("Ada Lovelace")
+
+
+def test_a_reload_leaf_asked_for_that_the_page_s_prompt_holds_leaves_it_taking_typing(
+    browser, serve
+):
+    """A reload Leaf asks for that a leave prompt of the page's own holds back, written
+    the old way by setting `returnValue` alone, leaves the page taking typing once the
+    user answers Stay."""
     page = open_page(
         browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    NAME_AND_TOWN
+                    + "<script>addEventListener('beforeunload', (event) => {"
+                    " event.returnValue = 'Leave?'; });</script>",
+                )
+            )
+        ),
+    )
+    who = page.locator("#who")
+    who.fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    with page.expect_event("dialog"):
+        answer_as_another_runtime(page)
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    who.press("End")
+    who.type(" Lovelace")
+    expect(who).to_have_value("Ada Lovelace")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
+    request, serve, engine
+):
+    """The user's reload of a document a reload Leaf asked for brought, while that
+    document still waits on a page script and so hasn't put back what it carried, carries
+    those words on, after the user stepped into the field put back: the next document
+    puts the named field's back and moves the rest to the page's own draft, once, though
+    Firefox's departing document delivered them as its script stopped."""
+    page = open_page(
+        request.getfixturevalue(engine),
         live_url(
             serve(
                 leaf_page(
@@ -1130,11 +1214,44 @@ def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(browser, s
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
             )
         holding(page, held, 1, "the page's script")
+        expect(page.locator("#town")).to_have_value("Paris")
+        page.locator("#town").click()
         page.reload(wait_until="commit")
         holding(page, held, 2, "the next document's script")
     wait_until_ready(page)
     expect(page.locator("#town")).to_have_value("Paris")
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    # Firefox says the script it was holding failed to load as the page left.
+    take_browser_errors(page)
+
+
+def test_a_reload_after_a_form_reset_keeps_the_reset(browser, serve):
+    """A box a reload put back ticked that the user then resets with the form's own
+    Reset stays clear after the next reload: once the page has put back what its
+    checkpoint carried, a departure carries what the page holds alone, on a page with
+    no scripts of its own too."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><form><label>Ticked <input id="tick" type="checkbox">'
+                    '</label> <button type="reset">Reset</button></form>',
+                )
+            )
+        ),
+    )
+    tick = page.locator("#tick")
+    tick.check()
+    page.reload()
+    wait_until_ready(page)
+    expect(tick).to_be_checked()
+    page.get_by_role("button", name="Reset").click()
+    expect(tick).not_to_be_checked()
+    page.reload()
+    wait_until_ready(page)
+    expect(tick).not_to_be_checked()
 
 
 def test_carried_words_reach_the_draft_though_the_arrival_fails(browser, serve):

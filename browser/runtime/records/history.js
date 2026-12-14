@@ -21,8 +21,11 @@
  * reload marks is the entry the user is on.
  *
  * Which thread view an entry shows is its URL's (`?thread=`, thread/address.js). Where
- * the user was on it is the entry's record (`readRecord`), which history keeps in the
- * entry's own state, the Navigation API's, which outlives a reload of the document.
+ * the user was on it is the entry's record (`readRecord`). A step within the document
+ * keeps it in the entry's own state, the Navigation API's; a departure from the
+ * document keeps it, as the entry's checkpoint, in the tab's storage under the entry's
+ * key, which outlives the document, and the document arriving there moves it into the
+ * entry's state (prepaint.js, `keepCheckpoint`).
  *
  * The record holds the page, by what stood on screen (readings/reading-place.js,
  * `capturePlace`); the reply or summary at the top of the open thread's view and how far
@@ -35,9 +38,9 @@
  * (`readSelection`); and the list
  * the floating panel showed, with the row the user was on, which the URL's claim shows
  * again (thread/address.js). Leaving the document, it also holds the values typed into
- * the page's authored controls and their disclosures (records/carry.js,
- * `documentState`), with the words typed into a field no id names, which the arrival
- * moves to the page's draft. It holds no copy of the thread the URL names: a part of
+ * the page's authored controls and their disclosures (records/carry.js, `pageState`),
+ * with the words typed into a field no id names, which the arrival moves to the page's
+ * draft. It holds no copy of the thread the URL names: a part of
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
@@ -50,12 +53,16 @@
  * user may change where they are on an entry until they leave it, and a rename, which
  * writes the entry's URL with `history.state`, drops the entry's own state in Chromium
  * and Firefox alike. A route reads its record before it reveals anything, and the push
- * it commits writes that record (`prepareEntry`); a departure from the document writes
- * it at `beforeunload`, the last moment both engines keep the write through a reload
- * (measured: Firefox drops one made at `pagehide` as the page reloads). A hidden page
- * may never see that moment, since a phone or a desktop's memory saver discards a
- * hidden tab without it, so the record is written as the page is hidden too, and
- * written again at whatever departure follows. Before the page's words can be
+ * it commits writes that record (`prepareEntry`). A departure from the document writes
+ * its checkpoint at `pagehide`, once the last word typed while the next document loads
+ * has landed, into the tab's storage, which both engines keep there: Firefox hands the
+ * next document an entry's own state as it stood at `beforeunload`. A hidden page may
+ * never see that moment, since a phone or a desktop's memory saver discards a hidden
+ * tab without it, so the checkpoint is written as the page is hidden too, and written
+ * again at whatever departure follows. The document that arrives at the entry takes
+ * it once (prepaint.js), by a reload or by Back or Forward from another document. Where
+ * the browser refuses the tab's storage, a reload carries nothing. Before the page's
+ * words can be
  * anchored, the departure's record holds no place on the page and no selection, only
  * what the arrival still owes or nothing, besides the controls' values. The user arrives
  * at an entry by a traversal within the document, or by a reload or a traversal from
@@ -866,10 +873,19 @@ function beginRestoration(
 // intent still. Its intent counts the user's inputs within the entry from the document's
 // start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation                 = readNavigationKind()) {
-  const entry = window.navigation.currentEntry;
-  const record = isRestoredNavigation(navigation)
-    ? ((entry?.getState()                           ) ?? null)
-    : null;
+  const { activation, currentEntry } = window.navigation;
+  // The entry's state holds its record: the checkpoint the document arriving there
+  // moved in (prepaint.js), or what a step within the document wrote, as when the user
+  // stepped to another of the document's entries before Leaf started. A reload whose
+  // departure left no checkpoint, as where the tab's storage is blocked, carries none.
+  const kept =
+    navigation === "traverse" ||
+    window.lfStorage.checkpoint !== null ||
+    (!!activation?.entry && activation.entry.key !== currentEntry?.key);
+  const record =
+    isRestoredNavigation(navigation) && kept
+      ? ((currentEntry?.getState()                                  ) ?? null)
+      : null;
   return beginRestoration(record, null, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
@@ -880,12 +896,10 @@ export const pendingRestoration = () => restoring;
 // is the entry the user stands on unless they stepped to another of the document's
 // before Leaf started, as with Back while the page loads. They are the document's,
 // wherever in it the user stands (prepaint.js passes them on the same way).
-export function arrivedControls(navigation                ) {
-  if (!isRestoredNavigation(navigation)) return null;
-  const { activation, currentEntry } = window.navigation;
-  const arrivedAt = activation?.entry ?? currentEntry;
-  return (arrivedAt?.getState()                           )?.controls ?? null;
-}
+export const arrivedControls = (navigation                ) =>
+  isRestoredNavigation(navigation)
+    ? ((window.lfStorage.checkpoint                      )?.controls ?? null)
+    : null;
 
 // The document's arrival run as one operation: `land`, the arrival's own landing
 // (features/version-continuity.js, `installArrival`), returning to the record where it
@@ -967,18 +981,18 @@ export function mountHistory({
   // origin is opaque, has no entry to keep a record in.
   if (!window.navigation.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
-  // entry too, and hiding the page may be the last the page sees of it (the header).
-  // Capture edited authored controls only on departure (never during ordinary same-
-  // document navigation, where live controls stay mounted), and whether or not the
+  // entry too, and hiding the page may be the last the page sees of it (the header):
+  // each writes the checkpoint, the record with the page's controls (never during a
+  // step within the document, where live controls stay mounted), whether or not the
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
   const keep = () => {
     const record = readRecord();
     const held = controls();
-    window.navigation.updateCurrentEntry({
-      state: held.length ? { ...record, controls: held } : record,
-    });
+    window.lfStorage.keepCheckpoint(
+      held.length ? { ...record, controls: held } : record,
+    );
   };
-  addEventListener("beforeunload", keep);
+  addEventListener("pagehide", keep);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();
   });

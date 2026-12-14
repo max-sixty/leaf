@@ -1142,11 +1142,15 @@ export function createVersionContinuity({
     restoreArrived();
     // What the arrival still owes the page of what it carried: the words until they have
     // joined a field or the page's draft (`landArrival`), and the values until the
-    // page's own scripts have drawn the controls they name (`reapplyCarry`). A departure
-    // before then carries them on beside what the page holds, but for a control the
-    // user has changed since (`departing`).
+    // page's own scripts, where it has any, have drawn the controls they name
+    // (`reapplyCarry`). A departure before then carries them on beside what the page
+    // holds, but for a control the user has changed since (`departing`); once both are
+    // delivered, it carries what the page holds alone.
     let owesWords = true;
     let owesValues = true;
+    const delivered = () => {
+      if (!owesWords && !owesValues) departing = (held) => held;
+    };
     departing = (held) => {
       const ids = new Set(
         held.flatMap((record) => ("words" in record ? [] : [record.id])),
@@ -1175,6 +1179,7 @@ export function createVersionContinuity({
           ),
         );
         owesWords = false;
+        delivered();
         if (!currentIntent()) return;
         await returnToRecord();
         // A URL aimed somewhere has already landed there (`landFragment`).
@@ -1192,6 +1197,7 @@ export function createVersionContinuity({
       reapplyCarry: () => {
         restoreArrived();
         owesValues = false;
+        delivered();
       },
     };
   }

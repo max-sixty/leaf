@@ -45,6 +45,11 @@ interface Window {
   lfStorage: {
     stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
     tabStore: LeafStore;
+    /** The checkpoint of the entry this document arrived at, taken as it started
+     *  (prepaint.js, records/history.js). */
+    readonly checkpoint: object | null;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keepCheckpoint(checkpoint: object): void;
   };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */

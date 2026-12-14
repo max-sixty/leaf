@@ -56,7 +56,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
   const elsewhere = document.createElement("button");
   document.body.append(elsewhere);
   elsewhere.focus();
-  handoffs.shift()();
+  handoffs.shift()(false);
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(composer.writing(), false, "they are writing in it no longer");

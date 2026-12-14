@@ -1522,6 +1522,54 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     )
 
 
+def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user_writes(
+    browser, serve
+):
+    """On a page that draws its own annotations, the comment box chosen onto a file's row
+    goes to the floating panel's row when a new patch drops the file, and the user goes
+    on writing there after scrolling the diff out of the window. The file coming back
+    offers its outlet again, off the window: the box stays where the user writes, and
+    the page holds still."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        ).replace("<body>", '<body data-annotations="page">', 1)
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    box = page.locator(".lf-fab-input")
+    seated = page.locator(
+        'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']'
+    )
+    expect(seated.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.type("Keep this draft")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py")
+    )
+    told(page)
+    expect(seated).to_have_count(0)
+    expect(page.locator(".lf-fp-response .lf-fab-input")).to_be_focused()
+    page.mouse.wheel(0, -100_000)
+    scroll_settled(page)
+    expect(page.locator("lf-diff")).not_to_be_in_viewport()
+    page.keyboard.type(" and more")
+    scrolled = page.evaluate("() => window.scrollY")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    told(page)
+    expect(seated).to_have_count(1)
+    expect(seated.locator(".lf-fab-input")).to_have_count(0)
+    expect(page.locator(".lf-fp-response .lf-fab-input")).to_be_focused()
+    expect(box).to_have_js_property("value", "Keep this draft and more")
+    assert page.evaluate("() => window.scrollY") == scrolled
+
+
 def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reorders(
     browser, serve
 ):

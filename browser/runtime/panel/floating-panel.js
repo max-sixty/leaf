@@ -193,6 +193,7 @@
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom, Component, Layer } from "/vendor/effect-ui.js";
+
 import { panelDrawnAtom, PanelThread } from "../records/thread/card.js";
 import { settlementProps,                     } from "../records/thread/thread-card.js";
 import { ChromeOutlets } from "../records/thread/outlets.js";
@@ -380,6 +381,8 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
+
+
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
 
 export function createFloatingPanel({
@@ -395,6 +398,7 @@ export function createFloatingPanel({
   openThreadSubject,
   showsOnPage,
   resumeDraft,
+  commentBox,
 }                      ) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -710,7 +714,7 @@ export function createFloatingPanel({
     drawn: (key) => threadDrawn(key),
   });
   const chrome = mountChrome(
-    Component.provide(PanelWithOutlets, panelThread),
+    Component.provide(PanelWithOutlets, Layer.mergeAll(panelThread, commentBox)),
     mountPoint,
     panelPropsAtom,
     {

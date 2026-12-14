@@ -90,7 +90,6 @@ import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { landSent } from "../../records/thread/landing.js";
-import { anchorLabel } from "../../records/thread/messages.js";
 import { readAttachedMedia } from "../../records/media.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { reactionEmoji } from "../../state/registry.js";
@@ -110,7 +109,6 @@ import { wireInput } from "./input.js";
 import {
   barAnchor,
   barPlane,
-  barReactionsReady,
   COMPOSER_QUOTE,
   composerOpen,
   optionsOpen,
@@ -119,6 +117,8 @@ import {
   pendingDrawing,
   refusedSeats,
   RESPONSE_OPTIONS,
+  responseOffer,
+  targetName,
   suggesting,
   suggestOffered,
 } from "./comment-bar.js";
@@ -217,9 +217,9 @@ const session = createStateAtom                 ({
   value: "",
   writing: false,
 });
-/** The comment box standing now, read through `get`, or once (`standingBox`). */
-export const commentBox = (get          ) => get(session.atom).box;
-export const standingBox = () => session.peek().box;
+/** The comment box standing now, read through `get`, or as it stands without one. */
+export const commentBox = (get           ) =>
+  (get ? get(session.atom) : session.peek()).box;
 
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/pointed-place.js); null for none.
@@ -271,18 +271,17 @@ export function createSelectionComposer({
   // them (`session`). Every reading and change of the box goes through here, so a
   // moment with no box standing, as before the floating bar first stands or within the
   // draw that moves the box, reads and changes what the next box takes up.
-  const box = () => session.peek().box;
   const syncComposer = {
-    value: () => box()?.sync.value() ?? session.peek().value,
+    value: () => commentBox()?.sync.value() ?? session.peek().value,
     load: (value        ) => {
-      const standing = box();
+      const standing = commentBox();
       if (standing) standing.sync.load(value);
       else if (value !== session.peek().value)
         session.set({ ...session.peek(), held: null, value });
     },
     // The box takes up the draft it now stands on with a history of its own.
     arrive: () => {
-      const standing = box();
+      const standing = commentBox();
       if (standing) standing.sync.arrive();
       else session.set({ ...session.peek(), held: null });
     },
@@ -291,14 +290,14 @@ export function createSelectionComposer({
       return standing ? standing.sync.empty(get) : value === "";
     },
     hasMedia: () =>
-      box()?.sync.hasMedia() ??
+      commentBox()?.sync.hasMedia() ??
       readAttachedMedia(session.peek().value).paths.length > 0,
     addMedia: (images                 ) =>
-      box()?.sync.addMedia(images) ?? Promise.resolve(false),
-    cancelDictation: () => box()?.sync.cancelDictation(),
-    composition: () => box()?.sync.composition() ?? null,
+      commentBox()?.sync.addMedia(images) ?? Promise.resolve(false),
+    cancelDictation: () => commentBox()?.sync.cancelDictation(),
+    composition: () => commentBox()?.sync.composition() ?? null,
     // The box paints again where what its hint or name reads has changed.
-    paint: () => box()?.sync(),
+    paint: () => commentBox()?.sync(),
   };
   let pendingRevision = applicationState.peek().document.revision;
   const composerDraftPayload = () =>
@@ -397,7 +396,7 @@ export function createSelectionComposer({
   }
   // The field the user writes the comment in, where a box stands.
   const returnToField = () => {
-    const input = box()?.input;
+    const input = commentBox()?.input;
     if (input) focusDestination(input, "return");
   };
   function setSuggestionMode(suggest         ) {
@@ -424,18 +423,10 @@ export function createSelectionComposer({
   // draws (comment-bar.js) and the box's keys read through `get`: Suggest, on a
   // passage's comment, which `syncResponseOptions` publishes, then the reactions, once the
   // page offers them (reactions.js, `buildReactBar`).
-  const shownOptions = (get          ) => ({
-    suggest: get(suggestOffered.atom),
-    reactions: get(barReactionsReady.atom) ? reactionEmoji().length : 0,
-  });
   const responseOptionsAreOpen = (get           = readAtom) => get(optionsOpen.atom);
-  const responseOptionsAvailable = (get           = readAtom) => {
-    const { suggest, reactions } = shownOptions(get);
-    return suggest || reactions > 0;
-  };
   // The options standing, each as the bar standing now draws it, in their order.
   const optionControls = () => [
-    ...(box()?.bar.querySelectorAll                   (
+    ...(commentBox()?.bar.querySelectorAll                   (
       ".lf-response-options .lf-response-action:not([hidden])",
     ) ?? []),
   ];
@@ -483,7 +474,7 @@ export function createSelectionComposer({
     open         ,
     { focus = null }                                          = {},
   ) {
-    const next = Boolean(open && fabAnchorAt(readAtom) && responseOptionsAvailable());
+    const next = open && responseOffer(readAtom).opens;
     if (next === optionsOpen.peek()) {
       if (next && focus) focusResponseOption(focus);
       return next;
@@ -494,22 +485,6 @@ export function createSelectionComposer({
     return next;
   }
 
-  // Whether Other responses would open on the bar's target, which its trigger and its
-  // key say, read through `get`.
-  const optionsAvailable = (get          ) => {
-    const anchor = fabAnchorAt(get);
-    return Boolean(
-      anchor &&
-      (reactionEmoji().length > 0 || (anchor.quote && !designModeActive(get))) &&
-      responseOptionsAvailable(get),
-    );
-  };
-  // The trigger in the field, which stands while any option does and takes a press
-  // while they would open (comment-bar.js, `ComposerField`).
-  const optionsTrigger = (get          ) => ({
-    hidden: !responseOptionsAvailable(get),
-    disabled: !optionsAvailable(get),
-  });
   const toggleOptions = () =>
     setResponseOptions(!optionsOpen.peek(), { focus: "first" });
 
@@ -521,7 +496,8 @@ export function createSelectionComposer({
         (!composerOpen.peek() || (!pendingAbout.peek() && !pendingDrawing.peek())),
       ),
     );
-    if (optionsOpen.peek() && !responseOptionsAvailable()) setResponseOptions(false);
+    if (optionsOpen.peek() && !responseOffer(readAtom).stands)
+      setResponseOptions(false);
   }
 
   function resetResponseOptions() {
@@ -675,7 +651,7 @@ export function createSelectionComposer({
       !alike(composerRecord(ctx)?.drawing ?? null, pendingDrawing.peek())
     ) {
       saveComposerDraft();
-      rememberWriting(box()?.input ?? null);
+      rememberWriting(commentBox()?.input ?? null);
     }
   }
   // A capture arrives with its passage and bytes together. Opening and attaching in one
@@ -714,7 +690,7 @@ export function createSelectionComposer({
         syncSuggestMode();
       },
       {
-        input: box()?.input ?? null,
+        input: commentBox()?.input ?? null,
         box: () => syncComposer.composition()?.frame ?? null,
       },
     );
@@ -794,8 +770,8 @@ export function createSelectionComposer({
         hasContent: Boolean(record.text || record.drawing),
         // A detached draft's destination is its native editor, not a guessed passage.
         // Arrival clears covering surfaces before this same field is materialized.
-        where: anchorTravelAt(record.anchor) ?? box()?.input ?? document.body,
-        input: () => (openOn(ctx) ? (box()?.input ?? null) : null),
+        where: anchorTravelAt(record.anchor) ?? commentBox()?.input ?? document.body,
+        input: () => (openOn(ctx) ? (commentBox()?.input ?? null) : null),
         frame: () => (openOn(ctx) ? (syncComposer.composition()?.field ?? null) : null),
         close: () => {
           if (openOn(ctx)) leaveForThread();
@@ -824,9 +800,7 @@ export function createSelectionComposer({
       // What the box is about, as its bar names it (surface.js, `paintFab`).
       accessibleName: (get) => {
         const anchor = get(barAnchor.atom);
-        const label = anchor
-          ? anchorLabel(anchor, get(pendingAbout.atom)).replace(/^§\s*/, "")
-          : "";
+        const label = anchor ? targetName(anchor, get(pendingAbout.atom)) : "";
         return label ? `Comment on ${label}` : "Comment";
       },
       sends: () => (suggesting.peek() ? "suggest" : "comment"),
@@ -996,7 +970,7 @@ export function createSelectionComposer({
       "click",
       (event) => {
         event.preventDefault();
-        if (optionsAvailable(readAtom)) toggleOptions();
+        if (responseOffer(readAtom).opens) toggleOptions();
       },
       { signal },
     );
@@ -1038,9 +1012,9 @@ export function createSelectionComposer({
         beginFabFocus(),
         pendingAnchor.peek(),
         () => epoch === composerEpoch,
-      ).then(() => {
+      ).then((landed) => {
         const now = session.peek();
-        if (now.box === made && now.writing && !input.matches(":focus-within"))
+        if (!landed && now.box === made && now.writing)
           session.set({ ...now, writing: false });
       });
     }
@@ -1076,7 +1050,7 @@ export function createSelectionComposer({
   function mount() {
     declareResponseOptionKeys();
     onCurrentLocation((node                ) => {
-      if (node && optionsOpen.peek() && !box()?.bar.contains(node))
+      if (node && optionsOpen.peek() && !commentBox()?.bar.contains(node))
         setResponseOptions(false);
     });
   }
@@ -1094,7 +1068,7 @@ export function createSelectionComposer({
   const responseOptionKeys = Atom.make((get)                      => {
     if (!responseOptionsAreOpen(get)) return [];
     const onChoice = focusedResponseOption(get) !== null;
-    const { reactions } = shownOptions(get);
+    const { reactions } = responseOffer(get);
     const rows           = [
       ...(onChoice
         ? [
@@ -1159,9 +1133,9 @@ export function createSelectionComposer({
         closeLayer(
           () => setResponseOptions(false),
           () => {
-            const bar = box()?.bar;
-            const back = [box()?.input, bar?.querySelector(".lf-fab")].find((control) =>
-              control?.checkVisibility(),
+            const bar = commentBox()?.bar;
+            const back = [commentBox()?.input, bar?.querySelector(".lf-fab")].find(
+              (control) => control?.checkVisibility(),
             );
             if (back) focusDestination(back, "return");
           },
@@ -1171,7 +1145,6 @@ export function createSelectionComposer({
   }
 
   return {
-    box,
     standBox,
     // Whether the user writes in the box: in it now, or in the one a draw just took away.
     writing: () => session.peek().writing,
@@ -1182,9 +1155,6 @@ export function createSelectionComposer({
     setDraftDrawing,
     composerHolds,
     responseOptionsAreOpen,
-    responseOptionsAvailable,
-    optionsAvailable,
-    optionsTrigger,
     toggleOptions,
     setResponseOptions,
     syncResponseOptions,

@@ -179,6 +179,21 @@ function createApplication({
   let floatingPanel                                        ;
   let responseSurface                                          ;
   let reactions                                             ;
+  // What the comment box's bars act by, on whichever surface draws them
+  // (annotations/composing/comment-bar.js): the document's roots and the floating
+  // panel's, which composes its own.
+  const commentBox = Layer.succeed(CommentBox, {
+    admits: (bar) => responseSurface.bar.admits(bar),
+    refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
+    standBox: (bar, composer, inline) =>
+      responseSurface.bar.standBox(bar, composer, inline),
+    floatBar: (bar) => responseSurface.bar.floatBar(bar),
+    pressComment: () => responseSurface.bar.pressComment(),
+    pressRest: () => responseSurface.bar.pressRest(),
+    pressSuggest: () => responseSurface.bar.pressSuggest(),
+    optionsClosed: () => responseSurface.bar.optionsClosed(),
+    react: (emoji) => reactions.reactOnBar(emoji),
+  });
   let targets                                       ;
   let drawing                                            ;
   let regionCapture                                        ;
@@ -889,6 +904,7 @@ function createApplication({
       showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
+      commentBox,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -1024,21 +1040,7 @@ function createApplication({
       threadActions,
       commands: inlineView,
     }),
-    // What the comment box's bars act by, on whichever surface draws them
-    // (annotations/composing/comment-bar.js).
-    Layer.succeed(CommentBox, {
-      admits: (bar) => responseSurface.bar.admits(bar),
-      refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
-      standBox: (bar, composer, inline) =>
-        responseSurface.bar.standBox(bar, composer, inline),
-      floatBar: (bar) => responseSurface.bar.floatBar(bar),
-      pressComment: () => responseSurface.bar.pressComment(),
-      pressRest: () => responseSurface.bar.pressRest(),
-      pressSuggest: () => responseSurface.bar.pressSuggest(),
-      optionsClosed: () => responseSurface.bar.optionsClosed(),
-      optionsTrigger: (get) => responseSurface.bar.optionsTrigger(get),
-      react: (emoji) => reactions.reactOnBar(emoji),
-    }),
+    commentBox,
     pageMapActions({
       activate: annotations.activate,
       release: overlay?.releaseForMap,

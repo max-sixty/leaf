@@ -88,7 +88,6 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
-import { annotationMode, offlineInteractive } from "../state/context.js";
 import {
   keepsFocus,
   ListboxRef,
@@ -1464,8 +1463,6 @@ const LeafSays = Html.component({
     ),
 });
 
-const panelHoldsComment = !offlineInteractive && annotationMode !== "overlay";
-
 export const FloatingPanelView = Html.component({
   name: "FloatingPanelView",
   props: FloatingPanelProps,
@@ -1943,7 +1940,7 @@ export const FloatingPanelView = Html.component({
                   .key("response")
                   .class("lf-fp-response")
                   .children(
-                    panelHoldsComment && h.reads.comment === "home"
+                    h.reads.comment === "panel"
                       ? CommentBar(h, { key: "comment", props: { surface: "panel" } })
                       : null,
                   ),

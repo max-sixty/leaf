@@ -45,7 +45,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
-import { standingBox } from "./composing/selection.js";
+import { commentBox } from "./composing/selection.js";
 import {
   barChoices,
   barRaised,
@@ -454,8 +454,8 @@ export function createReactionController({
   function closeReact(active                ) {
     const from = reactFrom();
     const trigger = pickerFor(reactSurface.peek())?.trigger;
-    const bar = standingBox()?.bar;
-    const input = standingBox()?.input ?? null;
+    const bar = commentBox()?.bar;
+    const input = commentBox()?.input ?? null;
     const owed =
       Boolean(bar?.contains(from)) ||
       marginOffer?.contains(active) ||

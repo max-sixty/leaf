@@ -78,12 +78,7 @@ import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import {
-  annotationMode,
-  DocumentConfig,
-  offlineInteractive,
-  runtime,
-} from "./state/context.js";
+import { DocumentConfig, runtime } from "./state/context.js";
 import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
 import { Presence } from "./state/presence.js";
 import {
@@ -238,8 +233,6 @@ const viewerView = (h                                   , opening               
       })
     : null;
 
-const floatsComment = !offlineInteractive && annotationMode === "overlay";
-
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
@@ -285,7 +278,7 @@ export const ChromeRoot = Html.component({
         // own annotations stands it in the floating panel's row instead. It stands
         // ahead of the imperative chrome, as the box Tab leaves for the page behind it
         // and the panel after it.
-        floatsComment && h.reads.comment === "home"
+        h.reads.comment === "floating"
           ? CommentBar(h, { key: "comment", props: { surface: "floating" } })
           : null,
         h.div

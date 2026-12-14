@@ -124,6 +124,8 @@ import {
   composerOpen,
   composerStands,
   refusedSeats,
+  responseOffer,
+  targetName,
 } from "./comment-bar.js";
 
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
@@ -160,7 +162,7 @@ import {
   pointerAt,
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
-import { anchorLabel, draftWords } from "../../records/thread/messages.js";
+import { draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
 import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -276,8 +278,8 @@ export function createResponseSurface({
   let fabPoint                 = null;
   // The bar standing now (selection.js, `standBox`), the field in it, and whether an
   // outlet draws it, as the comment's seat says (comment-bar.js, `commentSeatAtom`).
-  const fabBar = () => composer.box()?.bar ?? null;
-  const fabInput = () => composer.box()?.input ?? null;
+  const fabBar = () => commentBox()?.bar ?? null;
+  const fabInput = () => commentBox()?.input ?? null;
   const seated = (get           = readAtom) => get(commentSeatAtom) !== null;
   // Whether the bar stands in flow: an outlet's, or the floating panel's row on a page
   // that draws its own annotations, where nothing floats it.
@@ -527,7 +529,7 @@ export function createResponseSurface({
   // target is chosen and what it is called from the same state (comment-bar.js).
   function paintFab() {
     composer.syncResponseOptions(fabAnchor.peek());
-    composer.box()?.sync();
+    commentBox()?.sync();
   }
   // The bar taken down: no anchor, no placement, no open responses or composer. Both
   // ways it goes, put away and refused room on opening, end here.
@@ -707,7 +709,6 @@ export function createResponseSurface({
     showFab(anchor, { reveal: true });
     void landFabFocus(handoff, anchor, () => sameAnchor(anchor, fabAnchor.peek()));
   }
-  const fabOptionsAvailable = (get          ) => composer.optionsAvailable(get);
   const showFabOptions = ({ reaction = false } = {}) =>
     composer.setResponseOptions(true, { focus: reaction ? "reaction" : "first" });
   // The response field follows any selection that stores page words. Even a one-character
@@ -942,7 +943,7 @@ export function createResponseSurface({
         readAtom(composerOpen.atom) && stands() && sameAnchor(anchor, fabAnchor.peek()),
     );
     return fabPositioned().then((positioned) => {
-      if (handoff !== fabFocusHandoff) return;
+      if (handoff !== fabFocusHandoff) return false;
       const taken = pageSelection();
       const words = taken ? selectionAnchor(taken) : null;
       const landed =
@@ -954,7 +955,12 @@ export function createResponseSurface({
           focusDestination(input, "move");
           if (inFlow()) scrollIntoView(input, { block: "nearest" });
         });
-      if (!landed) endFabFocus();
+      // Landed, the user is writing there, which no longer opens the box: the field's
+      // focus keeps the mark from here (`fieldFocused`), and an outlet off the window
+      // turns the box away again (`admits`).
+      if (landed) fabFocusHandoff = null;
+      else endFabFocus();
+      return landed;
     });
   }
 
@@ -1660,7 +1666,7 @@ export function createResponseSurface({
     // since `c` opens the box on them, as a box holding words shows them. The bar draws
     // the face (comment-bar.js).
     const draft = keptDraft(target.anchor);
-    const label = anchorLabel(target.anchor, null).replace(/^§\s*/, "");
+    const label = targetName(target.anchor, null);
     barRest.set({ label, words: draft ? draftWords(draft) : "", key });
     const arrived = !resting;
     resting = target;
@@ -1752,7 +1758,7 @@ export function createResponseSurface({
                         command: "comment.options",
                         keys: optionsOpen || fabHoldAt(get) ? [] : ["Tab"],
                         title: "other responses",
-                        does: fabOptionsAvailable(get)
+                        does: responseOffer(get).opens
                           ? ("runs"         )
                           : ("unavailable"         ),
                       },
@@ -1820,7 +1826,6 @@ export function createResponseSurface({
       pressRest,
       pressSuggest: composer.pressSuggest,
       optionsClosed: composer.optionsClosed,
-      optionsTrigger: composer.optionsTrigger,
     },
     mount,
   };

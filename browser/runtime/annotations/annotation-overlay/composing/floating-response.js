@@ -276,13 +276,6 @@ export function createFloatingResponsePlacement({
         : "bottom";
     };
   }
-  const fabFits = () => {
-    const boundary = floatBoundary();
-    return (
-      boundary.width > 0 &&
-      Math.ceil(boundary.width) >= Math.ceil(fabBar.getBoundingClientRect().width)
-    );
-  };
   // The editing observer reports size and horizontal target movement: a target moved
   // without resizing must let the shared placement rule choose its side again, while
   // one moved only vertically is carried by its anchor. A compact strip observes layout
@@ -722,9 +715,7 @@ export function createFloatingResponsePlacement({
     place: placeFab,
     stop: stopFabPositioning,
     frame: fabFrameAt,
-    fits: fabFits,
     withhold: withholdFab,
-    stoodAgain,
     withheld: (get           = readAtom) => get(fabWithheld.atom),
     release: () => {
       editingAttachment = null;

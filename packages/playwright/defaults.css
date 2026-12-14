@@ -767,6 +767,13 @@ lf-trace-bookmark {
   box-shadow: none;
   outline: 0;
 }
+/* The stage Viewer is handed fills the canvas, so its size is the canvas's, and holds
+ * the capture's source image, stretched over it as a playback frame is not. */
+.lf-trace-image-stage {
+  position: absolute;
+  inset: 0;
+}
+.lf-trace-image-stage > img,
 .lf-trace-canvas > img {
   position: absolute;
   inset: 0;

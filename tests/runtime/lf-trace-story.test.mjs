@@ -181,7 +181,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () => {
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
@@ -229,14 +229,36 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     _tag: "CommittedPicture",
     id: "i1",
     viewed: true,
-    focused: false,
   });
   assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
+test("a capture that stands while focus is in the image viewport takes the focus", () =>
+  story((s) => {
+    const focusing = () =>
+      s.pending.flatMap((/** @type {any} */ { command }) =>
+        command.name === "HtmlCommand.focus" ? [command.args.ref.key] : [],
+      );
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
+    assert.deepEqual(focusing(), []);
+    s.send({ _tag: "FocusedViewport", holds: true });
+    // A move between captures inside the viewport leaves the focus there.
+    s.send({ _tag: "FocusedViewport", holds: true });
+    s.send({ _tag: "CommittedPicture", id: "i2", viewed: true });
+    assert.deepEqual(focusing(), ["Trace.canvas[i2]"]);
+    for (const { command } of [...s.pending]) s.resolve(command, Component.noop);
+    // A capture that fails to show takes nothing, and focus that leaves the viewport
+    // leaves the next capture to stand without it.
+    s.send({ _tag: "CommittedPicture", id: "i3", viewed: false });
+    assert.deepEqual(focusing(), []);
+    s.send({ _tag: "FocusedViewport", holds: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
+    assert.deepEqual(focusing(), []);
+  }));
+
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 300 });
     s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
@@ -247,7 +269,7 @@ test("a frame that fails to decode takes no capture's place, and playback moves 
 
 test("pausing keeps where playback stood for the tab", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 50 });
     assert.equal(kept(s), undefined);
@@ -258,7 +280,7 @@ test("pausing keeps where playback stood for the tab", () =>
 
 test("a press on Play carries what it saw as the pointer went down across a clock change", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "PressedPlay", pointerId: 3 });
     // Playback ends before the click that ends the press.
@@ -428,7 +450,7 @@ test("a page with no image shows none, so no capture stands for it", () =>
     (s) => {
       s.send({ _tag: "ChoseScope", scope: "page" });
       settleKept(s);
-      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
       assert.equal(s.model.shown, "i1");
       s.send({ _tag: "ChoseScope", scope: "blank" });
       settleKept(s);

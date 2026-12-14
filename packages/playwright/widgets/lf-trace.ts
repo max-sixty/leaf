@@ -880,6 +880,9 @@ const Model = Schema.Struct({
   // The image viewport's width, zero while the recording is hidden, and -1 until
   // measured.
   viewportWidth: Schema.Number,
+  // Whether focus is in the image viewport, as its focusin and focusout say, so a
+  // capture that takes the last one's place takes the reader's focus from it.
+  viewportFocused: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -963,11 +966,8 @@ const Message = UiSchema.TaggedEnum({
   PressedScale: { scale: Schema.Literals(["fit", "actual"]) },
   ZoomedImage: { factor: Schema.Number },
   PannedImage: { x: Schema.Number, y: Schema.Number },
-  CommittedPicture: {
-    id: Schema.String,
-    viewed: Schema.Boolean,
-    focused: Schema.Boolean,
-  },
+  CommittedPicture: { id: Schema.String, viewed: Schema.Boolean },
+  FocusedViewport: { holds: Schema.Boolean },
   InspectedPicture: { id: Schema.String, view: ImageView, ratio: Schema.Number },
   ScaledPicture: { id: Schema.String, ratio: Schema.Number, canvas: Size },
   GrabbedPicture: { touch: Schema.Boolean },
@@ -1526,7 +1526,6 @@ const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
-const SourceImgRef = Html.ref("Trace.source-img", "img");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
 const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
@@ -1582,29 +1581,20 @@ const completedViewer = (viewer: Viewer | null): viewer is CompletedViewer =>
   typeof viewer.imageData.x === "number" &&
   typeof viewer.imageData.y === "number" &&
   typeof viewer.imageData.ratio === "number";
-// Whether focus is in `box`: whether the active element of the box's tree, where a host
-// stands for focus inside its own shadow tree, is the box or inside it. Unlike
-// `:focus-within`, it still holds while the window is in the background.
-const holdsFocus = (box: Element) => {
-  const root = box.getRootNode();
-  return (
-    (root instanceof Document || root instanceof ShadowRoot) &&
-    box.contains(root.activeElement)
-  );
-};
 
 // A part's datum marks (`marks`), which Viewer's image takes while it is on screen.
 const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
 const MARKS = Object.keys(datumMarks("", null));
 
-// One capture's Viewer, on the canvas the view draws for it, which Viewer draws in
-// beside the capture's image. It prepares once the canvas has room, with a `Busy`
-// holding readiness until the source decodes, Viewer views it, and its pixels decode
-// before the Mount fits or applies the scope's image view and tells `update` they
-// stand, or that they could not. From then it follows the view the args name, tells
-// `update` what the reader's drags and pinches made of it, refits on a resize, and
-// marks Viewer's image as the comment target while it is the one on screen. Its release
-// retires the Viewer.
+// One capture's Viewer, on the stage the view draws for it in its canvas: the stage
+// holds the capture's source image and fills the canvas, and Viewer, handed the stage,
+// views the image it finds there and draws beside the stage, in the canvas. It prepares
+// once the stage has room, with a `Busy` holding readiness until Viewer has the source
+// loaded, views it, and its pixels decode before the Mount fits or applies the scope's
+// image view and tells `update` they stand, or that they could not. From then it
+// follows the view the args name, tells `update` what the reader's drags and pinches
+// made of it, refits on a resize, and marks Viewer's image as the comment target while
+// it is the one on screen. Its release retires the Viewer.
 const ViewPicture = Mount.makeStream(
   "ViewTracePicture",
   {
@@ -1617,28 +1607,20 @@ const ViewPicture = Mount.makeStream(
       playing: Schema.Boolean,
     },
   },
-  (canvas: HTMLElement, initial, changes) =>
-    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+  (stage: HTMLElement, initial, changes) =>
+    Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const source = Option.getOrNull(
-          yield* refs.lookup(SourceImgRef.at(initial.id)),
-        );
-        if (!source) return;
-        // The viewport the captures stand in, where focus on the last capture hands to
-        // this one as it stands.
-        const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
         let viewer: Viewer | null = null;
         let committed: CompletedViewer | null = null;
         let applying = false;
         let applied: InspectionView | null | undefined;
-        // The canvas size the last fit filled. A hidden canvas has none, so a fit asked
-        // for there waits for `resized` to bring the canvas back.
+        // The stage size the last fit filled. A hidden stage has none, so a fit asked
+        // for there waits for `resized` to bring the stage back.
         let fitted: { width: number; height: number } | null = null;
         const fit = (shown: CompletedViewer) => {
-          const { clientWidth: width, clientHeight: height } = canvas;
+          const { clientWidth: width, clientHeight: height } = stage;
           fitted = width ? { width, height } : null;
           if (!fitted) return;
           const view = args.view;
@@ -1668,11 +1650,11 @@ const ViewPicture = Mount.makeStream(
         };
         const report = (shown: CompletedViewer) => {
           if (applying || shown !== committed) return;
-          const width = canvas.clientWidth;
+          const width = stage.clientWidth;
           const { width: pixels, x, y, ratio } = shown.imageData;
           applied = { width: pixels / width, x: x / width, y: y / width };
           send(Message.InspectedPicture({ id: args.id, view: applied, ratio }));
-          layoutChanged(canvas);
+          layoutChanged(stage);
         };
         const mark = () => {
           const image = committed?.image;
@@ -1690,93 +1672,83 @@ const ViewPicture = Mount.makeStream(
           if (committed) return;
           viewer?.destroy();
           viewer = null;
-          send(
-            Message.CommittedPicture({ id: args.id, viewed: false, focused: false }),
-          );
+          send(Message.CommittedPicture({ id: args.id, viewed: false }));
         };
         const prepare = () => {
-          if (viewer || committed || !canvas.clientWidth) return;
+          if (viewer || committed || !stage.clientWidth) return;
           // Viewer clears its canvas before decoding a replacement. Prepare its complete
           // surface separately; only public viewed + decoded pixels can replace the
-          // committed capture and its exact comment identity.
-          source.decode().then(() => {
-            if (viewer || committed || !canvas.isConnected) return;
-            const made: Viewer = new Viewer(source, {
-              inline: true,
-              // The page owns this inline surface. Viewer backdrop dismissal emulates a
-              // click after touch scrolling, even without a tap.
-              backdrop: false,
-              title: false,
-              navbar: false,
-              toolbar: false,
-              button: false,
-              tooltip: false,
-              transition: false,
-              keyboard: false,
-              focus: false,
-              initialCoverage: 1,
-              minWidth: 1,
-              minHeight: 1,
-              rotatable: false,
-              scalable: false,
-              rotateOnGesture: false,
-              zoomOnWheel: false,
-              slideOnWheel: false,
-              toggleOnDblclick: false,
-              move: (event) => {
-                // Before the browser claims pan-y, even a page swipe can produce
-                // horizontal movement. Playback leaves touch movement to the page; a tap
-                // pauses for inspection and enables image dragging.
-                const original = event.detail.originalEvent;
-                if (
-                  original instanceof PointerEvent &&
-                  original.pointerType === "touch" &&
-                  args.playing
-                ) {
-                  event.preventDefault();
-                  return;
-                }
-                if (original) send(Message.InspectedEvidence());
-              },
-              zoom: (event) => {
-                if (event.detail.originalEvent) send(Message.InspectedEvidence());
-              },
-              view: (event) =>
-                event.detail.image.addEventListener("error", failed, { once: true }),
-              viewed: (event) => {
-                event.detail.image.decode().then(() => {
-                  if (viewer !== made || committed) return;
-                  if (!completedViewer(made)) return failed();
-                  // Leaf owns container resize so unchanged window signals leave the
-                  // inspected image alone. Viewer otherwise refits it on every signal.
-                  window.removeEventListener("resize", made.onResize);
-                  committed = made;
-                  // The commit's message goes first, so `update` takes the scale the
-                  // fit reports as the shown capture's.
-                  send(
-                    Message.CommittedPicture({
-                      id: args.id,
-                      viewed: true,
-                      focused: holdsFocus(viewport ?? canvas),
-                    }),
-                  );
-                  fit(made);
-                  mark();
-                }, failed);
-              },
-              moved: () => {
-                if (completedViewer(made)) report(made);
-              },
-              zoomed: () => {
-                if (completedViewer(made)) report(made);
-              },
-            });
-            viewer = made;
-          }, failed);
+          // committed capture and its exact comment identity. Viewer waits for the
+          // stage's source image to load, or fail, before it builds.
+          const made: Viewer = new Viewer(stage, {
+            inline: true,
+            // The page owns this inline surface. Viewer backdrop dismissal emulates a
+            // click after touch scrolling, even without a tap.
+            backdrop: false,
+            title: false,
+            navbar: false,
+            toolbar: false,
+            button: false,
+            tooltip: false,
+            transition: false,
+            keyboard: false,
+            focus: false,
+            initialCoverage: 1,
+            minWidth: 1,
+            minHeight: 1,
+            rotatable: false,
+            scalable: false,
+            rotateOnGesture: false,
+            zoomOnWheel: false,
+            slideOnWheel: false,
+            toggleOnDblclick: false,
+            move: (event) => {
+              // Before the browser claims pan-y, even a page swipe can produce
+              // horizontal movement. Playback leaves touch movement to the page; a tap
+              // pauses for inspection and enables image dragging.
+              const original = event.detail.originalEvent;
+              if (
+                original instanceof PointerEvent &&
+                original.pointerType === "touch" &&
+                args.playing
+              ) {
+                event.preventDefault();
+                return;
+              }
+              if (original) send(Message.InspectedEvidence());
+            },
+            zoom: (event) => {
+              if (event.detail.originalEvent) send(Message.InspectedEvidence());
+            },
+            view: (event) =>
+              event.detail.image.addEventListener("error", failed, { once: true }),
+            viewed: (event) => {
+              event.detail.image.decode().then(() => {
+                if (viewer !== made || committed) return;
+                if (!completedViewer(made)) return failed();
+                // Leaf owns container resize so unchanged window signals leave the
+                // inspected image alone. Viewer otherwise refits it on every signal.
+                window.removeEventListener("resize", made.onResize);
+                committed = made;
+                // The commit's message goes first, so `update` takes the scale the
+                // fit reports as the shown capture's.
+                send(Message.CommittedPicture({ id: args.id, viewed: true }));
+                fit(made);
+                mark();
+              }, failed);
+            },
+            moved: () => {
+              if (completedViewer(made)) report(made);
+            },
+            zoomed: () => {
+              if (completedViewer(made)) report(made);
+            },
+          });
+          viewer = made;
         };
-        // A hidden canvas has no room to prepare in, and releases the page.
+        // A hidden stage has no room to prepare in, and releases the page.
         const resized = () => {
-          if (!canvas.clientWidth) {
+          if (!stage.clientWidth) {
             if (!committed) {
               viewer?.destroy();
               viewer = null;
@@ -1785,25 +1757,16 @@ const ViewPicture = Mount.makeStream(
           }
           if (!committed) return prepare();
           if (
-            fitted?.width === canvas.clientWidth &&
-            fitted.height === canvas.clientHeight
+            fitted?.width === stage.clientWidth &&
+            fitted.height === stage.clientHeight
           )
             return;
           committed.resize();
           fit(committed);
-          layoutChanged(canvas);
+          layoutChanged(stage);
         };
         const sizes = sizeObserver(resized);
-        sizes.observe(canvas);
-        // A press on the image stops playback to inspect it, and puts the user on it,
-        // since Viewer takes the press's default. A touch press may start page
-        // scrolling; its tap or drawing claim decides.
-        canvas.addEventListener(
-          "pointerdown",
-          (event) =>
-            send(Message.GrabbedPicture({ touch: event.pointerType === "touch" })),
-          { signal: yield* Effect.abortSignal },
-        );
+        sizes.observe(stage);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             sizes.disconnect();
@@ -2581,15 +2544,11 @@ function draw(
           "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
         ...(standing && frameMarks ? frameMarks.attrs : {}),
       })
-      .onMount(
-        ViewPicture({
-          id: image.id,
-          width: image.width,
-          height: image.height,
-          view: imageView,
-          marks: standing && viewerMarks ? viewerMarks.attrs : null,
-          playing: model.playing,
-        }),
+      // A press on the image stops playback to inspect it, and puts the user on it,
+      // since Viewer takes the press's default. A touch press may start page
+      // scrolling; its tap or drawing claim decides.
+      .on("pointerdown", ({ pointerType }) =>
+        Message.GrabbedPicture({ touch: pointerType === "touch" }),
       );
     // The arrows pan the image the user is on.
     const keyed = withKeys(
@@ -2615,13 +2574,27 @@ function draw(
       },
       (keys) =>
         keys.scope(canvas).children(
-          h.img.ref(SourceImgRef.at(image.id)).attrs({
-            src: scopedMediaUrl(image.url),
-            alt: label,
-            width: String(image.width),
-            height: String(image.height),
-            hidden: standing ? "" : undefined,
-          }),
+          h.div
+            .class("lf-trace-image-stage")
+            .onMount(
+              ViewPicture({
+                id: image.id,
+                width: image.width,
+                height: image.height,
+                view: imageView,
+                marks: standing && viewerMarks ? viewerMarks.attrs : null,
+                playing: model.playing,
+              }),
+            )
+            .children(
+              h.img.attrs({
+                src: scopedMediaUrl(image.url),
+                alt: label,
+                width: String(image.width),
+                height: String(image.height),
+                hidden: standing ? "" : undefined,
+              }),
+            ),
           h.span
             .class("lf-trace-image-status")
             .children(
@@ -2981,6 +2954,13 @@ function draw(
                 h.div
                   .ref(ImageViewportRef)
                   .class(IMAGE_VIEWPORT)
+                  // Focus stays in the viewport while the window is in the
+                  // background, where the document has lost focus but kept its
+                  // active element, so a capture that stands meanwhile takes it.
+                  .on("focusin", () => Message.FocusedViewport({ holds: true }))
+                  .on("focusout", ({ within }) =>
+                    Message.FocusedViewport({ holds: within || !document.hasFocus() }),
+                  )
                   .attrs({
                     style: extent
                       ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
@@ -3304,6 +3284,7 @@ const initialModel = (props: Props): Model => {
     answered: null,
     appliedInspectionSeq: 0,
     viewportWidth: -1,
+    viewportFocused: false,
     treeOpen: false,
   };
 };
@@ -3541,11 +3522,11 @@ export const Trace = Html.component({
         }),
       );
     },
-    CommittedPicture: ($, { id, viewed, focused }) => {
+    CommittedPicture: ($, { id, viewed }) => {
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
       const next = { ...model, shown: id, viewed, frame: null };
-      return focused
+      return viewed && model.viewportFocused
         ? commit($, next, HtmlCommand.focus(CanvasRef.at(id), noop))
         : commit($, next);
     },
@@ -3567,6 +3548,7 @@ export const Trace = Html.component({
         : $.model.playing && $.model.viewed
           ? $.evolve({ frame: id, failed: null })
           : $,
+    FocusedViewport: ($, { holds }) => $.evolve({ viewportFocused: holds }),
     MeasuredViewport: ($, { width }) =>
       width === 0 && $.model.playing
         ? commit($, {

@@ -72,6 +72,7 @@ import {
   Option,
   Renderer,
   Schema,
+  Stream,
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -95,6 +96,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, Press } from "/runtime/lib/effect-helpers.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
@@ -1061,7 +1063,12 @@ export const Board = Html.component({
           regions
             .region(root, { name: "" })
             .ref(BoardRoot)
-            .onMount(MoveCards({}))
+            .onMount(
+              MoveCards({
+                placement: exhibit ? null : placement,
+                follow: !drag?.pointer,
+              }),
+            )
             .children(
               columnViews,
               pointer
@@ -1092,89 +1099,150 @@ export const Board = Html.component({
 
 // ---------- MoveCards Mount (each card's glide) ----------
 
-// The id each card's glide carries, so a draw that moves the card again finds it.
+// The id each card's glide carries, so a move that supersedes it finds it.
 const GLIDE = "lf-board-glide";
 const glideOf = (card: Element) =>
   card.getAnimations().find((played) => played.id === GLIDE);
 
 type Box = { readonly left: number; readonly top: number };
-type Stand = { readonly painted: Box; readonly laid: Box };
+type Boxes = Readonly<Record<string, Box>>;
 
-// Where each of the board's cards stands, from the board's corner, so the board's own
-// sideways scroll moves none of them: where it is painted, and where its layout puts it,
-// which differ by the glide still moving it.
-const standsOn = (host: HTMLElement) => {
+// The board's cards, and each one's box from the board's corner, so the board's own
+// sideways scroll moves none of them.
+const cardsOn = (host: HTMLElement) => [
+  ...host.querySelectorAll<HTMLElement>(":scope > lf-column > lf-card"),
+];
+const boxIn = (host: HTMLElement, hostBox: DOMRect, card: HTMLElement): Box => {
+  const box = card.getBoundingClientRect();
+  return {
+    left: box.left - hostBox.left + host.scrollLeft,
+    top: box.top - hostBox.top + host.scrollTop,
+  };
+};
+
+// Where each card stands now, keeping a gliding card's last box, which its glide's
+// transform would otherwise move.
+const measured = (host: HTMLElement, boxes: Boxes): Boxes => {
   const hostBox = host.getBoundingClientRect();
-  return new Map(
-    [...host.querySelectorAll<HTMLElement>(":scope > lf-column > lf-card")].map(
-      (card): [HTMLElement, Stand] => {
-        const box = card.getBoundingClientRect();
-        const painted = {
-          left: box.left - hostBox.left + host.scrollLeft,
-          top: box.top - hostBox.top + host.scrollTop,
-        };
-        const shift = glideOf(card)
-          ? new window.DOMMatrix(getComputedStyle(card).transform)
-          : null;
-        const laid = shift
-          ? { left: painted.left - shift.m41, top: painted.top - shift.m42 }
-          : painted;
-        return [card, { painted, laid }];
-      },
-    ),
+  return Object.fromEntries(
+    cardsOn(host).map((card) => [
+      card.id,
+      (glideOf(card) && boxes[card.id]) || boxIn(host, hostBox, card),
+    ]),
   );
 };
 
-/** Each card the board's draw moves glides from where it was painted to where it now
- *  stands, read around each flush that writes the page (`Renderer.onFlush`), so a move
- *  that reverses one still under way starts where the card is. A moved card the user
- *  is on comes into view where it lands first, as a move by its keys or a phone's
- *  button takes the view with the card. */
-const MoveCards = Mount.make("BoardMoveCards", {}, (host: HTMLElement) =>
-  Effect.gen(function* () {
-    let before = new Map<HTMLElement, Stand>();
-    yield* Renderer.onFlush({
-      before: () => {
-        before = standsOn(host);
-      },
-      after: () => {
-        const after = standsOn(host);
-        const moved = [...before].flatMap(([card, was]) => {
-          const now = after.get(card);
-          return now &&
-            (was.laid.left !== now.laid.left || was.laid.top !== now.laid.top)
-            ? [{ card, from: was.painted, to: now.laid }]
-            : [];
-        });
-        before = new Map();
-        if (!moved.length) return;
-        for (const { card } of moved) glideOf(card)?.cancel();
-        const on = (host.getRootNode() as Document | ShadowRoot).activeElement;
-        const followed = on && moved.find(({ card }) => card.contains(on));
-        if (followed)
-          scrollIntoView(followed.card, { behavior: "smooth", block: "nearest" });
-        const glides = moved.flatMap(({ card, from, to }) => {
-          const played = motion(
-            card,
-            [
-              {
-                transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
+// Each card whose place changed from `prev` to `next` glides from where it was
+// painted to where it stands: from its last box, or, where a glide still moves it,
+// from that glide's current frame. Each moved card is measured where it lands, before
+// its glide starts. With `follow`, a moved card the user is on first comes into view
+// where it lands, as a move by its keys or a phone's button takes the view with it.
+function glided(
+  host: HTMLElement,
+  boxes: Boxes,
+  prev: Placement,
+  next: Placement,
+  follow: boolean,
+): Boxes {
+  const changed = new Set<string>();
+  for (const column of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+    const was = prev[column] ?? [];
+    const now = next[column] ?? [];
+    if (was.length !== now.length || was.some((id, i) => id !== now[i]))
+      for (const id of now) changed.add(id);
+  }
+  const moved = cardsOn(host).flatMap((card) => {
+    if (!changed.has(card.id)) return [];
+    const before = boxes[card.id];
+    const prior = glideOf(card);
+    let from = before;
+    if (
+      prior &&
+      before &&
+      prior.playState !== "finished" &&
+      prior.playState !== "idle"
+    ) {
+      const transform = getComputedStyle(card).transform;
+      if (transform && transform !== "none") {
+        const shift = new window.DOMMatrix(transform);
+        from = { left: before.left + shift.m41, top: before.top + shift.m42 };
+      }
+    }
+    prior?.cancel();
+    return [{ card, from }];
+  });
+  if (!moved.length) return measured(host, boxes);
+  const on = follow && (host.getRootNode() as Document | ShadowRoot).activeElement;
+  const followed = on && moved.find(({ card }) => card.contains(on));
+  if (followed) scrollIntoView(followed.card, { behavior: "smooth", block: "nearest" });
+  const hostBox = host.getBoundingClientRect();
+  const landed: Record<string, Box> = {};
+  const glides = moved.flatMap(({ card, from }) => {
+    const to = boxIn(host, hostBox, card);
+    landed[card.id] = to;
+    if (!from || (from.left === to.left && from.top === to.top)) return [];
+    const played = motion(
+      card,
+      [
+        { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
+        { transform: "none" },
+      ],
+      motionTime("--lf-motion-mark", card),
+    );
+    if (!played) return [];
+    played.id = GLIDE;
+    return [played.finished];
+  });
+  layoutChanged(host);
+  if (glides.length) void Promise.allSettled(glides).then(() => layoutChanged(host));
+  return { ...measured(host, boxes), ...landed };
+}
+
+/** Each placement the board draws glides the cards it moves (`glided`), and
+ *  each change to the board's size reads their boxes again.
+ *
+ *  A FLIP needs where each card stood before the draw that moves it. Effect UI's form
+ *  for that, `Renderer.onFlush`, hears every write to the tree, which is the whole
+ *  page, so it would read every card's box on every draw anywhere, a keystroke in a
+ *  comment included. So the Mount keeps each card's box from the board's last draw
+ *  instead, and hears only its own args. What that costs: a box goes stale where a
+ *  card moves or changes size without a draw of the board's placement or a change to
+ *  the board's size, such as one whose words reflow in a column that keeps its width.
+ *  Its next move then glides from where it stood, a short slide the user takes in at a
+ *  glance, so it stays as it is. */
+const MoveCards = Mount.make(
+  "BoardMoveCards",
+  { args: { placement: Schema.NullOr(Placement), follow: Schema.Boolean } },
+  (host: HTMLElement, _args, changes) =>
+    Stream.merge(
+      changes,
+      listenEvents<undefined>((send) => {
+        const observer = sizeObserver(() => send(undefined));
+        observer.observe(host);
+        return () => observer.disconnect();
+      }),
+    ).pipe(
+      Stream.runFold(
+        () => ({ placement: null as Placement | null, boxes: {} as Boxes }),
+        (state, change) =>
+          change?.placement && state.placement
+            ? {
+                placement: change.placement,
+                boxes: glided(
+                  host,
+                  state.boxes,
+                  state.placement,
+                  change.placement,
+                  change.follow,
+                ),
+              }
+            : {
+                placement: change?.placement ?? state.placement,
+                boxes: measured(host, state.boxes),
               },
-              { transform: "none" },
-            ],
-            motionTime("--lf-motion-mark", card),
-          );
-          if (!played) return [];
-          played.id = GLIDE;
-          return [played.finished];
-        });
-        layoutChanged(host);
-        if (glides.length)
-          void Promise.allSettled(glides).then(() => layoutChanged(host));
-      },
-    });
-    return Component.noop;
-  }),
+      ),
+      Effect.as(Component.noop),
+    ),
 );
 
 export default defineWidget("lf-board", Board);

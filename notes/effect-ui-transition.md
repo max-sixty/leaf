@@ -754,4 +754,6 @@ whichever had focus, `Atom.kvs` reading its key only once and storing its defaul
 under a missing key (`state/storage.ts`, `preference`), and `open(true)` drawing a
 non-modal dialog through `show()`, which moves focus into it, so a dialog drawn open on
 load takes the page's focus (`internal/dom.ts`, `showDialog`; `lf-sample` sets the
-`open` attribute instead).
+`open` attribute instead), and `Renderer.onFlush` hearing every write to the tree, so a
+FLIP Mount in a one-tree app measures on every draw anywhere (`lf-board.ts`'s
+`MoveCards` keeps each card's last box instead).

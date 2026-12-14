@@ -3,7 +3,7 @@ import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { getService } from "../../base/document-context.js";
 import { UserInputs } from "../../dom/user-inputs.js";
 import { typesText } from "../../dom/focus-targets.js";
-import { unaccountedGesture } from "../../dom/widget-elements.js";
+import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import {
@@ -43,7 +43,7 @@ export function createEngagement({
     return (
       ((readAtom(composerOpenAtom) || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||
-      unaccountedGesture(readAtom) ||
+      dragHeld(readAtom) ||
       replyDraftsHold(retains) ||
       (active?.matches(TEXT_BOX) &&
         !retains(active) &&

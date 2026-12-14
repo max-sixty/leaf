@@ -22,6 +22,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
+import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
 const control = {
@@ -168,8 +169,16 @@ test("a discard made while no undo list is held is ordered once the list arrives
   clearDraft(rewriteContext("between"));
 });
 
+// ⌘Z pressed where the user stands, as the keyboard hears it, and what it runs done.
+const pressUndo = async () => {
+  hearKey(
+    new window.KeyboardEvent("keydown", { key: "z", ctrlKey: true, cancelable: true }),
+  );
+  await setImmediate();
+};
+
 test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
-  await hostKeyboard(t, [UndoKeys]);
+  await hostKeyboard(t, UndoKeys, undo.layer);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);
   applicationState.adopt(reading(["base"]));
@@ -227,7 +236,7 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   // LIFO recovery across interleaved newer logged gestures.
   applicationState.adopt(reading(["between", "base"]));
   await discard("third", "Third discarded rewrite");
-  await undo.undoLast();
+  await pressUndo();
   assert.equal(loadDraft(rewriteContext("third"))?.text, "Third discarded rewrite");
   clearDraft(rewriteContext("third"));
 
@@ -240,10 +249,10 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   } finally {
     blocked.dispose();
   }
-  await undo.undoLast();
+  await pressUndo();
   assert.equal(loadDraft(rewriteContext("second"))?.text, "Second discarded rewrite");
   clearDraft(rewriteContext("second"));
-  await undo.undoLast();
+  await pressUndo();
   assert.equal(loadDraft(rewriteContext("first"))?.text, "First discarded rewrite");
   clearDraft(rewriteContext("first"));
 });

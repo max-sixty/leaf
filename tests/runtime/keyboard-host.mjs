@@ -21,10 +21,10 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 /** The script running now ends, and what it queued runs. */
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** Host the keyboard for the length of the test `t`, with the views in `beside` that
- *  report to it as the chrome draws them, and read what it reads now.
- * @param {{ after: (fn: () => unknown) => void }} t @param {readonly any[]} beside */
-export async function hostKeyboard(t, beside = []) {
+/** Host the keyboard for the length of the test `t`, with a `view` that reports to it as
+ *  the chrome draws one, and the `layer` its presses run in, and read what it reads now.
+ * @param {{ after: (fn: () => unknown) => void }} t @param {any} [view] @param {any} [layer] */
+export async function hostKeyboard(t, view = null, layer = Layer.empty) {
   const Root = Html.component({
     name: "Root",
     model: Schema.Null,
@@ -33,17 +33,14 @@ export async function hostKeyboard(t, beside = []) {
     init: () => null,
     update: {},
     view: (h) =>
-      contents(h, [
-        Keys(h, { key: "keys" }),
-        ...beside.map((View, at) => View(h, { key: `beside-${at}` })),
-      ]),
+      contents(h, [Keys(h, { key: "keys" }), view && view(h, { key: "view" })]),
   });
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(
       BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    ).pipe(Effect.provide(Layer.merge(documentRuntime.layer, layer))),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));

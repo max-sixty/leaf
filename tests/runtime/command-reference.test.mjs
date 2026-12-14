@@ -265,6 +265,23 @@ test("an opening that keeps the user's passage starts them on Close", () =>
     { close: true },
   ));
 
+test("Enter in an empty search with nothing chosen presses no command", () =>
+  story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "PressedCommand", id: null });
+    assert.equal(s.pending.length, 0);
+    assert.equal(s.model.closing, false);
+  }));
+
+test("Enter in the search presses the first command the typed words match", () =>
+  story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "Searched", query: "align" });
+    s.send({ _tag: "PressedCommand", id: null }).expectExact(CloseReference);
+    assert.deepEqual(s.pending[0].command.args.picked, ALIGN);
+    s.resolve(CloseReference, null);
+  }));
+
 test("the quick shortcuts preference reads the catalog again where `?` was pressed", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });

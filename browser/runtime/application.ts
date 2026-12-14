@@ -39,7 +39,7 @@ import { refuseData } from "./host/widget-seat.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
-import { createUndo, undoLastLayer } from "./records/undo.js";
+import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
@@ -1044,7 +1044,7 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
-    undoLastLayer(undo),
+    undo.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,

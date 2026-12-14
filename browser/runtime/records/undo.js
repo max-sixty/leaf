@@ -193,7 +193,7 @@ import { ago, Presence } from "../state/presence.js";
 import { labelWords, quotedWords as quoted } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors } from "../transport/errors.js";
-import { dragHeld, unaccountedGesture } from "../dom/widget-elements.js";
+import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
@@ -332,18 +332,18 @@ function reactionPlace(event
 }
 
 // What a gesture did, in the words the page holds for it now.
-function gestureWords(event           , gesture                     ) {
+function gestureWords(get          , event           , gesture                     ) {
   if (event.emoji) return `${event.emoji} reaction on ${reactionPlace(event)}`;
   switch (event.kind) {
     case "resolve":
     case "unresolve": {
-      const thread = threadNamed(event.parent, readAtom(threadStateAtom));
+      const thread = threadNamed(event.parent, get(threadStateAtom));
       const name = thread ? quoted(threadName(thread), 48) : "a thread";
       return `${event.kind === "resolve" ? "resolved" : "reopened"} ${name}`;
     }
     case "edit": {
       // By the words taking it back gives the message again, which the user wrote.
-      const message = threadNamed(event.message, readAtom(threadStateAtom))?.msgs.find(
+      const message = threadNamed(event.message, get(threadStateAtom))?.msgs.find(
         ({ id }) => id === event.message,
       );
       const was = message?.edited?.id === event.id ? message.edited.was : null;
@@ -452,12 +452,17 @@ const seen = (where                                    ) => {
 
 const UNDO_KEYS = ["Mod+z"];
 
+// Whether the page holds a gesture no log read accounts for yet: one on its way to the
+// log, or a hand still down (dom/widget-elements.js, `dragHeld`). ⌘Z waits for it, as
+// its row says and its press checks.
+const unaccountedGesture = (get          ) =>
+  get(runtimeAtoms.unresolved).length > 0 || dragHeld(get);
+
 // The edits discarded on this page, newest last (`keepDiscard`).
 const discards = createStateAtom                    ([]);
 // The attempts of the gestures on their way to the log.
 const sendingFrom = (unresolved                                                  ) =>
   unresolved.map((entry) => entry.event.attempt);
-const sending = () => new Set(sendingFrom(readAtom(runtimeAtoms.unresolved)));
 // The attempts of the gestures the page can still take back: on their way to the
 // log, on the undo list, or in the discard stack. One taken back is in none. Null
 // between versions, when the page holds no undo list.
@@ -471,22 +476,22 @@ function takeableWith(get          ) {
     ...discarded.map(({ attempt }) => attempt),
   ]);
 }
-const takeable = () => takeableWith(readAtom);
 // Kept while its gesture can still be taken back.
 
-const gestures = new Map                      ();
+const gestures = createStateAtom                                   (new Map());
 function retainGesture(attempt        , facts              ) {
-  const live = takeable();
-  if (live)
-    for (const kept of gestures.keys()) if (!live.has(kept)) gestures.delete(kept);
-  gestures.set(attempt, { ...gestures.get(attempt), ...facts });
+  const live = takeableWith(readAtom);
+  const kept = new Map(
+    [...gestures.peek()].filter(([held]) => !live || live.has(held)),
+  );
+  gestures.set(kept.set(attempt, { ...kept.get(attempt), ...facts }));
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
 // rewrite back says it, else the element its box stood in, as an action's undo names
 // its widget.
-const editOf = ({ message: id, widget }         ) => {
+const editOf = (get          , { message: id, widget }         ) => {
   if (id === null) return widgetNamed(widget);
-  const message = threadNamed(id, readAtom(threadStateAtom))?.msgs.find(
+  const message = threadNamed(id, get(threadStateAtom))?.msgs.find(
     (one) => one.id === id,
   );
   return message ? quoted(messageWords(message), 48) : "a message";
@@ -494,22 +499,22 @@ const editOf = ({ message: id, widget }         ) => {
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (event                     ) => {
-  if (event.kind === "discard") return `discarded an edit of ${editOf(event)}`;
+const said = (get          , event                     ) => {
+  if (event.kind === "discard") return `discarded an edit of ${editOf(get, event)}`;
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const gesture = runtime.undo.find(
+  const gesture = get(runtimeAtoms.undo).find(
     (entry) =>
       entry.event.id === event.id ||
       (event.attempt !== undefined && entry.event.attempt === event.attempt),
   )?.gesture;
   return (
-    (event.attempt ? gestures.get(event.attempt)?.says : undefined) ??
-    gestureWords(event, gesture)
+    (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
+    gestureWords(get, event, gesture)
   );
 };
 // ...and how long ago it was made, as one clause (the header).
 const takes = (get          , event                     ) =>
-  [said(event), ago(get, event.ts)].filter(Boolean).join(" ");
+  [said(get, event), ago(get, event.ts)].filter(Boolean).join(" ");
 
 // The gesture ⌘Z would take on the list the page holds now.
 const head = (get          ) => {
@@ -641,17 +646,15 @@ const undoScopes = Atom.make((get)                      => {
     })),
   ];
 }).pipe(Atom.withEquality(Equal.equals));
-/** What ⌘Z offers now, as the chrome's `UndoKeys` reports it. */
-export const UndoScopes = UiAtom.share(undoScopes, {
+// What ⌘Z offers now, as the chrome's `UndoKeys` reports it.
+const UndoScopes = UiAtom.share(undoScopes, {
   name: "UndoScopes",
   schema: Schema.Array(KeyScope),
 });
 
-/** A press of ⌘Z: the last thing the user did to this page, put back (`undoLast`). */
-class UndoLast extends Command.Service          ()("leaf/UndoLast", { args: {} }) {}
-/** ⌘Z's Command, from the page's undo (`createUndo`), which the application provides. */
-export const undoLastLayer = (undo                                                 ) =>
-  UndoLast.toLayer(Effect.succeed(() => Effect.sync(() => void undo.undoLast())));
+/** A press of ⌘Z: the last thing the user did to this page, put back (`createUndo`'s
+ *  `undoLast`, whose layer the application provides). */
+class UndoLast extends Command.Service          ()("leaf/UndoLast") {}
 const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
 /** ⌘Z, reported while the chrome draws it (document-root.js). */
 export const UndoKeys = Html.component({
@@ -709,7 +712,11 @@ export function createUndo({
               ? written.under
               : null,
           );
-        if (event.attempt) gestures.delete(event.attempt);
+        if (event.attempt) {
+          const kept = new Map(gestures.peek());
+          kept.delete(event.attempt);
+          gestures.set(kept);
+        }
       }
       return accepted;
     });
@@ -758,7 +765,7 @@ export function createUndo({
 
   // Whether this page made the settlement `event` is.
   const settledHere = (event           ) =>
-    Boolean(event.attempt && gestures.get(event.attempt)?.settled);
+    Boolean(event.attempt && gestures.peek().get(event.attempt)?.settled);
 
   // Go to what the gesture changed, under the intent of the press that asked for it,
   // travelling there where `travel` says the place stood out of view. Neither route
@@ -893,7 +900,7 @@ export function createUndo({
     // log has read through none of it.
     const before = {
       seq: runtime.lastEventSeq ?? 0,
-      attempts: sending(),
+      attempts: new Set(sendingFrom(readAtom(runtimeAtoms.unresolved))),
     };
     discards.set([
       ...discards.peek(),
@@ -919,7 +926,7 @@ export function createUndo({
     command: UNDO.command,
     label: (get) => {
       const event = next(get);
-      return event ? `Undo: ${said(event)}` : "Undo";
+      return event ? `Undo: ${said(get, event)}` : "Undo";
     },
     value: (get) => {
       const event = next(get);
@@ -938,10 +945,11 @@ export function createUndo({
   });
 
   return {
+    // ⌘Z's Command, which the application provides.
+    layer: UndoLast.toLayer(() => Effect.sync(undoLast)),
     offerUndo,
     returnToThread,
     retainGesture,
-    undoable,
     undoLast,
     withdraw,
   };

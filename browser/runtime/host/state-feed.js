@@ -39,6 +39,7 @@ import { unhandledRunner } from "../base/effect-runtime.js";
 import { Traffic,                     } from "../transport/traffic.js";
 import { Presence } from "../state/presence.js";
 import { DocumentConfig,                           runtime } from "../state/context.js";
+import { readAtom } from "../base/state-atom.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp } from "../transport/http.js";
@@ -379,10 +380,10 @@ export class StateFeed extends Context.Service                             ()(
         // The clock has no state to replay; time-dependent paints remember their own
         // displayed readings.
         async function tick() {
-          if (stateApplying.peek()) return;
+          if (readAtom(stateApplying.atom)) return;
           // A repaint through a reading paint has already reported its own failure.
           presence.tickClock(layerClient.reportCarried);
-          if (stateApplying.peek()) return;
+          if (readAtom(stateApplying.atom)) return;
           registry.update(ticksAtom, (n) => n + 1);
         }
 
@@ -418,7 +419,7 @@ export class StateFeed extends Context.Service                             ()(
         }
 
         async function heartbeat() {
-          if (stateApplying.peek()) return;
+          if (readAtom(stateApplying.atom)) return;
           try {
             if (
               runtime.statePhase === "ready" &&
@@ -489,7 +490,7 @@ export class StateFeed extends Context.Service                             ()(
           // The reading's own completions below ask less, since a newer read still in flight
           // would otherwise hold a return open for as long as that read takes.
           const feedQuiet = () =>
-            slot.phase === "idle" && !applyingReads && !stateApplying.peek();
+            slot.phase === "idle" && !applyingReads && !readAtom(stateApplying.atom);
           const runReadLoop = () => {
             if (disposed) return;
             runReadHandle(
@@ -517,7 +518,7 @@ export class StateFeed extends Context.Service                             ()(
                           // An overtaken candidate may fulfill before the newer candidate
                           // finishes preparing or painting. Only the last applying read
                           // can restore protection; otherwise the freshness look closes it.
-                          if (applyingReads === 1 && !stateApplying.peek())
+                          if (applyingReads === 1 && !readAtom(stateApplying.atom))
                             completeReadingReturn(returned);
                         },
                         async (error) => {
@@ -537,7 +538,7 @@ export class StateFeed extends Context.Service                             ()(
                     void readNothing(outcome.answer.fault)
                       .then(async () => {
                         await present();
-                        if (!applyingReads && !stateApplying.peek())
+                        if (!applyingReads && !readAtom(stateApplying.atom))
                           completeReadingReturn(returned);
                       })
                       .catch(failed);

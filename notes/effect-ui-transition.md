@@ -187,11 +187,13 @@ its own failure. Each piece names what a reader would lose without it:
 - **Words carried across a failed reload.** The failed page shows the words the reload
   before it carried, for the reader to copy, and passes them on (`skills/leaf/SOUL.md`).
   That takes one checkpoint the reload reads, not a general store: an entry in the tab's
-  session storage that the page writes at `pagehide`, after the reader's last keystroke,
-  kept in the tab's store beside its other entries (item 20 C). The failed page reads the
-  entry before any runtime starts, so the entry's key, its page prefix and its encoding
-  live in one module that both the store and prepaint import, and prepaint reads session
-  storage through it. Where a browser refuses session storage, a reload carries nothing
+  session storage that the page writes at `pagehide`, after the reader's last keystroke.
+  The failed page reads the entry before any runtime starts, and prepaint is a classic
+  script inlined into the page's head that imports no module, so prepaint owns the entry:
+  its key under the page prefix it sets on the root (`data-lf-page-scope`, which the tab
+  store reads too), its encoding and its writer. The runtime keeps and reads the
+  checkpoint through prepaint (`lfCheckpoint`), not through the tab store (item 20 C).
+  Where a browser refuses session storage, a reload carries nothing
   (the watch's call, which the maintainer may reverse). The history entry's state would
   carry the checkpoint there too, but Firefox keeps no write to it made once the page has
   started to leave, so words typed during a slow reload would be lost. Nor does Chromium

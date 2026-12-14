@@ -365,7 +365,14 @@ export function keepRefusedWords(attempts: readonly string[]) {
 // on screen shows that draft (`away`), and the press it offers where it is about none.
 // The draft the error is about is a Resume writing destination too, since its box may
 // be one the user can't see, as a reply's whose view they closed while it sent.
-const boxed = (ctx: string) => [...editorsForContext(ctx)].some(({ input }) => input);
+// A box holds the words where an editor is registered for their draft: an ordinary
+// editor stands only while its box does, though a view may draw that box a moment
+// later; one that outlives its box (`retained`) holds them only while it shows.
+const boxed = (ctx: string) =>
+  [...editorsForContext(ctx)].some(
+    ({ input, retained }) =>
+      input && (!retained || (input.isConnected && input.checkVisibility())),
+  );
 function whereRefusedWordsStand(returned: readonly string[], held: number) {
   const hidden = returned.filter((ctx) => !boxed(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at

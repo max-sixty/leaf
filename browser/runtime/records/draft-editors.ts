@@ -84,6 +84,9 @@ type DraftHost = {
 export type DraftEditor = {
   ctx: string;
   input: DraftField | null;
+  // Whether the editor outlives its box being shown, as the panel keeps the page's
+  // box while it shows another view; an ordinary editor retires as its box leaves.
+  retained: boolean;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
   closed: (get: AtomRead) => boolean;
@@ -407,12 +410,14 @@ export function watchDraft(
   callback: (value: string | null, payload?: DraftPayload) => void,
   {
     input = null,
+    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
   }: {
     input?: DraftField | null;
+    retained?: boolean;
     mirrored?: boolean;
     resume?: (() => EditorDestination | null) | null;
     closed?: (get: AtomRead) => boolean;
@@ -423,6 +428,7 @@ export function watchDraft(
   const editor = (input || resume) && {
     ctx,
     input,
+    retained,
     mirrored,
     resume,
     closed,
@@ -475,6 +481,7 @@ export function mirrorDraft(
     },
     {
       input: ta,
+      retained,
       mirrored,
       resume,
       closed: sync.closed,

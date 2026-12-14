@@ -90,6 +90,9 @@ import { sameFields } from "../base/snapshot.js";
 
 
 
+
+
+
 // Existing draft subscriptions own current editor identity and lifetime. The store
 // supplies active words and an optional submission payload, or null and no payload
 // for settlement. Editor membership is mechanical: connected root editors recover
@@ -407,11 +410,13 @@ export function watchDraft(
   callback                                                        ,
   {
     input = null,
+    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
   }
+
 
 
 
@@ -423,6 +428,7 @@ export function watchDraft(
   const editor = (input || resume) && {
     ctx,
     input,
+    retained,
     mirrored,
     resume,
     closed,
@@ -475,6 +481,7 @@ export function mirrorDraft(
     },
     {
       input: ta,
+      retained,
       mirrored,
       resume,
       closed: sync.closed,

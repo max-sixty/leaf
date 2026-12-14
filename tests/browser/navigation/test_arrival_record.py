@@ -653,7 +653,9 @@ def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(serve, bro
           document.dispatchEvent(new Event('visibilitychange'));
         }""")
         assert page.evaluate(
-            "navigation.currentEntry.getState()?.selection?.anchor?.quote"
+            """() => JSON.parse(sessionStorage.getItem(
+              document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
+              + navigation.currentEntry.key))?.selection?.anchor?.quote"""
         )
     finally:
         page.unroute("**/api/state*")

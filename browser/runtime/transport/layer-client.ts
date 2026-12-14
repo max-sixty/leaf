@@ -365,31 +365,8 @@ function createLayerClient({
   const reportedPrimitives = new Set();
   const reportedErrors = new Set();
 
-  // Leaf's own reload. The departure writes the checkpoint the next document lands from
-  // as the reload begins (records/history.js), and the page stands until that document
-  // commits; Firefox keeps no later write. So unless a leave prompt of the page's own
-  // holds the reload back, the page takes no keys or typing from then on, which would
-  // reach no document: the words a field holds as the next document arrives are the
-  // ones it puts back.
   function reloadDocumentFn() {
     unloadAsked = true;
-    addEventListener(
-      "beforeunload",
-      (event) =>
-        queueMicrotask(() => {
-          if (event.defaultPrevented) return;
-          for (const type of ["keydown", "beforeinput", "paste", "drop"])
-            addEventListener(
-              type,
-              (refused) => {
-                refused.preventDefault();
-                refused.stopImmediatePropagation();
-              },
-              { capture: true },
-            );
-        }),
-      { once: true },
-    );
     location.reload();
   }
 

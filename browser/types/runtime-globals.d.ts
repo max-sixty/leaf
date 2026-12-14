@@ -32,6 +32,14 @@ type LeafActionRole =
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
+  /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
+   *  storage (prepaint.js, records/history.js). */
+  lfCheckpoint: {
+    /** The checkpoint of the entry this document arrived at, taken as it started. */
+    readonly arrived: object | null;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keep(checkpoint: object): void;
+  };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */
   lfSampleConnection?: Promise<

@@ -216,7 +216,8 @@ const placed = <T>(cause: PlacementCause, move: () => T): T => {
 const lendable = (node: Element) => drawn(node) && !node.matches(TAB_STOP);
 
 // The elements wearing a `-1` stop lent for an arrival, and the elements wearing a `0`
-// stop claimed by a control beside non-focusable content (`code-copy.js`, `media.js`).
+// stop claimed by a control beside non-focusable content (`media.js`; a code block's
+// view draws its own, readings/block-anchors.js).
 // Neither is part of what the author wrote.
 // Each lent stop maps to the lend that holds it, so a lend taken over leaves it be.
 const lent = new WeakMap<Element, object>();

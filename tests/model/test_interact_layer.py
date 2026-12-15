@@ -1874,13 +1874,17 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
     and a framework's rule for the page's controls outranks it. A shadow tree places
     Leaf's sheet below what a widget adopts, which
     `test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rules`
-    holds. Only native controls and those carrying a face class receive it: a widget's
-    apparatus marked `lf-ui`, such as diff line numbers, retains the component's own
-    typography. Each default ends with the floor a typed field takes on a touch screen.
+    holds. Only native controls, a page's labels and those carrying a face class
+    receive it: a widget's apparatus marked `lf-ui`, such as diff line numbers, retains
+    the component's own typography. Each default ends with the floor a typed field
+    takes on a touch screen.
     """
     controls = ("button", "input", "select", "textarea")
     page_selectors = [
-        *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
+        *(
+            f":where(:root body {tag}:not(.lf-chrome *))"
+            for tag in (*controls, "label")
+        ),
         ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
         ":where(:root body select:not(.lf-chrome *))",
         ":where(:root body textarea:not(.lf-chrome *))",

@@ -74,7 +74,13 @@ export const renderMarkdown = (
   text: string,
   links: MarkdownLinks,
   message: boolean = true,
-) => dialect(message).render(text, { links });
+  block?: FencedBlock,
+) => dialect(message).render(text, { links, block });
+/** What the view drawing rendered Markdown adds to the `pre` of each fenced block in
+ *  turn, such as the attribute its Copy finds it by (records/block-controls.js). */
+export type FencedBlock = () => Readonly<Record<string, string>>;
+/** `text` as HTML that shows it as written, as the renderer escapes a text token. */
+export const escapeMarkup = (text: string) => dialect(true).utils.escapeHtml(text);
 // An agent's message holding HTML (`html` on its served message) reads as a message
 // that keeps the raw HTML in it, as Python checked it (`leaf.source.passages.message_markup`),
 // so it is for markup its caller has already checked. Every other reading shows a tag
@@ -962,7 +968,12 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
     const counts = (token.attrs ?? []).filter(([name]) => name.startsWith("data-lf-"));
     token.attrs = token.attrs?.filter(([name]) => !name.startsWith("data-lf-")) ?? null;
     const markup = fence(tokens, at, options, env, renderer);
-    const attributes = counts.map(([name, value]) => ` ${name}="${value}"`).join("");
+    const added = Object.entries(
+      (env as { block?: FencedBlock } | undefined)?.block?.() ?? {},
+    );
+    const attributes = [...counts, ...added]
+      .map(([name, value]) => ` ${name}="${markdown.utils.escapeHtml(String(value))}"`)
+      .join("");
     return markup.replace("<pre>", `<pre${attributes}>`);
   };
   // Message paragraphs preserve typed spaces. A break has one visible carrier:

@@ -551,6 +551,7 @@ lf-trace {
 }
 .lf-trace-image-viewport {
   position: relative;
+  z-index: 0;
   inline-size: 100%;
   margin-inline: auto;
   overflow: clip;
@@ -775,6 +776,11 @@ lf-trace-bookmark {
   object-fit: contain;
   border: 0;
 }
+/* The capture's source image is Viewer's to show: it fills the canvas unseen, so the
+ * Mount that hands it to Viewer measures the canvas's room on it. */
+.lf-trace-canvas > img:not(.lf-trace-playback-image) {
+  visibility: hidden;
+}
 .lf-trace-canvas .viewer-container {
   background: var(--lf-ground);
   touch-action: pan-y;
@@ -812,11 +818,12 @@ lf-trace-bookmark {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
-/* The viewer and the marks over it are positioned boxes on the paper, which paint over
- * an outline on the canvas itself, so the canvas is a ring overlay (surfaces.css,
- * `.lf-ring-overlay`), whose ring stands above the highest of them, the input's badge
- * and point; the canvas's own layer keeps them all under that ring. */
-.lf-trace-canvas::after {
+/* The capture, its viewer and the marks over it are positioned boxes on the paper,
+ * which paint over an outline on the image viewport, so the viewport is a ring overlay
+ * (surfaces.css, `.lf-ring-overlay`), whose ring stands above the highest of them, the
+ * input's badge and point; the viewport's own layer keeps them all, ring included,
+ * under the sticky heading the image scrolls beneath. */
+.lf-trace-image-viewport::after {
   z-index: 3;
 }
 
@@ -950,6 +957,7 @@ html[data-lf-interactive] lf-trace-compare[inert]::before {
 .lf-trace-image-scale {
   anchor-name: --lf-trace-scale;
   inline-size: 10ch;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 /* The scale's choices hang below their trigger, or above it where the window has no

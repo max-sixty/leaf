@@ -1387,7 +1387,7 @@ export function createResponseSurface({
       // kept from a pointer event at all (base/pointer.js): `click` is a legacy mouse event and
       // carries the pointer's place rounded to a whole pixel, while markAt measures against
       // getClientRects, whose edges are floats. Asked at the rounded point, this can answer
-      // a different thread than refreshHover just promised at the true one — a quote lit
+      // a different thread than the marks' aim just promised at the true one — a quote lit
       // up under the hand and a press on it opening nothing.
       //
       // A click with no press behind it carries 0,0 rather than a position — `offer` calls

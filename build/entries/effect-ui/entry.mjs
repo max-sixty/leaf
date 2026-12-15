@@ -30,6 +30,7 @@ export {
   Command,
   Component,
   Feature,
+  Head,
   Mount,
   Query,
   Renderer,
@@ -46,6 +47,7 @@ export {
   HtmlSubscription,
 } from "effect/ui/html";
 export {
+  ListNavigation,
   Popover,
   PopoverTrigger,
   Positioning,

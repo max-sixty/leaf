@@ -16,10 +16,10 @@
  *   (`readObligations(get, panelSource)`, with `answerWords` on vertical lists) purely
  *   over `Source` without mutating host attributes or classes.
  * - `OpenPanel`, `ShowTab`, `FocusDrawer`, `HideDrawer`, and `PageStrip` handle runtime
- *   focus, scrolling, `viewsOf(host).show(open)`, and reveal highlights on the committed
- *   DOM. Mounts on the nodes they hear follow `viewsOf(host).reveals` (the set's own
- *   element), measure the strip and whether a side list's bar shows, and hear the
- *   selection underline's travel end.
+ *   focus, scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
+ *   committed DOM. Mounts on the nodes they hear follow `viewsOf(host).reveals` (the
+ *   set's own element), measure the strip and whether a side list's bar shows, and hear
+ *   the selection underline's travel end.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
@@ -28,6 +28,7 @@ import {
   Component,
   Effect,
   Html,
+  ListNavigation,
   Mount,
   Option,
   Renderer,
@@ -371,7 +372,7 @@ export const OpenPanel = Command.make(
         host.getBoundingClientRect().top <
           (bar && bar.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
       if (switched) {
-        if (how !== "reveal") viewsOf(host).show(open);
+        if (how !== "reveal") yield* viewsOf(host).show(open, previous);
         revealFlash.get(host)?.cancel();
       }
       if (tab) {
@@ -562,21 +563,14 @@ function runsOf(panels                      ) {
 }
 
 // A step past either end comes round to the other; from no open tab, it takes the
-// end it faces.
+// end it faces (`ListNavigation.step`).
 function stepPanelId(
   panels                      ,
   from               ,
   by        ,
 )                     {
-  if (panels.length === 0) return undefined;
-  const at = from === null ? -1 : panels.findIndex((panel) => panel.id === from);
-  return panels[
-    at < 0
-      ? by > 0
-        ? 0
-        : panels.length - 1
-      : (at + by + panels.length) % panels.length
-  ]?.id;
+  const at = panels.findIndex((panel) => panel.id === from);
+  return panels[ListNavigation.step(at, panels.length - 1, by)]?.id;
 }
 
 /** The keys on a tab, which step from the tab focus is on, as in the ARIA tabs
@@ -592,8 +586,10 @@ function tabKeys(
   const step = (by        ) => stepPanelId(panels, from, by);
   const to = (id                    ) =>
     id === undefined ? {} : { message: TabsMessage.SteppedToTab({ id }) };
-  const back = model.rtl ? "ArrowRight" : "ArrowLeft";
-  const ahead = model.rtl ? "ArrowLeft" : "ArrowRight";
+  const { previous: back, next: ahead } = ListNavigation.arrowKeys(
+    "horizontal",
+    model.rtl,
+  );
   return {
     title: "On a tab",
     rows: [
@@ -1220,10 +1216,11 @@ export const TabSet = Html.component({
     };
 
     // The panel `activeView` names stays drawn until `OpenPanel`'s
-    // `viewsOf(host).show(open)` names the next one, so Leaf captures the leaving
-    // panel's reading place while it is still visible; the new name then reaches
-    // `activeView` and Leaf restores the incoming panel's place in `afterDraw`. Where
-    // `activeView` names no panel, before the set's first show, `openId` is drawn.
+    // `viewsOf(host).show(open, previous)` names the next one, so Leaf captures the
+    // leaving panel's reading place while it is still visible; the new name then reaches
+    // `activeView`, and Leaf restores the incoming panel's place once the flush that
+    // draws it commits. Where `activeView` names no panel, before the set's first show,
+    // `openId` is drawn.
     const shownPanelId =
       props.activeView && members.some((m) => (m.attrs.id ?? "") === props.activeView)
         ? props.activeView

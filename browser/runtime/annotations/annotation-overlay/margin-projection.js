@@ -241,7 +241,6 @@ import { CHANGE_CARD } from "../../features/version.js";
 
 
 
-
 export function createMarginProjection({
   inventory,
   act,
@@ -1298,11 +1297,11 @@ export function createMarginProjection({
       entry.items.every(
         (item) => item.kind === "comment" && Boolean(item.thread?.root.drawing),
       );
-    // So does the thread the user is in, where anchor paint marks it: its words lit,
-    // or its element's contour (annotations/anchor-paint.js, `paintCurrentLocation`). A card whose thread
+    // So does the thread the user is in, where the comment marks mark it: its words lit,
+    // or its element's contour (annotations/comment-marks.js). A card whose thread
     // the user is in draws no box round its block. One the user stepped out of while
     // it stays open, into the floating panel or with a press on the block, keeps the
-    // trace as its only mark, as does one on a thread anchor paint leaves unmarked, such
+    // trace as its only mark, as does one on a thread the comment marks leave unmarked, such
     // as a resolved thread whose reply is still being written. A marker under the
     // pointer or the keyboard still traces its block.
     const currentLocation = currentLocationThreadId();

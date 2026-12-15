@@ -2,7 +2,7 @@
    canonical form of a binding, its glyphs on a key chip (`spell`), its words for a
    listener (`spokenBinding`) and for assistive technology (`ariaKeys`), whether a
    press answers it (`answers`), the quick keyboard shortcuts preference that turns the
-   printed keys off, and the list steps a walk takes (`clampedRow`, `cycledRow`).
+   printed keys off, and the step through a ring of controls (`stepFocus`).
 
    Binding spelling is canonical: modifiers are ordered `Mod`, `Alt`, `Shift`, and
    single-letter keys are lowercase. A produced punctuation glyph carries no Shift prefix
@@ -12,7 +12,7 @@
    than bindings that accidentally fire on a bare key. `spell` is the one platform-aware
    display of a binding. A command id is dotted and lowercase (`COMMAND_ID`), so the
    current sentence is never used as an identifier. */
-import { Schema, UiAtom } from "/vendor/effect-ui.js";
+import { ListNavigation, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
@@ -197,66 +197,22 @@ export function answers(binding        , ev               ) {
     : ev.key === key && (!shift || ev.shiftKey);
 }
 
-// The one-dimensional list policy. Every step inside the list clamps; a caller may name
-// the row where its own off-list arrival enters. A walk that comes round at its ends
-// steps with `cycledRow` instead.
 
 
-
-
-
-
-
-
-
-
-
-export function clampedRow   (
-  rows              ,
-  current         ,
-  dir        ,
-  entry         = dir > 0 ? 0 : rows.length - 1,
-) {
-  if (!rows.length) return undefined;
-  const at = rows.findIndex((row) => row === current);
-  const next = at < 0 ? entry : at + dir;
-  return rows[Math.max(0, Math.min(rows.length - 1, next))];
-}
-
-
-export const hasRows =    (rows              )                               =>
-  rows.length > 0;
-
-// The cyclic list policy, the one step of every walk that comes round at its ends, from
-// the page walks (`t`, `m`, `n`) to a tab strip. A step past either end comes round to
-// the other. Entry from off the list takes the end the step faces. A walk kept by index
-// passes the row at its index, or none, and reads the landing's index back.
-
-
-
-
-
-
-
-
-
-
-export function cycledRow   (rows              , current         , dir      ) {
-  if (!rows.length) return undefined;
-  const at = rows.findIndex((row) => row === current);
-  const next = at < 0 ? (dir > 0 ? 0 : rows.length - 1) : at + dir;
-  return rows[(next + rows.length) % rows.length];
-}
-
-/** Moves focus one control on through a row of choices that stands whole around its
- *  ring, as a list of reactions does, from the one focus is on (`cycledRow`): back for
- *  the arrow against the row's reading direction, ArrowUp and Shift+Tab, else on. */
+/** Moves focus from the focused control to the next in a row of choices, such as a
+ *  list of reactions, coming round at the ends (`ListNavigation.step`). The arrow
+ *  against the row's reading direction, ArrowUp and Shift+Tab step back, and other keys
+ *  step on. */
 export function stepFocus(controls                    , binding        ) {
-  if (!hasRows(controls)) return;
-  const backward = [rowArrows(controls[0])[0], "ArrowUp", "Shift+Tab"].includes(
+  const [first] = controls;
+  if (!first) return;
+  const backward = [rowArrows(first).previous, "ArrowUp", "Shift+Tab"].includes(
     binding,
   );
-  focusDestination(cycledRow(controls, focused(readAtom), backward ? -1 : 1), "move");
+  const now = focused(readAtom);
+  const at = controls.findIndex((control) => control === now);
+  const to = ListNavigation.step(at, controls.length - 1, backward ? -1 : 1);
+  focusDestination(controls[to] , "move");
 }
 
 /** Native activation belongs to an HTML control; explicit command actions can name any Element. */

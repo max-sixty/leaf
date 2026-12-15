@@ -6,7 +6,6 @@
  * panel's About rows look and answer alike.
  * A control wired onto a button an Effect UI view drew keeps that press's face.
  * A failed copy remains an error after the control's transient face changes again. */
-import { offerAction } from "../lib/controls.js";
 import { actionIcon, setIcon } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
 import { Notifications } from "./notifications.js";
@@ -86,7 +85,7 @@ type WireCopyOptions = {
   error: string;
   action?: string | undefined;
   from?: string | undefined;
-  beforeCopy?: (() => string) | undefined;
+  beforeCopy?: ((button: HTMLButtonElement) => string) | undefined;
 };
 
 function textFrom(button: HTMLElement, from: string) {
@@ -149,7 +148,7 @@ function wireCopy(
       beforeCopy,
     } = current();
     const value = beforeCopy
-      ? beforeCopy()
+      ? beforeCopy(button)
       : explicit !== undefined
         ? explicit
         : button.value || (from ? textFrom(button, from) : "");
@@ -181,27 +180,9 @@ function wireCopy(
   };
 }
 
-type CopyOptions = {
-  label?: string;
-  success: string;
-  error: string;
-  action?: string;
-  role: LeafActionRole;
-};
-
-/** Build a native copy button for retained DOM, such as a code block or heading.
- *  It wears the face of `role` and shows `action`'s symbol. */
-export function copyControl(
-  className: string,
-  { label, success, error, action = "copy", role }: CopyOptions,
-): HTMLButtonElement {
-  const button = offerAction(role, className, label, { action });
-  wireCopy(button, () => ({ success, error, action }));
-  return button;
-}
-
-const BeforeCopy = strictRef<() => string>(
-  (value): value is () => string => typeof value === "function",
+type ReadCopy = (button: HTMLButtonElement) => string;
+const BeforeCopy = strictRef<ReadCopy>(
+  (value): value is ReadCopy => typeof value === "function",
 );
 
 const CopyMountArgs = {
@@ -214,9 +195,10 @@ const CopyMountArgs = {
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
- *  `pressAttributes`): its value (or `from` element id, or `beforeCopy` callback),
- *  outcome messages, and optional `action` symbol to restore after feedback. A key that
- *  copies presses the button (lib/effect-helpers.ts, `Press`). */
+ *  `pressAttributes`): its value (or `from` element id, or `beforeCopy`, which reads it
+ *  from the pressed button), outcome messages, and optional `action` symbol to restore
+ *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
+ *  `Press`). */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   { args: CopyMountArgs },

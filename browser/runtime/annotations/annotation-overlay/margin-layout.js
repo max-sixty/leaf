@@ -627,11 +627,12 @@ function takeFaceRecords() {
 // Leaf's own surfaces moves no seat. The marks the runtime draws on page boxes stand in
 // attributes this does not hear (base/page-paint.js); an anchor name it writes inline into a
 // box's style is heard as any other restyle. The head is watched as the body's sibling,
-// so a stylesheet put in or taken out there is heard. After load the runtime puts in
-// and takes out only its own nodes there that draw no box, such as the tab's count
-// title as On Me fills and empties (base/tab-title.js), so a change in the head that
-// moves only Leaf's own nodes (`LEAF_SURFACE`) is not heard. As with a change on Leaf's
-// surfaces, a page's CSS that matches such a node could move a target unheard.
+// so a stylesheet put in or taken out there is heard. After load the runtime changes
+// only what draws no box there, such as the tab's title as On Me fills and empties
+// (document-root.js), a text change no element's geometry follows, so a change in the
+// head that moves only Leaf's own nodes (`LEAF_SURFACE`) or a title's words is not
+// heard. As with a change on Leaf's surfaces, a page's CSS that matches such a node
+// could move a target unheard.
 function heardPage(records                  ) {
   if (!records.length) return false;
   const onlyLeafInHead = ({ type, target, addedNodes, removedNodes }                ) =>
@@ -705,12 +706,14 @@ function hearTargetChanges(root                       ) {
   // Child-list changes in the measured layout can move a target without resizing it,
   // including when native scroll anchoring preserves its viewport position.
   // Hear those changes and target moves at their mutation checkpoint, before paint;
-  // a remove-and-reinsert in one batch is a move, not a departure (`heardPage`).
+  // a remove-and-reinsert in one batch is a move, not a departure (`heardPage`). A
+  // widget that draws its `part` again takes away the part that names a row's anchor in
+  // its tree (dom/css-anchors.js, `namePart`), and the pass that hears it names it again.
   pageChanges.observe(root, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["style", "class", "hidden", "open"],
+    attributeFilter: ["style", "class", "hidden", "open", "part"],
   });
   if (root instanceof ShadowRoot) hearScrollsIn(root);
   // A transition or animation can show a target to the reader, or take it away, with

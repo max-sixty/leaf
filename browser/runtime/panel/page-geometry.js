@@ -35,7 +35,6 @@ import { geometryChanged } from "../readings/target-paint.js";
 import { legendScrolled, queueLegend } from "../annotations/design.js";
 
 export function createPageGeometry({
-  refreshAnchorHover,
   refreshAim,
   shiftDrawings,
   activeActionAnchor,
@@ -43,7 +42,6 @@ export function createPageGeometry({
   scheduleThreadPreviewPosition,
   syncReactLayout,
 }
-
 
 
 
@@ -79,7 +77,6 @@ export function createPageGeometry({
   // A scroll moves what stands under the pointer and which paint its cuts show; the
   // design legend stands in the planes that carry it, so it steps only its tags.
   function pageScrolled(skipActionPlacement = false) {
-    refreshAnchorHover?.();
     refreshAim?.();
     geometryChanged();
     shiftDrawings();

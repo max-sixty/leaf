@@ -131,10 +131,12 @@ const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // ---------- Authored document baselines, root attributes, head activation ----------
 
+// The head's authored nodes a revision brings, which it replaces as they change. The
+// title is none of them: a revision brings it as data (state/page-source.js,
+// `authoredRootOf`), and the document root draws it into the tab (document-root.js).
 const versionedHeadNode = (node         ) =>
   !node.hasAttribute("data-lf-runtime") &&
-  (node.localName === "title" ||
-    node.localName === "style" ||
+  (node.localName === "style" ||
     node.localName === "base" ||
     (node.localName === "meta" &&
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
@@ -776,7 +778,7 @@ export function createVersionController({
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
       seenAssetRoots.push(authoredRoot);
-    const plan = planRevision(incomingNodes, {
+    const plan = planRevision(outgoingNodes, incomingNodes, {
       held: authoredRoot,
       arriving: arrivingRoot,
       pageRoot: PAGE_ROOT,

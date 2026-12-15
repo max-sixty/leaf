@@ -312,7 +312,7 @@ export function radioGroup<Msg, T, R = never>(
 // `detail`. So a press that says its label draws one only for a key or a detail. `name`
 // says more than the button can, as a shorter name than a listener hears. The other
 // options are `tooltip`'s.
-type PressButton<Msg, R = never> = Html.Element<
+export type PressButton<Msg, R = never> = Html.Element<
   Msg,
   R,
   Html.EventsOf<"button">,

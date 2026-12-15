@@ -155,6 +155,15 @@ const settleKept = (s) => {
   s.expectExact(cmd).resolve(cmd, Component.noop);
 };
 
+/** A step one capture back and one on again, each resolving the view it has the tab
+ *  keep, so a test reaches the capture it asserts about by real steps. @param {any} s */
+const stepBackAndOn = (s) => {
+  for (const delta of [-1, 1]) {
+    s.send({ _tag: "Stepped", delta });
+    settleKept(s);
+  }
+};
+
 test("a step moves the playhead to the next capture, and the tab keeps where it stands", () =>
   story((s) => {
     assert.equal(here(s.model).selected, phase("click", "before"));
@@ -181,7 +190,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () => {
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
@@ -229,14 +238,13 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     _tag: "CommittedPicture",
     id: "i1",
     viewed: true,
-    focused: false,
   });
   assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 300 });
     s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
@@ -247,7 +255,7 @@ test("a frame that fails to decode takes no capture's place, and playback moves 
 
 test("pausing keeps where playback stood for the tab", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 50 });
     assert.equal(kept(s), undefined);
@@ -258,7 +266,7 @@ test("pausing keeps where playback stood for the tab", () =>
 
 test("a press on Play carries what it saw as the pointer went down across a clock change", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "PressedPlay", pointerId: 3 });
     // Playback ends before the click that ends the press.
@@ -354,8 +362,7 @@ test("a view the tab kept waits for its recording to arrive", () =>
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "before"));
     },
     { kept: { view: saved }, value: undefined },
@@ -379,8 +386,7 @@ test("a paired moment lands once a later delivery of the archive holds its targe
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
       s.send({ _tag: "Paired", key: null }).expectNone();
@@ -428,7 +434,7 @@ test("a page with no image shows none, so no capture stands for it", () =>
     (s) => {
       s.send({ _tag: "ChoseScope", scope: "page" });
       settleKept(s);
-      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
       assert.equal(s.model.shown, "i1");
       s.send({ _tag: "ChoseScope", scope: "blank" });
       settleKept(s);
@@ -594,8 +600,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.deepEqual(
         [here(s.model).selected, s.model.compared],
         [phase("click", "after"), "chosen"],
@@ -613,8 +618,7 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
     (s) => {
       s.send({ _tag: "SetInspection", view: null }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).image, null);
     },
     { value: undefined, kept: { view: zoomed } },

@@ -912,6 +912,32 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
     expect(rows.last.locator(".lf-tab-answer")).to_have_text("Keep")
 
 
+def test_a_set_keeps_the_tab_last_shown_through_a_revision(browser, serve):
+    """A revision that adds a tab draws the set again, and it stays on the tab the user
+    last opened."""
+
+    def page_with(tabs):
+        return leaf_page(
+            "Kept tab",
+            '<h1>Kept tab</h1><lf-tabs id="set">'
+            + "".join(
+                f'<lf-tab id="{tab}" label="{tab.upper()}"><p>{tab} words.</p></lf-tab>'
+                for tab in tabs
+            )
+            + "</lf-tabs>",
+        )
+
+    url = live_url(serve(page_with(["a", "b"])))
+    page = open_page(browser, url)
+    page.locator("#set").get_by_role("tab", name="B").click()
+    expect(page.locator("#b")).to_be_visible()
+    stamp_page(serve.page_dir, page_with(["a", "b", "c"]), "Add a tab")
+    wait_for_revision(page, 2)
+    expect(page.locator("#set").get_by_role("tab")).to_have_count(3)
+    expect(page.locator("#b")).to_be_visible()
+    expect(page.locator("#a")).to_be_hidden()
+
+
 def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve):
     """A side list whose panels ask nothing gives its rows no answer line. A revision that
     adds the first question to a panel edits inside that panel and leaves the list in
@@ -2197,6 +2223,42 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
     assert phone["headPos"] == "static", phone
     assert phone["headBottom"] <= 0, phone
     assert phone["stripTop"] == 0, phone
+
+
+def test_a_side_list_s_drawer_takes_focus_only_from_inside_its_set(browser, serve):
+    """Opening a narrow side list's drawer from its bar by key puts the user on the open
+    tab inside it; a drawer that opens while the user stands outside the set, as a
+    script opens it, leaves them where they stand."""
+    source = leaf_page(
+        "Side list drawer focus",
+        '<button id="outside">Outside</button>'
+        '<lf-tabs id="views" list="side">'
+        '<lf-tab id="one" label="One"><p>One.</p></lf-tab>'
+        '<lf-tab id="two" label="Two"><p>Two.</p></lf-tab>'
+        "</lf-tabs>",
+        layout=None,
+    )
+    page = open_page(
+        browser,
+        serve(source),
+        context=browser.new_context(viewport={"width": 543, "height": 996}),
+    )
+    toggle = page.locator("#views > .lf-tabbar .lf-tabbar-toggle")
+    strip = page.locator("#views > .lf-tabstrip")
+    open_tab = strip.get_by_role("tab", name="One")
+    toggle.focus()
+    page.keyboard.press("Enter")
+    expect(strip).to_be_visible()
+    expect(open_tab).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(strip).to_be_hidden()
+
+    outside = page.locator("#outside")
+    outside.focus()
+    strip.evaluate("node => node.showPopover()")
+    expect(strip).to_be_visible()
+    rendered(page)
+    expect(outside).to_be_focused()
 
 
 def test_narrow_side_list_keeps_panel_flush_and_toggle_still_on_press(browser, serve):

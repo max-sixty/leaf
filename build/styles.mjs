@@ -21,8 +21,11 @@ const NATIVE = "node_modules/@awesome.me/webawesome/dist/styles/native.css";
 /** Leaf owns the type and the focus band of every control (control-face.css,
  * surfaces.css), and its motion (`--lf-motion-*`), so the rules taken from a dependency
  * leave these properties out. A transition would also report a control's old colour to whatever
- * reads it during the fade, as a test reading a state just set does. */
-const LEAF_OWNS = /^(font|line-height|outline|transition)(-|$)/;
+ * reads it during the fade, as a test reading a state just set does. A control keeps
+ * the browser's `vertical-align`, which stands a button's or field's words on the
+ * line's baseline with a label's and the prose's beside them; the library's `middle`
+ * centres the box on the x-height and sets the control's words a pixel or so lower. */
+const LEAF_OWNS = /^(font|line-height|outline|transition|vertical-align)(-|$)/;
 
 /** A control a page writes itself: one Leaf didn't build (`data-lf-offer`,
  * lib/controls.js) and that doesn't stand in Leaf's chrome. */

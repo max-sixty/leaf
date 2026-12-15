@@ -9,7 +9,7 @@
    page's tree draws whose `href` is a fragment (readings/authored-tree.js), which names
    itself to the card by its `id`. Commented words are highlights, with no element of
    their own, so their owner, which hit-tests them, says which threads the pointer rests
-   on and by which line (`pointedWords`, annotations/anchor-paint.js), and this keeps the
+   on and by which line (`pointedWords`, annotations/comment-marks.js), and this keeps the
    waits a trigger would: a resting pointer opens the card, and one that left has time to
    reach it.
 

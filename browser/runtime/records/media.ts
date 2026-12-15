@@ -77,7 +77,6 @@ import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
@@ -103,6 +102,7 @@ import {
   Exit,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -817,7 +817,9 @@ export const MediaViewer = Html.component({
     // From the image the last press asked for, wrapping at the ends; from an image a
     // revision replaced, at the first or the last.
     Stepped: ($, { by }) => {
-      const to = cycledRow($.reads.gallery, $.model.asked.image.from, by);
+      const { gallery } = $.reads;
+      const at = gallery.indexOf($.model.asked.image.from);
+      const to = gallery[ListNavigation.step(at, gallery.length - 1, by)];
       return to && to !== $.model.asked.image.from
         ? $.run(ReadImage.make({ from: to }))
         : $.model;

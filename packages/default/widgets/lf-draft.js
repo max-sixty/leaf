@@ -291,7 +291,9 @@ const TextField = Html.customElement({
 });
 
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
-// when the words change (`h.lazy`), so the draft's other redraws leave it alone.
+// when the words change (`h.lazy`), so the draft's other redraws leave it alone. Its
+// Source's keys start from the draft's id, so a code block's Copy finds this draft's
+// block and no other draft's (readings/block-anchors.js, `blockAnchor`).
 const drawBody = (h                  , saved        , id        ) =>
   h.div
     .ref(BodyRef)
@@ -300,7 +302,7 @@ const drawBody = (h                  , saved        , id        ) =>
     .class("lf-draft-body lf-markdown-body")
     .onMount(HearProse({ id, saved }))
     .children(
-      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), "md")),
+      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), `md:${id}`)),
     );
 
 // The body's prose. A ⌘-click (Ctrl-click off a Mac) on it opens the editor at the

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
 import { handKey } from "../../browser/runtime/base/field-keys.js";
-import { revealView } from "../../browser/runtime/base/view-reveals.js";
+import { Views } from "../../browser/runtime/base/views.js";
+import { getService } from "../../browser/runtime/base/document-context.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "./boot.mjs";
@@ -58,7 +59,7 @@ for (const phase of ["waiting", "offline"])
     }
   });
 
-test("viewsOf leaves generated holders untouched on reads, commits on show, isolates superseded exits, and emits accepted reveals", async () => {
+test("viewsOf leaves generated holders untouched on reads, commits on show, keeps the member last shown, and emits accepted reveals", async () => {
   const { Effect, Exit, Scope, Stream } = await import("/vendor/effect-ui.js");
   const { viewsOf } = await import("/runtime/effect-widget.js");
   adoptRegistry({
@@ -85,12 +86,13 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     const [opening, keeping] = holders;
     const [first, second, third, apparatus, former] = opening.children;
     const openingViews = viewsOf(opening);
+    const opens = (views) => Effect.runSync(views.opening());
     const before = opening.outerHTML;
     // Nothing in the address or the tab names a member.
-    assert.equal(openingViews.opening(), null);
+    assert.equal(opens(openingViews), null);
     assert.deepEqual(openingViews.members, [first, second, third]);
     assert.equal(opening.outerHTML, before);
-    openingViews.show(first);
+    Effect.runSync(openingViews.show(first));
     assert.equal(opening.hasAttribute("data-lf-views"), false);
     assert.equal(first.hasAttribute("hidden"), false);
     assert.equal(second.getAttribute("hidden"), "");
@@ -98,11 +100,11 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     assert.equal(former.hasAttribute("data-lf-view"), false);
     assert.equal(former.hasAttribute("hidden"), false);
 
-    assert.equal(openingViews.opening(), first);
+    assert.equal(opens(openingViews), first);
     // A member that leaves membership names nothing, though the tab saved it.
     first.classList.remove("view");
-    assert.equal(openingViews.opening(), null);
-    openingViews.show(second);
+    assert.equal(opens(openingViews), null);
+    Effect.runSync(openingViews.show(second, first));
     assert.equal(first.hasAttribute("data-lf-view"), false);
 
     const [cardA, cardB, cardC] = keeping.children;
@@ -118,50 +120,68 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       ).pipe(Scope.provide(scope)),
     );
     try {
-      // Show A, then transition A -> B keeping A visible as leaving.
-      keepingViews.show(cardA);
-      const finishAB = keepingViews.show(cardB, cardA);
-      assert.equal(cardA.hasAttribute("hidden"), false);
+      // A switch from A to B shows B and hides the rest.
+      Effect.runSync(keepingViews.show(cardA));
+      Effect.runSync(keepingViews.show(cardB, cardA));
+      assert.equal(cardA.getAttribute("hidden"), "");
       assert.equal(cardB.hasAttribute("hidden"), false);
       assert.equal(cardC.getAttribute("hidden"), "");
 
-      // Authoritative reveal of C during A -> B exit commits C, emits C on `reveals`,
-      // and supersedes `finishAB` so calling it later does not reselect B.
+      // A reveal of C shows C and emits it on `reveals`.
       await drawn();
-      revealView(keeping, cardC);
+      getService(Views).reveal(keeping, cardC);
       await drawn();
       assert.equal(cardC.hasAttribute("hidden"), false);
       assert.equal(cardA.getAttribute("hidden"), "");
       assert.equal(cardB.getAttribute("hidden"), "");
       assert.deepEqual(revealed, [cardC]);
-
-      finishAB();
-      assert.equal(cardC.hasAttribute("hidden"), false);
-      assert.equal(cardB.getAttribute("hidden"), "");
-      assert.equal(keepingViews.opening(), cardC);
+      assert.equal(opens(keepingViews), cardC);
 
       // Show null hides all members while the tab keeps the member last shown.
-      const finishToRecap = keepingViews.show(null, cardC);
-      assert.equal(cardC.hasAttribute("hidden"), false);
-      finishToRecap();
-      finishToRecap(); // idempotent
+      Effect.runSync(keepingViews.show(null, cardC));
       assert.equal(cardC.getAttribute("hidden"), "");
-      assert.equal(keepingViews.opening(), cardC);
-      // Two reveals in the same task discard the superseded one before consumers see it.
+      assert.equal(opens(keepingViews), cardC);
+      // Two reveals in the same task each reach the widget, the last one last, and the
+      // holder shows the last.
       revealed.length = 0;
-      revealView(keeping, cardA);
-      revealView(keeping, cardC);
+      getService(Views).reveal(keeping, cardA);
+      getService(Views).reveal(keeping, cardC);
       await drawn();
-      assert.deepEqual(revealed, [cardC]);
+      assert.deepEqual(revealed, [cardA, cardC]);
+      assert.equal(cardC.hasAttribute("hidden"), false);
+      assert.equal(cardA.getAttribute("hidden"), "");
 
-      // Removing `member` mid-exit opens the first member instead of hiding every one.
-      keepingViews.show(cardA);
-      const finishRemoved = keepingViews.show(cardB, cardA);
-      cardB.remove();
-      finishRemoved();
-      assert.equal(cardA.hasAttribute("hidden"), false);
-      assert.equal(cardC.getAttribute("hidden"), "");
-      assert.equal(keepingViews.opening(), cardA);
+      // A holder with an id whose members carry none: the store names no member, so a
+      // reveal of a hidden one opens it and the widget hears it.
+      const plain = document.createElement("lf-package-views");
+      plain.id = "package-plain";
+      plain.setAttribute("data-lf-gen", "");
+      plain.innerHTML =
+        '<article class="view">A</article><article class="view">B</article>';
+      document.body.append(plain);
+      const [plainA, plainB] = plain.children;
+      const plainViews = viewsOf(plain);
+      /** @type {Element[]} */
+      const plainRevealed = [];
+      const plainScope = Scope.makeUnsafe();
+      Effect.runFork(
+        Stream.runForEach(plainViews.reveals, (member) =>
+          Effect.sync(() => {
+            plainRevealed.push(member);
+          }),
+        ).pipe(Scope.provide(plainScope)),
+      );
+      try {
+        Effect.runSync(plainViews.show(plainA));
+        getService(Views).reveal(plain, plainB);
+        await drawn();
+        assert.equal(plainB.hasAttribute("hidden"), false);
+        assert.equal(plainA.getAttribute("hidden"), "");
+        assert.deepEqual(plainRevealed, [plainB]);
+      } finally {
+        await Effect.runPromise(Scope.close(plainScope, Exit.void));
+        plain.remove();
+      }
 
       // Leaf's travel opens a hidden member in a shadow root through the same owner.
       const shadowHost = document.createElement("div");
@@ -185,7 +205,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
         ).pipe(Scope.provide(shadowScope)),
       );
       try {
-        sv.show(sa);
+        Effect.runSync(sv.show(sa));
         await drawn();
         reveal(sb, () => true);
         await drawn();

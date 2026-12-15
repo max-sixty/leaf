@@ -407,7 +407,7 @@ export function restoreDraftEditing(editing              , input                
 
 export function watchDraft(
   ctx        ,
-  callback                                                        ,
+  callback                                                                            ,
   {
     input = null,
     retained = false,
@@ -474,9 +474,9 @@ export function mirrorDraft(
 ) {
   const off = watchDraft(
     ctx,
-    (value) => {
+    (value, _payload, prepended) => {
       if (!retained && !ta.isConnected) return off();
-      sync.load(value ?? blank());
+      sync.load(value ?? blank(), prepended);
       onChange(value);
     },
     {

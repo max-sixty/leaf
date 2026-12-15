@@ -32,6 +32,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -296,14 +297,10 @@ function cardSettled(
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 
-function nextWaiting(open: number, length: number, reading: DeckReadingValue) {
-  const readings = reading?.cards;
-  if (!readings) return open + 1 < length ? open + 1 : null;
-  const next = readings.findIndex((card, index) => index > open && card.waiting);
+function nextWaiting(open: number, reading: NonNullable<DeckReadingValue>) {
+  const next = reading.cards.findIndex((card, index) => index > open && card.waiting);
   return next < 0 ? null : next;
 }
-const nextStep = (open: number, length: number) =>
-  open + 1 < length ? open + 1 : null;
 
 const MoveReason = Schema.Literals(["step", "back", "answer"]);
 const Gesture = Schema.Struct({
@@ -407,12 +404,12 @@ const ShowCards = Command.make(
       const { host } = deck;
       const next = cardAt(deck.cards, index);
       if (route === "opening") {
-        viewsOf(host).show(next);
+        yield* viewsOf(host).show(next);
         return Msg.ReadingChanged();
       } else if (route === "revealed") {
         return Msg.HeldFloor({ floor: measuredFloor(host, 0) });
       } else {
-        viewsOf(host).show(next);
+        yield* viewsOf(host).show(next);
         const floor = measuredFloor(host, 0);
         layoutChanged(host);
         return Msg.HeldFloor({ floor });
@@ -467,7 +464,6 @@ const Motion = Mount.makeStream(
                 }
 
                 const played: Animation[] = [];
-                let finishExit: (() => void) | null = null;
                 let leftSent = false;
                 const now = performance.now();
                 const rapid =
@@ -489,15 +485,11 @@ const Motion = Mount.makeStream(
                 const finishLeaving = () => {
                   if (leftSent) return;
                   leftSent = true;
-                  finishExit?.();
-                  finishExit = null;
                   Queue.offerUnsafe(queue, Msg.EndedLeaving({ id: move.id }));
                 };
                 const release = hold(host);
                 yield* Effect.addFinalizer(() =>
                   Effect.sync(() => {
-                    finishExit?.();
-                    finishExit = null;
                     for (const animation of played) animation.cancel();
                     release();
                   }),
@@ -506,7 +498,7 @@ const Motion = Mount.makeStream(
                 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
                 const canLeave = Boolean(previous && !rapid && !reduced);
                 const leaveTop = canLeave && previous ? previous.offsetTop : null;
-                finishExit = viewsOf(host).show(next, canLeave ? previous : null);
+                yield* viewsOf(host).show(next);
                 Queue.offerUnsafe(
                   queue,
                   Msg.SwitchedCard({
@@ -534,8 +526,8 @@ const Motion = Mount.makeStream(
                 );
                 if (canLeave && !departure) finishLeaving();
                 const arriving = next ?? end;
-                const [backKey, forwardKey] = rowArrows(host);
-                const edge = move.reason === "back" ? backKey : forwardKey;
+                const arrows = rowArrows(host);
+                const edge = move.reason === "back" ? arrows.previous : arrows.next;
                 const sign = edge === "ArrowLeft" ? -1 : 1;
                 play(
                   outgoing,
@@ -914,6 +906,15 @@ function requestMove(
   });
 }
 
+// The move one stop back or on from the open card, through the deck's cards and then
+// the Summary at index `cards.length`, which `keyAt` names as null. A step past either
+// end stays put, and `requestMove` ignores a move to the card already open.
+function stepMove($: DeckStep, cards: readonly SourceElement[], direction: 1 | -1) {
+  const at = indexOfKey(cards, $.model.open) ?? cards.length;
+  const to = ListNavigation.step(at, cards.length, direction, "none");
+  return requestMove($, cards, to, direction < 0 ? "back" : "step");
+}
+
 function followReading(
   $: DeckStep,
   cards: readonly SourceElement[],
@@ -931,7 +932,7 @@ function followReading(
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return requestMove($, cards, nextWaiting(open, cards.length, reading), "answer");
+    return requestMove($, cards, nextWaiting(open, reading), "answer");
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
   if (!defaulted && !waitingChanged && latest === answers) return $;
@@ -1055,17 +1056,8 @@ export const Deck = Html.component({
         ? $.evolve({ move: { ...move, aimed } })
         : $;
     },
-    Back: ($) => {
-      const cards = cardNodesOf($.props.children);
-      const previous = (indexOfKey(cards, $.model.open) ?? cards.length) - 1;
-      return previous < 0 ? $ : requestMove($, cards, previous, "back");
-    },
-    Forward: ($) => {
-      const cards = cardNodesOf($.props.children);
-      const open = indexOfKey(cards, $.model.open);
-      if (open === null) return $;
-      return requestMove($, cards, nextStep(open, cards.length), "step");
-    },
+    Back: ($) => stepMove($, cardNodesOf($.props.children), -1),
+    Forward: ($) => stepMove($, cardNodesOf($.props.children), 1),
     Review: ($) =>
       requestMove(
         $,
@@ -1174,10 +1166,8 @@ export const Deck = Html.component({
         (reach >= SWIPE / 4 &&
           Math.sign(speed) === Math.sign(drag.dx) &&
           Math.abs(speed) > FLICK);
-      if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting)) {
-        const destination = nextStep(open, cards.length);
-        if (destination !== open) return requestMove($, cards, destination);
-      }
+      if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting))
+        return stepMove($, cards, 1);
       return endDrag($, cards, reading);
     },
     Cancelled: ($, { id }) => {
@@ -1191,9 +1181,7 @@ export const Deck = Html.component({
     const cardNodes = cardNodesOf(h.props.children);
     const cards = cardNodes.length;
     const reading = h.reads.reading;
-    const [back, ahead] = model.rtl
-      ? (["ArrowRight", "ArrowLeft"] as const)
-      : (["ArrowLeft", "ArrowRight"] as const);
+    const arrows = ListNavigation.arrowKeys("horizontal", model.rtl);
     const exhibit = Boolean(h.props.exhibit);
     if (!cards) return drawRoot(h, (root) => root);
     const { aim, drag, leavingTop, floor, flying, returning } = model;
@@ -1229,14 +1217,14 @@ export const Deck = Html.component({
       rows: [
         {
           id: "deck.back",
-          keys: [back],
+          keys: [arrows.previous],
           title: "Back",
           when: canBack,
           message: Msg.Back(),
         },
         {
           id: "deck.forward",
-          keys: [ahead],
+          keys: [arrows.next],
           title: word,
           when: canForward,
           message: Msg.Forward(),

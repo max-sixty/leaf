@@ -8,14 +8,20 @@
    (features/version.ts). Placing chrome atoms inside `ChromeRoot` keeps chrome updates
    (opening About, toggling annotations) from walking `drawNodes`.
 
-   `LeafDocument` alone writes the document's head (`HtmlHead`): `<html>`'s `lang` and
-   `dir` as the version shown was written, and in a live sample whether it lays out as
-   a block (`data-lf-sample-block`). Delivery lists `lang` and `dir` under the head's
-   marker (revision_delivery.py, `compose_document`), so Effect UI's head takes both as
-   its own from the start and removes one the author removes, where it would otherwise
-   put back the delivered value (`effect/src/ui/html/internal/head.ts`, `makeSync`).
-   It writes both each time the head changes, so a value a page script set there
-   stands until a revision changes either or a sample changes its layout. It takes the delivered version's and the settings
+   `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
+   what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
+   `lang` and `dir` as the version shown was written, and in a live sample whether it
+   lays out as a block (`data-lf-sample-block`). The title goes into the authored
+   `<title>`, which a revision leaves to the root, bringing its own title as data
+   (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
+   the page's title from then on (`TitleWrites`), with the count still in front of it.
+   Delivery lists `lang` and `dir` under the head's marker (revision_delivery.py,
+   `compose_document`), so Effect UI's head takes both as its own from the start and
+   removes one the author removes, where it would otherwise put back the delivered value
+   (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
+   changes, so a value a page script set there stands until the head next changes: a
+   revision, a change in what waits on the user (the count in the tab's title), or a
+   sample changing its layout. It takes the delivered version's and the settings
    the sample's host offered with the port as its props (`DocumentProps`), and a
    revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
    (host/sample-child.ts), which hears the host for as long as it stands and tells the
@@ -38,15 +44,20 @@ import {
   Effect,
   Exit,
   Fiber,
+  Head,
   Html,
   HtmlHead,
   Layer,
   Mount,
+  Queue,
   Schema,
   Scope,
+  Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
@@ -61,6 +72,7 @@ import { currentTargetInputsLayer } from "./records/current-target.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
+import { CommentMarks } from "./annotations/comment-marks.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -70,6 +82,7 @@ import { UndoKeys } from "./records/undo.js";
 import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
+import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
@@ -82,6 +95,7 @@ import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
+import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
@@ -98,6 +112,7 @@ import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import { onUserCountAtom } from "./state/queue-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -126,6 +141,7 @@ import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
+const Waiting = UiAtom.share(onUserCountAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -334,26 +350,34 @@ export const ChromeRoot = Html.component({
         GoToHints(h, {}),
         PickerKeys(h, {}),
         PickerHints(h, {}),
+        BlockControls(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
+        CommentMarks(h, {}),
       ),
 });
 
 const Authored = Schema.Struct({
   lang: Schema.NullOr(Schema.String),
   dir: Schema.NullOr(Schema.String),
+  title: Schema.String,
 });
 
-/** What the root starts from: the `<html>` `lang` and `dir` delivery wrote, and in a live
- *  sample, the settings its host offered with the port. */
+/** What the root starts from: what the document delivery wrote says of its `lang`, `dir`
+ *  and title (state/page-source.js, `deliveredRoot`), and in a live sample, the
+ *  settings its host offered with the port. */
 
 
 
 
 
 const DocumentMessage = UiSchema.TaggedEnum({
-  // A revision drew a version whose `<html>` says `authored`.
+  // The version shown says `authored`, as a revision drew it or a page script retitled it.
   Revised: { authored: Authored },
+  // What waits on the user now counts `waiting` (state/queue-api.js, `onUserCountAtom`).
+  Counted: { waiting: Schema.Number },
+  // The page's own script wrote `title` into `document.title` (`TitleWrites`).
+  TitleWritten: { title: Schema.String },
   // The sample's host asked that it lay out as a window or a block.
   Framed: { window: Schema.Boolean },
 });
@@ -365,6 +389,49 @@ const DocumentMessage = UiSchema.TaggedEnum({
  *  `auto`. */
 const authoredDir = (dir        ) => HtmlHead.dir(dir                 );
 
+/** The tab's title: the authored title, with what waits on the user counted in front of
+ *  it while it is above zero ("(2) Finish the ship review"). The user chose this:
+ *  someone waiting on the agent has the terminal in front of them and the page in a
+ *  tab, and the favicon says the agent's state but not whether anything waits on them.
+ *  The count is On Me's own (`onUserCountAtom`, state/queue-api.js), so the tab and the
+ *  panel's badge show one number. */
+const tabTitle = (waiting        , title        ) =>
+  waiting > 0 ? `(${waiting}) ${title}`.trim() : title;
+/** The page's own title in one its script wrote over the tab's, as by appending to the
+ *  title it reads: the words after the count the root drew there, if they follow it. */
+const scriptsTitle = (waiting        , written        ) => {
+  const count = waiting > 0 ? `(${waiting}) ` : "";
+  return written.startsWith(count) ? written.slice(count.length) : written;
+};
+
+/** A title other than `shown`, the one the root draws, as the page's own script sets it
+ *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
+ *  ends this watch rather than reaching it, and any other change in the head, as a
+ *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
+const TitleWrites = (shown        ) =>
+  Subscription.make("leaf/TitleWrites", [shown], ([shown]) =>
+    Stream.callback                             ((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const watch = new MutationObserver(() => {
+            if (document.title !== shown)
+              Queue.offerUnsafe(
+                queue,
+                DocumentMessage.TitleWritten({ title: labelWords(document.title) }),
+              );
+          });
+          watch.observe(document.head, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+          return watch;
+        }),
+        (watch) => Effect.sync(() => watch.disconnect()),
+      ),
+    ),
+  );
+
 const LeafDocument = Html.component({
   name: "leaf/Document",
   props: Schema.Struct({
@@ -375,6 +442,7 @@ const LeafDocument = Html.component({
   }),
   model: Schema.Struct({
     authored: Authored,
+    waiting: Schema.Number,
     sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
   }),
   message: DocumentMessage,
@@ -384,26 +452,44 @@ const LeafDocument = Html.component({
     // queries (`effect/src/ui/Component.ts`, `head`).
     authored: {
       provider: AuthoredRootShare,
-      onChange: (authored                     ) =>
-        authored ? DocumentMessage.Revised({ authored }) : undefined,
+      onChange: (authored              ) => DocumentMessage.Revised({ authored }),
+    },
+    waiting: {
+      provider: Waiting,
+      onChange: (waiting        ) => DocumentMessage.Counted({ waiting }),
     },
   },
 }).make({
   init: ({ props }) => ({
     authored: props.authored,
+    waiting: 0,
     sample: props.sample && { window: props.sample.window },
   }),
   update: {
     Revised: ($, { authored }) => $.evolve({ authored }),
+    Counted: ($, { waiting }) => $.evolve({ waiting }),
+    // The page's own title from then on, with what waits on the user still counted in
+    // front of it.
+    TitleWritten: ($, { title: written }) => {
+      const title = scriptsTitle($.model.waiting, written);
+      return title === $.model.authored.title
+        ? $.model
+        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
+    },
     Framed: ($, { window }) =>
       $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
   },
-  subscriptions: () => [
+  subscriptions: ({ model: { authored, waiting } }) => [
+    TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
     ReadingPlace,
   ],
-  head: ({ model: { authored, sample } }) => [
+  // The tab's title is drawn from the first draw on, which writes nothing while it is
+  // the title delivery wrote, so the head never puts back the title it found
+  // (`effect/src/ui/html/internal/head.ts`, `sync`).
+  head: ({ model: { authored, waiting, sample } }) => [
+    Head.title(tabTitle(waiting, authored.title)),
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
     ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
     ...(sample && !sample.window
@@ -516,6 +602,7 @@ export const coreServicesLayer = Layer.mergeAll(
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
+  viewsLayer,
 );
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across
@@ -561,7 +648,7 @@ export const pageInputsLayer = Layer.mergeAll(
  *  live sample's `connection`), then removes what the body held as parsed (the source
  *  template, and where an early fault revealed it, the locked copy of the authored
  *  content and the notice of the fault), and reloads if the root fails. `authored` is
- *  what the delivered `<html>` says of its `lang` and `dir`. */
+ *  what the document delivery wrote says of its `lang`, `dir` and title. */
 export async function mountDocument   (
   rootLayer                                                                          ,
   {

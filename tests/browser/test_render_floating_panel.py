@@ -3122,6 +3122,118 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
+# A `PrimaryReader` whose view offers one thread's parts more than once, in a layout a
+# button picks: a whole thread before a message of it, a message before the whole
+# thread, or one message twice.
+OVERLAPPING_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
+import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+const LAYOUTS = ['whole-first', 'message-first', 'twice'];
+const Message = UiSchema.TaggedEnum({
+  Open: { token: Schema.Number },
+  Threads: { token: Schema.Number, threads: Schema.Unknown },
+  Lay: { layout: Schema.Literals(LAYOUTS) },
+});
+const OverlappingReader = Html.component({
+  name: 'OverlappingReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    token: Schema.Number,
+    threads: Schema.Unknown,
+    layout: Schema.Literals(LAYOUTS),
+  }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0, threads: [], layout: 'whole-first' }),
+  update: {
+    Open: ($, { token }) => ({ ...$.model, token }),
+    Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+    Lay: ($, { layout }) => ({ ...$.model, layout }),
+  },
+  view: (h, model) => {
+    const [thread] = model.threads;
+    const whole = (at) => ThreadPart(h, {
+      key: `whole-${at}`,
+      props: { kind: 'thread', thread: thread.key, class: `slot-${at}` },
+    });
+    const message = (at) => ThreadPart(h, {
+      key: `message-${at}`,
+      props: { kind: 'message', thread: thread.key, message: thread.root.key, class: `slot-${at}` },
+    });
+    const parts = !thread
+      ? []
+      : model.layout === 'whole-first'
+        ? [whole('a'), message('b')]
+        : model.layout === 'message-first'
+          ? [message('a'), whole('b')]
+          : [message('a'), message('b')];
+    return drawRoot(h, (root) => root.children(h.div
+      .onMount(
+        PrimaryReader({ ready: model.token }).pipe(
+          Mount.map((event) =>
+            event._tag === 'Open'
+              ? Message.Open({ token: event.token })
+              : Message.Threads({ token: event.token, threads: event.threads }),
+          ),
+        ),
+      )
+      .children(
+        ...LAYOUTS.map((layout) =>
+          h.button.key(layout).attr('data-layout', layout)
+            .on('click', Message.Lay({ layout })).children(layout)),
+        ...parts,
+      )));
+  },
+});
+export default defineWidget('lf-overlapping-reader', OverlappingReader);
+"""
+
+
+@pytest.mark.parametrize(
+    ("layout", "drawn"),
+    [
+        ("whole-first", {"a": "thread", "b": None}),
+        ("message-first", {"a": "message", "b": None}),
+        ("twice", {"a": "message", "b": None}),
+    ],
+)
+def test_a_reader_draws_each_part_of_a_thread_once_where_it_first_offers_it(
+    browser, serve, layout, drawn
+):
+    """A package's reader that offers a thread's parts more than once gets each drawn
+    once, in the first place its view offers it: a whole thread draws every part of the
+    thread, so a message of it offered after the whole thread draws nothing, and a whole
+    thread offered after a message of it draws nothing either; a message offered twice
+    draws in its first place."""
+    url = serve(
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-overlapping-reader id="reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-overlapping-reader></main>',
+        ),
+        layer_registry={
+            "lf-overlapping-reader": _reader_entry("lf-overlapping-reader")
+        },
+        layer_widgets={"lf-overlapping-reader.js": OVERLAPPING_PRIMARY_READER},
+    )
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    reader = page.locator("#reader")
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    reader.locator(f'[data-layout="{layout}"]').click()
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    for at, kind in drawn.items():
+        slot = reader.locator(f".slot-{at}")
+        expect(slot).to_have_count(1)
+        if kind is None:
+            expect(slot.locator(".lf-msg")).to_have_count(0)
+        elif kind == "thread":
+            expect(slot.locator(".lf-page-thread .lf-msg")).to_have_count(1)
+            expect(slot.locator(".lf-primary-part")).to_have_count(0)
+        else:
+            expect(slot.locator(".lf-primary-part .lf-msg")).to_have_count(1)
+
+
 QUIET_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
@@ -3797,41 +3909,63 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
 
 
 # A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
-# among three stops whose first and last are the paragraphs `ends` names by id. Each
-# stands until the page goes, as a part some other widget still applies would.
-SAY_PLACE = """async ([stop, position, ends]) => {
+# among `total` stops (three unless given) whose first and last are the paragraphs
+# `ends` names by id. Each stands until the page goes, as a part some other widget
+# still applies would.
+SAY_PLACE = """async ([stop, position, ends, total = 3]) => {
   const { Effect, Mount } = await import('/vendor/effect-ui.js');
   const { WalkStop } = await import('/runtime/effect-widget.js');
   Effect.runFork(Effect.scoped(Mount.run(WalkStop, {
     node: document.getElementById(stop),
-    args: { noun: 'Stop', position, total: 3, step: 1, list: ends },
+    args: { noun: 'Stop', position, total, step: 1, list: ends },
     send: () => Effect.void,
   })));
 }"""
 
 
 def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, serve):
-    """The field says the place a widget's walk stop says for the step's moment, as it
-    says a walk of Leaf's own, and none stands after the moment. A next step that says
-    none, its stops all standing in view, takes the last step's place with it rather
-    than leaving it over a stop the user has left."""
+    """The field's pips show the place a widget's walk stop says for the step's moment,
+    plain since a widget's stops have no standing, and none stand after the moment. A
+    next step that says none, its stops all standing in view, takes the last step's
+    place with it rather than leaving it over a stop the user has left."""
     page = floating(clocked(browser), serve(LONG_PAGE))
     walk = "async () => (await window.__lfCheckApi()).walkPosition()?.text ?? null"
+    pips = page.locator(".lf-fp-field .lf-stops")
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Stop 1 of 3"))
+    expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
+    expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).to_have_count(3)
     page.evaluate(SAY_PLACE, ["p1", 2, ["p0", "p1"]])
     # Read at once: the first step's moment, which would also end its place, runs on.
     assert page.evaluate(walk) is None
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(pips).to_have_count(0)
 
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Stop 1 of 3"))
+    expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
     rendered(page)
     page.clock.run_for(
         page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
     )
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(pips).to_have_count(0)
     assert page.evaluate(walk) is None
+
+
+def test_a_walk_too_long_for_pips_draws_a_track_with_its_place_in_figures(
+    browser, serve
+):
+    """A walk of more stops than the strip draws a pip each for draws one track
+    coloured by its stops' marks, with the stop the user is at on it and the place in
+    figures after it, since a step moves that stop by less than a pixel. A mark with no
+    ink of its own would void the track's whole fill, so the fill is read as drawn."""
+    page = floating(clocked(browser), serve(LONG_PAGE))
+    pips = page.locator(".lf-fp-field .lf-stops")
+    page.evaluate(SAY_PLACE, ["p0", 37, ["p0", "p59"], 240])
+    expect(pips).to_have_attribute("aria-label", "Stop 37 of 240")
+    expect(pips.locator(".lf-stops-place")).to_have_text("37 of 240")
+    track = pips.locator(".lf-stops-track")
+    expect(track.locator(".lf-stop[data-lf-current]")).to_have_count(1)
+    expect(pips.locator(".lf-stop")).to_have_count(1)
+    fill = track.evaluate("t => getComputedStyle(t, '::before').backgroundImage")
+    assert fill.startswith("linear-gradient"), fill
 
 
 def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, serve):

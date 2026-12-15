@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { mountSeat, wireInput } from "./seated-threads.mjs";
+import { mountSeat } from "./seated-threads.mjs";
 
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
@@ -79,7 +79,7 @@ const surfaceView = {
     observeFeedback: () => () => {},
     observeSummary: () => () => {},
   },
-  reply: { wireInput },
+  reply: {},
   reaction: {},
   placedAt: () => null,
   invalidate() {},

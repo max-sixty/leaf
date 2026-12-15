@@ -15,7 +15,7 @@
 
    Companion single-owner modules:
 
-   - `draft-editors.ts`: live editor subscriptions (`watchDraft`, `mirrorDraft`),
+   - `draft-editors.ts`: live editor subscriptions (`watchDraft`, `registerDraftEditor`),
      `DraftHost` registry, input/caret listeners, and revision editing continuity;
    - `draft-delivery.ts`: sending drafts and messages (`sendDraft`, `sendMessage`),
      provisional masking (`standGesture`), refusal and undo word return, discard-to-undo,

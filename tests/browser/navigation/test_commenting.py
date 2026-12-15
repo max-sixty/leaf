@@ -806,8 +806,9 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     field = page.locator(".lf-fab-input")
     expect(field).to_be_focused()
     field.evaluate(
-        "async (subject) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable', {subject})"
+        "async (box) => (await window.__lfCheckApi())"
+        ".raiseError('That writing place is unavailable',"
+        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
     )
     expect(page.locator(".lf-fab-bar .lf-compose-error")).to_be_visible()
     rendered(page)

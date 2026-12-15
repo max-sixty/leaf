@@ -26,21 +26,6 @@ import { servedState, servedThread } from "../served.mjs";
 let count = 0;
 const modules = {};
 
-/** A thread view's reply box wiring as a test that draws threads needs it, which
- *  composing-input.test.mjs covers: the box names its editing session, as the
- *  wiring does, and answers what the views read of it. */
-export const wireInput = (input, { session } = {}) => {
-  if (input && session) input.setAttribute("data-lf-session", session);
-  return Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    closed: () => false,
-    cancelDictation() {},
-    writingAtom: Atom.make(false),
-  });
-};
-
 // Provide `commands` as the acts threads' cards take (`ThreadActions`), until the
 // returned function takes them back.
 const provideCommands = (commands) =>

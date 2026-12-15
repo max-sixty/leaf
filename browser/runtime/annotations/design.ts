@@ -545,13 +545,11 @@ export const DesignLegend = Html.component({
 export function createDesignMode({
   refreshAim,
   pageShifted,
-  syncGeneral,
   composer,
   marginTargetAt,
 }: {
   refreshAim: () => unknown;
   pageShifted: () => unknown;
-  syncGeneral: () => unknown;
   composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
 }) {
@@ -564,7 +562,6 @@ export function createDesignMode({
     else leavePageMode("design");
     designMode.set(on);
     kept.set(on);
-    syncGeneral(); // the general box's hint says which of the two it posts
     refreshAim(); // the box and name follow the mode, not only the pointer
     repaint();
   }

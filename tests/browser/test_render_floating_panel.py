@@ -3700,7 +3700,10 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     url = serve(LONG_PAGE)
     page = floating(browser, url)
     raise_error = """async ([text, onField]) => {
-      const subject = onField ? document.querySelector('.lf-fp-field leaf-text') : null;
+      const subject = onField
+        ? document.querySelector('.lf-fp-field leaf-text').closest('[data-lf-draft]')
+            .dataset.lfDraft
+        : null;
       window.latestError = (await window.__lfCheckApi()).raiseError(text, { subject });
     }"""
     panel = page.locator(".lf-floating-panel")
@@ -6390,6 +6393,93 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
     assert after[0] == pytest.approx(before[0], abs=1), (before, after)
 
 
+def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_thread(
+    browser, serve
+):
+    """An open thread's view takes the page field's place, and the page's box goes. A
+    picture still uploading into it when the thread opens ends the rendering it holds as
+    its upload ends, so the page settles rather than waiting for the user to come back
+    to the page's field."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    field(page).click()
+    dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted image")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    rendered(page)
+
+
+# What the fake recognizer hears next (`FAKE_RECOGNITION`), as its whole transcript.
+HEARD = """words => window.lfRecognizers[0].onresult({
+  results: [[{ transcript: words }]],
+})"""
+
+
+def dictating_under_a_thread(browser, serve):
+    """A page whose user dictates "Keep the" into the page's field and opens a
+    thread, whose view takes the field's place while the dictation goes on."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = open_page(browser, url, init_script=FAKE_RECOGNITION)
+    field(page).click()
+    page.locator(".lf-fp-field .lf-compose-dictate").click()
+    page.wait_for_function("() => window.lfRecognizers.length === 1")
+    page.evaluate(HEARD, "Keep the")
+    expect(field(page)).to_have_js_property("value", "Keep the")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    return url, page
+
+
+def test_words_dictated_under_a_thread_come_back_as_one_undo_step(browser, serve):
+    """Words the dictation hears while a thread holds the panel's field go into the
+    page's draft, and stand in the page's box as it comes back, where the dictation
+    goes on writing; Undo there takes back each of its words in turn, those it heard
+    under the thread as one step, as it would had the box shown them as they came."""
+    _url, page = dictating_under_a_thread(browser, serve)
+    page.evaluate(HEARD, "Keep the reaper")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(field(page)).to_have_js_property("value", "Keep the reaper")
+    page.evaluate(HEARD, "Keep the reaper running")
+    expect(field(page)).to_have_js_property("value", "Keep the reaper running")
+    assert page.evaluate("() => window.lfRecognizers.map(r => r.aborted)") == [False]
+    field(page).click()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field(page)).to_have_js_property("value", "Keep the reaper")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field(page)).to_have_js_property("value", "Keep the")
+
+
+def test_words_written_elsewhere_under_a_thread_stop_the_dictation(browser, serve):
+    """Words another writer puts in the page's draft while a thread holds the field, as
+    another tab's arriving, stand when the page's box comes back, and the dictation
+    stops there rather than write what it hears next over them."""
+    _url, page = dictating_under_a_thread(browser, serve)
+    page.evaluate(
+        """async () => {
+          const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
+          const url = new URL('runtime/records/drafts.js', new URL(boot, location.href));
+          const {PAGE_DRAFT, saveDraft} = await import(url.href);
+          saveDraft(PAGE_DRAFT, 'Written elsewhere');
+        }"""
+    )
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(field(page)).to_have_js_property("value", "Written elsewhere")
+    page.evaluate(HEARD, "Keep the reaper")
+    rendered(page)
+    expect(field(page)).to_have_js_property("value", "Written elsewhere")
+
+
 def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve):
     """A pasted image's thumbnail is drawn first at its picture's own size, however
     late the picture's bytes come back, so the shelf above the panel never steps as
@@ -7117,8 +7207,9 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
     )
 
     field(page).evaluate(
-        "async (subject) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable', {subject})"
+        "async (box) => (await window.__lfCheckApi())"
+        ".raiseError('That writing place is unavailable',"
+        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
     )
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)

@@ -1,0 +1,1182 @@
+/* Compiled from comment-field.ts by build/typescript.mjs; edit that file. */ /* The comment box's field (`CommentField`): the editor a user writes in, with its frame,
+   its shelf and its Send, which every box draws, in every place a box stands: a
+   passage's comment, a thread's reply, the floating panel's own field, a message's
+   rewrite and a widget's verb, as an option written into a group of options is.
+
+   Its owner draws it where the box stands, keyed by the draft it writes (records/
+   drafts.js), and gives it as props what the box says and offers there. The field
+   tells its owner what the user asked of it (`CommentFieldEvents`): the draft as it now
+   stands, words and pictures together (`Edited`), which the owner saves with what it
+   keeps beside the words, as the pick an option was written beside or the passage a
+   comment is about; a send (`RequestedSend`); a press of one of the owner's keys or of
+   the press at the field's end; and a drawing's own presses. The owner decides each,
+   and says what holds the box meanwhile, such as a send still out (`busy`).
+
+   The words are the draft's: the field shows its reading (`draftAtom`), nothing while
+   this document sends it, and the owner's words where it holds none (`blank`), as a
+   rewrite shows its message's. Its editor (`leaf-text`) holds the user's caret, undo
+   history and an input method's unfinished words, which no draw rebuilds: the field
+   draws the element and its one Mount (`AttachEditor`) writes a reading's words into it
+   only where they differ from the editor's own, so the echo of the user's typing writes
+   nothing, and words a refusal gives back ahead of the box's own go in ahead of them,
+   so the caret and the history stay with what the user began since (`putAhead`). The
+   Mount presents the box's editing session while the box stands (records/
+   editor-sessions.js), so a box drawn afresh for the same draft, as a thread's reply on
+   the next surface is, takes up the caret, history, upload and dictation the last held;
+   and it stands the box as the draft's editor (records/draft-editors.js,
+   `registerDraftEditor`), so Resume writing, history and revisions find it.
+
+   Return sends a box that holds one line from every keyboard, and a box of lines from a
+   fine pointer's, where Shift+Return makes a line, which the box's hint and Send's
+   tooltip say; Mod+Enter sends from every box. A press on Send is that Return pressed
+   from the box, so it leaves the user where Return does: wherever the send hands them
+   on to, or else in the box, never on the control (`BackToWords`). While an input
+   method holds unfinished words, a press on Send takes the focus, which finishes them
+   before the click sends them. A send key on a box holding nothing says so aloud.
+
+   The user writes in a box while focus is in it, on its editor or a press in its corner
+   such as Dictate, or while a dictation runs in it. The box's press at rest at the
+   field's end (`enters`) stands only while they don't, and only while a key of its
+   would make it now. A box whose corner stays empty at rest (`cornerAtRest` false), as
+   the floating panel's field is, shows Dictate or Send there only while the user writes,
+   or while it holds words the user put there (`own`), so no Send arrives under a pointer
+   resting where the corner stood empty.
+
+   A paste of pictures uploads them in the box's session, unless the box takes none
+   (`refusesMedia`), which it says over its words. An error about the box or its draft
+   (transport/errors.js) stands over its words and actions until the user comes back to
+   them: an edit, a picture pasted, a press on the cover or a key there, a send key or
+   press, which only lifts it and puts the caret at the words' end, or Resume writing.
+   While it stands the box sends nothing, so words the user has not seen again are never
+   sent. An error about the box itself goes as the box does. */
+import {
+  AtomRegistry,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Layer,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { capitalized } from "../lib/words.js";
+import { selectableAttributes } from "../lib/controls.js";
+import { titleWhereCut } from "../lib/tooltip.js";
+import { closestAcross } from "../lib/shadow-tree.js";
+import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { KeyRow } from "../dom/keyboard/key-reading.js";
+
+import {
+  KeySequence,
+  keySequenceModel,
+  neutralSteps,
+} from "../dom/keyboard/key-sequence.js";
+import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { standsFor } from "../dom/press.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
+import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
+
+import { draftAtom,                    widgetDraft } from "./drafts.js";
+import {
+  editorsForContext,
+  registerDraftEditor,
+  rememberWriting,
+  shownIn,
+} from "./draft-editors.js";
+import {
+  EditorSessions,
+  sessionAt,
+  sessionAtom,
+  SESSION,
+
+} from "./editor-sessions.js";
+import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
+import { followBoxGrowth, readBoxPlace } from "./thread/reply-landing.js";
+import { leaveBox } from "./thread/landing.js";
+import { errorOver, Errors, errorsAtom } from "../transport/errors.js";
+
+import { Notifications, NOTICE_PRESS } from "../transport/notifications.js";
+import {
+  BoxHint,
+  CompositionFrame,
+  HintWordsSchema,
+  NEW_LINE,
+  ShelfDrawing,
+} from "./field-frame.js";
+
+
+
+
+// Leaf's text field, whose words its Mount writes (`AttachEditor`), taking typing or
+// not as a property.
+const TextField = Html.customElement({
+  tag: "leaf-text",
+  properties: { readOnly: Schema.Boolean },
+});
+const EditorRef = Renderer.ref        ("CommentField.editor");
+
+/** Where the user is as to a box, read from where focus is: in its words (`here`), or
+ *  on anything the box holds (`inBox`), and the key that enters the box from there,
+ *  where the comment key's destination is this box (`publishInputHint`). */
+const BoxPlace = Schema.Struct({
+  here: Schema.Boolean,
+  inBox: Schema.Boolean,
+  hint: Schema.String,
+});
+
+// The box `c` enters from where the user is, and the keys that make it, which the page
+// publishes as its repaint reads them (annotations/composing/surface.js, `commentHint`).
+const enteredBox = createStateAtom                                               (null);
+/** The box the comment key enters from where the user is, and its keys, which that
+ *  box's placeholder says while the user isn't in it. */
+export const publishInputHint = (
+  hint                                                = null,
+) => {
+  const was = enteredBox.peek();
+  if (was?.box !== hint?.box || was?.label !== hint?.label) enteredBox.set(hint);
+};
+
+// The name of the scope a box's words stand in, which the frame reports, and which the
+// box's seat names too, so a reading finds the box from where focus is: the box's own,
+// one word of `KEY_SCOPE`'s list (key-location.js), apart from any other box on the same
+// draft, as a seated thread's reply and the panel's both are.
+const BOX = "data-lf-box";
+
+const boxPlace = Atom.family((scope        ) =>
+  Atom.make((get) => {
+    const at = focused(get);
+    const entered = get(enteredBox.atom);
+    return {
+      here: at?.getAttribute(KEY_SCOPE) === scope,
+      inBox: closestAcross(at, `[${BOX}]`)?.getAttribute(BOX) === scope,
+      hint: entered?.box?.getAttribute(KEY_SCOPE) === scope ? entered.label : "",
+    };
+  }).pipe(
+    Atom.withEquality(
+      (a                      , b                      ) =>
+        a.here === b.here && a.inBox === b.inBox && a.hint === b.hint,
+    ),
+  ),
+);
+const BoxPlaces = UiAtom.family(boxPlace, { name: "CommentField.place" });
+const Drafts = UiAtom.family(draftAtom, { name: "CommentField.draft" });
+const Sessions = UiAtom.family(sessionAtom, { name: "CommentField.session" });
+const errorAt = Atom.family((draft        ) =>
+  Atom.make((get) => errorOver(get, draft)?.message ?? null),
+);
+const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
+// Whether the caret stands at the start of the words of the box whose scope is `scope`,
+// as it stood before the key the keyboard is reading (dom/focus-targets.js,
+// `caretAtKey`), else as it stands now; read while the user is in the words.
+const caretAtStart = Atom.family((scope        ) =>
+  Atom.make((get) => {
+    const at = focused(get);
+    if (!at || at.getAttribute(KEY_SCOPE) !== scope) return false;
+    fieldCaret(get, at);
+    const caret = caretAtKey(get, at) ?? readCaret(at);
+    return caret?.[0] === 0 && caret[1] === 0;
+  }),
+);
+const CaretsAtStart = UiAtom.family(caretAtStart, { name: "CommentField.atStart" });
+
+/** Whether the user writes in a box of the session `session` now, read through `get`:
+ *  focus is on anything it holds, or a dictation runs in it. */
+export const writesIn = (get          , session        ) =>
+  sessionAt(focused(get)) === session ||
+  get(sessionAtom(session)).dictation.phase !== "idle";
+
+// Whether a draft holds words, its own reading, so a reader of it, such as the floating
+// panel's props, moves as the draft fills or empties, not at every keystroke.
+const holding = Atom.family((draft        ) =>
+  Atom.make((get) => {
+    const reading = get(draftAtom(draft));
+    return Boolean(reading && !reading.sending && reading.text);
+  }),
+);
+/** Whether the draft `draft` holds words or pictures this document isn't sending, read
+ *  through `get`. */
+export const holdsDraft = (get          , draft        ) => get(holding(draft));
+
+/** Whether an error stands at a box, read through `get`, which says it there on the
+ *  cover its frame draws: the box on screen writing the draft it is about. The panel's
+ *  dot marks only those that stand nowhere. */
+export const standsAtItsBox = (get          , error             ) => {
+  const draft = error.subject ?? error.draft;
+  return (
+    draft !== null &&
+    !error.passed &&
+    Boolean(shownIn(draft, get)?.closest(".lf-compose-field"))
+  );
+};
+
+/** The frame of the box `field` and its key, while its words cover its placeholder and
+ *  the user isn't in it, read through `get`: where the box shows the key that enters it
+ *  (`.lf-compose-key`, response.css). */
+export const coveredBox = (get          , field                            ) => {
+  const draft = field?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft");
+  if (!field || !draft || focused(get) === field || !holdsDraft(get, draft))
+    return null;
+  const frame = field.closest             (".lf-compose-field");
+  const key = frame?.querySelector             (":scope > .lf-compose-key");
+  return frame && key ? { frame, key } : null;
+};
+
+/** The draft the box holding `node` writes, or null outside one. */
+export const draftAt = (node                            ) =>
+  node?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft") ?? null;
+
+// The editors of the boxes that take no words now (`closed`), as each box says while it
+// stands: each box its own, since two boxes can show one draft, as a seated thread's
+// reply and the panel's do.
+const closedBoxes = createStateAtom                      (new Set());
+const closeBox = (editor         , closed         ) => {
+  const now = closedBoxes.peek();
+  if (now.has(editor) === closed) return;
+  const next = new Set(now);
+  if (closed) next.add(editor);
+  else next.delete(editor);
+  closedBoxes.set(next);
+};
+/** Whether the box `field` takes no words now, read through `get`, as the panel's field
+ *  while a stance stands: it asks `closed` rather than `readOnly`, which an upload in
+ *  flight also sets on a box that `c` may still move to another passage. */
+export const takesNoWords = (get          , field                            ) =>
+  Boolean(field && get(closedBoxes.atom).has(field));
+
+// ---------------------------------------------------------------------------
+// What the box is
+// ---------------------------------------------------------------------------
+
+/** The one press a box offers at rest at its field's end, such as a passing notice's
+ *  Undo: its word and the keys that make it now. */
+const RestPress = Schema.Struct({
+  word: Schema.String,
+  keys: Schema.Array(Schema.String),
+});
+
+
+/** What makes a box hold something to send: any character (`words`), words beyond
+ *  space (`text`), as an option's title, or always, as a rewrite, which an empty box
+ *  deletes. A drawing counts as something too. */
+const Content = Schema.Literals(["words", "text", "always"]);
+
+export const CommentFieldProps = Schema.Struct({
+  // The draft the box writes (records/drafts.js) and the editing session it presents,
+  // which is the draft's own where it names none.
+  draft: Schema.String,
+  session: Schema.optional(Schema.String),
+  // The editor's name and its accessible name.
+  name: Schema.String,
+  label: Schema.String,
+  // What the empty box says, and, where its owner draws them, words of its own in the
+  // placeholder and the words that stand before them (field-frame.js, `BoxHint`).
+  hint: Schema.String,
+  hintParts: Schema.optional(Schema.NullOr(HintWordsSchema)),
+  hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
+  // What entering the box says beside its key, or the one press it offers at rest at
+  // its field's end; null where no key enters it at rest.
+  enters: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, RestPress]))),
+  // Whether the box takes no words now, as the panel's field while a stance stands.
+  closed: Schema.optional(Schema.Boolean),
+  // Whether the corner shows Dictate or Send while the user isn't writing in the box.
+  cornerAtRest: Schema.optional(Schema.Boolean),
+  // The box's own send, said as a verb, the symbol its control shows and its class;
+  // where its owner seats the send in a group of its own (`seated`), as a rewrite's
+  // Save stands in its message's head, the frame draws none.
+  sends: Schema.String,
+  action: Schema.optional(Schema.String),
+  sendClass: Schema.optional(Schema.String),
+  seated: Schema.optional(Schema.Boolean),
+  // The words of a second send beside the field, as an outlet's hold offers.
+  alternate: Schema.optional(Schema.NullOr(Schema.String)),
+  // Why the box takes no picture, which it says over its words when one is pasted.
+  refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
+  // A rewrite's pictures stand in the field under its words, as its message draws them.
+  sentMedia: Schema.optional(Schema.Boolean),
+  // A box of one line, as an option's title, where Return sends from every keyboard.
+  oneLine: Schema.optional(Schema.Boolean),
+  busy: Schema.optional(Schema.Boolean),
+  // The words the box shows while its draft holds none, as a rewrite shows its
+  // message's own.
+  blank: Schema.optional(Schema.String),
+  content: Schema.optional(Content),
+  // Keys the box answers on its words beyond sending, as they stand, and the keys that
+  // send beside Return and Mod+Enter, as Mod+s saves a rewrite.
+  rows: Schema.optional(Schema.Array(KeyRow)),
+  // Keys the box answers only while the caret stands at its words' start, as ↑ in a
+  // rewrite walks to the message before, ahead of the field's own ↑.
+  startRows: Schema.optional(Schema.Array(KeyRow)),
+  extraSendKeys: Schema.optional(Schema.Array(Schema.String)),
+  // The drawing the draft holds beside its words, in the shelf (field-frame.js).
+  drawing: Schema.optional(Schema.NullOr(ShelfDrawing)),
+  // Whether the box stands in a thread, which Escape leaves it for.
+  inThread: Schema.optional(Schema.Boolean),
+  // Whether the user's own act in the box begins their writing there, as a thread's
+  // reply's does (records/editor-sessions.js, `engage`).
+  engages: Schema.optional(Schema.Boolean),
+  // Whether the box mirrors a draft a thread owns, which Resume writing reaches through
+  // the thread (records/draft-editors.js).
+  mirrored: Schema.optional(Schema.Boolean),
+  // Whether the surface lets the box's thread go on elsewhere as the box goes, rather
+  // than putting it away, as a seat a widget stops drawing does (records/
+  // editor-sessions.js, `release`).
+  releases: Schema.optional(Schema.Boolean),
+  // Whether the field's title reads its words whole where it cuts them short.
+  cuts: Schema.optional(Schema.Boolean),
+  // Attributes of the owner's on the editor, such as an id other controls name.
+  marks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  // What draws the box's focus ring (element-marks.css, `data-lf-focus-face`): its own
+  // frame, as a comment box's (`box`, the default), or a floating bar's over it
+  // (`over`); a surface around it, as the floating panel's field and an option group
+  // (`surface`); or the editor itself, as an outlet's comment box rings (`self`).
+  ring: Schema.optional(Schema.Literals(["box", "over", "surface", "self"])),
+  // How many sends the owner asked for by a press outside the box, as a rewrite's Save in
+  // its message's head: each is the box's send press, with its checks (`sending`).
+  asked: Schema.optional(Schema.Number),
+});
+
+
+const FieldModel = Schema.Struct({
+  // Whether an input method holds unfinished words in the editor.
+  composing: Schema.Boolean,
+  // Whether the box's words are the user's own: those it was drawn holding, or ones it
+  // held while they wrote in it since it was last empty (the header).
+  own: Schema.Boolean,
+  // The box's scope (`scope`), as it stood.
+  scope: Schema.String,
+  // Whether the browser hears speech, read as the box stood.
+  dictates: Schema.Boolean,
+  // How many uploads brought pictures the user may see arrive (`Landed`).
+  revealed: Schema.Number,
+});
+
+
+const Pictures = Schema.Array(Schema.instanceOf(window.Blob));
+const FieldMessage = UiSchema.TaggedEnum({
+  Typed: { text: Schema.String },
+  Composing: { on: Schema.Boolean },
+  CameBack: {},
+  // An upload brought pictures, the newest to come into view where `reveal`.
+  Landed: { paths: Schema.Array(Schema.String), reveal: Schema.Boolean },
+  // The box's history put its pictures as they stood.
+  PutMedia: { paths: Schema.Array(Schema.String) },
+  Stood: { scope: Schema.String, dictates: Schema.Boolean },
+  Moved: {},
+  PressedSend: { alternate: Schema.Boolean },
+  PressedKey: { command: Schema.String },
+  PressedLeave: {},
+  PressedEnter: {},
+  PressedCover: {},
+  PressedDictate: {},
+  PressedRest: {},
+  RemovedMedia: { index: Schema.Number },
+  UndidStroke: {},
+  RemovedDrawing: {},
+  Pasted: { pictures: Pictures },
+});
+
+
+/** What the user asked of the box, which its owner decides on. */
+const CommentFieldEvents = UiSchema.TaggedEnum({
+  // The draft as it now stands, its words with its pictures' Markdown.
+  Edited: { value: Schema.String },
+  // A send of the draft: its words trimmed, the draft whole, and whether the second
+  // send asked for it.
+  RequestedSend: { text: Schema.String, raw: Schema.String, alternate: Schema.Boolean },
+  // A key of the owner's rows, or the press at the field's end.
+  PressedKey: { command: Schema.String },
+  PressedRest: {},
+  // The drawing's own presses in the shelf.
+  RequestedUndoStroke: {},
+  RequestedRemoveDrawing: {},
+});
+
+
+// ---------------------------------------------------------------------------
+// What the box reads
+// ---------------------------------------------------------------------------
+
+// A history step's way of putting a box's pictures as they stood: each field's Mount
+// stands one on its editor, so a step taken back in whichever field the session's
+// history now stands in puts them there (text-field.js, `record`).
+const PUT_MEDIA = Symbol("comment field pictures");
+
+
+// What the box shows of its draft: the words in its editor and the pictures in its
+// shelf, of the draft as it stands, or the owner's own where it holds none.
+const shownDraft = (
+  props                                         ,
+  reading                     ,
+) => {
+  const raw = reading && !reading.sending ? reading.text : (props.blank ?? "");
+  const { text, paths } = readAttachedMedia(raw);
+  return { raw, text, paths, ahead: reading && !reading.sending ? reading.ahead : "" };
+};
+const holdsWith = (props                   , raw        ) => {
+  const content = props.content ?? "words";
+  return (
+    content === "always" ||
+    Boolean(props.drawing) ||
+    (content === "text" ? Boolean(raw.trim()) : Boolean(raw))
+  );
+};
+const sendBindingsOf = (props                   ) => [
+  ...(props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings()),
+  ...(props.extraSendKeys ?? []),
+];
+// Whether the box offers a dictation: a box that sends, where the browser hears speech
+// (`dictates`, which the box reads as it stands).
+const offersDictation = (props                   , model       ) =>
+  model.dictates && (props.action ?? "send") === "send" && !props.seated;
+const sessionOf = (props                   ) => props.session ?? props.draft;
+
+// ---------------------------------------------------------------------------
+// What the box does beyond its view
+// ---------------------------------------------------------------------------
+
+const withEditor =    (then                       ) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const editor = Option.getOrNull(yield* refs.lookup(EditorRef));
+    return editor ? then(editor) : null;
+  });
+const onEditor = (name        , then                             ) =>
+  Command.make(name, {}, () => withEditor(then).pipe(Effect.as(Component.noop)));
+
+// A send key on covered words lifts the cover and sends nothing, and puts the caret at
+// the words' end, where Enter from the frame puts it too.
+const ToWordsEnd = onEditor("CommentField.toWordsEnd", (editor) => {
+  const end = editor.value.length;
+  focusDestination(editor, "move", { caret: [end, end] });
+});
+const ReturnToWords = onEditor("CommentField.returnToWords", (editor) =>
+  focusDestination(editor, "return"),
+);
+const Leave = onEditor("CommentField.leave", (editor) => leaveBox(editor));
+const RememberWriting = onEditor("CommentField.rememberWriting", (editor) =>
+  rememberWriting(editor),
+);
+// A press on Send leaves the user where Return does: wherever the send hands them on
+// to, or else in the box, never on the control or wherever a press that takes no focus
+// left them, as a press on Send in Firefox and Safari does, where the next letters
+// would fall elsewhere. It starts before its owner's send, which a component's update
+// issues after its own commands, so where the user stood at the press is where they
+// stand as it starts.
+const BackToWords = Command.make("CommentField.backToWords", {}, () =>
+  Effect.gen(function* () {
+    const from = focused(readAtom);
+    // After the owner's send, which may hand the user on.
+    yield* Effect.yieldNow;
+    yield* withEditor((editor) => {
+      if (from !== editor && focused(readAtom) === from)
+        focusDestination(editor, "return");
+    });
+    return Component.noop;
+  }),
+);
+// A change to the box's pictures is a step of its history, which ⌘Z takes back and ⌘⇧Z
+// redoes, whichever field the session's history stands in then.
+const RecordPictures = Command.make(
+  "CommentField.recordPictures",
+  {
+    args: {
+      before: Schema.Array(Schema.String),
+      after: Schema.Array(Schema.String),
+    },
+  },
+  ({ before, after }) =>
+    withEditor((editor) =>
+      editor.record(
+        (host) => (host             )[PUT_MEDIA]?.(before),
+        (host) => (host             )[PUT_MEDIA]?.(after),
+      ),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+// What the box asks of Leaf's services: passing the errors over it as the user comes
+// back to it, refusing a picture, saying a send found nothing, and the dictation and
+// uploads of its session (records/editor-sessions.js), which land pictures in whichever
+// box presents the session once their bytes are there.
+const Act = Schema.Literals(["pass", "refuse", "say", "dictate", "stop-dictating"]);
+class BoxActs extends Command.Service         ()("CommentField.acts", {
+  args: {
+    act: Act,
+    draft: Schema.String,
+    session: Schema.String,
+    words: Schema.String,
+  },
+}) {}
+class Upload extends Command.Service        ()("CommentField.upload", {
+  args: { session: Schema.String, pictures: Pictures },
+}) {}
+const fieldServices = Layer.mergeAll(
+  BoxActs.toLayer(
+    Effect.gen(function* () {
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
+      const sessions = yield* EditorSessions;
+      return ({ act, draft, session, words }) =>
+        act === "dictate"
+          ? // The box pressed presents the dictation, where two show one draft.
+            Effect.gen(function* () {
+              const refs = yield* Renderer.Refs;
+              const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
+              yield* Effect.promise(() => sessions.dictate(session, editor));
+            })
+          : Effect.sync(() => {
+              if (act === "pass") errors.passErrorsAt(draft);
+              else if (act === "refuse") errors.raiseError(words, { subject: draft });
+              else if (act === "say") notifications.announce(words);
+              else sessions.cancelDictation(session);
+            });
+    }),
+  ),
+  // The thumbnail arriving in the shelf is the paste's result, so only a listener is
+  // told it began.
+  Upload.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      const sessions = yield* EditorSessions;
+      return ({ session, pictures }) =>
+        Effect.promise(() => {
+          notifications.announce(
+            pictures.length === 1
+              ? "Adding image…"
+              : `Adding ${pictures.length} images…`,
+          );
+          return sessions.upload(session, pictures);
+        });
+    }),
+  ),
+);
+const acting = (act                 , props                   , words = "") =>
+  BoxActs.make({ act, draft: props.draft, session: sessionOf(props), words }).pipe(
+    Command.asNoop,
+  );
+
+/** The editor's life in the page, which one Mount holds: it stands the box as its
+ *  draft's editor and presents its session while it stands, writes the draft's words
+ *  where they differ from the editor's own, and says what the user does in it. It
+ *  follows the draft's reading as the reading changes, in the task that changes it: an
+ *  edit's own save then finds the editor already holding its words, where a reading
+ *  that reached the editor later could be one the user has typed past. */
+const AttachEditor = Mount.makeStream(
+  "CommentField.attachEditor",
+  {
+    args: {
+      draft: Schema.String,
+      session: Schema.String,
+      // The box's own key scope (`scope`).
+      scope: Schema.String,
+      // What the box holds with no draft (`CommentFieldProps.blank`).
+      blank: Schema.String,
+      closed: Schema.Boolean,
+      engages: Schema.Boolean,
+      mirrored: Schema.Boolean,
+      releases: Schema.Boolean,
+      cuts: Schema.Boolean,
+      // Whether Return sends the box, which its editor's own Return then leaves alone.
+      returns: Schema.Boolean,
+    },
+  },
+  (editor        , args, changes) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const sessions = yield* EditorSessions;
+        const errors = yield* Errors;
+        const registry = yield* AtomRegistry.AtomRegistry;
+        return Stream.callback     ((queue) =>
+          Effect.gen(function* () {
+            const send = (message     ) => Queue.offerUnsafe(queue, message);
+            let current = args;
+            const listening = new AbortController();
+            const { signal } = listening;
+            const options = { signal };
+            const reading = draftAtom(args.draft);
+            editor.value = shownDraft(args, registry.get(reading)).text;
+            editor.addEventListener(
+              "input",
+              () => {
+                sessions.dictationEdited(current.session);
+                if (current.engages) sessions.engage(current.session);
+                send(FieldMessage.Typed({ text: editor.value }));
+                // A box keeps its controls in view as it grows, on the user's own
+                // keystrokes alone: a send settling after they scrolled away, or a draft
+                // from another tab, must not pull the page back (reply-landing.js).
+                if (focused(readAtom) === editor) followBoxGrowth(editor);
+              },
+              options,
+            );
+            editor.addEventListener("focus", () => readBoxPlace(editor), options);
+            editor.addEventListener(
+              "lf-before-edit",
+              () => {
+                readBoxPlace(editor);
+                send(FieldMessage.CameBack());
+              },
+              { capture: true, signal },
+            );
+            // A key in a covered box lifts the cover, as a press on it does, and keeps its
+            // meaning: an edit or a caret move lands as typed. A send key only lifts it.
+            editor.addEventListener(
+              "lf-caret-move",
+              () => send(FieldMessage.CameBack()),
+              options,
+            );
+            editor.addEventListener(
+              "compositionstart",
+              () => send(FieldMessage.Composing({ on: true })),
+              options,
+            );
+            editor.addEventListener(
+              "compositionend",
+              () => send(FieldMessage.Composing({ on: false })),
+              options,
+            );
+            // A press on a box that takes no words leaves the caret where it was, and goes
+            // on to whatever its owner does with it. A press on the editor itself, not a
+            // press at its end, is the user's own act in the box.
+            editor.addEventListener(
+              "pointerdown",
+              (event) => {
+                if (current.closed) event.preventDefault();
+                else if (current.engages && event.target === editor)
+                  sessions.engage(current.session);
+              },
+              options,
+            );
+            // The field owns text editing; the box reserves Return for its send.
+            editor.addEventListener(
+              "lf-edit-return",
+              (event) => {
+                if (current.returns) event.preventDefault();
+              },
+              options,
+            );
+            if (args.cuts) titleWhereCut(editor, signal);
+            (editor             )[PUT_MEDIA] = (paths) =>
+              send(FieldMessage.PutMedia({ paths: [...paths] }));
+            closeBox(editor, args.closed);
+            const unregister = registerDraftEditor(args.draft, {
+              input: editor,
+              mirrored: args.mirrored,
+              closed: () => current.closed,
+              box: () => editor.closest             (".lf-compose-seat"),
+            });
+            // Presenting the session takes up what the field that last presented it held.
+            const detach = sessions.attach(args.session, {
+              field: editor,
+              draft: args.draft,
+              get blank() {
+                return current.blank;
+              },
+              land: (paths, mayReveal) =>
+                send(FieldMessage.Landed({ paths: [...paths], reveal: mayReveal() })),
+            });
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => {
+                listening.abort();
+                delete (editor             )[PUT_MEDIA];
+                if (current.releases) sessions.release(current.session, editor);
+                closeBox(editor, false);
+                detach();
+                unregister();
+                // The errors about this box itself go with the last box on its draft,
+                // as a seated thread's reply and the panel's both show one.
+                if (![...editorsForContext(current.draft)].some(({ input }) => input))
+                  errors.passErrors(
+                    readAtom(errorsAtom)
+                      .filter((error) => error.subject === current.draft)
+                      .map((error) => error.id),
+                  );
+              }),
+            );
+            // Words put ahead of the box's own go in ahead of them; any other words replace
+            // them, and the history starts there. Words that differ from those in the field
+            // presenting the session came from elsewhere, as another tab or a refusal
+            // giving words back, and stop a dictation there, which would write its words
+            // over them; a second box on the draft only follows them.
+            const follow = (now                     ) => {
+              const { text, ahead } = shownDraft(current, now);
+              if (text === editor.value) return;
+              if (sessions.field(current.session) === editor)
+                sessions.cancelDictation(current.session);
+              if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
+              else editor.value = text;
+            };
+            yield* Effect.acquireRelease(
+              Effect.sync(() => registry.subscribe(reading, follow)),
+              (stop) => Effect.sync(stop),
+            );
+            // The box stood holding what its draft held, which were the user's words.
+            // Firefox lacks speech recognition; WebKit has it only under its prefix.
+            send(
+              FieldMessage.Stood({
+                scope: args.scope,
+                dictates: Boolean(
+                  window.SpeechRecognition ?? window.webkitSpeechRecognition,
+                ),
+              }),
+            );
+            yield* Stream.runForEach(changes, (next) =>
+              Effect.sync(() => {
+                const was = current;
+                current = next;
+                closeBox(editor, next.closed);
+                if (next.blank !== was.blank) follow(registry.get(reading));
+              }),
+            ).pipe(Effect.forkScoped);
+          }),
+        );
+      }),
+    ),
+);
+
+// ---------------------------------------------------------------------------
+// The box
+// ---------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+// The draft changed by the user: it goes to the owner, which keeps it.
+const edited = ($      , props                   , value        ) =>
+  $.evolve({ own: holdsWith(props, value) }).emit(CommentFieldEvents.Edited({ value }));
+
+// A send: a covered box only lifts its cover and puts the caret at the words' end; one
+// held, or one whose picture is still uploading, sends nothing; and a send key on a box
+// holding nothing says the nothing out loud, since silence reads as a send that happened.
+const sending = (
+  $      ,
+  props                   ,
+  reads       ,
+  alternate         ,
+) => {
+  if (reads.error !== null)
+    return $.run(acting("pass", props)).run(ToWordsEnd.make({}));
+  if (props.busy || reads.session.uploading) return $;
+  const { raw } = shownDraft(props, reads.draft);
+  const stopped = $.run(acting("stop-dictating", props));
+  if (!holdsWith(props, raw))
+    return stopped.run(
+      acting("say", props, `Nothing to ${props.sends} — the box is empty`),
+    );
+  return stopped.emit(
+    CommentFieldEvents.RequestedSend({ text: raw.trim(), raw, alternate }),
+  );
+};
+
+// The keys of the box's words, which the frame reports while the user is in them: one
+// `text.send` row in every box, whose word is this box's, then its owner's rows, those
+// that act from the words' start only while the caret stands there.
+const boxKeys = (
+  props                   ,
+  scope        ,
+  atStart         ,
+)           => {
+  const bindings = sendBindingsOf(props);
+  return {
+    scope,
+    title: "In a text box",
+    stands: "around",
+    rows: [
+      {
+        command: "text.send",
+        title: props.sends,
+        keys: bindings,
+        label: bindings.slice(0, 1).map(spell).join(""),
+        does: "runs",
+      },
+      ...(props.startRows ?? []).map((row) =>
+        atStart ? row : { ...row, does: "unavailable"          },
+      ),
+      ...(props.rows ?? []),
+    ],
+  };
+};
+
+const CommentFieldNoDeps = Html.component({
+  name: "CommentField",
+  props: CommentFieldProps,
+  model: FieldModel,
+  message: FieldMessage,
+  events: CommentFieldEvents,
+  // The owner's nodes beside the words in the field, as the comment box's ⋯.
+  slots: ["trailing"],
+  reads: {
+    draft: {
+      provider: Drafts,
+      select: (_model, props) => props.draft,
+      onChange: () => FieldMessage.Moved(),
+    },
+    session: { provider: Sessions, select: (_model, props) => sessionOf(props) },
+    error: { provider: ErrorsAt, select: (_model, props) => props.draft },
+    place: {
+      provider: BoxPlaces,
+      select: (model) => model.scope,
+      onChange: () => FieldMessage.Moved(),
+    },
+    shortcuts: {
+      provider: ScopeBindings,
+      select: (model) => ({ scope: model.scope }),
+    },
+    advertises: AdvertisesKeys,
+    atStart: {
+      provider: CaretsAtStart,
+      select: (model) => model.scope,
+    },
+  },
+}).make({
+  init: () => ({
+    composing: false,
+    own: false,
+    revealed: 0,
+    scope: "",
+    dictates: false,
+  }),
+  onPropsChange: (props, previous) =>
+    (props.asked ?? 0) === (previous.asked ?? 0)
+      ? undefined
+      : FieldMessage.PressedSend({ alternate: false }),
+  update: {
+    Typed: ($, { text }) =>
+      edited(
+        $,
+        $.props,
+        writeAttachedMedia(text, shownDraft($.props, $.reads.draft).paths),
+      ),
+    Composing: ($, { on }) => $.evolve({ composing: on }),
+    // The words a box stands holding are the user's own; then those it holds while they
+    // write in it are, and none are once it is empty.
+    Stood: ($, { scope, dictates }) =>
+      $.evolve({
+        scope,
+        dictates,
+        own: holdsWith($.props, shownDraft($.props, $.reads.draft).raw),
+      }),
+    Moved: ($) => {
+      const holds = holdsWith($.props, shownDraft($.props, $.reads.draft).raw);
+      const { here, inBox } = $.reads.place;
+      const own = !holds ? false : here || inBox ? true : $.model.own;
+      return own === $.model.own ? $ : $.evolve({ own });
+    },
+    CameBack: ($) => ($.reads.error === null ? $ : $.run(acting("pass", $.props))),
+    Landed: ($, { paths, reveal }) => {
+      const { text, paths: before } = shownDraft($.props, $.reads.draft);
+      const after = [...before, ...paths];
+      const shown = reveal ? $.evolve({ revealed: $.model.revealed + 1 }) : $;
+      return edited(shown, $.props, writeAttachedMedia(text, after)).run(
+        RecordPictures.make({ before, after }),
+      );
+    },
+    PutMedia: ($, { paths }) =>
+      edited(
+        $,
+        $.props,
+        writeAttachedMedia(shownDraft($.props, $.reads.draft).text, paths),
+      ),
+    PressedSend: ($, { alternate }) =>
+      sending($, $.props, $.reads, alternate).run(BackToWords.make({})),
+    PressedKey: ($, { command }) =>
+      command === "text.send"
+        ? sending($, $.props, $.reads, false)
+        : $.emit(CommentFieldEvents.PressedKey({ command })),
+    PressedLeave: ($) => $.run(Leave.make({})),
+    PressedEnter: ($) => $.run(ToWordsEnd.make({})),
+    PressedCover: ($) => $.run(acting("pass", $.props)).run(ToWordsEnd.make({})),
+    // The frame asks for a dictation only of a microphone that would act.
+    PressedDictate: ($) => $.run(acting("dictate", $.props)),
+    PressedRest: ($) => $.emit(CommentFieldEvents.PressedRest()),
+    RemovedMedia: ($, { index }) => {
+      const { text, paths: before } = shownDraft($.props, $.reads.draft);
+      const after = before.filter((_path, at) => at !== index);
+      return edited($, $.props, writeAttachedMedia(text, after))
+        .run(RecordPictures.make({ before, after }))
+        .run(RememberWriting.make({}))
+        .run(ReturnToWords.make({}));
+    },
+    // Keeping a drawing leaves its Undo under the user; removing it returns to words.
+    UndidStroke: ($) => $.emit(CommentFieldEvents.RequestedUndoStroke()),
+    RemovedDrawing: ($) =>
+      $.emit(CommentFieldEvents.RequestedRemoveDrawing()).run(ReturnToWords.make({})),
+    // Pasting pictures is the user coming back to the box. A box that takes none says
+    // why, over an earlier refusal too, so every paste is answered.
+    Pasted: ($, { pictures }) => {
+      const passed = $.run(acting("pass", $.props));
+      if ($.props.busy || $.reads.session.uploading) return passed;
+      const refusal = $.props.refusesMedia;
+      return refusal
+        ? passed.run(acting("refuse", $.props, refusal))
+        : passed
+            .run(acting("stop-dictating", $.props))
+            .run(RememberWriting.make({}))
+            .run(
+              Upload.make({
+                session: sessionOf($.props),
+                pictures: [...pictures],
+              }).pipe(Command.asNoop),
+            );
+    },
+  },
+  view: (h, model) => {
+    const props = h.props;
+    const { draft: reading, session, error, place, shortcuts, advertises } = h.reads;
+    const { raw, paths } = shownDraft(props, reading);
+    const holds = holdsWith(props, raw);
+    const { phase, status, failure } = session.dictation;
+    const writing = place.here || place.inBox || phase !== "idle";
+    const bindings = sendBindingsOf(props);
+    const oneLine = Boolean(props.oneLine);
+    const sendKey = advertises ? spell(bindings[0] ?? "") : "";
+    // Where Return sends a box that holds lines, Shift+Return makes one, which the box
+    // says beside the send key, so a writer meets it before Return sends half a message.
+    const lineKeyOf = (key        ) =>
+      key === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
+    const offered = writing || holds || status ? "" : (props.enters ?? "");
+    const press = offered === null || typeof offered === "string" ? null : offered;
+    const suffix =
+      !advertises || offered === null
+        ? ""
+        : place.here
+          ? sendKey
+          : press
+            ? ""
+            : place.hint;
+    const pressText =
+      press && advertises && press.keys.length
+        ? [press.word, ...press.keys].join(" ")
+        : "";
+    const rest = pressText && !status ? press : null;
+    const word = status || props.hint;
+    const lineHint = place.here && !status ? lineKeyOf(sendKey) : "";
+    const entering = suffix && typeof offered === "string" ? offered : "";
+    const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
+      .filter(Boolean)
+      .join(" ");
+    const placeholder =
+      (suffix || rest) && !status
+        ? [keyed, pressText, lineHint && `${NEW_LINE} ${lineHint}`]
+            .filter(Boolean)
+            .join(" · ")
+        : word;
+    const parts = status ? null : (props.hintParts ?? null);
+    const lead = status ? "" : (props.hintLead ?? "");
+    const hint            = {
+      rich: Boolean(((suffix || rest) && !status) || parts !== null || lead),
+      lead,
+      words: parts ?? word,
+      entering,
+      key: suffix,
+      line: lineHint,
+    };
+    const closed = Boolean(props.closed);
+    const uploading = session.uploading;
+    const corner = (props.cornerAtRest ?? true) || writing;
+    const canSend = !props.busy && !uploading && error === null && holds;
+    const micShown =
+      offersDictation(props, model) &&
+      !closed &&
+      (phase !== "idle" || (!holds && corner));
+    const sessionKey = sessionOf(props);
+    const send            = {
+      label: capitalized(props.sends),
+      action: props.action ?? "send",
+      className: props.sendClass ?? "",
+      disabled: !canSend,
+      hidden: micShown || closed || (!corner && !(holds && model.own)),
+      empty: !holds,
+      keys: ariaKeys(bindings) ?? "",
+      binding: bindings[0] ?? null,
+      line: advertises ? lineKeyOf(spell(bindings[0] ?? "")) : "",
+      composing: model.composing,
+      session: sessionKey,
+    };
+    const scope = h.id("box");
+    const ring = props.ring ?? "box";
+    const editor = TextField(h)
+      .key("editor")
+      .ref(EditorRef)
+      .readOnly(closed || uploading)
+      .attrs(props.marks ?? {})
+      .attr("name", props.name)
+      .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
+      .attr(KEY_SCOPE, scope)
+      .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
+      .attr("one-line", oneLine ? "" : undefined)
+      .attr("placeholder", placeholder || undefined)
+      .attr("aria-label", props.label)
+      .attr("aria-busy", uploading ? "true" : undefined)
+      .attr("aria-keyshortcuts", ariaKeys(Object.values(shortcuts).flat()) ?? undefined)
+      // A pasted picture is the box's to take or refuse, ahead of the editor reading
+      // the paste as text; a paste of words alone is the editor's.
+      .on(
+        "paste",
+        ({ files }) => {
+          const pictures = files.filter((file) => file.type.startsWith("image/"));
+          return pictures.length ? FieldMessage.Pasted({ pictures }) : undefined;
+        },
+        { preventDefault: true },
+      )
+      .onMount(
+        AttachEditor({
+          draft: props.draft,
+          session: sessionKey,
+          scope,
+          blank: props.blank ?? "",
+          closed,
+          engages: Boolean(props.engages),
+          mirrored: Boolean(props.mirrored),
+          releases: Boolean(props.releases),
+          cuts: Boolean(props.cuts),
+          returns: bindings.includes("Enter"),
+        }),
+      )
+      .children(
+        BoxHint(h, { key: "hint", props: hint }),
+        rest ? restPress(h, rest) : null,
+      );
+    return h.div
+      .class("lf-compose-seat")
+      .attr(BOX, scope)
+      .attr("data-lf-draft", props.draft)
+      .attr(SESSION, sessionKey)
+      .children(
+        CompositionFrame(h, {
+          key: "frame",
+          props: {
+            send: props.seated ? null : send,
+            words: holds,
+            sentMedia: Boolean(props.sentMedia),
+            dictation: offersDictation(props, model)
+              ? {
+                  phase,
+                  failure,
+                  status,
+                  hidden: !micShown,
+                  disabled:
+                    phase === "stopping" ||
+                    Boolean(props.busy) ||
+                    uploading ||
+                    error !== null,
+                }
+              : null,
+            error,
+            alternate: props.alternate
+              ? {
+                  word: props.alternate,
+                  disabled: !canSend,
+                  composing: model.composing,
+                }
+              : null,
+            drawing: props.drawing ?? null,
+            media: paths.map((path) => scopedMediaUrl(path)),
+            revealed: model.revealed,
+            keys: {
+              box: boxKeys(props, scope, h.reads.atStart),
+              leaves: Boolean(props.inThread),
+            },
+            focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,
+          },
+          onEmit: {
+            RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
+            RequestedUncover: () => FieldMessage.PressedCover(),
+            RequestedRemoveMedia: ({ index }) => FieldMessage.RemovedMedia({ index }),
+            RequestedUndoStroke: () => FieldMessage.UndidStroke(),
+            RequestedRemoveDrawing: () => FieldMessage.RemovedDrawing(),
+            RequestedDictate: () => FieldMessage.PressedDictate(),
+            RequestedKey: ({ command }) => FieldMessage.PressedKey({ command }),
+            RequestedLeave: () => FieldMessage.PressedLeave(),
+            RequestedEnter: () => FieldMessage.PressedEnter(),
+          },
+          slots: { words: editor, trailing: h.slots.trailing },
+        }),
+      );
+  },
+});
+
+/** The comment box's field (the header), keyed by the draft it writes:
+ *  `CommentField(h, { key: draft, props: { draft, ... }, onEmit })`. */
+export const CommentField = Component.provide(CommentFieldNoDeps, [fieldServices]);
+
+// The one press the box offers at rest at its field's end (`enters`): it leaves focus
+// where it stands, and acts there, as the key it shows would, so it is pressed where the
+// user stands (dom/press.js, `standsFor`), and a surface open there, such as a thread's
+// card, isn't put away at its release.
+const StandsWhereTheUserIs = Mount.make(
+  "CommentField.restPress",
+  {},
+  (press             ) =>
+    Effect.sync(() => {
+      standsFor(press, () => focused(readAtom));
+      return Component.noop;
+    }),
+);
+const restPress = (h             , { word, keys }           ) =>
+  h.span
+    .key("rest")
+    .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
+    .attr("slot", "end")
+    .attr("data-lf-hint", "")
+    .attr("tabindex", "-1")
+    .attr(NOTICE_PRESS, "")
+    .on("mousedown", () => undefined, { preventDefault: "always" })
+    .on("click", FieldMessage.PressedRest())
+    .onMount(StandsWhereTheUserIs({}))
+    .children(
+      h.span.class("lf-compose-press-word").children(word),
+      keys.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
+    );
+
+/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
+ *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
+ *  names no draft of its own (widget-api.js), and a send of a box holding only space
+ *  says it holds nothing. */
+export const WidgetField =    (
+  h           ,
+  {
+    key,
+    props: { widget, verb, ...props },
+    onEmit,
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ,
+) => {
+  const draft = widgetDraft(widget, verb);
+  return CommentField(h, {
+    key: `${key}:${draft}`,
+    props: { ...props, draft, content: "text", ring: "surface" },
+    onEmit: (event) =>
+      event._tag === "Edited"
+        ? onEmit.Edited(event)
+        : event._tag === "RequestedSend"
+          ? onEmit.RequestedSend(event)
+          : undefined,
+  });
+};

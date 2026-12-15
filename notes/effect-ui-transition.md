@@ -23,8 +23,8 @@ runtime simpler to change than before.
 The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces, retiring the four mutable `mountChrome` roots (`input.ts` ×2,
-  `thread-preview.ts`, `floating-panel.ts`). Two roots stay outside the document tree by
+  chrome surfaces, retiring the mutable `mountChrome` roots (`thread-preview.ts`,
+  `floating-panel.ts`; 1a retired `input.ts`'s two). Two roots stay outside the document tree by
   design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
   (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
   `relayedKeyboard`, and `afterDraw` boundary stays).
@@ -79,11 +79,8 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
    serial proof must demonstrate an imperative owner disappearing, with its consumers
    working and the replacement simpler to explain—never an intermediate layer that adds
    hundreds of lines while keeping every chrome root alive:
-   - **Comment box (`1a`, before downstream consumers):** settle the keyed draft `Atom`
-     reading first so views never read mutable `loadDraft(context)` (`records/drafts.ts`)
-     and mirror updates via `watchDraft`, resolve `HoldsUpload` without a `headless-mount`
-     or dummy element read (proved by a real reply paste through settlement), and retire
-     `input.ts`'s two `mountChrome` roots, `wireInput`, and `card.ts:488`.
+   - **Comment box (`1a`):** done (#9702, #9709, and the `CommentField` cutover; see
+     1a below).
    - **Thread opening, availability, and focus restoration (before `1b`/`1c` fan-out):**
      margin (`1b`) and floating panel (`1c`) form a cycle with `destination.ts`,
      `records/thread/presentation.ts:287–307`, and `margin-projection.ts:1193–1199,1241–1245`.
@@ -93,18 +90,12 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      (`test_card_placement.py:507–546`), and resize while typing forcing card → panel →
      card with focus, caret, and undo intact (`test_card_placement.py:441–482`, noting
      shift tracking is disabled at line 43).
-3. **Editing session lifetime independent of any single field.** Keep caret, undo
-   history, and dictation in the session (`records/thread/replies.ts:139–168,226–306`),
-   and keep save-refusal and `pagehide` resend on the document (`records/drafts.ts:604–668`).
-   Retire `wireInput` only when its last caller leaves (`selection.ts:731`,
-   `field-controller.ts:667`, `message-edit.ts:514`, `replies.ts:507` — whose reply node
-   `card.ts:461–488` and `primary-reader.ts:589–614` seat — and `widget-api.ts:104`).
+3. **Editing session lifetime independent of any single field.** Caret, undo history,
+   an upload and dictation live in the draft's session (`records/editor-sessions.ts`);
+   save-refusal and `pagehide` resend stay on the document (`records/drafts.ts`).
 4. **In-flight PR disposition (reconcile deleted `notes/effect-ui-census.tsv` on every
    open branch against `main`):**
-   - `#9659` (`item6-box`, draft) and `#9692` (`item6-reply`, draft): **paused** pending
-     `1a`'s keyed draft `Atom` reading, an idiomatic `HoldsUpload` lifetime without
-     `headless-mount`, and a cohesive plan that retires `input.ts`'s roots and `wireInput`
-     instead of adding +1,400 net TS lines and three more sub-ports.
+   - `#9659` (`item6-box`) and `#9692` (`item6-reply`): superseded by 1a's cutover.
    - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
      sequence under Milestone `1b` once the serial proofs land.
 
@@ -117,41 +108,27 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 Build in dependency order so no PR introduces temporary adapters or dual owners:
 
-- **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
-  views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
-  (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
-  now subscribes to it. Editing sessions are settled (#9709): one `EditorSessions`
-  Layer (`records/editor-sessions.ts`, the contract's home) holds each draft's session
-  in an `RcMap`, keyed by the draft (`reply:<t>`), the composer's key, or a field
-  naming none: the field presenting it, the caret and history the next field takes
-  up, the upload (a fiber holding `holdRendering`), dictation, and engagement (one
-  holder per session, read as `engagedAtom`). It deleted `replies.ts`'s `ReplyState`
-  carry, `holdReplyCompositions`, `restoreReplyEditing` and its focus and press-away
-  listeners, `selection.ts`'s `session` carry and upload hand-over, and `input.ts`'s
-  dictation atoms and `land`/`handOver`/`takeOver`; thread presentation continues a
-  displaced reply from the session (`holdReplies`). A box names its session on itself
-  and its Send (`data-lf-session`, `sessionAt`). `wireInput` attaches at connection
-  (`attach` gives back the detach), as `CommentField`'s `AttachEditor` Mount will.
-  Revision capture (`captureDraftEditing`, `restoreDraftEditing`,
-  `draftEditingDestination`) stays in `draft-editors.ts` for the view PR: it carries
-  scroll and a Resume-writing destination for editors no session presents, including
-  `draft().watch`'s plain textareas. Keep `#9628`'s refused-reply regression tests
-  (`tests/browser/drafts/test_sending.py:609–699`) passing. Move the comment box
-  (`BoxHint`, `CompositionFrame`, replies, and rewrites keyed by comment) under the
-  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts` and
-  `message-edit.ts` editor copies. Collapsed
-  comment-bar presses get Leaf's tooltip via `actionPress` (Item 3), outlet refusal is
-  judged in the seat's reading before the home releases the box, and the port sequences
-  against Item 2's popovers (`selection.ts` options). Delete `wireInput` once
-  `selection.ts`, `field-controller.ts`, `message-edit.ts`, `card.ts:488`
-  (`replaceChildren(reply.node)`), and `primary-reader.ts` leave it.
-  - _Failure modes:_ Losing typed words on surface move or refused send; breaking IME
-    composition; dropping `pagehide` resend or unload prompts when a failed save
-    outlives its editor; breaking Tab-into vs. Tab-within an empty reply. Note
-    `test_reply_sessions.py:36` disables `shift_watch` by default; verify shifts too.
-  - _Test first:_ A failed save that outlives its editor keeps retrying and keeps the
-    unload prompt and `pagehide` resend; an actual reply image paste settles its upload
-    hold; Tab into an empty reply is distinguished from Tab within it.
+- **1a. Item 6 (Comment box component): done.** Every comment box draws one
+  `CommentField` (`records/comment-field.ts`, the contract's home), keyed
+  by its draft: the options group's Another option (through widget-api's
+  `CommentField`), a thread's reply (`ReplyBox`, `records/thread/reply-box.ts`) in a card,
+  the panel and the primary reader's reply part, the panel's page box, the comment bar
+  (`annotations/composing/comment-bar.ts`) and a message's rewrite (`message-edit.ts`,
+  its Save in the message's head). The field reads its draft through `draftAtom`
+  (#9702) and presents the draft's editing session through one Mount (`AttachEditor`),
+  which `EditorSessions` (#9709, `records/editor-sessions.ts`) carries caret, history,
+  an upload and dictation across; edits go to the owner as `Edited`, which saves them
+  with what it keeps beside the words; box errors are keyed by draft
+  (`transport/errors.ts`); the editor registry (`registerDraftEditor`,
+  `records/draft-editors.ts`) stays the one owner of Resume-writing destinations and
+  revision continuity. It deleted `wireInput`, `input.ts`'s two `mountChrome` roots,
+  `records/composition-input.ts` (`InputSync`), `mirrorDraft`, `createReplyView`,
+  `CardWork`'s reply and `card.ts`'s `replaceChildren(reply.node)`, the panel's
+  `replyOutlet`/`pageEditor` nodes and `activeEditor` adoption, `ThreadView`'s reply
+  `Adopt`, `attachRewriteEditor` and its editor copies, `CompositionFrame`'s `nodes`
+  path, and `OptionAddition` with its `AddField` Mount. Still open from 1a: outlet
+  refusal is judged as the outlet's bar mounts (`StandBox`), after the home released
+  the box, rather than in the seat's reading before.
 - **1b. Item 9 (Margin rail, anchor controls/notes, contribution controls) & Item 8's
   tail:** Have `CommentMarks` open threads through `ThreadActions` on marked-word
   presses (ignoring default-prevented clicks and clicks on controls; keyboard activation
@@ -168,7 +145,7 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     (`test_card_placement.py:42` disables `shift_watch` by default).
   - _Test first:_ `More`'s `aria-controls` names a labelled group; a contribution
     control works inside a message.
-- **1c. Item 10 (Floating panel, status, and sample commands — depends on 1a for `card.ts:488`):**
+- **1c. Item 10 (Floating panel, status, and sample commands):**
   **Feasibility proof first:** `floating-panel.ts:682–716` intercepts clicks before
   Effect's capture handler to measure pre-click geometry for `box-motion-controller.ts:582–638`.
   Effect installs capture on its container (`effect/src/ui/html/internal/dom.ts:821`), so
@@ -340,9 +317,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Partial — comment bar, refused reply, draft atom & editing sessions):** fresh
-  comment bar (#9567), refused reply returning words ahead of subsequent typing
-  (#9628), keyed draft atom (#9702), editing sessions (#9709).
+- **6 (Comment box):** fresh comment bar (#9567), refused reply returning words ahead
+  of subsequent typing (#9628), keyed draft atom (#9702), editing sessions (#9709),
+  one `CommentField` for every box.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675).

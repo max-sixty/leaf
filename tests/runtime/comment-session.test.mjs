@@ -13,9 +13,13 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const selection = await import("/runtime/annotations/composing/selection.js");
+const { COMMENT_SESSION } =
+  await import("/runtime/annotations/composing/comment-bar.js");
+const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 
 // The handoffs the page makes to a box drawn afresh, each settling as the page answers it,
 // without landing.
@@ -30,27 +34,41 @@ const composer = selection.createSelectionComposer(
   ),
 );
 
-/** A bar drawn on the page, with the composer its box stands in. */
+/** A bar drawn on the page, whose field presents the comment's editing session as the
+ *  comment field's Mount does (records/comment-field.js, `AttachEditor`), and stands as the
+ *  bar's box (comment-bar.js, `StandBox`). What it gives back is the bar going. */
 const bar = () => {
   const drawn = document.createElement("div");
-  const place = document.createElement("div");
-  drawn.append(place);
+  const input = Object.assign(document.createElement("div"), { value: "" });
+  const trigger = document.createElement("span");
+  drawn.append(input, trigger);
   document.body.append(drawn);
-  return { drawn, place };
+  const detach = getService(EditorSessions).attach(COMMENT_SESSION, {
+    field: input,
+    draft: null,
+    land: () => {},
+  });
+  const go = composer.standBox({ bar: drawn, input, trigger });
+  return {
+    input,
+    go: () => {
+      go();
+      detach();
+      drawn.remove();
+    },
+  };
 };
 
 test("a box whose handoff leaves the user elsewhere takes no focus from them as the next box stands", async () => {
   composer.openComposer({ section: "session" }, "", { focus: false });
-  const first = bar();
-  const a = composer.standBox(first.drawn, first.place);
-  // The user comes into the field, which this world can't build an editor for.
-  a.box.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  const a = bar();
+  // The user comes into the field.
+  a.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   assert.equal(composer.writing(), true, "the user writes in the box");
   a.go();
-  first.drawn.remove();
   // The page hands them to the next box once it stands, and they go on to something
   // else meanwhile.
-  const b = composer.standBox(bar().drawn, null);
+  const b = bar();
   assert.equal(handoffs.length, 1);
   const elsewhere = document.createElement("button");
   document.body.append(elsewhere);
@@ -60,8 +78,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
   await Promise.resolve();
   assert.equal(composer.writing(), false, "they are writing in it no longer");
   b.go();
-  const third = bar();
-  composer.standBox(third.drawn, third.place);
+  bar();
   assert.equal(
     document.activeElement,
     elsewhere,

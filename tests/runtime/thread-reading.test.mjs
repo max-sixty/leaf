@@ -1521,17 +1521,7 @@ test("a message part draws the pass that paints, and a preparation superseded or
     owner,
     {},
     {
-      // Every reader's commands carry the reply box's input wiring, which
-      // composing-input.test.mjs covers.
-      reply: {
-        wireInput: () =>
-          Object.assign(() => {}, {
-            value: () => "",
-            button: () => null,
-            load() {},
-            cancelDictation() {},
-          }),
-      },
+      reply: {},
       reaction: {},
       read: {
         observeMessage: () => () => {},

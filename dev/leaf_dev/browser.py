@@ -485,7 +485,9 @@ POINTER = """for (const type of ["pointermove", "pointerdown", "pointerup", "dra
 # of each hovered chain: it has caught up once the element under the pointer ends
 # one, which a stale chain's hidden end never is. That element needn't have a box of
 # its own, since text standing directly in a `display: contents` element, as in a
-# widget's `authored` outlet, hit-tests as that element.
+# widget's `authored` outlet, hit-tests as that element. Over the root itself, which
+# every chain holds, the hover has caught up once no chain ends on a drawn element, as
+# when only the comment box put away under the pointer still holds a stale chain.
 HOVER_CAUGHT_UP = """() => {
   const at = globalThis.__lfPointer;
   if (!at || at.buttons) return true;
@@ -496,6 +498,8 @@ HOVER_CAUGHT_UP = """() => {
   if (ends.some((node) => node instanceof HTMLIFrameElement && node.checkVisibility()))
     return true;
   const under = document.elementFromPoint(at.x, at.y);
+  if (under === document.documentElement)
+    return ends.every((node) => node === under || !node.checkVisibility());
   // A hovered label also hovers the control it labels, which is no hover still to move.
   return !under || ends.some((node) => under === node || under.control === node);
 }"""
@@ -587,7 +591,7 @@ PANEL = ".lf-floating-panel"
 
 # The words in the panel's one seat for what passes, such as a notice or a walk's
 # position (panel/field-controller.ts, `passing`): the leaf's peek while it shows one over an
-# open view, else an error standing over the field's words (annotations/composing/input.js), else
+# open view, else an error standing over the field's words (records/comment-field.js), else
 # the empty field's placeholder, after the name of a walk's pips, which stand in for the
 # walk's position in words (records/walk-position.js, `walkStops`).
 PANEL_SAYS = """() => {

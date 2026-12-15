@@ -46,14 +46,6 @@ const readings = (...messages) => {
 };
 
 const drawn = () => new Promise((committed) => setTimeout(committed));
-const wireInput = () =>
-  Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    cancelDictation() {},
-  });
-
 test("a reply read twice before its first draw still arrives in its tint", async (t) => {
   const tints = [];
   const animate = Element.prototype.animate;
@@ -77,7 +69,7 @@ test("a reply read twice before its first draw still arrives in its tint", async
       observeSummary: () => () => {},
       afterPass() {},
     },
-    reply: { wireInput, actions: {} },
+    reply: { actions: {} },
     reaction: { actions: {} },
     settlement: {},
   });
@@ -101,7 +93,7 @@ test("Resume writing answers none where the message can no longer be rewritten",
   document.body.replaceChildren(box);
   const commands = {
     read: { observeMessage: () => () => {} },
-    reply: { wireInput: () => {}, actions: {} },
+    reply: { actions: {} },
     edit: {
       land: () => {},
       saved: () => {},

@@ -1874,6 +1874,10 @@ export function createMarginProjection({
     const entry = arrivalOf(readAtom, node) && threadEntryAt(node);
     if (entry) accompany(node, entry);
   }
+  // A control a draw took away while it held focus, as a card's Edit gives way to the
+  // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
+  // without a word, and where the user went is read once focus lands, or as a drop a
+  // task later (dom/focus.js, `readDeparture`).
   function followCurrentLocation() {
     awaitingRow = null;
     refreshHighlight();
@@ -1882,6 +1886,7 @@ export function createMarginProjection({
     if (
       !active ||
       active === document.body ||
+      !active.isConnected ||
       renderedUnder(active, preview()) ||
       designModeActive()
     )

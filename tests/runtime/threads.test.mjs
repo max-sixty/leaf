@@ -32,8 +32,7 @@ import {
   ThreadCards,
   ThreadPart,
 } from "/runtime/threads.js";
-
-const settled = () => new Promise((resolve) => setTimeout(resolve, 25));
+import { settled } from "./keyboard-host.mjs";
 
 let tagCount = 0;
 const nextTag = () => `lf-threads-test-${++tagCount}`;

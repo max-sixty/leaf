@@ -16,8 +16,7 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Trace,
@@ -444,11 +443,6 @@ test("a page with no image shows none, so no capture stands for it", () =>
     { value: read(twoPages) },
   ));
 
-const settled = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await afterDraw(() => {});
-};
 // Gives happy-dom's form internals the validity the scope chooser's radios read, and
 // says how to take it back.
 const formInternals = () => {
@@ -540,21 +534,21 @@ test("a recording taken out and put back in a later task keeps how the user look
   const pace = () =>
     /** @type {HTMLSelectElement} */ (el().querySelector(".lf-trace-pace select"));
   try {
-    await settled();
+    await drawSettled();
     assert.equal(position(), "0.300 s");
     const moments = el().querySelectorAll(".lf-trace-bookmark");
     /** @type {HTMLButtonElement} */ (moments[1]).click();
     pace().value = "review";
     pace().dispatchEvent(new Event("change", { bubbles: true }));
-    await settled();
+    await drawSettled();
     assert.equal(position(), "1.100 s");
     // Away past a microtask, the root closes, as a thread view that closes takes its
     // message's widgets out until it opens again.
     tree.revise([]);
-    await settled();
+    await drawSettled();
     assert.equal(container.querySelector("lf-trace"), null);
     tree.revise(parse(traceMarkup));
-    await settled();
+    await drawSettled();
     assert.equal(position(), "1.100 s");
     assert.equal(pace().value, "review");
     assert.equal(
@@ -888,7 +882,7 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
   tpl.innerHTML = `<lf-trace id="${traceId}" label="Checkout recording" source="${sourceId}"><lf-trace-bookmark label="Ask entered" group="enter-ask"></lf-trace-bookmark></lf-trace>`;
   const tree = mountTree(container, walkSource(tpl.content));
   try {
-    await settled();
+    await drawSettled();
     const el = /** @type {HTMLElement} */ (container.querySelector("lf-trace"));
     assert.equal(el.getAttribute("role"), "region");
     assert.equal(el.getAttribute("aria-label"), "Checkout recording");
@@ -912,7 +906,7 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
       3,
     );
     await notifyDataSubscribers();
-    await settled();
+    await drawSettled();
     assert.equal(el.querySelector(".lf-trace-viewer")?.hasAttribute("hidden"), false);
     assert.equal(
       el.querySelector(".lf-trace-viewer")?.getAttribute("href"),
@@ -945,7 +939,7 @@ test("a labelled recording is a region unless its author gave it a role", async 
     '<lf-trace label="Login recording" role="figure"></lf-trace>';
   const tree = mountTree(container, walkSource(tpl.content));
   try {
-    await settled();
+    await drawSettled();
     const [labelled, authored] = container.querySelectorAll("lf-trace");
     assert.equal(labelled?.getAttribute("role"), "region");
     assert.equal(authored?.getAttribute("role"), "figure");

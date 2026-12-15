@@ -15,8 +15,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Busy } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
@@ -263,13 +262,6 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
     },
   ));
 
-/** Let the Seat mount and Effect UI's draws and Mounts settle. */
-const settled = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await afterDraw(() => {});
-};
-
 /** @param {string} id @param {string} diffText */
 const mountDiff = (id, diffText) => {
   adoptRegistry({
@@ -309,7 +301,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
       mounted.element().querySelector(".lf-diff-search input")
     );
   try {
-    await settled();
+    await drawSettled();
     const fold = /** @type {HTMLDetailsElement} */ (
       file("a.py")?.querySelector("details")
     );
@@ -319,14 +311,14 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     assert.ok(search);
     search.value = "a.py";
     search.dispatchEvent(new Event("input"));
-    await settled();
+    await drawSettled();
     // Away past a microtask, the root closes, as a thread view that closes takes its
     // message's widgets out until it opens again.
     mounted.tree.close();
     mounted.host.remove();
-    await settled();
+    await drawSettled();
     mounted = mountDiff("kept-view", diffText);
-    await settled();
+    await drawSettled();
     assert.equal(field()?.value, "a.py");
     assert.equal(file("a.py")?.querySelector("details")?.open, true);
     assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");
@@ -786,10 +778,10 @@ test("a diff rebound to the same text from another source names the new source",
   const before = parse("patch-old");
   const tree = mountTree(host, before);
   try {
-    await settled();
+    await drawSettled();
     assert.deepEqual(named(), ["patch-old"]);
     tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
-    await settled();
+    await drawSettled();
     assert.deepEqual(named(), ["patch-new"]);
   } finally {
     tree.close();

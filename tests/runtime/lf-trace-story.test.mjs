@@ -208,11 +208,8 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(here(kept(s)).cursorTime, 1110);
   });
 
-  // In Scene, Busy and WatchTraceReview hold until `CommittedPicture` clears the pending image.
+  // In Scene, Busy holds until `CommittedPicture` clears the pending image.
   const ViewPicture = Mount.make("ViewTracePicture", { args: Schema.Any }, () =>
-    Effect.succeed(Component.noop),
-  );
-  const WatchReview = Mount.make("WatchTraceReview", {}, () =>
     Effect.succeed(Component.noop),
   );
   const withUrls = {
@@ -227,7 +224,6 @@ test("playback runs while the Model plays, waits on the image on screen, and end
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, Busy).length, 1);
-  scene.expectMount(WatchReview);
   scene.mounted(ViewPicture, {
     _tag: "CommittedPicture",
     id: "i1",

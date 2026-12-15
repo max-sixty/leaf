@@ -27,6 +27,7 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Positioning,
   Queue,
   Schema,
@@ -49,46 +50,38 @@ import {
   AXIS_TICK_SPACING as TICK_SPACING,
 } from "/runtime/lib/time-axis.js";
 
-const TipSchema = Schema.Struct({
-  name: Schema.String,
-  detail: Schema.Array(Schema.String),
-});
-const BarFields = {
-  id: Schema.String,
-  label: Schema.String,
-  tip: TipSchema,
-  start: Schema.Number,
-  end: Schema.Number,
+export type Tip = { readonly name: string; readonly detail: readonly string[] };
+type Bar = {
+  readonly id: string;
+  readonly label: string;
+  readonly tip: Tip;
+  readonly start: number;
+  readonly end: number;
 };
-type Bar = { readonly start: number; readonly end: number };
-const TimelineMarksSchema = Schema.Struct({
-  signature: Schema.String,
-  duration: Schema.Number,
-  moments: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      number: Schema.Number,
-      time: Schema.Number,
-      tip: TipSchema,
-    }),
-  ),
-  inputs: Schema.Array(
-    Schema.Struct({ ...BarFields, send: Schema.NullOr(Schema.Number) }),
-  ),
-  calls: Schema.Array(Schema.Struct({ ...BarFields, error: Schema.Boolean })),
-  captures: Schema.Array(
-    Schema.Struct({ id: Schema.String, time: Schema.Number, image: Schema.Boolean }),
-  ),
-});
-export type Tip = typeof TipSchema.Type;
+export type InputMark = Bar & { readonly send: number | null };
+export type CallMark = Bar & { readonly error: boolean };
+export type MomentMark = {
+  readonly id: string;
+  readonly number: number;
+  readonly time: number;
+  readonly tip: Tip;
+};
+export type CaptureMark = {
+  readonly id: string;
+  readonly time: number;
+  readonly image: boolean;
+};
 /** Every mark of one scope at its own recorded time. The owner builds it once per
  *  scope of a recording, so a draw that changes only the selection or the playhead
  *  keeps its labels. */
-export type TimelineMarks = typeof TimelineMarksSchema.Type;
-export type InputMark = TimelineMarks["inputs"][number];
-export type CallMark = TimelineMarks["calls"][number];
-export type MomentMark = TimelineMarks["moments"][number];
-export type CaptureMark = TimelineMarks["captures"][number];
+export type TimelineMarks = {
+  readonly signature: string;
+  readonly duration: number;
+  readonly moments: readonly MomentMark[];
+  readonly inputs: readonly InputMark[];
+  readonly calls: readonly CallMark[];
+  readonly captures: readonly CaptureMark[];
+};
 /** The window the timeline shows: its zoom, the time at its left edge, and the width
  *  and label type its Mount measured, zero and empty until then. Width changes rescale
  *  the track; the left time, not the pixel offset, is the reader's place. */
@@ -300,62 +293,26 @@ export const measured = (
 
 // Labels -------------------------------------------------------------------------
 
-// What a mark says to the pointer on it: its name, then its time and what else the
-// recording says of it. A time keeps its unit on its line. The trace draws the tooltip
-// under the lane the mark stands in, which the user reads along, so it covers none of
-// the mark's neighbours (`PointedMark`).
+// What a mark says to the pointer on it (`data-lf-tip`): its name, then its time and what
+// else the recording says of it. A time keeps its unit on its line. The trace draws the
+// tooltip under the lane the mark stands in, which the user reads along, so it covers
+// none of the mark's neighbours (`PointedMark`).
+const TIP = "data-lf-tip";
 const kept = (text: string) => text.replace(/(\d) s\b/g, "$1\u00a0s");
-const formatTip = ({ name, detail }: Tip): Tip => ({
-  name: kept(name),
-  detail: detail.map(kept),
+const said = ({ name, detail }: Tip) => ({
+  [TIP]: JSON.stringify([name, ...detail].map(kept)),
 });
 // The marks one label holds: how many, then each one's words on a line of its own.
-const clusterTip = (items: readonly { readonly tip: Tip }[], kind: string): Tip =>
+const saidOfAll = (items: readonly { readonly tip: Tip }[], kind: string) =>
   items.length === 1 && items[0]
-    ? items[0].tip
-    : {
+    ? said(items[0].tip)
+    : said({
         name: `${items.length} ${kind}`,
         detail: items.map(({ tip }) => [tip.name, ...tip.detail].join(" · ")),
-      };
-const moreTip = (cluster: LabelCluster, lane: "input" | "moments"): Tip => ({
-  name: counted(
-    cluster.items.length - 1,
-    `more ${lane === "moments" ? "moment" : "input"}`,
-  ),
-  detail: [
-    cluster.spread
-      ? "Zoom to separate them"
-      : `At this time; ${lane === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
-  ],
-});
-const clusterGap = (cluster: LabelCluster): number => {
-  let previous = cluster.from;
-  return Math.min(
-    ...cluster.items.slice(1).map((item) => {
-      const apart = item.at - previous;
-      previous = item.at;
-      return apart > 0 ? apart : Infinity;
-    }),
-  );
-};
-type MarkTips = {
-  readonly input: Map<string, Tip>;
-  readonly moments: Map<string, Tip>;
-  readonly calls: Map<string, Tip>;
-};
-const tipsOf = new WeakMap<TimelineMarks, MarkTips>();
-const markTips = (marks: TimelineMarks): MarkTips => {
-  let hit = tipsOf.get(marks);
-  if (!hit) {
-    hit = {
-      input: new Map(marks.inputs.map((mark) => [mark.id, mark.tip])),
-      moments: new Map(marks.moments.map((mark) => [mark.id, mark.tip])),
-      calls: new Map(marks.calls.map((mark) => [mark.id, mark.tip])),
-    };
-    tipsOf.set(marks, hit);
-  }
-  return hit;
-};
+      });
+const readTip = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 
 type Labels = { readonly input: LabelCluster[]; readonly moments: LabelCluster[] };
 const NO_LABELS: Labels = { input: [], moments: [] };
@@ -507,6 +464,7 @@ const lengthOf = (marks: TimelineMarks) => (start: number, end: number) =>
 function labelWords<Msg>(
   h: Html.H<Msg>,
   cluster: LabelCluster,
+  lane: "input" | "moments",
   current: (id: string) => boolean,
 ) {
   const word = (item: LabelItem) =>
@@ -514,12 +472,21 @@ function labelWords<Msg>(
       .class("lf-trace-word")
       .attr("data-lf-word", item.id)
       .attr("data-lf-current", current(item.id) ? "" : undefined)
+      .attrs(said(item.tip))
       .children(item.label);
   if (!cluster.compact)
     return cluster.items.flatMap((item, index) =>
       index ? [" ", word(item)] : [word(item)],
     );
   const rest = cluster.items.slice(1);
+  let previous = cluster.from;
+  const gap = Math.min(
+    ...rest.map((item) => {
+      const apart = item.at - previous;
+      previous = item.at;
+      return apart > 0 ? apart : Infinity;
+    }),
+  );
   return [
     word(cluster.items[0]),
     " ",
@@ -528,7 +495,20 @@ function labelWords<Msg>(
       .attrs({
         "data-lf-more": "",
         "data-lf-current": rest.some((item) => current(item.id)) ? "" : undefined,
+        "data-lf-from": cluster.spread ? String(cluster.from) : undefined,
+        "data-lf-to": cluster.spread ? String(cluster.to) : undefined,
+        "data-lf-gap": cluster.spread && Number.isFinite(gap) ? String(gap) : undefined,
       })
+      .attrs(
+        said({
+          name: counted(rest.length, `more ${lane === "moments" ? "moment" : "input"}`),
+          detail: [
+            cluster.spread
+              ? "Zoom to separate them"
+              : `At this time; ${lane === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
+          ],
+        }),
+      )
       .children(`+${rest.length}`),
   ];
 }
@@ -627,16 +607,16 @@ function MomentsLane<Msg>(
           "data-lf-flip": cluster.flip ? "" : undefined,
           "data-lf-pick": "moments",
           "data-lf-id": cluster.items[0].id,
-          "data-lf-cluster": String(index),
           "data-lf-current": cluster.items.some((item) => shown.has(item.id))
             ? ""
             : undefined,
           style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.moments, index, cluster)}`,
         })
+        .attrs(saidOfAll(cluster.items, "moments"))
         .children(
           h.span
             .class("lf-trace-moment-flag")
-            .children(labelWords(h, cluster, (id) => shown.has(id))),
+            .children(labelWords(h, cluster, "moments", (id) => shown.has(id))),
         ),
     ),
   );
@@ -667,10 +647,10 @@ function InputLane<Msg>(
           "data-lf-flip": cluster.flip ? "" : undefined,
           "data-lf-pick": "input",
           "data-lf-id": cluster.items[0].id,
-          "data-lf-cluster": String(index),
           style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.input, index, cluster)}`,
         })
-        .children(labelWords(h, cluster, (id) => id === action)),
+        .attrs(saidOfAll(cluster.items, "inputs"))
+        .children(labelWords(h, cluster, "input", (id) => id === action)),
     ),
     inputs.flatMap((input) =>
       input.send === null
@@ -684,7 +664,8 @@ function InputLane<Msg>(
                 "data-lf-id": input.id,
                 "data-lf-current": input.id === action ? "" : undefined,
                 style: `--lf-axis-at: ${at(input.send)}`,
-              }),
+              })
+              .attrs(said(input.tip)),
           ],
     ),
     inputs.map((input) =>
@@ -697,7 +678,8 @@ function InputLane<Msg>(
           "data-lf-current": input.id === action ? "" : undefined,
           "data-lf-active": under(input, time) ? "" : undefined,
           style: `--lf-axis-at: ${at(input.start)}; --d: ${length(input.start, input.end)}`,
-        }),
+        })
+        .attrs(said(input.tip)),
     ),
   );
 }
@@ -728,6 +710,7 @@ function CallsLane<Msg>(
             "data-lf-error": call.error ? "" : undefined,
             style: `--lf-axis-at: ${at(call.start)}; --d: ${length(call.start, call.end)}; --row: ${rows.get(call.id) ?? 0}`,
           })
+          .attrs(said(call.tip))
           .children(h.span.class("lf-trace-call-name").children(call.label)),
       ),
     );
@@ -776,7 +759,7 @@ export function Timeline<Msg>(h: Html.H<Msg | TimelineEvent>, props: TimelinePro
           regions
             .region(h.div, { name: "" })
             .class("lf-trace-scroller")
-            .onMount(FollowTimeline({ marks, zoom, start, width, font, quoted }))
+            .onMount(FollowTimeline({ duration: marks.duration, zoom, start, quoted }))
             .children(
               // A different recording, scope or time scale is a new drawing: its marks are
               // replaced rather than carried to new positions.
@@ -893,11 +876,9 @@ const FollowTimeline = Mount.makeStream(
   "FollowTimeline",
   {
     args: {
-      marks: TimelineMarksSchema,
+      duration: Schema.Number,
       zoom: Schema.Number,
       start: Schema.Number,
-      width: Schema.Number,
-      font: Schema.String,
       quoted: Schema.Boolean,
     },
   },
@@ -906,38 +887,42 @@ const FollowTimeline = Mount.makeStream(
       Effect.gen(function* () {
         const send = (event: TimelineEvent) => Queue.offerUnsafe(queue, event);
         let args = initial;
-        // The width and font last reported, the offset a scroll of ours goes to, the
-        // pointer a scrub follows, and where a finger landed.
+        // The width last reported, the offset a scroll of ours goes to, the pointer a
+        // scrub follows, and where a finger landed.
         let width = -1;
-        let font = "";
         let expected: number | null = null;
         let scrubbing: number | null = null;
         let release: (() => void) | null = null;
         let touched: { target: Element; clientX: number } | null = null;
         const scale = () => ({
-          duration: args.marks.duration,
+          duration: args.duration,
           zoom: args.zoom,
           width: node.clientWidth,
         });
-        const trackX = (clientX: number) =>
-          clientX - node.getBoundingClientRect().left + node.scrollLeft;
-        const eventTime = (clientX: number) => pxToTime(scale(), trackX(clientX));
+        const eventTime = (clientX: number) =>
+          pxToTime(
+            scale(),
+            clientX - node.getBoundingClientRect().left + node.scrollLeft,
+          );
         const measureBox = () => {
           const at = node.clientWidth;
           if (!at) {
             if (width === 0) return;
             width = 0;
-            send(TimelineEvent.MeasuredTimeline({ width: 0, font }));
+            send(TimelineEvent.MeasuredTimeline({ width: 0, font: "" }));
             return;
           }
+          if (at === width) return;
+          width = at;
           // Labels are set in the track's family at the labels' weight; their box adds
           // padding, a border and the 2px staff.
           const style = getComputedStyle(node);
-          const nextFont = `600 ${style.fontSize} ${style.fontFamily}`;
-          if (at === width && nextFont === font) return;
-          width = at;
-          font = nextFont;
-          send(TimelineEvent.MeasuredTimeline({ width: at, font: nextFont }));
+          send(
+            TimelineEvent.MeasuredTimeline({
+              width: at,
+              font: `600 ${style.fontSize} ${style.fontFamily}`,
+            }),
+          );
         };
         const follow = () => {
           if (!node.clientWidth || node.clientWidth !== width) return;
@@ -971,65 +956,18 @@ const FollowTimeline = Mount.makeStream(
             }),
           );
         };
-        // A press beside a thin mark in its lane still takes that mark, computed from
-        // the lane's bars on the current scale without measuring every bar's DOM box.
-        const nearMark = (
-          target: Element,
-          clientX: number,
-        ): { lane: "input" | "calls"; id: string } | null => {
-          const lane = target.closest(".lf-trace-lane-input")
-            ? ("input" as const)
-            : target.closest(".lf-trace-lane-calls")
-              ? ("calls" as const)
-              : null;
+        // A press beside a thin mark in its lane still takes that mark.
+        const nearMark = (target: Element, clientX: number) => {
+          const lane = target.closest(".lf-trace-lane-input, .lf-trace-lane-calls");
           if (!lane) return null;
-          const current = scale();
-          if (!current.width) return null;
-          const x = trackX(clientX);
-          const bars = lane === "input" ? args.marks.inputs : args.marks.calls;
-          let best: string | null = null;
+          let best: Element | null = null;
           let distance = 8;
-          for (const bar of bars) {
-            const left = timeToPx(current, bar.start);
-            const right = Math.max(left + 2, timeToPx(current, bar.end));
-            const away = Math.max(left - x, x - right, 0);
-            if (away < distance) [best, distance] = [bar.id, away];
+          for (const mark of lane.querySelectorAll(".lf-trace-bar")) {
+            const box = mark.getBoundingClientRect();
+            const away = Math.max(box.left - clientX, clientX - box.right, 0);
+            if (away < distance) [best, distance] = [mark, away];
           }
-          return best === null ? null : { lane, id: best };
-        };
-        const clusterOf = (
-          pick: Element,
-          lane: "input" | "moments",
-        ): LabelCluster | null => {
-          const raw = pick.getAttribute("data-lf-cluster");
-          if (raw === null) return null;
-          const labels = labelsOf(
-            args.marks,
-            { duration: args.marks.duration, zoom: args.zoom, width: args.width },
-            args.font,
-          );
-          return labels[lane][Number(raw)] ?? null;
-        };
-        const tipFor = (mark: Element): Tip | null => {
-          const pick = mark.closest("[data-lf-pick]");
-          const lane = pick?.getAttribute("data-lf-pick");
-          if (!pick || (lane !== "input" && lane !== "moments" && lane !== "calls"))
-            return null;
-          if (mark.hasAttribute("data-lf-more")) {
-            if (lane === "calls") return null;
-            const cluster = clusterOf(pick, lane);
-            return cluster ? moreTip(cluster, lane) : null;
-          }
-          const word = mark.getAttribute("data-lf-word");
-          if (word !== null) return markTips(args.marks)[lane].get(word) ?? null;
-          if (lane !== "calls" && pick.hasAttribute("data-lf-cluster")) {
-            const cluster = clusterOf(pick, lane);
-            return cluster
-              ? clusterTip(cluster.items, lane === "moments" ? "moments" : "inputs")
-              : null;
-          }
-          const id = pick.getAttribute("data-lf-id");
-          return id !== null ? (markTips(args.marks)[lane].get(id) ?? null) : null;
+          return best;
         };
         // Chrome adjusts a tap's target, and its pointer and click events, toward a
         // nearby larger target such as the label above a thin bar. The touch point is
@@ -1105,33 +1043,26 @@ const FollowTimeline = Mount.makeStream(
           const target = touch?.target ?? event.target;
           const clientX = touch?.clientX ?? event.clientX;
           const time = eventTime(clientX);
-          const pick = target.closest("[data-lf-pick]");
+          const pick = target.closest("[data-lf-pick]") ?? nearMark(target, clientX);
           if (pick) {
             const lane = pick.getAttribute("data-lf-pick");
             if (lane !== "input" && lane !== "moments" && lane !== "calls") return;
-            if (lane !== "calls" && target.closest("[data-lf-more]")) {
-              const cluster = clusterOf(pick, lane);
-              const gap = cluster ? clusterGap(cluster) : Infinity;
-              if (cluster?.spread && Number.isFinite(gap)) {
-                send(
-                  TimelineEvent.SeparatedMarks({
-                    from: cluster.from,
-                    to: cluster.to,
-                    gap,
-                  }),
-                );
-                return;
-              }
+            const more = target.closest<HTMLElement>("[data-lf-more]");
+            const { lfFrom, lfTo, lfGap } = more?.dataset ?? {};
+            if (lfFrom !== undefined && lfTo !== undefined && lfGap !== undefined) {
+              send(
+                TimelineEvent.SeparatedMarks({
+                  from: Number(lfFrom),
+                  to: Number(lfTo),
+                  gap: Number(lfGap),
+                }),
+              );
+              return;
             }
             const id =
               target.closest("[data-lf-word]")?.getAttribute("data-lf-word") ??
               pick.getAttribute("data-lf-id");
             if (id !== null) send(TimelineEvent.PickedMark({ lane, id, time }));
-            return;
-          }
-          const near = nearMark(target, clientX);
-          if (near) {
-            send(TimelineEvent.PickedMark({ lane: near.lane, id: near.id, time }));
             return;
           }
           // A mouse press already scrubbed; a tap seeks once.
@@ -1152,17 +1083,18 @@ const FollowTimeline = Mount.makeStream(
           (event) => {
             if (event.pointerType === "touch") return;
             const mark =
-              event.target instanceof Element
-                ? event.target.closest("[data-lf-word], [data-lf-more], [data-lf-pick]")
-                : null;
+              event.target instanceof Element ? event.target.closest(`[${TIP}]`) : null;
             const lane = mark?.closest(".lf-trace-lane");
-            const tip = mark ? tipFor(mark) : null;
-            if (!mark || !lane || !tip || event.buttons) return off();
+            const [name, ...detail] = Option.getOrElse(
+              readTip(mark?.getAttribute(TIP)),
+              () => [],
+            );
+            if (!mark || !lane || name === undefined || event.buttons) return off();
             const { x, width } = mark.getBoundingClientRect();
             const { y, height } = lane.getBoundingClientRect();
             send(
               TimelineEvent.PointedMark({
-                tip: { ...formatTip(tip), at: { x, y, width, height } },
+                tip: { name, detail, at: { x, y, width, height } },
               }),
             );
           },
@@ -1171,16 +1103,13 @@ const FollowTimeline = Mount.makeStream(
         for (const type of ["pointerleave", "pointerdown"])
           node.addEventListener(type, off, { passive: true, signal });
         node.addEventListener("scroll", off, { capture: true, passive: true, signal });
-        const remeasure = () => {
-          measureBox();
-          follow();
-        };
-        document.fonts.addEventListener("loadingdone", remeasure, { signal });
-        matchMedia("print").addEventListener("change", remeasure, { signal });
         // A width change rescales the track inside the size delivery, so the window's
         // left time holds before the frame paints; the labels it lays out don't size
         // the scroller.
-        const sizes = sizeObserver(remeasure);
+        const sizes = sizeObserver(() => {
+          measureBox();
+          follow();
+        });
         sizes.observe(node);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

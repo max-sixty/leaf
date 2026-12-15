@@ -198,28 +198,6 @@ const DrawTrees = Mount.makeStream(
             if (child instanceof Element) child.classList.toggle("lf-ui", true);
           shadowStage(node, nodes);
         };
-        let listed = folders(args.files.map((file) => file.path));
-        let lastRows = -1;
-        let resetting = false;
-        // Each change to Trees' model, such as a key that moves focus or a letter typed
-        // in search, reads only how many rows Trees shows, so what it costs doesn't grow
-        // with the tree; a change of that number reads the fold of each folder of the
-        // list, derived as the list arrives.
-        const syncRows = (force = false) => {
-          if (resetting) return;
-          const rows = tree.getVisibleCount();
-          if (!force && rows === lastRows) return;
-          lastRows = rows;
-          send(FileTreeMessage.CountedRows({ rows }));
-          if (tree.isSearchOpen()) return;
-          const held = listed.filter((folder) => directory(tree, folder));
-          send(
-            FileTreeMessage.ChangedFolds({
-              listed: held,
-              closed: held.filter((folder) => !directory(tree, folder)?.isExpanded()),
-            }),
-          );
-        };
         const apply = (
           last                                       ,
           next                           ,
@@ -234,7 +212,6 @@ const DrawTrees = Mount.makeStream(
             return;
           const paths = next.files.map((file) => file.path);
           if (!paths.length) {
-            listed = [];
             if (tree.getFileTreeContainer()) {
               tree.unmount();
               shadowStage(node, []);
@@ -251,19 +228,12 @@ const DrawTrees = Mount.makeStream(
             // holds closes again as it stands there, since the reader's latest fold may
             // not have reached the Model yet, and one it lacks as the Model holds it.
             const held = new Set(next.closed);
-            listed = folders(paths);
-            const closing = listed.filter((folder) => {
+            const closing = folders(paths).filter((folder) => {
               const standing = directory(tree, folder);
               return standing ? !standing.isExpanded() : held.has(folder);
             });
-            resetting = true;
-            try {
-              tree.resetPaths(paths);
-              for (const folder of closing) directory(tree, folder)?.collapse();
-            } finally {
-              resetting = false;
-            }
-            syncRows(true);
+            tree.resetPaths(paths);
+            for (const folder of closing) directory(tree, folder)?.collapse();
           }
           tree.setGitStatus(
             next.files.flatMap(({ path, status }) =>
@@ -306,13 +276,45 @@ const DrawTrees = Mount.makeStream(
           Effect.forkScoped,
         );
 
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const stop = tree.subscribe(() => syncRows());
-            syncRows();
-            return stop;
-          }),
-          (stop) => Effect.sync(stop),
+        // Each change to Trees' model, such as a key that moves focus or a letter typed
+        // in search, reads only how many rows Trees shows, so what it costs doesn't grow
+        // with the tree; a change of that number reads the fold of each folder of the
+        // list, derived as the list arrives.
+        const modelChanges = Stream.callback      ((changed) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const stop = tree.subscribe(() => Queue.offerUnsafe(changed, undefined));
+              Queue.offerUnsafe(changed, undefined);
+              return stop;
+            }),
+            (stop) => Effect.sync(stop),
+          ),
+        );
+        const listedFolders = changes.pipe(
+          Stream.map((next) => next.files),
+          Stream.changesWith((a, b) => a === b),
+          Stream.map((files) => folders(files.map((file) => file.path))),
+        );
+        yield* modelChanges.pipe(
+          Stream.map(() => tree.getVisibleCount()),
+          Stream.changes,
+          Stream.zipLatest(listedFolders),
+          Stream.runForEach(([rows, listed]) =>
+            Effect.sync(() => {
+              send(FileTreeMessage.CountedRows({ rows }));
+              if (tree.isSearchOpen()) return;
+              const held = listed.filter((folder) => directory(tree, folder));
+              send(
+                FileTreeMessage.ChangedFolds({
+                  listed: held,
+                  closed: held.filter(
+                    (folder) => !directory(tree, folder)?.isExpanded(),
+                  ),
+                }),
+              );
+            }),
+          ),
+          Effect.forkScoped,
         );
 
         const signal = yield* Effect.abortSignal;

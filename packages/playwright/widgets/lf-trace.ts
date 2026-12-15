@@ -2621,19 +2621,18 @@ function draw(
   const marks_ = scope && place ? marksOf(ctx, place, model.scope) : null;
   const view = here(model);
   const origin_ = scope?.bounds.start ?? 0;
-  const timeline =
-    marks_ && items.length
-      ? Timeline(h, {
-          marks: marks_,
-          time: playhead === null ? 0 : playhead - origin_,
-          frame: frameOf(model),
-          quoted,
-          action: point?.action?.id ?? null,
-          capture: view.selected,
-          at: point ? point.timestamp - origin_ : 0,
-          moments: standing.map((one) => String(one.number)).join(","),
-        })
-      : h.div.class("lf-trace-timeline");
+  const timeline = marks_
+    ? Timeline(h, {
+        marks: marks_,
+        time: playhead === null ? 0 : playhead - origin_,
+        frame: frameOf(model),
+        quoted,
+        action: point?.action?.id ?? null,
+        capture: view.selected,
+        at: point ? point.timestamp - origin_ : 0,
+        moments: standing.map((one) => String(one.number)).join(","),
+      })
+    : h.div.class("lf-trace-timeline");
 
   const zoomInto = marks_ !== null && view.zoom < maxZoom(marks_.duration, model.width);
   // Each runs what its button's click sends, while the button can. Back along the time
@@ -2721,11 +2720,7 @@ function draw(
   const body = h.div.class("lf-trace-body").children(
     h.div
       .class("lf-trace-evidence")
-      .pipe((evidence) =>
-        model.playing || picture.pending
-          ? evidence.onMount(ReviewGestures())
-          : evidence,
-      )
+      .onMount(ReviewGestures())
       .children(
         h.div
           .ref(StageRef)

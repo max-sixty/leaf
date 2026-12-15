@@ -254,6 +254,12 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
       };
     }""")
     assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
+    # A file in file view arrives open, and still collapses when the reader toggles it.
+    file_view = page.locator("#file-view details.lf-diff-fold").first
+    expect(file_view).to_have_attribute("open", "")
+    file_view.locator(":scope > summary").click()
+    rendered(page)
+    expect(file_view).not_to_have_attribute("open", "")
 
 
 def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):

@@ -130,16 +130,16 @@ function isMathCode(node               )          {
   return node.tag === "code" && hasClass(node, "language-math");
 }
 
-const MATH_CODE_OPEN =
-  /^\s*<code(?:\s[^>]*)?\sclass=(?:"(?:[^"]*\s)?language-math(?:\s[^"]*)?"|'(?:[^']*\s)?language-math(?:\s[^']*)?'|language-math(?=[\s/>]))/i;
-const FENCED_CODE_OPEN = /^<code(?:\s[^>]*)?>/i;
-
 /** Whether a code block is a display formula, its `<code>` one of `language-math`. A
  * code block's Source holds its markup whole, as the page draws code, so this reads the
  * text's markup, the diff's input. */
 function isMathPre(pre               )          {
   if (pre.markup === undefined) return elementsOf(pre).some(isMathCode);
-  return MATH_CODE_OPEN.test(pre.markup);
+  const parsed = document.createElement("template");
+  parsed.innerHTML = pre.markup;
+  return [...parsed.content.children].some(
+    (code) => code.localName === "code" && code.classList.contains("language-math"),
+  );
 }
 
 function sameMathSource(before        , after        )          {
@@ -178,7 +178,6 @@ function bare(node               )                {
 /** Markup an element holds whole, such as a code block's or a formula's, without its
  * ids and anchor names: the same markup where it holds none. */
 function bareMarkup(markup        )         {
-  if (!/\b(?:id|name)\s*=/i.test(markup)) return markup;
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
   const named = parsed.content.querySelectorAll("[id], a[name]");
@@ -689,13 +688,12 @@ function markBlock(block               , kind               )                {
       block,
     ]);
   if (block.tag === "pre" && block.markup !== undefined) {
-    const lines = codeLines(kind, sourceText(block));
-    const open = FENCED_CODE_OPEN.exec(block.markup)?.[0];
-    const fenced =
-      open !== undefined &&
-      /<\/code>$/i.test(block.markup) &&
-      !/<\/code\b/i.test(block.markup.slice(open.length, -7));
-    return { ...block, markup: fenced ? `${open}${lines}</code>` : lines };
+    const parsed = document.createElement("template");
+    parsed.innerHTML = block.markup;
+    const [only, ...rest] = parsed.content.childNodes;
+    const fenced = only instanceof Element && only.localName === "code" && !rest.length;
+    (fenced ? only : parsed).innerHTML = codeLines(kind, sourceText(block));
+    return { ...block, markup: parsed.innerHTML };
   }
   return { ...block, children: markRuns(block.children, kind, block.key) };
 }

@@ -25,11 +25,20 @@
  * Rows are keyed by call within their root, so a row the next capture keeps under the
  * same root keeps its nodes, and the selection or focus on it. A row a capture moves
  * under another root moves its bound child node there (`Component.childMany`); when the
- * moved row holds focus, `Captured` opens its destination root on the same render, since
- * the user's place outweighs a fold made before the row arrived. A row moved without
- * focus leaves its destination's fold as it was.
+ * moved row holds focus, `Captured` checks `:focus-within` on closed destination roots
+ * and opens the one holding it, since the user's place outweighs a fold made before the
+ * row arrived. A row moved without focus leaves its destination's fold as it was.
  * Each row draws its datum marks with the digest of its tree (`datumMarks`). */
-import { Component, Html, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Command,
+  Component,
+  Effect,
+  Html,
+  Option,
+  Renderer,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   Announce,
   asReadingRegion,
@@ -214,8 +223,6 @@ const RecordRef = strictRef(
 
 const CallRowMessage = UiSchema.TaggedEnum({
   ClickedLocation: { key: Schema.String, text: Schema.String },
-  Focused: { key: Schema.String },
-  Blurred: { key: Schema.String },
 });
 
 // A call under a root, bound to the diff by its key (`CallDiff`'s `children`), so a
@@ -239,12 +246,6 @@ const CallRow = Html.component({
       .class("lf-call-line")
       .style({ "--lf-call-rail": `${record.rail.length}ch` })
       .attrs(marks(record, source))
-      .on("focusin", ({ within }) =>
-        within ? undefined : CallRowMessage.Focused({ key: record.key }),
-      )
-      .on("focusout", ({ within }) =>
-        within ? undefined : CallRowMessage.Blurred({ key: record.key }),
-      )
       .children(
         h.span
           .class("lf-call-marker")
@@ -298,20 +299,59 @@ const CallDiffModel = Schema.Struct({
   capture: CaptureRef,
   // The root keys the reader closed; persisted in the tab via `Kept`.
   closed: Keys,
-  // The call row currently holding focus, so a capture moving it into a closed root
-  // opens that root on the same render before the row is hidden.
-  focused: Schema.NullOr(Schema.String),
 });
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
   Captured: {},
+  AppliedCapture: { focused: Schema.NullOr(Schema.String) },
   ClickedToggleAll: {},
   ToggledGroup: { key: Schema.String, open: Schema.Boolean },
-  FocusedRow: { key: Schema.String },
-  BlurredRow: { key: Schema.String },
   ClickedLocation: { key: Schema.String, text: Schema.String },
 });
 type CallDiffMessage = typeof CallDiffMessage.Type;
+
+const HostRef = Renderer.ref<HTMLElement>("CallDiff.host");
+
+// Reads which call row currently holds focus before a new capture commits, so a closed
+// destination root can open in the same render as the bound row moves into it. A root
+// folded from its own summary holds focus outside `.lf-call-group-body`, so it stays
+// folded.
+const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const host = Option.getOrNull(yield* refs.lookup(HostRef));
+    const focused =
+      host
+        ?.querySelector(".lf-call-group-body .lf-call-line:focus-within")
+        ?.getAttribute("data-lf-datum") ?? null;
+    return CallDiffMessage.AppliedCapture({ focused });
+  }),
+);
+
+type CallDiffUpdate = Component.Update<
+  typeof CallDiffModel.Type,
+  CallDiffMessage,
+  never,
+  CallDiffProps
+>;
+
+function applyCapture(
+  $: CallDiffUpdate,
+  capture: Capture | null,
+  focused: string | null,
+) {
+  let closed = $.model.closed;
+  if (capture && focused !== null) {
+    const owner = capture.groups.find(
+      ({ root, children }) =>
+        closed.includes(root.key) && children.some((record) => record.key === focused),
+    );
+    if (owner) closed = closed.filter((key) => key !== owner.root.key);
+  }
+  const next = $.evolve({ capture: () => capture, closed });
+  const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
+  return write ? next.run(write) : next;
+}
 
 const sourceOf = ({ value }: CallDiffProps) => value?.origin?.source ?? null;
 const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs?.diff ?? ""}`;
@@ -338,8 +378,6 @@ export const CallDiff = Html.component({
         onEmit: {
           ClickedLocation: (location): CallDiffMessage =>
             CallDiffMessage.ClickedLocation(location),
-          Focused: ({ key }): CallDiffMessage => CallDiffMessage.FocusedRow({ key }),
-          Blurred: ({ key }): CallDiffMessage => CallDiffMessage.BlurredRow({ key }),
         },
       }),
     };
@@ -348,25 +386,24 @@ export const CallDiff = Html.component({
   init: ({ props }) => ({
     capture: captured(props),
     closed: keptClosed(props),
-    focused: null,
   }),
   onPropsChange: (props, previous) =>
     props.value === previous.value ? undefined : CallDiffMessage.Captured(),
   update: {
     Captured: ($) => {
       const capture = captured($.props);
-      let closed = $.model.closed;
-      if (capture && $.model.focused !== null) {
-        const owner = capture.groups.find(({ children }) =>
-          children.some((record) => record.key === $.model.focused),
+      const needsFocusCheck =
+        $.model.capture !== null &&
+        capture !== null &&
+        capture.groups.some(
+          ({ root, children }) =>
+            children.length > 0 && $.model.closed.includes(root.key),
         );
-        if (owner && closed.includes(owner.root.key))
-          closed = closed.filter((key) => key !== owner.root.key);
-      }
-      const next = $.evolve({ capture: () => capture, closed });
-      const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
-      return write ? next.run(write) : next;
+      return needsFocusCheck
+        ? $.run(ReadFocusedRow.make())
+        : applyCapture($, capture, null);
     },
+    AppliedCapture: ($, { focused }) => applyCapture($, captured($.props), focused),
     ClickedToggleAll: ($) => {
       const roots = $.model.capture?.groups.map(({ root }) => root.key) ?? [];
       const open = roots.some((key) => $.model.closed.includes(key));
@@ -392,10 +429,6 @@ export const CallDiff = Html.component({
       const write = keepClosed($.props, closed);
       return write ? next.run(write) : next;
     },
-    FocusedRow: ($, { key }) =>
-      $.model.focused === key ? $ : $.evolve({ focused: key }),
-    BlurredRow: ($, { key }) =>
-      $.model.focused === key ? $.evolve({ focused: null }) : $,
     ClickedLocation: ($, { key, text }) =>
       $.run(
         Navigate.make({
@@ -431,7 +464,7 @@ export const CallDiff = Html.component({
     const closedSet = new Set(model.closed);
     const expand = groups.some(({ root }) => closedSet.has(root.key));
     return drawRoot(h, (root) =>
-      root.children(
+      root.ref(HostRef).children(
         h.div
           .key("tools")
           .class("lf-call-tools")

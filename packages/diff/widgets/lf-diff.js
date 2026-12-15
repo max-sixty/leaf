@@ -961,12 +961,6 @@ const OPTIONS                                     = Object.freeze({
 
 
 
-const VOID_TAGS = new Set(["br", "hr", "img", "input", "wbr"]);
-
-const escapeHtml = (text        ) =>
-  text.replace(/[&<>"]/g, (ch) =>
-    ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : "&quot;",
-  );
 
 function isSyntaxStyle(style        , foreground        )          {
   for (const decl of style.split(";")) {
@@ -986,20 +980,14 @@ function isSyntaxStyle(style        , foreground        )          {
   return false;
 }
 
-function hastAttrs(properties                           )                         {
+function rowAttrs(
+  properties                           ,
+  attributeFor                              ,
+)                         {
   const attrs                         = {};
   for (const [key, value] of Object.entries(properties)) {
-    if (value == null || value === false) continue;
-    const name =
-      key === "className"
-        ? "class"
-        : key === "contentEditable"
-          ? "contenteditable"
-          : key === "tabIndex"
-            ? "tabindex"
-            : key;
-    attrs[name] =
-      value === true ? "" : Array.isArray(value) ? value.join(" ") : String(value);
+    const attr = attributeFor(key, value);
+    if (attr) attrs[attr.name] = attr.value;
   }
   return attrs;
 }
@@ -1014,31 +1002,20 @@ function hastText(nodes                        )         {
 }
 
 // Keep Shiki styles intact; `data-lf-syn` lets the render gate inspect themed glyphs.
-function serializeHast(nodes                        , foreground        )         {
-  let html = "";
+function markSyntax(nodes                        , foreground        )       {
   for (const node of nodes) {
-    if (node.type === "text") {
-      html += escapeHtml(node.value);
-    } else if (node.type === "element") {
-      const attrs = hastAttrs(node.properties);
-      if (
-        node.tagName === "span" &&
-        typeof attrs.style === "string" &&
-        isSyntaxStyle(attrs.style, foreground)
-      )
-        attrs["data-lf-syn"] = "";
-      let open = `<${node.tagName}`;
-      for (const [name, value] of Object.entries(attrs))
-        open += value === "" ? ` ${name}` : ` ${name}="${escapeHtml(value)}"`;
-      open += ">";
-      html +=
-        VOID_TAGS.has(node.tagName) && !node.children.length
-          ? open
-          : `${open}${serializeHast(node.children, foreground)}</${node.tagName}>`;
-    }
+    if (node.type !== "element") continue;
+    if (
+      node.tagName === "span" &&
+      typeof node.properties.style === "string" &&
+      isSyntaxStyle(node.properties.style, foreground)
+    )
+      node.properties["data-lf-syn"] = true;
+    markSyntax(node.children, foreground);
   }
-  return html;
 }
+
+
 
 
 
@@ -1096,6 +1073,8 @@ function extractRendering(
   expandedMap                  ,
   expandedKey        ,
   highlighted                   ,
+  attributeFor                              ,
+  hastToHtml                            ,
   foreground        ,
   digits        ,
 )            {
@@ -1106,10 +1085,11 @@ function extractRendering(
   let sepIndex = 0;
   const rows        = [];
   for (const { content: node } of highlighted.columns.unified ?? []) {
-    const attrs = hastAttrs(node.properties);
+    const attrs = rowAttrs(node.properties, attributeFor);
     if ("data-line" in attrs) {
       const line = lineFromAttrs(attrs, file.name);
       const text = hastText(node.children);
+      markSyntax(node.children, foreground);
       rows.push({
         kind: "line",
         key: line.key,
@@ -1121,7 +1101,7 @@ function extractRendering(
         hang: hangColumns(text, 8),
         attrs,
         // Pierre represents an empty source row with a newline placeholder.
-        html: text === "\n" ? "" : serializeHast(node.children, foreground),
+        html: text === "\n" ? "" : hastToHtml(node.children),
       });
       continue;
     }
@@ -1147,10 +1127,11 @@ function extractRendering(
         continue;
       }
     }
+    markSyntax(node.children, foreground);
     rows.push({
       kind: "chrome",
       attrs,
-      html: serializeHast(node.children, foreground),
+      html: hastToHtml(node.children),
     });
   }
   const { fileKey, shown } = source;
@@ -1172,6 +1153,8 @@ function resliceFile(
     expandedMap,
     fileExpandedKey(source.file, expanded),
     highlighted,
+    cached.attributeFor,
+    cached.hastToHtml,
     cached.foreground,
     cached.digits,
   );
@@ -1194,10 +1177,8 @@ async function renderFile(
     if (resliced) return resliced;
   }
   const lang = langForPath(file.name);
-  const [{ DiffHunksRenderer }, { themeName, foreground }] = await Promise.all([
-    pierre(),
-    ensureSyntaxLanguage(lang),
-  ]);
+  const [{ DiffHunksRenderer, attributeFor, hastToHtml }, { themeName, foreground }] =
+    await Promise.all([pierre(), ensureSyntaxLanguage(lang)]);
   const renderer = new DiffHunksRenderer({
     ...OPTIONS,
     overflow,
@@ -1221,7 +1202,7 @@ async function renderFile(
   const digits = String(largest).length;
   prepared.set(file, {
     ...prepared.get(file),
-    [overflow]: { overflow, renderer, foreground, digits },
+    [overflow]: { overflow, renderer, attributeFor, hastToHtml, foreground, digits },
   });
   return extractRendering(
     source,
@@ -1229,6 +1210,8 @@ async function renderFile(
     expandedMap,
     fileExpandedKey(file, expanded),
     highlighted,
+    attributeFor,
+    hastToHtml,
     foreground,
     digits,
   );
@@ -1380,6 +1363,7 @@ export const DiffMessage = UiSchema.TaggedEnum({
   FoundStep: { unit: Unit, path: Schema.String, key: Schema.String },
   CheckedStep: { id: Schema.Number, stands: Schema.Boolean },
   Landed: { words: Schema.String, unit: Unit, path: Schema.String, key: Schema.String },
+  DrewFiles: {},
   Revised: {},
 });
 
@@ -1499,9 +1483,9 @@ function derive(props           , model           )          {
       ? refused
       : describeFailure("error" in source ? source.error : null);
     const textual = !parsed || parsed.file.record.hunkCount > 0 || error !== null;
-    // In file view every file stays open, and only the active one renders.
+    // In file view every file arrives open, and only the active one renders.
     const open =
-      props.singleFile || (model.folds[path] ?? (error !== null || !props.collapsed));
+      model.folds[path] ?? (props.singleFile || error !== null || !props.collapsed);
     const filtered = props.singleFile
       ? path !== active
       : Boolean(
@@ -2075,35 +2059,39 @@ const seating = (files                        ) =>
     .filter((file) => !file.filtered)
     .map((file) => `${file.path}\t${file.open && file.loaded}\t${file.expanded}`)
     .join("\n");
-// What Leaf hears off the element, `<lf-diff>`, once each draw has committed:
-// `lf-layout` as the shown files or their folds change, and each new failure of a file
-// as the element's `error`. A diff that can't be read at all says so in its view
-// (`ShowFailure`).
-const Tell = Mount.make(
+// What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
+// files first stood drawn (`drawn`), `lf-layout` as the shown files or their folds
+// change, and each new failure of a file as the element's `error`. A diff that can't be
+// read at all says so in its view (`ShowFailure`).
+const Tell = Mount.makeStream(
   "TellDiff",
   {
     args: {
+      drawn: Schema.Boolean,
       files: Schema.Array(ConnectFile),
       failures: Schema.Array(Failure),
     },
   },
   (host             , args, changes) =>
-    Effect.gen(function* () {
-      let previous                     = null;
-      const tell = (next             ) => {
-        if (previous && seating(previous.files) !== seating(next.files))
-          layoutChanged(host);
-        const reported = new Set(previous?.failures.map(({ key }) => key));
-        for (const { key, message } of next.failures)
-          if (!reported.has(key)) reportFailure(host, new Error(message));
-        previous = next;
-      };
-      tell(args);
-      yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => tell(next)),
-      );
-      return Component.noop;
-    }),
+    Stream.callback             ((queue) =>
+      Effect.gen(function* () {
+        let previous                     = null;
+        const tell = (next             ) => {
+          if (next.drawn && !previous?.drawn)
+            Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
+          if (previous && seating(previous.files) !== seating(next.files))
+            layoutChanged(host);
+          const reported = new Set(previous?.failures.map(({ key }) => key));
+          for (const { key, message } of next.failures)
+            if (!reported.has(key)) reportFailure(host, new Error(message));
+          previous = next;
+        };
+        tell(args);
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => tell(next)),
+        );
+      }),
+    ),
 );
 
 // ---------------------------------------------------------------------------
@@ -3079,6 +3067,7 @@ function view(h   , props           , model           ) {
       .ref(DiffRoot)
       .onMount(
         Tell({
+          drawn: ready || failed !== null,
           files: shown,
           failures: ready && !failed ? failuresOf(props, derived) : [],
         }),
@@ -3257,12 +3246,12 @@ function expandLines($            , path        , gap           ) {
   return write ? next.run(write) : next;
 }
 
-function openFold($            , path        ) {
-  if ($.model.folds[path] === true) return $;
-  const folds = { ...$.model.folds, [path]: true };
+function setFold($            , path        , open         ) {
+  if ($.model.folds[path] === open) return $;
+  const folds = { ...$.model.folds, [path]: open };
   const next = $.evolve({
     folds,
-    rendered: inView($.props, $.model, [path]),
+    rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
   });
   const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
   return write ? next.run(write) : next;
@@ -3295,14 +3284,6 @@ function mergeThreadExpanded(
   }
   return next ?? current;
 }
-
-const withArrived = (props           , model           )            => {
-  if (model.arrived) return model;
-  const derived = derive(props, model);
-  return derived.settled || refusalOf(props, derived) !== null
-    ? { ...model, arrived: true }
-    : model;
-};
 
 const keepDiff = (
   props           ,
@@ -3342,25 +3323,24 @@ export const Diff = Html.component({
     },
   },
 }).make({
-  init: ({ props }) =>
-    withArrived(props, {
-      query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
-      hold: "",
-      active: null,
-      folds: keptFolds(props.kept?.folds),
-      expanded: keptExpanded(props.kept?.expanded),
-      threadExpanded: mergeThreadExpanded(props, {}),
-      rendered: {},
-      refused: {},
-      step: null,
-      steps: 0,
-      walk: null,
-      trip: null,
-      pressed: null,
-      arrived: false,
-    }),
+  init: ({ props }) => ({
+    query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
+    hold: "",
+    active: null,
+    folds: keptFolds(props.kept?.folds),
+    expanded: keptExpanded(props.kept?.expanded),
+    threadExpanded: mergeThreadExpanded(props, {}),
+    rendered: {},
+    refused: {},
+    step: null,
+    steps: 0,
+    walk: null,
+    trip: null,
+    pressed: null,
+    arrived: false,
+  }),
   // A revision of the files, unresolved threads, or view mode may take away the walk
-  // stop (`keptWalk`), expand gaps for new unresolved threads, or settle arrival.
+  // stop (`keptWalk`) or expand gaps for new unresolved threads.
   onPropsChange: (props, previous) =>
     props.value === previous.value &&
     props.beforeText === previous.beforeText &&
@@ -3393,7 +3373,7 @@ export const Diff = Html.component({
         threadExpanded === $.model.threadExpanded
           ? $.model
           : { ...$.model, threadExpanded };
-      return $.set(withArrived($.props, keptWalk($.props, updated)));
+      return $.set(keptWalk($.props, updated));
     },
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
@@ -3416,35 +3396,15 @@ export const Diff = Html.component({
         ...$.model.folds,
         ...Object.fromEntries(paths.map((path) => [path, open])),
       };
-      const next = $.set(
-        withArrived($.props, {
-          ...$.model,
-          arrived: $.model.arrived || derived.settled,
-          folds,
-          rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
-        }),
-      ).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }));
+      const next = $.evolve({
+        folds,
+        rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
+      }).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }));
       const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
       return write ? next.run(write) : next;
     },
-    ToggledFile: ($, { path, open }) => {
-      if ($.model.folds[path] === open) return $.model;
-      const folds = { ...$.model.folds, [path]: open };
-      const next = $.set(
-        withArrived($.props, {
-          ...$.model,
-          arrived: $.model.arrived || derive($.props, $.model).settled,
-          folds,
-          rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-        }),
-      );
-      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
-      return write ? next.run(write) : next;
-    },
-    RevealedFile: ($, { path }) => {
-      const next = revealFile($, path);
-      return next.set(withArrived($.props, next.model));
-    },
+    ToggledFile: ($, { path, open }) => setFold($, path, open),
+    RevealedFile: ($, { path }) => revealFile($, path),
     Asked: ($, { id, key }) => {
       const trip = () => ({ id, key });
       const coordinate = readDiffCoordinate(key);
@@ -3458,7 +3418,7 @@ export const Diff = Html.component({
         ($) => $.evolve({ trip }),
         ($) => (entry.filtered ? revealFile($, path) : $),
         ($) => (gap ? expandLines($, path, gap) : $),
-        ($) => (entry.textual && !entry.open ? openFold($, path) : $),
+        ($) => (entry.textual && !entry.open ? setFold($, path, true) : $),
       );
     },
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
@@ -3477,19 +3437,11 @@ export const Diff = Html.component({
       return write ? next.run(write) : next;
     },
     RenderedFile: ($, { path, rendering }) =>
-      $.set(
-        withArrived($.props, {
-          ...$.model,
-          rendered: { ...$.model.rendered, [path]: rendering },
-        }),
-      ),
+      $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
     FailedRenderFile: ($, { path, fileKey, message }) =>
-      $.set(
-        withArrived($.props, {
-          ...$.model,
-          refused: { ...$.model.refused, [path]: { fileKey, message } },
-        }),
-      ),
+      $.evolve({
+        refused: (refused) => ({ ...refused, [path]: { fileKey, message } }),
+      }),
     PressedLineComment: ($, { key }) => $.run(ComposeThread.make({ datum: key })),
     PressedFileComment: ($, { path }) =>
       $.run(ComposeThread.make({ datum: fileKey(path) })),
@@ -3517,18 +3469,17 @@ export const Diff = Html.component({
         }),
       );
     },
-    FoundStep: ($, { unit, path, key }) => {
-      const folds = { ...$.model.folds, [path]: true };
-      const next = $.evolve({
-        step: { id: $.model.steps + 1, unit, path, key },
-        steps: (steps) => steps + 1,
-        folds,
-        active: (active) => ($.props.singleFile ? path : active),
-        rendered: inView($.props, $.model, [path]),
-      });
-      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
-      return write ? next.run(write) : next;
-    },
+    FoundStep: ($, { unit, path, key }) =>
+      $.combine(
+        ($) =>
+          $.evolve({
+            step: { id: $.model.steps + 1, unit, path, key },
+            steps: (steps) => steps + 1,
+            active: (active) => ($.props.singleFile ? path : active),
+            rendered: inView($.props, $.model, [path]),
+          }),
+        ($) => setFold($, path, true),
+      ),
     CheckedStep: ($, { id, stands }) => {
       const { step, pressed } = $.model;
       // A press's rows stand: where its gesture still does, they leave the user on what
@@ -3561,6 +3512,7 @@ export const Diff = Html.component({
       const next = $.evolve({ walk: { id, unit, path, key }, steps: id });
       return words ? next.run(Announce.make({ words })) : next;
     },
+    DrewFiles: ($) => ($.model.arrived ? $.model : $.evolve({ arrived: true })),
   },
   view: (h, model) => view(h, h.props, model),
 });

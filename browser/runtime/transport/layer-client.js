@@ -31,7 +31,7 @@
    widget so the rest of the page and Threads remain usable, but a presentation
    failure neither rolls back accepted semantic state nor proves pending receipts were
    shown. The window error listener, module load failures, a failure a widget shows
-   (`MarkHost`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render gate all
+   (`ShowFailure`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render gate all
    report through the same page-level evidence. Do not catch an error merely to stamp
    readiness or continue accounting for pending attempts.
 
@@ -67,6 +67,7 @@ import { Errors,                    } from "./errors.js";
 import { DocumentConfig, runtime,                          } from "../state/context.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { createStateAtom,                } from "../base/state-atom.js";
+import { inSample } from "../base/sample-port.js";
 import { executeHttp } from "./http.js";
 
 
@@ -291,7 +292,6 @@ const KEY_REFUSED = 401;
 
 
 
-
 function createLayerClient({
   config,
   httpClient,
@@ -354,7 +354,6 @@ function createLayerClient({
     );
   });
 
-  let leafReloading = false;
   let unloadAsked = false;
   let layerReloading = false;
   let flushReload                      = null;
@@ -367,7 +366,6 @@ function createLayerClient({
   const reportedErrors = new Set();
 
   function reloadDocumentFn() {
-    leafReloading = true;
     unloadAsked = true;
     location.reload();
   }
@@ -690,7 +688,6 @@ function createLayerClient({
     activateSession,
     service: {
       pageUrl: urlFor,
-      leafReloads: () => leafReloading,
       takeLeafUnload: () => {
         const asked = unloadAsked;
         unloadAsked = false;
@@ -747,7 +744,7 @@ export class LayerClient extends Context.Service                                
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
       const channel =
-        config.delivery.release && !document.documentElement.lfSample
+        config.delivery.release && !inSample
           ? new window.BroadcastChannel(
               `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
             )

@@ -280,7 +280,7 @@ def dial_sections(n: int) -> str:
     return page(
         "Reading depths",
         '<p class="lf-lede">One dial governs the findings below.</p>'
-        '<lf-dial id="bench-dial"></lf-dial>'
+        '<lf-dial id="bench-dial">'
         + "".join(
             f'<section id="dial-section-{g}"><h2>Finding {g}</h2>'
             f'<p class="gist">Cache misses explain slowdown {g}.</p>'
@@ -289,7 +289,8 @@ def dial_sections(n: int) -> str:
             "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>"
             "</section>"
             for g in range(1, n + 1)
-        ),
+        )
+        + "</lf-dial>",
     )
 
 
@@ -342,8 +343,9 @@ def call_diff_sections(n: int) -> str:
 
 
 def trace_comparisons(n: int) -> str:
-    """Real comparison controls with a shared empty manifest, so image and archive
-    size contribute no startup growth."""
+    """`n` comparisons of two recordings of the journey `traces` binds, shared by every
+    recording, so its images and archive weigh the same at every size and only the
+    comparisons grow."""
     return page(
         "Recording comparisons",
         "".join(
@@ -610,7 +612,10 @@ def passage_comment(t: int) -> dict:
         "revision": 1,
         "id": f"p{t}",
         "text": f"Why these words in section {t}?",
-        "anchor": {"section": f"s{t}", "quote": f"Some words about section {t},"},
+        "anchor": {
+            "section": f"s{t}",
+            "quote": f"Some words about the {WORD} of section {t},",
+        },
     }
 
 
@@ -961,17 +966,7 @@ COLLECTIONS: dict[str, Collection] = {
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
     ),
     "trace-comparisons": Collection(
-        trace_comparisons,
-        data=lambda _: {
-            "recording": {
-                "archive": {"sha256": "0" * 64, "format": 10},
-                "viewerUrl": "https://example.com/trace",
-                "streams": [],
-                "pages": [],
-                "actions": [],
-                "images": [],
-            }
-        },
+        trace_comparisons, data=lambda _: {"recording": trace_journey()}
     ),
     "traces": Collection(traces, data=lambda _: {"journey": trace_journey()}),
     "options": Collection(

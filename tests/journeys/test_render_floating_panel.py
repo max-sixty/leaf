@@ -711,9 +711,7 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
         )
     )
     page = open_page(browser, url)
-    expect(page.locator("#sample > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(page.locator("#sample")).to_have_attribute("data-lf-load-state", "ready")
     child = page.frame_locator("#sample iframe")
     page.locator("#show-thread").click()
     reader = child.locator(panel_view("thread"))
@@ -878,9 +876,9 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
     expect(message).to_be_focused()
     page.keyboard.press("e")
     strip = thread.locator(".lf-msg[data-lf-author=agent] > .lf-react-strip")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     page.keyboard.press("Escape")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
     message.click()
     with sending(page, "the resolve from a message"):
         page.keyboard.press("r")

@@ -153,7 +153,7 @@
    * each reader resolves against its own containing block. Registered
    * `<length-percentage>`, a room mixing a length with a percentage counted as changed
    * on every restyle of the column in Chromium 158 though its value was the same,
-   * inheriting or not, so each restyle of the column, as when focus marks it on the
+   * inheriting or not, so each restyle of the column, as when it gains `:focus-within` on the
    * user's return to a passage or a `:has()` on it is asked again as focus moves,
    * restyled every box under it (browser/browser-support.md). */
   @property --lf-shell-width {
@@ -213,9 +213,9 @@
     --lf-free: max(0px, (var(--lf-room-length) - 100%) / 2);
   }
   /* A flow is a box whose blocks stand in the flow around it, so they share its room:
-   * a section, an article or a disclosure (`details`), as HTML writes a document's
-   * parts, and a widget that draws no box of its own around its blocks (`flow`). A
-   * section, article or disclosure carrying a Layout of its own (`layout-column` or
+   * a section, an article, a disclosure (`details`) or a figure, as HTML writes a
+   * document's parts, and a widget that draws no box of its own around its blocks
+   * (`flow`). Such a part carrying a Layout of its own (`layout-column` or
    * `layout-workspace`) arranges what it holds, and one carrying a width of its own
    * (`data-width`) is a block that takes the room itself, so its children use the room
    * inside it; neither is a flow. A flow shares the room of the column's flow it stands
@@ -224,10 +224,10 @@
    * the frame's border and padding, as the render check reports (`outside-frame`).
    *
    * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
-   * entry's `flow` holds, and on a section, article or disclosure that has neither a
-   * Layout nor a width of its own (`browser/runtime/readings/declared-marks.ts`). A
-   * section a page's own script adds later
-   * carries no mark, so it is no flow, and neither is any element in a thread's
+   * entry's `flow` holds, and on a section, article, disclosure or figure that has
+   * neither a Layout nor a width of its own
+   * (`browser/runtime/readings/declared-marks.ts`). A section a page's own script adds
+   * later carries no mark, so it is no flow, and neither is any element in a thread's
    * message, whose room is the panel's. */
   /* A flow's box holds the blocks breaking out of it (its reach, below), so a flow that
    * otherwise keeps a measure, as a callout does, gives it up for one. */
@@ -286,6 +286,29 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
+        /* A code block that states no width is as wide as its longest line, and a table
+         * that states no width or `wide` is as wide as its columns need, each up to the
+         * wide room, so a line wraps and a table scrolls only past that room. A code
+         * block is never narrower than the prose's measure. Their flow reaches round
+         * them as round a wide block (`declared-marks.ts`), so a comment's card beside
+         * the flow stands clear of the block. A table that states no width sizes so
+         * only in a flow that shares the column's measure (`--lf-prose-measure`), where
+         * the reading face keeps it at least the column wide (prose-face.css); in a
+         * flow a wrapper holds, it keeps its block's width. */
+        > pre:not([data-lf-space]),
+        > table:not([data-lf-space="available"]) {
+          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
+        }
+        > pre:not([data-lf-space]) {
+          box-sizing: border-box;
+          inline-size: max-content;
+          min-inline-size: 100%;
+        }
+        @container not style(--lf-prose-measure: 0px) {
+          > table:not([data-lf-space]) {
+            inline-size: max-content;
+          }
+        }
         > [data-lf-space="available"] {
           position: relative;
           inline-size: calc(100% + 2 * var(--lf-free));
@@ -297,9 +320,6 @@
         }
         &:dir(rtl) > [data-lf-space="available"] {
           margin-right: calc(-1 * var(--lf-free));
-        }
-        > table[data-lf-space] {
-          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         /* An available table is as wide as its content and stands on the room's axis:
          * from the room's start, where its margin puts it, its start is moved to the

@@ -1590,14 +1590,15 @@ def test_a_log_a_widget_bounds_under_a_slow_provider_opens_at_its_end(browser, s
     at its end shows its newest entry in the first frame it is drawn in, rather than its
     first entries until the provider is built and then a jump."""
     module = """import {Component, Effect, Html, Layer, Schema} from '/vendor/effect-ui.js';
-import {defineWidget, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
+import {defineWidget, drawRoot, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
 const Log = Html.component({
   name: 'SlowLog', props: Schema.Struct(widgetProps), model: Schema.Null,
   message: Schema.Never,
-}).make({init: () => null, update: {}, view: (h) => h.div.attr('id', 'log')
-  .style({'max-block-size': '120px', overflow: 'auto'})
-  .pipe(asReadingRegion({name: '', bound: 'end'}))
-  .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))});
+}).make({init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(
+  h.div.attr('id', 'log')
+    .style({'max-block-size': '120px', overflow: 'auto'})
+    .pipe(asReadingRegion({name: '', bound: 'end'}))
+    .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))))});
 export default defineWidget('lf-slow-log',
   Log.pipe(Component.provide(Layer.effectDiscard(Effect.promise(() => window.lfBuilt)))));"""
     entry = {

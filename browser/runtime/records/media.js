@@ -9,11 +9,18 @@
    viewer. A local drawing supplies its frozen canvas pixels at the press; its
    temporary image URL belongs only to that opening, never to the durable draft.
    An authored figure caption, an inspection link's explicit caption, or a table cell's
-   column and row heads stay outside the image in a readable footer; alt text stays with
-   the image. Links to other destinations and modified link presses keep their authored
-   meaning. The document declares its public page root because a website module may
-   live under an immutable release URL shared with a sample. All three resolve the same
-   canonical `/media/…` text without rewriting durable content.
+   column and row heads sit inline in the single top bar (bold title, muted detail),
+   clamped to one line with a hover tooltip where truncated (`TitleWhereCut`); uncaptioned
+   images leave the left side quiet while the dialog keeps the accessible name
+   `"Image preview"`. Image details (the full caption where one exists, resolution where
+   the file states one, live zoom scale, non-generic alt text, and the `Open original`
+   link beside the file format) live in a `…` popover wearing `.lf-popover` and
+   `dl.lf-facts`. Decode and encode failures stand in the stage with `Open original`
+   where a URL exists. Alt text stays with the image. Links to other
+   destinations and modified link presses keep their authored meaning. The document
+   declares its public page root because a website module may live under an immutable
+   release URL shared with a sample. All three resolve the same canonical `/media/…` text
+   without rewriting durable content.
 
    An opening is state (`viewerOpening`): the press the image opened from, what it
    shows and the place it opened on. The document's root draws `MediaViewer` for each
@@ -74,26 +81,26 @@ import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack, layerLanding } from "../dom/focus-layers.js";
-import { focused } from "../dom/focus.js";
-import { claimReachStop, releaseReachStop } from "../dom/focus.js";
+import { claimReachStop, focused, releaseReachStop } from "../dom/focus.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
-import { pageScope } from "../dom/keyboard/register.js";
-import { DeclareKeys,                 } from "../dom/keyboard/scopes.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
+
+import { ScopeKeys,                     } from "../dom/keyboard/shown-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { keeps } from "../lib/keeps.js";
+import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { pageQueryAll, says } from "../readings/passages.js";
+import { followDrawn, pageQueryAll, says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
+import { followKeys, invalidateKeys, readAtom } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
-import { elementRef, noop, strictRef } from "../lib/effect-helpers.js";
+import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
 import {
   Atom,
   Command as UiCommand,
@@ -102,6 +109,7 @@ import {
   Exit,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -120,6 +128,7 @@ import {
 // name to the server.
 const CANONICAL_MEDIA_ROOT = "/media/";
 export const ATTACHED_IMAGE_ALT = "Attached image";
+const DEFAULT_IMAGE_ALT = "Image";
 const ATTACHED_IMAGE = String.raw`!\[${ATTACHED_IMAGE_ALT}\]\((${CANONICAL_MEDIA_ROOT}[^\s)]+)\)`;
 const ATTACHED_MEDIA = new RegExp(ATTACHED_IMAGE, "g");
 const MEDIA_SUFFIX = new RegExp(
@@ -186,6 +195,15 @@ export function writeAttachedMedia(text        , paths                   ) {
 // What a press opens
 // ---------------------------------------------------------------------------
 
+
+
+const EMPTY_CAPTION               = { title: "", detail: "" };
+
+const captionSeparator = (title        ) => (/[.!?:]$/.test(title) ? " " : " · ");
+
+const fullCaption = ({ title, detail }              ) =>
+  title && detail ? `${title}${captionSeparator(title)}${detail}` : title || detail;
+
 // A capture in a table cell is named by the heads it stands under and beside, since a
 // table of captures labels each axis once rather than each frame (authoring-evidence.md,
 // "Source files and media"). Heads are read where they stand rather than where they
@@ -193,13 +211,15 @@ export function writeAttachedMedia(text        , paths                   ) {
 // cell's middle and above it, and a row head a `scope="row"` heading level with its
 // middle and before it in the reading direction. So a spanning head names every cell
 // under it, a two-row header names a cell twice, outer first, and a header row written
-// without `<thead>` still counts. Each head reads as what it says, which leaves out a
-// comment's mark the paint pass wrote into it.
-const cellHeads = (from         ) => {
+// without `<thead>` still counts. Column heads lead as the primary title and row heads
+// follow as muted detail; a table with only row heads puts them in the title slot. Each
+// head reads as what it says, which leaves out a comment's mark the paint pass wrote
+// into it.
+const cellHeads = (from         )               => {
   const cell = from.closest("td");
-  if (!cell) return "";
+  if (!cell) return EMPTY_CAPTION;
   const table = cell.closest("table");
-  if (!table) return "";
+  if (!table) return EMPTY_CAPTION;
   const box = cell.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
@@ -216,9 +236,36 @@ const cellHeads = (from         ) => {
       columns.push(head);
   }
   // A header row repeated before a later section stands above the capture twice.
-  return [
-    ...new Set([...columns, ...rows].map((head) => says(head)).filter(Boolean)),
-  ].join(" · ");
+  const colWords = [...new Set(columns.map((head) => says(head)).filter(Boolean))];
+  const seen = new Set(colWords);
+  const rowWords = [...new Set(rows.map((head) => says(head)).filter(Boolean))].filter(
+    (word) => !seen.has(word),
+  );
+  if (!colWords.length) return { title: rowWords.join(" · "), detail: "" };
+  return { title: colWords.join(" · "), detail: rowWords.join(" · ") };
+};
+
+// A `<figcaption>` starting with a leading `<strong>` or `<b>` splits into title +
+// muted detail at a word boundary; plain unsplit captions stay muted detail.
+const figureCaptionOf = (figcaption         )               => {
+  const full = says(figcaption);
+  if (!full) return EMPTY_CAPTION;
+  let first                   = figcaption.firstChild;
+  while (first && first.nodeType === Node.TEXT_NODE && !first.textContent?.trim())
+    first = first.nextSibling;
+  if (
+    first instanceof HTMLElement &&
+    (first.tagName === "STRONG" || first.tagName === "B")
+  ) {
+    const lead = says(first);
+    if (
+      lead &&
+      full.startsWith(lead) &&
+      (full.length === lead.length || full[lead.length] === " ")
+    )
+      return { title: lead, detail: full.slice(lead.length).trim() };
+  }
+  return { title: "", detail: full };
 };
 
 // What a press opens the viewer from: an inspection press a message or a draft draws,
@@ -240,7 +287,9 @@ const openingOf = (
     return {
       source,
       alt:
-        el.getAttribute("data-lf-media-alt") || el.querySelector("img")?.alt || "Image",
+        el.getAttribute("data-lf-media-alt") ||
+        el.querySelector("img")?.alt ||
+        DEFAULT_IMAGE_ALT,
     };
   }
   if (el instanceof HTMLAnchorElement) {
@@ -249,27 +298,31 @@ const openingOf = (
     return image &&
       !el.hasAttribute("download") &&
       (el.href === image.src || el.href === image.currentSrc)
-      ? { source: el.href, alt: image.alt || "Image" }
+      ? { source: el.href, alt: image.alt || DEFAULT_IMAGE_ALT }
       : null;
   }
   return isZoomableImage(el)
-    ? { source: el.currentSrc || el.src, alt: el.alt || "Image" }
+    ? { source: el.currentSrc || el.src, alt: el.alt || DEFAULT_IMAGE_ALT }
     : null;
 };
 
-// The image a press on `from` opens, with the words the viewer's foot says of it, or
-// null where the press keeps its own meaning.
+// The image a press on `from` opens, with the structured title and detail the viewer's
+// head says of it, or null where the press keeps its own meaning.
 const imageOf = (from         ) => {
   const opening = openingOf(from);
   if (!opening) return null;
+  const explicit = from.getAttribute("data-lf-media-caption");
   const figureCaption = from.closest("figure")?.querySelector("figcaption");
+  const parsedFigure = figureCaption ? figureCaptionOf(figureCaption) : EMPTY_CAPTION;
+  const caption = explicit
+    ? { title: "", detail: explicit }
+    : fullCaption(parsedFigure)
+      ? parsedFigure
+      : cellHeads(from);
   return {
     from,
     ...opening,
-    caption:
-      from.getAttribute("data-lf-media-caption") ||
-      (figureCaption && says(figureCaption)) ||
-      cellHeads(from),
+    ...caption,
   };
 };
 
@@ -306,11 +359,13 @@ const stepsFrom = (from         ) => {
   return from.isConnected && !all.includes(from) ? [from] : all;
 };
 
-// The images a step from `from` reaches, read again each time the page changes, for
-// the place, the keys and the step alike.
+// The images a step from `from` reaches, read again each time what the walk reads where
+// `from` stands changes (readings/passages.js, `followDrawn`), for the place, the keys
+// and the step alike.
 const galleryOf = Atom.family((from         ) =>
   Atom.make((get) => {
-    get(documentChangesAtom);
+    const surface = surfaceOf(from);
+    if (surface) followDrawn(get, surface === document ? document.body : surface);
     return stepsFrom(from);
   }),
 );
@@ -326,12 +381,13 @@ const SourceSchema = strictRef                            (
     typeof value === "string" || value instanceof HTMLCanvasElement,
 );
 // An image the viewer shows: the press it opened from, its URL or a drawing's canvas,
-// its alt text and the words the foot says of it.
+// its alt text, and its structured title and detail for the top bar.
 const ImageSchema = Schema.Struct({
   from: ElementRefSchema,
   source: SourceSchema,
   alt: Schema.String,
-  caption: Schema.String,
+  title: Schema.String,
+  detail: Schema.String,
 });
 
 
@@ -361,23 +417,23 @@ const openViewer = (image       ) =>
 // An image the viewer was asked for, by how many it has been asked for in this
 // opening.
 const AskedSchema = Schema.Struct({ step: Schema.Number, image: ImageSchema });
-// Why the image on screen can't show, and where the viewer says so: the stage, where a
-// drawing couldn't be encoded, or the foot, where the file couldn't be read.
-const FailureSchema = Schema.Struct({
-  where: Schema.Literals(["stage", "caption"]),
-  words: Schema.String,
+
+const SizeSchema = Schema.Struct({
+  width: Schema.Number,
+  height: Schema.Number,
+  // Whether the file states intrinsic pixel dimensions (false for viewBox-only SVGs
+  // whose size was scaled to cover the screen).
+  intrinsic: Schema.Boolean,
 });
 
-const SizeSchema = Schema.Struct({ width: Schema.Number, height: Schema.Number });
-
 // An image the viewer shows: its file's URL, once it has one, and the size PhotoSwipe
-// draws it from, or why it can't show.
+// draws it from, or why it can't show (displayed in the stage).
 const ShownSchema = Schema.Struct({
   step: Schema.Number,
   image: ImageSchema,
   url: Schema.NullOr(Schema.String),
   size: Schema.NullOr(SizeSchema),
-  failure: Schema.NullOr(FailureSchema),
+  failure: Schema.NullOr(Schema.String),
 });
 
 
@@ -385,16 +441,17 @@ const MediaViewerModel = Schema.Struct({
   // The image the last press asked for, from which the next step counts, even before
   // it shows.
   asked: AskedSchema,
-  // The image on screen, which the head, the foot and the return target follow. It has
-  // neither a size nor a failure until the opening's first image has prepared.
+  // The image on screen, which the head and the return target follow. It has neither a
+  // size nor a failure until the opening's first image has prepared.
   shown: ShownSchema,
   // Whether the image is enlarged past its fit, whether a press of zoom would change
-  // what it shows, whether it pans under the arrows, and how many presses of zoom the
-  // viewer has asked of the PhotoSwipe showing it.
+  // what it shows, whether it pans under the arrows, its rounded percentage scale, and
+  // how many presses of zoom the viewer has asked of the PhotoSwipe showing it.
   zoom: Schema.Struct({
     enlarged: Schema.Boolean,
     zoomable: Schema.Boolean,
     pannable: Schema.Boolean,
+    scale: Schema.NullOr(Schema.Number),
     asked: Schema.Number,
   }),
   // What a listener hears of a step's image, from a live region inside the dialog,
@@ -409,6 +466,7 @@ const UNZOOMED                = {
   enlarged: false,
   zoomable: false,
   pannable: false,
+  scale: null,
   asked: 0,
 };
 
@@ -423,6 +481,7 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
     enlarged: Schema.Boolean,
     zoomable: Schema.Boolean,
     pannable: Schema.Boolean,
+    scale: Schema.NullOr(Schema.Number),
   },
   PressedZoom: {},
   // Escape, Close, a press outside the image, the platform's close request, or
@@ -434,6 +493,8 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
 
 
 const MediaViewerEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
+
+const DETAILS_POPOVER_ID = "lf-media-viewer-details";
 
 const DialogRef = Html.ref("MediaViewer.dialog", "dialog");
 const StageRef = Html.ref("MediaViewer.stage", "div");
@@ -533,10 +594,11 @@ const measured = (column             , url        ) =>
       catch: describeFailure,
     });
     const { naturalWidth: width, naturalHeight: height } = probe;
-    if (probe.getBoundingClientRect().width > 1) return { width, height };
+    if (probe.getBoundingClientRect().width > 1)
+      return { width, height, intrinsic: true };
     const cover =
       Math.max(window.screen.width, window.screen.height) / Math.min(width, height);
-    return { width: width * cover, height: height * cover };
+    return { width: width * cover, height: height * cover, intrinsic: false };
   }).pipe(Effect.scoped);
 
 // Everything the viewer needs to show an image at once, or why it can't show.
@@ -548,32 +610,24 @@ const prepared = (
 )                       =>
   Effect.gen(function* () {
     const { source } = image;
-    const fails = (url               , failure                           )        => ({
+    const fails = (url               , failure        )        => ({
       step,
       image,
       url,
       size: null,
       failure,
     });
+    const unavailable = (message        ) =>
+      `Image preview unavailable: ${message.replace(/\.+$/, "")}.`;
     const url =
       typeof source === "string"
         ? source
         : (drawings.get(source) ??
           (yield* drawingUrl(source, drawings, opening).pipe(
-            Effect.mapError((message) =>
-              fails(null, {
-                where: "stage",
-                words: `Image preview unavailable: ${message}.`,
-              }),
-            ),
+            Effect.mapError((message) => fails(null, unavailable(message))),
           )));
     const size = yield* measured(column, url).pipe(
-      Effect.mapError((message) =>
-        fails(url, {
-          where: "caption",
-          words: `Image preview unavailable: ${message}. Open Original to see the file.`,
-        }),
-      ),
+      Effect.mapError((message) => fails(url, unavailable(message))),
     );
     return { step, image, url, size, failure: null };
   }).pipe(Effect.catch(Effect.succeed));
@@ -642,7 +696,7 @@ const Inspect = Mount.makeStream(
           Effect.sync(
             () =>
               new Tool({
-                dataSource: [{ src: url, alt, ...size }],
+                dataSource: [{ src: url, alt, width: size.width, height: size.height }],
                 appendToEl: node,
                 paddingFn: (viewport) => {
                   const box = stage.getBoundingClientRect();
@@ -694,6 +748,11 @@ const Inspect = Mount.makeStream(
           )
             event.preventDefault();
         });
+        pswp.on("pointerDown", (event) => {
+          // Clicking outside an open popover (such as …) light-dismisses only that
+          // popover rather than starting a PhotoSwipe pan, zoom, or backdrop close.
+          if (nativeLayers().at(-1)?.root !== dialog) event.preventDefault();
+        });
         pswp.on("close", () => tell(MediaViewerMessage.Dismissed()));
         const tellZoom = (slide                         ) => {
           if (slide)
@@ -702,6 +761,7 @@ const Inspect = Mount.makeStream(
                 enlarged: slide.currZoomLevel > slide.zoomLevels.initial + 0.01,
                 zoomable: zoomable(slide),
                 pannable: slide.isPannable(),
+                scale: Math.round(slide.currZoomLevel * 100),
               }),
             );
         };
@@ -723,6 +783,58 @@ const Inspect = Mount.makeStream(
     ),
 );
 
+const FORMAT_NAMES                         = {
+  png: "PNG",
+  jpg: "JPEG",
+  jpeg: "JPEG",
+  webp: "WEBP",
+  gif: "GIF",
+  avif: "AVIF",
+  svg: "SVG",
+  "svg+xml": "SVG",
+};
+
+const imageFormat = (shown       )         => {
+  if (shown.image.source instanceof HTMLCanvasElement) return "Drawing";
+  if (!shown.url) return "";
+  const data = /^data:image\/([^;,]+)/i.exec(shown.url)?.[1];
+  if (data) return FORMAT_NAMES[data.toLowerCase()] ?? data.toUpperCase();
+  const path = URL.parse(shown.url, "http://leaf.invalid")?.pathname;
+  const ext = path ? /\.([a-z0-9]+)$/i.exec(path)?.[1] : undefined;
+  return ext ? (FORMAT_NAMES[ext.toLowerCase()] ?? ext.toUpperCase()) : "";
+};
+
+const scaleText = (shown       , zoom               )         => {
+  if (!shown.size || zoom.scale === null) return "";
+  if (!shown.size.intrinsic) return zoom.enlarged ? "Enlarged" : "Fit";
+  if (!zoom.enlarged) return zoom.scale === 100 ? "100%" : `${zoom.scale}% (Fit)`;
+  return zoom.scale === 100 ? "100% (Actual)" : `${zoom.scale}%`;
+};
+
+const detailsFacts = (
+  shown       ,
+  zoom               ,
+  captionText        ,
+)                                     => {
+  const facts                                     = [];
+  if (shown.size?.intrinsic)
+    facts.push({
+      label: "Resolution",
+      value: `${shown.size.width} × ${shown.size.height} px`,
+    });
+  const scale = scaleText(shown, zoom);
+  if (scale) facts.push({ label: "Scale", value: scale });
+  const alt = shown.image.alt.trim();
+  if (
+    alt &&
+    alt !== DEFAULT_IMAGE_ALT &&
+    alt !== ATTACHED_IMAGE_ALT &&
+    alt !== captionText
+  )
+    facts.push({ label: "Alt text", value: alt });
+  return facts;
+};
+
 // The viewer belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js).
 const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
@@ -731,52 +843,49 @@ const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
   end: () => null,
 });
 
-// The viewer's keys: Escape closes it, as Close does, `z` zooms, and Left and Right
-// step while the image stands at its fit and pan it once enlarged, which PhotoSwipe
-// does with the native key.
-const viewerKeys = (model       , steps         )                  => ({
+// The viewer's keys, on its dialog: Escape closes it, as Close does, `z` zooms, and Left
+// and Right step while the image stands at its fit and pan it once enlarged, which
+// PhotoSwipe does with the native key.
+const VIEWER_KEYS = "image-preview";
+const viewerKeys = (model       , steps         )           => ({
+  scope: VIEWER_KEYS,
+  stands: "around",
   title: "Image preview",
   rows: [
+    { command: "image.close", keys: ["Escape"], title: "close image", does: "runs" },
     {
-      id: "image.close",
-      keys: ["Escape"],
-      title: "close image",
-      control: CloseRef,
-      message: MediaViewerMessage.Dismissed(),
-    },
-    {
-      id: "image.zoom",
+      command: "image.zoom",
       keys: ["z"],
       title: "zoom / fit",
-      control: ZoomRef,
-      when: model.zoom.zoomable,
-      message: MediaViewerMessage.PressedZoom(),
+      does: model.zoom.zoomable ? "runs" : "unavailable",
     },
     {
-      id: "image.previous",
+      command: "image.previous",
       keys: ["ArrowLeft"],
       title: "previous image",
-      control: PreviousRef,
-      when: steps,
-      message: MediaViewerMessage.Stepped({ by: -1 }),
+      does: steps ? "runs" : "unavailable",
     },
     {
-      id: "image.next",
+      command: "image.next",
       keys: ["ArrowRight"],
       title: "next image",
-      control: NextRef,
-      when: steps,
-      message: MediaViewerMessage.Stepped({ by: 1 }),
+      does: steps ? "runs" : "unavailable",
     },
     {
-      id: "image.pan",
+      command: "image.pan",
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       title: "pan image",
       repeat: true,
-      when: model.zoom.pannable,
+      does: model.zoom.pannable ? "browser" : "unavailable",
     },
   ],
 });
+const viewerPressed = ({ command }                     ) =>
+  command === "image.close"
+    ? MediaViewerMessage.Dismissed()
+    : command === "image.zoom"
+      ? MediaViewerMessage.PressedZoom()
+      : MediaViewerMessage.Stepped({ by: command === "image.previous" ? -1 : 1 });
 
 const placeOf = (gallery                    , from         ) => ({
   at: gallery.indexOf(from) + 1,
@@ -817,7 +926,9 @@ export const MediaViewer = Html.component({
     // From the image the last press asked for, wrapping at the ends; from an image a
     // revision replaced, at the first or the last.
     Stepped: ($, { by }) => {
-      const to = cycledRow($.reads.gallery, $.model.asked.image.from, by);
+      const { gallery } = $.reads;
+      const at = gallery.indexOf($.model.asked.image.from);
+      const to = gallery[ListNavigation.step(at, gallery.length - 1, by)];
       return to && to !== $.model.asked.image.from
         ? $.run(ReadImage.make({ from: to }))
         : $.model;
@@ -830,8 +941,10 @@ export const MediaViewer = Html.component({
         zoom: UNZOOMED,
         said: shown.step ? stepSaid($.reads.gallery, shown.image) : $.model.said,
       }),
-    Zoomed: ($, { enlarged, zoomable, pannable }) =>
-      $.evolve({ zoom: { enlarged, zoomable, pannable, asked: $.model.zoom.asked } }),
+    Zoomed: ($, { enlarged, zoomable, pannable, scale }) =>
+      $.evolve({
+        zoom: { enlarged, zoomable, pannable, scale, asked: $.model.zoom.asked },
+      }),
     PressedZoom: ($) =>
       $.model.zoom.zoomable
         ? $.evolve({ zoom: { ...$.model.zoom, asked: $.model.zoom.asked + 1 } })
@@ -847,85 +960,127 @@ export const MediaViewer = Html.component({
     Closed: ($) => $.emit(MediaViewerEvents.RequestedClose()),
   },
   view: (h, model) => {
-    const { shown, zoom } = model;
+    const { shown } = model;
     const { at, of } = placeOf(h.reads.gallery, shown.image.from);
     const steps = of > 1;
-    const caption =
-      shown.failure?.where === "caption" ? shown.failure.words : shown.image.caption;
-    return h.dialog
-      .ref(DialogRef)
-      .attr("id", "lf-media-viewer")
-      .class("lf-ui lf-media-viewer")
-      .attr("closedby", "any")
-      .attr("aria-labelledby", "lf-media-viewer-title")
-      .modal(!model.closing)
-      .on("cancel", MediaViewerMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", MediaViewerMessage.Closed())
-      .onMount(DeclareKeys({ keys: viewerKeys(model, steps && !zoom.pannable) }))
-      .children(
-        h.div.class("lf-media-viewer-head").children(
-          h.strong
-            .attr("id", "lf-media-viewer-title")
-            .class("lf-dialog-title")
-            .children("Image preview"),
-          h.div.class("lf-media-viewer-actions").children(
-            // Where the image stands among those a step reaches, between the presses
-            // that step, while there is more than one. The place holds the room of its
-            // widest count, so neither press moves as the count changes, and says
-            // "2/8", as a thread card's head does, since " of " left a phone's head no
-            // room for its title.
-            h.div
-              .class("lf-media-viewer-steps")
-              .attr("hidden", steps ? undefined : "")
-              .children(
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-media-viewer-step",
-                  "Previous image",
-                  { key: "previous", action: "previous" },
-                  (press) =>
+    // Its controls name the keys that press them where the keyboard runs them.
+    return ScopeKeys(h, {
+      key: "keyed",
+      props: { scope: VIEWER_KEYS },
+      view: (keys) =>
+        viewerView(h, keys, model, h.props.opening.key, { at, of, steps }),
+    });
+  },
+});
+
+const originalLink = (h             , url        ) =>
+  h.a
+    .attrs(
+      offerAttributes("a", "lf-media-viewer-original", {
+        pressable: true,
+      }),
+    )
+    .attr("href", url)
+    .attr("target", "_blank")
+    .attr("rel", "noopener")
+    .children("Open original");
+
+const viewerView = (
+  h             ,
+  keys                ,
+  model       ,
+  key        ,
+  { at, of, steps }                                            ,
+) => {
+  const { shown, zoom } = model;
+  const { title, detail } = shown.image;
+  const captionText = fullCaption(shown.image);
+  const facts = detailsFacts(shown, zoom, captionText);
+  const format = imageFormat(shown);
+  return h.dialog
+    .ref(DialogRef)
+    .attr("id", "lf-media-viewer")
+    .class("lf-ui lf-media-viewer")
+    .attr("closedby", "any")
+    .attr("aria-label", "Image preview")
+    .modal(!model.closing)
+    .on("cancel", MediaViewerMessage.Dismissed(), { preventDefault: "always" })
+    .on("close", MediaViewerMessage.Closed())
+    .attr(KEY_SCOPE, VIEWER_KEYS)
+    .children(
+      KeyScopeRows(h, {
+        key: "keys",
+        props: { scope: viewerKeys(model, steps && !zoom.pannable) },
+        onEmit: { Pressed: viewerPressed },
+      }),
+      h.div.class("lf-media-viewer-head").children(
+        // Stay in flow even when uncaptioned so narrow wrapped rows keep the stepper
+        // at one vertical position while stepping across captioned and plain images.
+        h.div.class("lf-media-viewer-label").children(
+          h.p
+            .key(`caption ${shown.step}`)
+            .class("lf-media-viewer-caption")
+            .attr("hidden", captionText ? undefined : "")
+            .onMount(TitleWhereCut({}))
+            .children(
+              title ? h.span.class("lf-media-viewer-title").children(title) : null,
+              title && detail
+                ? h.span.class("lf-media-viewer-sep").children(captionSeparator(title))
+                : null,
+              detail ? h.span.class("lf-media-viewer-detail").children(detail) : null,
+            ),
+        ),
+        h.div.class("lf-media-viewer-actions").children(
+          // Where the image stands among those a step reaches, between the presses
+          // that step, while there is more than one. The place holds the room of its
+          // widest count, so neither press moves as the count changes, and says
+          // "2/8", as a thread card's head does, since " of " left a phone's head no
+          // room for its title.
+          h.div
+            .class("lf-media-viewer-steps")
+            .attr("hidden", steps ? undefined : "")
+            .children(
+              actionPress(
+                h,
+                "symbol",
+                "lf-media-viewer-step",
+                "Previous image",
+                { key: "previous", action: "previous" },
+                (press) =>
+                  keys.control(
                     press
                       .ref(PreviousRef)
                       .on("click", MediaViewerMessage.Stepped({ by: -1 })),
-                ),
-                h.span
-                  .class("lf-media-viewer-place")
-                  .attr("data-lf-room", `${of}/${of}`)
-                  .children(h.span.children(at ? `${at}/${of}` : "")),
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-media-viewer-step",
-                  "Next image",
-                  { key: "next", action: "next" },
-                  (press) =>
+                    "image.previous",
+                  ),
+              ),
+              h.span
+                .class("lf-media-viewer-place")
+                .attr("data-lf-room", `${of}/${of}`)
+                .children(h.span.children(at ? `${at}/${of}` : "")),
+              actionPress(
+                h,
+                "symbol",
+                "lf-media-viewer-step",
+                "Next image",
+                { key: "next", action: "next" },
+                (press) =>
+                  keys.control(
                     press
                       .ref(NextRef)
                       .on("click", MediaViewerMessage.Stepped({ by: 1 })),
-                ),
+                    "image.next",
+                  ),
               ),
-            // The file itself, once the viewer has a URL for it: a drawing's once its
-            // pixels are encoded.
-            shown.url !== null
-              ? h.a
-                  .attrs(
-                    offerAttributes("a", "lf-media-viewer-original", {
-                      pressable: true,
-                    }),
-                  )
-                  .attr("href", shown.url)
-                  .attr("target", "_blank")
-                  .attr("rel", "noopener")
-                  .children("Original")
-              : null,
-            actionPress(
-              h,
-              "word",
-              "lf-media-viewer-zoom",
-              undefined,
-              { key: "zoom" },
-              (press) =>
+            ),
+          actionPress(
+            h,
+            "word",
+            "lf-media-viewer-zoom",
+            undefined,
+            { key: "zoom" },
+            (press) =>
+              keys.control(
                 press
                   .ref(ZoomRef)
                   .attr(
@@ -935,67 +1090,124 @@ export const MediaViewer = Html.component({
                   .attr("aria-disabled", zoom.zoomable ? undefined : "true")
                   .on("click", MediaViewerMessage.PressedZoom())
                   .children(zoom.enlarged ? "Fit" : "100%"),
-            ),
-            actionPress(
-              h,
-              "symbol",
-              "",
-              "Close image preview",
-              { key: "close", action: "close" },
-              (press) =>
+                "image.zoom",
+              ),
+          ),
+          actionPress(
+            h,
+            "symbol",
+            "",
+            "Image details",
+            { key: "details", action: "more" },
+            (press) =>
+              press.attrs({
+                popovertarget: DETAILS_POPOVER_ID,
+                "aria-expanded": "false",
+              }),
+          ),
+          actionPress(
+            h,
+            "symbol",
+            "",
+            "Close image preview",
+            { key: "close", action: "close" },
+            (press) =>
+              keys.control(
                 press.ref(CloseRef).on("click", MediaViewerMessage.Dismissed()),
-            ),
+                "image.close",
+              ),
           ),
         ),
-        // The stage's content box is the image's fit area, which PhotoSwipe's padding
-        // reads. While the first image prepares, it stands in PhotoSwipe's backdrop.
-        h.div
-          .ref(StageRef)
-          .class("lf-media-viewer-stage")
-          .attr("data-lf-preparing", !shown.size && !shown.failure ? "" : undefined)
-          .onMount(KeepPlace({ key: h.props.opening.key }))
-          .children(
-            shown.failure?.where === "stage"
-              ? h.p.children(shown.failure.words)
-              : shown.url === null
-                ? h.p.children("Preparing image…")
-                : null,
-          ),
-        h.p
-          .class("lf-media-viewer-caption")
-          .attr("data-lf-scroll", "")
-          .attr("hidden", caption ? undefined : "")
-          .children(caption),
-        h.span.class("lf-quiet").attr("aria-live", "polite").children(model.said),
-        // Where the next image decodes, while the one on screen stands.
-        model.closing
-          ? null
-          : h.span
-              .class("lf-media-viewer-probe")
-              .onMount(Prepare({ request: model.asked })),
-        // The image's own PhotoSwipe, which stands over the dialog's box.
-        model.closing || shown.url === null || !shown.size
-          ? null
-          : h.div
-              .key(`image ${shown.step}`)
-              .class("lf-media-viewer-inspect")
-              .onMount(
-                Inspect({
-                  url: shown.url,
-                  alt: shown.image.alt,
-                  size: shown.size,
-                  zoom: zoom.asked,
-                }),
-              ),
-      );
-  },
-});
+      ),
+      h.div
+        .class("lf-media-viewer-details lf-popover")
+        .attrs({
+          id: DETAILS_POPOVER_ID,
+          popover: "auto",
+          role: "group",
+          "aria-label": "Image details",
+        })
+        .children(
+          captionText
+            ? h.div
+                .class("lf-media-viewer-details-caption")
+                .children(
+                  title ? h.strong.children(title) : null,
+                  detail ? h.p.children(detail) : null,
+                )
+            : null,
+          facts.length
+            ? h.dl
+                .class("lf-facts")
+                .children(
+                  facts.map(({ label, value }) =>
+                    h.div
+                      .key(label)
+                      .children(h.dt.children(label), h.dd.children(value)),
+                  ),
+                )
+            : null,
+          shown.url !== null
+            ? h.div
+                .class("lf-media-viewer-details-foot")
+                .children(
+                  originalLink(h, shown.url),
+                  format
+                    ? h.span.class("lf-media-viewer-format").children(format)
+                    : null,
+                )
+            : null,
+        ),
+      // The stage's content box is the image's fit area, which PhotoSwipe's padding
+      // reads. While the image prepares or fails, it stands on PhotoSwipe's backdrop.
+      h.div
+        .ref(StageRef)
+        .class("lf-media-viewer-stage")
+        .attr("data-lf-preparing", !shown.size ? "" : undefined)
+        .onMount(KeepPlace({ key }))
+        .children(
+          shown.failure !== null
+            ? h.div
+                .class("lf-media-viewer-status")
+                .children(
+                  h.p.children(shown.failure),
+                  shown.url !== null ? originalLink(h, shown.url) : null,
+                )
+            : shown.url === null
+              ? h.div
+                  .class("lf-media-viewer-status")
+                  .children(h.p.children("Preparing image…"))
+              : null,
+        ),
+      h.span.class("lf-quiet").attr("aria-live", "polite").children(model.said),
+      // Where the next image decodes, while the one on screen stands.
+      model.closing
+        ? null
+        : h.span
+            .class("lf-media-viewer-probe")
+            .onMount(Prepare({ request: model.asked })),
+      // The image's own PhotoSwipe, which stands over the dialog's box.
+      model.closing || shown.url === null || !shown.size
+        ? null
+        : h.div
+            .key(`image ${shown.step}`)
+            .class("lf-media-viewer-inspect")
+            .onMount(
+              Inspect({
+                url: shown.url,
+                alt: shown.image.alt,
+                size: shown.size,
+                zoom: zoom.asked,
+              }),
+            ),
+    );
+};
 
 // What a listener hears of a step's image: its place and its words.
 const stepSaid = (gallery                    , image       ) => {
   const { at, of } = placeOf(gallery, image.from);
   const place = at && of > 1 ? `Image ${at} of ${of}` : "";
-  return [place, image.caption || image.alt].filter(Boolean).join(": ");
+  return [place, fullCaption(image) || image.alt].filter(Boolean).join(": ");
 };
 
 // ---------------------------------------------------------------------------
@@ -1007,15 +1219,80 @@ const open = (from         ) => {
   if (image) openViewer(image);
 };
 
+// The images the viewer opens, as their arrivals mark them (`watchMediaImages`), which a
+// reading of whether one is follows by the image (base/state-atom.js, `followKeys`).
+const zoomableImages = new WeakSet         ();
+
+// Enter on an image the viewer opens opens it, as the document's own key around the user
+// on it. Touch taps the image directly.
+const ON_IMAGE           = {
+  scope: DOCUMENT,
+  stands: "around",
+  title: "On an image",
+  rows: [
+    {
+      command: "image.open",
+      keys: ["Enter"],
+      title: "open image preview",
+      does: "runs",
+    },
+  ],
+};
+const OnImage = UiAtom.share(
+  Atom.make((get)          => {
+    const on = focused(get);
+    if (on) followKeys(get, [on]);
+    return Boolean(on && zoomableImages.has(on));
+  }),
+  { name: "OnImage", schema: Schema.Boolean },
+);
+// The image the user stands on, which the scope stood for as they pressed.
+const OpenFocused = UiCommand.make("MediaKeys.open", { args: {} }, () =>
+  Effect.sync(() => {
+    const image = focused(readAtom);
+    if (image && zoomableImages.has(image)) open(image);
+    return Component.noop;
+  }),
+);
+const MediaKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
+/** Enter on an image the viewer opens, reported while the user is on one, which the
+ *  chrome draws (document-root.js). */
+export const MediaKeys = Html.component({
+  name: "MediaKeys",
+  model: Schema.Null,
+  message: MediaKeysMessage,
+  reads: { onImage: OnImage },
+}).make({
+  init: () => null,
+  update: { Pressed: ($) => $.run(OpenFocused.make({})) },
+  view: (h) =>
+    contents(h, [
+      h.reads.onImage
+        ? KeyScopeRows(h, {
+            props: { scope: ON_IMAGE },
+            onEmit: { Pressed: () => MediaKeysMessage.Pressed() },
+          })
+        : null,
+    ]),
+});
+
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
 export function watchMediaImages() {
+  const mark = (node                  , zooms         ) => {
+    if (zoomableImages.has(node) === zooms) return;
+    if (zooms) zoomableImages.add(node);
+    else zoomableImages.delete(node);
+    invalidateKeys([node]);
+  };
   const sync = (node         ) => {
     if (!(node instanceof HTMLImageElement)) return;
     if (isZoomableImage(node)) {
+      mark(node, true);
       keeps(node, MEDIA_ZOOM, "");
       claimReachStop(node);
     } else {
+      mark(node, false);
       keeps(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     }
@@ -1024,36 +1301,10 @@ export function watchMediaImages() {
     arrive: sync,
     leave: (node) => {
       if (!(node instanceof HTMLImageElement)) return;
+      mark(node, false);
       keeps(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     },
-  });
-  const imageOn = (node                )                          =>
-    isZoomableImage(node) ? node : null;
-  pageScope("image", {
-    title: "On an image",
-    root: (get) => focused(get),
-    at: (get) => {
-      get(documentChangesAtom);
-      return Boolean(imageOn(focused(get)));
-    },
-    when: (get) => {
-      get(documentChangesAtom);
-      return pageQueryAll("img[src]").some(isZoomableImage);
-    },
-    rows: [
-      {
-        id: "image.open",
-        keys: ["Enter"],
-        title: "open image preview",
-        // Touch taps the image directly.
-        touch: false,
-        run: () => {
-          const image = imageOn(focused(readAtom));
-          if (image) open(image);
-        },
-      },
-    ],
   });
 }
 

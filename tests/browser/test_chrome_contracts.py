@@ -14,6 +14,7 @@ from interact_support import append_carried_log_record
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    LIVE_KEYS_V1,
     live_url,
     panel_comment,
 )
@@ -43,6 +44,7 @@ from render_harness import (
     sending,
     stamp_page,
     told,
+    undo,
     wait_for_revision,
     write,
 )
@@ -130,6 +132,59 @@ def test_live_revision_retains_the_runtime_favicon(browser, serve):
         """() => window.__lfFavicon ===
           document.querySelector('link[rel=icon][data-lf-runtime]')"""
     ), "in-place activation replaced or removed the runtime favicon"
+
+
+# The page's title as its readers name it (panel/names.js, `nameOf`).
+NAME_OF_PAGE = """async () => {
+  const { nameOf, readAtom } = await window.__lfWidgetApi();
+  return nameOf(readAtom, document);
+}"""
+
+
+def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, serve):
+    """The tab counts what waits on the user in front of the page's title. A revision
+    that retitles the page while something waits changes the title behind the count,
+    and once nothing waits the tab says the revised title alone, never the one delivery
+    wrote."""
+    page = open_page(browser, live_url(serve(LIVE_KEYS_V1)))
+    expect(page).to_have_title("(1) Live keys first")
+    (serve.page_dir / "index.html").write_text(
+        LIVE_KEYS_V1.replace(
+            "<title>Live keys first</title>", "<title>Retitled</title>"
+        )
+    )
+    told(page)
+    expect(page).to_have_title("(1) Retitled")
+    # Every reader of the page's title reads the author's, whatever the tab shows.
+    assert page.evaluate(NAME_OF_PAGE) == "Retitled"
+    page.locator("#lk-two .lf-pick").click()
+    expect(page.locator("#lk-two")).to_have_attribute("selected", "")
+    expect(page).to_have_title("Retitled")
+
+
+def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
+    """A page's own script may retitle the page. Its title is the page's from then on:
+    the tab counts what waits on the user in front of it, and says it alone once nothing
+    waits, rather than Leaf drawing the title it found over it."""
+    page = open_page(browser, live_url(serve(LIVE_KEYS_V1)))
+    expect(page).to_have_title("(1) Live keys first")
+    page.evaluate("document.title = 'Scripted'")
+    expect(page).to_have_title("(1) Scripted")
+    assert page.evaluate(NAME_OF_PAGE) == "Scripted"
+    # A script that adds to the title it reads adds to the page's title, not the count.
+    page.evaluate("document.title += ' *'")
+    expect(page).to_have_title("(1) Scripted *")
+    page.locator("#lk-two .lf-pick").click()
+    expect(page.locator("#lk-two")).to_have_attribute("selected", "")
+    expect(page).to_have_title("Scripted *")
+    # A title the script comes back to is its title again, also while the tab shows it
+    # alone, so the count is in front of it once the question opens again.
+    for title in ("One", "Two", "One"):
+        page.evaluate(f"document.title = {title!r}")
+    undo(page)
+    expect(page.locator("#lk-two")).not_to_have_attribute("selected", "")
+    expect(page).to_have_title("(1) One")
+    assert page.evaluate(NAME_OF_PAGE) == "One"
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -474,9 +529,10 @@ def send_comment(page):
 
 @pytest.mark.shifts_unsurveyed  # The shift watch's cameras are restyles of their own.
 def test_a_focus_move_near_a_long_pages_end_restyles_what_focus_marks(browser, serve):
-    """Shift+Tab from the last section's link to the one before it. Focus marks each
-    ancestor of the link it leaves and lands on, the column's `main` among them, and
-    each `:has()` that reads a focus mark is asked again of the elements on that path.
+    """Shift+Tab from the last section's link to the one before it. `:focus-within`
+    changes on each ancestor of the link it leaves and lands on, the column's `main`
+    among them, and each `:has()` that reads focus is asked again of the elements on
+    that path.
     Two shapes make each move restyle every section before the link: a
     `:has(~ …)` asked of every child of `main`, which sends Chromium back through
     every earlier sibling (the static guard beside it in test_interact_layer.py), and
@@ -548,13 +604,13 @@ def test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes(
                 )
             ),
         )
-        body, main = page.locator("body"), page.locator("main")
+        body = page.locator("body")
         entering = restyle_counts(
             page, lambda: (page.locator("#first").focus(), rendered(page))
         )
-        expect(main).to_have_attribute("data-lf-focus-within", "")
+        expect(page.locator("main:focus-within")).to_have_count(1)
         page.evaluate("() => document.activeElement.blur()")
-        expect(main).not_to_have_attribute("data-lf-focus-within", "")
+        expect(page.locator("main:focus-within")).to_have_count(0)
         # The blur's own restyles land before the Go-to count starts.
         rendered(page)
         arming = restyle_counts(
@@ -1056,7 +1112,8 @@ LISTING_PAGE = leaf_page(
     "listing",
     "<h1 id='t'>Listing</h1><x-listing id='listing'></x-listing>"
     "<details id='folded'><summary>More</summary></details>"
-    """<script>
+    """<script type="module">
+import { dressCode } from "/runtime/widget-api.js";
 const block = (id) => {
   const code = document.createElement("code");
   code.className = "language-python";
@@ -1065,48 +1122,37 @@ const block = (id) => {
   pre.append(code);
   return pre;
 };
-document.getElementById("listing").append(block("in-element"));
-document.body.append(block("in-body"));
-document.getElementById("folded").append(block("in-fold"));
+for (const [parent, id] of [
+  [document.getElementById("listing"), "in-element"],
+  [document.body, "in-body"],
+  [document.getElementById("folded"), "in-fold"],
+]) {
+  const pre = block(id);
+  parent.append(pre);
+  dressCode(pre);
+}
 </script>""",
 )
 
-# What each block the script wrote holds as the page says it has presented: its line
-# boxes, and the syntax highlights that colour its text.
-DRESSED_AT_PRESENTATION = """
-new MutationObserver((records, observer) => {
-  if (!document.body?.hasAttribute('data-lf-presented')) return;
-  observer.disconnect();
-  const dressed = {};
-  for (const id of ['in-element', 'in-body', 'in-fold']) {
-    const code = document.querySelector(`#${id} code`);
-    let coloured = 0;
-    for (const [name, highlight] of CSS.highlights)
-      if (name.startsWith('lf-syntax-'))
-        for (const range of highlight)
-          if (code?.contains(range.startContainer)) coloured++;
-    dressed[id] = {
-      lines: code ? code.querySelectorAll('[data-lf-pre-line]').length : -1,
-      coloured,
-    };
-  }
-  window.__dressedAtPresentation = dressed;
-}).observe(document, {
-  subtree: true, childList: true, attributes: true, attributeFilter: ['data-lf-presented'],
-});
-"""
+# Whether each block the script wrote holds its line boxes and the syntax highlights
+# that colour its text.
+DRESSED = """() => ['in-element', 'in-body', 'in-fold'].every((id) => {
+  const code = document.querySelector(`#${id} code`);
+  let coloured = 0;
+  for (const [name, highlight] of CSS.highlights)
+    if (name.startsWith('lf-syntax-'))
+      for (const range of highlight)
+        if (code?.contains(range.startContainer)) coloured++;
+  return code?.querySelectorAll('[data-lf-pre-line]').length === 2 && coloured > 0;
+})"""
 
 
-def test_code_a_page_script_writes_is_dressed_before_the_page_presents(browser, serve):
+def test_code_a_page_script_writes_and_dresses_is_boxed_and_coloured(browser, serve):
     """A code block a page's script writes, into an element of its own, into the body or
-    into a closed disclosure, is boxed line by line and coloured by the time the page
-    says it has presented, as the page's own blocks are, so the presented page never
-    shows it plain."""
-    page = open_page(browser, serve(LISTING_PAGE), init_script=DRESSED_AT_PRESENTATION)
-    dressed = page.evaluate("() => window.__dressedAtPresentation")
-    assert dressed, dressed
-    for block in dressed.values():
-        assert block["lines"] == 2 and block["coloured"] > 0, dressed
+    into a closed disclosure, and dresses with `dressCode`, is boxed line by line and
+    coloured, as the page's own blocks are."""
+    page = open_page(browser, serve(LISTING_PAGE))
+    page.wait_for_function(DRESSED)
 
 
 def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, serve):
@@ -1425,6 +1471,44 @@ def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
 
     toggle_surface(page, surface, open=False)
     assert page.evaluate(shape) == pytest.approx(before, abs=0.5)
+
+
+def test_a_dialog_a_script_closes_stays_closed(browser, serve):
+    """A modal dialog Leaf draws closes for good when something other than its own
+    controls closes it, here an author's script, and leaves the page usable behind it.
+    About's own case is in `test_page_inspection.py`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Scripted close",
+                "<h2>A</h2><p>Body words.</p><h2>B</h2>"
+                '<a id="image" href="/media/051bee487bfb5d13.png">'
+                '<img src="/media/051bee487bfb5d13.png" alt="Image"></a>',
+            )
+        ),
+    )
+    resized(page, 390, 760)
+
+    def closes(dialog, selector):
+        expect(dialog).to_be_visible()
+        page.evaluate(f"() => document.querySelector('{selector}').close()")
+        expect(dialog).to_have_count(0)
+
+    page.locator("body").focus()
+    page.keyboard.press("?")
+    closes(
+        page.get_by_role("dialog", name="Command reference"), "#lf-command-reference"
+    )
+
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    closes(
+        page.get_by_role("dialog", name="Page Map", exact=True), ".lf-page-map-dialog"
+    )
+
+    page.locator("#image").click()
+    closes(page.get_by_role("dialog", name="Image preview"), "#lf-media-viewer")
 
 
 def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(

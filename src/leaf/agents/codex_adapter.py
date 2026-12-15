@@ -13,7 +13,8 @@ Where the desktop app exposes its router, the adapter asks the app to start a tu
 with the complete delivery as a tool output (`codex_desktop.py`). A start the app
 may have run waits for the chat's transcript to settle it. If the router is absent
 or refuses the start, the adapter uses `codex queue` as it does in a terminal.
-Codex shows that message in the user's name, so it carries only the read command.
+Codex shows that message in the user's name. Send only the XML pointer so the
+one line the user sees identifies Leaf as its source.
 
 On the macOS desktop, the adapter wakes a queued chat
 through the app's background deep link: an external queue write alone waits for
@@ -49,7 +50,7 @@ from leaf.agents.codex_state import (
     delivery_turn,
     hook_turn,
 )
-from leaf.agents.delivery import delivery_read_command
+from leaf.agents.delivery import delivery_pointer_xml
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
 from leaf.base.harnesses.base import Harness
@@ -224,9 +225,7 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
         prepared = offer_delivery(*unoffered)
     if _start_in_desktop_chat(session_id, prepared.payload):
         return True
-    queue_delivery(
-        codex_path, session_id, delivery_read_command(prepared.payload["id"])
-    )
+    queue_delivery(codex_path, session_id, delivery_pointer_xml(prepared.payload["id"]))
     # `codex queue` takes no message id and lists nothing queued, so a failure
     # before this acceptance is recorded leaves the offer to be queued again rather
     # than risk losing it. A turn that acknowledges the first pointer before then

@@ -7,6 +7,11 @@ import { computeDeclaredMarks } from "/runtime/readings/declared-marks.js";
 
 const casesFile = new URL("../declared_marks_cases.json", import.meta.url);
 const { cases } = JSON.parse(await readFile(casesFile, "utf8"));
+// The name cases `addressableName` and the server's `element_name` answer, which a
+// group's painted `aria-label` answers too.
+const nameCases = JSON.parse(
+  await readFile(new URL("../name_cases.json", import.meta.url), "utf8"),
+);
 
 const toNode = (element) => {
   const attrs = {};
@@ -74,3 +79,16 @@ test("declared marks on message surface omit space and flow while keeping inline
     "aria-label": "Pane",
   });
 });
+
+for (const fixture of nameCases.filter(
+  (c) => c.registry?.["lf-group"]?.["reading-role"] === "group",
+)) {
+  test(`a group's aria-label is its name: ${fixture.id}`, () => {
+    const holder = document.createElement("div");
+    holder.innerHTML = fixture.markup;
+    const [node] = [...holder.children].map(toNode);
+    const painted =
+      computeDeclaredMarks([node], fixture.registry, "page").get(node) ?? {};
+    assert.equal(painted["aria-label"] ?? "", fixture.name);
+  });
+}

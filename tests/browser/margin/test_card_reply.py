@@ -55,7 +55,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.rings import NAMED, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -280,9 +280,8 @@ def test_a_margin_card_is_one_frame_that_rings_for_its_thread(browser, serve):
     drawn = rings_drawn(page)
     worn = [(seen["who"].split(" ")[0], seen["rule"]) for seen in drawn if seen["here"]]
     assert [who for who, _rule in worn] == ["div.lf-margin-preview-card"], drawn
-    # The focused thread names the card as the box that shows its focus
-    # (`--lf-focus-box`), so the card's ring is the one a control's focus marks.
-    assert "[data-lf-control-focus-visible]" in worn[0][1], drawn
+    # The card reads its thread's keyboard focus and wears the ring for it.
+    assert ".lf-margin-preview-card:has(" in worn[0][1], drawn
     assert not (faults := ring_faults(drawn, "on a card the keyboard opened")), (
         "\n".join(faults)
     )
@@ -394,6 +393,195 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (
         "\n".join(faults)
     )
+
+
+# An agent reply that asks with options and runs on long past them, and a summary
+# folding that reply alone: the opened fold reaches past a card's foot, so a card at its
+# end that followed the growth would carry what the user opened it for above its top.
+ASKING_REPLY = {
+    "kind": "reply",
+    "author": "agent",
+    "agent": "Claude",
+    "parent": LONG_THREAD_ROOT["id"],
+    "responds": LONG_THREAD_ROOT["id"],
+    "revision": 1,
+    "text": "Which layer first?\n\n"
+    '<lf-options id="first">'
+    '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
+    '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
+    "</lf-options>\n\n"
+    f"{LONG_THREAD[1]['text']}",
+    "id": "b" * 32,
+}
+FOLDED_ASK = [
+    LONG_THREAD_ROOT,
+    ASKING_REPLY,
+    {
+        "kind": "summary",
+        "author": "agent",
+        "agent": "Claude",
+        "session": "s",
+        "thread": LONG_THREAD_ROOT["id"],
+        "from": ASKING_REPLY["id"],
+        "through": ASKING_REPLY["id"],
+        "text": "Both layers close to the page. **Still open:** which goes first.",
+    },
+]
+
+# Where a node stands against the transcript's box, and how far the transcript runs on
+# below the node's top.
+STANDS_IN_TRANSCRIPT = """(list, node) => {
+  const box = list.getBoundingClientRect();
+  const at = node.getBoundingClientRect();
+  return { box: [box.top, box.bottom], at: [at.top, at.bottom],
+           after: list.scrollHeight - (at.top - box.top + list.scrollTop),
+           room: list.clientHeight };
+}"""
+
+
+def assert_shown_in_transcript(transcript, node):
+    shown = transcript.evaluate(STANDS_IN_TRANSCRIPT, node.element_handle())
+    # The transcript runs on past what the user went to by more than it shows, so
+    # standing at its end would hide it.
+    assert shown["after"] > shown["room"], f"its end would show it: {shown}"
+    assert shown["box"][0] - 1 <= shown["at"][0], shown
+    assert shown["at"][1] <= shown["box"][1] + 1, shown
+
+
+def test_next_on_me_shows_options_a_summary_folds_in_a_card(browser, serve):
+    """Next On Me lands on the options a summary folds in a card's transcript, and the
+    transcript shows them. The card stood at its end, so a transcript that followed the
+    opened fold's growth as news at that end left the options above its top."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=FOLDED_ASK))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.keyboard.press("m")
+    options = page.locator(".lf-margin-preview lf-options#first")
+    expect(options).to_be_focused()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    assert_shown_in_transcript(transcript, options)
+
+
+def test_a_fold_opened_in_a_card_at_its_end_stays_where_it_was_pressed(browser, serve):
+    """A summary's fold the user opens by its press, in a card standing at its end,
+    keeps the press in view with the messages it folded below it. The transcript
+    followed the opened messages' growth as news at its end, carrying the press and
+    everything it opened above the transcript's top."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=FOLDED_ASK))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript).to_be_visible()
+    rendered(page)
+    press = transcript.locator(".lf-summary-expand")
+    press.click()
+    expect(press).to_have_attribute("aria-expanded", "true")
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    assert_shown_in_transcript(transcript, press)
+
+
+def test_a_short_fold_pressed_in_a_full_card_stays_under_the_pointer(browser, serve):
+    """A summary's fold that folds one short message, pressed in a card whose
+    transcript stands at its end, opens below its press with the press where it was,
+    so a second press closes it again. The transcript followed the opened message's
+    growth as news at its end and moved the press up by the message's height."""
+    folded = LONG_THREAD[-1]
+    later = [
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": folded["id"],
+            "responds": folded["id"],
+            "revision": 1,
+            "text": "The first two close to the page now.",
+            "id": "d" * 32,
+        },
+        {
+            "kind": "summary",
+            "author": "agent",
+            "agent": "Claude",
+            "session": "s",
+            "thread": LONG_THREAD_ROOT["id"],
+            "from": folded["id"],
+            "through": folded["id"],
+            "text": "You asked for the first two.",
+        },
+    ]
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[*LONG_THREAD, *later]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript).to_be_visible()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    press = transcript.locator(".lf-summary-expand")
+    was = press.evaluate("node => node.getBoundingClientRect().top")
+    press.click()
+    expect(press).to_have_attribute("aria-expanded", "true")
+    opened = transcript.locator(f'.lf-msg[data-lf-event="{folded["id"]}"]')
+    expect(opened).to_be_visible()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    now = press.evaluate("node => node.getBoundingClientRect().top")
+    assert abs(now - was) <= 1, f"the press moved from {was} to {now}"
+
+
+def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
+    """Replies that arrive while the user stays on the options Next On Me reached show at
+    the card's end, with the options still in view. The landing on the options held the
+    transcript where it stood for as long as the user made no other input, so replies
+    grew out of sight below it."""
+    question = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": LONG_THREAD_ROOT["id"],
+        "responds": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "Which layer first?\n\n"
+        '<lf-options id="first">'
+        '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
+        '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
+        "</lf-options>",
+        "id": "b" * 32,
+    }
+    page = open_page(
+        browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, question])
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 560)
+    page.keyboard.press("m")
+    options = page.locator(".lf-margin-preview lf-options#first")
+    expect(options).to_be_focused()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    last = None
+    for words in (
+        "While you choose: the menu closes on Escape and on a press outside it.",
+        "And the dialog closes on Escape too, returning focus to what opened it.",
+    ):
+        reply = append_agent_reply(serve.page_dir, question["id"], words)
+        told(page)
+        last = transcript.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+        expect(last).to_be_attached()
+    assert last
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    reached = transcript.evaluate(
+        "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+    )
+    assert reached <= 1, f"the transcript stopped {reached}px short of its end"
+    shown = transcript.evaluate(STANDS_IN_TRANSCRIPT, options.element_handle())
+    assert shown["box"][0] - 1 <= shown["at"][0], shown
+    assert shown["at"][1] <= shown["box"][1] + 1, shown
 
 
 # The long thread's section a window's height and more below the page's top, with the
@@ -683,7 +871,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
             const face = card.querySelector('.lf-margin-preview-card');
             const replyMsg = card.querySelectorAll('.lf-msg')[1];
             return {
-                fieldMarked: field?.hasAttribute('data-lf-control-focus-visible'),
+                fieldMarked: Boolean(field?.querySelector(':scope > leaf-text:focus')),
                 fieldOutlineHeld: field?.getAnimations().some(
                     a => a.effect?.getKeyframes().some(k => 'outlineColor' in k)
                 ),
@@ -2892,6 +3080,109 @@ def test_a_wheel_up_a_card_as_its_answer_arrives_goes_where_it_takes_the_reader(
     assert transcript.evaluate("list => list.scrollTop") < stood - 200
 
 
+def test_an_answer_that_widens_its_card_is_placed_in_the_card_at_its_new_width(
+    browser, serve
+):
+    """A long answer widens the slim card it arrives in (thread-preview.js,
+    `standsTall`), and the card places the answer once its box stands at the new width
+    (card.ts, `CardWork`): with the user's comment above it, the answer fits the wider
+    card, so the card shows it whole, where at the card's first width it ran past the
+    box's foot and would have stood behind New reply."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 2000, 500)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    slim = preview.bounding_box()["width"]
+    agent_says(page, serve.page_dir, "Each closes elsewhere. " * 24)
+    expect(preview.locator(".lf-msg", has_text="Each closes")).to_have_count(1)
+    rendered(page)
+    assert preview.bounding_box()["width"] > slim + 100
+    expect(preview.locator(".lf-new-reply")).to_have_count(0)
+    transcript = preview.locator(".lf-thread-transcript")
+    assert (
+        transcript.evaluate(
+            "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+        )
+        <= 2
+    )
+
+
+def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
+    browser, serve
+):
+    """A pass of the margin's layout that stands the card where it stood, its box at the
+    same size, places nothing in the card again: the user's turn and New reply stay
+    where the answer's placement left them (card.ts, `CardWork`)."""
+    page, preview, transcript = open_long_thread(browser, serve)
+    press = preview.locator(".lf-new-reply")
+    preview.locator(".lf-thread-reply leaf-text").click()
+    page.keyboard.insert_text("And over the weekend?")
+    with sending(page, "the turn"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    rendered(page)
+    agent_says(
+        page,
+        serve.page_dir,
+        "It would. " + "Someone stays on call through Sunday. " * 60,
+    )
+    expect(press).to_have_text("New reply")
+    rendered(page)
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    page.mouse.move(5, 5)
+    transcript.evaluate("list => list.scrollBy(0, -40)")
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    stood = transcript.evaluate("list => [list.scrollTop, list.clientHeight]")
+    passes = page.evaluate(
+        """() => new Promise((done) => {
+          let passes = 0;
+          document.addEventListener('lf-margin-layout', () => passes++);
+          document.dispatchEvent(new CustomEvent('lf-margin-layout'));
+          requestAnimationFrame(() => requestAnimationFrame(() => done(passes)));
+        })"""
+    )
+    assert passes >= 1
+    rendered(page)
+    assert transcript.evaluate("list => [list.scrollTop, list.clientHeight]") == stood
+    expect(press).to_have_text("New reply")
+
+
+def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
+    browser, serve
+):
+    """New reply's wait is the thread's, so it goes with the thread from a margin card
+    to the panel's view (answers.ts, `answerWaitAtom`). Where the view, wider than the
+    card, opens with the answer whole in sight, the wait ends there, rather than
+    standing at the view's foot over the answer it says is below."""
+    page, preview, _ = open_long_thread(browser, serve)
+    preview.locator(".lf-thread-reply leaf-text").click()
+    page.keyboard.insert_text("And over the weekend?")
+    with sending(page, "the turn"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    rendered(page)
+    agent_says(
+        page,
+        serve.page_dir,
+        "It would. " + "Someone stays on call through Sunday. " * 45,
+    )
+    expect(preview.locator(".lf-new-reply")).to_have_text("New reply")
+    preview.get_by_role("button", name="Open in panel", exact=True).click()
+    view = page.locator(PANEL_THREAD)
+    answer = view.locator(".lf-msg", has_text="It would.")
+    expect(answer).to_be_visible()
+    rendered(page)
+    frame = page.locator(".lf-fp-view").bounding_box()
+    shown = answer.bounding_box()
+    assert frame["y"] <= shown["y"], (frame, shown)
+    assert shown["y"] + shown["height"] <= frame["y"] + frame["height"] + 1, (
+        frame,
+        shown,
+    )
+    expect(view.locator(".lf-new-reply")).to_have_count(0)
+
+
 @pytest.mark.parametrize("progress", [False, True])
 def test_an_answer_a_card_followed_says_new_reply_once_its_picture_outgrows_it(
     browser, serve, progress
@@ -2992,7 +3283,7 @@ def test_a_card_s_turn_glided_into_sight_stays_there_as_the_transcript_above_gro
 def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, serve):
     """A reader at a card's transcript end sees the agent's edit to the last turn at
     once, though it lands in the task where the turn grew, here as its picture loaded,
-    before the end keeper read that growth (thread-card.js, `newsMoves`). A card that
+    before the end keeper read that growth (held-news.js, `holds`). A card that
     asked the transcript's offset whether its reader followed the end would hear no
     from the offset, short of the end by the picture, and the edit would wait behind
     the card's notice while the keeper took the reader to the end."""

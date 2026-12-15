@@ -2,7 +2,8 @@
    user already has on the reply, on for one they don't. The choices come from the thread
    model's reading, so the strip reads the field that model writes. The reply is drawn
    alone (`ThreadMessage`, transcript.js), as a package's message part draws one, which
-   draws the strip as every surface does. */
+   draws the strip as every surface does. Closed, the strip holds the reactions in force;
+   its trigger opens the list of every reaction. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -48,7 +49,6 @@ function reply({ liked = false } = {}) {
   const [record] = readThreadRecords([thread], NO_DOCUMENT, new Map(), []);
   const message = record.msgs.find(({ id }) => id === "answer");
   const order = [];
-  const registered = [];
   const box = document.createElement("div");
   document.body.replaceChildren(box);
   const alone = mountChrome(
@@ -59,8 +59,9 @@ function reply({ liked = false } = {}) {
       place: ALONE,
       folded: false,
       arrived: false,
-      standalone: true,
       news: null,
+      asked: null,
+      keys: null,
       commands: {
         read: { observeMessage: () => () => {} },
         reply: { wireInput: () => {}, actions: {} },
@@ -73,59 +74,55 @@ function reply({ liked = false } = {}) {
         },
         showTodo: () => {},
         reaction: {
-          registerSurface: (_surface, picker) => {
-            registered.push(picker);
-            return {
-              close: () => order.push("close"),
-              toggle: () => order.push("toggle"),
-            };
-          },
           actions: { setReaction: (...args) => order.push(["send", ...args]) },
           pressed: () => order.push("news"),
         },
       },
     }),
   );
-  return { alone, box, order, registered };
+  return { alone, box, order };
 }
 
 // A draw lands a microtask after the call that starts it, and its Mounts as it commits.
 const drawn = () => new Promise((committed) => setTimeout(committed));
 
-test("the strip draws each reaction pressed where the user's is in force", async () => {
+const pressed = (box, emoji) =>
+  box.querySelector(`[data-lf-emoji="${emoji}"]`)?.getAttribute("aria-pressed") ?? null;
+const opened = async (box) => {
+  box.querySelector(".lf-msg-head .lf-react-trigger").click();
+  await drawn();
+};
+
+test("the closed strip holds the reactions in force, and the open list every one", async () => {
   const { alone, box } = reply({ liked: true });
   await drawn();
-  const pressed = (emoji) =>
-    box.querySelector(`[data-lf-emoji="${emoji}"]`).getAttribute("aria-pressed");
-  assert.equal(pressed("👍"), "true");
-  assert.equal(pressed("👎"), "false");
+  assert.equal(pressed(box, "👍"), "true");
+  assert.equal(pressed(box, "👎"), null);
+  await opened(box);
+  const list = box.querySelector(".lf-react-strip .lf-react-palette");
+  assert.deepEqual(
+    [...list.querySelectorAll(".lf-react")].map((choice) => [
+      choice.dataset.lfEmoji,
+      choice.getAttribute("aria-pressed"),
+    ]),
+    [
+      ["👍", "true"],
+      ["👎", "false"],
+    ],
+  );
   alone.close();
 });
 
-test("the strip registers its list with the trigger its message's head drew", async () => {
-  const { alone, box, order, registered } = reply();
-  await drawn();
-  assert.equal(registered.length, 1);
-  assert.equal(
-    registered[0].trigger,
-    box.querySelector(".lf-msg-head .lf-react-trigger"),
-  );
-  assert.equal(
-    registered[0].palette,
-    box.querySelector(".lf-react-strip > .lf-react-palette"),
-  );
-  registered[0].trigger.click();
-  assert.deepEqual(order, ["toggle"]);
-  alone.close();
-});
-
-test("a press sends the reaction's opposite state before closing the list and revealing held news", async () => {
+test("a press sends the reaction's opposite state, closes the list and reveals held news", async () => {
   for (const liked of [false, true]) {
     const { alone, box, order } = reply({ liked });
     await drawn();
-    box.querySelector('[data-lf-emoji="👍"]').click();
+    await opened(box);
+    box.querySelector('.lf-react-palette [data-lf-emoji="👍"]').click();
+    await drawn();
     const [, thread, message] = order[0];
-    assert.deepEqual(order, [["send", thread, message, "👍", !liked], "close", "news"]);
+    assert.deepEqual(order, [["send", thread, message, "👍", !liked], "news"]);
+    assert.equal(box.querySelector(".lf-react-palette"), null);
     alone.close();
   }
 });

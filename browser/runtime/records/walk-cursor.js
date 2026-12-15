@@ -2,7 +2,7 @@
    (while an arrival is still in flight) and `parked` (after letting go of a stop). In
    `idle`, DOM focus and selection are the sole source of truth. The origin and
    retirement rules live in `records/current-target.js`. */
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { ListNavigation } from "/vendor/effect-ui.js";
 
 
 
@@ -100,13 +100,9 @@ export function beginStep                     (
       outcome: { kind: "empty" },
     };
   }
-  if (
-    state.tag === "stepping" &&
-    state.chaining &&
-    state.walk === walk &&
-    stops.includes(state.target)
-  ) {
-    const next = cycledRow(stops, state.target, dir) ;
+  const at = state.tag === "stepping" ? stops.indexOf(state.target) : -1;
+  if (state.tag === "stepping" && state.chaining && state.walk === walk && at >= 0) {
+    const next = stops[ListNavigation.step(at, stops.length - 1, dir)] ;
     if (next === state.target) {
       return {
         state,
@@ -194,10 +190,16 @@ export function settleStep                     (
   return { state: IDLE, active: true, closeLeft };
 }
 
+// A step in flight has already left its stop, so a let-go then is the step's own
+// departure, as the card the user stood in closes while the arrival opens a comment's
+// box: the step goes on, its arrival's intent deciding whether it lands, and the place
+// let go of is where the walk resumes if it doesn't (`fallback`, `settleStep`).
 export function onLetGoEvent                     (
   state                                 ,
   input                           ,
 )                                  {
+  if (state.tag === "stepping" && input.kind !== "chrome")
+    return { ...state, fallback: input.kind === "clear" ? null : input };
   switch (input.kind) {
     case "placed":
     case "placeless":

@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* Authored inputs are captured before widgets render; presentation may then move
    nodes without changing the document coordinates those inputs established. */
 import assert from "node:assert/strict";
@@ -6,7 +5,8 @@ import test from "node:test";
 import "../../packages/diff/widgets/lf-diff.js";
 import "../../packages/diff/widgets/lf-worktree.js";
 import "../../packages/diff/widgets/lf-worktree-diffs.js";
-import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { acceptData } from "/runtime/host/data.js";
+import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -313,7 +313,7 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
   const tree = mountTree(main, walkSource(tpl.content));
   try {
     await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve));
     await afterDraw(() => {});
 
     const collection = main.querySelector("#derived-trees");
@@ -441,7 +441,7 @@ diff --git a/a.js b/a.js
 
   try {
     await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve));
     await afterDraw(() => {});
 
     assert.equal(
@@ -486,7 +486,7 @@ diff --git a/a.js b/a.js
     );
     await notifyDataSubscribers();
     await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve));
     await afterDraw(() => {});
 
     assert.match(pendingRow.querySelector(".lf-worktree-stats").textContent, /1 file/);

@@ -22,8 +22,8 @@
 
   // The box a node is laid out and painted inside: its slot where it is slotted, else its
   // parent, else the host of the shadow tree it is the top of. A control slotted into a
-  // field stands inside the field's own shadow tree, whose frame draws the ring for it
-  // (`::part(base lf-focus-within)`); the DOM parent skips that frame for the host.
+  // field stands inside the field's own shadow tree, whose frame draws the ring for it;
+  // the DOM parent skips that frame for the host.
   const flatParent = (n) =>
     n.assignedSlot ?? n.parentElement ?? n.getRootNode().host ?? null;
 
@@ -118,7 +118,7 @@
   // Both carriers of the band are read. Most of the layer's rules draw it as an outline;
   // two cast it as a shadow instead, and a reading that knew only the outline would report
   // the response bar and the browsed target hint as boxes with no ring on them at all.
-  // A box drawing the ring for the focused element as its own mark (surfaces.css,
+  // A box drawing the ring for the focused element as its own mark (element-marks.css,
   // "Every mark on a box is drawn by the box itself"): the target painter's focus state,
   // the proxy ring round what a focused stop stands for, or the location ring on a
   // decision that holds focus itself, as an arrival leaves it, and on each box it shows
@@ -238,8 +238,8 @@
       return false;
     };
     const focused = deepFocus();
-    // The box the runtime rings in the focused control's place (`ringBox`, dom/focus-paint.js), as
-    // a choice's label rings its checkbox: it wears the focused control's ring.
+    // The face the focused control names (`ringBox`, dom/focus-box.js), as a choice's
+    // label is its checkbox's: it wears the focused control's ring.
     const wearer = focused && ringBox(focused);
     const { ringInk } = ringSwatch();
     // A colour as the screenshot holds it, whatever space it was written in: a canvas
@@ -774,7 +774,7 @@
         // where the ring has an unscaled, opaque colour the screenshot can read.
         coverPoints: readable ? coverPoints : [],
         here,
-        mark: el.matches("[data-lf-marked]"),
+        mark: el.matches("[data-lf-mark]"),
         pseudo: pseudo ? "after" : null,
         carrier: outlined ? "outline" : "box-shadow",
         focused: own,

@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* The page's reading the walk keeps (readings/passages.js, `PageWalk`): the frame, which is
    the page's words outside its parts with a fence where each part stands, and what
    readings make of it, while each datum that is a part is read alone as it is asked. What
@@ -21,14 +20,13 @@ import {
   pageRuns,
   pageText,
   quoteFrom,
-  quotesChanged,
   readingElements,
   readingParts,
   says,
   segmentsIn,
-  trackQuotes,
 } from "/runtime/readings/passages.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
+import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
 let generation = 0;
 // A vocabulary no reading has been read against, which forgets every kept piece. With
@@ -129,7 +127,7 @@ const assertPieces = (what) => {
   // Every element of the page with one of the tags, outside chrome, each once, the
   // parts' among them. By identity: two elements alike are deeply equal.
   const all = elements();
-  const found = readingElements(TAGS);
+  const found = readingElements(TAGS.join(", "));
   assert.equal(new Set(found).size, found.length, `${what}: each element once`);
   assert.ok(
     found.every((element) => all.includes(element)),
@@ -196,7 +194,7 @@ const readEverything = () => {
     ownName(element);
   }
   outlineOf();
-  readingElements(TAGS);
+  readingElements(TAGS.join(", "));
   pageText();
   pageRuns(() => true);
 };
@@ -304,7 +302,7 @@ test("the frame holds the page's words outside its parts, and each part its own"
   for (const element of main.querySelectorAll("*"))
     assert.deepEqual(chain(over.get(element)), chain(walked.over.get(element)));
   // The elements that match, in the order the page reads them, as its outline is.
-  const headings = readingElements(["h1", "h2", "h3", "h4"]);
+  const headings = readingElements("h1, h2, h3, h4");
   assert.equal(headings.length, outline.length);
   assert.ok(headings.every((heading, at) => heading === outline[at]));
 });
@@ -324,7 +322,7 @@ test("a part's elements are those the walk reaches, in its order", () => {
   shadowStage(inner, [...staged.content.childNodes]);
   inner.innerHTML = '<b id="shown">Shown</b><b id="unshown" slot="nowhere">Unshown</b>';
   assert.deepEqual(
-    readingElements(["p", "b"]).map((element) => element.id),
+    readingElements("p, b").map((element) => element.id),
     ["drawn", "shown", "after"],
   );
 });
@@ -344,7 +342,7 @@ test("a part reads the declared tree of a host one of its slots shows", () => {
   outer.innerHTML = '<lf-staged id="shown"></lf-staged>';
   stage(document.getElementById("shown"), '<p id="deep">Deep</p>');
   assert.deepEqual(
-    readingElements(["p"]).map((element) => element.id),
+    readingElements("p").map((element) => element.id),
     ["own", "deep"],
   );
 });
@@ -361,7 +359,7 @@ test("a part reads a closed stage its host hands out", () => {
   staged.innerHTML = datum("a", '<p id="held">Held</p>');
   shadowStage(host, [...staged.content.childNodes]);
   assert.deepEqual(
-    readingElements(["p"]).map((element) => element.id),
+    readingElements("p").map((element) => element.id),
     ["held"],
   );
 });
@@ -748,7 +746,7 @@ const readings = () => {
       segment.rawStart,
     ]),
     parts: readingParts(),
-    elements: readingElements(TAGS),
+    elements: readingElements(TAGS.join(", ")),
     outline: outlineOf(),
     runs: pageRuns(() => true).map(({ block, segments }) => [
       block,
@@ -810,7 +808,7 @@ test("widgets nested twice as deep cost a reading twice as much", () => {
     return asks(
       () => true,
       () => {
-        readingElements(["p"]);
+        readingElements("p");
         documentOutline(document.body).over.get(words);
       },
     );
@@ -875,9 +873,10 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
     assert.ok(findQuote(pageText(notes), quote, {}).length);
   findQuote(pageText(document.getElementById("m")), "Other notes", {});
   findQuote(pageText(), "prose before", {});
-  const { version } = quotesChanged(0);
+  const told = hearQuotes();
   notes.children[7].firstChild.data = "Line 7 rewritten";
-  assert.deepEqual(quotesChanged(version).quotes, ["Line 7 of"]);
+  assert.deepEqual(told.take(), ["Line 7 of"]);
+  told.close();
 });
 
 // Anchor placement finds a datum's quote in that datum's own words, whether the datum is
@@ -902,9 +901,10 @@ for (const [what, markup] of [
     const own = document.getElementById("d");
     trackQuotes(["beta gamma"]);
     assert.ok(findQuote(pageText(own), "beta gamma", {}).length);
-    const { version } = quotesChanged(0);
+    const told = hearQuotes();
     own.firstChild.data = "words first alpha beta gamma";
-    assert.deepEqual(quotesChanged(version).quotes, ["beta gamma"]);
+    assert.deepEqual(told.take(), ["beta gamma"]);
+    told.close();
   });
 
 // A page of `n` datum rows between two paragraphs, every piece read.
@@ -1167,7 +1167,7 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
     ).childNodes,
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
-  const bold = () => readingElements(["b"]).map(({ id }) => id);
+  const bold = () => readingElements("b").map(({ id }) => id);
   assert.equal(elementReading(readAtom, heading), "first");
   assert.deepEqual(bold(), ["staged"]);
   top.append("bare");
@@ -1276,101 +1276,110 @@ test("unread text assigned over a slot's fallback moves the page's reading", () 
   assert.doesNotMatch(pageText().raw, /Fallback words/);
 });
 
-// Each shadow stage that fills once the page has presented presents it again
-// (`watchPassageRoot`), which every reader of the document hears (`documentChangesAtom`).
-// Stages filling in one script present it once, so those readers read the page once.
-test("shadow stages filled in one script after the page presents tell the document's readers once", async () => {
+// The latest value of a reading through `get`, kept as it reads again.
+const following = async (/** @type {(get: any) => unknown} */ read) => {
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const seen = { latest: /** @type {unknown} */ (undefined), stop: () => {} };
+  seen.stop = documentRuntime.registry.subscribe(
+    Atom.make(read),
+    (value) => (seen.latest = value),
+    { immediate: true },
+  );
+  return seen;
+};
+// After the page's watcher has heard what a script just did, which the test DOM tells a
+// task later, and the walk has told those who follow it.
+const heard = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// Words a shadow stage holds join the reading of what holds the stage as the stage fills,
+// once the page has presented and the walk watches the stage only from then, however
+// many stages fill in one script.
+test("a reading of the words around shadow stages follows the stages as they fill", async () => {
   const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
   freshVocabulary();
   document.body.innerHTML = "<main></main>";
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
-  let heard = 0;
-  const stop = documentRuntime.registry.subscribe(documentChangesAtom, () => heard++);
-  // Fills `count` stages in one script and answers how often the readers heard it.
-  const filling = async (count) => {
+  const main = /** @type {Element} */ (document.querySelector("main"));
+  const words = await following((get) => elementReading(get, main));
+  const filling = async (/** @type {number} */ count) => {
     const hosts = Array.from({ length: count }, () =>
       document.createElement("lf-staged"),
     );
-    document.querySelector("main").append(...hosts);
-    const before = heard;
+    main.append(...hosts);
     for (const host of hosts) {
-      const words = document.createElement("p");
-      words.textContent = "Staged words";
-      shadowStage(host, [words]);
+      const staged = document.createElement("p");
+      staged.textContent = "Staged words";
+      shadowStage(host, [staged]);
     }
-    // The page's watcher hears the hosts arrive before the pass, as a browser delivers
-    // its records in the script's own microtasks, and the test DOM a task later.
-    drainReading();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    return heard - before;
+    await heard();
+    return String(words.latest).match(/Staged words/g)?.length ?? 0;
   };
   try {
-    assert.equal(await filling(4), 1);
-    assert.equal(await filling(32), 1);
+    assert.equal(await filling(4), 4);
+    assert.equal(await filling(32), 36);
   } finally {
-    stop();
+    words.stop();
     document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
     document.body.innerHTML = "";
   }
 });
 
-// The page's watcher presents the document's readers once the page changes what its
-// filings read (`refiles`): an element with an id, a heading or a container's name,
-// come or gone, or an id changed. What Leaf generates in the page, what a widget that
-// draws its content draws, and an element of neither kind present nothing.
-test("only a change to what the page's filings read presents the document's readers", async () => {
-  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
-  const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
+// The part a reading names over a node follows what the page's filings read: a heading
+// put before it, an id an element comes with, a name given to a container, and a
+// heading a widget draws among what it draws. What Leaf generates in the page names no
+// part.
+test("the part over a node follows the headings, ids and names a script or a widget puts on the page", async () => {
+  const { partOver } = await import("/runtime/records/thread/placement.js");
   freshVocabulary();
   registry["lf-drawing"] = { content: "empty" };
   document.body.innerHTML = `<main><section id="s"><h2>Head</h2><p id="p">Words.</p>
-    <lf-drawing id="d"></lf-drawing></section></main>`;
-  document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
-  let heard = 0;
-  const stop = documentRuntime.registry.subscribe(documentChangesAtom, () => heard++);
-  const after = async (change) => {
-    const before = heard;
-    change();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    return heard - before;
-  };
-  // The page as written, heard before any change below.
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const section = document.getElementById("s");
+    <lf-drawing id="d"><div id="row">A row</div></lf-drawing></section></main>`;
+  const section = /** @type {Element} */ (document.getElementById("s"));
+  const p = /** @type {Element} */ (document.getElementById("p"));
+  const drawing = /** @type {Element} */ (document.getElementById("d"));
+  const row = /** @type {Element} */ (document.getElementById("row"));
+  const name = (/** @type {Element | null} */ part) =>
+    part
+      ? `${part.localName}:${part.getAttribute("aria-label") ?? part.textContent?.trim()}`
+      : null;
+  const overP = await following((get) => name(partOver(get, p)));
+  const overRow = await following((get) => name(partOver(get, row)));
   try {
-    const quiet = Object.assign(document.createElement("span"), {
-      className: "lf-ui lf-quiet",
-      id: "lf-quiet-1",
+    await heard();
+    assert.equal(overP.latest, "h2:Head");
+    // Leaf's own generated words, with an id of Leaf's, head nothing.
+    const generated = Object.assign(document.createElement("h3"), {
+      className: "lf-ui",
+      id: "lf-generated",
+      textContent: "Leaf's",
     });
-    assert.equal(await after(() => document.getElementById("p").append(quiet)), 0);
-    assert.equal(await after(() => quiet.remove()), 0);
-    assert.equal(await after(() => section.append(document.createElement("p"))), 0);
-    const drawn = Object.assign(document.createElement("div"), { id: "drawn-row" });
-    assert.equal(await after(() => document.getElementById("d").append(drawn)), 0);
-    assert.equal(await after(() => section.append(document.createElement("h3"))), 1);
-    assert.equal(await after(() => (document.getElementById("p").id = "q")), 1);
-    const named = document.createElement("div");
-    named.append(Object.assign(document.createElement("p"), { id: "inner" }));
-    assert.equal(await after(() => section.prepend(named)), 1);
-    // A wrapper holding only what Leaf generated, its id and name Leaf's.
-    const wrapper = document.createElement("div");
-    wrapper.append(
-      Object.assign(document.createElement("span"), {
-        className: "lf-ui",
-        id: "lf-generated",
-      }),
-    );
-    assert.equal(await after(() => section.append(wrapper)), 0);
-    // A name given to a container, as a revision labelling the box round a passage
-    // names the part it holds.
-    assert.equal(await after(() => named.setAttribute("aria-label", "Inner box")), 1);
+    section.insertBefore(generated, p);
+    await heard();
+    assert.equal(overP.latest, "h2:Head");
+    generated.remove();
+    // A heading a script puts before the paragraph heads it.
+    const sub = Object.assign(document.createElement("h3"), { textContent: "Sub" });
+    section.insertBefore(sub, p);
+    await heard();
+    assert.equal(overP.latest, "h3:Sub");
+    // A heading the widget draws before its row heads the row.
+    const drawn = Object.assign(document.createElement("h4"), { textContent: "Drawn" });
+    drawing.prepend(drawn);
+    await heard();
+    assert.equal(overRow.latest, "h4:Drawn");
+    // A container the paragraph moves into, given a name, is the part that holds it.
+    const box = document.createElement("div");
+    box.id = "box";
+    section.append(box);
+    box.append(p);
+    box.setAttribute("aria-label", "Inner box");
+    await heard();
+    assert.equal(overP.latest, "div:Inner box");
   } finally {
-    stop();
+    overP.stop();
+    overRow.stop();
     delete registry["lf-drawing"];
-    document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
     document.body.innerHTML = "";
   }
 });

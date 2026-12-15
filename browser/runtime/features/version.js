@@ -14,7 +14,7 @@
  * this module captures what the author wrote (`captureInitialDocument`) and writes what
  * a revision changes of it on `<html>` and `<body>` (`reviseAttributes`) and in the head
  * (`activateHead`), `records/leaf-root.js` draws each revision's body, and
- * `features/version-continuity.js` owns reading/editing continuity and reload handoff.
+ * `features/version-continuity.js` owns reading/editing continuity and document arrival.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
  * `changesSince` counts a comparison's changes without marking them.
@@ -44,16 +44,13 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, HtmlHead } from "/vendor/effect-ui.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
-
-import { pruneScopedElements } from "../dom/keyboard/scopes.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -63,6 +60,8 @@ import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
+  authoredRootAtom,
+  authoredRootOf,
   pageSourceAtom,
   readPageSource,
   sourceParentsOf,
@@ -72,12 +71,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
-import {
-  captureCarry,
-  carriedAcross,
-  documentState,
-  restoreCarry,
-} from "../records/carry.js";
+import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
@@ -126,7 +120,6 @@ import {
   stamped,
   versionPicker,
   versionsAtom,
-  versionsOffered,
   versionToken,
 } from "./version-picker.js";
 
@@ -138,10 +131,12 @@ const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // ---------- Authored document baselines, root attributes, head activation ----------
 
+// The head's authored nodes a revision brings, which it replaces as they change. The
+// title is none of them: a revision brings it as data (state/page-source.js,
+// `authoredRootOf`), and the document root draws it into the tab (document-root.js).
 const versionedHeadNode = (node         ) =>
   !node.hasAttribute("data-lf-runtime") &&
-  (node.localName === "title" ||
-    node.localName === "style" ||
+  (node.localName === "style" ||
     node.localName === "base" ||
     (node.localName === "meta" &&
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
@@ -257,10 +252,15 @@ function dropRevisionDocument(revision        ) {
 }
 
 /** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
- *  what they write in `next`, writing only what differs between the two. What a page
- *  script or Leaf set there stands until the author changes that class, attribute or
- *  style. */
-function reviseAttributes(target             , prior             , next             ) {
+ *  what they write in `next`, writing only what differs between the two, apart from the
+ *  attributes another owner writes (`elsewhere`). What a page script or Leaf set there
+ *  stands until the author changes that class, attribute or style. */
+function reviseAttributes(
+  target             ,
+  prior             ,
+  next             ,
+  elsewhere                    = [],
+) {
   const runtimeState = runtimeRootState(target);
   for (const token of prior.classList)
     if (!next.classList.contains(token)) target.classList.remove(token);
@@ -284,7 +284,7 @@ function reviseAttributes(target             , prior             , next         
     ...next.getAttributeNames(),
   ])) {
     if (name === "class" || name === "style" || name.startsWith("data-lf-")) continue;
-    if (runtimeState.attributes.has(name)) continue;
+    if (runtimeState.attributes.has(name) || elsewhere.includes(name)) continue;
     const value = next.getAttribute(name);
     if (value !== prior.getAttribute(name)) keeps(target, name, value);
   }
@@ -696,8 +696,8 @@ export function createVersionController({
   patchLocations,
   captureObligationCurrentLocation,
   restoreObligationCurrentLocation,
-  // The chrome's Versions, which `g V` opens or puts away (panel/floating-panel.js, `doors`).
-  versions,
+  // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
+  versionsShown,
 }
 
 
@@ -713,16 +713,13 @@ export function createVersionController({
 
 
  ) {
-  bindVersionsShown(versions.shows);
+  bindVersionsShown(versionsShown);
   // `authoredSource` is the showing version's `<body>` as authored, in a document of its
   // own whose `<html>` holds that version's attributes too.
   let { authoredHeadNodes, source: authoredSource } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
   let authoredRoot = layerRoot(document);
   const seenAssetRoots           = authoredRoot ? [authoredRoot] : [];
-  // The revision a revision's reload lands at; a reload into another runtime lands this
-  // one's.
-  let reloadRevision                = null;
   let cancelReloadWait                      = null;
 
   const continuity = createVersionContinuity({
@@ -730,26 +727,7 @@ export function createVersionController({
     refreshThread,
     captureObligationCurrentLocation,
     restoreObligationCurrentLocation,
-    getAuthoredSource: () => authoredSource,
-    getReloadRevision: () => reloadRevision,
-    selectedBase: () => readAtom(selectedBaseAtom),
-    setPendingComparison: (base) => setDiff(false, null, base),
-    showComparison,
   });
-
-  // g V names the versions, and what each one changed: the chrome's Versions, which the
-  // press opens or puts away, as its menu row does.
-  const PICKER = {
-    id: "version.open",
-    ready: savedReadingSettled,
-    keys: ["Shift+v"],
-    title: (get          ) => (versions.shows(get) ? "close Versions" : "Versions"),
-    run: () => versions.press(),
-    opens: () => versions.scope,
-    // The same predicate the menu's Escape stands on, so the key cannot open a layer the
-    // way out is not live over. The walk being empty is the menu's business, not this key's.
-    when: versionsOffered,
-  };
 
   // A stamped version is historical and always pins. The active working document owns
   // the live root, whether or not that revision has already received a stamp.
@@ -800,7 +778,7 @@ export function createVersionController({
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
       seenAssetRoots.push(authoredRoot);
-    const plan = planRevision(incomingNodes, {
+    const plan = planRevision(outgoingNodes, incomingNodes, {
       held: authoredRoot,
       arriving: arrivingRoot,
       pageRoot: PAGE_ROOT,
@@ -846,10 +824,17 @@ export function createVersionController({
       draw: async () => {
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
+        // The document root's head writes `<html>`'s `lang` and `dir` from the values
+        // the revision publishes below (document-root.js), and puts the author's
+        // values back each time it writes, so a value a page script set there stands
+        // only until then. The head's marker (`HtmlHead.marker`), which delivery
+        // writes on every version and the head rewrites with what it holds, is the
+        // head's too, so no revision writes it.
         reviseAttributes(
           document.documentElement,
           outgoing.ownerDocument.documentElement,
           doc.documentElement,
+          ["lang", "dir", HtmlHead.marker],
         );
         reviseAttributes(document.body, outgoing, source);
         keeps(
@@ -861,6 +846,10 @@ export function createVersionController({
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
+          documentRuntime.registry.set(
+            authoredRootAtom,
+            authoredRootOf(doc.documentElement),
+          );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});
           ticket.resolve(undefined);
@@ -875,7 +864,6 @@ export function createVersionController({
           carry.held,
           currentIntent.handoff,
         );
-        pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;
       },
@@ -961,7 +949,7 @@ export function createVersionController({
         install: () => {
           cancelReloadWait?.();
           cancelReloadWait = null;
-          return reloadInto(target)();
+          return reloadInto(target);
         },
       };
     let doc          ;
@@ -1004,9 +992,8 @@ export function createVersionController({
   }
 
   // Changed executable identity requires a fresh document.
-  const reloadInto = (target                ) => () => {
+  const reloadInto = (target                ) => {
     forceActivation = false;
-    reloadRevision = target.revision;
     const marked = new URL(location.href);
     marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
     reloadAt(marked);
@@ -1035,10 +1022,10 @@ export function createVersionController({
   }
 
   return {
-    PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () => documentState(carriedAcross(pageDocument(), authoredSource)),
+    captureControls: () =>
+      continuity.departing(pageState(pageDocument(), authoredSource)),
     mount,
   };
 }

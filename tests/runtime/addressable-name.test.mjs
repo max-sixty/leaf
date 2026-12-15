@@ -24,7 +24,7 @@ import { readFileSync } from "node:fs";
 import {
   addressableLabelWith,
   addressableName,
-  sectionLabel,
+  sectionLabelWith,
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
@@ -118,16 +118,22 @@ test("a caption or label names its element without a gloss's explanation", () =>
   const gloss = '<lf-gloss>p99<span popover="hint">the slowest 1%</span></lf-gloss>';
   const figure = `<figure id="it"><img alt=""><figcaption>${gloss} by hour</figcaption></figure>`;
   assert.equal(labelled(figure), "p99 by hour");
-  // A control's <label> is read off the page, which lists it for the control.
-  const [control] = both(`<label for="it">${gloss} budget</label><input id="it">`);
-  assert.equal(addressableLabelWith(readAtom, control), "p99 budget");
+  // A control is named by its <label>, the one whose `for` names it or the one around
+  // it, alike as the page draws it and in the Source a thread's place reads.
+  assert.equal(
+    labelled(`<label for="it">${gloss} budget</label><input id="it">`),
+    "p99 budget",
+  );
+  assert.equal(labelled(`<label><input id="it" type="radio"> after</label>`), "after");
 });
 
 test("a drawing's part is a figure, named by its aria-label", () => {
-  // SVG's element names, such as `g`, mean nothing to the reader.
-  document.body.innerHTML =
-    '<main><figure id="fig"><svg viewBox="0 0 10 10"><g id="it" aria-label="Bar for K"><path d="M0 0L5 0"/></g></svg><figcaption>Sensitivity</figcaption></figure></main>';
-  assert.equal(sectionLabel(document.querySelector("#it")), "figure · Bar for K");
+  // SVG's element names, such as `g`, mean nothing to the reader, drawn or in the Source
+  // a thread's place reads.
+  const labels = both(
+    '<figure id="fig"><svg viewBox="0 0 10 10"><g id="it" aria-label="Bar for K"><path d="M0 0L5 0"/></g></svg><figcaption>Sensitivity</figcaption></figure>',
+  ).map((node) => sectionLabelWith(readAtom, node));
+  assert.deepEqual(labels, ["figure · Bar for K", "figure · Bar for K"]);
 });
 
 test("an element whose words are its own is named by them, cut short", () => {
@@ -315,7 +321,112 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   }
 });
 
-test("tagWord does not throw on a widget class whose lfWord method requires an element", () => {
+// A suggestion's kind and the change it suggests are what its Source settles: its
+// module says them from that Source (`word`, `says`, registered with `defineWidget`), so
+// a revision that rewords the change renames the thread on it and its On Me row as the
+// Source changes, with no reading of the drawn page.
+test("a revision that rewords a suggestion renames its thread and its On Me row from the Source", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { anchorLabel } = await import("/runtime/widget-api.js");
+  const { queueTitleWith } = await import("/runtime/panel/queue-title.js");
+  const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
+  declare({
+    "lf-suggestion": { inline: true },
+    $modules: { "lf-suggestion": "s.js" },
+    $layer: { generation: "names-follow-the-source" },
+  });
+  // The page's Source as a revision delivers it; the page draws nothing of it.
+  const revise = (/** @type {string} */ proposed) => {
+    const template = document.createElement("template");
+    template.innerHTML =
+      '<main><p id="p">The wall is <lf-suggestion id="swap"><lf-old>red</lf-old>' +
+      `<lf-new>${proposed}</lf-new></lf-suggestion> now.</p></main>`;
+    documentRuntime.registry.set(pageSourceAtom, walkSource(template.content));
+  };
+  revise("blue");
+  const record = {
+    id: "widget:swap",
+    source: { kind: "widget", id: "swap", tag: "lf-suggestion" },
+    thread: null,
+    message: null,
+    prompt: { text: null, target: "swap" },
+  };
+  const names = Atom.make((get) => [
+    anchorLabel(get, { section: "swap" }),
+    queueTitleWith(get, /** @type {any} */ (record)),
+  ]);
+  /** @type {string[] | undefined} */
+  let latest;
+  const stop = documentRuntime.registry.subscribe(names, (value) => (latest = value), {
+    immediate: true,
+  });
+  try {
+    assert.deepEqual(latest, ["§ rewrite · red → blue", "red → blue"]);
+    revise("green");
+    assert.deepEqual(latest, ["§ rewrite · red → green", "red → green"]);
+  } finally {
+    stop();
+    declare();
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+  }
+});
+
+// What no Source holds, a thread's place reads as the page draws it, and follows what
+// the walk tells of the page as a script redraws it, with no presentation of the page.
+/** @param {(get: any) => string} read @param {string} before @param {string} markup */
+const followsThePage = async (read, before, markup) => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
+  documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+  document.body.innerHTML = `<main>${before}</main>`;
+  /** @type {string | undefined} */
+  let latest;
+  let heard = () => {};
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make(read),
+    (value) => {
+      latest = value;
+      heard();
+    },
+    { immediate: true },
+  );
+  try {
+    const first = latest;
+    const redrawn = new Promise((resolve) => (heard = () => resolve(undefined)));
+    /** @type {Element} */ (document.querySelector("main")).innerHTML = markup;
+    await redrawn;
+    return [first, latest];
+  } finally {
+    stop();
+    document.body.replaceChildren();
+  }
+};
+
+test("a design comment's place follows its subject as the page redraws it", async () => {
+  const { anchorLabel } = await import("/runtime/widget-api.js");
+  assert.deepEqual(
+    await followsThePage(
+      (get) => anchorLabel(get, { section: "x" }, "design"),
+      '<p id="x">Words</p>',
+      '<section id="x"><h2>Redrawn</h2></section>',
+    ),
+    ["design · paragraph · x", "design · section · x"],
+  );
+});
+
+test("a thread's place on a section no Source holds follows the page as it draws it", async () => {
+  const { anchorLabel } = await import("/runtime/widget-api.js");
+  assert.deepEqual(
+    await followsThePage(
+      (get) => anchorLabel(get, { section: "y" }),
+      "<p>Before</p>",
+      '<p id="y">Drawn later</p>',
+    ),
+    ["§ y", "§ paragraph · Drawn later"],
+  );
+});
+
+test("tagWord names a widget's kind by its tag alone", () => {
   assert.equal(tagWord("lf-suggestion"), "suggestion");
   assert.equal(tagWord("lf-text-document"), "text document");
 });

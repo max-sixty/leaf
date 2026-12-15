@@ -17,6 +17,9 @@ export type SampleSettings = {
   appearance?: SampleAppearance | undefined;
 };
 export type SampleOffer = { sample: string; nonce: string; settings: SampleSettings };
+/** The port a sample's handshake connected and the settings its host offered with it
+ *  (bootstrap.js). */
+export type SampleConnection = { port: MessagePort; settings: SampleSettings };
 type NoDetail = Record<string, never>;
 /** A block's height, or `null` while its document has no width to lay out at. */
 type SampleSize = { height: number | null };
@@ -92,11 +95,12 @@ export type ParentNotice =
         | ({ id: number; visible: true } & Box);
     };
 export type ParentMessage = CompleteUnion<SampleRequest | ParentNotice>;
-export type SampleMountOptions = (
+// What a sample shows: a declared template or a whole document, as a block or a window.
+export type SampleFrameOptions = (
   | { template: string; source?: never }
   | { source: string; template?: never }
-) & {
-  window?: boolean;
+) & { window?: boolean };
+export type SampleMountOptions = SampleFrameOptions & {
   // The sample's lifetime: aborting it destroys the host, whoever made the frame.
   signal: AbortSignal;
 };

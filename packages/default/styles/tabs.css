@@ -89,10 +89,10 @@ lf-tabs[data-lf-views] > lf-tab {
 /* Focus follows the name, as in the ARIA tabs example: selection and keyboard focus
  * remain separate marks on one compact face. The containing tab keeps its larger aim
  * floor; neither mark changes layout. */
-.lf-tabstrip .lf-tab-btn[data-lf-focus-visible] {
+.lf-tabstrip .lf-tab-btn:focus-visible {
   outline: none;
 }
-.lf-tabstrip .lf-tab-btn[data-lf-focus-visible] > .lf-tab-name {
+.lf-tabstrip .lf-tab-btn:focus-visible > .lf-tab-name {
   outline: var(--lf-focus-ring);
   --lf-ring-at: var(--lf-focus-ring-gap);
 }
@@ -231,12 +231,12 @@ lf-tabs[data-lf-views] > lf-tab {
      * names under it into the strip's background, so the layer's edge fade is off. A
      * finger or a trackpad scrolls the strip itself, and an opened tab brings itself
      * into view. */
-    /* Native layout keeps the strip's room while its controls load. The same
-     * stated row height sizes both; side columns reserve no additional row. A set
-     * whose module failed draws its panels beside the failure box (`.lf-error`, a
-     * child of the set) and no strip, so it keeps no room for one and its panels keep
-     * their names (below). */
-    lf-tabs[data-lf-views]:not([data-lf-rendered], :has(> .lf-error))::before {
+    /* Native layout keeps the strip's room while its controls load, as the set's
+     * loading view (`[inert]`) stands in for it. The same stated row height sizes
+     * both; side columns reserve no additional row. A set whose module failed draws
+     * its panels beside the failure box (`.lf-error`, a child of the set) and no
+     * strip, so it keeps no room for one and its panels keep their names (below). */
+    lf-tabs[data-lf-views][inert]::before {
       content: "";
       display: block;
       min-block-size: var(--lf-tabstrip-h);
@@ -260,9 +260,17 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       --lf-more-fade-to: #000;
     }
-    lf-tabs[data-lf-views]:not(:has(> .lf-error)) > lf-tab::before {
+    /* The strip carries the label: in the panels the set's view draws, each a
+     * `[data-lf-view]`, and while the loading view (`[inert]`) keeps the strip's room.
+     * A failed set draws no strip, so its panels keep their names. The panel's own
+     * attribute answers here rather than `:has(> .lf-tabstrip)`: Chromium asks a
+     * `:has()` above the subject again for every panel each time a child of the set is
+     * inserted or removed, so opening a tab restyled every panel and loading the set
+     * restyled them once per child it drew (`leaf-dev bench documents --input reveal`). */
+    lf-tabs[data-lf-views][inert] > lf-tab::before,
+    lf-tabs[data-lf-views] > lf-tab[data-lf-view]::before {
       content: none;
-    } /* the strip carries the label */
+    }
     lf-tabs[data-lf-views] > lf-tab {
       margin: 0;
       padding: var(--lf-sp-4) var(--lf-sp-4) var(--lf-tab-end);
@@ -281,18 +289,15 @@ lf-tabs[data-lf-views] > lf-tab {
       position: relative;
       anchor-scope: --lf-tab-panel, --lf-tabbar;
     }
-    lf-tabs[data-lf-views][data-lf-control-focus-visible] {
-      --lf-wears-ring: 1;
-    }
     lf-tabs[data-lf-views] > lf-tab:not([hidden]) {
       position: relative;
       anchor-name: --lf-tab-panel;
       --lf-focus-box: lf-tabs;
     }
-    lf-tabs[data-lf-views] > lf-tab[data-lf-focus-visible] {
+    lf-tabs[data-lf-views] > lf-tab:focus-visible {
       outline: none;
     }
-    lf-tabs[data-lf-views][data-lf-control-focus-visible]::after {
+    lf-tabs[data-lf-views]:has(> lf-tab:focus-visible)::after {
       content: "";
       position: absolute;
       position-anchor: --lf-tab-panel;
@@ -383,7 +388,6 @@ lf-tabs[data-lf-views] > lf-tab {
       min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-aim-floor));
       padding: 4px 8px;
       font: var(--lf-font-ui);
-      text-align: start;
       /* Full-width bar trigger: skip the word button's press scale so wide bars don't
        * pull the label and trailing chevron sideways on pointerdown. */
       &:active {
@@ -560,7 +564,7 @@ lf-tabs[data-lf-views] > lf-tab {
       }
     }
     /* A side list (`list="side"`, lf-tabs.js) draws each
-     * row as below: its name, then its diff or search chip and On Me mark, with the
+     * row as below: its name, then its diff or search chip and status, with the
      * summary and answer lines under them. The
      * keyboard rings the whole row, inside its edge, as a list's row is (base.css,
      * "Where it stands"): round the name alone, the ring ran over the summary under it. */
@@ -582,13 +586,11 @@ lf-tabs[data-lf-views] > lf-tab {
       &:has(> .lf-tab-answer) {
         padding-block-end: 4px;
       }
-      &:not(:has(> .lf-tab-on-me)) > .lf-tab-matches {
+      &:not(:has(> .lf-tab-status)) > .lf-tab-matches {
         margin-inline-end: 5px;
       }
     }
-    /* A tab whose panel waits on the user ends its name's line in On Me's symbol, in
-     * the user's turn colour (--lf-ok), after any change count (lf-tabs.js). */
-    .lf-tabstrip .lf-tab-on-me {
+    .lf-tabstrip .lf-tab-status {
       display: inline-flex;
       align-items: center;
       margin-inline: 4px 2px;
@@ -597,71 +599,42 @@ lf-tabs[data-lf-views] > lf-tab {
         inline-size: 14px;
         block-size: 14px;
       }
+      & > [data-lf-icon="waiting"] {
+        color: var(--lf-accent);
+      }
+      & > [data-lf-icon="check"] {
+        color: var(--lf-muted);
+      }
     }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-on-me {
+    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-status {
       grid-row: 1;
       grid-column: 3;
       align-self: center;
-      display: flex;
       margin-inline: 6px 5px;
-      &:not([data-lf-waiting]) {
-        visibility: hidden;
-      }
     }
-    /* The outcome has its own reserved line below the authored summary. Neither
-     * choosing nor undoing borrows room from the name or its context. The answer
-     * contains its inline size; exceptional long values ellipsize and remain whole
-     * in the tab's accessible description. */
+    /* Only a single question can show the answer's words. Reserve its line so
+     * choosing and undoing leave the rest of the list in place. */
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer {
-      container-type: inline-size;
       grid-column: 1 / -1;
       grid-row: 3;
       padding-inline: 5px;
       justify-self: stretch;
-      display: flex;
-      gap: 0.3em;
       font: var(--lf-font-heading);
       color: var(--lf-ink-2);
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer::before {
-      content: "✓" / "";
-      flex: none;
-      color: var(--lf-ink);
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer[data-lf-obligations="open"],
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer[data-lf-obligations="agent"] {
-      font: var(--lf-font-small);
-      color: var(--lf-muted);
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer[data-lf-obligations="agent"] {
-      color: var(--lf-accent);
-    }
-    lf-tabs[list="side"]
-      > .lf-tabstrip
-      .lf-tab-answer[data-lf-obligations="open"]::before,
-    lf-tabs[list="side"]
-      > .lf-tabstrip
-      .lf-tab-answer[data-lf-obligations="agent"]::before {
-      content: "○" / "";
-      color: inherit;
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer:not([data-lf-obligations]) {
-      visibility: hidden;
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer-words {
+      min-block-size: 1lh;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    /* Reached by the keyboard, the tab says the outcome it cuts whole, where a resting
-     * pointer reads it in the tab's title (lf-tabs.js, `TitleWhereCut`). */
-    lf-tabs[list="side"] > .lf-tabstrip [data-lf-focus-visible] .lf-tab-answer-words {
+    /* Keyboard focus reveals a long answer in full. A pointer reads it in the
+     * tab's title (lf-tabs.js, `TitleWhereCut`). */
+    lf-tabs[list="side"] > .lf-tabstrip :focus-visible .lf-tab-answer {
       white-space: normal;
       overflow-wrap: anywhere;
     }
     /* A summary is what the reader chooses an item by, read down the list, so it is set
-   * on the rung between the name's size and the label size of "To answer" beside it. */
+     * just below the name's size. */
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-summary {
       grid-column: 1 / -1;
       grid-row: 2;
@@ -930,7 +903,7 @@ lf-tabs[data-lf-views] > lf-tab {
     @scope (lf-tabs[flow="page"]) {
       /* Page tabs have no panel padding. Keep the ring outside the three text edges,
      * with its top on the strip's rule; boxed sets and page views keep their inset ring. */
-      :scope:is(lf-tabs)[data-lf-views][data-lf-control-focus-visible]::after {
+      :scope:is(lf-tabs)[data-lf-views]:has(> lf-tab:focus-visible)::after {
         inset: anchor(top) calc(anchor(right) - var(--lf-focus-region-room))
           calc(anchor(bottom) - var(--lf-focus-region-room))
           calc(anchor(left) - var(--lf-focus-region-room));
@@ -975,6 +948,20 @@ lf-tabs[data-lf-views] > lf-tab {
           flex: 1 0 auto;
         }
       }
+      /* A closed tab of one block says so too, so opening it changes only its display.
+       * Chromium keeps a child's style query answer from a read while its container
+       * showed nothing (a closed tab's editor measuring its ancestors), and doesn't ask
+       * again when the container's value changes as it shows. */
+      @container style(--lf-full-height: 1) {
+        :scope:is(lf-tabs)
+          > lf-tab:has(
+            > :nth-child(1 of :not(script, style, template)):nth-last-child(
+              1 of :not(script, style, template)
+            )
+          ) {
+          --lf-full-height: inherit;
+        }
+      }
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
           > lf-tab:not([hidden]):has(
@@ -985,7 +972,6 @@ lf-tabs[data-lf-views] > lf-tab {
           flex: 1 1 0;
           display: flex;
           flex-direction: column;
-          --lf-full-height: inherit;
         }
       }
       @container style(--lf-full-height: 1) {

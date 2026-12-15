@@ -22,7 +22,7 @@ lf-file-editor {
   /* Claims the height a question's group has left (layouts.css). */
   --lf-full-height: inherit;
 }
-lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before {
+lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
   content: "";
   flex: 1 1
     calc(
@@ -31,7 +31,7 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
   min-block-size: 0;
 }
 @container (width <= 36rem) {
-  lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before {
+  lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
     --lf-file-editor-default-height: max(22rem, 60vh);
   }
 }
@@ -154,9 +154,6 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
   :scope .lf-file-editor-choices:popover-open {
     display: flex;
   }
-  :scope .lf-file-editor-choices > [role^="menuitem"] {
-    text-align: left;
-  }
   :scope .lf-file-editor-edit {
     min-width: 0;
     min-height: 0;
@@ -197,10 +194,10 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
     --lf-focus-box: .cm-editor;
     padding-block-end: 4px;
   }
-  :scope .cm-content[data-lf-focus-visible] {
+  :scope .cm-content:focus-visible {
     outline: none;
   }
-  :scope .cm-editor[data-lf-control-focus-visible]::after {
+  :scope .cm-editor:has(.cm-content:focus-visible)::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -208,9 +205,6 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
     pointer-events: none;
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
-  }
-  :scope .cm-editor[data-lf-control-focus-visible] {
-    --lf-wears-ring: 1;
   }
   /* The editing region keeps the height the host states while typing grows the file. */
   :scope .cm-scroller {

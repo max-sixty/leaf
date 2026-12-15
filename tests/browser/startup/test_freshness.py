@@ -750,7 +750,7 @@ def test_a_failing_clock_selector_on_calibration_does_not_abort_state_applicatio
     }
     module = """
 import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
-import { Clock, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Clock, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const FailingClock = UiAtom.share(
   Atom.make((get) => {
@@ -767,7 +767,7 @@ const Probe = Html.component({
   reads: { now: FailingClock },
 }).make({
   init: () => null,
-  view: (h) => h.span.children(String(h.reads.now)),
+  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(h.reads.now)))),
 });
 
 export default defineWidget('lf-failing-clock-probe', Probe);

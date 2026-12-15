@@ -375,8 +375,7 @@ lf-orders-ask {
 #shards {
   container: shards / inline-size;
 }
-lf-orders-shards,
-.sgrid-body {
+lf-orders-shards {
   display: block;
 }
 .sgrid {
@@ -572,13 +571,13 @@ lf-orders-shards,
   opacity: 0;
   pointer-events: none;
 }
-.sgrid-body.hover .spark .xhair {
+lf-orders-shards.hover .spark .xhair {
   opacity: 0.5;
 }
-.sgrid-body.hover .spark .hdot {
+lf-orders-shards.hover .spark .hdot {
   opacity: 1;
 }
-.sgrid-body.hover .now {
+lf-orders-shards.hover .now {
   color: var(--ink-2);
   font-weight: 400;
 }
@@ -1024,9 +1023,23 @@ lf-orders-log {
   min-width: 0;
 }
 .code {
+  position: relative;
   background: var(--panel);
   border-radius: 8px;
   overflow: hidden;
+}
+/* The statement's Copy, inside its top-right corner, while a pointer is over the
+   statement or the reader is in it. */
+.code-tools {
+  position: absolute;
+  top: var(--lf-block-control-inset);
+  right: var(--lf-block-control-inset);
+  opacity: 0;
+  pointer-events: none;
+}
+.code:is(:hover, :focus-within) > .code-tools {
+  opacity: 1;
+  pointer-events: auto;
 }
 .code pre {
   margin: 0;

@@ -1,8 +1,8 @@
 /* What one owner owes the page's presentation: claims on a region of it
    (base/presentation.ts), which live in the owner's scope.
 
-   A claim holds the owner's region, the page's rendering (base/rendering.ts) or the
-   page's arrival (readings/presentation.ts) while the work it stands for runs. A widget's
+   A claim holds the owner's region or the page's rendering (base/rendering.ts) while the
+   work it stands for runs. A widget's
    seat holds its own (`SeatHost`, widget-seat.ts), and the page holds the dressing of
    code drawn outside every seat (`pageDressingLayer`). Each claim ends with its work or
    with the scope the work runs in, so nothing reads whether the owner's elements stand
@@ -18,14 +18,12 @@ import { Effect, Exit, Layer } from "/vendor/effect-ui.js";
 import type { PresentationTicket } from "../base/presentation.js";
 import { holdRendering } from "../base/rendering.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
-import { deferredArrival } from "../readings/presentation.js";
 import { attachApplicationPresentation } from "../state/semantic-state.js";
 
 /** What one piece of work holds while it runs. */
 export type Claim = Readonly<{
   region?: true;
   rendering?: true;
-  arrival?: true;
 }>;
 type EndClaim = (phase: "settle" | "cancel") => void;
 
@@ -50,12 +48,9 @@ export const presentationClaims = (name: string) =>
     // Holds `claim` until the returned end.
     const hold = (claim: Claim): EndClaim => {
       const rendered = claim.rendering ? holdRendering() : null;
-      const arriving = claim.arrival ? Promise.withResolvers<void>() : null;
-      if (arriving) deferredArrival(arriving.promise);
       if (claim.region && held++ === 0) ticket = region.present();
       return (phase) => {
         rendered?.(phase);
-        arriving?.resolve();
         if (claim.region && --held === 0) ticket.resolve();
       };
     };

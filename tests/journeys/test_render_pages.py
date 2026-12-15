@@ -256,15 +256,16 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         # An anchor that names an element and quotes nothing marks the box rather
         # than the words, so it makes no range and no highlight: a diagram or a
         # board has no sentence to point at, and a comment on the whole of one is a
-        # shape the corpus otherwise never shows. The class is what the user
-        # follows and what the ring is drawn on, so it is what is read here.
+        # shape the corpus otherwise never shows. The thread's note on the box is
+        # what a screen reader follows to it, so it is what is read here.
         for event in anchored:
             if event in quoted:
                 continue
             section = event["anchor"]["section"]
-            target = page.locator(f"#{section}")
+            holder = f"#{section}"
             if datum := event["anchor"].get("datum"):
-                target = target.locator(f"[data-lf-datum={json.dumps(datum)}]")
+                holder += f" [data-lf-datum={json.dumps(datum)}]"
+            target = page.locator(holder)
             # A target in a view its widget doesn't show, such as an unchosen tab's
             # panel, has no box to mark until the view opens. The reader gets there by
             # the thread's way to its target, which opens the view and folds the panel.
@@ -274,7 +275,11 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
                     "button", name="Show on page"
                 ).click()
                 panel_settled(page, open=False)
-            expect(target).to_have_attribute("data-lf-marked", "")
+            page.wait_for_function(
+                """(holder) => (document.querySelector(holder)?.ariaDetailsElements ?? [])
+                    .some((note) => note.matches('.lf-mark-note'))""",
+                arg=holder,
+            )
         # Where the log carries an exchange, its agent voice reaches the thread.
         for event in quoted:
             quote = event["anchor"]["quote"]

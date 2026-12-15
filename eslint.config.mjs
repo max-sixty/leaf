@@ -43,16 +43,16 @@ const runtimePrimitives = [
   "dom/focus.js",
   "dom/focus-holds.js",
   "dom/focus-layers.js",
-  "dom/focus-paint.js",
+  "dom/focus-box.js",
   "dom/focus-targets.js",
   "dom/press.js",
+  "dom/user-inputs.js",
   "dom/control-selectors.js",
-  "base/inputs.js",
-  "base/document-inputs.js",
   "base/page-paint.js",
   "base/pointer.js",
   "base/rendering.js",
   "base/frame-visibility.js",
+  "base/sample-port.js",
   "dom/repaint.js",
   "dom/arrivals.js",
   "dom/layer-stack.js",
@@ -93,6 +93,7 @@ const browserGlobals = Object.fromEntries(
     "ErrorEvent",
     "Event",
     "EventSource",
+    "File",
     "FileReader",
     "FocusEvent",
     "HTMLAnchorElement",
@@ -401,7 +402,7 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "threads.js",
-      "stage-integration.js",
+      "shadow-stage.js",
       "age.js",
       "document-root.js",
     ],
@@ -417,7 +418,7 @@ const runtimeLayers = [
   { name: "Page readings, places and paint", paths: ["readings/"] },
   { name: "Transport, errors and notices", paths: ["transport/"] },
   { name: "DOM owners", paths: ["dom/"] },
-  { name: "Keyboard register and dispatch", paths: ["dom/keyboard/"] },
+  { name: "Keyboard reading, listener and reports", paths: ["dom/keyboard/"] },
   {
     name: "DOM primitives",
     paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
@@ -701,7 +702,7 @@ const scrollEndsRule = {
 // a sibling, or whether something contains it): a node that may stand elsewhere already.
 // The option names the files that may still call the platform's movers.
 const MOVE_MESSAGE =
-  "Place a node that may already stand somewhere with move(parent, node, before), setChildren (runtime/dom/dom-move.js, dom/dom-children.js), or setChildLists (widget-api.js in a package): a plain insertion blurs it and drops its caret.";
+  "Place a node that may already stand somewhere with move(parent, node, before), setChildren or setChildLists (runtime/dom/dom-move.js, dom/dom-children.js), or in a package draw it as a bound child (`Component.childMany`), which Effect UI moves: a plain insertion blurs it and drops its caret.";
 const MADE = new Set([
   "createElement",
   "createElementNS",
@@ -1587,9 +1588,9 @@ export default [
   },
   {
     // Elm-level hardening for browser and package TypeScript modules: no `@ts-*`
-    // suppressions, no `as any` or undocumented `as unknown as` double assertions,
-    // exhaustive tag-map `update` handlers, and pure Effect UI callbacks with I/O only
-    // at explicit effect boundaries (Commands, Subscriptions, Mounts, Queries, Layers).
+    // suppressions, no `as any` or undocumented `as unknown as` double assertions, and
+    // pure Effect UI callbacks with I/O only at explicit effect boundaries (Commands,
+    // Subscriptions, Mounts, Queries, Layers).
     files: ["browser/**/*.ts", "packages/*/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
@@ -1598,8 +1599,6 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // Generic `DeclareKeys<Msg>` wrapper over `Mount.makeStream`'s erased args.
-            "browser/runtime/dom/keyboard/scopes.js",
             // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
             "browser/runtime/effect-widget.js",
             // Reads a widget's declared output property by dynamic key.

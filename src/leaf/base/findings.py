@@ -783,8 +783,20 @@ _TEXT = {
     ),
     "not-ready": _fails(_SERVES, lambda at, v: v["error"]),
     "never-settled": lambda at, v: (
-        f"the page never stopped moving ({', '.join(v['moving'])}), so the check"
-        " read it in motion"
+        "the page never came to rest ("
+        + "; ".join(
+            part
+            for part in (
+                v["moving"] and f"moving: {', '.join(v['moving'])}",
+                v.get("busy") and f"still drawing: {', '.join(v['busy'])}",
+            )
+            if part
+        )
+        + "), so the check read it unfinished"
+    ),
+    "still-drawing": lambda at, v: (
+        f"the page changed between two looks a frame apart ({', '.join(v['changed'])}),"
+        " so a finding may describe a drawing still under way"
     ),
     # Widgets and their modules.
     "visual-parts": _fails(
@@ -873,7 +885,7 @@ _TEXT = {
     "outside-frame": lambda at, v: (
         f"{at} stands {v['past']}px outside the {v['frame']} that frames it — to widen"
         " the frame with it, put data-width on the frame; to hold it inside, draw the"
-        " frame on a div, since a section, article or details hands the page's room on"
+        " frame on a div, since a section, article, details or figure hands the page's room on"
         " to what it holds"
     ),
     "past-room": lambda at, v: (
@@ -950,15 +962,16 @@ _TEXT = {
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
         + "; to let it break out with the words around it staying on the column, write"
-        " each unframed wrapper in the page's markup as a section, article or details"
+        " each unframed wrapper in the page's markup as a section, article, details or figure"
         " without a layout- class, which hands the page's room on, or drop it; to widen"
         " a frame around it, put data-width on the frame"
     ),
     "words-off-column": lambda at, v: (
         f"{at} reaches past the column's start edge and takes its words with it, so"
         " they no longer line up with the page's; move data-width to the block inside"
-        " that needs the room, which a section, article or details around it hands"
-        " the page's room"
+        " that needs the room, which a section, article, details or figure around it hands"
+        " the page's room; to set an aside beside it in the margin, keep it on the"
+        ' column (page-layout.md, "Document flow")'
     ),
     "squeezed-table": _squeezed,
     "broken-name": _broken_names,
@@ -1213,9 +1226,9 @@ _TEXT = {
         " needs a keyed or custom subject or a filtered ancestor"
     ),
     "css-no-has-focus": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: `:has()` must not read focus state"
-        f" (`{v['selector']}`); name the box with `--lf-focus-box` and read its"
-        " `data-lf-control-focus` marks"
+        f"{v['sheet']}:{v['line']}: `:has()` reads focus state only in the rule's"
+        f" subject compound, with nothing after it (`.box:has(> .x:focus-visible)`):"
+        f" `{v['selector']}`"
     ),
     "css-has-sibling-subject": lambda at, v: (
         f"{v['sheet']}:{v['line']}: name the element `:has(~ …)` is asked of by a"
@@ -1294,8 +1307,9 @@ _TEXT = {
         " Leaf's settled reading tracks rendering work"
     ),
     "js-random-uuid": lambda at, v: (
-        f"{v['file']}:{v['line']}: mint ids with a counter rather than"
-        " `crypto.randomUUID`, which is absent over plain HTTP"
+        f"{v['file']}:{v['line']}: mint ids with the runtime's `randomId()`"
+        " (`base/ids.js`), or a package's own counter or `crypto.getRandomValues`,"
+        " rather than `crypto.randomUUID`, which a page served over plain HTTP lacks"
     ),
     "js-top-level-await": lambda at, v: (
         f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"
@@ -1318,12 +1332,13 @@ _TEXT = {
     ),
     "js-spelled-key": lambda at, v: (
         f"{v['file']}:{v['line']}: offer the action as a press or announce its key"
-        " through `lf-announce` rather than spelling a shortcut glyph in copy"
+        " with `Announce` and `keys: true` rather than spelling a shortcut glyph in copy"
     ),
     "js-focus-listener": lambda at, v: (
-        f"{v['file']}:{v['line']}: read focus changes from `onCurrentLocation`"
-        f" (`/runtime/widget-api.js`) rather than listening for `{v['event']}`,"
-        " which misses moves inside shadow trees"
+        f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
+        " misses moves inside shadow trees; read where the user is from"
+        " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
+        f' elements with the view\'s `.on("{v["event"]}", …)`'
     ),
     "js-widget-component": lambda at, v: {
         "lit-class": (
@@ -1341,9 +1356,9 @@ _TEXT = {
         f" `{v['name']}`"
     ),
     "js-widget-keyboard": lambda at, v: (
-        f"{v['file']}:{v['line']}: declare widget shortcuts via `Contribute({{ keys }})`"
-        f" instead of global `{v['event']}` listeners so Leaf's key register and help"
-        " stay unified"
+        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
+        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
+        " command reference stay unified"
     ),
     "js-widget-time": lambda at, v: (
         f'{v["file"]}:{v["line"]}: draw `<lf-age datetime="…">` for relative ages'
@@ -2134,9 +2149,9 @@ _TEXT = {
     ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
-        " context keys and no"
-        " bindingBadge, so its key works with nothing on the page showing it; lend"
-        " the command a face, or request a corner badge with bindingBadge: null"
+        " context keys and the widget draws no key for it, so its key works with"
+        " nothing on the page showing it; draw it with the badge part withKeys gives"
+        " the view (keys.badge)"
     ),
     "grows-with-content": lambda at, v: (
         f"{at} grows-with-content: in a {v['layout']} page, {v['box']} holds"

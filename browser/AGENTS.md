@@ -76,31 +76,33 @@ a place, a change or a chosen move rather than as a browser test of its own; a s
 test covers only what those cases don't measure. Check: `tests/shift_watch.js`, whose
 header lists what it credits.
 
-- **Controls stay where the user aims.** What a press changes grows or shrinks its box
-  away from the edge the box holds, so a pressed control between that edge and the
-  change stays where it was; a box that holds its size while the press acts keeps the
-  control still. When the press removes the control, its result takes the control's
-  place, and a change the user asked for may reflow what it replaces with motion the eye
-  can follow. A scroll the gesture makes carries the pressed control only to bring it
-  whole into view, or where the gesture says it takes the user somewhere. Without a
-  gesture, a box may grow or shrink into free room, but reading content and controls
-  stay put. No hard-to-undo action arrives under a pointer that hasn't moved. A reveal
-  on hover, focus or a key never moves its ancestors or siblings, and typing may grow a
-  field but never moves it.
-- **A box's controls stand on an edge the box holds as its content changes**, or the box
-  holds its size while they act; each box's header says which edge
-  (`panel/floating-panel.js`, **Opened**;
-  `annotations/annotation-overlay/thread-preview.js`). Where siblings in a bounded box
+- **Controls stay where the user aims.** When activating a control changes a box's
+  content, the box grows or shrinks away from the edge it keeps fixed so controls
+  between that edge and the changed content stay in place, or the box holds its size
+  while the action runs. When the action removes the control itself, the result takes
+  the control's place, and a user-requested change may reflow what it replaces with
+  motion the eye can follow. A scroll triggered by the action moves the control only to
+  bring it completely into view, or when the action itself navigates somewhere. Without
+  user input, a box may grow or shrink into empty space, but visible content and
+  controls stay put. No hard-to-undo action arrives under a pointer that hasn't moved.
+  Revealing UI on hover, focus, or a key never shifts its ancestors or siblings, and
+  typing may expand a text field without moving it.
+- **Place a box's controls on the edge the box keeps fixed as its content changes**, or
+  keep the box's size fixed while those controls act; each box's header specifies that
+  edge (`panel/floating-panel.js`, **Opened**;
+  `annotations/annotation-overlay/thread-preview.js`). When siblings in a bounded box
   share height, cap the outer box so one sibling's growth trades space with the other
   instead of moving the box's opposite edge.
-- **News moves what the reader reads only in the thread they are in.** News grows above
-  the screen, where scroll anchoring absorbs it, or below it. In the thread the user is
-  in, it draws at once, as in a chat, scrolling what stands above their control up by
-  the growth. Elsewhere on screen, and for a settlement (resolving or reopening) in
-  their own thread, a thread keeps what it drew behind a fixed-size control until the
-  reader goes to it. Growth may carry a box's secondary controls, such as Resolve, from
-  under a resting pointer; the words the user is writing and their Send stay (the user's
-  choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
+- **Incoming thread updates move visible content only in the thread the user is in.**
+  Updates arriving above the viewport are absorbed by browser scroll anchoring, and
+  updates below the viewport move nothing on screen. In the thread the user is in, new
+  messages draw at once like a chat, scrolling content above their control up by the
+  added height. In other visible threads, and for an incoming resolve or reopen of the
+  user's own thread, the thread keeps its current display behind a fixed-size notice
+  control until a gesture takes the user to it or they return from a hidden tab. Growth
+  may move a box's secondary controls, such as Resolve, out from under a resting
+  pointer; the draft words the user is writing and their Send button stay put (the
+  user's choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
   `records/thread/held-news.js`, and `threadsListing` in `panel/threads-controller.ts`
   for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** Scroll anchoring
@@ -129,7 +131,8 @@ header lists what it credits.
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
-  the parsed `<body>` (`head: false`), drawing the page and, last, `.lf-chrome`. Each widget
+  the parsed `<body>`, drawing the page and, last, `.lf-chrome`, and writing the
+  document's head (`head: true`, `runtime/document-root.js`). Each widget
   renders inside a `Seat` that loads its module via
   `Component.lazy` (showing its authored children in an inert `<tag>` while the module
   or initial page data loads) and swaps in the widget once ready.
@@ -226,34 +229,37 @@ and takes no more room or emphasis than its task needs.
 
 ### Pointing reads; pressing acts
 
-Resting the pointer on a control or value, or Tabbing onto a control, says what pressing
-it opens, or the fact it stands for, so the user can judge before going.
+Hovering over a control or value, or moving focus to a control with Tab, shows what
+activating it opens or what the value represents, so the user can decide before acting.
 
-- **A tooltip reads and never acts.** Every one wears one face, its name and key chips
-  over its detail, and stands over the page beside its target, inside the window, on the
-  kit's own side unless the view passes another, as one that draws a column of rows
-  does. It moves nothing and holds no control, and the pointer can cross onto one a
-  control, a phrase or a link opens (WCAG 1.4.13). While it stands, it is Escape's first
-  step, and Escape does nothing else. Revealing a block's own controls, as Copy on a code
-  block, is no tooltip.
-- **A resting pointer reads it after a short wait, and Tab at once**, but for a link's
-  card, which waits as for the pointer. Focus a command placed, such as a walk's
-  landing, an arrow key's or a closing dialog's, opens none, since that place is what
-  the user asked for; Go-to's landing on an age or a message's time stands in for a Tab.
-  A finger reads none, so what a task needs stands on the page rather than in a tooltip
-  alone. Check: `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
-- **It says what its target doesn't**: where a link or mark leads, the fact behind a
-  compact face, a symbol's name and keys, and words a box cut short. It never repeats
-  what the target or its neighbours show whole, and a figure or drawing says no name of
-  its own; a drawing names itself to a reader who can't see it with `aria-label`, not a
-  `title` (check: the `lf-diagram` in
+- **Tooltips are read-only.** Every tooltip uses one visual style (its name and key
+  chips above any detail text) and floats beside its target inside the viewport. It uses
+  the UI kit's default side unless a view specifies another, as a view rendering a
+  column of rows does. A tooltip shifts no layout, contains no interactive controls, and
+  lets the pointer move onto it when opened from a control, phrase, or link (WCAG
+  1.4.13). While a tooltip is open, pressing Escape closes it and does nothing else.
+  Revealing a block's own controls, such as Copy on a code block, is not a tooltip.
+- **A resting pointer opens a tooltip after a short wait; Tab opens it at once**, except
+  for link preview cards, which use the hover wait. Focus placed by a command (such as a
+  walk's landing, an arrow key, or a closing dialog) doesn't open a tooltip, because that
+  place is what the user asked for. One exception: using Go-to to land on an age or a
+  message's timestamp behaves like Tab and opens the tooltip at once. Touch screens
+  don't trigger hover tooltips, so information a task requires must appear on the page
+  rather than in a tooltip alone. Check:
+  `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
+- **Show only what the target omits.** A tooltip explains where a link or mark leads,
+  expands a compact value, gives a symbol's name and keys, or shows truncated text in
+  full. It never repeats what the target or its neighbours already show whole. Figures
+  and drawings don't show a visible tooltip name; name a drawing for screen readers with
+  `aria-label`, not `title` (check: the `lf-diagram` in
   `test_plain_text_script_bodies_render_unescaped_across_widgets`).
-- **The view that draws a thing draws its tooltip** (`runtime/lib/tooltip.js`): a button
-  built with `actionPress` has its own, a link or a row takes `tooltip`, and a part of a
-  drawing, such as a chart's point, takes `placedTip`. A link into the page opens the
-  card of the place it names, and commented words the card of their threads
-  (`runtime/annotations/previews.js`). Text that is no control, and a button no Effect UI
-  view draws yet, say the same words in a `title`. No element has both.
+- **The view that renders an element attaches its tooltip** (`runtime/lib/tooltip.js`):
+  buttons built with `actionPress` include tooltips automatically, links and rows take
+  `tooltip`, and parts of a drawing such as chart points take `placedTip`. An in-page
+  link opens the preview card for the target it names, and commented words open the
+  preview card for their threads (`runtime/annotations/previews.js`). Non-interactive
+  text and buttons not yet drawn by an Effect UI view use a native `title` attribute
+  instead. Never put both a Leaf tooltip and a `title` on the same element.
 
 ### Visual treatment carries meaning
 
@@ -433,9 +439,10 @@ Where a feature nearly fits, change what the runtime asks of it, such as where a
 lives in the DOM. A module that answers one of these questions in script, or patches a
 built-in prototype or a dependency's internals, names in its header the requirement the
 feature can't meet and the case that shows it; without that reason the change doesn't
-land. The script answers that exist are `dom/focus-paint.js` (focus marks; rings read
-`data-lf-focus-visible` and `data-lf-focus-visible-within`), `dom/geometry.js`
-(`seenRect`) and `readings/user-place.js`.
+land. The script answers that exist are `dom/geometry.js` (`seenRect`) and
+`readings/user-place.js`. Focus rings take the browser's answer: a control rings by
+`:focus-visible`, and a box that shows focus inside it reads that focus with a `:has()`
+in its own compound (`css-no-has-focus`).
 
 Feature-detect only what a current stable engine lacks, and name that engine beside the
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
@@ -500,25 +507,43 @@ computed layout, composed trees, module writes, focus and replay idempotence.
 
 ## Renderers
 
-Leaf draws every view with Effect UI, so every view is written, tested and maintained
-one way, and the work under way makes that code idiomatic: written in the form Effect
-UI's own guides give for the same job (`node_modules/effect/ai-docs/src/90_ui/`, one
-guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier
-ports and Effect's source show how Leaf works now and how Effect is built, not how
-Effect's users write the job. Where code a change touches is awkward to work with, move
-it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
-says how the move weighs against speed. The transition's goal, order and open
-maintainer decisions live in `../notes/effect-ui-transition.md`.
+Leaf's browser code takes one of two forms:
 
-The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
-UI app, and a port that falls short of that form isn't finished, whatever it saves. A
-port that patches or seams Effect in `build/vendor.mjs`, or repeats work Effect already
-does, such as a second `Component.lazy` or a readiness gate beside Effect's own mount
-order, falls short: Leaf is asking Effect for something its own form doesn't give. Don't
-land such a port as a step toward idiomatic code. Name the Leaf behavior that needs it,
-then change the design behind that behavior or put dropping the behavior to the
-maintainer. Patch Effect only when users need what the patch buys and no design of
-Leaf's gets it without one.
+- **Views (Effect UI `Html.component`).** Chrome surfaces (floating panel, thread cards,
+  comment box, popovers, dialogs, tooltips) and widget views that construct HTML from
+  serializable `Props` and `Model` data. Write these in the idiomatic form Effect UI's
+  guides show (`node_modules/effect/ai-docs/src/90_ui/`, indexed in
+  `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier ports, and Effect's
+  source show how Leaf works now and how Effect is built, not how Effect's users write
+  the job. Where one of Leaf's lints refuses a form a guide uses, update the lint rather
+  than working around it.
+- **Host services (Effect `Layer.effect` / `Layer.effectDiscard`, or one cohesive
+  `Mount`).** Services that drive non-HTML browser registries or state (`CSS.highlights`,
+  live `Range`, `Selection`, `scrollTop`, `focus()`, storage, history), read or annotate
+  post-layout geometry on nodes owned by another renderer (`getBoundingClientRect()`),
+  host a third-party DOM engine (CodeMirror, Observable Plot, Viewer.js, Pierre Trees),
+  or own a lifetime tied to the document or an atom rather than to one rendered HTML
+  element. Write these as plain TypeScript `Layer.effect` services (using `FiberMap` or
+  `RcMap` for keyed lifetimes and normal mutable state inside the service scope) or a
+  single cohesive `Mount` on a widget's box.
+
+If expressing a module as an `Html.component` forces an empty view (`contents(h, [])`),
+live DOM handles in `Model` or `Props` (`strictRef`/`elementRef`), a `Mount` that
+ignores its element parameter, or splitting one working widget `Mount` into extra
+`Mount`s and `Command`s just to remove local state or refs, write it as a `Layer.effect`
+host service or a cohesive `Mount` instead.
+
+Root `AGENTS.md`, "Responsiveness", governs how the transition weighs against speed, and
+`../notes/effect-ui-transition.md` holds the transition's milestones, escalation
+triggers, and open maintainer decisions.
+
+For views, aim for code that a reader who knows Effect UI recognizes as ordinary Effect
+UI. Do not land a port that patches or seams Effect in `build/vendor.mjs`, repeats work
+Effect already does (such as a second `Component.lazy` or a readiness gate beside
+Effect's own mount order), or keeps an old owner alive beside a new one. Name the Leaf
+behavior that requires the seam, then change the design behind that behavior, keep the
+module in a `Layer.effect` host service, or put dropping the behavior to the maintainer.
+Patch Effect only when users need what the patch buys and no simpler design avoids it.
 
 Leaf keeps a ledger of the places where it works around Effect, so the distance left to
 an ordinary Effect UI app stays visible. Each such place opens its comment with
@@ -554,26 +579,29 @@ Effect UI component exported as `default` from `defineWidget(tag, component, opt
 sets its declared marks on the element. Leaf draws the document from one Effect UI root
 on `<body>` (`runtime/document-root.js`), drawing the page and, last, `.lf-chrome`.
 `runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the page's
-source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
-authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
-places the module's component inside it as a `Component.lazy` child (inert, showing its
-authored children, while the module or initial page data loads). Every
+source, and each widget's `Seat` (`runtime/host/widget-seat.js`) places the module's
+component as a `Component.lazy` child, which draws the widget's own `<tag>` from what the
+seat computes for it (`drawRoot`, `runtime/readings/widget-primitives.js`: authored
+attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`). While the module
+or initial page data loads, the seat's loading view draws `<tag>` inert, showing its
+authored children, and where the module or the widget's code fails, its failure view
+draws `<tag>` with the failure beside them. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
-(`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree
-one whole interaction at a time (`notes/effect-ui-transition.md`): a surface becomes a
-component its parent composes, with its state in its Model or in atoms, and the
-imperative owner that drove it is deleted in the same change. No change adds a root an
-owner mounts (`mountChrome`), imperative code that reads or follows atoms to drive a
-view, or a wait for a draw; `uv run leaf-dev effect-census` lists those that remain, and
-its pre-commit check refuses new ones. The census doesn't see a wait for a whole widget
-to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`), which only
-travel makes, to focus a place in a widget still loading. Review stops new ones; if one
-turns up elsewhere, add a census check for them then. Fix a surface not yet moved in its existing
-owner; if the fix needs another bridge to the tree, move that interaction into its
-parent component. Each component keeps one renderer from first paint through live updates, and
-imperative rendering of generated UI stays only for a requirement Effect UI can't meet,
-recorded beside it.
+(`runtime/base/ui-marks.js`). Leaf's remaining imperative chrome surfaces are moving
+into the document's Effect UI tree one whole subsystem at a time
+(`../notes/effect-ui-transition.md`): a surface becomes a component composed under
+`ChromeRoot`, with its state in its `Model` or in atoms, and the imperative owner that
+drove it is deleted in the same change. Do not add a site of any class
+`uv run leaf-dev effect-census` counts (`effect_census.py`'s header defines each); its
+`--check` refuses net growth in any class and prints added declarations offset by
+removals so reviewers see swaps. The check does not catch a wait for a whole
+widget to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`),
+which travel uses to focus a place in a widget still loading; review catches new ones.
+Fix an unported surface in its existing owner, or move that surface into its parent
+component if the fix would otherwise add a bridge. Each component keeps one renderer
+from first paint through live updates, and imperative rendering of generated UI stays
+only where Effect UI cannot meet a requirement, recorded beside it.
 
 A port, the change that moves one view to Effect UI, is worth making because it brings
 Leaf closer to drawing everything one way. It leaves the view no harder to work on, and
@@ -593,15 +621,16 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget draws its own view directly inside `<tag>`** (no wrapper element from
-  `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
-  `Source` children as "Authored markup stays intact" describes. `Seat` writes
-  `data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record attributes, and
-  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties reported
-  through `MarkHost` (`runtime/effect-widget.js`) onto `<tag>`; widgets keep all other
-  state on their drawn elements (and style host selectors with `:has()` when needed). A
-  shadow root stays only where a third-party library draws into one of its own inside a
-  `Mount` (`shadowStage`).
+- **A widget draws its own `<tag>`** with `drawRoot` and its view directly inside it
+  (mark generated chrome `data-lf-gen="1"` where CSS reads it), and places authored
+  `Source` children as "Authored markup stays intact" describes. Leaf's attributes on
+  `<tag>` (`data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record
+  attributes, the key scopes Leaf names there) come with the root `drawRoot` hands the
+  view; the widget writes its own attributes, class, style, handlers and Mount on it, and
+  keeps other state on its drawn elements. An event a package documents for page
+  scripts goes out from `<tag>` through a Command of the widget's own. A shadow root
+  stays only where a third-party library draws into one of its own inside a `Mount`
+  (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer
@@ -633,15 +662,16 @@ reactive query, a Subscription and a Mount. In Leaf:
   target behaves (Effect UI's "Who owns the state",
   `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
 - The view draws what its nodes say from props and Model, and leaves Leaf's marks, such
-  as `data-lf-focus`, to Leaf and a native disclosure's fold to the browser. A
+  as `data-lf-mark`, to Leaf and a native disclosure's fold to the browser. A
   registration Leaf needs on a node the view drew runs from a Mount on that node
   (`beforeCommit` where it must precede the draw's focus), as Page Map's `PresentRow`
   does.
 - The view's handler (`on`), where it has the payload and timing the event needs, or a
-  declared key row sends a message and decides nothing else, apart from filtering the
-  event and cancelling its default. A widget declares key rows and margin entries with
-  `Contribute` (`runtime/effect-widget.js`), and a chrome view declares key rows with
-  `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`);
-  `runtime/dom/keyboard/AGENTS.md`, "Scope resolution", says which keys a focused text
-  field or option keeps, and `extending-leaf.md`, "Commands and keyboard routes", which
-  of a button and its key row runs the press.
+  reported key row sends a message and decides nothing else, apart from filtering the
+  event and cancelling its default. A widget reports its key rows with `withKeys` and
+  its margin entries with `Contribute` (`runtime/effect-widget.js`), and a chrome view
+  reports its key rows with `KeyScopeRows` or `KeyScopeHere`
+  (`runtime/dom/keyboard/key-scopes.js`); `runtime/dom/keyboard/AGENTS.md`, "Scopes and
+  places", says which keys a focused text field or option keeps, and
+  `extending-leaf.md`, "Commands and keyboard routes", which of a button and its key row
+  runs the press.

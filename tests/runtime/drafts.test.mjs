@@ -55,20 +55,6 @@ const answerFetch = async (url, init) => {
   if (held) await new Promise((resolve) => held?.push(() => resolve(undefined)));
   return Response.json(answer);
 };
-// The tab's memory, which a page going away leaves its drafts in.
-/** @type {Map<string, string>} */
-const tabMemory = new Map();
-window.lfStorage.tabStore = {
-  read: (key) => ({ available: true, value: tabMemory.get(key) ?? null }),
-  get: (key) => tabMemory.get(key) ?? null,
-  set: (key, value) => {
-    if (value === null) tabMemory.delete(key);
-    else tabMemory.set(key, value);
-    return true;
-  },
-  where: (key) => ({ store: "session", key }),
-  keys: () => [...tabMemory.keys()],
-};
 import { servedState } from "../served.mjs";
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
@@ -89,9 +75,10 @@ const {
   loadDraft,
   composerCtx,
   composerPayload,
+  draftAtom,
   draftsAtom,
+  hasWritingPlaceAtom,
   saveDraft,
-  tellDraft,
 } = await import("/runtime/records/drafts.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
@@ -124,15 +111,17 @@ const writesSettled = async () => {
 };
 const leave = () =>
   window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-/** The next words and payload every view of the draft at `ctx` is told of.
- * @param {string} ctx @returns {Promise<{value: string | null, payload: unknown}>} */
-const told = (ctx) =>
-  new Promise((resolve) => {
-    const off = watchDraft(ctx, (value, payload) => {
-      off();
-      resolve({ value, payload });
-    });
-  });
+/** The words and payload every view of the draft at `ctx` was last told of, once the
+ * writes made from here on have been answered.
+ * @param {string} ctx @returns {Promise<{value: string | null, payload: unknown} | null>} */
+const told = async (ctx) => {
+  /** @type {{value: string | null, payload: unknown} | null} */
+  let last = null;
+  const off = watchDraft(ctx, (value, payload) => (last = { value, payload }));
+  await writesSettled();
+  off();
+  return last;
+};
 
 test("words one copy already holds don't come twice", async () => {
   writtenElsewhere("reply:longer-here", "  Fit the bracket.\n");
@@ -229,7 +218,7 @@ test("a page going away leaves its tab no copy of saved words it is sending", as
     () => new Promise(() => {}),
   );
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(tabMemory.get("lf-drafts-waiting") ?? "[]"));
+  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
   assert.equal(left.get("reply:leaving")?.copy, null);
 });
 
@@ -339,6 +328,82 @@ test("words given back with none of their own bring only the reply under them", 
   assert.equal(loadDraft("reply:reacted"), null);
   giveBackWords("composer:untouched", "", passage, "reply:none");
   assert.equal(loadDraft("composer:untouched"), null);
+});
+
+/** Has this document look at the server and read the drafts it holds, as a look that
+ * finds their version moved does, until the draft at `ctx` reads `text`.
+ * @param {string} ctx @param {string} text */
+const lookedFor = async (ctx, text) => {
+  getService(Drafts).hearDrafts({ store: "store", version });
+  for (let turn = 0; readAtom(draftAtom(ctx))?.text !== text && turn < 100; turn += 1)
+    await new Promise((resolve) => setTimeout(resolve));
+};
+
+// A box open on a draft follows its reading, so another tab's words reach it, and a box
+// opened once every view of the draft has gone reads the draft as it now stands.
+test("a draft's reading follows another tab's writes, with a view open on it or none", async () => {
+  const ctx = "reply:followed";
+  /** @type {(string | null)[]} */
+  const heard = [];
+  const off = watchDraft(ctx, (value) => heard.push(value));
+  writtenElsewhere(ctx, "Fit the bracket.");
+  await lookedFor(ctx, "Fit the bracket.");
+  assert.deepEqual(heard, ["Fit the bracket."]);
+  off();
+
+  writtenElsewhere(ctx, "Fit the bracket, then the cable.");
+  await lookedFor(ctx, "Fit the bracket, then the cable.");
+  assert.equal(readAtom(draftAtom(ctx))?.text, "Fit the bracket, then the cable.");
+  assert.deepEqual(heard, ["Fit the bracket."]);
+});
+
+// Words a refusal gives back ahead of those the user typed since reach the box once,
+// already saying which words go ahead, so the box puts them before its own and keeps
+// its caret and history (annotations/composing/input.js, `seed`), rather than first
+// taking the whole as new words.
+test("a refused send's words reach their box once, ahead of the words typed since", async () => {
+  const ctx = "reply:refused-ahead";
+  saveDraft(ctx, "First draft");
+  /** @type {() => void} */
+  let refuse = () => {};
+  const sending = sendDraft(
+    ctx,
+    () => true,
+    () => new Promise((resolve) => (refuse = () => resolve(null))),
+    true,
+  );
+  saveDraft(ctx, "Second thought");
+  /** @type {{value: string | null, ahead: string | undefined}[]} */
+  const heard = [];
+  const off = watchDraft(ctx, (value, _payload, ahead) => heard.push({ value, ahead }));
+  refuse();
+  await sending;
+  off();
+  assert.deepEqual(heard, [
+    { value: "First draft\n\nSecond thought", ahead: "First draft\n\n" },
+  ]);
+  await writesSettled();
+});
+
+// A box stops showing words as it sends them, and the send's acceptance settles them;
+// lifting the mask and settling are one change, so the words never stand in the box
+// again on the way.
+test("an accepted send never shows its words in their box again", async () => {
+  const ctx = "reply:accepted";
+  saveDraft(ctx, "Sent words.");
+  await writesSettled();
+  /** @type {(string | null)[]} */
+  const heard = [];
+  const off = watchDraft(ctx, (value) => heard.push(value));
+  await sendDraft(
+    ctx,
+    () => true,
+    async () => true,
+  );
+  await writesSettled();
+  off();
+  assert.deepEqual([...new Set(heard)], [null]);
+  assert.equal(loadDraft(ctx), null);
 });
 
 test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
@@ -460,7 +525,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     // Input events on both static and dynamic editors update writing place.
     staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-    assert.equal(resume.command.when(readAtom), true);
+    assert.equal(readAtom(hasWritingPlaceAtom), true);
   } finally {
     offPrefix();
     offStatic();
@@ -518,7 +583,7 @@ test("an edit to one draft wakes its own view, however many drafts the page hold
     );
     try {
       woken = 0;
-      tellDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
+      saveDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
     } finally {
       for (const off of offs) off();
       for (const restore of spied) restore();
@@ -673,7 +738,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
 
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(tabMemory.get("lf-drafts-waiting") ?? "[]"));
+  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
   assert.equal(left.get(PAGE_DRAFT)?.copy?.record?.settled, true);
   assert.equal(left.get(parkedCtx)?.copy?.record?.text, "Second keystroke");
 

@@ -209,9 +209,14 @@ answered; opening a thread waits on the user only with `--obligation` or an aski
 
 ## Keeping a thread current
 
-Leave each thread ending where its subject stands now, without leaving superseded answers
-uncorrected: reply, summarize ("Summarize a long discussion"), or edit an agent message
-in place (no new turn, labeled `edited`, log preserves history):
+The user comes back to a thread to learn where its subject stands, so leave each of yours
+ending there, with no answer standing that you have since found wrong. Edit a message
+that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
+reads right from the top; Leaf labels it `edited`, marks it unread and keeps the old
+wording in the log. A correction posted as a reply leaves the wrong words above it for the
+user to reconcile. Reply instead with news: work that moved on after the message, which
+stays true of its time, or a correction that changes something the user has already
+answered. Fold settled exchanges under a summary ("Summarize a long discussion").
 
 ```bash
 leaf thread edit <page> <message> --text "Corrected wording."
@@ -256,9 +261,9 @@ range.
 
 Fold what compresses most: settled detail and finished exchanges whose outcome a few
 sentences carry. Keep in full messages whose exact wording still matters to the current
-exchange (such as a question a kept answer replies to, or a framing opener). Folded
-messages that still ask the user something stay on On Me and unfold when navigated to;
-keep them in full or state what they ask in the summary if needed. Include any earlier
+exchange (such as a question a kept answer replies to, or a framing opener), and every
+message that still asks the user something. Where a question no longer applies, retire it
+(`authoring-on-me.md`) before folding its message. Include any earlier
 summaries in the new range so it replaces them into one unified account rather than a row
 of summaries (`leaf thread summarize` notes when multiple active summaries remain).
 

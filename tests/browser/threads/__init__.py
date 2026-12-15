@@ -37,7 +37,7 @@ from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import set_status
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, mouse_press
 
 # The open thread's reply, the editor standing in the panel's field, and the thread's
 # held news, which the panel stands among its view's controls.
@@ -74,7 +74,7 @@ def thread_row(page, key):
     return row
 
 
-def open_panel_thread(page, thread_id):
+def open_panel_thread(page, thread_id, *, touch=False):
     """Open the thread `thread_id` in the panel the way a reader finds it, and return its
     view, standing open: Threads, then its row, among the open threads or under
     Resolved. A thread about a passage opens there for a reader who chose the panel
@@ -82,7 +82,8 @@ def open_panel_thread(page, thread_id):
     thread about the whole page opens there by itself. A thread already open there is left
     as it stands. A row is keyed by the thread's key, which for a thread this tab
     started is the attempt that sent it (state/thread/model.js, `threadKey`), so the page's
-    own reading finds it."""
+    own reading finds it. Each press is a mouse's, or a finger's with `touch`; a mouse
+    stays where it pressed the row, resting on whatever the thread's view draws there."""
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
     if view.count():
         return view
@@ -111,11 +112,12 @@ def open_panel_thread(page, thread_id):
     key, resolved, anchored = found.json_value()
     if anchored:
         choose_threads_in_panel(page)
-    open_threads(page)
+    press = (lambda control: control.tap()) if touch else mouse_press
+    open_threads(page, press)
     row = page.locator(f'.lf-fp-thread[data-lf-key="{key}"]')
     if resolved and not row.count():
-        show_resolved(page)
-    row.click()
+        show_resolved(page, press)
+    press(row)
     expect(view).to_be_visible()
     panel_settled(page, view="thread")
     # The row travels to the thread's passage, as every route to a thread does.
@@ -262,7 +264,7 @@ def _shadow_tree_widget(tag):
     }
     module = f"""
 import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, widgetProps }} from '/runtime/effect-widget.js';
+import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
 import {{ shadowStage }} from '/runtime/widget-api.js';
 
 const StageWord = Mount.make(
@@ -287,7 +289,7 @@ const ShadowTreeWidget = Html.component({{
 }}).make({{
   init: () => null,
   update: {{}},
-  view: (h) => h.div.onMount(StageWord({{}})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageWord({{}})))),
 }});
 
 export default defineWidget('{tag}', ShadowTreeWidget);
@@ -672,7 +674,7 @@ def capture_page(browser, serve, *, touch=False):
     declaration, _ = _shadow_tree_widget("lf-capture-art")
     module = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const StageArt = Mount.make(
@@ -703,7 +705,7 @@ const CaptureArt = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageArt({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageArt({})))),
 });
 
 export default defineWidget('lf-capture-art', CaptureArt);

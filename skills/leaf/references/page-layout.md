@@ -15,13 +15,14 @@ gutter, or `data-width`; lay it out with your own CSS, and keep the page's title
 Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
 window, so anything beside it scrolls the page.
 
-On a column page, boards, diagrams, and diffs declare their own width, and any other
-block can break out with `data-width` ("Bounds and widths").
+On a column page, boards, diagrams, and code diffs declare their own width, and any
+other block can break out with `data-width` ("Bounds and widths").
 
-A workspace fills the window and ignores `data-width`: prose, callouts, and stacked option
-lists keep the reading measure (`--lf-measure`) while tables, charts, diffs, screenshots,
-and `across` option rows fill their region. Where a whole region should stay narrower,
-narrow its grid track; to widen or remove prose capping, set `--lf-measure` in `<style>`.
+A workspace fills the window and ignores `data-width`: prose, callouts, prose diffs, and
+stacked option lists keep the reading measure (`--lf-measure`) while tables, charts,
+code diffs, screenshots, and `across` option rows fill their region. Where a whole
+region should stay narrower, narrow its grid track; to widen or remove prose capping,
+set `--lf-measure` in `<style>`.
 
 The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
@@ -44,7 +45,7 @@ under `main`, and put each view's Layout class on a child inside its view:
     <h1>Floating comment panel</h1>
   </header>
   <lf-tabs id="views">
-    <!-- default top bar, or list="side" for a side rail with summaries -->
+    <!-- default top bar, or list="side" for a side list with summaries -->
     <lf-tab id="try" label="Try">
       <div class="layout-workspace">…</div>
     </lf-tab>
@@ -55,10 +56,26 @@ under `main`, and put each view's Layout class on a child inside its view:
 </main>
 ```
 
-Put the page's title and lede in `<header>` (one full-width row pinned over the views on
-desktop) directly before the view set. Use the default top bar when a view itself holds a
-region beside its body, and `list="side"` when the views form a status rail showing
-`summary` subtitles, On Me marks, or `group` headings. Give each view its own heading.
+Put the page's title in `<header>` (one row, pinned on desktop) directly before the view
+set, and the lede in the first view. Give each view its own heading.
+
+The default top bar keeps the open view at the window's full width under one row of tab
+labels (omitting `summary` and `group`), which scrolls sideways when they don't fit. Use
+it when the labels fit on one row, or when a view needs the full width, as a wide board,
+a region beside the view's body, or sidenotes do.
+
+`list="side"` puts the tab list beside the open view, and when narrow turns it into a
+one-line bar that opens the list as a drawer. Use it when the labels don't fit on one row,
+when tabs need `summary` subtitles, `group` headings, or a question's answer under the
+label, or when grouped entries can replace tabs nested inside tabs. On a wide window the
+list takes space a reading column's left margin would leave empty; in a split window it
+takes the room the column's wide blocks would break into, and with two or three views most
+of the side list stays empty.
+
+When every view is a reading column under a top bar, put a `flow="page"` view set in
+`<main class="layout-column">`, so the title, tabs and prose share one left edge. Where
+views hold `wide` or `available` blocks, use a Layout-less `<main>` as above, so the
+title row and tab bar span the window above them.
 
 Where text can't say what a list entry should show, such as a file's name in code type
 over a coloured diffstat, open any tab with a `<template>` holding that markup. The list
@@ -70,9 +87,9 @@ control.
 
 A `layout-column` is ordinary block flow at the reading measure, centered, with both
 margins available to wide blocks; column blocks' margins collapse normally and floats
-stand beside the prose. `section`, `article`, and `details` pass that breakout space to
-descendants at any depth unless they carry a Layout of their own, even when the page
-styles them as a grid. Other wrappers (`div`, lists, callouts) contain their children,
+stand beside the prose. `section`, `article`, `details` and `figure` pass that breakout
+space to descendants at any depth unless they carry a Layout of their own, even when the
+page styles them as a grid. Other wrappers (`div`, lists, callouts) contain their children,
 so put a grid of your own on a `div`:
 
 ```html
@@ -92,10 +109,11 @@ children, or put `data-width` on the frame itself. Placement alone does not choo
 set's visual flow: give it `flow="page"` to share the document's breakout space without a
 frame, or omit it for a framed tab set.
 
-To hang a short note in the margin beside the passage it qualifies, float it there
-with the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that
-passage so their tops line up. Below the window width at which the margin holds it,
-the column's width plus twice the note's room, it stands in the column instead:
+To hang a short note in the margin beside the passage it qualifies, float it there with
+the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that passage
+so their tops line up. Where the column's container (the page, or a page view) is
+narrower than the column's width plus twice the note's room, the note stands in the
+column instead:
 
 ```css
 .sidenote {
@@ -104,7 +122,7 @@ the column's width plus twice the note's room, it stands in the column instead:
   inline-size: 12rem;
   margin-inline-end: -14rem;
 }
-@media (width < 75rem) {
+@container (width < 75rem) {
   .sidenote {
     float: none;
     inline-size: auto;
@@ -113,8 +131,43 @@ the column's width plus twice the note's room, it stands in the column instead:
 }
 ```
 
-Where sidenotes fill the margin, set `data-rail="none"` on `body` ("The rail and the
-margin") so comment markers sit on their passages instead.
+To keep a longer aside in view beside a block as the block scrolls past, such as the
+reasons for a prose diff's edits, put the two in a grid whose second track has no
+width, and give neither a `data-width`. The block keeps the column's edges, and the
+aside overflows the empty track into the margin. `position: sticky` keeps the aside in
+view, and its height bound keeps its last line reachable in a short window. Where the
+column's container is narrower than the column and its gutters plus twice the aside's
+width and gap (45rem + 3rem + 2 × 20rem), the aside stands under the block instead:
+
+```css
+.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  align-items: start;
+}
+.with-aside > aside {
+  inline-size: 18rem;
+  margin-inline-start: 2rem;
+  position: sticky;
+  top: calc(var(--lf-top) + 1rem);
+  max-block-size: calc(100dvh - var(--lf-top) - 2rem);
+  overflow: auto;
+}
+@container (width < 88rem) {
+  .with-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .with-aside > aside {
+    inline-size: auto;
+    margin: 1.5rem 0 0;
+    position: static;
+    max-block-size: none;
+  }
+}
+```
+
+Where sidenotes or an aside fill the margin, set `data-rail="none"` on `body` ("The rail
+and the margin") so comment markers sit on their passages instead.
 
 ## A workspace
 
@@ -183,17 +236,20 @@ write `data-bound="end"` on the box instead: it opens at the newest entry and fo
 while the reader is at the end. Set its height with `max-block-size` or `--lf-bound`
 (default `28rem`).
 
-`data-width` widens a block on a column page, overriding its widget default;
-put it on the block itself (`table`, `lf-code`, playground) without copying its widths or
-inline margins in CSS (use `margin-block` for vertical spacing on `available` blocks):
+`data-width` widens a block on a column page, overriding its widget default; put it on
+the block itself (`table`, `lf-code`, playground). Leaf widens the block through its own
+width and inline margins, so set neither in page CSS (even `inline-size: 100%` holds it
+to the column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
-  `--lf-wide` (good for 100-column code, diffs, wider tables, or 3 option cards).
+  `--lf-wide` (good for an `lf-code` listing or 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
   boards, large drawings, or playgrounds).
 
-A `table` widens only to what its columns need, up to that width; breakout follows
-"Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
+Without a `data-width`, a `table` in the column or a flow widens to what its columns need
+and a `pre` to its longest line, up to `wide`, so neither needs `data-width="wide"`.
+`data-width="available"` lets a table widen the same way into both margins. Breakout
+follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 
 A widget that takes `data-height` says in its instructions what the height sets.
@@ -212,8 +268,8 @@ By default Leaf draws comment markers and threads over the page. `data-annotatio
 on `body` turns these off for a page that shows comments in its own layout; comments, On
 Me obligations, Undo, and live revisions still work, and pointing at commented words still
 previews and opens their thread. To show conversations in the page's own layout, mount
-`PrimaryReader` and `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and margin
-contributions") rather than rebuilding the event log.
+`PrimaryReader` and draw `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and
+margin contributions") rather than rebuilding the event log.
 
 ## Page CSS and Leaf's controls
 
@@ -252,8 +308,9 @@ or `--muted` do not collide. Set tokens on `[part~="card"]` to restyle one chrom
 inside; for side-by-side blocks inside a card or playground preview, set
 `--lf-holds-edge: 1` on the flex or grid container so top margins stay level.
 
-On themed pages, plain HTML controls (`button`, `input`, `select`) take Leaf's faces,
-which any page rule can override (`page-authoring.md`, "Style the page"). Put an
+On themed pages, plain HTML controls (`button`, `input`, `select`) and labels take
+Leaf's faces. Any page rule that selects them overrides those faces, but a font set on a
+container doesn't reach them (`page-authoring.md`, "Style the page"). Put an
 `opacity`, `filter`, `transform` or `zoom` for the whole page on `main`, since on `body` it
 changes Leaf's panel too, and can move it to the page's foot. Leaf's panel,
 thread cards, and markers draw above everything else on the page: open page modals/menus in the

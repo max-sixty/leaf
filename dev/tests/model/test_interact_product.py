@@ -117,3 +117,31 @@ def test_only_the_generated_corpus_is_not_an_authored_page(tmp_path):
     assert shadow in published_sources(tmp_path)
     with pytest.raises(ValueError, match="corpus names more than one source"):
         named_source("corpus", root=tmp_path)
+
+
+def test_corpus_scopes_each_pages_style_to_its_tab(tmp_path):
+    """A page's head style lays out its own document. In the corpus it applies only
+    inside that page's tab, so a page's `main` grid doesn't lay out the corpus's
+    `<main>` and squeeze every other page into one of its tracks. Its leading
+    `@import`, which `@scope` can't hold, still loads."""
+    examples = tmp_path / "examples"
+    examples.mkdir()
+    (examples / "sample.html").write_text(
+        "<html><head><title>Sample</title><style>\n"
+        '  @import url("/page/theme.css");\n'
+        "  main { display: grid; grid-template-columns: 20rem 1fr; }\n"
+        "</style></head><body><main><p>Body</p></main></body></html>"
+    )
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "examples.html").write_text(
+        '<a class="example-link" href="/examples/sample/">Sample</a>'
+    )
+    styles = SourceDocument(
+        named_source("corpus", root=tmp_path).read_text()
+    ).tree.select("head > style")
+    assert [style.text.strip() for style in styles] == [
+        '@import url("/page/theme.css");',
+        "@scope (#corpus-sample) {\n\n"
+        "  main { display: grid; grid-template-columns: 20rem 1fr; }\n\n}",
+    ]

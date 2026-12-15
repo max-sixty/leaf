@@ -1,6 +1,7 @@
 /* Compiled from element-word.ts by build/typescript.mjs; edit that file. */ /* The word for an element's kind, as a reader would call it: a paragraph, a table, a
-   figure, or the word a widget gives its own kind. It reads the element alone, so
-   every surface that names a kind of element says the same word for it. */
+   figure, or a widget's word for its own kind. It reads the element alone; the runtime
+   adds the word a widget's module gives its kind (readings/addressable-names.js,
+   `kindWord`), which every surface of Leaf's that names a kind of element reads. */
 
 const HTML_WORDS                         = {
   input: "control",
@@ -42,12 +43,14 @@ const SVG = "http://www.w3.org/2000/svg";
 
 
 
+
 /** The word for `addressable`'s kind: a widget's own word (`widgetWord`), else the
  * word for its HTML element, a `<pre>` holding a `<code>` being code, else its tag;
  * "" for no element. Accepts either a live `Element` or an immutable `SourceElement`. */
 export function addressableWord(addressable                                         ) {
   if (!addressable) return "";
   if ("tag" in addressable) {
+    if (addressable.ns === SVG) return "figure";
     const tag = addressable.tag;
     const role = addressable.attrs["aria-roledescription"]?.trim();
     if (role) return role;
@@ -77,13 +80,12 @@ export const tagWord = (tag        ) => widgetWord(tag) || (HTML_WORDS[tag] ?? t
 
 // A widget's word for its kind: the `aria-roledescription` its element carries, which
 // its author writes in markup or the widget that owns it writes as it builds, as a
-// playground does on each preset; else what its module answers from `lfWord()` where
-// `element` is drawn and has the method; else its tag without the `lf-` prefix and
-// hyphens.
+// playground does on each preset; else its tag without the `lf-` prefix and hyphens.
+// The word a widget's module gives its kind from its Source is the runtime's to add
+// (readings/addressable-names.js, `kindWord`).
 export function widgetWord(tag        , element                 = null) {
   return (
     element?.getAttribute("aria-roledescription")?.trim() ||
-    element?.lfWord?.() ||
     (tag.startsWith("lf-") ? tag.slice(3).replaceAll("-", " ") : "")
   );
 }

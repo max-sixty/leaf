@@ -13,8 +13,8 @@
  * - `architecture/no-ts-suppression`: no `@ts-ignore`, `@ts-nocheck`, or `@ts-expect-error`.
  * - `architecture/no-unsafe-cast`: no `as any`, and no `as unknown as` outside documented
  *   low-level bridges.
- * - `architecture/effect-component-hardening`: Effect UI components use tag-map `update`
- *   handlers and neither `throw` nor cast inside pure callbacks.
+ * - `architecture/effect-component-hardening`: an Effect UI component's pure callbacks
+ *   neither `throw` nor cast.
  * - `architecture/effect-purity`: keep host I/O and `Effect.run*` escapes out of pure
  *   Effect UI callbacks and eager boundary arguments.
  * - `architecture/no-get-animations-mutation`: forbid playback mutations on animations
@@ -237,6 +237,8 @@ const ROLE_BUILDERS = new Set([
   "actionClass",
 ]);
 const MAKERS = new Set(["offer", "el", "createElement"]);
+// Methods only an Effect UI element builder has, which mark `x.button.…` as a view
+// where `x` is not `h` or `Html`.
 const EFFECT_UI_METHODS = new Set([
   "attrs",
   "attr",
@@ -343,6 +345,8 @@ export const pressRoleRule = {
           );
         };
 
+        // Every method on an element builder returns the builder, in any order, so a
+        // chain reads on through typed attribute methods such as `.disabled(…)`.
         const viewChainCalls = (start) => {
           const calls = [];
           let at = start;
@@ -352,8 +356,7 @@ export const pressRoleRule = {
             if (
               parent.type === "MemberExpression" &&
               parent.object === at &&
-              !parent.computed &&
-              EFFECT_UI_METHODS.has(parent.property.name)
+              !parent.computed
             ) {
               const call = parent.parent;
               if (call?.type === "CallExpression" && call.callee === parent) {
@@ -511,6 +514,40 @@ export const pressRoleRule = {
           new Tokenizer({ sourceCodeLocationInfo: true }, handler).write(markup, true);
         };
 
+        // A bare builder, with nothing chained on it, handed to a call that isn't a
+        // child list, as a kit part takes `dialog.trigger(h.button)`, is that call's to
+        // finish, as the part's wrapper dresses it (`p.part(dialog.trigger, (b) =>
+        // b.class(…))`). A child list is `.children(…)` or a call of a builder itself,
+        // such as `h.div(…)`.
+        const builderRooted = (expr) => {
+          let at = expr;
+          while (at) {
+            if (at.type === "MemberExpression") at = at.object;
+            else if (at.type === "CallExpression") at = at.callee;
+            else if (at.expression && at.type.startsWith("TS")) at = at.expression;
+            else break;
+          }
+          return at?.type === "Identifier" && (at.name === "h" || at.name === "Html");
+        };
+        const handedToPart = (builder) => {
+          let at = builder;
+          while (
+            at.parent?.type === "ParenthesizedExpression" ||
+            at.parent?.type === "TSAsExpression" ||
+            at.parent?.type === "TSNonNullExpression" ||
+            at.parent?.type === "TSSatisfiesExpression"
+          ) {
+            at = at.parent;
+          }
+          const call = at.parent;
+          return (
+            call?.type === "CallExpression" &&
+            call.arguments.includes(at) &&
+            methodOf(call) !== "children" &&
+            !builderRooted(call.callee)
+          );
+        };
+
         const seenViewRoots = new Set();
         walkAst(program, visitorKeys, (node) => {
           if (
@@ -529,10 +566,13 @@ export const pressRoleRule = {
             const builder =
               node.object.type === "Identifier" &&
               (node.object.name === "h" || node.object.name === "Html");
-            if (calls.length > 0 || builder) {
+            if (
+              builder ||
+              calls.some((call) => EFFECT_UI_METHODS.has(methodOf(call)))
+            ) {
               const top = calls.at(-1) ?? node;
               seenViewRoots.add(top);
-              if (!viewDressed(calls)) {
+              if (!viewDressed(calls) && !(calls.length === 0 && handedToPart(node))) {
                 context.report({ node: top, message: PRESS_MESSAGE });
               }
             }
@@ -555,10 +595,7 @@ export const pressRoleRule = {
               ))
           ) {
             let root = node;
-            while (
-              root.type === "CallExpression" &&
-              EFFECT_UI_METHODS.has(methodOf(root))
-            ) {
+            while (root.type === "CallExpression" && methodOf(root)) {
               root = root.callee.object;
             }
             const calls = viewChainCalls(root);
@@ -794,25 +831,6 @@ const isHtmlComponentMake = (node) =>
   node.callee.object.callee.object.name === "Html" &&
   node.callee.object.callee.property?.name === "component";
 
-const isEmitPassthrough = (node) => {
-  if (node?.type !== "ArrowFunctionExpression" || node.params.length !== 2)
-    return false;
-  const [stepParam, msgParam] = node.params;
-  if (stepParam?.type !== "Identifier" || msgParam?.type !== "Identifier") return false;
-  const body = unwrap(node.body);
-  return (
-    body?.type === "CallExpression" &&
-    body.callee?.type === "MemberExpression" &&
-    !body.callee.computed &&
-    body.callee.object?.type === "Identifier" &&
-    body.callee.object.name === stepParam.name &&
-    body.callee.property?.name === "emit" &&
-    body.arguments.length === 1 &&
-    body.arguments[0]?.type === "Identifier" &&
-    body.arguments[0].name === msgParam.name
-  );
-};
-
 const PURE_COMPONENT_PHASES = new Set(["init", "update", "view", "subscriptions"]);
 
 function walkScoped(node, visitorKeys, visit, skip) {
@@ -852,6 +870,103 @@ const isEffectBoundaryCall = (node) => {
   return null;
 };
 
+// Code a pure phase holds that runs later, outside the phase: a function inside an Effect
+// boundary's arguments (a Command's, a Mount's, a Subscription's stream and its builder, a
+// Layer's). Only a
+// boundary inside `root`, the phase or helper being read, defers: one around the whole
+// component, as a Layer built from it, runs the phase all the same. What a boundary's
+// arguments evaluate eagerly is the rule's own check of eager arguments.
+const deferredWithin = (root) => (n) => {
+  if (n === root || !isFunctionNode(n)) return false;
+  for (let child = n, at = n.parent; at && at !== root; child = at, at = at.parent)
+    if (isEffectBoundaryCall(at) && at.arguments.includes(child)) return true;
+  return false;
+};
+
+// The array methods that call the function they are given before they return, so a
+// module function passed to one from a pure phase runs in the phase.
+const CALLS_NOW = new Set([
+  "map",
+  "flatMap",
+  "filter",
+  "forEach",
+  "some",
+  "every",
+  "find",
+  "findIndex",
+  "findLast",
+  "reduce",
+  "toSorted",
+  "sort",
+]);
+
+// The function of this module `ref` names, with its name; null for anything else, an
+// import included.
+function moduleFunction(ref, sourceCode) {
+  if (ref?.type !== "Identifier") return null;
+  const def = resolveVariable(ref.name, ref, sourceCode)?.defs[0];
+  if (def?.type === "FunctionName" && isFunctionNode(def.node))
+    return { name: ref.name, fn: def.node };
+  if (def?.type === "Variable" && isFunctionNode(def.node.init))
+    return { name: ref.name, fn: def.node.init };
+  return null;
+}
+
+// The function of this module that `node` calls, or passes to an array method that calls
+// it at once.
+function calledHelper(node, sourceCode) {
+  if (node.type === "CallExpression") return moduleFunction(node.callee, sourceCode);
+  if (
+    node.type === "Identifier" &&
+    node.parent?.type === "CallExpression" &&
+    node.parent.arguments.includes(node) &&
+    CALLS_NOW.has(methodOf(node.parent))
+  )
+    return moduleFunction(node, sourceCode);
+  return null;
+}
+
+// Where a phase's code starts: its value, or the module function it names (`view:
+// draw`), and for `update`'s map each handler, named or inline.
+function phaseRoots(value, sourceCode) {
+  const named = moduleFunction(value, sourceCode);
+  if (named) return [{ node: named.fn, via: [named.name] }];
+  if (value?.type !== "ObjectExpression") return [{ node: value, via: [] }];
+  return value.properties.map((property) => {
+    const handler = property.type === "Property" ? property.value : property;
+    const named = moduleFunction(handler, sourceCode);
+    return named ? { node: named.fn, via: [named.name] } : { node: handler, via: [] };
+  });
+}
+
+/** Calls `visit` on every node a pure phase runs, from its `roots` (`phaseRoots`), and
+ *  every function of the module they call, followed transitively, each once, with the
+ *  names of the helpers the phase reached it through. Deferred code (`deferredWithin`)
+ *  is no part of the phase. */
+function walkPhase(roots, sourceCode, visit) {
+  const { visitorKeys } = sourceCode;
+  const walked = roots.map(({ node }) => node);
+  const inWalked = (fn) =>
+    walked.some((w) => w.range[0] <= fn.range[0] && fn.range[1] <= w.range[1]);
+  const queue = [...roots];
+  while (queue.length) {
+    const { node, via } = queue.shift();
+    walkScoped(
+      node,
+      visitorKeys,
+      (inner) => {
+        visit(inner, via);
+        const helper = calledHelper(inner, sourceCode);
+        if (!helper || inWalked(helper.fn)) return;
+        walked.push(helper.fn);
+        queue.push({ node: helper.fn, via: [...via, helper.name] });
+      },
+      deferredWithin(node),
+    );
+  }
+}
+const through = (via) => (via.length ? `, through \`${via.join("` → `")}\`` : "");
+
 export const effectComponentHardeningRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -864,48 +979,7 @@ export const effectComponentHardeningRule = {
         for (const prop of impl.properties) {
           if (prop.type !== "Property" || prop.computed || !prop.key?.name) continue;
           const phase = prop.key.name;
-          if (phase === "update") {
-            const val = unwrap(prop.value);
-            if (val?.type === "ObjectExpression") {
-              for (const entry of val.properties) {
-                if (entry.type === "SpreadElement") {
-                  context.report({
-                    node: entry,
-                    message:
-                      "List one explicit handler per message tag in `update` without spread fallbacks.",
-                  });
-                }
-              }
-            } else if (!isEmitPassthrough(val)) {
-              context.report({
-                node: prop.value,
-                message:
-                  "Write `update` as an object map with one handler per message tag (no fallbacks or manual `_tag` dispatch).",
-              });
-            }
-          }
           if (!PURE_COMPONENT_PHASES.has(phase)) continue;
-          // Stop before Subscription.make's 3rd-argument stream builder and lazy `.prop(...)`
-          // browser callbacks (such as `lfCommands`), which run outside pure component evaluation.
-          const skipDeferred = (n) => {
-            const parent = n.parent;
-            if (
-              parent?.type === "CallExpression" &&
-              isEffectBoundaryCall(parent) === "Subscription.make" &&
-              parent.arguments[2] === n
-            ) {
-              return true;
-            }
-            if (
-              parent?.type === "CallExpression" &&
-              methodOf(parent) === "prop" &&
-              parent.arguments[1] === n &&
-              isFunctionNode(n)
-            ) {
-              return true;
-            }
-            return false;
-          };
           walkScoped(
             prop.value,
             visitorKeys,
@@ -923,7 +997,7 @@ export const effectComponentHardeningRule = {
                 });
               }
             },
-            skipDeferred,
+            deferredWithin(prop.value),
           );
         }
       },
@@ -953,6 +1027,35 @@ const EFFECT_RUN_ESCAPES = new Set([
   "runCallback",
 ]);
 
+// `document.createElement("input")`: a built-in element, detached, reads nothing the page
+// holds and writes nothing until something attaches it, so a phase may build one to ask
+// the platform a question, as a value's sanitization, the way it calls `CSS.supports`.
+// Most built-ins also load nothing while detached, but `img`, `audio` and `video` fetch
+// their source as soon as it is set, so those stay host I/O, as does a custom element's
+// tag (one with a hyphen) or a computed one, which runs a constructor that can do
+// anything. An `input` fetches too once a later attribute makes it an image button with
+// a source, which this check, reading only the tag, doesn't see.
+const LOADS_DETACHED = new Set(["img", "audio", "video"]);
+const createsBuiltIn = (node) => {
+  const member = node.parent;
+  const call = member?.parent;
+  const [tag] = call?.arguments ?? [];
+  return (
+    node.name === "document" &&
+    member.type === "MemberExpression" &&
+    member.object === node &&
+    !member.computed &&
+    member.property.name === "createElement" &&
+    call.type === "CallExpression" &&
+    call.callee === member &&
+    call.arguments.length === 1 &&
+    tag.type === "Literal" &&
+    typeof tag.value === "string" &&
+    !tag.value.includes("-") &&
+    !LOADS_DETACHED.has(tag.value.toLowerCase())
+  );
+};
+
 function isHostIoNode(node, sourceCode) {
   if (node.type === "Identifier" && HOST_IO_GLOBALS.has(node.name)) {
     const parent = node.parent;
@@ -970,6 +1073,7 @@ function isHostIoNode(node, sourceCode) {
     }
     // Only flag unresolved or configured globals (not shadowed locals or parameters).
     if (resolveVariable(node.name, node, sourceCode)) return null;
+    if (createsBuiltIn(node)) return null;
     return node.name;
   }
   if (
@@ -1012,7 +1116,6 @@ const isEffectRunCall = (node) =>
 export const effectPurityRule = {
   meta: {
     type: "problem",
-    schema: [],
   },
   create(context) {
     const { sourceCode } = context;
@@ -1031,46 +1134,22 @@ export const effectPurityRule = {
               continue;
             }
             const phase = prop.key.name;
-            const skipDeferred = (n) => {
-              const parent = n.parent;
-              if (
-                parent?.type === "CallExpression" &&
-                isEffectBoundaryCall(parent) === "Subscription.make" &&
-                parent.arguments[2] === n
-              ) {
-                return true;
+            walkPhase(phaseRoots(prop.value, sourceCode), sourceCode, (inner, via) => {
+              const io = isHostIoNode(inner, sourceCode);
+              if (io) {
+                context.report({
+                  node: inner,
+                  message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`${through(via)}; move it into a Command, Mount, Subscription, Query, or Layer.`,
+                });
               }
-              if (
-                parent?.type === "CallExpression" &&
-                methodOf(parent) === "prop" &&
-                parent.arguments[1] === n &&
-                isFunctionNode(n)
-              ) {
-                return true;
+              const escape = isEffectRunCall(inner);
+              if (escape) {
+                context.report({
+                  node: inner,
+                  message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`${through(via)}; return a Command, Subscription, or Mount instead.`,
+                });
               }
-              return false;
-            };
-            walkScoped(
-              prop.value,
-              visitorKeys,
-              (inner) => {
-                const io = isHostIoNode(inner, sourceCode);
-                if (io) {
-                  context.report({
-                    node: inner,
-                    message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`; move it into a Command, Mount, Subscription, Query, or Layer.`,
-                  });
-                }
-                const escape = isEffectRunCall(inner);
-                if (escape) {
-                  context.report({
-                    node: inner,
-                    message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`; return a Command, Subscription, or Mount instead.`,
-                  });
-                }
-              },
-              skipDeferred,
-            );
+            });
           }
           return;
         }

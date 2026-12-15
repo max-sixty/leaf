@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
+import { Busy, Kept } from "/runtime/effect-widget.js";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -147,19 +149,22 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     story.send({ _tag: "ViewChosen", view: "slider" });
     settleKept(story, {});
 
-    // In Scene, HoldPresentation stays in view while capture or active mask is waiting.
+    // In Scene, Busy stays in view while capture or active mask is waiting.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    scene.shared(InKeyScope, false);
+    scene.shared(ScopeBindings, {});
+    scene.shared(AdvertisesKeys, true);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(attrs()));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("reading", reading).loaded("mask", mask);
-    assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+    assert.deepEqual(Scene.children(scene.view, Busy), []);
     scene.props(props(undefined, "pixels", revised));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(revised));
-    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("reading", reading).loaded("mask", mask);
-    assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+    assert.deepEqual(Scene.children(scene.view, Busy), []);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
@@ -264,20 +269,21 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("readAttributes parses space-separated focus and ignores invalid values", () => {
-  const host = document.createElement("lf-shot");
-  host.setAttribute("alt", "Comparison");
-  host.setAttribute("before", "/media/a.png");
-  host.setAttribute("after", "/media/b.png");
-  host.setAttribute("density", "2");
-  host.setAttribute("focus", "10 20.5 300 150");
-  assert.deepEqual(readAttributes(host).metadata, {
+  const attrs = {
+    alt: "Comparison",
+    before: "/media/a.png",
+    after: "/media/b.png",
+    density: "2",
+  };
+  assert.deepEqual(readAttributes({ ...attrs, focus: "10 20.5 300 150" }).metadata, {
     pixelRatio: 2,
     focus: { x: 10, y: 20.5, width: 300, height: 150 },
   });
-  for (const invalid of ["10 20 300", "-1 20 300 150", "10 20 0 150", "a b c d"]) {
-    host.setAttribute("focus", invalid);
-    assert.equal(readAttributes(host).metadata.focus, undefined, invalid);
-  }
-  host.removeAttribute("focus");
-  assert.equal(readAttributes(host).metadata.focus, undefined);
+  for (const invalid of ["10 20 300", "-1 20 300 150", "10 20 0 150", "a b c d"])
+    assert.equal(
+      readAttributes({ ...attrs, focus: invalid }).metadata.focus,
+      undefined,
+      invalid,
+    );
+  assert.equal(readAttributes(attrs).metadata.focus, undefined);
 });

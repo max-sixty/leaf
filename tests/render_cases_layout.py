@@ -15,6 +15,7 @@ from render_harness import (
     LONG_PAGE,
     leaf_page,
     panel_settled,
+    picture_flagged,
     rgb_pixel,
 )
 
@@ -494,7 +495,7 @@ DRAWING_CONTROL_LAYER = {
 DRAWING_CONTROL_WIDGETS = {
     "lf-test-drawing-control.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 const DrawingControl = Html.component({
   name: 'DrawingControl',
@@ -505,11 +506,11 @@ const DrawingControl = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.button
+    drawRoot(h, (root) => root.children(h.button
       .attrs(offerAttributes('button', 'drawing-control'))
       .attr('id', `${h.props.id ?? ''}-control`)
       .style({ width: '100%' })
-      .children('Inspect'),
+      .children('Inspect'))),
 });
 export default defineWidget('lf-test-drawing-control', DrawingControl);
 """
@@ -832,7 +833,7 @@ AIM_POINT = """(el) => {
 AIMED = (
     """() => document.querySelector("[data-lf-aimed]")?.closest("[id]")?.id ?? null"""
 )
-# A mark round a box, read off the box that draws it as its own outline (surfaces.css,
+# A mark round a box, read off the box that draws it as its own outline (element-marks.css,
 # "Every mark on a box is drawn by the box itself"): the outline's style, width, colour
 # and offset, whether the box cuts it to a gesture's brackets (`brackets`, its
 # `clip-path`), the box's border box (`box`) and `ring`, the rectangle the outline's
@@ -883,7 +884,7 @@ def assert_drawn_in(part, ink, width):
 # suggestion on every example, while a reading of the outline's own element passes
 # vacuously, the outline sitting on a wrapper that draws nothing.
 DRAFT_MARK = """() =>
-  document.querySelector("[data-lf-marked][data-lf-pending]")?.closest("[id]")?.id ?? null"""
+  document.querySelector("[data-lf-mark~=pending]")?.closest("[id]")?.id ?? null"""
 # What the arm says about the next press, in the one property that is on screen before
 # the box is read: the cursor of the deepest element at the point, where the aim stands
 # its hand, and whether that element is in a control, which keeps a cursor of its own
@@ -940,10 +941,14 @@ PAGE_MARKUP = r"""async () => {
                 "lf-binding-seat",
             );
             for (const paint of paints) el.removeAttribute?.(paint);
-            // The layout may copy an anchor name from a stylesheet into inline style
-            // while positioning a comment, which is presentation state too.
+            // Leaf names the box a comment stands against in its inline style
+            // (`nameAnchor`, css-anchors.ts), which is presentation state too. That
+            // write goes through the CSSOM, which reserializes the whole attribute
+            // (`--a:1px` reads back `--a: 1px;`), so inline style is compared by the
+            // declarations it holds, in the browser's own serialization.
             el.style?.removeProperty("anchor-name");
-            if (!el.getAttribute("style")) el.removeAttribute("style");
+            if (el.style?.cssText) el.setAttribute("style", el.style.cssText);
+            else el.removeAttribute("style");
         }
         return c.outerHTML;
     })
@@ -1296,22 +1301,26 @@ def serious_axe_violations(page, skipped_rules=()):
         "iframes": False,
         "rules": {rule: {"enabled": False} for rule in disabled},
     }
-    violations = [
-        {**violation, "document": frame.url}
-        for frame in accessible_documents(page)
-        for violation in axe.run(frame, options=options).response["violations"]
-        if violation["impact"] in {"serious", "critical"}
-    ]
+    violations = []
+    for frame in accessible_documents(page):
+        for violation in axe.run(frame, options=options).response["violations"]:
+            if violation["impact"] not in {"serious", "critical"}:
+                continue
+            violations.append({**violation, "document": frame.url})
+            for node in violation["nodes"]:
+                for selector in node["target"]:
+                    element = frame.evaluate_handle(AXE_TARGET, selector).as_element()
+                    if element is not None:
+                        picture_flagged(
+                            frame.page,
+                            element,
+                            f"{violation['id']}: {axe_selector(selector)}",
+                        )
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
             "  {}: {}".format(
-                ", ".join(
-                    # A target inside a shadow tree arrives as a selector chain
-                    # (a list), one hop per root.
-                    sel if isinstance(sel, str) else " >>> ".join(sel)
-                    for sel in node["target"]
-                ),
+                ", ".join(axe_selector(sel) for sel in node["target"]),
                 node["failureSummary"],
             )
             for node in violation["nodes"]
@@ -1319,6 +1328,12 @@ def serious_axe_violations(page, skipped_rules=()):
         for violation in violations
     )
     return violations, report
+
+
+def axe_selector(selector):
+    """An axe target's selector as one line: a target inside a shadow tree arrives as a
+    selector chain (a list), one hop per root."""
+    return selector if isinstance(selector, str) else " >>> ".join(selector)
 
 
 def accessible_documents(page):
@@ -1356,7 +1371,11 @@ AXE_TARGET = """(selector) => {
 # colour or image, border, shadow, or replaced content. Axe finds what stands over words
 # by geometry and ignores pointer-events, so such a box hides words from it that no
 # reader loses. A painted box over words, as a scroller's edge fade or a margin pin is,
-# covers them for the reader too, where the layer's own rules put it.
+# covers them for the reader too, where the layer's own rules put it. Axe also reads a
+# box's whole extent, where an ancestor's overflow clip leaves the reader only part of it:
+# a shortened line's inline words run on past its ellipsis, under the words beside it.
+# Such a box stands over only the words its visible part reaches; words it reaches only
+# in axe's geometry go unmeasured, as any word beside an ellipsis can.
 UNDER_EMPTY_BOXES = r"""(el) => {
   const paints = (box) => {
     if (/^(img|svg|canvas|video|iframe|object|embed)$/i.test(box.localName)) return true;
@@ -1368,10 +1387,24 @@ UNDER_EMPTY_BOXES = r"""(el) => {
         parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none'
         && seen(s[`border${side}Color`]));
   };
+  const words = el.getBoundingClientRect();
+  const reaches = (box) => {
+    let { left, top, right, bottom } = box.getBoundingClientRect();
+    for (let up = box.parentElement ?? box.getRootNode().host; up;
+         up = up.parentElement ?? up.getRootNode().host) {
+      const s = getComputedStyle(up);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const clip = up.getBoundingClientRect();
+      if (s.overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)];
+      if (s.overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+    }
+    return Math.max(left, words.left) < Math.min(right, words.right)
+      && Math.max(top, words.top) < Math.min(bottom, words.bottom);
+  };
   axe.setup();
   try {
     const over = axe.commons.dom.getTextElementStack(el).flatMap((stack) =>
-      stack.slice(0, stack.indexOf(el)).filter((box) => !box.contains(el)));
+      stack.slice(0, stack.indexOf(el)).filter((box) => !box.contains(el) && reaches(box)));
     return over.length > 0 && !over.some(paints);
   } finally {
     axe.teardown();
@@ -1406,10 +1439,13 @@ def overlapped_words(page):
                 ):
                     continue
                 words = node["target"]
-                if frame.evaluate(
-                    UNDER_EMPTY_BOXES, frame.evaluate_handle(AXE_TARGET, words)
-                ):
-                    unread.append(f"{frame.url}: {' >>> '.join(words)}")
+                element = frame.evaluate_handle(AXE_TARGET, words)
+                if frame.evaluate(UNDER_EMPTY_BOXES, element):
+                    said = " >>> ".join(words)
+                    picture_flagged(
+                        frame.page, element.as_element(), f"unread words: {said}"
+                    )
+                    unread.append(f"{frame.url}: {said}")
     return unread
 
 
@@ -1488,10 +1524,10 @@ def shown_frames(page):
 # refuses it at the door — and no shipped widget makes the mistake, the gate being green.
 # It replaces the scaffold's view, drawing a chrome row after the authored words.
 BADGE_CHROME = """  view: (h) =>
-    h.div.style({ display: "contents" }).children(
+    drawRoot(h, (root) => root.children(
       drawAuthored(h, h.props.children ?? []),
       h.div.class("lf-ui").children("Sent by the reviewer"),
-    ),"""
+    )),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

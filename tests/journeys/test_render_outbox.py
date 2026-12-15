@@ -5,7 +5,6 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_harness import (
-    AVAILABLE_COMMANDS,
     BOARD_PAGE,
     INLINE_PAGE,
     CutOff,
@@ -18,6 +17,7 @@ from render_harness import (
     panel_menu,
     round_trip,
     told,
+    undo_offered,
     write,
 )
 
@@ -136,12 +136,8 @@ def test_a_withdrawal_restores_what_still_stands_not_what_stood_then(browser, se
 
     # Not undo(): the helper ends in round_trip, and this tab's polls are stopped, so
     # what it sends can never come back to it. The offer the helper waits on first is
-    # the part that still applies — a press made before the dispatcher takes ⌘Z is one
-    # it refuses.
-    stale.evaluate(AVAILABLE_COMMANDS)
-    stale.wait_for_function(
-        "() => window.__lfAvailableCommands()['history.undo']?.includes('Mod+z') ?? false"
-    )
+    # the part that still applies — a ⌘Z pressed before it runs Undo runs nothing.
+    undo_offered(stale)
     stale.keyboard.press("ControlOrMeta+z")
     # The server answering the post is the fact this wait consumes.
     _until(stale, lambda t: t.acked >= 2, "heard the server take the undo")

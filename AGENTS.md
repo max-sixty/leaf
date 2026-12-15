@@ -309,6 +309,17 @@ sentence that restates the heading over it.
 
 ## Cross-runtime invariants
 
+### The agent says what it is working on
+
+Only the agent knows which of its items it is still working on
+(`src/leaf/session-lifetime.md`). Once its session ends, it is working on none of them.
+Each prompt the agent gets lists the items it has marked running, and the agent corrects
+any that are wrong. Leaf doesn't infer what the agent is working on from harness events,
+such as a turn ending or the harness reporting no background work. Those events don't
+say which item the work was for, and Leaf misses some of them. A rule that infers from
+them goes wrong on each event it misses, and each fix to it adds one more event to
+watch.
+
 ### The document starts state; the log changes it
 
 Authored markup is initial state and the append-only event log records each change
@@ -423,6 +434,10 @@ fix adds another branch or flag, ask first whether the approach is wrong.
   browser tiers by hand on a shared host. `pnpm run check` runs the three gates
   pre-commit and pytest skip, and both landing paths run it too (`tests/AGENTS.md`,
   "Selecting checks").
+- Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
+  hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
+  seconds. Their pinned oxfmt and ruff are the formatters; `npx prettier` or a bare
+  `ruff format` rewraps lines the hooks won't restore.
 - Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
   asked). Tend reviews each pull request and merges one it approves if CI has passed by
   the time it approves. If CI is still running then, Tend lands the pull request later

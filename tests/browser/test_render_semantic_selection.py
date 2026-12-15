@@ -651,12 +651,12 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_be_focused()
     start = page.locator('#flow [data-id="S"]')
-    expect(start).not_to_have_attribute("data-lf-action-target")
+    expect(start.locator('[data-lf-mark~="action"]')).to_have_count(0)
     expect(page.locator(".lf-composer")).to_be_visible()
     expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Start request")
-    expect(start).to_have_attribute("data-lf-marked", "")
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(page.locator("#flow")).not_to_have_attribute("data-lf-marked")
+    # The draft's contour stands on the node's frame, not on the diagram.
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(page.locator("#flow")).not_to_have_attribute("data-lf-mark")
     assert page.evaluate("() => getSelection().toString()") == ""
     write(page.locator(".lf-fab-input"), "Explain this shape.")
     with sending(page, "the selected shape comment"):
@@ -831,9 +831,14 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
         "needle"
     )
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-live")).to_contain_text(
-        "Selected. n or Shift+n next / previous match, c comment on the selection"
-    )
+    said = page.locator(".lf-live")
+    expect(said).to_contain_text("Selected. ")
+    for keys in (
+        "n next match",
+        "Shift+n previous match",
+        "c comment on the selection",
+    ):
+        expect(said).to_contain_text(keys)
 
     selected_in = """() => {
       const selection = getSelection();
@@ -1084,7 +1089,7 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
 
     page.keyboard.press("q")
     expect(page.locator(".lf-live")).to_have_text(
-        "No q shortcut. The current hints are unchanged."
+        "No q shortcut here. The current hints are unchanged."
     )
     expect(hints).to_have_count(3)
     expect(page.locator(".lf-fab-input")).to_be_hidden()
@@ -1733,11 +1738,14 @@ def test_page_search_highlights_every_match_and_distinguishes_the_active_one(
           const r = [...(CSS.highlights.get('lf-search-active') ?? [])][0];
           return {
             all: CSS.highlights.get('lf-search-match')?.size ?? 0,
-            activeParent: r?.startContainer.parentElement?.localName ?? null,
+            // The part of the suggestion the match lies in; its authored text sits in
+            // drawSource's `display: contents` span beside the part's quiet word.
+            activePart: r?.startContainer.parentElement?.closest('lf-old, lf-new')
+              ?.localName ?? null,
           };
         }"""
     )
-    assert stepped == {"all": 4, "activeParent": "lf-old"}, stepped
+    assert stepped == {"all": 4, "activePart": "lf-old"}, stepped
 
     # A DOM edit under an open search drops stale highlights and element marks on the
     # next repaint.

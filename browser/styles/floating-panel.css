@@ -152,21 +152,6 @@
     flex: none;
     max-height: var(--lf-fp-card-max-height);
     min-height: 0;
-    transition: opacity var(--lf-motion-disclosure);
-  }
-  /* While keyboard focus leaves this document (another pane, another window, or an
-     embedded frame), dim the panel's contents rather than the whole card so its surface
-     stays opaque and legible over underlying page prose (`data-lf-keys-away`,
-     panel/panel-view.ts). The user chose dimming on any focus loss at 0.5 opacity with
-     hover-to-wake over child-iframe-only scope, translucent glass, hiding, or key-chip
-     hiding alone; keeping the card surface opaque avoids overprinting underlying text. */
-  .lf-floating-panel[data-lf-keys-away] .lf-fp-inner {
-    opacity: 0.5;
-  }
-  @media (hover: hover) {
-    .lf-floating-panel[data-lf-keys-away]:hover .lf-fp-inner {
-      opacity: 1;
-    }
   }
   .lf-fp-inner > :not(.lf-fp-opened) {
     flex-shrink: 0;
@@ -215,7 +200,7 @@
   }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
-     (`.lf-fp-row[data-lf-control-focus-visible]`, (0, 4, 0)) suppress it. */
+     (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
   .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       100% 1px no-repeat;
@@ -340,7 +325,6 @@
   .lf-floating-panel[data-lf-search] .lf-fp-field:focus-within {
     outline: var(--lf-focus-ring);
     --lf-ring-at: 0px;
-    --lf-wears-ring: 1;
   }
   .lf-fp-search-surface > input {
     flex: 1;
@@ -352,8 +336,7 @@
     font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
-  .lf-fp-search-surface > input:focus-visible,
-  .lf-fp-search-surface > input[data-lf-focus-visible] {
+  .lf-fp-search-surface > input:focus-visible {
     outline: none;
   }
   /* The search's scope, a chip, and its steps after it stand clear of the field's
@@ -483,17 +466,17 @@
      panel's hairline stays just outside the ring: covering it would stand the ring
      outside the card, whose clip Safari can't widen (`overflow-clip-margin`).
 
-     The field names the row as the box that shows its focus, so the row can give up
-     its line while the ring stands. The ring is the field's slot's (`.lf-fp-field`)
-     rather than the editor's, so Send, standing in the editor's corner, stays put. It
+     The row gives up its line while the ring stands. The ring is the field's slot's
+     (`.lf-fp-field`), which the editor names as its face, rather than the editor's, so
+     Send, standing in the editor's corner, stays put. It
      is drawn on a box laid over what the slot holds (surfaces.css, "A focused box
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
   .lf-fp-field .lf-compose-field > leaf-text {
-    --lf-focus-box: .lf-fp-row;
+    --lf-focus-box: .lf-fp-field;
   }
-  .lf-fp-row[data-lf-control-focus-visible] > .lf-fp-field {
+  .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
     padding-block: var(--lf-thread-pad);
@@ -503,10 +486,9 @@
     border-start-start-radius: var(--lf-r-l);
     border-end-start-radius: var(--lf-r-l);
     background: var(--lf-card);
-    --lf-wears-ring: 1;
   }
   /* As high as Send and the error (response.css) and after them, so over them. */
-  .lf-fp-row[data-lf-control-focus-visible] > .lf-fp-field::after {
+  .lf-fp-row > .lf-fp-field:has(leaf-text:focus)::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -516,15 +498,14 @@
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
   }
-  .lf-floating-panel[data-lf-open]
-    .lf-fp-row[data-lf-control-focus-visible]
-    > .lf-fp-field {
+  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
-  .lf-fp-row[data-lf-control-focus-visible] > .lf-fp-field .lf-compose-field {
+  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
+    outline: none;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row[data-lf-control-focus-visible] {
+  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just over the box
@@ -674,7 +655,7 @@
   .lf-fp-field .lf-compose-field > leaf-text:state(more-below) {
     --lf-fp-fade-bottom: 16px;
   }
-  .lf-fp-field .lf-compose-field > leaf-text[data-lf-focus-visible] {
+  .lf-fp-field .lf-compose-field > leaf-text:focus {
     outline: none;
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
@@ -774,6 +755,142 @@
      ask nothing of them. */
   .lf-fp-field leaf-text[data-lf-says="status"] .lf-fp-standing {
     color: var(--lf-quiet);
+  }
+  /* A walk's stops as pips at the start of the panel's fields (panel-helpers.ts,
+     `StopPips`), in
+     Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
+     user, blue for an open thread whose move isn't theirs, hollow for a draft in the
+     draft's grey and for a settled thread in the muted ink, news's dot on a stop with
+     unread news, and the sheen of work under way on one the agent works on now. The
+     stop the user is at is wider and at full strength in its kind's own colours, and
+     the rest fade, so the side of the eye finds it; the user found a ring around it
+     too faint there.
+     The pips sit centred on the words' line, and on a long walk they narrow to share a
+     fixed strip rather than push the words out; a step redraws them at once
+     (browser/AGENTS.md, "Motion is brief"). */
+  .lf-fp-field .lf-stops {
+    /* Each stop's share of the strip: 18px, less where more stops than fit in 180px
+       share it (`--lf-stops`, their count). */
+    --lf-stop-pitch: min(18px, calc(180px / var(--lf-stops)));
+    /* Each mark's ink, which its pips and a long walk's track take. */
+    --lf-stop-ink-user: var(--lf-ok);
+    --lf-stop-ink-thread: var(--lf-accent);
+    --lf-stop-ink-draft: var(--lf-draft);
+    --lf-stop-ink-settled: var(--lf-muted);
+    --lf-stop-ink-plain: var(--lf-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--lf-stop-pitch) * 0.45);
+    margin-inline-end: 0.5em;
+    vertical-align: middle;
+  }
+  .lf-fp-field .lf-stop {
+    position: relative;
+    flex: none;
+    inline-size: max(2px, calc(var(--lf-stop-pitch) * 0.55));
+    block-size: 10px;
+    border-radius: var(--lf-r-s);
+  }
+  .lf-fp-field .lf-stop:not([data-lf-current]) {
+    opacity: 0.4;
+  }
+  /* The stop's fill stands apart from the stop, so the sheen's mask on work under way
+     leaves news's dot whole. */
+  .lf-fp-field .lf-stop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--lf-stop-ink);
+  }
+  .lf-fp-field .lf-stop {
+    --lf-stop-ink: var(--lf-stop-ink-thread);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="user"] {
+    --lf-stop-ink: var(--lf-stop-ink-user);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="draft"] {
+    --lf-stop-ink: var(--lf-stop-ink-draft);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="settled"] {
+    --lf-stop-ink: var(--lf-stop-ink-settled);
+  }
+  /* A stop with no standing, as a search's match or a widget's stop is, takes the
+     muted ink, so it reads as a place and not as a kind of stop. */
+  .lf-fp-field .lf-stop[data-lf-stop="plain"] {
+    --lf-stop-ink: var(--lf-stop-ink-plain);
+  }
+  .lf-fp-field .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"])::before {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--lf-stop-ink);
+  }
+  .lf-fp-field .lf-stop[data-lf-current] {
+    inline-size: 22px;
+  }
+  /* A hollow stop the user is at stays hollow in its own ink, drawn heavier so it
+     holds among its neighbours: the user found a fill in another colour read as
+     another kind of stop. */
+  .lf-fp-field
+    .lf-stop[data-lf-current]:is(
+      [data-lf-stop="draft"],
+      [data-lf-stop="settled"]
+    )::before {
+    box-shadow: inset 0 0 0 2px var(--lf-stop-ink);
+  }
+  /* A walk of more stops than the strip draws a pip each for (panel-helpers.ts,
+     `StopPips`) draws one track, faded as the pips the user isn't at are and coloured
+     by its stops' marks, with the stop the user is at on it at full strength and the
+     place in figures after it. Track and figures together take about the room the
+     most pips do, so the words after them keep theirs; the track's width is fixed, so
+     the place gaining a digit moves the words and not the stop. */
+  .lf-fp-field .lf-stops[data-lf-track] {
+    gap: 0.5em;
+  }
+  .lf-fp-field .lf-stops-track {
+    position: relative;
+    inline-size: 120px;
+    block-size: 10px;
+  }
+  .lf-fp-field .lf-stops-track::before {
+    content: "";
+    position: absolute;
+    inset-block: 2px;
+    inset-inline: 0;
+    border-radius: var(--lf-r-s);
+    background: var(--lf-track-fill);
+    opacity: 0.4;
+  }
+  .lf-fp-field .lf-stops-track:dir(rtl)::before {
+    scale: -1 1;
+  }
+  .lf-fp-field .lf-stops-track > .lf-stop {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: clamp(
+      0px,
+      calc(var(--lf-stop-at) * 100% - 11px),
+      calc(100% - 22px)
+    );
+  }
+  .lf-fp-field .lf-stops-place {
+    font-variant-numeric: tabular-nums;
+  }
+  /* News's dot stands off its stop's corner, and shrinks with the stop's share until a
+     long walk, where it would read as noise between the stops, draws none; Threads
+     and the leaf still mark the news. */
+  .lf-fp-field .lf-stop > .lf-unread-dot {
+    position: absolute;
+    inset-block-start: -4px;
+    inset-inline-end: -4px;
+    inline-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
+    block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
+    box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
+  }
+  /* The stop the user is at keeps its full strength without the sheen's dimming; the
+     thread they are at, which the walk opens, shows its own work. */
+  .lf-fp-field .lf-stop[data-lf-working]:not([data-lf-current])::before {
+    --lf-sheen-ink: var(--lf-accent);
+    animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);
@@ -1041,8 +1158,8 @@
      the name. They stand further from the presses than those stand from each other, so
      they read as facts about the thread rather than as presses. The name gives way
      first; where it is gone and the part still lacks room, as on a phone beside Next
-     unread and Show on page, the news takes its short form ("1 new", "+1"; held-news.js,
-     `newsNotice`) rather than be cut off. */
+     unread and Show on page, the news keeps its one count ("1 new"; held-news.js,
+     `newsCount`) rather than be cut off. */
   .lf-fp-name > .lf-fp-title {
     flex-shrink: 1000;
   }
@@ -1221,7 +1338,7 @@
   .lf-fp-chooser > select {
     --lf-focus-box: .lf-fp-chooser;
   }
-  .lf-fp-chooser[data-lf-control-focus-visible] {
+  .lf-fp-chooser:has(> select:focus-visible) {
     outline: var(--lf-focus-ring);
   }
   .lf-fp-close[data-lf-unoffered] {
@@ -1274,8 +1391,7 @@
      none on its view either: a key lands on its first row, which wears the ring, or,
      where its only row is a fold's heading, on the view with nothing in it chosen
      (panel/floating-panel.js, `focusView`). Its bands also run past the ring's box to the
-     panel's edges and cut the ring where they cross it.
-     TODO: how Leaf draws focus rings is still being decided, so this may change. */
+     panel's edges and cut the ring where they cross it. */
   .lf-fp-view:focus {
     outline: none;
     box-shadow: none;
@@ -1284,7 +1400,9 @@
     > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
     --lf-focus-box: .lf-fp-stage;
   }
-  .lf-fp-stage[data-lf-control-focus-visible]::after {
+  .lf-fp-stage:not(:has(.lf-rows-group > .lf-rows-head)):has(
+      > .lf-fp-view:not([data-lf-route="thread"]):focus-visible
+    )::after {
     content: "";
     position: absolute;
     inset: 4px;
@@ -1313,10 +1431,10 @@
       transparent 100%
     );
   }
-  .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not([data-lf-awaits]) {
+  .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not(:has(.lf-awaited)) {
     --lf-fp-fade-end: 12px;
   }
-  /* New reply (thread-card.js, `#fitAnswer`) stands on the panel's ground at the view's
+  /* New reply (answers.js, `fit`) stands on the panel's ground at the view's
      foot, pulling past the transcript's horizontal inset to the panel's edges. */
   .lf-fp-view .lf-awaited {
     --lf-awaited-ground: var(--lf-fp-surface);
@@ -1353,9 +1471,9 @@
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
      edge, as reach marks it (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js),
-     the end's while New reply doesn't stand there instead (`data-lf-awaits`). */
+     the end's while New reply doesn't stand there instead (`.lf-awaited`). */
   .lf-fp-view[data-lf-more-above] .lf-thread-jump[data-lf-jump="start"],
-  .lf-fp-view[data-lf-more-below]:not([data-lf-awaits])
+  .lf-fp-view[data-lf-more-below]:not(:has(.lf-awaited))
     .lf-thread-jump[data-lf-jump="end"] {
     opacity: 1;
     visibility: visible;
@@ -1589,6 +1707,9 @@
   }
   .lf-fp-compare {
     font: var(--lf-font-small);
+    /* Holds Compare's width while toggled to Hide (data-lf-room), so centre the
+       shorter label inside that framed pill. */
+    text-align: center;
   }
   /* The panel's own rules. A rule a message holds reads as it does in any thread
      (prose-face.css), so its draft can draw it as it will be sent. */

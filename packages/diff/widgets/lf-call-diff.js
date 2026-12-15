@@ -36,6 +36,7 @@
  * Each row draws its datum marks with the digest of its tree (`datumMarks`). */
 import {
   Command,
+  Component,
   Effect,
   Html,
   Mount,
@@ -48,14 +49,14 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
+  asReadingRegion,
   datumMarks,
   defineWidget,
+  drawRoot,
   InputReading,
   Navigate,
-  asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
@@ -80,25 +81,31 @@ import { diffLocationKey } from "./diff-coordinates.js";
 
 
 
+
 /** A capture's rows: the line that names it, then each call tree's. */
 
 
 
 
 
+const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
+const shortRef = (ref        ) => (FULL_SHA.test(ref) ? ref.slice(0, 7) : ref);
+
 function captureOf(document              )          {
-  const body =
-    (!document.trees.length && document.message) ||
-    `Call diff: ${document.from} → ${document.to}`;
+  const message = !document.trees.length ? document.message : null;
+  const fullBody = message || `Call diff: ${document.from} → ${document.to}`;
+  const label =
+    message || `Call diff: ${shortRef(document.from)} → ${shortRef(document.to)}`;
   const meta             = {
-    body,
-    label: "",
+    rail: "",
+    label,
+    title: label === fullBody ? null : `${document.from} → ${document.to}`,
     key: "meta",
     location: null,
     root: false,
     meta: true,
     status: "unchanged",
-    value: valueDigest(body),
+    value: valueDigest(fullBody),
   };
   const occurrences = new Map                ();
   const groups = document.trees.map(({ entry, tree }) => {
@@ -124,8 +131,9 @@ function captureOf(document              )          {
       const occurrence = occurrences.get(occurrenceKey) ?? 0;
       occurrences.set(occurrenceKey, occurrence + 1);
       const record             = {
-        body: `${indent}${root ? "" : last ? "└─ " : "├─ "}${node.label}`,
+        rail: root ? "" : `${indent}${last ? "└─ " : "├─ "}`,
         label: node.label,
+        title: null,
         value,
         key: JSON.stringify([...keyParts, occurrence]),
         location,
@@ -151,24 +159,123 @@ function captureOf(document              )          {
 const countByStatus = (records              , status        ) =>
   records.filter((record) => record.status === status).length;
 
-function groupLabel(records              ) {
+function groupStat     (h             , records              ) {
   const added = countByStatus(records, "added");
   const removed = countByStatus(records, "removed");
-  const context = records.length - added - removed;
-  return [
-    added ? `${added} added` : "",
-    removed ? `${removed} removed` : "",
-    context ? `${context} context` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const unchanged = records.length - added - removed;
+  return h.span
+    .class("lf-call-group-count")
+    .attr("data-lf-gen", "1")
+    .children(
+      added || removed
+        ? [
+            added ? h.span.class("lf-diff-additions").children(`+${added}`) : null,
+            added && removed ? " " : null,
+            removed ? h.span.class("lf-diff-deletions").children(`−${removed}`) : null,
+          ]
+        : `${unchanged} unchanged`,
+    );
 }
 
 function labelOf(record            ) {
-  if (record.meta) return record.body;
+  if (record.meta) return record.title ? `Call diff: ${record.title}` : record.label;
   const location = record.location ? ` at ${record.location.text}` : "";
   return `${record.status} call ${record.label}${location}`;
 }
+
+// A drawn row's marks make it a datum on a Leaf page (`extending-leaf.md`, "Verbs,
+// `state`, obligations, and bound data"), from `source`, the page source the capture came
+// from.
+const marks = (record            , source               ) => ({
+  "data-lf-status": record.status,
+  ...(record.root && { "data-lf-root": "" }),
+  ...(record.meta && { "data-lf-meta": "" }),
+  ...datumMarks(record.key, source === null ? null : { source, value: record.value }, {
+    label: labelOf(record),
+  }),
+});
+
+// The link to the call's place in the exact patch at `href`, whose plain press is
+// `clicked`. A modified click keeps the link's own meaning, such as opening a new tab.
+function locationLink     (
+  h             ,
+  href        ,
+  record            ,
+  clicked                                                  ,
+) {
+  const location = record.location;
+  if (!location) return null;
+  const key = diffLocationKey(
+    location.path,
+    record.status === "removed" ? "old" : "new",
+    location.line,
+  );
+  return h.a
+    .class("lf-call-location")
+    .attr("href", href)
+    .on(
+      "click",
+      (press) =>
+        press.button === 0 && !press.alt && !press.ctrl && !press.meta && !press.shift
+          ? clicked({ key, text: location.text })
+          : undefined,
+      { preventDefault: true },
+    )
+    .children(location.text);
+}
+
+const RecordRef = strictRef(
+  (value         )                      => typeof value === "object" && value !== null,
+);
+
+const CallRowMessage = UiSchema.TaggedEnum({
+  ClickedLocation: { key: Schema.String, text: Schema.String },
+});
+
+// A call under a root, bound to the diff by its key (`CallDiff`'s `children`), so a
+// capture that moves the call under another root moves its node, and the user on it.
+const CallRow = Html.component({
+  name: "CallRow",
+  props: Schema.Struct({
+    record: RecordRef,
+    href: Schema.String,
+    source: Schema.NullOr(Schema.String),
+  }),
+  model: Schema.Null,
+  message: CallRowMessage,
+  events: CallRowMessage,
+}).make({
+  init: () => null,
+  update: {
+    ClickedLocation: ($, location) => $.emit(CallRowMessage.ClickedLocation(location)),
+  },
+  view: (h) => {
+    const { record, href, source } = h.props;
+    return h.div
+      .class("lf-call-line")
+      .style({ "--lf-call-rail": `${record.rail.length}ch` })
+      .attrs(marks(record, source))
+      .children(
+        h.span
+          .class("lf-call-marker")
+          .attr("aria-hidden", "true")
+          .children(
+            record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
+          ),
+        h.span
+          .class("lf-call-content")
+          .children(
+            h.span
+              .class("lf-call-body")
+              .children([
+                h.span.class("lf-call-rail").children(record.rail),
+                record.label,
+              ]),
+            locationLink(h, href, record, CallRowMessage.ClickedLocation),
+          ),
+      );
+  },
+});
 
 // A capture's rows, compared as themselves.
 const CaptureRef = Schema.NullOr(
@@ -244,57 +351,62 @@ const ReadExpand = Command.make(
 );
 
 // Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
-// and opens the destination root when a new capture moves the user's focused row into a
-// folded root. The mount keeps the datum key of the row the user is on as they move, not
-// the row's node: Effect UI may give it a capture's args after the patch has already
-// replaced that node, and the key still names the row in the new capture.
+// and opens a folded root a new capture moves the user's focused call into: the call is
+// a bound child, so its node, and the user on it, move with it. A root the user folded
+// from its own summary, which keeps their focus, stays folded.
 const FollowFolds = Mount.makeStream(
   "FollowFolds",
   { args: { capture: CaptureRef } },
-  (tools             , _args, changes) =>
+  (_tools             , _args, changes) =>
     Stream.callback                               ((queue) =>
-      Effect.gen(function* () {
-        const box = tools.parentElement;
-        if (!box) return;
-        const refs = yield* Renderer.Refs;
-        let held                = null;
-        const stop = onCurrentLocation((at, cause) => {
-          if (cause === "drop") return;
-          held =
-            at && box.contains(at)
-              ? (at.closest("[data-lf-datum]")?.getAttribute("data-lf-datum") ?? null)
-              : null;
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(stop));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ capture }) =>
-            Effect.gen(function* () {
-              const group = capture?.groups.find(({ children }) =>
-                children.some((record) => record.key === held),
-              );
-              if (group) {
-                const root = Option.getOrNull(
-                  yield* refs.lookup(GroupRef.at(group.root.key)),
-                );
-                if (root && !root.open) root.open = true;
-              }
-              const all = yield* lookupGroups(groupKeys(capture));
-              Queue.offerUnsafe(
-                queue,
-                all.some((root) => !root.open),
-              );
-            }),
-          ),
-        );
-      }),
+      Stream.runForEach(changes, ({ capture }) =>
+        Effect.gen(function* () {
+          const all = yield* lookupGroups(groupKeys(capture));
+          for (const root of all)
+            if (
+              !root.open &&
+              root
+                .querySelector(":scope > .lf-call-group-body")
+                ?.matches(":focus-within")
+            )
+              root.open = true;
+          Queue.offerUnsafe(
+            queue,
+            all.some((root) => !root.open),
+          );
+        }),
+      ),
     ),
 );
+
+const sourceOf = ({ value }               ) => value?.origin?.source ?? null;
+const hrefOf = ({ attrs }               ) => `#${attrs?.diff ?? ""}`;
 
 export const CallDiff = Html.component({
   name: "CallDiff",
   props: CallDiffProps,
   model: CallDiffModel,
   message: CallDiffMessage,
+  children: ({ model, props }) => {
+    const calls = new Map(
+      model.capture?.groups.flatMap(({ children }) =>
+        children.map((record) => [record.key, record]         ),
+      ),
+    );
+    return {
+      calls: Component.childMany(CallRow, {
+        keys: [...calls.keys()],
+        props: (key) => ({
+          record: calls.get(key) ,
+          href: hrefOf(props),
+          source: sourceOf(props),
+        }),
+        onEmit: {
+          ClickedLocation: (location) => CallDiffMessage.ClickedLocation(location),
+        },
+      }),
+    };
+  },
 }).make({
   init: ({ props }) => ({ capture: captured(props), expand: false }),
   onPropsChange: (props, previous) =>
@@ -327,77 +439,25 @@ export const CallDiff = Html.component({
   },
   view: (h, model) => {
     const { capture } = model;
-    const origin = h.props.value?.origin ?? null;
-    const frame = h.div.attr("data-lf-gen", "1").style({ display: "contents" });
     if (!capture)
-      return frame.children(
-        h.div
-          .class("lf-call-line lf-call-missing")
-          .attrs(
-            datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
-          )
-          .children("Waiting for call-diff data."),
-      );
-
-    const href = `#${h.props.attrs?.diff ?? ""}`;
-    const locationLink = (record            ) => {
-      const location = record.location;
-      if (!location) return null;
-      const key = diffLocationKey(
-        location.path,
-        record.status === "removed" ? "old" : "new",
-        location.line,
-      );
-      return h.a
-        .class("lf-call-location")
-        .attr("href", href)
-        .on(
-          "click",
-          // A modified click keeps the link's own meaning, such as opening a new tab.
-          (press) =>
-            press.button === 0 &&
-            !press.alt &&
-            !press.ctrl &&
-            !press.meta &&
-            !press.shift
-              ? CallDiffMessage.ClickedLocation({ key, text: location.text })
-              : undefined,
-          { preventDefault: true },
-        )
-        .children(location.text);
-    };
-    // A drawn row's marks make it a datum on a Leaf page (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data").
-    const marks = (record            ) => ({
-      "data-lf-status": record.status,
-      ...(record.root && { "data-lf-root": "" }),
-      ...(record.meta && { "data-lf-meta": "" }),
-      ...datumMarks(
-        record.key,
-        origin && { source: origin.source, value: record.value },
-        {
-          label: labelOf(record),
-        },
-      ),
-    });
-    const words = (record            , count                = null) => [
-      h.span
-        .class("lf-call-marker")
-        .attr("aria-hidden", "true")
-        .children(
-          record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
+      return drawRoot(h, (root) =>
+        root.children(
+          h.div
+            .class("lf-call-line lf-call-missing")
+            .attrs(
+              datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
+            )
+            .children("Waiting for call-diff data."),
         ),
-      h.span.class("lf-call-body").children(record.body),
-      record.root ? null : locationLink(record),
-      count === null
-        ? null
-        : h.span.class("lf-call-group-count").attr("data-lf-gen", "1").children(count),
-    ];
+      );
 
+    const href = hrefOf(h.props);
+    const source = sourceOf(h.props);
     const { meta, groups } = capture;
     const rows = groups.flatMap(({ root, children }) => [root, ...children]);
     const roots = groups.length;
-    return frame.children(
-      h.div.style({ display: "contents" }).children(
+    return drawRoot(h, (root) =>
+      root.children(
         h.div
           .key("tools")
           .class("lf-call-tools")
@@ -416,32 +476,44 @@ export const CallDiff = Html.component({
               .children(
                 `${counted(roots, "changed root")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
               ),
-            actionPress(
-              h,
-              "symbol",
-              "lf-call-toggle",
-              roots === 1
-                ? `${model.expand ? "Expand" : "Collapse"} call tree`
-                : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
-              { key: "fold-all", action: model.expand ? "expand-all" : "collapse-all" },
-              (press) => press.on("click", CallDiffMessage.ClickedToggleAll()),
-            ),
+            roots > 0
+              ? actionPress(
+                  h,
+                  "symbol",
+                  "lf-call-toggle",
+                  roots === 1
+                    ? `${model.expand ? "Expand" : "Collapse"} call tree`
+                    : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
+                  {
+                    key: "fold-all",
+                    action: model.expand ? "expand-all" : "collapse-all",
+                  },
+                  (press) => press.on("click", CallDiffMessage.ClickedToggleAll()),
+                )
+              : null,
           ),
         h.div
           .key("meta")
           .class("lf-call-line")
-          .attrs(marks(meta))
-          .children(words(meta)),
+          .attrs(marks(meta, source))
+          .children(
+            h.span
+              .class("lf-call-body")
+              .attr("title", meta.title ?? undefined)
+              .children(meta.label),
+          ),
         groups.flatMap(({ root, children }) => [
           // Source navigation and disclosure are separate controls: a link nested in
           // summary disappears from some accessibility readings. The summary stays the
           // tight root datum, and its source control stands beside it rather than
           // around the whole call tree.
-          h.div
-            .key(`location:${root.key}`)
-            .class("lf-call-root-location")
-            .attr("data-lf-status", root.status)
-            .children(locationLink(root)),
+          root.location
+            ? h.div
+                .key(`location:${root.key}`)
+                .class("lf-call-root-location")
+                .attr("data-lf-status", root.status)
+                .children(locationLink(h, href, root, CallDiffMessage.ClickedLocation))
+            : null,
           h.details
             .key(`group:${root.key}`)
             .ref(GroupRef.at(root.key))
@@ -454,21 +526,15 @@ export const CallDiff = Html.component({
             .children(
               h.summary
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
-                .attrs(marks(root))
-
-                .children(words(root, groupLabel([root, ...children]))),
+                .attrs(marks(root, source))
+                .children(
+                  h.span.class("lf-call-body").children(root.label),
+                  groupStat(h, [root, ...children]),
+                ),
               h.div
                 .class("lf-call-group-body lf-text-scroller")
                 .pipe(asReadingRegion({ name: "" }))
-                .children(
-                  children.map((record) =>
-                    h.div
-                      .key(record.key)
-                      .class("lf-call-line")
-                      .attrs(marks(record))
-                      .children(words(record)),
-                  ),
-                ),
+                .children(children.map((record) => h.children.calls(record.key))),
             ),
         ]),
       ),

@@ -4,8 +4,8 @@
 lf-dial {
   display: block;
 }
-/* Reserve the bar's row before upgrade so first paint does not shift. */
-html[data-lf-interactive] lf-dial:not([data-lf-rendered])::before {
+/* Reserve the bar's row while the dial's code loads so its arrival does not shift. */
+html[data-lf-interactive] lf-dial[inert]::before {
   content: "";
   display: block;
   min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
@@ -89,7 +89,7 @@ html[data-lf-interactive] lf-dial:not([data-lf-rendered])::before {
   opacity: 0.22;
   transition: opacity var(--lf-motion-disclosure) ease;
 }
-details[data-lf-dial-ghost="comes"] > summary,
+details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-more[data-lf-dial-ghost="comes"] {
   outline: 1.5px dashed var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);

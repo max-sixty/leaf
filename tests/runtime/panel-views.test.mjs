@@ -223,7 +223,7 @@ test("MenuView renders seated controls, copy row, and groups", () =>
       s.click(Locator.attr("data-lf-row", "errors"));
       s.emitted({ _tag: "PressedErrors" });
       s.click(Locator.attr("data-lf-row", "versions"));
-      s.emitted({ _tag: "PressedControl", key: "versions" });
+      s.emitted({ _tag: "PressedControl", key: "versions", binding: null });
       s.click(Locator.attr("data-lf-row", "group:navigate"));
       s.emitted({ _tag: "PressedGroup", name: "navigate" });
       s.mounted(WatchCopy, "copied");
@@ -310,7 +310,7 @@ test("MenuView renders a group subview without a search footer", () =>
     (s) => {
       s.expect(Locator.tag("hr")).toHaveCount(0);
       s.click(Locator.attr("data-lf-row", "leaves"));
-      s.emitted({ _tag: "PressedControl", key: "leaves" });
+      s.emitted({ _tag: "PressedControl", key: "leaves", binding: null });
     },
   ));
 

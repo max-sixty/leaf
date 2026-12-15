@@ -2,6 +2,7 @@
    newest: after a newer gesture, once that one is taken back. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { wireInput } from "/runtime/annotations/composing/input.js";
@@ -11,13 +12,27 @@ import {
   rewriteContext,
   saveDraft,
 } from "/runtime/records/drafts.js";
-import { restoresDiscardIn } from "/runtime/records/draft-delivery.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
-import { createUndo } from "/runtime/records/undo.js";
+import { UndoKeys, createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
+import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { hostKeyboard } from "./keyboard-host.mjs";
+import { handKey } from "/runtime/base/field-keys.js";
+
+// What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
+const control = {
+  types: true,
+  names: false,
+  steps: [],
+  presses: [],
+  expanded: null,
+  rtl: false,
+};
 
 applicationState.setPhase("ready");
 
@@ -61,8 +76,6 @@ const undo = createUndo({
   post: () => {
     throw new Error("A discard never reaches the log");
   },
-  stateApplying: () => false,
-  unaccountedGesture: () => false,
   resumeDraft: async (ctx) => {
     visits.push(ctx);
   },
@@ -156,15 +169,38 @@ test("a discard made while no undo list is held is ordered once the list arrives
   clearDraft(rewriteContext("between"));
 });
 
-test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched box", async (t) => {
+// ⌘Z pressed where the user stands, as the keyboard hears it, and what it runs done.
+const pressUndo = async () => {
+  handKey(
+    new window.KeyboardEvent("keydown", { key: "z", ctrlKey: true, cancelable: true }),
+  );
+  await setImmediate();
+};
+
+test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
+  await hostKeyboard(t, UndoKeys, undo.layer);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);
   applicationState.adopt(reading(["base"]));
   await discard("first", "First discarded rewrite");
   await discard("second", "Second discarded rewrite");
 
-  // Reopening an untouched editor for the newest discard yields ⌘Z to undo; typing
-  // reclaims ⌘Z, and a different editor never yields it.
+  // In an untouched editor reopened for the newest discard, ⌘Z runs undo; typing makes
+  // it the box's own again, and in a different editor it is never undo's. Each is read
+  // as the keyboard reads a key pressed in the box, from the scopes reported to it.
+  const undoes = async (input) => {
+    // What the root draws as the box's report changes, which no mocked timer holds.
+    await setImmediate();
+    const location = {
+      on: input.getAttribute(KEY_SCOPE).split(" "),
+      control,
+      around: [],
+    };
+    const scopes = keyReading(readAtom)?.input.scopes ?? [];
+    return readKeys({ location, scopes }, true).bindings.some(
+      ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
+    );
+  };
   const openEditor = (id) => {
     const node = document.createElement("div");
     const actions = document.createElement("span");
@@ -186,11 +222,11 @@ test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched
   const reopenedSecond = openEditor("second");
   const reopenedFirst = openEditor("first");
   try {
-    assert.equal(restoresDiscardIn(readAtom, reopenedSecond.input), true);
-    assert.equal(restoresDiscardIn(readAtom, reopenedFirst.input), false);
+    assert.equal(await undoes(reopenedSecond.input), true);
+    assert.equal(await undoes(reopenedFirst.input), false);
     reopenedSecond.input.value = "Fresh typing";
     reopenedSecond.input.dispatchEvent(new Event("input", { bubbles: true }));
-    assert.equal(restoresDiscardIn(readAtom, reopenedSecond.input), false);
+    assert.equal(await undoes(reopenedSecond.input), false);
   } finally {
     reopenedSecond.dispose();
     reopenedFirst.dispose();
@@ -200,23 +236,23 @@ test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched
   // LIFO recovery across interleaved newer logged gestures.
   applicationState.adopt(reading(["between", "base"]));
   await discard("third", "Third discarded rewrite");
-  await undo.undoLast();
+  await pressUndo();
   assert.equal(loadDraft(rewriteContext("third"))?.text, "Third discarded rewrite");
   clearDraft(rewriteContext("third"));
 
   // "between" stands ahead of "second" and "first" until taken back.
   const blocked = openEditor("second");
   try {
-    assert.equal(restoresDiscardIn(readAtom, blocked.input), false);
+    assert.equal(await undoes(blocked.input), false);
     applicationState.adopt(reading(["base"]));
-    assert.equal(restoresDiscardIn(readAtom, blocked.input), true);
+    assert.equal(await undoes(blocked.input), true);
   } finally {
     blocked.dispose();
   }
-  await undo.undoLast();
+  await pressUndo();
   assert.equal(loadDraft(rewriteContext("second"))?.text, "Second discarded rewrite");
   clearDraft(rewriteContext("second"));
-  await undo.undoLast();
+  await pressUndo();
   assert.equal(loadDraft(rewriteContext("first"))?.text, "First discarded rewrite");
   clearDraft(rewriteContext("first"));
 });

@@ -1,6 +1,7 @@
 """Opaque samples use ordinary native delivery and reconnect after a reload."""
 
 import json
+import re
 
 import pytest
 from journeys.test_render_sample_delivery import sample_records
@@ -93,6 +94,7 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
     expect(sample.locator(".lf-sample-failure")).to_contain_text(
         "Sample startup failed"
     )
+    expect(sample.locator("iframe")).not_to_have_attribute("src", re.compile(".*"))
     assert page.evaluate("window.sampleFailure") == {
         "target": True,
         "failure": "Sample startup failed",
@@ -105,6 +107,109 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
     assert failure["sample"] in failure["error"]["stack"]
     assert records[-1]["sample"] == failure["sample"]
     consume_browser_errors(page, "Sample startup failed")
+
+
+def test_a_sample_whose_entry_module_fails_to_load_reports_its_failure(browser, serve):
+    """A sample whose entry module never loads has no runtime to say so: its bootstrap
+    reports the fault across the port, so the host shows the failure rather than
+    waiting on a document that never starts, and retires the frame that held it."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+
+    def entry(route):
+        if route.request.frame.parent_frame is None:
+            route.continue_()
+        else:
+            route.abort()
+
+    context.route("**/leaf.js*", entry)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Failed sample entry",
+                """
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>""",
+            )
+        ),
+        context=context,
+        upgraded=False,
+    )
+    sample = page.locator("#practice")
+    expect(sample.locator(".lf-sample-failure")).to_contain_text(
+        "entry module did not load"
+    )
+    expect(sample.locator("iframe")).not_to_have_attribute("src", re.compile(".*"))
+    consume_browser_errors(page, "net::ERR_FAILED")
+
+
+def test_a_block_sample_switched_to_a_window_scrolls_inside(browser, serve):
+    """A block sample hides its own scrollbar, since its frame takes its page's height;
+    Full view makes it a window, which scrolls inside, and Return to page makes it a
+    block again."""
+    filler = "".join(f"<p>Line {i} of a long page.</p>" for i in range(80))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Block sample",
+                f"""
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample><h1>Practice page</h1>{filler}</template>
+</lf-sample>""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    root = sample.frame_locator("iframe").locator(":root")
+    expect(root).to_have_css("overflow-y", "hidden")
+    sample.get_by_role("button", name="Full view", exact=True).click()
+    expect(root).not_to_have_css("overflow-y", "hidden")
+    box = sample.locator("iframe").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 300)
+    expect(root).to_have_js_property("scrollTop", 300)
+    sample.get_by_role("button", name="Return to page", exact=True).click()
+    expect(root).to_have_css("overflow-y", "hidden")
+
+
+def test_full_view_keeps_the_sample_s_room_in_the_page(browser, serve):
+    """Full view lifts the sample into a modal window and holds the height it stood at
+    in the page, so what follows it doesn't move up beneath the window, and Return to
+    page puts it back where it stood."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Held sample",
+                """
+<h1>Containing page</h1>
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>
+<p id="after">The paragraph after the sample.</p>
+""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    after = page.locator("#after")
+    top = after.bounding_box()["y"]
+    sample.get_by_role("button", name="Full view", exact=True).click()
+    expect(sample.locator("dialog.lf-sample-view")).to_have_js_property("open", True)
+    page.wait_for_function(
+        "() => document.querySelector('#practice > .lf-sample-view').matches(':modal')"
+    )
+    assert after.bounding_box()["y"] == pytest.approx(top, abs=1)
+    sample.get_by_role("button", name="Return to page", exact=True).click()
+    page.wait_for_function(
+        "() => !document.querySelector('#practice > .lf-sample-view').matches(':modal')"
+    )
+    expect(sample.locator("dialog.lf-sample-view")).to_have_js_property("open", True)
+    assert after.bounding_box()["y"] == pytest.approx(top, abs=1)
 
 
 def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):

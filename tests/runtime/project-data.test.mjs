@@ -12,7 +12,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { datumMarks, InputReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  drawRoot,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
@@ -22,24 +27,24 @@ import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { settled } from "./keyboard-host.mjs";
+import { mountRoot } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
-const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
+const { acceptData } = await import("/runtime/host/data.js");
+const { notifyDataSubscribers } = await import("./data-delivery.mjs");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { datumAimTarget, projectedDatum, resolveAnchor } =
   await import("/runtime/readings/anchor-resolution.js");
-// Leaf's own shadow stages, which the page's walk watches as the page does.
-await import("/runtime/stage-integration.js");
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
   void provideDocumentLayer(document, layer);
-const { shadowStage } = await import("/runtime/dom/shadow-stage.js");
+const { shadowStage } = await import("/runtime/shadow-stage.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
 
@@ -51,9 +56,7 @@ const parse = (html) => {
 
 const settle = async () => {
   await whenApplicationPresented();
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await afterDraw(() => {});
+  await drawSettled();
 };
 
 // Write `marks` (`datumMarks`) on `node`, as a widget that commits its own nodes does.
@@ -177,8 +180,12 @@ test("a value drawn after a newer one arrived names the value it shows", async (
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.onMount(
-          DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.onMount(
+              DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+            ),
+          ),
         ),
     }),
   );
@@ -190,12 +197,13 @@ test("a value drawn after a newer one arrived names the value it shows", async (
   );
   try {
     await settle();
-    const widget = main.querySelector("#note");
+    // The widget draws its element anew once its code arrives.
+    const widget = () => main.querySelector("#note");
     await notifyDataSubscribers();
-    while (!widget.querySelector("p"))
+    while (!widget().querySelector("p"))
       await new Promise((resolve) => setTimeout(resolve, 0));
     const read = () => {
-      const p = widget.querySelector("p");
+      const p = widget().querySelector("p");
       return [p.textContent, p.dataset.lfValue];
     };
     const first = read();
@@ -264,13 +272,17 @@ test("a value the widget holds keeps its source and revision however many newer 
             $.model.held?.value == null ? $.set({ held: $.props.value ?? null }) : $,
         },
         view: (h, { held }) =>
-          h.div.children(
-            h.p
-              .attrs(datumMarks("row", held?.origin ?? null))
-              .children(JSON.stringify(held?.value ?? null)),
-            h.span
-              .class("current")
-              .children(JSON.stringify(h.props.value?.value ?? null)),
+          drawRoot(h, (root) =>
+            root.children(
+              h.div.children(
+                h.p
+                  .attrs(datumMarks("row", held?.origin ?? null))
+                  .children(JSON.stringify(held?.value ?? null)),
+                h.span
+                  .class("current")
+                  .children(JSON.stringify(h.props.value?.value ?? null)),
+              ),
+            ),
           ),
       }),
     );
@@ -425,9 +437,62 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   document.body.replaceChildren();
 });
 
-// A datum a widget hasn't drawn is judged by the item the widget offers for it, and by
-// nothing else it drew: another row says nothing of what the datum shows.
-test("an undrawn datum is judged by the item its widget offers for it alone", () => {
+// A widget's seat associates its `<tag>` with the data the widget draws and its module's
+// `standIn` option (host/widget-seat.js), as this stands in for here.
+const seatedData = (widget, standIn, data = {}) => {
+  widget.lfDrawn = {
+    source: { tag: widget.localName, key: widget.id, attrs: {}, children: [] },
+    widget: { data, standIn },
+  };
+};
+
+// A datum a widget hasn't drawn stands where its data says: on the first drawn place
+// its module's `standIn` names for it, on the widget as outdated once the data no
+// longer holds it, and on the widget where the data holds it but shows nothing of it.
+test("an undrawn datum stands where its widget's data says, and is outdated once the data no longer holds it", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
+      <p>Other row</p><p>Head</p>
+    </lf-marked></main>`;
+  const widget = document.querySelector("#partial");
+  const [other, head] = widget.querySelectorAll("p");
+  mark(other, datumMarks("other", null));
+  mark(head, datumMarks("head", null));
+  const anchor = { section: "partial", datum: "line" };
+  const data = { rows: { value: "the rows", origin: null } };
+  const asked = [];
+  // The nearest place first: a line its file's head stands in for, the line itself not
+  // drawn, as a diff's folded file shows its head alone.
+  seatedData(
+    widget,
+    (key, held) => {
+      asked.push([key, held]);
+      return key === "line" ? ["line-alias", "head"] : "gone";
+    },
+    data,
+  );
+  const folded = resolveAnchor(anchor);
+  assert.equal(folded?.status, "fallback");
+  assert.equal(folded?.element, head);
+  assert.deepEqual(asked[0], ["line", data]);
+  // A line the data no longer holds, as a revision removes it, reads as outdated.
+  seatedData(widget, () => "gone", data);
+  const removed = resolveAnchor(anchor);
+  assert.equal(removed?.status, "outdated");
+  assert.equal(removed?.element, widget);
+  // A key the data holds but shows nothing for stands on the widget.
+  seatedData(widget, () => [], data);
+  const held = resolveAnchor(anchor);
+  assert.equal(held?.status, "fallback");
+  assert.equal(held?.element, widget);
+  document.body.replaceChildren();
+});
+
+// A datum a widget hasn't drawn is judged by the place its data says stands in for it,
+// and by nothing else it drew: another row says nothing of what the datum shows.
+test("an undrawn datum is judged by the place its widget's data says stands in for it alone", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -446,16 +511,13 @@ test("an undrawn datum is judged by the item its widget offers for it alone", ()
     source: "rows",
     value: "aaaaaaaaaaaaaaaa",
   };
+  seatedData(widget, () => []);
   assert.equal(resolveAnchor(anchor)?.status, "fallback");
-  // The widget offers the head of the line's file, drawn from the later revision.
-  widget.lfDataDatum = (key) => (key === "line" ? head : null);
-  assert.equal(resolveAnchor(anchor)?.status, "outdated");
-  // Or it offers the closed file itself, judged by the head it holds.
-  const file = document.createElement("section");
-  head.replaceWith(file);
-  file.append(head);
-  widget.lfDataDatum = (key) => (key === "line" ? file : null);
-  assert.equal(resolveAnchor(anchor)?.status, "outdated");
+  // The head of the line's file stands in, drawn from the later revision.
+  seatedData(widget, (key) => (key === "line" ? ["head"] : "gone"));
+  const outdated = resolveAnchor(anchor);
+  assert.equal(outdated?.status, "outdated");
+  assert.equal(outdated?.element, head);
   document.body.replaceChildren();
 });
 
@@ -637,12 +699,11 @@ test("a row moved out of its widget in one step presents the widget again", asyn
   row.textContent = "Row a";
   mark(row, datumMarks("a", null));
   widget.append(row);
-  const tick = () => new Promise((resolve) => setTimeout(resolve));
-  await tick();
+  await settled();
   document.body.setAttribute("data-lf-presented", "");
   presented = 0;
   document.querySelector("#plain").append(row);
-  await tick();
+  await settled();
   assert.equal(projectedDatum(widget, "a"), null);
   assert.equal(presented, 1);
   document.body.removeAttribute("data-lf-presented");
@@ -714,7 +775,6 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
       refuse: () => {},
     }),
   );
-  const tick = () => new Promise((resolve) => setTimeout(resolve));
   for (const into of ["standing", "made"]) {
     document.body.innerHTML =
       '<main><lf-marked id="one"></lf-marked><lf-marked id="two"></lf-marked>' +
@@ -727,7 +787,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
       widget.append(row);
       return row;
     });
-    await tick();
+    await settled();
     document.body.setAttribute("data-lf-presented", "");
     presented = 0;
     const plain = document.querySelector("#plain");
@@ -739,7 +799,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
       row.removeAttribute("data-lf-projection");
       row.textContent = "Other words";
     }
-    await tick();
+    await settled();
     assert.deepEqual(
       {
         found: widgets.map((widget) => projectedDatum(widget, "a")),
@@ -829,38 +889,37 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
       <details><summary>Two</summary><lf-marked id="two">${row}</lf-marked></details>
       <lf-marked id="shown">${row}</lf-marked>
     </main>`;
-  const tick = () => new Promise((resolve) => setTimeout(resolve));
   // The page has presented once, which read every widget's data as it then stood.
-  await tick();
+  await settled();
   document.body.setAttribute("data-lf-presented", "");
   let arrive = () => {};
   deferredArrival(new Promise((resolve) => (arrive = resolve)));
 
   document.querySelector("#one p").dataset.lfDatum = "b";
-  await tick();
+  await settled();
   document.querySelector("#two p").dataset.lfDatum = "b";
-  await tick();
+  await settled();
   assert.equal(presented.length, 0);
 
   let arrived = false;
   void whenArrived().then(() => (arrived = true));
   arrive();
-  await tick();
+  await settled();
   assert.equal(presented.length, 1);
   assert.equal(arrived, false);
   finishPresenting();
-  await tick();
+  await settled();
   assert.equal(arrived, true);
 
   // With nothing arriving, a closed draw is presented as soon as it is made, and a
   // shown one always is.
   document.querySelector("#one p").dataset.lfDatum = "c";
-  await tick();
+  await settled();
   assert.equal(presented.length, 2);
   finishPresenting();
   deferredArrival(new Promise((resolve) => (arrive = resolve)));
   document.querySelector("#shown p").dataset.lfDatum = "b";
-  await tick();
+  await settled();
   assert.equal(presented.length, 3);
   arrive();
   await whenArrived();
@@ -910,20 +969,24 @@ const adoptRecords = ({ delivered = true } = {}) => {
       update: {},
       view: (h) => {
         const origin = h.props.record?.origin ?? null;
-        return h.div.children(
-          h.p
-            .attrs(
-              datumMarks(
-                "label",
-                origin && {
-                  source: origin.source,
-                  value: valueDigest(h.props.record?.value?.label),
-                },
-              ),
-            )
-            .children(h.props.record?.value?.label ?? ""),
-          h.p.attrs(datumMarks("whole", origin)).children("whole"),
-          h.textarea.key("words"),
+        return drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h.p
+                .attrs(
+                  datumMarks(
+                    "label",
+                    origin && {
+                      source: origin.source,
+                      value: valueDigest(h.props.record?.value?.label),
+                    },
+                  ),
+                )
+                .children(h.props.record?.value?.label ?? ""),
+              h.p.attrs(datumMarks("whole", origin)).children("whole"),
+              h.textarea.key("words"),
+            ),
+          ),
         );
       },
     }),
@@ -947,10 +1010,14 @@ const adoptRecords = ({ delivered = true } = {}) => {
       init: () => 0,
       update: { Published: ($) => $.model + 1 },
       view: (h) =>
-        h.button
-          .class("publish")
-          .on("click", RecordsMessage.Published())
-          .children("Publish"),
+        drawRoot(h, (root) =>
+          root.children(
+            h.button
+              .class("publish")
+              .on("click", RecordsMessage.Published())
+              .children("Publish"),
+          ),
+        ),
     }),
   );
 };
@@ -1186,20 +1253,27 @@ const adoptRows = () => {
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.children(
-          // Keyed by place, so two rows may carry one datum key.
-          (h.props.value?.value?.rows ?? []).map((row, at) =>
-            h.p
-              .key(String(at))
-              .attrs(
-                datumMarks(
-                  row.id,
-                  h.props.value?.origin
-                    ? { source: h.props.value.origin.source, value: valueDigest(row) }
-                    : null,
-                ),
-              )
-              .children(row.text),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              // Keyed by place, so two rows may carry one datum key.
+              (h.props.value?.value?.rows ?? []).map((row, at) =>
+                h.p
+                  .key(String(at))
+                  .attrs(
+                    datumMarks(
+                      row.id,
+                      h.props.value?.origin
+                        ? {
+                            source: h.props.value.origin.source,
+                            value: valueDigest(row),
+                          }
+                        : null,
+                    ),
+                  )
+                  .children(row.text),
+              ),
+            ),
           ),
         ),
     }),
@@ -1330,10 +1404,14 @@ test("each drawing of a message answers for the rows it draws", async () => {
       init: () => false,
       update: { Pressed: ($) => !$.model },
       view: (h, alike) =>
-        h.div.children(
-          h.button.on("click", Pressed.Pressed()).children("Alike"),
-          h.p.attrs(datumMarks("a", null)).children("One"),
-          h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h.button.on("click", Pressed.Pressed()).children("Alike"),
+              h.p.attrs(datumMarks("a", null)).children("One"),
+              h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+            ),
+          ),
         ),
     }),
   );

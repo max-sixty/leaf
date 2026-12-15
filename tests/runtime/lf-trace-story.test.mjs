@@ -6,15 +6,17 @@
    (tests/browser/test_render_playwright_trace.py, tests/journeys/). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
-import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { Busy, Kept } from "/runtime/effect-widget.js";
+import { acceptData } from "/runtime/host/data.js";
+import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Trace,
@@ -129,18 +131,36 @@ const here = (model) => model.views[model.scope ?? ""] ?? {};
  *  (lf-trace.ts, `keptOf`). @param {any} s */
 const kept = (s) => /** @type {any} */ (keptOf(s.model));
 
+// Answer each travel a moment's press ran (`TravelToTraceMoment`) with no move, and
+// return the bookmarks they went to.
+const settleTravels = (s) =>
+  s.pending
+    .filter(({ command }) => JSON.stringify(command).includes("TravelToTraceMoment"))
+    .map(({ command }) => {
+      s.resolve(command, Component.noop);
+      return command.args.bookmark;
+    });
+
 /** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
 const settleKept = (s) => {
   const cmd = Kept.set(
     {
       id: s.current.props.id ?? "walk",
       name: "view",
-      tag: "lf-trace",
       scope: undefined,
     },
     keptOf(s.model),
   );
   s.expectExact(cmd).resolve(cmd, Component.noop);
+};
+
+/** A step one capture back and one on again, each resolving the view it has the tab
+ *  keep, so a test reaches the capture it asserts about by real steps. @param {any} s */
+const stepBackAndOn = (s) => {
+  for (const delta of [-1, 1]) {
+    s.send({ _tag: "Stepped", delta });
+    settleKept(s);
+  }
 };
 
 test("a step moves the playhead to the next capture, and the tab keeps where it stands", () =>
@@ -169,7 +189,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () => {
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
@@ -197,7 +217,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(here(kept(s)).cursorTime, 1110);
   });
 
-  // In Scene, HoldPresentation holds until `CommittedPicture` clears the pending image.
+  // In Scene, Busy holds until `CommittedPicture` clears the pending image.
   const ViewPicture = Mount.make("ViewTracePicture", { args: Schema.Any }, () =>
     Effect.succeed(Component.noop),
   );
@@ -209,19 +229,21 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     })),
   };
   const scene = Scene.start(Trace, { ...props, value: read(withUrls) });
-  assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+  scene.shared(InKeyScope, false);
+  scene.shared(ScopeBindings, {});
+  scene.shared(AdvertisesKeys, true);
+  assert.equal(Scene.children(scene.view, Busy).length, 1);
   scene.mounted(ViewPicture, {
     _tag: "CommittedPicture",
     id: "i1",
     viewed: true,
-    focused: false,
   });
-  assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+  assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 300 });
     s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
@@ -232,7 +254,7 @@ test("a frame that fails to decode takes no capture's place, and playback moves 
 
 test("pausing keeps where playback stood for the tab", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 50 });
     assert.equal(kept(s), undefined);
@@ -243,7 +265,7 @@ test("pausing keeps where playback stood for the tab", () =>
 
 test("a press on Play carries what it saw as the pointer went down across a clock change", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "PressedPlay", pointerId: 3 });
     // Playback ends before the click that ends the press.
@@ -269,18 +291,19 @@ test("a moment from the list settles on its capture, names its key, and brings i
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "done" }),
       );
+      // The press travels to the moment once its capture stands.
+      assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.chosenBookmark, 0);
-      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 1 });
-      // A second visit before the first lands replaces it.
+      // A second visit travels again.
       s.send({ _tag: "PressedMoment", index: 0 });
       s.sent(
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "done" }),
       );
+      assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
-      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 2 });
     },
     {
       bookmarks: [
@@ -338,8 +361,7 @@ test("a view the tab kept waits for its recording to arrive", () =>
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "before"));
     },
     { kept: { view: saved }, value: undefined },
@@ -363,8 +385,7 @@ test("a paired moment lands once a later delivery of the archive holds its targe
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
       s.send({ _tag: "Paired", key: null }).expectNone();
@@ -412,7 +433,7 @@ test("a page with no image shows none, so no capture stands for it", () =>
     (s) => {
       s.send({ _tag: "ChoseScope", scope: "page" });
       settleKept(s);
-      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
       assert.equal(s.model.shown, "i1");
       s.send({ _tag: "ChoseScope", scope: "blank" });
       settleKept(s);
@@ -422,11 +443,6 @@ test("a page with no image shows none, so no capture stands for it", () =>
     { value: read(twoPages) },
   ));
 
-const settled = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await afterDraw(() => {});
-};
 // Gives happy-dom's form internals the validity the scope chooser's radios read, and
 // says how to take it back.
 const formInternals = () => {
@@ -518,21 +534,21 @@ test("a recording taken out and put back in a later task keeps how the user look
   const pace = () =>
     /** @type {HTMLSelectElement} */ (el().querySelector(".lf-trace-pace select"));
   try {
-    await settled();
+    await drawSettled();
     assert.equal(position(), "0.300 s");
     const moments = el().querySelectorAll(".lf-trace-bookmark");
     /** @type {HTMLButtonElement} */ (moments[1]).click();
     pace().value = "review";
     pace().dispatchEvent(new Event("change", { bubbles: true }));
-    await settled();
+    await drawSettled();
     assert.equal(position(), "1.100 s");
     // Away past a microtask, the root closes, as a thread view that closes takes its
     // message's widgets out until it opens again.
     tree.revise([]);
-    await settled();
+    await drawSettled();
     assert.equal(container.querySelector("lf-trace"), null);
     tree.revise(parse(traceMarkup));
-    await settled();
+    await drawSettled();
     assert.equal(position(), "1.100 s");
     assert.equal(pace().value, "review");
     assert.equal(
@@ -544,10 +560,7 @@ test("a recording taken out and put back in a later task keeps how the user look
   } finally {
     tree.close();
     container.remove();
-    documentRuntime.registry.set(
-      Kept.family({ tag: "lf-trace", id: traceId, name: "view" }),
-      undefined,
-    );
+    documentRuntime.registry.set(Kept.family({ id: traceId, name: "view" }), undefined);
     restore();
   }
 });
@@ -566,6 +579,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "chosen" }),
       );
+      settleTravels(s);
       settleKept(s);
       s.props((given) => ({
         ...given,
@@ -580,8 +594,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.deepEqual(
         [here(s.model).selected, s.model.compared],
         [phase("click", "after"), "chosen"],
@@ -599,8 +612,7 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
     (s) => {
       s.send({ _tag: "SetInspection", view: null }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).image, null);
     },
     { value: undefined, kept: { view: zoomed } },
@@ -870,11 +882,10 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
   tpl.innerHTML = `<lf-trace id="${traceId}" label="Checkout recording" source="${sourceId}"><lf-trace-bookmark label="Ask entered" group="enter-ask"></lf-trace-bookmark></lf-trace>`;
   const tree = mountTree(container, walkSource(tpl.content));
   try {
-    await settled();
+    await drawSettled();
     const el = /** @type {HTMLElement} */ (container.querySelector("lf-trace"));
-    const frame = el.querySelector(".lf-trace-frame");
-    assert.equal(frame?.getAttribute("role"), "region");
-    assert.equal(frame?.getAttribute("aria-label"), "Checkout recording");
+    assert.equal(el.getAttribute("role"), "region");
+    assert.equal(el.getAttribute("aria-label"), "Checkout recording");
     const viewer = el.querySelector(".lf-trace-viewer");
     assert.ok(viewer?.hasAttribute("hidden"));
     const momentButton = el.querySelector(".lf-trace-bookmark");
@@ -895,7 +906,7 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
       3,
     );
     await notifyDataSubscribers();
-    await settled();
+    await drawSettled();
     assert.equal(el.querySelector(".lf-trace-viewer")?.hasAttribute("hidden"), false);
     assert.equal(
       el.querySelector(".lf-trace-viewer")?.getAttribute("href"),
@@ -904,10 +915,38 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
   } finally {
     tree.close();
     container.remove();
-    documentRuntime.registry.set(
-      Kept.family({ tag: "lf-trace", id: traceId, name: "view" }),
-      undefined,
-    );
+    documentRuntime.registry.set(Kept.family({ id: traceId, name: "view" }), undefined);
+    restore();
+  }
+});
+
+test("a labelled recording is a region unless its author gave it a role", async () => {
+  adoptRegistry({
+    "lf-trace": {
+      content: "members",
+      inputs: {
+        trace: { contract: "playwright-trace", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-trace": true },
+  });
+  const restore = formInternals();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<lf-trace label="Checkout recording"></lf-trace>' +
+    '<lf-trace label="Login recording" role="figure"></lf-trace>';
+  const tree = mountTree(container, walkSource(tpl.content));
+  try {
+    await drawSettled();
+    const [labelled, authored] = container.querySelectorAll("lf-trace");
+    assert.equal(labelled?.getAttribute("role"), "region");
+    assert.equal(authored?.getAttribute("role"), "figure");
+    assert.equal(authored?.getAttribute("aria-label"), "Login recording");
+  } finally {
+    tree.close();
+    container.remove();
     restore();
   }
 });

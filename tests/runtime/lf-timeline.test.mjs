@@ -46,11 +46,12 @@ const lanes = (list) =>
 
 const run = (label, list) => `<lf-run label="${label}">${lanes(list)}</lf-run>`;
 
-/** Draws the timeline whose authored content is `markup`, as a page would. */
-const timeline = (markup, start) => {
+/** Draws the timeline whose authored content is `markup`, as a page would, with any
+ *  further authored `attributes`. */
+const timeline = (markup, start, attributes = "") => {
   const id = `timeline-${Math.random().toString(36).slice(2)}`;
   const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-timeline id="${id}" aria-label="Race"${start ? ` start="${start}"` : ""}>${markup}</lf-timeline>`;
+  tpl.innerHTML = `<lf-timeline id="${id}" aria-label="Race"${start ? ` start="${start}"` : ""}${attributes}>${markup}</lf-timeline>`;
   const nodes = walkSource(tpl.content);
   const container = document.createElement("div");
   /** @type {string[]} */
@@ -130,7 +131,7 @@ test("Steps visit starts in order: ties share a step and a span's end is no step
   const [cell, ...others] = drawing.rows[0].querySelectorAll(".lf-timeline-step-cell");
   assert.deepEqual(others, []);
   assert.equal(cell.style.gridColumn, "");
-  assert.equal(cell.dataset.lfQuiet, undefined);
+  assert.equal(cell.querySelector(".lf-quiet"), null);
   assert.equal(cell.textContent, "A: a-readStore: store-start");
   // In single-tree Effect UI, authored lanes are read from SourceNode props rather
   // than kept as hidden DOM children alongside the rendered view.
@@ -206,6 +207,15 @@ test("Previous and Next are buttons that wear their action's symbol and name", (
   }
   assert.equal(drawing.controls.getAttribute("role"), "group");
   assert.equal(drawing.controls.getAttribute("aria-label"), "Race");
+});
+
+test("A timeline takes no Tab stop of its own unless its author gives it one", () => {
+  const markup = lanes([["Ada", [["a", 0]]]]);
+  assert.equal(timeline(markup).host.getAttribute("tabindex"), "-1");
+  assert.equal(
+    timeline(markup, undefined, ' tabindex="0"').host.getAttribute("tabindex"),
+    "0",
+  );
 });
 
 test("A timeline given a start shows its steps and position as times of day", async () => {
@@ -286,7 +296,7 @@ test("Compared runs share one axis and one playhead, each headed by its name", (
   const cells = (row) =>
     [...row.querySelectorAll(".lf-timeline-step-cell")].map((cell) => [
       cell.style.gridColumn,
-      cell.dataset.lfQuiet,
+      cell.querySelector(":scope > .lf-quiet:first-child")?.textContent,
       [...cell.querySelectorAll(".lf-timeline-step-event")].map(
         (event) => event.textContent,
       ),
@@ -313,13 +323,14 @@ test("The step list names a run or lane by its short form, and the chart by its 
   );
   const head = drawing.list.querySelector(".lf-timeline-steps-run");
   assert.equal(head.textContent, "Before");
-  // Listeners hear a short form's label instead.
+  // Listeners hear a short form's label instead, the word that opens its name.
   const [short, full] = drawing.rows[0].querySelectorAll(".lf-timeline-step-lane");
-  assert.equal(short.dataset.lfQuiet, "Main thread");
+  const quiet = short.querySelector(":scope > .lf-quiet:first-child");
+  assert.equal(quiet?.textContent, "Main thread");
   const form = short.querySelector('[aria-hidden="true"]');
   assert.equal(form.textContent, "M");
-  assert.equal(short.textContent, "M: ");
-  assert.equal(full.dataset.lfQuiet, undefined);
+  assert.equal(short.textContent, "Main threadM: ");
+  assert.equal(full.querySelector(".lf-quiet"), null);
   assert.equal(full.textContent, "Fork: ");
   // A legend under the list says each short form's label, to every reader.
   assert.deepEqual(

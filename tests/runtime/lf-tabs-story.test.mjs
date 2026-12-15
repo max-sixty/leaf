@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import { Locator, Story } from "effect/ui/testing";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { Contribute } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   EMPTY_TAB_SEARCH,
@@ -23,7 +24,10 @@ import {
   TabSearch,
   TabSet,
   TabsMessage,
-  TrackStrip,
+  FollowReveals,
+  MeasureBar,
+  MeasureStrip,
+  TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
 
@@ -309,62 +313,62 @@ const asked = (counts) => ({
 const facts = (given, where = { side: true }) =>
   rowFacts(panel("item", given), { agent: "Claude", ...where });
 
-test("a queue's row says whose turn its question is, on its line or in its name", () => {
+test("a queue row describes its status icon and keeps the answer in its name", () => {
   // Waiting on the user, the line stays empty and On Me's symbol stands at the name.
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }) })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
-  // The agent's turn is on the line, so the description doesn't say it again.
+  // The clock's description names the agent.
   assert.deepEqual(pick(facts({ asked: asked({ onAgent: 1, open: 1 }) })), {
-    answer: "On Claude",
-    waiting: false,
-    description: "",
+    answer: "",
+    icon: "waiting",
+    description: "On Claude",
   });
   // Answered, the line shows the answer's words, and the description its state.
   assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }) })), {
     answer: "Alpha",
-    waiting: false,
+    icon: "check",
     description: "Answered",
   });
   // Several, it counts them where the line shows no count.
   assert.deepEqual(pick(facts({ asked: asked({ total: 3, open: 2, onUser: 2 }) })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer, 1 of 3 answered",
   });
   // An anchored thread waiting on the user marks the row On Me without shifting widget
   // answer progress or hiding an existing widget answer label.
   assert.deepEqual(pick(facts({ onMe: true })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }), onMe: true })), {
     answer: "Alpha",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   assert.deepEqual(pick(facts({ asked: asked({ total: 2 }), onMe: true })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer. 2 questions answered",
   });
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }), onMe: true })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   // Horizontal tabs also surface On Me waiting state without reserving an answer line.
   assert.deepEqual(pick(facts({ onMe: true }, { side: false })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   assert.deepEqual(pick(facts({ onMe: false }, { side: false })), {
     answer: "",
-    waiting: false,
+    icon: null,
     description: "",
   });
 });
@@ -388,8 +392,8 @@ test("a row says its group, its summary where it doesn't show it, and its change
 });
 
 /** @param {ReturnType<typeof rowFacts>} row */
-function pick({ answer, waiting, description }) {
-  return { answer, waiting, description };
+function pick({ answer, icon, description }) {
+  return { answer, icon, description };
 }
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
@@ -405,9 +409,15 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     const scene = yield* HtmlScene.make(TabSet, widgetProps);
     scene.shared(TabFacts, facts);
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.shared(InKeyScope, false);
+    scene.shared(ScopeBindings, {});
+    scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(TrackStrip);
-    scene.expectMount(Contribute);
+    scene
+      .expectMount(FollowReveals)
+      .expectMount(MeasureStrip)
+      .expectMount(MeasureBar)
+      .expectMount(TrackTravel);
     for (const id of ["one", "two", "three"])
       scene.expectMount(Locator.attr("aria-controls", id), TitleWhereCut({}));
     // In a side list each panel is a reading region, and so is the list once it holds
@@ -419,13 +429,8 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     assert.equal(list(), "");
     scene
       .mounted(
-        TrackStrip,
-        TabsMessage.ResizedStrip({
-          vertical: true,
-          holds: true,
-          thin: false,
-          rtl: false,
-        }),
+        MeasureStrip,
+        TabsMessage.ResizedStrip({ vertical: true, holds: true, rtl: false }),
       )
       .resolve(ShowTab, Component.noop)
       .resolve(HideDrawer, Component.noop);
@@ -434,7 +439,10 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
     assert.equal(toggle.attrs["aria-expanded"], "false");
-    assert.ok(toggle.attrs.popovertarget?.startsWith("lf-tabstrip-"));
+    // The toggle opens this set's own strip, by the id the strip wears.
+    const [strip] = scene.all(Locator.className("lf-tabstrip"));
+    assert.ok(toggle.attrs.popovertarget);
+    assert.equal(toggle.attrs.popovertarget, strip.attrs.id);
     assert.equal(
       scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
       "Alpha",
@@ -577,16 +585,17 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
 
   const { registry } = documentRuntimeFor(document);
-  // Each set's panel ids as `searchScopeFor` keeps them, compared by reference.
+  // Each set's panel ids as `searchScopeFor` builds them, a fresh object per pick.
   /** @param {HTMLElement} host @param {string} selector */
-  const scope = (host, selector) =>
-    Equal.byReferenceUnsafe({
-      holderId: host.id,
-      panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
-    });
+  const scope = (host, selector) => ({
+    holderId: host.id,
+    panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
+  });
   const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-tab"));
   const innerAtom = TabSearch.family(scope(innerEl, ":scope > lf-tab"));
   const otherAtom = TabSearch.family(scope(otherEl, ":scope > lf-tab"));
+  // An equal scope finds the same member, so a re-pick keeps the set's counts.
+  assert.equal(TabSearch.family(scope(partsEl, ":scope > lf-tab")), partsAtom);
   const unsub = [
     registry.mount(partsAtom),
     registry.mount(innerAtom),

@@ -91,6 +91,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages.render_gate.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
+from leaf.records import revisioning as revisioning_model
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
@@ -832,8 +833,8 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
 
 def test_a_ring_the_comment_box_wears_moves_with_it_as_lines_go(browser, serve):
     """The comment box wears its focus ring on its own `.lf-compose-field::after`, so
-    removing a line and cycling focus keeps the ring aligned with the box with no
-    deferred ring or ghost outline."""
+    removing a line, tabbing to the other responses and escaping back to the box keeps
+    the ring aligned with the box with no deferred ring or ghost outline."""
     page = open_page(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -853,7 +854,7 @@ def test_a_ring_the_comment_box_wears_moves_with_it_as_lines_go(browser, serve):
     page.keyboard.press("Tab")
     expect(field).not_to_be_focused()
     assert box.evaluate("node => getComputedStyle(node, '::after').content") == "none"
-    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Escape")
     expect(field).to_be_focused()
     assert box.evaluate(ring) == worn
 
@@ -3167,7 +3168,7 @@ def test_design_mode_settles_on_a_page_with_marked_elements(browser, serve):
         )
     page = open_page(browser, url)
     expect(
-        page.locator("#reacted[data-lf-marked], #commented[data-lf-marked]")
+        page.locator('[data-lf-margin-for="reacted"], [data-lf-margin-for="commented"]')
     ).to_have_count(2)
     page.keyboard.press("l")
     expect(page.locator('.lf-legend-box[data-lf-for="reacted"]')).to_be_visible()
@@ -3778,9 +3779,9 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
 
     start = diagram.locator('g[data-id="S"]')
     start.click(modifiers=["Alt"])
-    expect(start).to_have_attribute("data-lf-marked", "")
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(diagram).not_to_have_attribute("data-lf-marked")
+    # The draft's contour stands on the node's frame, not on the diagram.
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(diagram).not_to_have_attribute("data-lf-mark")
     write(page.locator(".lf-composer leaf-text"), "name the retry path here")
     with sending(page, "the comment on the node"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -3800,12 +3801,15 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     expect_comment_notes(page, "#flow", 1)
-    expect(start).to_have_attribute("data-lf-marked", "")
+    # The thread stands on the node: its margin entry is the node's.
+    node_entry = page.locator(
+        '[data-lf-margin-for="flow"][aria-label*="Start request"]'
+    )
+    expect(node_entry).to_have_count(1)
 
     stamp_page(serve.page_dir, PART_DIAGRAM_V2, "reordered")
     wait_for_revision(page, 2)
-    expect(diagram.locator('g[data-id="S"]')).to_have_attribute("data-lf-marked", "")
-    expect(diagram).not_to_have_attribute("data-lf-marked")
+    expect(node_entry).to_have_count(1)
     expect_comment_notes(page, "#flow", 1)
 
 
@@ -3834,8 +3838,9 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
     assert [(event["about"], event["anchor"]) for event in posted] == [
         ("design", {"section": "flow"})
     ]
-    expect(diagram).to_have_attribute("data-lf-marked", "")
-    expect(handler).not_to_have_attribute("data-lf-marked")
+    # The thread stands on the whole diagram: its one margin entry is the diagram's, and
+    # no node's stands beside it.
+    expect(page.locator('[data-lf-margin-for="flow"]')).to_have_count(1)
 
 
 def test_a_sequence_actor_is_an_addressable_visual_part(browser, serve):
@@ -3858,8 +3863,8 @@ sequenceDiagram
     actor.click(modifiers=["Alt"])
     open_compact_comment(page)
     expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · User")
-    expect(actor).to_have_attribute("data-lf-marked", "")
-    expect(actor).to_have_attribute("data-lf-pending", "")
+    # The draft's contour stands on the actor box's frame.
+    expect(actor.locator('[data-lf-mark~="pending"]')).to_have_count(1)
 
 
 def test_every_box_a_diagram_names_takes_its_own_comment(browser, serve):
@@ -4608,7 +4613,13 @@ def _paint_mode(page, mode):
     if mode == "obligation":
         page.keyboard.press("m")
         expect(page.locator("#pane-ask")).to_be_focused()
-        expect(page.locator(".lf-command-binding-badge")).to_have_count(2)
+        # Accept and Reject wear their digits in their own margin faces.
+        expect(
+            page.locator(
+                '[data-lf-margin-for="pane-ask"] .lf-margin-entry'
+                " .lf-key-badge:not(:empty)"
+            )
+        ).to_have_count(2)
     elif mode == "design":
         _design_mode(page)
     elif mode == "ink":
@@ -4897,6 +4908,46 @@ def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
         offsets,
     )
     assert moved == [["p3", -1, -1]], moved
+
+
+def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves every element the legend names, and the first
+    frame drawn at the new size shows each box on what it names, with no frame of boxes
+    left where the elements stood."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 800)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    # Read in the first frame the resize draws, after the frame's own callbacks and
+    # before it paints.
+    page.evaluate(
+        f"""() => {{
+          window.lfPlaced = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfPlaced = ({LEGEND_TRUE})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": 720, "height": 800})
+    page.wait_for_function("() => window.lfPlaced !== undefined")
+    assert page.evaluate("() => window.lfPlaced")
+
+
+def test_the_legend_attaches_boxes_only_near_the_window(browser, serve):
+    """On a page far taller than the window, the legend's boxes stand in the document only
+    for what stands near the window: a scroll brings a distant paragraph's box in and
+    takes out the box of one it leaves far behind."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 600)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    near = page.locator('.lf-legend-box[data-lf-for="p1"]')
+    far = page.locator('.lf-legend-box[data-lf-for="p55"]')
+    expect(near).to_be_attached()
+    expect(far).not_to_be_attached()
+    page.evaluate("() => document.getElementById('p55').scrollIntoView()")
+    expect(far).to_be_attached()
+    expect(near).not_to_be_attached()
 
 
 def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serve):
@@ -5403,11 +5454,16 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
         reply.click()
         expect(reply).to_be_focused()
         page.keyboard.press("Escape")
-    # Retiring the code-copy claim returns authored focus state.
-    code.evaluate("""el=>{
-      const words=el.querySelector('code');
-      words.replaceWith(...words.childNodes);
-    }""")
+    # A revision that takes the code out of the block returns authored focus state.
+    index = serve.page_dir / "index.html"
+    index.write_text(
+        re.sub(
+            r"<pre id=\"code\"([^>]*)><code>(.*?)</code>",
+            r'<pre id="code"\1>\2',
+            index.read_text(),
+        )
+    )
+    assert revisioning_model.activate_source(serve.page_dir).error is None
     expect(code).not_to_have_attribute("data-lf-lent-reach-stop", "")
     if authored is None:
         expect(code).not_to_have_attribute("tabindex", "0")
@@ -5418,11 +5474,12 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
 def test_releasing_a_claimed_stop_keeps_another_owners_focus_value(browser, serve):
     markup = leaf_page(
         "Reach ownership",
-        '<h1>Review</h1><pre id="code"><code>alpha_function_name</code></pre>',
+        '<h1>Review</h1><img id="figure" src="/media/051bee487bfb5d13.png" alt="A figure">',
     )
     page = open_page(browser, live_url(serve(markup)))
-    expect(page.locator("#code")).to_have_attribute("data-lf-lent-reach-stop", "")
-    transferred = page.locator("#code").evaluate("""async el=>{
+    figure = page.locator("#figure")
+    expect(figure).to_have_attribute("data-lf-lent-reach-stop", "")
+    transferred = figure.evaluate("""async el=>{
       const {releaseReachStop}=await window.__lfCheckApi();
       el.setAttribute('tabindex','5');
       releaseReachStop(el);

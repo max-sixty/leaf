@@ -168,24 +168,17 @@
   inherits: false;
   initial-value: 0;
 }
-/* A box that wears the focus ring for a control inside it, as its face, says so in the
- * rule that rings it: a playground's choice rings its radio and words together, a
- * joined option group's row rings its pick. A landing then shows that box with the
- * control's ring room (dom/focus-paint.js, `ringBox`): measuring the radio left the face's ring
- * cut at its pane's foot. It does not inherit, so the control inside answers for
- * itself. */
-@property --lf-wears-ring {
-  syntax: "<integer>";
-  inherits: false;
-  initial-value: 0;
-}
-/* A control whose focus a box around it shows, as a choice rings its radio, names that
- * box with a selector, and dom/focus-paint.js marks the nearest box around it that matches:
- * `data-lf-control-focus` while the control holds focus, and
- * `data-lf-control-focus-visible` while that focus is visible. The box's rules read
- * those marks rather than asking with `:has()` where focus is, which made every focus
- * move restyle the page in Chromium (`css-no-has-focus`). It does not
- * inherit, so only the control that names a box has one. */
+/* The face a control is shown by, where that is a box around it, as a choice's radio
+ * and words are one face: the control names the box with a selector, and the face's
+ * own rule rings it while the control shows focus, as
+ * `.face:has(> .control:focus-visible)` does. A face on the page, where a gesture's
+ * mark can stand on it, draws the ring as its outline, and its ring rule also sets
+ * `clip-path: none` and `--lf-band-ink: initial`, so a mark on it draws whole in the
+ * user's ink rather than cutting or recolouring the ring
+ * (components/element-marks.css). The name says nothing
+ * to the browser: geometry reads it (dom/focus-box.js), so pins keep off the whole
+ * face and a landing shows the whole ring. It does not inherit, so only the control
+ * that names a box has one. */
 @property --lf-focus-box {
   syntax: "*";
   inherits: false;
@@ -207,7 +200,10 @@
  * time ⌥ aimed at it. The gap is a length, so a box's edge stated as `0` reaches the
  * brackets' `calc` as `0px`: untyped, a unitless 0 there is a number, the clip is
  * invalid and the mark draws whole. The room is a length too, so a script reads it in
- * pixels (dom/geometry.js, `markedBox`). */
+ * pixels (dom/geometry.js, `markedBox`). The ink is the one a package may set: a box
+ * that rings for a control inside it sets it to `initial` in its ring rule, so a mark
+ * on the box draws in the user's ink (`--lf-focus-box`, below). An action target's
+ * mark keeps its own 1px width there, a ring as thin as the mark while it shows. */
 @property --lf-band-gap {
   syntax: "<length>";
   inherits: false;
@@ -316,9 +312,9 @@ body {
  * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a
  * scrollbar to prevent a later height change from recentering the page; a workspace
  * scrolls its own regions and needs a root scrollbar only when it flows. A served
- * page's bootstrap marks it live before its graph has loaded (runtime/bootstrap.js);
- * an export draws no chrome,
- * and paper has no fixed chrome. */
+ * page's delivery marks it live on its root (`page_delivery` in
+ * src/leaf/serving/http_assets.py); an export draws no chrome, and paper has no fixed
+ * chrome. */
 @media screen {
   html[data-lf-live] {
     /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
@@ -447,10 +443,10 @@ body {
     html[data-lf-interactive] body:not([data-lf-presented]) {
       --lf-before-presentation: 1;
     }
-    /* A sample document paints once its containing page has said what it wears
-     * (runtime/bootstrap.js). Opacity, because a descendant can make itself visible
-     * again but cannot undo its root's opacity;
-     * visibility, so what the hold hides takes no press or focus. */
+    /* A sample document paints once it wears what its containing page offered
+     * (runtime/bootstrap.js, runtime/host/sample-child.js).
+     * Opacity, because a descendant can make itself visible again but cannot undo its
+     * root's opacity; visibility, so what the hold hides takes no press or focus. */
     html[data-lf-sample-connecting] {
       opacity: 0 !important;
       visibility: hidden !important;

@@ -12,12 +12,15 @@ export * as Exit from "effect/Exit";
 export * as FiberHandle from "effect/FiberHandle";
 export * as FiberMap from "effect/FiberMap";
 export * as FiberSet from "effect/FiberSet";
+export * as HashSet from "effect/HashSet";
+export * as KeyValueStore from "./key-value-store.mjs";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
 export * as PubSub from "effect/PubSub";
 export * as Queue from "effect/Queue";
-export { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+export * as RcMap from "effect/RcMap";
+export { AsyncResult, Atom, AtomRegistry, Reactivity } from "effect/reactivity";
 export * as Schedule from "effect/Schedule";
 export * as Schema from "effect/Schema";
 export * as Scheduler from "effect/Scheduler";
@@ -28,6 +31,7 @@ export {
   Command,
   Component,
   Feature,
+  Head,
   Mount,
   Query,
   Renderer,
@@ -35,8 +39,18 @@ export {
   UiAtom,
   UiSchema,
 } from "effect/ui";
-export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 export {
+  BrowserHost,
+  Html,
+  HtmlCommand,
+  HtmlHead,
+  HtmlKeyboard,
+  HtmlSubscription,
+} from "effect/ui/html";
+export {
+  ListNavigation,
+  Popover,
+  PopoverTrigger,
   Positioning,
   PreviewCard,
   PreviewCardTrigger,

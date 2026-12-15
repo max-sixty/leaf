@@ -9,7 +9,6 @@
  * (host/widget-seat.ts, `fixedSource`).
  *
  * What a page's own script takes out is the page's doing, and stays out. */
-import { inputs } from "../base/inputs.js";
 import { typesText } from "../dom/focus-targets.js";
 import { elementById, pageDocument } from "../readings/passages.js";
 
@@ -19,7 +18,7 @@ import { keepOnPage } from "./draft-resume.js";
 /** Keeps the words across each draw of the page (`flushSubscription`). Only a revision
  *  rewrites a box the draw keeps: any other change in a box's words is a widget in it
  *  drawing itself. */
-export function createTypedWordsHook()                {
+export function createTypedWordsHook()            {
   let typed                                  = [];
   let revises = false;
   return {
@@ -38,7 +37,7 @@ export function createTypedWordsHook()                {
         if (now) putControlState(now, { value: record.words });
         return keepTyped(record.words, now, node) ? [] : [record];
       });
-      keepOnPage(inputs.wordsOf(displaced));
+      keepOnPage(displaced);
     },
   };
 }

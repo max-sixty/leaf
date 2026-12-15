@@ -2,7 +2,7 @@
    owns the active queue tab, On Me card seating and carried records, agent layout
    choice, plan/summary/item prop builders for `queue-view.ts`, `m`-walk stand-in
    tracking, card open/fold height fitting, and emitted queue events. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Schema } from "/vendor/effect-ui.js";
 import type { ServedPlanStep } from "../../types/contract.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
@@ -23,7 +23,7 @@ import {
 } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
 import { obligationsAtom, readObligations } from "../records/obligations/place.js";
-import type { createObligationView } from "../records/obligations/view.js";
+import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -45,7 +45,7 @@ import {
 } from "../state/queues.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { userChoice } from "../state/storage.js";
+import { preference } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
 import type { AgeProps } from "./panel-helpers.js";
 import {
@@ -74,6 +74,7 @@ import type {
   WorkSummaryProps,
 } from "./queue-view.js";
 import {
+  chosenGrouping,
   type createQueueWalk,
   groupingLabel,
   ON_ME_GROUPINGS,
@@ -92,7 +93,12 @@ type OnMeSeat = Readonly<{
 
 const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" } as const);
 const AGENT_LAYOUTS = Object.freeze(["list", "summary"] as const);
-const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
+// How On <agent> lays its list out, kept for every page as the chrome the user arranges is.
+export const agentLayout = preference({
+  key: "lf-on-agent-layout",
+  schema: Schema.Literals(AGENT_LAYOUTS),
+  defaultValue: () => "list" as const,
+});
 
 // What each state reads as to assistive tech, which hears no mark.
 const PLAN_STATES = Object.freeze({
@@ -252,7 +258,6 @@ const walkedStop = (get: AtomRead = readAtom) => {
 
 export interface QueueControllerOptions {
   stage: HTMLElement;
-  obligationView: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
   queueActions: QueueActions;
   withdraw: Withdraw;
   onMe: QueueWalk["onMe"];
@@ -282,7 +287,6 @@ export interface QueueControllerOptions {
 
 export function createQueueController({
   stage,
-  obligationView,
   queueActions,
   withdraw,
   onMe,
@@ -345,7 +349,6 @@ export function createQueueController({
   registry.subscribe(queuesAtom, () => {
     if (showingQueue?.() && getQueueTab() === "you") seatOnMe(onMeSeat.peek());
   });
-  const layoutOf = (get: AtomRead = readAtom) => agentLayout.read(get) ?? "list";
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view
@@ -553,11 +556,11 @@ export function createQueueController({
       case "PressedChoice": {
         const record = readObligations(readAtom).byId.get(event.key);
         const choice = record
-          ? obligationView
-              .choicesOf(readAtom, record, stage)
-              ?.find((candidate) => candidate.key === event.choiceKey)
+          ? choicesOf(readAtom, record)?.find(
+              (candidate) => candidate.key === event.choiceKey,
+            )
           : null;
-        if (choice) choice.press();
+        if (choice) pressAnswer(choice.to);
         return;
       }
     }
@@ -569,7 +572,7 @@ export function createQueueController({
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
   // which alone wears the walk's ring. `drawing` collects the ids of the messages this
   // paint's cards have drawn so far, so a later card doesn't draw one again
-  // (`nominateAsked`).
+  // (queue-view.js, `askedOutlet`).
   function queueItemProps(
     item: PanelQueueItem,
     list: PanelQueueList,
@@ -604,7 +607,8 @@ export function createQueueController({
         : null;
     const key = item.id;
     const reader = hasPrimaryReader();
-    // A question asked in words reads as its whole thread message (`nominateAsked`),
+    // A question asked in words reads as its whole thread message (queue-view.js,
+    // `askedOutlet`),
     // images and all, when Leaf's reader owns conversations; otherwise its plain text
     // stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),
@@ -654,7 +658,7 @@ export function createQueueController({
     const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? obligationView.choicesOf(get, record, stage)
+        ? choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);
@@ -933,7 +937,7 @@ export function createQueueController({
     const byState = workGroups(agent);
     // A summary says what the agent's list holds, so until the list has arrived the
     // list's own line says it loads or is unavailable.
-    if (layoutOf(get) === "summary" && get(queuesAtom).phase === "ready") {
+    if (get(agentLayout) === "summary" && get(queuesAtom).phase === "ready") {
       return {
         kind: "summary",
         summary: workSummaryProps(byState, done, get),
@@ -1061,7 +1065,7 @@ export function createQueueController({
         })),
       };
     }
-    const currentLayout = layoutOf(get);
+    const currentLayout = get(agentLayout);
     return {
       kind: "chooser",
       label: `Show On ${agent} as`,
@@ -1079,13 +1083,13 @@ export function createQueueController({
       const option = ON_ME_GROUPINGS.find((candidate) => candidate === value);
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
-      onMe.choose(option);
+      registry.set(chosenGrouping, option);
     } else {
       const option = AGENT_LAYOUTS.find((candidate) => candidate === value);
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
       Atom.batch(() => {
-        agentLayout.write(option);
+        registry.set(agentLayout, option);
         if (option === "summary") setOpenItem(null);
       });
     }
@@ -1103,8 +1107,8 @@ export function createQueueController({
   function showTodo(todo: string) {
     Atom.batch(() => {
       chooseQueueTab("agent");
-      if (layoutOf() !== "list") {
-        agentLayout.write("list");
+      if (readAtom(agentLayout) !== "list") {
+        registry.set(agentLayout, "list");
         refit();
       }
       if (!showingQueue()) open({ view: "queue" }, { focus: false });

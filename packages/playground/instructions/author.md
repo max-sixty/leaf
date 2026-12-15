@@ -1,5 +1,8 @@
-Use `lf-playground` to let someone try changes on a live preview and send
-the settings they want. A fixed choice can use `lf-options` instead.
+Use `lf-playground` when the reader judges a design by operating it:
+tuning settings against a live preview, or comparing candidates through
+controls they share, such as stepping every candidate through the same
+states. A choice the reader can judge from each option's own pictures
+and words can use `lf-options` instead.
 
 ## What the reader is deciding
 
@@ -22,21 +25,28 @@ play several animations in sync.
 Give the playground room to work (`data-width="available"` or a workspace).
 The surrounding `lf-group` asks the question. Put controls beside what
 they change. Shared controls in a direct `<aside>` stay in view with the
-actions, on the right by default or above a full-width comparison with
-`controls="toolbar"`. For a full-width surface of your own, put controls,
+actions: on the right, or in a row above a preview too wide to stand beside
+them. `controls="toolbar"` keeps them in a Choice header above the preview
+at every width. A preview that adapts to its width with `@container` gives
+itself a container. For a full-width surface of your own, put controls,
 preview and a submit button together in the body of the playground.
 
 Let the reader compare alternatives together and inspect one closely.
 For tall candidates, let them switch between a scaled overview and
-actual size. Give each alternative its own radio and show the selection
-on the design itself with `:has(:checked)`. Clicking the body of a card
+actual size. Give each alternative its own radio in its card, so the
+reader picks it where they see it, and show the selection on the design
+itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
-A preset can name a combination worth trying. For a subtle distinction,
-write the setting's name in its label or legend as an `lf-gloss`. The
-reader points at the name to read the explanation, or presses it to keep
-it open. A label names the gloss's button unless the field stands first
-or the label's `for` names it.
+Name each option in a few words, and say what it means and costs in a
+`<small>` after the name, as in `<label><input type="radio" name="width"
+value="wide"> Always wide <small>114 characters. Code: one
+rule.</small></label>`. In a `<fieldset>` of a `controls="toolbar"`
+playground's `<aside>`, the option keeps those words out of its track
+and shows them when the reader points at it or reaches it with the
+keyboard. To explain a setting, write its name in its legend as an
+`lf-gloss`: the reader points at the name to read the explanation, or
+presses it to keep it open.
 
 ## What reaches the agent
 
@@ -106,9 +116,8 @@ structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported fro
   and set the submitted instruction with
   `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text: instruction }))`.
 
-`<lf-playground-preset>` targets declared slices alongside form fields. For structured
-values, point `contract` on `lf-playground` at a `$data.contracts` entry in
-`page/registry.json`.
+For structured values, point `contract` on `lf-playground` at a `$data.contracts`
+entry in `page/registry.json`.
 
 Store user-edited data (filter rows, graph nodes) as one view-independent slice with
 stable item keys, endpoint-keyed relations, and display-independent item decisions

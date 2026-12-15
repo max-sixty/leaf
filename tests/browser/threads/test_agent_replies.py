@@ -621,6 +621,35 @@ def test_held_news_says_one_count_of_all_it_holds(browser, serve):
     assert notice.evaluate(WORDS_FIT), "the notice cut its count short"
 
 
+def test_held_progress_shows_as_the_user_arrives_by_key(browser, serve):
+    """The agent's progress arriving in a seat the user reads beside waits, with no
+    notice to say it, since only the working message changed. The user arriving at the
+    thread by key shows it, as an arrival shows anything the thread holds."""
+    url = serve(SEATED_OBLIGATION_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?", {"section": "jobs"})
+    page = open_page(browser, url)
+    resized(page, 390, 900)
+    thread = page.locator("#jobs .lf-page-thread")
+    expect(thread).to_be_visible()
+    rendered(page)
+
+    thread_model.post_reply(
+        serve.page_dir,
+        {"parent": root, "responds": root},
+        "Checking the mounts.",
+        ephemeral=True,
+    )
+    told(page)
+    rendered(page)
+    working = thread.locator(".lf-thread-working")
+    expect(working).to_have_count(0)
+    expect(thread.locator(".lf-thread-news")).to_have_count(0)
+
+    page.keyboard.press("t")
+    expect(thread).to_be_focused()
+    expect(working).to_contain_text("Checking the mounts")
+
+
 def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request):
     """An answer that asks back or promises work says so in its head, beside its time,
     for as long as the obligation is the user's or the to-do stays open, and a promise

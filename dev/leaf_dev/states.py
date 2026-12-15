@@ -368,9 +368,7 @@ def paste_screenshot(page: Page, field: Locator) -> None:
           Object.defineProperty(paste, 'clipboardData', {value: transfer});
           field.dispatchEvent(paste);
         }""")
-    expect(
-        page.get_by_role("button", name="Remove attached image 1", exact=True)
-    ).to_be_visible()
+    expect(page.get_by_role("button", name="Remove image", exact=True)).to_be_visible()
     settle(page)
 
 
@@ -629,13 +627,18 @@ def thread_code_copy(page: Page) -> None:
         "--text",
         "Run this command:\n\n```sh\necho hello\n```\n\nThen continue.",
     )
+    # A reply arriving in the open view waits behind its notice, so the tab reads it
+    # before the thread opens.
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     floating_thread(page)
     page.locator(f"{panel_view('thread')} pre").hover()
 
 
 def floating_thread_unread(page: Page) -> None:
     """The same thread holding a reply too long for its view to show whole, which stays
-    unread, so Next unread stands on the view's head line."""
+    unread, so Next unread stands on the view's head line. The tab reads the reply
+    before the thread opens: one arriving in the open view is news, and the head line
+    counts it instead."""
     as_agent(
         "thread",
         "reply",
@@ -644,6 +647,7 @@ def floating_thread_unread(page: Page) -> None:
         "The resend recovers every one of them. "
         + "The queue holds each edit until the server confirms it. " * 40,
     )
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     floating_thread(page)
     expect(
         page.locator(".lf-fp-head").get_by_role("button", name="Next unread")
@@ -741,7 +745,7 @@ def reaction_palette(page: Page) -> None:
     message = page.locator(f"{panel_view('thread')} .lf-msg:has(.lf-react-strip)")
     message.first.hover()
     message.first.locator(".lf-react-trigger").click()
-    expect(message.first.locator(".lf-react-palette:popover-open")).to_be_visible()
+    expect(message.first.locator(".lf-react-palette")).to_be_visible()
 
 
 def reaction_pressed(page: Page) -> None:
@@ -753,7 +757,7 @@ def reaction_pressed(page: Page) -> None:
     expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
     # A press beside the palette puts it away, as any popover is.
     page.locator(f"{panel_view('thread')} .lf-msg-body").first.click()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
     settle(page)
 
 
@@ -768,11 +772,13 @@ def reaction_resting(page: Page) -> None:
 
 def reaction_thread(page: Page) -> None:
     """The thread the agent's question about the user's reaction on a passage opens,
-    from Threads: its first message is the reaction, drawn as its emoji."""
+    from Threads: its first message is the reaction, drawn as its emoji. The thread
+    goes by the user's attempt, as one their gesture opened does (`threadKey`)."""
+    attempt = "stills-reaction-thread-cut"
     cut = PageClient(served_page.get().address).post(
         {
             "kind": "comment",
-            "attempt": "stills-reaction-thread-cut",
+            "attempt": attempt,
             "emoji": "✂️",
             "anchor": {"section": "off-t-workaround", "quote": "After 20 seconds"},
         }
@@ -785,7 +791,7 @@ def reaction_thread(page: Page) -> None:
         "Cut only the timing, or the whole resend paragraph?",
     )
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    open_thread(page, cut["id"])
+    open_thread(page, attempt)
     settle(page)
 
 
@@ -1476,9 +1482,10 @@ def card_reply_resolved(page: Page) -> None:
 
 
 def section_ring_by_keyboard(page: Page) -> None:
-    """A thread on a whole section, opened and resolved by keyboard, which hands focus
-    back to the section and rings it: where the ring stands against the section's
-    heading, which no text in a still otherwise shows."""
+    """A section a link landed the user on, its thread resolved there with `r`, which
+    leaves them on the section with its ring: where the ring stands against the
+    section's heading, which no text in a still otherwise shows. A Resolve pressed in
+    the thread's card lets the user go instead (thread-preview.js)."""
     as_agent(
         "thread",
         "create",
@@ -1494,14 +1501,15 @@ def section_ring_by_keyboard(page: Page) -> None:
     )
     marker.wait_for()
     keyboard_modality(page)
-    marker.focus()
-    page.keyboard.press("Enter")
-    resolve = page.locator(".lf-margin-preview").get_by_role(
-        "button", name="Resolve thread", exact=True
-    )
-    resolve.focus()
-    page.keyboard.press("Enter")
-    page.wait_for_function("() => document.activeElement?.id === 'plan-implementation'")
+    page.evaluate("() => { location.hash = 'plan-implementation'; }")
+    section = page.locator("#plan-implementation")
+    expect(section).to_be_focused()
+    # The thread's card accompanies the section the user arrived at, which is what
+    # `r` resolves.
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_visible()
+    page.keyboard.press("r")
+    expect(marker).to_have_count(0)
+    expect(section).to_be_focused()
 
 
 def card_reply_resolved_elsewhere(page: Page) -> None:
@@ -1830,9 +1838,7 @@ def option_row_by_keyboard(page: Page) -> None:
     option_references(page)
     keyboard_modality(page)
     page.locator("#off-workaround-revise .lf-pick").focus()
-    expect(page.locator("#off-workaround-revise")).to_have_attribute(
-        "data-lf-control-focus-visible", ""
-    )
+    expect(page.locator("#off-workaround-revise")).to_have_css("outline-style", "solid")
 
 
 def settled_option_row_by_keyboard(page: Page) -> None:
@@ -1849,7 +1855,7 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     keyboard_modality(page)
     page.locator("#comparison-policy-current .lf-pick").focus()
     expect(
-        page.locator("#comparison-policy-current .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#comparison-policy-current .lf-key-badge:not(:empty)")
     ).to_have_count(1)
 
 
@@ -2275,9 +2281,7 @@ def retained_quote(page: Page) -> None:
     sample.scroll_into_view_if_needed()
     # Its page's body is inert until the page starts, and each attempt Playwright's
     # click retries on it scrolls with another alignment, so the press waits for it.
-    expect(sample.locator(".lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.frame_locator("iframe")
     go_to_threads(page, child)
     child.locator('.lf-fp-thread[data-lf-key="bg-retained-quote-thread"]').click()
@@ -2401,7 +2405,7 @@ def screenshot_startup(page: Page) -> None:
 
 
 def options_startup(page: Page) -> None:
-    """A question's titled options at the top of the window before the runtime adds
+    """A question's titled options at the top of the window before their module adds
     their Add cell, whose place a reserve holds at the group's foot."""
     page.locator("#rn-publication-decision").evaluate(
         "node => node.scrollIntoView({block: 'start'})"
@@ -2540,7 +2544,9 @@ def composer_send_focused(page: Page) -> None:
     keyboard_modality(page)
     send = page.locator(".lf-composer .lf-compose-submit")
     send.evaluate("node => node.focus({focusVisible: true})")
-    expect(send).to_have_attribute("data-lf-focus-visible", re.compile(".*"))
+    expect(page.locator(".lf-composer .lf-compose-submit:focus-visible")).to_have_count(
+        1
+    )
 
 
 def composer_long(page: Page) -> None:
@@ -2691,6 +2697,15 @@ def option_long(page: Page) -> None:
         "team channel instead, so the deploy trains stop paging anyone at all while "
         "a real outage still reaches a person within a couple of minutes"
     )
+
+
+def option_added(page: Page) -> None:
+    """A row of cards laid across, under the option the user added to it from words
+    long enough to wrap."""
+    option_long(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("#ar-canary-choice lf-option[data-lf-added]")).to_have_count(1)
+    settle(page)
 
 
 def option_add_hover(page: Page) -> None:
@@ -3002,13 +3017,13 @@ def code_copy_by_pointer(page: Page) -> None:
 
 
 def code_copy_by_keyboard(page: Page) -> None:
-    """Code's corner control focused from the keyboard."""
+    """Code's Copy, in the toolbar on its top border, focused from the keyboard."""
     code_note(page)
     # After `scrollIntoView`, Chromium's Tab continues from the view but Firefox's from
     # the top of the document, which scrolls the block away; Shift only marks the
     # keyboard as the latest input.
     page.keyboard.press("Shift")
-    page.locator("lf-code .lf-code-copy").first.get_by_role("button").focus()
+    page.locator("lf-code").first.get_by_role("button", name="Copy code").focus()
 
 
 def diff_author_notes(page: Page) -> None:
@@ -3121,7 +3136,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/surface.js, `seatFab`).
+    # under it (annotations/composing/surface.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )
@@ -3143,12 +3158,16 @@ def diff_line_thread_walked(page: Page) -> None:
     and brackets its line."""
     diff_line_threads(page)
     page.locator("#dfg-lines-guide").click()
+    # Park the pointer: the walk scrolls the card's first message head to end where the
+    # click left it, and on that edge Chromium's hover and `elementFromPoint` round the
+    # pointer into different boxes, which `settle` waits forever to see agree.
+    page.mouse.move(0, 0)
     thread = page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it")
     for _ in range(3):
         page.keyboard.press("t")
-        if thread.evaluate("t => t.hasAttribute('data-lf-focus-visible')"):
+        if thread.evaluate("t => t.matches(':focus-visible')"):
             break
-    expect(thread).to_have_attribute("data-lf-focus-visible", "")
+    expect(page.locator("#dfg-lines .lf-page-thread:focus-visible")).to_have_count(1)
     settle(page)
 
 
@@ -3199,7 +3218,7 @@ def aim_cut_by_pane(page: Page) -> None:
 def agent_at_work(page: Page) -> None:
     """The agent at work on the user's comment on the plan's result, so the work's bar
     stands beside that paragraph and the comment's marks stand on its words."""
-    client = PageClient(served_page.get().address)
+    client = watched()
     asked = client.post(
         {
             "kind": "comment",
@@ -3228,12 +3247,12 @@ def plan_marks(page: Page) -> None:
     a paragraph the user aims at with Alt, which holds their comment; the changes since
     the earlier version barred in the margin; and the keyboard on the changed status
     line's Change entry, which traces that line. The agent's bars stand in one lane
-    clear of the user's marks (features/margin-bars.js)."""
+    clear of the user's marks (features/margin-bars.js). Comparing is a page mode, which
+    puts Versions away as it starts and ends on Escape (dom/page-modes.js)."""
     agent_at_work(page)
     versions_menu(page)
     page.keyboard.press("v")
     page.locator(".lf-change-bar").first.wait_for()
-    page.keyboard.press("Escape")
     keyboard_modality(page)
     page.locator('[data-lf-margin-for="plan-status"] .lf-margin-marker').focus()
     page.locator("#plan-top").evaluate(
@@ -3519,11 +3538,10 @@ def all_pages(page: Page) -> None:
     page.route("**/api/news*", with_neighbours)
     page.route("**/api/pages*", lambda route: route.fulfill(json=neighbours))
     # A predicate's promise reads as a truthy answer, so the check API is imported first.
-    page.evaluate("""async () => {
-        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const api = await import(new URL('runtime/check-api.js', new URL(boot, location.href)));
-        window.__lfLeavesOffered = api.leavesOffered;
-    }""")
+    page.evaluate(f"""async () => {{
+        const api = await {CHECK_API};
+        window.__lfLeavesOffered = () => api.leavesOffered(api.readAtom);
+    }}""")
     page.wait_for_function("() => window.__lfLeavesOffered()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
@@ -3726,9 +3744,19 @@ def draft_typing(page: Page) -> None:
 
 
 def draft_hover(page: Page) -> None:
-    """A draft under the pointer, which shows its toolbar of marks on its border."""
+    """A draft under the pointer, which shows its toolbar of marks in its corner."""
     page.locator("#rn-cli .lf-draft-body").hover()
     expect(page.locator("#rn-cli .lf-draft-tools")).to_have_css("opacity", "1")
+
+
+def draft_aim(page: Page) -> None:
+    """A draft under the pointer while Alt is held: the aim's brackets round the draft,
+    which clip the band they take along its top and bottom edges, beside its toolbar
+    of marks."""
+    draft_hover(page)
+    page.keyboard.down("Alt")
+    expect(page.locator("#rn-cli[data-lf-aimed]")).to_have_count(1)
+    settle(page)
 
 
 def playground_controls(page: Page) -> None:
@@ -3748,6 +3776,13 @@ def playground_explanation(page: Page) -> None:
     page.keyboard.press("Enter")
     expect(page.locator("#tone :popover-open")).to_be_visible()
     settle(page)
+
+
+def playground_option_tip(page: Page) -> None:
+    """A toolbar option's tip: the pointer at rest on High shows what the option means
+    and costs, under it."""
+    page.locator("#priority-high").hover()
+    rest_past_dwell(page)
 
 
 def playground_instruction(page: Page) -> None:
@@ -3845,9 +3880,7 @@ def live_sample_embedded(page: Page) -> None:
     sample.evaluate(
         "sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)"
     )
-    expect(sample.locator(".lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     sample.scroll_into_view_if_needed()
     expect(
         sample.frame_locator("iframe").locator("#bg-live-sample-copy")
@@ -3879,7 +3912,7 @@ def trace_image_by_keyboard(page: Page) -> None:
     """The recording's captured image focused by keyboard, its ring over the marks."""
     trace_controls(page)
     page.keyboard.press("Tab")
-    page.locator("#release-trace .lf-trace-canvas").first.focus()
+    page.locator("#release-trace .lf-trace-image-viewport").focus()
 
 
 def trace_timeline_by_keyboard(page: Page) -> None:
@@ -3912,16 +3945,16 @@ def deck_card_by_keyboard(page: Page) -> None:
 @dataclass(frozen=True)
 class State:
     """The page `source` names, brought to this state by `drive` once it has loaded,
-    or as it loads when there is none. A state that isn't `activated` holds the
-    runtime's entry module in flight, so its tab shows the authored layout before the
-    runtime upgrades it."""
+    or as it loads when there is none. A state that isn't `upgraded` holds its widgets'
+    modules in flight, so its tab shows the page the runtime draws before its widgets
+    upgrade."""
 
     name: str
     source: str
     drive: Callable[[Page], None] | None = None
     window: Window = WINDOWS["macbook"]
     region: str | None = None
-    activated: bool = True
+    upgraded: bool = True
 
 
 STATES = (
@@ -4241,14 +4274,14 @@ STATES = (
         "screenshot-startup",
         "release-notes",
         screenshot_startup,
-        activated=False,
+        upgraded=False,
         region="#rn-console-section",
     ),
     State(
         "options-startup",
         "release-notes",
         options_startup,
-        activated=False,
+        upgraded=False,
         region="#rn-publication-decision",
     ),
     State(
@@ -4283,7 +4316,7 @@ STATES = (
     State(
         "worktree-startup",
         "worktree-diffs",
-        activated=False,
+        upgraded=False,
         region="#worktree-example-workbench",
     ),
     State(
@@ -4386,7 +4419,7 @@ STATES = (
         "trace-image-keyboard",
         "playwright-trace-gallery",
         trace_image_by_keyboard,
-        region="#release-trace .lf-trace-canvas",
+        region="#release-trace .lf-trace-image-viewport",
     ),
     State("retained-quote", "feature-gallery", retained_quote),
     State("retained-quote-full", "feature-gallery", retained_quote_full),
@@ -4409,6 +4442,7 @@ STATES = (
     State("playground-controls", "notification-playground", playground_controls),
     State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
+    State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
@@ -4426,6 +4460,7 @@ STATES = (
     ),
     State("release-draft-long", "release-notes", draft_long_edit),
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
+    State("release-draft-aim", "release-notes", draft_aim, region="#rn-cli"),
     State(
         "gallery-tabs-overflow",
         "feature-gallery",
@@ -4827,6 +4862,9 @@ STATES = (
         region="#bg-choice",
     ),
     State("alert-option-long", "alert-review", option_long),
+    State(
+        "alert-option-added", "alert-review", option_added, region="#ar-canary-choice"
+    ),
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),
     State(

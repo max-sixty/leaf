@@ -16,7 +16,6 @@ import tinycss2
 from conftest import LEAF_COMMAND, _retire
 from interact_support import (
     COMMAND_HUB_PACKAGE,
-    COMPOSITE_TIMEOUT,
     PAGE,
     PLUGIN_ROOT,
     ROOT,
@@ -71,6 +70,7 @@ from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate.preview import preview_server
 from leaf.records.revisioning import activate_source
+from leaf.serving.http_assets import page_delivery
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
 from leaf.source import runtime_selection
@@ -84,6 +84,7 @@ from leaf.source.registry.contract import (
     complete_declarations,
     stamp_grammars,
 )
+from leaf.source.revision_artifact import Resource
 from leaf_dev.example_data import (
     data_file,
     named_source,
@@ -182,6 +183,7 @@ def test_agent_interaction_command_help(regtest):
         "thread edit",
         "thread resolve",
         "task status",
+        "task show",
         "page report",
         "page check",
         "page stamp",
@@ -544,8 +546,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     Every write prints what it wrote, as JSON: an appended event exactly as `page
     events` reads it back, `seq` included, and a status as its declaration stands in
     the status file. A `thread edit` that also renames its thread prints both
-    records, in `records`. `test_receipt_settles_one_known_request_once` holds the
-    receipt's, since it needs a page with a request seat.
+    records, in `records`.
 
     The default layer declares no instructions audiences, which is why the page is
     built here rather than taken from the packaged fixture.
@@ -1037,44 +1038,6 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
     assert launched.stdout.strip() == "mirror-ok hello"
 
 
-def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
-    """The one flag that can put a run's fixtures inside the tree is refused.
-
-    `--basetemp` is the whole reachable condition: it is the only way the run's
-    temporary tree lands anywhere but `$TMPDIR`, and inside the checkout it would
-    hand the payload test above every page the run writes. The refusal happens at
-    configure time, so collecting one node id is enough to ask for it, and the
-    outside path is the control that says what is refused is where the basetemp
-    points rather than the flag itself.
-    """
-
-    def collect(basetemp):
-        return subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-q",
-                "--collect-only",
-                f"--basetemp={basetemp}",
-                "-o",
-                f"cache_dir={tmp_path / 'cache'}",
-                f"{__file__}::test_claude_and_codex_load_the_same_plugin_payload",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=COMPOSITE_TIMEOUT,
-            check=False,
-        )
-
-    inside = PLUGIN_ROOT / "basetemp-under-test"
-    refused = collect(inside)
-    assert refused.returncode != 0, refused.stdout + refused.stderr
-    assert "would count as shipped payload" in refused.stdout + refused.stderr
-
-    assert collect(tmp_path / "outside").returncode == 0
-
-
 def test_the_payload_is_text():
     """Every tracked byte ships in every install and stays in history, so the tree
     holds no screenshot, recording or other binary (`AGENTS.md`, "Repository map").
@@ -1428,14 +1391,16 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
 
     The names Leaf writes without its prefix are a library's, on an element Leaf draws
     for that library to read or style: Pierre's row attributes on lf-diff's own rows,
-    and the class markdown-it gives a task item's checkbox, which the composer's editor
-    draws too.
+    the class markdown-it gives a task item's checkbox, which the composer's editor
+    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds
+    where to return focus, on the comment field.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
     part, as `lf-${kind}` is, goes unread."""
     libraries = {
         "data-code",
+        "data-final-focus",
         "data-line-type",
         "data-overflow",
         "task-list-item-checkbox",
@@ -1877,9 +1842,9 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
     )
 
 
-# The page-side order `composed_sheets` reads a composed example's layer in, one list
-# for each of the document's two halves: the theme's tiers below the page's `base`
-# layer and Leaf's above it, each root's own sheets root by root in layer order.
+# The page-side order `composed_sheets` reads a composed example's layer in, for Leaf's
+# sheets above the page's `base` layer: each root's own sheets root by root in layer
+# order.
 def _layer_sheet_order(kernel_names, package_names):
     return [
         sheet
@@ -1892,9 +1857,6 @@ def _layer_sheet_order(kernel_names, package_names):
     ]
 
 
-_THEME_SHEET_ORDER = _layer_sheet_order(
-    ("styles/markup.css", "base.css"), ("theme.css",)
-)
 _PARTS_SHEET_ORDER = _layer_sheet_order(
     ("styles/control-face.css", "styles/parts.css", "elements.css"),
     ("widget-shadow.css", "defaults.css", "overrides.css"),
@@ -1912,13 +1874,17 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
     and a framework's rule for the page's controls outranks it. A shadow tree places
     Leaf's sheet below what a widget adopts, which
     `test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rules`
-    holds. Only native controls and those carrying a face class receive it: a widget's
-    apparatus marked `lf-ui`, such as diff line numbers, retains the component's own
-    typography. Each default ends with the floor a typed field takes on a touch screen.
+    holds. Only native controls, a page's labels and those carrying a face class
+    receive it: a widget's apparatus marked `lf-ui`, such as diff line numbers, retains
+    the component's own typography. Each default ends with the floor a typed field
+    takes on a touch screen.
     """
     controls = ("button", "input", "select", "textarea")
     page_selectors = [
-        *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
+        *(
+            f":where(:root body {tag}:not(.lf-chrome *))"
+            for tag in (*controls, "label")
+        ),
         ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
         ":where(:root body select:not(.lf-chrome *))",
         ":where(:root body textarea:not(.lf-chrome *))",
@@ -1995,17 +1961,21 @@ def test_layer_style_sources_consume_the_runtime_layout_names():
     assert spelling in sheet, f"the layer sheets no longer spell {spelling}"
 
 
-def test_prepaint_marks_the_state_the_stylesheet_reads():
-    """Classic startup scripts publish the live and interactive states before modules
-    run; the stylesheet must consume those same markers."""
+def test_a_served_document_marks_the_state_the_stylesheet_reads():
+    """Before modules run, a served document's root says it draws the live chrome,
+    which its delivery writes, and prepaint says the runtime will upgrade it; the
+    stylesheet must consume those same markers."""
     assets = schema_model.ASSETS
-    bootstrap, prepaint = (
-        assets / "runtime" / f"{name}.js" for name in ("bootstrap", "prepaint")
-    )
-    read = json.loads(js_facts("literals", [bootstrap, prepaint]))
+    prepaint = assets / "runtime" / "prepaint.js"
+    read = json.loads(js_facts("literals", [prepaint]))
     theme = (assets / "base.css").read_text()
+    served = page_delivery(
+        {"/runtime/bootstrap.js": Resource(b"", "application/javascript")},
+        server_id="server",
+        layer_id="layer",
+    )
 
-    assert ["data-lf-live", True] in read[str(bootstrap)]["calls"]["toggleAttribute"]
+    assert "data-lf-live" in served.html_attributes
     assert "html[data-lf-live]" in theme
     assert ["data-lf-interactive", True] in read[str(prepaint)]["calls"][
         "toggleAttribute"
@@ -4055,46 +4025,6 @@ def test_page_owned_pr_brief_composes_its_data_contract(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("package", "markup"),
-    [
-        (
-            str(ROOT / "examples" / "pr-walkthrough.page"),
-            '<lf-pr-brief id="pr" source="pr-data"></lf-pr-brief>',
-        ),
-        (
-            "diff",
-            (
-                '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
-                '<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n'
-                "@@ -1 +1 @@\n-old()\n+new()\n</pre></lf-diff>"
-            ),
-        ),
-    ],
-)
-def test_review_evidence_packages_export_independently(
-    tmp_path, monkeypatch, package, markup
-):
-    """Call navigation and page-owned PR metadata export with their selected declarations."""
-    monkeypatch.chdir(tmp_path)
-    selection = (
-        "./" + os.path.relpath(package, tmp_path)
-        if Path(package).is_absolute()
-        else package
-    )
-    page = tmp_path / "review"
-    initialized = leaf("page", "init", "--package", selection, page)
-    assert initialized.exit_code == 0, initialized.output
-    (page / "index.html").write_text(
-        "<!doctype html><html><head><title>Review evidence</title></head><body>"
-        f'<main><h1 id="title">Review evidence</h1>{markup}</main></body></html>'
-    )
-    stamped = leaf("page", "stamp", page, "--text", "Review evidence")
-    assert stamped.exit_code == 0, stamped.output
-    exported = leaf("page", "export", page, "-o", tmp_path / "export.html", "--runtime")
-    assert exported.exit_code == 0, exported.output
-
-
-@pytest.mark.parametrize(
     ("package", "widget", "value", "change", "refusal"),
     [
         (
@@ -4218,44 +4148,47 @@ def test_package_check_refuses_a_malformed_reaction(tmp_path, monkeypatch, emoji
     assert refused.values["path"][:2] == ["$reactions", "emoji"]
 
 
-def test_the_register_is_the_only_way_a_key_enters_the_runtime():
-    """Every surface that names a key is a projection of the register, which holds only if
-    nothing binds a key behind its back. That is not a property a rendered page can be
-    asked about — a listener nobody declared looks exactly like no listener at all until
-    the press it eats goes missing — so it is pinned in the source, the way the
-    document-level class surface is. The listeners are read from each parsed module
-    (tests/js_facts.mjs), so one wrapped across lines or registered for several
-    types in a loop counts as written.
+def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
+    """Every surface that names a key reads the keyboard's one reading of what its owners
+    report (dom/keyboard/key-reading.js), which holds only if nothing answers a key behind
+    its back. That is not a property a rendered page can be asked about — a listener
+    nobody declared looks exactly like no listener at all until the press it eats goes
+    missing — so it is pinned in the source, the way the document-level class surface is.
+    The listeners are read from each parsed module (tests/js_facts.mjs), so one wrapped
+    across lines or registered for several types in a loop counts as written.
 
-    Each allowed one is named here. The dispatcher has a capture listener for a key
-    that lets go of focus the user can't see and for an armed Go-to's keys; a listener
-    on the root element for every other key, after controls' own handling and before
-    the page's listeners on the document and the window; and a listener on the window
-    for a row that waits, which a second, in capture, moves behind the window's other
-    listeners as each key arrives; all of them use the same register.
-    The passive modifier observer (lib/keys.js, watchModifier — shared by aim and
-    lf-draft) is not a binding at all: holding ⌥ or ⌘ claims no command and answers no
-    press, it paints what a modified click would take, and its keyup half has no place
-    in a table of presses. The sample
-    bootstrap's listener enters its browsing context on trusted input without answering a
-    key; the same listener handles pointer input. base/document-inputs.js records inputs
-    from the document's first script. base/field-keys.js stops a field's keys at the field
-    once its readers have seen them, and answers none. dom/focus.js reads keys as the end of a label press
-    and as a Tab's step; neither answers a command. The
-    interaction log records keys and answers none. A control standing over a page block, such as a code block's Copy, hands Tab back to its block. A span Leaf offers as
-    a button takes a button's Enter and Space as their default action
-    (lib/controls.js), on any page; the register names that press as native
-    activation (dom/keyboard/text-entry.js), as it does a <button>'s, so no surface promises
-    a key it misses. The command reference's search answers its own list keys, ↑, ↓
-    and Enter, in the field's `keydown` handler (panel/page-keys/command-reference.js),
-    as a list box's own navigation, which the reference lists as no command; ↑ and ↓
-    between its rows are register rows. The media viewer lets
-    PhotoSwipe's own `keydown` hook pan the image the user is in (records/media.js),
-    and answers no command there.
-    Another is how every
-    drift this register replaced began — a
-    `keydown` beside a display list, the two of them free to disagree about which keys the
-    widget answers."""
+    Each allowed one is named here. The keyboard hears keys as Effect UI does, through
+    its own document listener (dom/keyboard/keyboard.js, `KeyListener`). The controller
+    (panel/page-keys/controller.js) lets go of focus the user can't see in a capture
+    listener on the window, the first place a key arrives, and in capture on the
+    document stops the key that let go and hands it to the keyboard, so the key is heard
+    from where the user lands; that listener also hands over a key aimed at the page
+    while a surface standing over it claims every key, as Go-to does, and lands the
+    glides under way for Tab and the paging keys. Escape's
+    last step comes from the platform's close request, which a browser without
+    CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
+    modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
+    binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
+    what a modified click would take, and its keyup half has no place in a table of
+    presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
+    hears a key as the user staying on the page. The text field notes whether a Return
+    typed before its editor loads held Shift, and answers no key.
+    base/field-keys.js hands the keyboard a key pressed in Leaf's chrome at the chrome's
+    root, before a page's listener on `body` hears it, and stops a field's keys at the
+    field and hands each keydown to the keyboard; it answers none. dom/focus.js reads keys as the end of a label press and as a
+    Tab's step; neither answers a command. The interaction log records keys and answers
+    none. A control standing over a page block, such as a code block's Copy, hands Tab
+    back to its block. A span Leaf offers as a button takes a button's Enter and Space
+    as their default action (lib/controls.js), on any page; the keyboard names that
+    press as native activation (dom/keyboard/text-entry.js), as it does a <button>'s, so
+    no surface promises a key it misses. A combobox's search answers its own list keys,
+    as a list box's own navigation, which `?` lists as no command: ↑, ↓ and Enter in the
+    command reference's (panel/page-keys/command-reference.js), and Enter in Menu's and
+    Threads' (panel/panel-view.js); ↑ and ↓ between the reference's rows are rows of its
+    results' scope. The media viewer lets PhotoSwipe's own `keydown` hook pan the image
+    the user is in (records/media.js), and answers no command there. Another is how
+    every drift the keyboard replaced began — a `keydown` beside a display list, the two
+    of them free to disagree about which keys the widget answers."""
     sources = [
         ROOT / "browser/leaf.js",
         *sorted((ROOT / "browser/runtime").rglob("*.js")),
@@ -4268,20 +4201,24 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         name = line.split(":")[0]
         by_file[name] = by_file.get(name, 0) + 1
     assert by_file == {
-        "controller.js": 4,
+        "controller.js": 2,
+        "keyboard.js": 1,
         "keys.js": 1,
-        "bootstrap.js": 1,
-        "document-inputs.js": 1,
+        "user-inputs.js": 1,
+        "prepaint.js": 1,
+        "text-field.js": 1,
         "focus.js": 2,
         "interaction-log.js": 1,
         "block-controls.js": 1,
         "controls.js": 1,
-        "field-keys.js": 1,
+        "field-keys.js": 2,
         "command-reference.js": 1,
+        "panel-view.js": 1,
         "media.js": 1,
     }, (
-        f"the runtime's keydown listeners changed: {listed}. A key belongs in the "
-        "register (keys(el, title, rows)), which is what lets a surface promise it."
+        f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
+        "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
+        "promise it."
     )
 
 

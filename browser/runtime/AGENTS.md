@@ -89,11 +89,12 @@ under a key that changes when the value should reset, as the menu's head keeps t
 counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value several components
 or owners read is a selection of `applicationState` (`selectPart`) or an Effect Atom, and
 a value derived from those is an atom that reads them through `get` (`Atom.make((get) =>
-…)`, with `Atom.family` for one atom per key). Read such a value inside the component or
-atom that draws or derives from it; `readAtom`, a one-time read outside both, stays only
-in owners that `../../notes/effect-ui-transition.md` retires. Code that changes such a
-value publishes the state or sets the atom and calls no renderer, and work that needs the
-DOM the change leads to runs in a component as `../AGENTS.md`, "Renderers", says.
+…)`, with `Atom.family` for one atom per key). Read such a value inside the component,
+atom, or `Layer.effect` host service that uses it; `readAtom`, a one-time read outside
+them, stays only in owners that `../../notes/effect-ui-transition.md` retires. Code that
+changes such a value publishes the state or sets the atom and calls no renderer; work
+that reacts to the change runs in a component or a `Layer.effect` host service as
+`../AGENTS.md`, "Renderers", says.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
 log and out of atoms and live on their DOM node; a reading that follows one reads its
@@ -138,8 +139,9 @@ Delivery wraps authored body markup and executable scripts inside `<template id=
 and `boot()` in `../leaf.js` mounts the document's one Effect UI root on `<body>`,
 drawing the page and, last, `.lf-chrome`, while the floating panel mounts inside chrome
 without moving the page. Declared widget modules warm in
-parallel and load via `Component.lazy` inside `Seat` (showing authored children in an
-inert `<tag>` while the module or initial page data loads), then authored `<script>` tags run in
+parallel and load via `Component.lazy` inside `Seat` (whose loading view draws an inert
+`<tag>` showing its authored children while the module or initial page data loads, until
+the widget draws its own), then authored `<script>` tags run in
 document order inside `<head>`. Comments and drawing work
 from `data-lf-upgraded`, and `../../skills/leaf/references/extending-leaf.md`,
 "Connection and Effect lifetimes", says how a module keeps work off the presentation

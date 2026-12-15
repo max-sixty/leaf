@@ -21,6 +21,7 @@ from render_harness import (
     _until,
     compare_with,
     consume_browser_errors,
+    expect_comment_notes,
     fetch_whole_state,
     holding,
     leaf_page,
@@ -117,9 +118,8 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
         "data-lf-value", value_digest("Running")
     )
     expect(page.locator('[data-lf-datum="api"]')).to_contain_text("Running")
-    expect(page.locator('[data-lf-datum="api"]')).not_to_have_attribute(
-        "data-lf-marked"
-    )
+    # No thread stands on the other datum: it names no comment note.
+    expect_comment_notes(page, '[data-lf-datum="api"]', 0)
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0, (
         "the comment followed its old display text onto the other datum"
     )
@@ -180,7 +180,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     }
     module = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const Feed = Html.component({
   name: 'Feed',
@@ -194,7 +194,7 @@ const Feed = Html.component({
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     const rows = value?.rows ?? [];
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .children(
         ...rows.map((row) =>
@@ -203,7 +203,7 @@ const Feed = Html.component({
             .attrs(datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }))
             .children(`${row.label} ${row.updated}`),
         ),
-      );
+      )));
   },
 });
 
@@ -274,12 +274,12 @@ export default defineWidget('lf-feed', Feed);
     row = page.locator('[data-lf-datum="a-2"]')
     expect(row).to_have_attribute("data-lf-source-revision", current)
     expect(row).to_contain_text("Alpha 2")
-    expect(row).to_have_attribute("data-lf-marked", "")
+    # The row's threads stand on it where it moved, as its comment notes say, and none
+    # on the row that took its old place.
+    expect_comment_notes(page, '[data-lf-datum="a-2"]', 1)
     expect(draft).to_have_js_property("value", "Keep this draft with the row.")
     expect(draft).to_be_focused()
-    expect(page.locator('[data-lf-datum="b-1"]')).not_to_have_attribute(
-        "data-lf-marked"
-    )
+    expect_comment_notes(page, '[data-lf-datum="b-1"]', 0)
 
     with sending(page, "the kept draft"):
         draft.press("ControlOrMeta+Enter")
@@ -467,7 +467,7 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
@@ -501,7 +501,7 @@ const Derived = Html.component({
     Show: ($, { rows }) => ({ rows }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(DerivedHost())
       .children(
@@ -514,7 +514,7 @@ const Derived = Html.component({
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
             ),
         ),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-derived', Derived);
@@ -552,9 +552,7 @@ export default defineWidget('lf-derived', Derived);
           {key: 'worker', value: 'Ready'}, {key: 'api', value: 'Running'}
         ])"""
     )
-    expect(page.locator('[data-lf-datum="api"]')).to_have_attribute(
-        "data-lf-marked", ""
-    )
+    expect_comment_notes(page, '[data-lf-datum="api"]', 1)
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0
     head = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote-head")
     expect(head).to_contain_text("Ready")
@@ -1009,7 +1007,7 @@ def test_data_consumers_fail_and_recover_across_contract_only_rebindings(
 
     def module(tag):
         return """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const RecordDelivery = Mount.make(
   'test/RecordDelivery',
@@ -1033,9 +1031,9 @@ const Feed = Html.component({
   update: {},
   view: (h) => {
     const value = h.props.value?.value ?? null;
-    return h.span
+    return drawRoot(h, (root) => root.children(h.span
       .onMount(RecordDelivery({ id: h.props.id ?? '', value }))
-      .children(JSON.stringify(value));
+      .children(JSON.stringify(value))));
   },
 });
 
@@ -1252,7 +1250,7 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, HoldReading, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, HoldReading, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const Msg = UiSchema.TaggedEnum({
   SetValue: { value: Schema.String },
@@ -1296,7 +1294,7 @@ const Probe = Html.component({
     Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(ProbeControl({}))
       .children(
@@ -1308,7 +1306,7 @@ const Probe = Html.component({
             ),
           )
           .children(model.shown),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-held-probe', Probe);
@@ -1450,9 +1448,8 @@ def test_widget_errors_keep_exception_evidence(browser, serve):
         serve.page_dir, "deployments", [{"key": "api", "value": "Broken"}]
     )
     told(page)
-    expect(page.locator("lf-feed .lf-error")).to_have_text(
-        "<lf-feed> failed: projection rejected"
-    )
+    expect(page.locator("lf-feed .lf-error-head")).to_have_text("<lf-feed> failed")
+    expect(page.locator("lf-feed .lf-error-reason")).to_have_text("projection rejected")
     errors = consume_browser_errors(page, "projection rejected")
     assert len(errors) == 1, errors
     assert any(
@@ -1546,7 +1543,7 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
 # navigation names as its caller.
 REVEALING_MODULE = """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, WidgetReveal } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, WidgetReveal, drawRoot } from '/runtime/effect-widget.js';
 
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Msg = UiSchema.TaggedEnum({ Asked: { id: Schema.Number, key: Schema.String } });
@@ -1574,12 +1571,12 @@ const Revealing = Html.component({
       }),
   },
   view: (h, { more }) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.p.key('a').attrs(datumMarks('a', null)).children('Row a'),
       h.p.key('first').attrs(datumMarks('dup', null)).children('First copy'),
       h.p.key('second').attrs(datumMarks('dup', null)).children('Second copy'),
       ...more.map((key) => h.p.key(key).attrs(datumMarks(key, null)).children(`Row ${key}`)),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-revealing', Revealing);

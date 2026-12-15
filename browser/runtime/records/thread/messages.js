@@ -13,6 +13,7 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
+import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -61,36 +62,33 @@ import {
   indexSourceById,
 
 
+
 } from "../../state/page-source.js";
 import {
   dropSourceIndex,
-  scopeKeyOf,
   setSourceIndex,
+  sourceNodeById,
 } from "../../state/widget-output.js";
-import { disposeKeptScope } from "../../state/tab-store.js";
 import { ago } from "../../state/presence.js";
 import { clockTime } from "../../lib/clock-time.js";
-import { elementById, says } from "../../readings/passages.js";
+import { elementById, followDrawn, followId, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
+  kindWordWith,
   LABEL_WORDS,
   registeredTag,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
-import { addressableWord, tagWord } from "../../lib/element-word.js";
+import { tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { warmWidgetModules } from "../widget-loader.js";
-import { loadDraft } from "../drafts.js";
+import { draftAtom } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
 import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import {
-  agentAtom,
-  documentChangesAtom,
-  pageClaimedAtom,
-} from "../../state/semantic-state.js";
+import { agentAtom, pageClaimedAtom } from "../../state/semantic-state.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
 
@@ -129,6 +127,9 @@ export function drawWords(element         , markup        ) {
 
 
 
+
+
+
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
 // with admission or edits; clock and receipt paint reuse the same HTML without
 // retaining generated DOM.
@@ -145,13 +146,19 @@ function proseReading(message                                   )               
     reading.text !== text
   ) {
     const pasted = readAttachedMedia(text);
-    const html = renderMarkdown(pasted.text, pageLinks);
+    const codeBlocks           = [];
+    const html = renderMarkdown(pasted.text, pageLinks, true, () => {
+      const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
+      codeBlocks.push(anchor);
+      return codeAttributes(anchor);
+    });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
     reading = Object.freeze({
       id: message.id,
       edited,
       text,
       html,
+      codeBlocks,
       mediaHtml,
       // An image counts as the thread names it, its alt text (`renderedWords`).
       plainText: renderedWords(html + mediaHtml, true),
@@ -448,14 +455,17 @@ export const ThreadsSay = Html.component({
 });
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
-// what its message would say, Drawing for ink alone.
-export const draftWords = (draft             ) =>
-  messageWords({
+// what its message would say, Drawing for ink alone, read through `get`, so the words
+// follow each edit, which the list itself doesn't move for.
+export const draftWords = (draft             , get          ) => {
+  const reading = get(draftAtom(draft.context));
+  return messageWords({
     attempt: `draft:${draft.context}`,
-    text: loadDraft(draft.context)?.text ?? "",
+    text: reading && !reading.sending ? reading.text : "",
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
     drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
   });
+};
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s
 // and an inert `sourceBox` (for closed-thread element metadata). Every surface drawing
 // the message mounts its own `Seat` widgets from those shared `SourceNode`s backed by
@@ -517,7 +527,6 @@ export function authoredChange(entries                               ) {
             dropSourceIndex(prior.scope, prior.indexToken);
             prior.indexToken = null;
           }
-          if (!prepared) disposeKeptScope(scopeKeyOf(prior.scope));
         }
         if (!prepared) {
           adoptedMessages.delete(key);
@@ -688,6 +697,7 @@ export function messageReading(
       kind,
       text: message.text ?? "",
       html: prose?.html ?? "",
+      codeBlocks: prose?.codeBlocks ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored
         ? message.body.text
@@ -744,22 +754,41 @@ function coordinatePlace(
   gone                    ,
 ) {
   if (about === "design") {
-    const addressable = anchor?.section ? addressableAt(anchor.section) : null;
+    // A design subject is named by the element the page draws by its id, and by what
+    // it draws there, as a `<pre>` whose contents become `<code>` is a code block.
+    const addressable = anchor?.section ? drawnAt(get, anchor.section) : null;
+    if (addressable) followDrawn(get, addressable);
     return addressable
       ? designName(addressable)
       : gone || anchor?.section || "the page";
   }
-  const datum = datumLabel(anchor);
+  const datum = datumLabel(get, anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
   if (anchor?.quote || !anchor?.section) return "";
-  const addressable = addressableAt(anchor.section);
+  // The section's word and name are what its Source says, in the page or the message
+  // that holds it; a section only the page draws is read as the page draws it.
+  const source = sourceNodeById(get, anchor.section)                             ;
   const absent = gone || anchor.section;
   if (anchor.visual) {
+    // A picture's part is named as its drawing registers it.
+    const addressable = drawnAt(get, anchor.section);
+    if (addressable) followDrawn(get, addressable);
     const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
-    return `§ ${addressable ? `${addressableWord(addressable)} · ${part}` : `${absent} · ${part}`}`;
+    const named = source ?? addressable;
+    return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
-  return `§ ${addressable ? sectionLabelWith(get, addressable) : absent}`;
+  if (source) return `§ ${sectionLabelWith(get, source)}`;
+  // A section no Source holds is named as the page draws it, which its label follows,
+  // or by `absent` until it does.
+  const drawn = drawnAt(get, anchor.section);
+  return `§ ${drawn ? sectionLabelWith(get, drawn) : absent}`;
 }
+// The element the page draws or a message holds by `id`, read through `get`, which
+// follows an element bearing the id coming or going (passages.js, `followId`).
+const drawnAt = (get          , id        ) => {
+  followId(get, id);
+  return addressableAt(id);
+};
 
 
 
@@ -801,24 +830,23 @@ export function goneLabel(thread                                         ) {
 // Where an anchor stands, apart from the words it quotes: "design · heading · t", or
 // "" for a passage, which its words name alone. A named control part belongs to the
 // place in every reading, not just Design. `gone` names a section the page no longer
-// holds (`coordinatePlace`). The place is read from the page, so a reader that takes
-// `get` follows the page as it is presented (`presentDocument`), and a section's label
-// from its words, the settlements too (readings/addressable-names.js).
+// holds (`coordinatePlace`). A section's word and name and a datum's label are what the
+// page's Source and its widgets' modules settle (readings/addressable-names.js), so a
+// reader that takes `get` follows the Source, the settlements and the modules' options;
+// a design subject and a picture's part are the page's drawing, read as it stands.
 export const anchorPlaceWith = (
   get          ,
   anchor                           ,
   about                            ,
   gone         ,
-) => {
-  get(documentChangesAtom);
-  return [
+) =>
+  [
     about === "design" && "design",
     anchor?.part,
     coordinatePlace(get, anchor, about, gone),
   ]
     .filter(Boolean)
     .join(" · ");
-};
 
 // An anchor in running text, such as an accessible name or a feed's line: its place,
 // then the words it quotes, which only the marks set off from the words around them. A

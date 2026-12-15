@@ -1,0 +1,584 @@
+/* Compiled from key-reading.ts by build/typescript.mjs; edit that file. */ /* What each key does where the user is: one pure reading of the key scopes their owners
+   report and of where the user is (key-location.ts).
+
+   A key scope is what an owner's commands say now, as data: the command's id and words,
+   its keys, and whether it would run. `readKeys` folds them into `KeyReading`, which the
+   key listener, the platform's close request, `?`, tooltips, badges and
+   `aria-keyshortcuts` all read (keyboard.ts), so no two of them can disagree.
+
+   Scopes are read innermost first, in one order for every key:
+   1. `over`: a layer standing over whatever the user is in, such as a tooltip, in the
+      order of `PLACES`. Inside a modal, only a surface standing within the modal stands
+      over the user (key-location.ts); any other is inert beneath it, and is read past
+      the modal, as the page's own scopes are.
+   2. The scope whose own element the user is on, then the keys the focused control keeps
+      for itself (`KeyControl`): a text box's letters, a button's Enter and Space.
+   3. `around` and `open`: the scopes around the user, as the document holds them, with a
+      boundary where a native layer ends: past a modal only a row that is `everywhere`
+      answers, and past either kind of layer Escape is the browser's.
+   4. `page`: what the page answers wherever the user is, in the order of `PLACES`.
+
+   A nearer scope keeps a key it declares even while the command behind it is
+   unavailable, so a letter never changes its meaning to an outer command's as a control
+   disables; the browser keeps its own answer to that press. Scopes side by side at the
+   page's level keep only the keys they would answer.
+
+   Escape closes one step rather than naming a command, so it passes a step that is
+   unavailable. After the user's own scopes it takes the surfaces standing `open` beside
+   them and the page's, in the order of `PLACES`. A step the browser answers, as a
+   dialog of the page's closes itself, takes Escape from Leaf, and `?` lists it there.
+
+   A mode standing at a place may say it is one (`stance`), with the words the panel names
+   it by and the row its ✕ runs. The reading names the innermost, in the same order.
+
+   A scope is checked as it is reported (`checkedScope`), so one that gives a key two
+   commands, or misspells one, fails its own report and leaves every other standing. */
+import { Schema } from "/vendor/effect-ui.js";
+import { COMMAND_ID, bindingEnabledFor, canonicalBinding, parsed } from "./bindings.js";
+import { CARET_KEYS } from "../control-selectors.js";
+import { PageControlGroup } from "../../base/page-controls.js";
+
+/** One command as its scope offers it now. */
+export const KeyRow = Schema.Struct({
+  command: Schema.String,
+  title: Schema.String,
+  description: Schema.optional(Schema.String),
+  keys: Schema.Array(Schema.String),
+  // What `?` writes for the keys where their own spelling says less, as `1–3` does.
+  label: Schema.optional(Schema.String),
+  // `browser` names a press the browser answers itself, such as Back.
+  does: Schema.Literals(["runs", "unavailable", "pending", "browser"]),
+  // A held key runs it again.
+  repeat: Schema.optional(Schema.Boolean),
+  // Escape's last step, which is Leaf's only where nothing else took the key: letting go
+  // of a control of the page's, whose popup may hear Escape on the window (keyboard.ts).
+  last: Schema.optional(Schema.Boolean),
+  // The browser answers the same press too, as Tab goes on from a list the command closes.
+  native: Schema.optional(Schema.Boolean),
+  // It takes the user somewhere (bindings.ts, `travels`).
+  travels: Schema.optional(Schema.Boolean),
+  // Only where the user is on the scope's own element, not on something within it.
+  itself: Schema.optional(Schema.Boolean),
+  // It answers through a modal and a scope that claims every key, as `?` does.
+  everywhere: Schema.optional(Schema.Boolean),
+  // `?` lists it for its keys alone, and doesn't run it, or leaves it out.
+  listed: Schema.optional(Schema.Literals(["keys", "never"])),
+  // In a scope that claims every key, it runs for a printed key no row of the scope
+  // binds, as Go-to says that no target answers the letter.
+  misses: Schema.optional(Schema.Boolean),
+  // The words of its row among the page's controls, which the menu lists for a finger
+  // that no key reaches (panel/page-keys/touch-controls.ts), and the part of the menu it
+  // stands in (base/page-controls.ts, `PageControlGroup`).
+  touch: Schema.optional(
+    Schema.Struct({
+      words: Schema.String,
+      group: PageControlGroup,
+      // It acts from where the reader stands, so the menu hands them back to it before
+      // the press.
+      retains: Schema.optional(Schema.Boolean),
+    }),
+  ),
+  // A door: the command whose press opens the scope where `binding` runs this one, as `g`
+  // opens Go-to's for `g T`. On a row with no key of its own, it says how the command is
+  // reached, which `?` writes before the command (`g T`). On a row with a key, it marks
+  // the copy the door's scope offers of such a row, as Go-to offers `T`: the copy's owner
+  // passes its press on to the row it copies, which says it ran (keyboard.ts,
+  // `PressedKeys`), so the copy says nothing and `?` lists it by its own key.
+  through: Schema.optional(
+    Schema.Struct({ command: Schema.String, binding: Schema.String }),
+  ),
+});
+
+
+/** Go-to's way in, which a destination the page reaches through it names as its door
+ *  (`through`), so `?` writes `g T` for Threads. */
+export const GO_TO_OPEN = "navigation.go-to.open";
+
+/** The places beside the user a thread's messages' copy keys stand at, each with one
+ *  owner, nearer first: the message the user is in, then the latest message's Copy and
+ *  the opening one's Copy link (records/thread/thread-keys.ts, `MessageKeys`). */
+export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"]         ;
+
+/** The scopes no element around the user decides the order of, innermost first: the modes
+ *  that stand over whatever the user is in, then what stands beside them, ending with the
+ *  page's own. This is the one order of what closes next and of which mode answers a key:
+ *  a surface the user is in closes before any of these, and the page's step comes after
+ *  every surface has had its turn. */
+const PLACES = [
+  // Over the user.
+  "preview",
+  "hint",
+  "go to",
+  "response options",
+  "reactions",
+  "page search",
+  "target picker",
+  "region capture",
+  // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
+  // messages' copy keys each in one of their own.
+  "card",
+  ...MESSAGE_PLACES,
+  "composer",
+  "selection",
+  "change card",
+  "margin options",
+  "panel",
+  "draw mode",
+  "design mode",
+  "comparison mode",
+  "page",
+]         ;
+const Place = Schema.Literals(PLACES);
+
+const scopeFields = {
+  // What the commands act on, such as a thread's id, so a command chosen for one thread
+  // is never run on the next one the same element shows.
+  of: Schema.optional(Schema.String),
+  // The heading `?` lists the commands under, or null for the page's own.
+  title: Schema.NullOr(Schema.String),
+  // It answers for every key while it is the user's, as a modal does.
+  claims: Schema.optional(Schema.Literal("all")),
+  rows: Schema.Array(KeyRow),
+};
+/** An owner's commands in one scope. An `around` scope is named by the element carrying it
+ *  (`data-lf-key-scope`); an `open` one is too, and its Escape closes it wherever the user
+ *  is. */
+export const KeyScope = Schema.Union([
+  Schema.Struct({
+    ...scopeFields,
+    stands: Schema.Literal("around"),
+    scope: Schema.String,
+  }),
+  Schema.Struct({
+    ...scopeFields,
+    stands: Schema.Literals(["over", "open", "page"]),
+    scope: Place,
+    // A mode the user stands in, such as Draw mode: the words the panel names it by
+    // beside its ✕, and the row the ✕ runs, which leaves the mode from any step inside
+    // it where Escape would close that step first.
+    stance: Schema.optional(
+      Schema.Struct({ says: Schema.String, exit: Schema.String }),
+    ),
+  }),
+]);
+
+
+/** `scope`, or the reason it can't be read, for its owner. */
+export function checkedScope(scope          )           {
+  const where = scope.title ?? scope.scope;
+  const commands = new Set        ();
+  const takes = new Map                ();
+  const exit = scope.stands === "around" ? undefined : scope.stance?.exit;
+  if (exit !== undefined && !scope.rows.some((row) => row.command === exit))
+    throw new Error(
+      `leaf: ${where} names ${exit} its way out, which it has no row for`,
+    );
+  for (const row of scope.rows) {
+    if (!COMMAND_ID.test(row.command))
+      throw new Error(`leaf: ${where} names ${row.command}, which is not a command id`);
+    if (commands.has(row.command))
+      throw new Error(`leaf: ${where} declares ${row.command} twice`);
+    commands.add(row.command);
+    if (row.last && row.keys.some((key) => key !== "Escape"))
+      throw new Error(`leaf: ${row.command} is last for a key other than Escape`);
+    if (row.misses && scope.claims !== "all")
+      throw new Error(
+        `leaf: ${row.command} takes misses in a scope that claims no key`,
+      );
+    for (const key of row.keys) {
+      const canonical = canonicalBinding(key);
+      if (key !== canonical)
+        throw new Error(
+          `leaf: ${row.command} binds ${key}; write the canonical ${canonical}`,
+        );
+      if (row.does !== "runs" && row.does !== "pending") continue;
+      const prior = takes.get(key);
+      if (prior)
+        throw new Error(
+          `leaf: ${where} has two live meanings for ${key}: ${prior.title}; ${row.title}`,
+        );
+      takes.set(key, row);
+    }
+  }
+  return scope;
+}
+
+/** The keys the focused control answers itself: its typing, the letters that choose an
+ *  item by name, the keys that step its value, and the presses that activate it. */
+const KeyControl = Schema.Struct({
+  types: Schema.Boolean,
+  names: Schema.Boolean,
+  steps: Schema.Array(Schema.String),
+  presses: Schema.Array(Schema.String),
+  // Whether it is a disclosure that stands open, or null where it is none.
+  expanded: Schema.NullOr(Schema.Boolean),
+  // Whether its words run right to left, which swaps the arrows' back and ahead.
+  rtl: Schema.Boolean,
+});
+
+/** Where the user is, as the keyboard reads it: the scopes on the focused element, its
+ *  control's own keys, and the scopes and native layers around it, innermost first. */
+export const KeyLocation = Schema.Struct({
+  on: Schema.Array(Schema.String),
+  control: KeyControl,
+  around: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ scope: Schema.String }),
+      Schema.Struct({
+        layer: Schema.Literals(["modal", "popover"]),
+        // For a modal, the places whose surfaces stand within it, which alone stand over
+        // a user inside it.
+        within: Schema.optional(Schema.Array(Schema.String)),
+      }),
+    ]),
+  ),
+});
+
+
+export const KeyInput = Schema.Struct({
+  location: KeyLocation,
+  scopes: Schema.Array(KeyScope),
+});
+
+
+const scopeAddress = { scope: Schema.String, of: Schema.optional(Schema.String) };
+/** Which scope, and what its commands act on. */
+export const KeyScopeAddress = Schema.Struct(scopeAddress);
+
+/** Which command of which scope: what a press or a pick sends its owner. */
+export const KeyAddress = Schema.Struct({ ...scopeAddress, command: Schema.String });
+
+export const sameAddress = (a            , b            ) =>
+  a.scope === b.scope && a.of === b.of && a.command === b.command;
+
+export const KeyBinding = Schema.Struct({
+  binding: Schema.String,
+  repeat: Schema.Boolean,
+  native: Schema.Boolean,
+  last: Schema.Boolean,
+  to: KeyAddress,
+});
+
+
+const KeyCommand = Schema.Struct({
+  at: KeyAddress,
+  section: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  description: Schema.String,
+  // The keys a press of which runs it here.
+  keys: Schema.Array(Schema.String),
+  // Where no key of its own does, the presses one after another that reach it.
+  through: Schema.Array(Schema.String),
+  label: Schema.NullOr(Schema.String),
+  // `?` can run it; a press the browser answers is listed for its keys alone.
+  runs: Schema.Boolean,
+});
+
+
+export const KeyReading = Schema.Struct({
+  // Each key that runs a command here, and the command.
+  bindings: Schema.Array(KeyBinding),
+  // What `?` lists, innermost scope first.
+  commands: Schema.Array(KeyCommand),
+  // What Escape and a close request do next, or null where they are the browser's.
+  closes: Schema.NullOr(KeyAddress),
+  // What a printed key no binding runs asks for, where a scope claims every key.
+  misses: Schema.NullOr(KeyAddress),
+  // The innermost mode standing, in the order of `PLACES`: its words, its way out with
+  // that row's title, and whether that runs now.
+  stance: Schema.NullOr(
+    Schema.Struct({
+      says: Schema.String,
+      exit: KeyAddress,
+      title: Schema.String,
+      runs: Schema.Boolean,
+    }),
+  ),
+  // The rows a finger reaches from the page's controls, innermost first, each command once.
+  touch: Schema.Array(
+    Schema.Struct({
+      at: KeyAddress,
+      words: Schema.String,
+      group: PageControlGroup,
+      retains: Schema.Boolean,
+      runs: Schema.Boolean,
+    }),
+  ),
+});
+
+
+const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
+const controlKeeps = (control                        , binding        ) => {
+  const { key, mods } = parsed(binding);
+  if (control.types && ([...key].length === 1 || EDITING.has(key))) return true;
+  if (control.steps.includes(key)) return true;
+  return (
+    control.names &&
+    /^[\p{L}\p{N}]$/u.test(key) &&
+    mods.every((modifier) => modifier === "Shift")
+  );
+};
+
+
+
+const placed = (
+  scopes                     ,
+  ...standing
+) =>
+  scopes
+    .filter(
+      (scope)                       =>
+        scope.stands !== "around" && standing.includes(scope.stands),
+    )
+    .toSorted((a, b) => PLACES.indexOf(a.scope) - PLACES.indexOf(b.scope));
+
+
+
+
+
+
+
+
+
+
+
+
+
+// The steps a key is read through, innermost first.
+function stepsOf({ location, scopes }          )         {
+  const offering = (from          , itself         , placed = false)       => ({
+    offers: from.rows
+      .filter((row) => itself || !row.itself)
+      .map((row) => ({ from, row })),
+    claims: from.claims === "all",
+    side: placed && from.scope === "page",
+    placed,
+  });
+  const named = (id        , itself         ) =>
+    scopes
+      .filter(
+        ({ scope, stands }) =>
+          (stands === "around" || stands === "open") && scope === id,
+      )
+      .map((scope) => offering(scope, itself));
+  // What stands over the user: inside a modal, only what stands within the nearest.
+  const modal = location.around.find((at) => "layer" in at && at.layer === "modal");
+  const within = modal && "layer" in modal ? (modal.within ?? []) : null;
+  const over = (scope             ) => within === null || within.includes(scope.scope);
+  return [
+    ...placed(scopes, "over")
+      .filter(over)
+      .map((scope) => offering(scope, false)),
+    ...location.on.flatMap((id) => named(id, true)),
+    { control: location.control },
+    ...location.around.flatMap((at)         =>
+      "layer" in at ? [{ layer: at.layer }] : named(at.scope, false),
+    ),
+    ...placed(scopes, "over")
+      .filter((scope) => !over(scope))
+      .map((scope) => offering(scope, false)),
+    ...placed(scopes, "page").map((scope) => offering(scope, false, true)),
+  ];
+}
+
+const addressOf = ({ from, row }       )             => ({
+  scope: from.scope,
+  ...(from.of !== undefined && { of: from.of }),
+  command: row.command,
+});
+
+// The step Escape takes: the innermost that would run or that the browser answers, up to
+// one still waiting for its input or a layer the browser closes itself.
+function closing({ location, scopes }          , steps                 )               {
+  const here = new Set([
+    ...location.on,
+    ...location.around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
+  ]);
+  const order = [
+    ...steps.filter((step) => !("offers" in step && step.placed)),
+    ...placed(scopes, "open", "page")
+      .filter(({ scope, stands }) => stands === "page" || !here.has(scope))
+      .map((from) => ({
+        offers: from.rows.map((row) => ({ from, row })),
+        claims: false,
+      })),
+  ];
+  for (const step of order) {
+    if ("layer" in step) return null;
+    if ("control" in step) continue;
+    const next = step.offers.find(
+      ({ row }) => row.keys.includes("Escape") && row.does !== "unavailable",
+    );
+    if (next) return next.row.does === "pending" ? null : next;
+    if (step.claims) return null;
+  }
+  return null;
+}
+
+// The rows the page's controls list for a finger, from every scope the user is in or the
+// page answers, the nearer first, each command once: no key decides whether a finger
+// reaches it, so no scope keeps one from another.
+const touchRows = (steps                 ) => {
+  const seen = new Set        ();
+  return steps.flatMap((step) =>
+    "offers" in step
+      ? step.offers.flatMap(({ from, row }) => {
+          if (
+            row.touch === undefined ||
+            row.does === "browser" ||
+            seen.has(row.command)
+          )
+            return [];
+          seen.add(row.command);
+          return [
+            {
+              at: addressOf({ from, row }),
+              words: row.touch.words,
+              group: row.touch.group,
+              retains: row.touch.retains ?? false,
+              runs: row.does === "runs",
+            },
+          ];
+        })
+      : [],
+  );
+};
+
+// Where a command lists in `?` (`commands`): what isn't at the page's own place keeps its
+// place ahead; at the page's place, a scope about what the user is on before the page's
+// untitled one, and in each a row Leaf runs before one the browser answers.
+const listingRank = ({
+  offer: { from, row },
+  side,
+}
+
+
+ ) => (side ? 1 + (from.title === null ? 2 : 0) + (row.does === "browser" ? 1 : 0) : 0);
+
+/** What each key does, read from where the user is and the scopes reported, with the
+ *  printed keys on or off (`quick`, bindings.ts, `QuickShortcuts`). */
+export function readKeys(input          , quick         )             {
+  const steps = stepsOf(input);
+  // The command each key runs, and each key a nearer scope keeps from outer ones.
+  const runs = new Map               ();
+  const kept = new Set        ();
+  // Each command a key of it reaches, innermost first, and whether the page offers it at
+  // its own place (`side`).
+  const offered                                                             = [];
+  // The focused control, once the steps have passed it: the scopes outside it read past
+  // the keys it keeps.
+  let control                                = null;
+  let claimed = false;
+  let misses               = null;
+  for (const step of steps) {
+    if ("control" in step) {
+      control = step.control;
+      continue;
+    }
+    if ("layer" in step) {
+      if (step.layer === "modal") claimed = true;
+      continue;
+    }
+    const keeps           = [];
+    for (const offer of step.offers) {
+      const { row } = offer;
+      if (claimed && !row.everywhere) continue;
+      const reaches = row.keys.filter(
+        (binding) =>
+          binding !== "Escape" &&
+          bindingEnabledFor(binding, quick) &&
+          !kept.has(binding) &&
+          !runs.has(binding) &&
+          !(control && controlKeeps(control, binding)) &&
+          !(control?.presses.includes(binding) && row.does !== "browser"),
+      );
+      for (const binding of reaches) {
+        if (row.does === "runs") runs.set(binding, offer);
+        if (
+          row.does === "runs" ||
+          row.does === "pending" ||
+          (!step.side && row.does !== "browser")
+        )
+          keeps.push(binding);
+      }
+      if (row.does === "runs" || row.does === "browser")
+        offered.push({ offer, keys: reaches, side: step.side });
+    }
+    for (const binding of keeps) kept.add(binding);
+    if (step.claims && !claimed) {
+      claimed = true;
+      misses = step.offers.find(({ row }) => row.misses && row.does === "runs") ?? null;
+    }
+  }
+  const escape = closing(input, steps);
+  // Leaf's own step; one the browser answers leaves Escape to it.
+  const closes = escape?.row.does === "runs" ? escape : null;
+  const held = placed(input.scopes, "over", "open", "page").find(
+    (scope) => scope.stance,
+  );
+  const exit =
+    held?.stance && held.rows.find(({ command }) => command === held.stance?.exit);
+  const keyOf = (command        ) =>
+    [...runs].find(([, { row }]) => row.command === command)?.[0];
+  const through = (row        )           => {
+    const door = row.through;
+    if (!door) return [];
+    const key = keyOf(door.command);
+    const opener = offered.find(({ offer }) => offer.row.command === door.command);
+    const before = key !== undefined ? [key] : opener ? through(opener.offer.row) : [];
+    return before.length ? [...before, door.binding] : [];
+  };
+  const bound = (binding        , offer       )             => {
+    const { repeat = false, native = false, last = false } = offer.row;
+    return { binding, repeat, native, last, to: addressOf(offer) };
+  };
+  return {
+    bindings: [
+      ...[...runs].map(([binding, offer]) => bound(binding, offer)),
+      ...(closes ? [bound("Escape", closes)] : []),
+    ],
+    // A command is listed where a key of it works, where the printed keys are off or it
+    // has none, and only for the innermost scope that offers it. At the page's own place,
+    // a scope about what the user is on lists before the page's untitled one, and a row the
+    // browser answers after one Leaf runs (`listingRank`); rows Leaf runs there list in the
+    // order their owners report them.
+    commands: offered
+      .map((entry, at) => ({ ...entry, at }))
+      .toSorted((a, b) => listingRank(a) - listingRank(b))
+      .flatMap(({ offer, keys, at }) => {
+        const { row, from } = offer;
+        if (row.listed === "never") return [];
+        const works = [...keys, ...(escape?.row === row ? ["Escape"] : [])];
+        const unkeyed = row.keys.every((key) => !bindingEnabledFor(key, quick));
+        if (!works.length && !unkeyed) return [];
+        const prior = offered
+          .slice(0, at)
+          .some(({ offer }) => offer.row.command === row.command);
+        if (prior) return [];
+        return [
+          {
+            at: addressOf(offer),
+            section: from.title,
+            title: row.title,
+            description: row.description ?? "",
+            keys: works,
+            through: row.keys.length ? [] : through(row),
+            label: works.length === row.keys.length ? (row.label ?? null) : null,
+            runs: row.does === "runs" && row.listed !== "keys",
+          },
+        ];
+      }),
+    closes: closes && addressOf(closes),
+    misses: misses && addressOf(misses),
+    stance:
+      held?.stance && exit
+        ? {
+            says: held.stance.says,
+            exit: addressOf({ from: held, row: exit }),
+            title: exit.title,
+            runs: exit.does === "runs",
+          }
+        : null,
+    touch: touchRows(steps),
+  };
+}

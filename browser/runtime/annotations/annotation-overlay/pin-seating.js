@@ -15,7 +15,7 @@
 
 import { DIRECT_PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { focusBox } from "../../dom/focus-paint.js";
+import { focusBox } from "../../dom/focus-box.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
 import { DRAWING, contentsRects, eachShownPart } from "../../lib/shown-box.js";
 import {
@@ -38,6 +38,7 @@ import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
 import { overlaps, shifted, union } from "../../lib/rect.js";
+import { createStateAtom } from "../../base/state-atom.js";
 
 
 
@@ -463,17 +464,24 @@ function coverIn(
 
 // The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
 // projection presents a row folded by asking `standsFolded`, and a row's `fold.changed`
-// tells it to ask again.
-const folded = new WeakSet         ();
-export const standsFolded = (row         ) => folded.has(row);
+// tells it to ask again; a reading through `get`, as the margin's keys are, follows
+// `foldedRowsAtom`.
+const foldedRows = createStateAtom                      (new Set());
+export const foldedRowsAtom = foldedRows.atom;
+export const standsFolded = (row         ) => foldedRows.peek().has(row);
 export function clearFolded(row         ) {
-  folded.delete(row);
+  if (!foldedRows.peek().has(row)) return;
+  const rows = new Set(foldedRows.peek());
+  rows.delete(row);
+  foldedRows.set(rows);
 }
 
 function standFolded(row             , fold                         , on         ) {
-  if (folded.has(row) === on) return;
-  if (on) folded.add(row);
-  else folded.delete(row);
+  if (standsFolded(row) === on) return;
+  const rows = new Set(foldedRows.peek());
+  if (on) rows.add(row);
+  else rows.delete(row);
+  foldedRows.set(rows);
   fold?.changed();
 }
 
@@ -709,7 +717,7 @@ export function pinSeating(
         seats: seatsAt(across(1, dimensions.style)),
         open: across(dimensions.fold.controls(), dimensions.style),
       },
-      folded: folded.has(row),
+      folded: standsFolded(row),
       bounds,
     };
   }

@@ -10,11 +10,13 @@ lf-chart .lf-chart-drawing {
   color: var(--lf-muted);
 }
 /* Where the runtime runs, the chart's box holds the height it will draw at, its
- * `data-height` or 400px, from first paint until its seat marks it drawn, so nothing
- * below it moves as it draws. Paper lays it out as it stands. */
+ * `data-height` or 400px, from first paint until Plot's drawing stands in it, so nothing
+ * below it moves as it draws, and the first drawing takes its height from that box
+ * (lf-chart.js) rather than from a row that stretches it. Paper lays it out as it
+ * stands. */
 @media screen {
   html[data-lf-interactive]
-    lf-chart:not([data-lf-rendered], [data-lf-failed], :has(> .lf-error)) {
+    lf-chart:not(:has(> .lf-chart-drawing:not(:empty), > .lf-error)) {
     box-sizing: border-box;
     block-size: attr(data-height px, 400px);
     overflow: clip;
@@ -23,7 +25,7 @@ lf-chart .lf-chart-drawing {
 /* The source waiting in the box is code for the drawing rather than words for the
  * reader. */
 @scope (html[data-lf-interactive] lf-chart) {
-  :scope:is(lf-chart):not([data-lf-rendered], :has(> .lf-error)) > pre {
+  :scope:is(lf-chart):not(:has(> .lf-error)) > pre {
     visibility: hidden;
   }
   :scope:is(lf-chart):not(:has(> .lf-error)) .lf-chart-drawing:empty {

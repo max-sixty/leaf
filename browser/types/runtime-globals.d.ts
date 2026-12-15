@@ -1,35 +1,3 @@
-/** A control's state as a reload carries it, one kind per control. */
-type ControlState =
-  | { open: boolean }
-  | { checked: boolean }
-  | { chosen: string[] }
-  | { value: string };
-
-/** Document input vocabulary and intent, from the earliest installed owner. */
-interface DocumentInputs {
-  readonly textField: "leaf-text";
-  readonly textBox: string;
-  holdsTick(node: Element): node is HTMLInputElement;
-  holdsValue(node: Element): node is HTMLElement & { value: string };
-  /** The state a reload carries for a control (`base/document-inputs.js`). */
-  controlState(node: Element): ControlState | null;
-  /** The controls the user has changed in this document (base/document-inputs.js). */
-  readonly changed: Iterable<Element> & {
-    has(node: Element): boolean;
-    add(node: Element): void;
-    delete(node: Element): void;
-  };
-  /** Whether a field has held a password, whose words nothing carries or records. */
-  secret(node: EventTarget | null | undefined): boolean;
-  /** The words `records` carry, each after its control's label. */
-  wordsOf(records: readonly { words?: string; label?: string }[]): string;
-  readonly count: number;
-  readonly away: number;
-  /** Whether the user has changed `node` in this document (base/document-inputs.js). */
-  edited(node: Element): boolean;
-  observe(read: (event: Event) => void): () => boolean;
-}
-
 // What Leaf's classic scripts hang on the page's globals for its modules to read.
 // `prepaint.js` and `bootstrap.js` run before any module, so they cannot export
 // what they build. Required document-runtime capabilities belong to `window`;
@@ -38,15 +6,6 @@ interface DocumentInputs {
 //
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
-
-/** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
-interface LeafStore {
-  read(key: string): { available: boolean; value: string | null };
-  get(key: string): string | null;
-  set(key: string, value: string | null): boolean;
-  where(key: string): { store: string; key: string };
-  keys(): string[];
-}
 
 /** Whether a margin element layout or breakout reading changed what it writes (`readings/content-layout.js`). */
 interface LeafReading {
@@ -70,77 +29,52 @@ type LeafActionRole =
   | "fold"
   | "proxy";
 
-/** Root-state writers required by bootstrap before runtime modules load. */
-interface LeafRootState {
-  setRuntimeRootAttribute(node: Element, name: string, value: unknown): void;
-  setRuntimeRootStyle(
-    node: ElementCSSInlineStyle,
-    property: string,
-    value: string,
-    priority?: string,
-  ): void;
-  removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  attributes(node: Element): Set<string>;
-  styles(node: ElementCSSInlineStyle): Set<string>;
-}
-
-/** A sample child's channel to the page that embeds it (`bootstrap.js`). */
-interface LeafSampleBridge {
-  ready: Promise<void>;
-  readonly settings: import("../runtime/base/sample-protocol.js").SampleSettings;
-  send(value: import("../runtime/base/sample-protocol.js").ChildMessage): void;
-  receive(
-    callback: (
-      data: import("../runtime/base/sample-protocol.js").ParentMessage,
-    ) => void,
-  ): void;
-  present(): void;
-  /** Set once the bootstrap has built what a connected sample wears. */
-  install(): void;
-}
-
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
-  /** Native working state shared by prepaint and the runtime. */
-  lfStorage: {
-    stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
-    tabStore: LeafStore;
-    /** The handoff the reload that loaded this document handed it (prepaint.js). */
-    readonly handoff: object | null;
-    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
-    readonly handedFocus: boolean;
-    /** Whether the handoff puts the user back where they were, here (prepaint.js). */
-    placesUser(): boolean;
-    /** What this document hands on as it goes from now on (prepaint.js). */
-    handOnWith(handingOn: () => object | null): void;
+  /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
+   *  storage (prepaint.js, records/history.js). */
+  lfCheckpoint: {
+    /** The checkpoint of the entry this document arrived at, taken as it started. */
+    readonly arrived: object | null;
+    /** The key of the entry this document arrived at, read as it started. */
+    readonly arrivedAt: string | undefined;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keep(checkpoint: object): void;
   };
-  lfRootState: LeafRootState;
+  /** A live sample's connection to the page that frames it, once its host offers one;
+   *  undefined in a document no host frames (`bootstrap.js`). */
+  lfSampleConnection?: Promise<
+    import("../runtime/base/sample-protocol.js").SampleConnection
+  >;
 }
 
 interface HTMLElement {
   /** The exception behind the first startup fault, kept before modules load. */
   lfStartupException?: { name: string; message: string; stack?: string } | null;
-  lfSample?: LeafSampleBridge;
 }
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
-  /** The authored `SourceElement` this element was drawn from: every element
-   *  `drawSource` draws, a widget's `<tag>` among them (`readings/authored-tree.js`).
-   *  The runtime reads it through `drawnFrom` (`base/ui-marks.js`). */
-  lfSourceNode?: import("../runtime/state/page-source.js").SourceElement;
-  /** True on a live widget host `<tag>` mounted by `Seat` (`host/widget-seat.js`). */
-  lfWidgetHost?: boolean;
+  /** The authored `SourceElement` this element was drawn from, and for a widget's
+   *  `<tag>`, the data its seat hands the widget, its module's `standIn` option and the
+   *  atom by which a reader of the page tells the seat of its drawing:
+   *  every element `drawSource` draws (`readings/authored-tree.js`, `withSource`). The
+   *  runtime reads it through `drawnFrom`, `isWidgetHost` and `standInsFor`, and a
+   *  package through `drawnFrom` (`base/ui-marks.js`). */
+  lfDrawn?: Readonly<{
+    source: import("../runtime/state/page-source.js").SourceElement;
+    widget?:
+      | Readonly<{
+          data: Readonly<Record<string, unknown>>;
+          standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
+          refusal?:
+            | import("effect/reactivity").Atom.Writable<string | null>
+            | undefined;
+        }>
+      | undefined;
+  }>;
   cloneNode(deep?: boolean): Element;
-  /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
-  lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
-  lfDatumLabel?(key: string): string | null;
-  /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
-  lfCopy?: (() => string) | undefined;
-  /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
-   * the block's Copy as the last mark (`records/code-copy.js`). */
-  lfBar?: HTMLElement | undefined;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;
@@ -160,11 +94,6 @@ interface HTMLScriptElement {
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
 }
 
-interface Window {
-  /** The sample bridge, kept across a sample child's document swaps. */
-  lfSampleBridge?: LeafSampleBridge;
-}
-
 /** The runtime's own elements, by tag, as each module defines it. */
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": HTMLElement;
@@ -181,26 +110,9 @@ interface WindowEventMap {
     error?: unknown;
     page?: boolean;
   } | null>;
-  /** A widget's words for a listener, which Leaf says in its live region
-   * (`lib/widget-events.js`, `ANNOUNCE`): the words, or the words and the command rows
-   * whose keys Leaf names after them (`transport/notifications.js`). */
-  "lf-announce": CustomEvent<
-    | import("../runtime/base/voice.js").Words
-    | {
-        words: string;
-        rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
-      }
-    | {
-        words: string;
-        element: Element | null;
-      }
-  >;
-  /** Where a step of a widget's own walk landed, which Leaf's panel says, or null
-   * where the user has left that stop (`lib/widget-events.js`, `WALK`;
-   * `records/walk-position.js`). */
-  "lf-walk": CustomEvent<
-    import("../runtime/records/walk-position.js").SaidPlace | null
-  >;
+  /** A page script's words for a listener, which Leaf says in its live region
+   * (`lib/widget-events.js`, `ANNOUNCE`). */
+  "lf-announce": CustomEvent<import("../runtime/base/voice.js").Words>;
   /** A widget's words for something the user did that has not taken, which Leaf keeps
    * in its Errors list (`transport/errors.js`). */
   "lf-error": CustomEvent<string>;
@@ -209,7 +121,7 @@ interface WindowEventMap {
 }
 
 interface DocumentEventMap {
-  /** A command ran, with the words it was invoked under (`dom/keyboard/dispatch.js`). */
+  /** A command ran, with the words it was invoked under (`dom/keyboard/key-scopes.ts`, `sayRan`). */
   "lf-command-invoked": CustomEvent<{
     id: string;
     binding: unknown;
@@ -234,15 +146,16 @@ interface DocumentEventMap {
 }
 
 // TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
-// and close watchers"), which `dom/keyboard/close-requests.js` holds; only what it uses.
+// and close watchers"), which `dom/keyboard/keyboard.ts` holds (`CloseRequests`); only
+// what it uses.
 interface CloseWatcher extends EventTarget {
   destroy(): void;
 }
 declare var CloseWatcher: { prototype: CloseWatcher; new (): CloseWatcher };
 
 interface Window {
-  SpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
-  webkitSpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
+  SpeechRecognition?: new () => import("../runtime/records/dictation.js").Recognition;
+  webkitSpeechRecognition?: new () => import("../runtime/records/dictation.js").Recognition;
 }
 
 interface ShadowRootEventMap {
@@ -274,14 +187,6 @@ interface ShadowRoot {
     listener: EventListenerOrEventListenerObject | null,
     options?: boolean | EventListenerOptions,
   ): void;
-}
-
-interface Element {
-  /** The word a widget's module names its kind by where it depends on the element
-   * (`lib/element-word.js`, `widgetWord`); a fixed word is the element's
-   * `aria-roledescription`. */
-  lfWord?(): string;
-  lfSays?(): string;
 }
 
 interface HTMLElement {

@@ -88,8 +88,9 @@ lf-playground:has(> .lf-playground-split) {
 }
 
 /* Default right-rail layout: at `43.5rem` and wider, the preview takes the main width
- * and the rail sits beside it at `clamp(15rem, 24%, 20rem)`. Narrower than `43.5rem`,
- * its panes stack: sticky controls, stage, actions. */
+ * and the rail sits beside it at `clamp(15rem, 24%, 20rem)`, unless the preview is drawn
+ * too wide to stand beside it: then the rail takes a row of its own above the preview.
+ * Narrower than `43.5rem`, its panes stack: sticky controls, stage, actions. */
 lf-playground:not([controls="toolbar"]) > .lf-playground-split {
   &:has(> .lf-playground-rail, > .lf-playground-controls-region)
     > .lf-playground-preview-region
@@ -159,15 +160,39 @@ lf-playground:not([controls="toolbar"]) > .lf-playground-split {
   }
 
   @container lf-playground (width >= 43.5rem) {
+    /* The preview and the rail share a row that wraps, the rail's row above
+       (`wrap-reverse`). The preview's basis is its content's narrowest width, so a
+       comparison drawn at real size that can't fit beside the rail sends the rail above
+       it, while a preview that narrows with the window keeps the rail beside it and
+       takes all but the rail's width. In a bounded workspace the window sizes the
+       preview, which keeps the rail beside it (below). */
     &:has(> .lf-playground-rail > .lf-playground-controls-region) {
-      grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
+      display: flex;
+      flex-wrap: wrap-reverse;
+    }
+    &:has(> .lf-playground-rail > .lf-playground-controls-region)
+      > .lf-playground-preview-region {
+      flex: 1000000 1 min-content;
+      /* A pane's column and its body's minimum give up what the body holds
+         (browser/elements.css, layouts.css), and its body is a size container. This
+         pane passes its stage's width on, so the row can wrap on it. */
+      grid-template-columns: minmax(min-content, 1fr);
+    }
+    &:has(> .lf-playground-rail > .lf-playground-controls-region)
+      > .lf-playground-preview-region
+      > .lf-playground-stage {
+      container-type: normal;
     }
 
     /* Bounded to the window as a sticky rail, which then holds its height
        (`--lf-holds-height`), the rail is one unified card: presets header, scrolling
-       controls body, and docked footer of actions separated by a single rule. */
+       controls body, and docked footer of actions separated by a single rule. Measured
+       by its own width, it lays its fields in a line when it has the whole row (the
+       aside defaults, below). */
     & > .lf-playground-rail:has(> .lf-playground-controls-region) {
-      container-name: lf-playground-rail;
+      flex: 1 0 clamp(15rem, 24%, 20rem);
+      box-sizing: border-box;
+      container: lf-playground-rail / inline-size;
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
@@ -190,6 +215,16 @@ lf-playground:not([controls="toolbar"]) > .lf-playground-split {
       > .lf-playground-rail:has(> .lf-playground-controls-region)
       > .lf-playground-instruction-region {
       border-top: 1px solid var(--lf-rule);
+    }
+    /* With the whole row, the rail's bar of actions ends its line of fields. */
+    @container lf-playground-rail (width > 22rem) {
+      &
+        > .lf-playground-rail:has(> .lf-playground-controls-region)
+        > .lf-playground-instruction-region {
+        grid-column: 2;
+        border-top: 0;
+        border-inline-start: 1px solid var(--lf-rule);
+      }
     }
     &
       > .lf-playground-rail:has(> .lf-playground-controls-region)
@@ -221,6 +256,21 @@ lf-playground:not([controls="toolbar"]) > .lf-playground-split {
           --lf-head-inset: initial;
           --lf-track-scroll-behavior: flow;
           --lf-holds-height: 1;
+        }
+        /* Above the preview (`data-lf-playground-rail="above"`, which lf-playground.ts
+           sets with the rail's height as `--lf-playground-controls-height`), the rail
+           keeps to half the window, and what the preview brings into view lands below
+           it. */
+        &[data-lf-playground-rail="above"] {
+          & > .lf-playground-rail:has(> .lf-playground-controls-region) {
+            max-block-size: 50dvh;
+          }
+          & > .lf-playground-preview-region {
+            --lf-top: calc(
+              var(--lf-playground-top) + var(--lf-sp-4) +
+                var(--lf-playground-controls-height, 0px)
+            );
+          }
         }
       }
     }
@@ -588,6 +638,13 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
       }
 
       @container lf-playground (width >= 43.5rem) {
+        /* The window sizes the preview, so its stage stays the container its content
+           measures. */
+        &:has(> .lf-playground-rail > .lf-playground-controls-region)
+          > .lf-playground-preview-region
+          > .lf-playground-stage {
+          container-type: inline-size;
+        }
         & > .lf-playground-rail:has(> .lf-playground-controls-region) {
           align-self: stretch;
           grid-template-rows: minmax(12rem, 1fr);
@@ -607,7 +664,8 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
 }
 
 /* Author `<aside>` defaults (zero specificity via `:where()` so page CSS overrides
- * cleanly). Rail mode stacks fields vertically; toolbar mode lays them out inline with
+ * cleanly). Rail mode stacks fields vertically, or in a line in a rail with a row of its
+ * own; toolbar mode lays them out inline with
  * one shared compact toggle face for wrapped `<fieldset>` radios and `button[aria-pressed]`. */
 :where(.lf-playground-controls-region > .lf-playground-asides > aside),
 :where(
@@ -702,6 +760,38 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   :where(:scope fieldset > label:has(> input:is([type="radio"], [type="checkbox"]))) {
     justify-self: stretch;
     margin-inline-start: calc(-1 * var(--lf-choice-pad));
+  }
+  /* With the whole row above the preview, the rail lays its fields in a line. A narrow
+     playground's rail is no box, so its fields don't take an outer rail's width. */
+  @container lf-playground (width >= 43.5rem) {
+    @container lf-playground-rail (width > 22rem) {
+      :where(:scope > aside),
+      :where(:scope > form[method="dialog" i]),
+      :where(:scope fieldset) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        column-gap: var(--lf-sp-4);
+      }
+      :where(:scope > form[method="dialog" i])::before {
+        flex-basis: 100%;
+      }
+      :where(
+        :scope
+          label:has(
+            > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+          )
+      ) {
+        flex: 1 1 12rem;
+      }
+    }
+  }
+  /* A control the preset under the pointer or the keys would change
+     (`data-lf-playground-aimed`, lf-playground.ts) wears the face the pointer gives
+     an offer. A plain control has no hover face of its own, so its label takes the
+     offer's wash. */
+  :where(:scope label:has(> [data-lf-playground-aimed])) {
+    box-shadow: var(--lf-offer-hover-shadow);
   }
 }
 
@@ -884,8 +974,8 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   :where(:scope button[aria-pressed])::before {
     inset: -1px;
   }
-  :where(:scope fieldset > label[data-lf-control-focus-visible]),
-  :where(:scope button[aria-pressed][data-lf-focus-visible]) {
+  :where(:scope fieldset > label:has(> input:focus-visible)),
+  :where(:scope button[aria-pressed]:focus-visible) {
     z-index: 2;
   }
   :where(:scope fieldset > label:has(> input[type="radio"])) > input[type="radio"] {
@@ -896,6 +986,16 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     margin: 0;
     float: none;
     pointer-events: none;
+  }
+  /* A Choice option's `<small>` says what it means and costs: the option shows it as its
+   * tip (lf-playground.ts, `ChoiceHead`), and a listener hears it in the option's name. */
+  :where(aside:scope fieldset > label:has(> input[type="radio"])) > small {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   :where(:scope fieldset > label:has(> input[type="radio"]:checked)),
   :where(:scope button[aria-pressed="true"]) {
@@ -941,17 +1041,25 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     color: var(--lf-ink);
     box-shadow: inset 0 -2px 0 var(--lf-ink);
   }
+  /* A segment the preset under the pointer or the keys would switch to
+     (`data-lf-playground-aimed`, lf-playground.ts) wears the face the pointer gives
+     it, and any other control's label the offer's wash. */
   @media (hover: hover) {
     :where(:scope fieldset > label:has(> input[type="radio"]:not(:checked))):hover,
-    :where(:scope button[aria-pressed="false"]):hover {
+    :where(:scope button[aria-pressed="false"]):hover,
+    :where(:scope fieldset > label:has(> [data-lf-playground-aimed])) {
       color: var(--lf-ink);
     }
     :where(
         :scope fieldset > label:has(> input[type="radio"]:not(:checked))
       ):hover::before,
-    :where(:scope button[aria-pressed="false"]):hover::before {
+    :where(:scope button[aria-pressed="false"]):hover::before,
+    :where(:scope fieldset > label:has(> [data-lf-playground-aimed]))::before {
       box-shadow: var(--lf-offer-hover-shadow);
     }
+  }
+  :where(:scope label:has(> [data-lf-playground-aimed]:not([type="radio"]))) {
+    box-shadow: var(--lf-offer-hover-shadow);
   }
 }
 
@@ -1059,4 +1167,30 @@ lf-playground-output output {
   min-block-size: 0;
   padding: 12px 18px 16px;
   overflow-y: auto;
+}
+
+/* Submit wears its digit, while it answers the playground's question, on its upper-left
+   corner, as a label for the control it touches. */
+.lf-playground-submit {
+  position: relative;
+}
+.lf-playground-submit > .lf-key-badge {
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+}
+/* The page's own submit wears it there too. The digit stands after the stage, beside
+   the author's button rather than in it, and takes the button's corner by its anchor;
+   each playground scopes the name to its own submit. */
+lf-playground {
+  anchor-scope: --lf-playground-submit;
+}
+lf-playground [data-lf-playground-action="submit"] {
+  anchor-name: --lf-playground-submit;
+}
+.lf-playground-split > .lf-key-badge {
+  position-anchor: --lf-playground-submit;
+  top: anchor(top);
+  left: anchor(left);
+  translate: -50% -50%;
 }

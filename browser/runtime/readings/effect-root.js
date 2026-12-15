@@ -6,15 +6,13 @@
    live in the shared document context (`AtomRegistry` plus any entry-supplied document
    layers such as `Seat`), under a scope of its own, and reports a root that
    fails, or an owner's handling of its events that throws.
-   Every chrome draw holds the user's place in the view (`keepAcross`), so the user stays
-   on a control a redraw keeps and one that takes their control away hands them to what
-   its owner names: the node its key now marks, or a stand-in. Page and message widgets
-   preserve focus per flush through `Seat`'s tree-level `Renderer.onFlush` hook
-   (`host/widget-seat.ts`).
+   The user stays on every node a draw keeps, as Effect UI keeps them. A view whose owner
+   names where to hand the user on when its draw takes their control away (`keep`)
+   holds their place across each of its draws (`keepAcross`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container` (an empty chrome container or `<body>` for the
-   document root, paired with `head: false`) with
+   `component` into `container` (an empty chrome container, or `<body>` for the
+   document root, which alone writes the document's head: `head: true`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
    with the services the component's type still asks for and the Scope the root stands
@@ -43,8 +41,11 @@
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
    `focus` or `scrollIntoView`, runs once that draw has committed, so the component
    focuses or reveals a node it drew with one. Its other Commands start as soon as
-   that update is applied, before the draw commits and starts its Mounts, and a Command
-   and those Mounts never count on each other having run. A draw starts its
+   that update is applied, before the draw commits and starts its Mounts, where the
+   update answers a message or an owner's `setProps`; an update a child's
+   `onPropsChange` asks for applies inside its parent's flush, and its Commands start
+   once that flush has committed. A Command and those Mounts never count on each other
+   having run. A draw starts its
    `beforeCommit` Mounts before it commits, whether or not the Layers its component
    provides stand, and its other Mounts as it commits, once those Layers stand, so no
    Mount counts on another having started. A message a Mount sends as it starts can
@@ -81,9 +82,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
-import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { deepFocus } from "../dom/focus-targets.js";
+import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
+import { TooltipDismissal } from "../dom/tooltip-keys.js";
+import { focusDestination } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { move } from "../dom/dom-move.js";
@@ -119,8 +120,9 @@ export const withDevToolsFrame =    (
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
- *  root's events and `fallback` draws in the root's place where it fails, as
- *  `BrowserHost.mountEffect` takes them. */
+ *  root's events, `fallback` draws in the root's place where it fails and `head` says
+ *  whether the root writes the document's head, as `BrowserHost.mountEffect` takes
+ *  them. */
 export const mountRoot =                               (
   component
 
@@ -170,41 +172,32 @@ export const afterDraw =    (then                          )             =>
 
 
 
-/** Keeps where the user is in `scope` across each draw of a view drawn there. `drawn`,
- *  called in the task that started a draw, holds the node the user is on
- *  (dom/focus-holds.js, `holdFocus`, with `keep`'s options) and, once the draw has
- *  committed, puts them back as that hold's restore says: where the draw took their
- *  node away, on the node `keep`'s key marks now, else on `keep`'s `standIns`, else
- *  nowhere. A draw started before the last one's draw committed carries that one's hold
+/** Keeps where the user is in `scope` across each draw of a view drawn there, where its
+ *  owner hands them on (`keep`). `drawn`, called in the task that started a draw, holds
+ *  the node the user is on (dom/focus-holds.js, `holdFocus`, with `keep`'s options) and,
+ *  once the draw has committed, puts them back as that hold's restore says: where the
+ *  draw took their node away, on the node `keep`'s key marks now, else on `keep`'s
+ *  `standIns`, else nowhere. Without `keep` it holds nothing. A draw started before the last one's draw committed carries that one's hold
  *  where it finds the user already gone, and only the latest restores, then runs
  *  `latest` (the owner's work after its draws), in the same task, so no newer draw
  *  comes between. An earlier superseded draw's promise chains onto that latest draw,
  *  and if `latest` starts a follow-up draw, the promise waits for it too. `committed`
  *  gives the latest draw's promise while it is pending, and a resolved one where none
  *  is. `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
-function keepAcross(
-  scope         ,
-  { standIns = [], ...keep }       = {},
-  latest             ,
-) {
+function keepAcross(scope         , keep       , latest             ) {
+  const { standIns = [], ...options } = keep ?? {};
   let pending
 
                ;
   const latestDrawn = () => pending?.drawn;
   return {
     drawn()                {
-      const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
-      // A user on `scope` itself, as on a text field whose placeholder a view draws
-      // inside it, who is still on the node they were on once it has drawn, is where
-      // the hold would leave them, and its restore would lay the page out again to ask
-      // whether `scope` is still drawn. Where the draw hides `scope` through a
-      // stylesheet, as a widget's may once it has nothing to list, the browser lets go of
-      // their focus a frame later.
-      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
+      const restore =
+        (keep ? holdFocus(scope, options) : null) ?? pending?.restore ?? null;
       const drawn                = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
-        if (!stays || deepFocus() !== stays) restore?.(...standIns);
+        restore?.(...standIns);
         const rerun = latestDrawn();
         if (rerun) return rerun;
         latest?.();
@@ -249,10 +242,12 @@ let chromeMounts = 0;
 
 
 
+
+
 /** Mounts a chrome view whose runtime requirements live in the shared document context
  *  (`AtomRegistry` plus entry layers) into `container`, an empty node the caller owns,
  *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
- *  value, keeps focus across every update (`keepAcross`, with `keep`), runs `latest` once
+ *  value, keeps focus across each update where `keep` says how (`keepAcross`), runs `latest` once
  *  the latest draw commits, and exposes `send`, `committed`, and `close`. */
 export function mountChrome                           (
   component                                            ,
@@ -264,8 +259,9 @@ export function mountChrome                           (
   const keeper = keepAcross(container, keep, latest);
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
+  const hosted = Component.provide(component, [...relayedKeyboard(), TooltipDismissal]);
   const root = Effect.runSync(
-    mountRoot(component, Effect.succeed(initial), container, {
+    mountRoot(hosted, Effect.succeed(initial), container, {
       onEmit:
         onEmit &&
         ((event) => {

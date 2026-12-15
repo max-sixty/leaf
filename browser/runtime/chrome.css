@@ -464,7 +464,8 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer[open] {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .lf-media-viewer::backdrop {
     background: transparent;
@@ -472,6 +473,7 @@ html[data-lf-draw-mode] {
   .lf-media-viewer-head {
     position: relative;
     z-index: 1;
+    anchor-name: --lf-media-viewer-head;
     background: var(--lf-card);
     display: flex;
     flex-wrap: wrap;
@@ -482,7 +484,29 @@ html[data-lf-draw-mode] {
       max(12px, var(--lf-safe-left));
     border-bottom: 1px solid var(--lf-rule);
   }
-  /* Where the title and the actions don't fit one line, as on a narrow phone with
+  /* Inline title and detail clamped to one line; staying in flow at one line height
+     keeps wrapped narrow-screen actions from shifting vertically across plain images. */
+  .lf-media-viewer-label {
+    flex: 1 1 12rem;
+    min-width: 0;
+    font: var(--lf-font-ui);
+    min-block-size: 1lh;
+  }
+  .lf-media-viewer-caption {
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--lf-muted);
+  }
+  .lf-media-viewer-title {
+    font: var(--lf-font-title);
+    color: var(--lf-ink);
+  }
+  .lf-media-viewer-sep {
+    color: var(--lf-muted);
+  }
+  /* Where the caption and the actions don't fit one line, as on a narrow phone with
      Previous and Next, the actions take a line of their own, still at the end. */
   .lf-media-viewer-actions {
     flex: none;
@@ -514,6 +538,63 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer-zoom {
     min-width: 4em;
+    text-align: center;
+  }
+  /* The details popover wears Leaf's popover face (controls.css, `.lf-popover`) and
+     hangs below the head bar in the top layer so Escape closes it before the viewer. */
+  .lf-media-viewer-details {
+    position: fixed;
+    position-anchor: --lf-media-viewer-head;
+    inset-block-start: calc(anchor(bottom, 54px) + 6px);
+    inset-block-end: auto;
+    inset-inline-end: max(12px, var(--lf-safe-right));
+    inset-inline-start: auto;
+    inline-size: min(320px, calc(100vw - 24px));
+    max-block-size: min(60dvh, calc(100dvh - 80px));
+    margin: 0;
+    padding: 10px 12px;
+    font: var(--lf-font-small);
+    overflow: auto;
+  }
+  .lf-media-viewer-details .lf-media-viewer-original {
+    font: var(--lf-font-small);
+  }
+  .lf-media-viewer-details-caption > strong {
+    display: block;
+    font: var(--lf-font-title);
+    color: var(--lf-ink);
+  }
+  .lf-media-viewer-details-caption > p {
+    margin: 0;
+    color: var(--lf-muted);
+  }
+  .lf-media-viewer-details-caption > strong + p {
+    margin-block-start: 2px;
+  }
+  .lf-media-viewer-details-caption:not(:last-child) {
+    padding-block-end: 8px;
+    margin-block-end: 8px;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  .lf-media-viewer-details > dl.lf-facts {
+    margin: 0;
+  }
+  .lf-media-viewer-details-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .lf-media-viewer-details
+    > :not(.lf-media-viewer-details-foot)
+    + .lf-media-viewer-details-foot {
+    margin-block-start: 8px;
+    padding-block-start: 8px;
+    border-block-start: 1px solid var(--lf-rule);
+  }
+  .lf-media-viewer-format {
+    font: var(--lf-font-code);
+    color: var(--lf-muted);
   }
   /* The stage's content box is the image's fit area, which PhotoSwipe's padding reads
      (records/media.js). */
@@ -525,11 +606,31 @@ html[data-lf-draw-mode] {
     padding: 16px;
     box-sizing: border-box;
     background: transparent;
+    display: grid;
+    place-items: center;
   }
-  /* Match PhotoSwipe's default backdrop while its module loads and the first image
-     decodes. Once it takes over, its backdrop alone dims the page. */
+  /* Match PhotoSwipe's default backdrop while its module loads, the image decodes, or
+     a failure notice stands in the stage. Once PhotoSwipe takes over, its backdrop
+     alone dims the page. */
   .lf-media-viewer-stage[data-lf-preparing] {
     background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
+  }
+  .lf-media-viewer-status {
+    max-width: 48ch;
+    padding: 12px 16px;
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+    color: var(--lf-ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    font: var(--lf-font-ui);
+  }
+  .lf-media-viewer-status > p {
+    margin: 0;
   }
   /* PhotoSwipe's node stands over the viewer's own box, which the image's padding
      reads (records/media.js, `Inspect`). */
@@ -562,22 +663,6 @@ html[data-lf-draw-mode] {
     position: absolute;
     --pswp-bg: var(--lf-paper);
     --pswp-root-z-index: 0;
-  }
-  .lf-media-viewer-caption {
-    position: relative;
-    z-index: 1;
-    background: var(--lf-card);
-    max-width: none;
-    text-align: center;
-    margin: 0;
-    padding: 10px max(12px, var(--lf-safe-right), calc((100% - 70ch) / 2))
-      max(10px, var(--lf-safe-bottom))
-      max(12px, var(--lf-safe-left), calc((100% - 70ch) / 2));
-    font: var(--lf-font-ui);
-    color: var(--lf-muted);
-    border-top: 1px solid var(--lf-rule);
-    max-height: 20dvh;
-    overflow: auto;
   }
   .lf-command-reference-head {
     margin-bottom: 8px;
@@ -704,9 +789,6 @@ html[data-lf-draw-mode] {
     min-width: 0;
     padding-block: 4px;
   }
-  .lf-command-reference-row.lf-sequence-command > * {
-    padding-top: 10px;
-  }
   .lf-command-reference-action {
     grid-area: action;
     display: flex;
@@ -732,7 +814,7 @@ html[data-lf-draw-mode] {
     text-overflow: ellipsis;
     opacity: 0;
   }
-  .lf-command-reference-row:is(:hover, [aria-selected="true"], [data-lf-focus])
+  .lf-command-reference-row:is(:hover, [aria-selected="true"], :focus)
     .lf-command-reference-description {
     opacity: 1;
   }
@@ -838,75 +920,342 @@ html[data-lf-draw-mode] {
   .lf-inspection-dialog::backdrop {
     background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
   }
-  /* The report scrolls out to the sheet's padding edge and keeps the sheet's padding as
-     its own, as the Page Map's list does, so its words start and end where the title
-     and Close's ✕ do, and Copy's box and focus ring, hung past its words' end
-     (controls.css, `--lf-symbol-inset`), stay inside what it clips. */
+  .lf-inspection-head {
+    gap: var(--lf-sp-1);
+    padding-bottom: 10px;
+  }
+  /* The report scrolls out to the sheet's side edges so `.lf-rows-group` section bands
+     run full width while bodies and `.lf-row-plain` lists align on `--lf-sheet-inset`
+     (`--lf-rows-bleed` + 8px), matching `.lf-page-map-list`. */
   .lf-inspection-body {
+    --lf-top: 0px;
+    --lf-rows-bleed: 6px;
     overflow: auto;
     min-height: 0;
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
     margin-inline: calc(-1 * var(--lf-sheet-inset));
-    padding: var(--lf-focus-ring-room) var(--lf-sheet-inset);
-    scroll-padding: var(--lf-focus-ring-room);
+    padding: 0 var(--lf-rows-bleed) var(--lf-focus-ring-room);
+    scroll-padding-top: calc(var(--lf-rows-band) + var(--lf-focus-ring-room));
+    scroll-padding-bottom: var(--lf-focus-ring-room);
   }
-  /* Each section of the report is a region of the dialog, named in the label font
-     (panel/page-inspection.js gives its h2 `.lf-label`), ranking below the dialog's title. What
-     names one value, a copyable text's or a list's (h3), is muted and small, as a
-     metric's term is, so no value's name outranks its section's. A heading stands
-     nearer what it names than what precedes it. A disclosure in a section is one of
-     its items, in the dialog's own font rather than markup's bold summary
-     (prose-face.css). */
-  .lf-inspection-body h2 {
-    margin-block: 22px 6px;
-  }
-  .lf-inspection-body section:first-child > h2:first-child {
-    margin-block-start: 0;
-  }
-  .lf-inspection-body :is(h2, h3) + * {
-    margin-block-start: 0;
-  }
-  .lf-inspection-body h3,
-  .lf-copyable-head > span {
-    font: var(--lf-font-small);
+  .lf-inspection-loading {
+    margin: 0;
+    padding: 12px 8px;
     color: var(--lf-muted);
+    font: var(--lf-font-small);
   }
-  .lf-inspection-body h3 {
-    margin-block: 10px 2px;
+  .lf-inspection-section:not(:last-child) {
+    margin-block-end: 10px;
   }
-  .lf-inspection-body details {
-    margin-block: 10px;
+  .lf-inspection-section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 6px 8px 4px;
   }
-  .lf-inspection-body summary {
-    padding-block: 4px;
-    font: var(--lf-font-ui);
+  .lf-inspection-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-1);
   }
-  .lf-copyable-head {
+  .lf-inspection-detail:not(:first-child) {
+    margin-top: var(--lf-sp-1);
+  }
+  .lf-inspection-detail-label,
+  .lf-inspection-caption {
+    margin: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .lf-inspection-subhead {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--lf-sp-2);
   }
-  /* Copy's glyph ends on the report's edge, under Close's. */
-  .lf-copyable-head > .lf-icon-action {
+  .lf-inspection-subhead > .lf-icon-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
-  /* A copyable text is identifiers, links and reports, one `name: value` to a line. It
-     wraps rather than scrolling sideways, so it keeps no room under its last line for a
-     scrollbar's track, as a code block does (code-face.css). A value too long for the
-     rest of its line, such as a fingerprint, moves whole to the next, so the reader can
-     compare it at a glance. */
-  .lf-copyable-text pre {
-    margin-block: 0 10px;
-    padding: 8px;
+  .lf-inspection-subheading {
+    margin: 0;
+    color: var(--lf-ink-2);
+    font: var(--lf-font-status);
+  }
+  .lf-inspection-subgroup {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-1);
+  }
+  /* Single-value copyable fields (share link, session reference) wear a quiet recessed
+     frame with Copy seated inside its trailing edge, delegating the text's focus ring
+     onto the frame as `.lf-search-field` does (controls.css). */
+  .lf-inspection-field {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    padding: var(--lf-clear) var(--lf-clear) var(--lf-clear) 10px;
     border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-field);
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  .lf-inspection-field:has(> pre:focus-visible) {
+    outline: var(--lf-focus-ring);
+    outline-offset: var(--lf-focus-ring-inset);
+  }
+  .lf-inspection-field > pre {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 3px 0;
+    border: 0;
+    background: transparent;
+    color: var(--lf-ink);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font: var(--lf-font-code);
+    --lf-focus-box: .lf-inspection-field;
   }
-  .lf-copyable-text pre::after {
+  .lf-inspection-field > pre:focus-visible {
+    outline: none;
+  }
+  .lf-inspection-field > pre::after,
+  .lf-inspection-json::after {
     content: none;
+  }
+  .lf-inspection-field > .lf-icon-action {
+    flex: none;
+  }
+  /* Structured identity facts: muted sans keys beside monospace values. Flex wrap moves
+     a long value (such as a SHA-256 fingerprint) whole onto its own full-width line
+     rather than breaking it a few characters from its end. */
+  .lf-inspection-facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-1);
+    margin: 0;
+  }
+  .lf-inspection-facts > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--lf-sp-3);
+  }
+  .lf-inspection-facts dt {
+    flex: 0 0 auto;
+    min-width: 7.5rem;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .lf-inspection-facts dd {
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--lf-ink);
+    font: var(--lf-font-code);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  /* Compact five-track stat strip so CSS and JavaScript columns align vertically on
+     desktop and wrap gracefully on narrow viewports. Zero counts dim so non-zero
+     figures stand out immediately. */
+  .lf-inspection-metrics {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--lf-sp-2) 12px;
+    margin: 0;
+  }
+  .lf-inspection-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .lf-inspection-metric dt {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .lf-inspection-metric dd {
+    margin: 0;
+    color: var(--lf-ink);
+    font: var(--lf-font-title);
+    font-variant-numeric: tabular-nums;
+  }
+  .lf-inspection-metric dd[data-lf-zero] {
+    color: var(--lf-muted);
+    font-weight: 400;
+  }
+  /* Plain row lists (controls.css, `.lf-rows` / `.lf-row-plain`) bleed across the 8px
+     section-body inset so their marks and ends align on `--lf-sheet-inset`. */
+  .lf-inspection-rows {
+    list-style: none;
+    margin: 0 -8px;
+    padding: 0;
+  }
+  .lf-inspection-path {
+    color: var(--lf-ink);
+    font: var(--lf-font-code);
+    overflow-wrap: anywhere;
+  }
+  .lf-inspection-source-meta {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    font-variant-numeric: tabular-nums;
+  }
+  .lf-inspection-finding-error {
+    margin: 2px 0 0;
+    color: var(--lf-danger-ink);
+    font: var(--lf-font-small);
+  }
+  /* Inline callout notices (idioms.css, `.lf-callout`), compacted for dialog width;
+     tone comes from `idioms.css` via `data-lf-tone`. */
+  .lf-inspection-callout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+    margin: 0;
+    padding: var(--lf-sp-2) 10px;
+    border-radius: var(--lf-r);
+    font: var(--lf-font-small);
+  }
+  .lf-inspection-callout > p {
+    margin: 0;
+    min-width: 0;
+  }
+  .lf-inspection-callout > .lf-icon-action {
+    flex: none;
+  }
+  .lf-inspection-copy-error {
+    margin-bottom: var(--lf-sp-2);
+  }
+  .lf-inspection-check-value {
+    color: var(--lf-ink);
+    font: var(--lf-font-name);
+  }
+  .lf-inspection-check-value[data-lf-zero] {
+    color: var(--lf-muted);
+    font-weight: 400;
+  }
+  .lf-inspection-check-value[data-lf-warn] {
+    color: var(--lf-warn-ink);
+  }
+  .lf-inspection-observations {
+    list-style: none;
+    margin: 0;
+    padding: 0 8px 4px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .lf-inspection-observation {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lf-sp-2);
+    min-block-size: var(--lf-icon-action-face);
+  }
+  .lf-inspection-observation-text {
+    min-width: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .lf-inspection-show {
+    flex: none;
+    margin-inline-end: calc(-1 * var(--lf-symbol-inset));
+  }
+  /* Disclosures: full-row interactive summary with optional trailing summary count, and
+     a sibling Copy symbol aligned on the summary line without overlapping hit areas. */
+  .lf-inspection-disclosures {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .lf-inspection-disclosure-row {
+    position: relative;
+  }
+  .lf-inspection-details {
+    margin: 0;
+  }
+  .lf-inspection-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--lf-icon-action-face);
+    margin-inline: -8px;
+    padding: var(--lf-sp-1) 8px;
+    border-radius: var(--lf-r);
+    color: var(--lf-ink-2);
+    font: var(--lf-font-compact);
+    cursor: pointer;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  .lf-inspection-summary::before {
+    flex: none;
+    margin-block: 0;
+    margin-inline-end: 2px;
+    color: var(--lf-muted);
+  }
+  @media (hover: hover) {
+    .lf-inspection-summary:hover {
+      background: var(--lf-offer-hover);
+      color: var(--lf-ink);
+    }
+  }
+  .lf-inspection-disclosure-row > .lf-inspection-details > .lf-inspection-summary {
+    margin-inline-end: calc(
+      var(--lf-icon-action-hit) - var(--lf-symbol-inset) + var(--lf-sp-1)
+    );
+  }
+  .lf-inspection-summary-label {
+    min-width: 0;
+  }
+  .lf-inspection-summary-meta {
+    margin-inline-start: auto;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .lf-inspection-disclosure-copy {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: calc(-1 * var(--lf-symbol-inset));
+  }
+  .lf-inspection-disclosure-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--lf-sp-2) 0 var(--lf-sp-1) 14px;
+  }
+  .lf-inspection-json {
+    margin: var(--lf-sp-1) 0 var(--lf-sp-2);
+    padding: 10px 12px;
+    border: 1px solid var(--lf-code-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-pre-bg);
+    color: var(--lf-code-ink);
+    color-scheme: var(--lf-code-scheme, inherit);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: var(--lf-font-code);
+    --lf-ring-at: 0px;
+  }
+  .lf-inspection-coverage {
+    margin: var(--lf-sp-1) 0 0;
+    padding-inline-start: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-1);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  @media screen and (width <= 30rem) {
+    .lf-inspection-metrics {
+      grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+    }
   }
   .lf-page-map-search {
     width: 100%;
@@ -1161,6 +1510,11 @@ html[data-lf-draw-mode] {
   /* Count, then a matched pair of arrows using the shared icon-button geometry. */
   .lf-page-search-step {
     flex: none;
+  }
+  /* The legend is drawn after the chrome's other paint (document-root.js), and stands
+     under it, the aim's name over the tag it repeats. */
+  .lf-legend > .lf-paint-stand {
+    z-index: calc(var(--lf-z-page-paint) - 1);
   }
   .lf-legend-box {
     position: absolute;

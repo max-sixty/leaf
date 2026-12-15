@@ -3,14 +3,21 @@
  * it changes only vertical scroll, retaining focus, selection and browser history. */
 import { userCaret, pageRange } from "../dom/native-selection.js";
 import {
-  cycledRow,
-  savedReadingSettled,
-
-
-} from "../dom/keyboard/bindings.js";
-import { pageCommand } from "../dom/keyboard/register.js";
+  Atom,
+  Command,
+  Effect,
+  Equal,
+  Html,
+  ListNavigation,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { savedReadingSettled,           } from "../dom/keyboard/bindings.js";
+import { GO_TO_OPEN, KeyScope,             } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { sampleNotice } from "../host/sample-child.js";
+import { sendToHost } from "../base/sample-port.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
   SCROLL_SLACK,
@@ -68,9 +75,11 @@ import {
   anyOpenThread,
   draftedThreads,
   threadCollectionAtom,
+  threadNamed,
   threadStateAtom,
 } from "../records/thread/state.js";
-import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
+import { standsOnPage } from "../records/thread/replies.js";
+import { engagedAtom } from "../records/editor-sessions.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import {
   byRenderedOrder,
@@ -81,7 +90,13 @@ import {
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { listWalkPosition,                   } from "../records/walk-position.js";
+import {
+  listWalkPosition,
+
+
+} from "../records/walk-position.js";
+import { threadTurn } from "../records/thread/workflow.js";
+import { isNews } from "../state/thread/model.js";
 
 
 
@@ -96,6 +111,13 @@ import { listWalkPosition,                   } from "../records/walk-position.js
 
 
 
+
+
+const DRAFT_MARK           = Object.freeze({
+  mark: "draft",
+  unread: false,
+  working: false,
+});
 
 // The walk's stops, in the page's order (records/thread/placement.js,
 // `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
@@ -105,13 +127,18 @@ import { listWalkPosition,                   } from "../records/walk-position.js
 // opens the thread, a resolved one included. A comment whose subject this version no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
-// through the same list.
+// through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
+// from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
+// comment's draft, else whether the thread is settled, waits on the user, or is open
+// with the move the agent's or no one's, as a thread's margin marker is
+// (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether
+// the agent works on it now.
 function walkStops()        {
   const places = new Map                        ();
   const drafts                  = new Map();
   const state = readAtom(threadStateAtom);
   const listed = readAtom(draftsAtom);
-  const replies = readAtom(replySessionsAtom);
+  const replies = readAtom(engagedAtom);
   const drafted = draftedThreads(listed, state);
   for (const draft of listed) {
     const anchor = draftAnchor(draft);
@@ -123,7 +150,23 @@ function walkStops()        {
   for (const [context, anchor] of drafts)
     places.set(context, draftPlace(readAtom, { context, anchor }));
   const placeOf = (key        ) => places.get(key) ?? null;
-  return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
+  const keys = byRenderedOrder([...places.keys()], placeOf);
+  const marks = () =>
+    keys.map((key)           => {
+      const thread = drafts.has(key) ? null : threadNamed(key, state);
+      if (!thread) return DRAFT_MARK;
+      const reading = threadTurn(thread);
+      return {
+        mark: thread.resolved
+          ? "settled"
+          : reading?.turn === "user"
+            ? "user"
+            : "thread",
+        unread: isNews(thread),
+        working: reading?.turn === "agent" && reading.record.state === "running",
+      };
+    });
+  return { keys, placeOf, drafts, marks };
 }
 
 // The stop the walk stands on. A thread's is the one the origin's current location is
@@ -168,7 +211,7 @@ const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
 const NEXT_THREAD = Object.freeze({ action: "next-thread", command: "thread.next" });
 
 // t/T walk the stops in page order, coming round from either end to the other
-// (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
+// (`ListNavigation.step`). A thread's stop opens the thread (`arriveAtThread`). A comment's
 // opens its box beside its passage or element, holding its words, and stands the user
 // on the box without putting the caret in it (records/draft-resume.js, `showDraft`), so the next `t`
 // walks on and `c` puts the caret after the words, as `c` opens a thread's reply box
@@ -207,9 +250,10 @@ function stepThread(
   const { noun, qualifier } = listNames(stops);
   const position = ()                      => {
     const now = walkStops();
-    return listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
+    const at = listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
     });
+    return at && { ...at, marks: now.marks() };
   };
   return stepWalk({
     walk: "thread",
@@ -226,7 +270,7 @@ function stepThread(
           destinations.threadAtCurrentLocation(readAtom, settled.node));
       const atTarget = targetId && keys.includes(targetId) ? targetId : null;
       const next = current
-        ? cycledRow(keys, current, dir)
+        ? keys[ListNavigation.step(keys.indexOf(current), keys.length - 1, dir)]
         : stepFrom(keys, settled, dir, placeOf, atTarget);
       return { current, next };
     },
@@ -402,7 +446,7 @@ const stepOrigin = (amount        ) => {
     choose: region && !chosen ? region : null,
   };
 };
-const stepReading = (amount        , unit                  ) => {
+export const stepReading = (amount        , unit                  ) => {
   const { from, choose } = stepOrigin(amount);
   if (choose) chooseReadingRegion(choose);
   stepAlong(from, amount, unit);
@@ -442,8 +486,91 @@ function stepAlong(from         , amount        , unit                  ) {
       step.box,
       scrollGoal(step.box) + (unit === "page" ? amount * step.height : amount),
     );
-  else if (step === null) sampleNotice({ type: "step", detail: { amount, unit } });
+  else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
 }
+
+// Align at top is reached through Go-to, `g z`, and by a finger from the menu, from
+// where the reader stands.
+const alignTopRow         = {
+  command: "reading.align.top",
+  title: "Align current item at top",
+  keys: [],
+  through: { command: GO_TO_OPEN, binding: "z" },
+  does: "runs",
+  travels: true,
+  touch: { words: "Align current item at top", group: "keys", retains: true },
+};
+
+// Travel's own page keys. A walk's letter names its category and Shift reverses it,
+// so the page's walks share one compact, repeatable grammar. The thread walk needs a
+// visible destination, not the complete saved inventory: local sends, and the drafts
+// the document was served with, are usable destinations while the first reading is
+// still loading. The walk moves the user laterally: it is the surface it reaches
+// through, rather than the walk, that Escape takes off. It stands them on a thread a
+// widget seats on the page, or opens the margin's thread view, or the floating
+// panel's, for a thread with no seat, and that view's own step dismisses it, as a
+// comment's box does.
+const WALKS = [
+  { command: "thread.next", key: "t", title: "Next thread or draft" },
+  { command: "thread.previous", key: "Shift+t", title: "Previous thread or draft" },
+  { command: "page.down", key: "d", title: "page down" },
+  { command: "page.up", key: "u", title: "page up" },
+  { command: "scroll.down", key: "j", title: "scroll down" },
+  { command: "scroll.up", key: "k", title: "scroll up" },
+]         ;
+
+// What the page's walks offer now: the thread walk waits for the threads a step can
+// reach, and the reading steps and Align run wherever the user is.
+const NavigationScope = UiAtom.share(
+  Atom.make((get)           => {
+    const threadsReady =
+      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
+    return {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [
+        ...WALKS.map(({ command, key, title }) => ({
+          command,
+          title,
+          keys: [key],
+          does:
+            command.startsWith("thread.") && !threadsReady
+              ? ("pending"         )
+              : ("runs"         ),
+          repeat: true,
+          travels: true,
+        })),
+        alignTopRow,
+      ],
+    };
+  }).pipe(Atom.withEquality(Equal.equals)),
+  { name: "NavigationScope", schema: KeyScope },
+);
+
+/** A press of a walk: the step the walk's owner takes for it (`createNavigation`, whose
+ *  layer the application provides). */
+class Walk extends Command.Service      ()("leaf/Walk", {
+  args: { command: Schema.String },
+}) {}
+const NavigationKeysMessage = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String },
+});
+/** The page's walks, reported while the chrome draws them (document-root.js). */
+export const NavigationKeys = Html.component({
+  name: "NavigationKeys",
+  model: Schema.Null,
+  message: NavigationKeysMessage,
+  reads: { scope: NavigationScope },
+}).make({
+  init: () => null,
+  update: { Pressed: ($, { command }) => $.run(Walk.make({ command })) },
+  view: (h) =>
+    KeyScopeRows(h, {
+      props: { scope: h.reads.scope },
+      onEmit: { Pressed: ({ command }) => NavigationKeysMessage.Pressed({ command }) },
+    }),
+});
 
 export function createNavigation({
   threadDestinations,
@@ -483,64 +610,34 @@ export function createNavigation({
   };
   // Like page scrolling, alignment stays offered at the edge of its useful range.
   // Resolve the current reading only when invoked, not on every controls repaint.
-  const alignTop = {
-    id: "reading.align.top",
-    keys: ["z"],
-    title: "Align current item at top",
-    touch: "Align current item at top",
-    menu: "keys",
-    retainCurrentLocation: true,
-    travels: true,
-    run: () => {
-      const item = currentItem();
-      if (!item) return;
-      for (const box of scrollersOf(item)) stopGlide(box);
-      scrollIntoView(item, {
-        block: "start",
-        behavior: scrollBehavior(),
-        sideways: false,
-      });
-    },
-  }                  ;
-  const move = stepReading;
-
-  // Travel's own page keys.
-  pageCommand({
-    id: "thread.walk",
-    // A walk needs a visible destination, not the complete saved inventory: local
-    // sends, and the drafts the document was served with, are usable destinations while
-    // the first reading is still loading.
-    ready: (get) =>
-      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0,
-    touch: false,
-    // A walk's letter names its category; Shift reverses it. The page's walks therefore
-    // share one compact, repeatable grammar.
-    keys: THREAD_WALK_KEYS,
-    routes: [
-      {
-        id: "thread.next",
-        binding: "t",
-        title: "Next thread or draft",
-      },
-      {
-        id: "thread.previous",
-        binding: "Shift+t",
-        title: "Previous thread or draft",
-      },
-    ],
-    title: "threads and drafts",
-    repeat: true,
-    travels: true,
-    // The walk moves the user laterally: it is the surface it reaches through, rather
-    // than the walk, that Escape takes off. It stands them on a thread a widget seats on
-    // the page, or opens the margin's thread view, or the floating panel's, for a thread
-    // with no seat, and that view's own step dismisses it, as a comment's box does.
-    runKey: (binding) =>
-      stepThread(binding === "t" ? 1 : -1, {
-        destinations: threadDestinations,
-        showDraft,
-      }),
-  });
+  const alignTop = () => {
+    const item = currentItem();
+    if (!item) return;
+    for (const box of scrollersOf(item)) stopGlide(box);
+    scrollIntoView(item, {
+      block: "start",
+      behavior: scrollBehavior(),
+      sideways: false,
+    });
+  };
+  const walk = (command        ) => {
+    switch (command) {
+      case "thread.next":
+      case "thread.previous":
+        return stepThread(command === "thread.next" ? 1 : -1, {
+          destinations: threadDestinations,
+          showDraft,
+        });
+      case "page.down":
+      case "page.up":
+        return stepReading(command === "page.down" ? 0.6 : -0.6, "page");
+      case "scroll.down":
+      case "scroll.up":
+        return stepReading(command === "scroll.down" ? 60 : -60, "pixel");
+      case "reading.align.top":
+        return alignTop();
+    }
+  };
   // A sample's spent step arrives at its frame (host/sample.js). It goes on only while the
   // user is still in that frame: one that lands after they have left was not theirs to
   // finish. The child's scripts are the page author's, like the page's own, so the
@@ -549,48 +646,6 @@ export function createNavigation({
     const frame = event.composedPath()[0];
     if (frame instanceof Element && focused(readAtom) === frame)
       stepAlong(frame, event.detail.amount, event.detail.unit);
-  });
-  pageCommand({
-    id: "page.move",
-    touch: false,
-    keys: ["d", "u"],
-    routes: [
-      {
-        id: "page.down",
-        binding: "d",
-        title: "page down",
-      },
-      {
-        id: "page.up",
-        binding: "u",
-        title: "page up",
-      },
-    ],
-    title: "page down / up",
-    repeat: true,
-    travels: true,
-    runKey: (binding) => move(binding === "d" ? 0.6 : -0.6, "page"),
-  });
-  pageCommand({
-    id: "scroll.move",
-    touch: false,
-    keys: ["j", "k"],
-    routes: [
-      {
-        id: "scroll.down",
-        binding: "j",
-        title: "scroll down",
-      },
-      {
-        id: "scroll.up",
-        binding: "k",
-        title: "scroll up",
-      },
-    ],
-    title: "scroll down / up",
-    repeat: true,
-    travels: true,
-    runKey: (binding) => move(binding === "j" ? 60 : -60, "pixel"),
   });
 
   // The queue walk's way onto one thread it names by id: the t/T walk's own arrival,
@@ -606,8 +661,8 @@ export function createNavigation({
       : arriveAtThread(id, threadDestinations, retainUserIntent());
 
   return {
-    alignTop,
     arriveAtThread: arriveAtThreadById,
-    stepReading: move,
+    // The walks' Command, which the application provides.
+    layer: Walk.toLayer(({ command }) => Effect.sync(() => walk(command))),
   };
 }

@@ -1,5 +1,10 @@
 # Tools own their exclusions; only hooks without native ignore configuration
 # filter here. Re-stage any files a formatter rewrites.
+#
+# The default stage holds the hooks that rewrite files and the quick checks of a file's
+# own form, so `pre-commit run -a` stays a pass of a few seconds. Linters, type checks
+# and whole-tree analyses run at the `manual` stage: `wt lint`, `wt merge` and CI run
+# them with every other hook.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -28,6 +33,7 @@ repos:
     rev: v2.16
     hooks:
       - id: vulture
+        stages: [manual]
   # The JavaScript each TypeScript module compiles to (build/typescript.mjs), written
   # before dependency-cruiser reads the runtime graph.
   - repo: local
@@ -59,33 +65,34 @@ repos:
     rev: v10.9.1
     hooks:
       - id: eslint
+        stages: [manual]
         types: [file]
         types_or: [javascript, ts, css]
         args: [--max-warnings=0, --no-warn-ignored]
   - repo: local
     hooks:
       - id: leaf-lint
+        stages: [manual]
         name: leaf canonical CSS/JS linter
         language: system
         entry: uv run leaf-dev lint
         files: '\.(js|mjs|ts|css|html)$'
       - id: record-types
+        stages: [manual]
         name: generated Python record types
         language: system
         entry: uv run leaf-dev generate record-types --check
         pass_filenames: false
         files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
-      # The move onto Effect UI retires the old imperative owners and bridges of the runtime
-      # and the widget modules; a change may retire entries of their census but never add
-      # one to an enforced class.
+      # The Effect UI transition retires the imperative bridges and anti-idioms defined
+      # in effect_census.py; changes may retire them but never add more.
       - id: effect-census
-        name: census of the old architecture
+        stages: [manual]
+        name: Effect UI bridge and anti-idiom ratchet
         language: system
         entry: uv run leaf-dev effect-census --check
         pass_filenames: false
-        # Prints the reviewed classes' growth, which passes, for the PR's reviewer.
-        verbose: true
-        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|notes/effect-ui-census\.tsv|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
+        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
       # Claude Code re-attaches only a skill's first 20,000 characters after a
       # compaction, so past that a session loses the skill's tail without knowing.
       # These are the skills long sessions load.
@@ -99,6 +106,7 @@ repos:
           exit $status' --
         files: ^(\.claude/skills/(developing-leaf|running-tend)|skills/leaf)/SKILL\.md$
       - id: ty
+        stages: [manual]
         name: ty
         language: system
         entry: uv run ty check
@@ -107,6 +115,7 @@ repos:
       # Whole-graph check, in the package order `.config/importlinter.ini` keeps; files only
       # wakes it.
       - id: import-linter
+        stages: [manual]
         name: import-linter
         language: system
         entry: uv run lint-imports .config/importlinter.ini
@@ -114,6 +123,7 @@ repos:
         files: '^(src/leaf/.*\.py|\.config/importlinter\.ini|pyproject\.toml|uv\.lock)$'
       # Whole-graph check; files only wakes it. Install independently of pnpm setup.
       - id: dependency-cruiser
+        stages: [manual]
         name: dependency-cruiser
         language: node
         additional_dependencies: [dependency-cruiser@18.3.1]
@@ -124,6 +134,7 @@ repos:
       # JavaScript's vulture: the modules, exports and types nothing reads, and
       # import cycles (`.config/knip.js`). Whole-tree; files only wakes it.
       - id: knip
+        stages: [manual]
         name: knip
         language: node
         additional_dependencies: [knip@6.44.1]
@@ -141,8 +152,10 @@ repos:
     rev: bf6b9188a5fd7b4e7b7d244a865a60165bdc6783
     hooks:
       - id: actionlint
+        stages: [manual]
   # actionlint shellchecks workflow run blocks; this covers standalone scripts.
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
+        stages: [manual]

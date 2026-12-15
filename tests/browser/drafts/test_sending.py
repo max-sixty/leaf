@@ -9,6 +9,7 @@ from interact_support import add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    OBLIGATION_PAGE,
     SEATED_OBLIGATION_PAGE,
     open_seat_box,
     panel_comment,
@@ -33,6 +34,7 @@ from render_harness import (
     open_page,
     page_comment,
     panel_field,
+    panel_menu,
     panel_says,
     panel_settled,
     panel_view,
@@ -105,7 +107,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     draft_control(page, "edit", "draft-ops").click()
     write(draft.locator("leaf-text"), sent)
     press_draft_control(page, "save", "draft-ops")
-    expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
+    expect(draft).to_have_attribute("aria-busy", "true")
     assert stored_draft_text(page, "widget:edit:draft-ops") == sent
     expect(draft.locator(".lf-draft-body")).to_have_text(sent)
     expect(draft).to_have_css("opacity", "1")
@@ -119,7 +121,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     expect(draft.locator("leaf-text")).to_have_count(0)
 
     page.evaluate("window.releaseDraftSend()")
-    expect(draft.locator(".lf-draft-face")).not_to_have_attribute("aria-busy", "true")
+    expect(draft).not_to_have_attribute("aria-busy", "true")
     until_draft_settled(page, "widget:edit:draft-ops")
     events = [
         event
@@ -422,6 +424,40 @@ def test_resume_writing_comes_back_to_refused_words_at_their_end(held_events, se
     consume_browser_errors(page, http_error_console(400))
 
 
+def test_a_page_comment_refused_after_another_thread_opened_says_where_its_words_wait(
+    held_events, serve
+):
+    """The user sends a page comment, then opens another thread in the panel before the
+    refusal lands. The words go back to the page's box, which the panel keeps but no
+    longer shows, so the panel and the Errors list say they are kept, and the list's
+    Resume writing takes the user to them."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    other = panel_comment(serve.page_dir, "Which job comes first?")
+    words = "The page comment the server will refuse."
+    box = page_comment(page)
+    write(box, words)
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the page comment")
+    open_panel_thread(page, other)
+    expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{other}"]')).to_be_visible()
+    refuse(page, held)
+    expect_panel_says(
+        page, "Couldn't save the comment — refused before append. Draft kept"
+    )
+    # The Errors list says the same, and its Resume writing brings the words back.
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
+    newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
+    expect(newest.locator(".lf-fp-error-words b")).to_have_text(
+        "Couldn't save the comment — refused before append. Draft kept"
+    )
+    expect(newest.locator(".lf-fp-error-press")).to_have_text("Resume writing")
+    newest.locator(".lf-fp-error-press").click()
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", words)
+    consume_browser_errors(page, http_error_console(400))
+
+
 def test_a_refused_selection_comment_written_past_is_where_resume_writing_goes(
     held_events, serve
 ):
@@ -566,6 +602,236 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
         page,
         http_error_console(400),
         *([] if reply_sent else [{"code": "words-left-screen", "words": reply}]),
+    )
+
+
+@pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
+def test_a_refused_reply_comes_back_ahead_of_the_words_typed_since(
+    held_events, serve, select
+):
+    """A reply the log refuses gives its words back without taking the place of words
+    the user has begun since in the box it emptied: the refused words come back ahead
+    of them, as an undone message's do, and the next key lands where the user was in
+    their own words, though both begin alike (skills/leaf/SOUL.md, "Leaf drops words the
+    user typed only when it knows they no longer want them")."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "First draft")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the reply")
+    expect(reply).to_have_js_property("value", "")
+    write(reply, "First step")
+    # A selection of the words both begin with, or a caret inside them.
+    reply.evaluate(
+        f"box => box.setSelectionRange({0 if select else 2}, {5 if select else 2})"
+    )
+
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "First draft\n\nFirst step")
+    page.keyboard.type("X")
+    typed = "X step" if select else "FiXrst step"
+    expect(reply).to_have_js_property("value", f"First draft\n\n{typed}")
+    assert [draft["text"] for draft in stored_drafts(page).values()] == [
+        f"First draft\n\n{typed}"
+    ]
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_undo_after_a_refused_reply_comes_back_takes_back_what_was_typed_since(
+    held_events, serve
+):
+    """Words a refusal gives back ahead of what the user typed since leave the box's
+    history as it was: ⌘Z still takes back the user's own typing, and the given-back
+    words stay."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "First draft")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the reply")
+    reply.click()
+    page.keyboard.type("Second thought")
+
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "First draft\n\nSecond thought")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(reply).to_have_js_property("value", "First draft\n\n")
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_refused_reply_comes_back_after_a_later_one_from_its_box_is_sent(
+    held_events, serve
+):
+    """The words of a refused reply stand apart from the box once sent, so a second
+    reply sent from the same box before the first is answered takes nothing from them:
+    the first comes back to the box while the second lands in the thread."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "The first reply.")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the first reply")
+    write(reply, "The second reply.")
+    page.locator(FIELD_SEND).click()
+    expect(reply).to_have_js_property("value", "")
+
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "The first reply.")
+    holding(page, held, 1, "the second reply")
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    assert events_model.read_events(serve.page_dir)[-1]["text"] == "The second reply."
+    expect(reply).to_have_js_property("value", "The first reply.")
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_refused_passage_comment_comes_back_ahead_of_the_words_typed_since(
+    held_events, serve
+):
+    """A comment on a passage the log refuses comes back to the passage's box ahead of
+    the words the user began there since, and the next key lands in the user's own
+    words, though both begin alike, as for a reply."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "First draft")
+    page.keyboard.press("ControlOrMeta+Enter")
+    holding(page, held, 1, "the passage comment")
+    compose(page, "#p3")
+    box = page.locator(".lf-composer leaf-text")
+    expect(box).to_have_js_property("value", "")
+    page.keyboard.type("First step")
+    box.evaluate("box => box.setSelectionRange(0, 5)")
+
+    refuse(page, held)
+    expect(box).to_have_js_property("value", "First draft\n\nFirst step")
+    page.keyboard.type("X")
+    expect(box).to_have_js_property("value", "First draft\n\nX step")
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_an_option_refused_while_another_is_written_comes_back_to_the_field(
+    held_events, serve
+):
+    """Words a widget's verb adds as a child of their own, as an option added to a
+    question is, are composed apart from the next: an option the log refuses while the
+    user writes another comes back to the add field ahead of the words written since."""
+    browser, held = held_events
+    page = open_page(browser, serve(OBLIGATION_PAGE))
+    form = page.locator("#jobs .lf-another")
+    field = text_field(form, name="Another option", exact=True)
+    add = form.get_by_role("button", name="Add and select option", exact=True)
+    write(field, "Insulate the camera battery")
+    add.click(no_wait_after=True)
+    holding(page, held, 1, "the first option")
+    expect(field).to_have_js_property("value", "")
+    write(field, "Move the heater")
+
+    refuse(page, held)
+    # The field holds one line, so it shows the two drafts' words on it, first to last.
+    page.wait_for_function(
+        """field => field.value.startsWith('Insulate the camera battery') &&
+          field.value.endsWith('Move the heater')""",
+        arg=field.element_handle(),
+    )
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(0)
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_reply_held_by_a_twice_refused_comment_is_the_one_last_written(
+    held_events, serve
+):
+    """A reply a refused comment holds goes back into the box under the thread its
+    resend opens, and what the user writes there is the reply now: a second refusal
+    holds that, not the earlier words beside it."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    write(page_comment(page), "The parent.")
+    page.locator(FIELD_SEND).click()
+    write(page.locator(PANEL_REPLY), "Child 1")
+    holding(page, held, 1, "the parent")
+    refuse(page, held)
+    assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
+
+    # Resume writing leads back to the parent's words, where Enter sends them again.
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(page_comment(page)).to_be_focused()
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the parent sent again")
+    reply = page.locator(PANEL_REPLY)
+    expect(reply).to_have_js_property("value", "Child 1")
+    write(reply, "Corrected")
+    refuse(page, held)
+    assert (stored_draft(page, "general") or {}).get("held") == "Corrected"
+    consume_browser_errors(
+        page,
+        http_error_console(400),
+        {"code": "words-left-screen", "words": "Child 1"},
+        {"code": "words-left-screen", "words": "Corrected"},
+    )
+
+
+def test_a_reply_erased_under_a_second_refused_comment_leaves_the_first(
+    held_events, serve
+):
+    """Two page comments sent before either is answered, a reply written under each and
+    the second erased: when the log refuses both, the first reply waits in the page's
+    draft for the thread a resend opens, since the empty one adds nothing to it."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    for comment, child in (("Comment 1.", "Child 1"), ("Comment 2.", "Child 2")):
+        write(page_comment(page), comment)
+        page.locator(FIELD_SEND).click()
+        write(page.locator(PANEL_REPLY), child)
+    write(page.locator(PANEL_REPLY), "")
+    holding(page, held, 1, "the first comment")
+
+    refuse(page, held)
+    holding(page, held, 1, "the second comment")
+    refuse(page, held)
+    assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
+    consume_browser_errors(
+        page,
+        http_error_console(400),
+        {"code": "words-left-screen", "words": "Child 1"},
+    )
+
+
+def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):
+    """Two page comments sent before either is answered, a reply written under each:
+    when the log refuses both, both comments' words and both replies wait in the page's
+    draft, the replies held for the thread its next send opens."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    for comment, child in (("Comment 1.", "Child 1"), ("Comment 2.", "Child 2")):
+        write(page_comment(page), comment)
+        page.locator(FIELD_SEND).click()
+        write(page.locator(PANEL_REPLY), child)
+    holding(page, held, 1, "the first comment")
+
+    refuse(page, held)
+    holding(page, held, 1, "the second comment")
+    refuse(page, held)
+    general = stored_draft(page, "general") or {}
+    assert sorted(general.get("text", "").split("\n\n")) == ["Comment 1.", "Comment 2."]
+    assert sorted(general.get("held", "").split("\n\n")) == ["Child 1", "Child 2"]
+    consume_browser_errors(
+        page,
+        http_error_console(400),
+        {"code": "words-left-screen", "words": "Child 1"},
+        {"code": "words-left-screen", "words": "Child 2"},
     )
 
 
@@ -1012,8 +1278,9 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
     )
     page.keyboard.type(target_code)
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#p2")).to_have_attribute("data-lf-marked", "")
-    expect(page.locator("#p2")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#p2")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
@@ -1029,8 +1296,9 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
         if event["kind"] == "comment"
     ] == ["The first remark."]
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#p2")).to_have_attribute("data-lf-marked", "")
-    expect(page.locator("#p2")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#p2")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
@@ -1255,7 +1523,7 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
 NOTE_WIDGET = """\
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { draft } from "/runtime/widget-api.js";
-import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const NoteBox = Mount.make(
   "test/NoteBox",
@@ -1295,7 +1563,7 @@ const Note = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.p.class("note-saved").children(String(h.props.state?.write?.value ?? "")),
       h.div
         .onMount(NoteBox({ id: h.props.id ?? "" }))
@@ -1303,7 +1571,7 @@ const Note = Html.component({
           h.textarea.attr("aria-label", "Note"),
           h.button.attr("type", "button").children("Save"),
         ),
-    ),
+    ))),
 });
 
 export default defineWidget("lf-note", Note);

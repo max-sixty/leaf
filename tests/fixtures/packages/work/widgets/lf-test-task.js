@@ -3,6 +3,7 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawAuthored,
+  drawRoot,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -61,41 +62,43 @@ const TestTask = Html.component({
     const value = /** @type {any} */ (h.props.state)?.status?.value;
     const status = typeof value === "string" ? value : (attrs.status ?? null);
     const label = taskTitle(h.props.children) || attrs.label || undefined;
-    return h.div
-      .attr("role", "group")
-      .attr("aria-label", label)
-      .attr("data-status", status ?? undefined)
-      .children(
-        h.span
-          .key("status")
-          .class("work-state")
-          .attr("data-lf-gen", "1")
-          .attr("data-lf-said", "")
-          .children(status ?? ""),
-        drawAuthored(h, h.props.children ?? [], { key: "authored" }),
-        talk
-          ? ThreadCards(h, {
-              key: "threads",
-              props: {
-                hold: "Send & pause",
-                class: "lf-test-threads lf-ui lf-ui-face",
-              },
-            })
-          : null,
-        talk
-          ? actionPress(
-              h,
-              "symbol",
-              "lf-test-comment",
-              undefined,
-              { action: "comment", key: "comment" },
-              (press) =>
-                press
-                  .attr("hidden", writing || !commentable ? "" : undefined)
-                  .on("click", Message.PressedComment()),
-            )
-          : null,
-      );
+    return drawRoot(h, (root) =>
+      root
+        .attr("role", "group")
+        .attr("aria-label", label)
+        .attr("data-status", status ?? undefined)
+        .children(
+          h.span
+            .key("status")
+            .class("work-state")
+            .attr("data-lf-gen", "1")
+            .attr("data-lf-said", "")
+            .children(status ?? ""),
+          drawAuthored(h, h.props.children ?? [], { key: "authored" }),
+          talk
+            ? ThreadCards(h, {
+                key: "threads",
+                props: {
+                  hold: "Send & pause",
+                  class: "lf-test-threads lf-ui lf-ui-face",
+                },
+              })
+            : null,
+          talk
+            ? actionPress(
+                h,
+                "symbol",
+                "lf-test-comment",
+                undefined,
+                { action: "comment", key: "comment" },
+                (press) =>
+                  press
+                    .attr("hidden", writing || !commentable ? "" : undefined)
+                    .on("click", Message.PressedComment()),
+              )
+            : null,
+        ),
+    );
   },
 });
 

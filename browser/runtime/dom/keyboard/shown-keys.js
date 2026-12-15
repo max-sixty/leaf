@@ -1,0 +1,181 @@
+/* Compiled from shown-keys.ts by build/typescript.mjs; edit that file. */ /* What the keys do now, for whatever shows them: `?`, a tooltip, a badge, the
+   `aria-keyshortcuts` of a control, and the words an announcement says (`sayKeys`).
+
+   Each shows the reading the listener runs (keyboard.ts), so a control names only a key
+   that would run it, and names it by the command's address: where two commands on a page
+   declare one key, the one it runs shows it and the other doesn't. The reading follows
+   the user, so a control shows its keys while the user is where they work. */
+import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+
+import {
+  advertisesKeys,
+  ariaKeys,
+  parsed,
+  quickShortcutsAtom,
+  spell,
+  spokenBinding,
+} from "./bindings.js";
+import { KEY_SCOPE, keyLocation } from "./key-location.js";
+import {
+  KeyScopeAddress,
+  readKeys,
+  sameAddress,
+
+
+
+} from "./key-reading.js";
+
+const keyboardWritable = Atom.make                                                 (
+  null,
+).pipe(Atom.keepAlive);
+/** The keyboard's reading, as `Keys` keeps it (keyboard.ts), for a reader that follows
+ *  only part of it or that the document's root doesn't draw. */
+export const KeyboardMirror = UiAtom.share(keyboardWritable, {
+  name: "KeyboardMirror",
+});
+/** The keyboard's reading, or null before the document's root stands. */
+export const keyReading = (get          ) => get(keyboardWritable);
+
+/** What a listener hears of the keys that run the commands `said` names, where the user is
+ *  now, read through `get`, which an announcement is given as it is said
+ *  (transport/notifications.ts, `announce`): "w or Escape exit Draw mode". A key a nearer scope, a focused field or an earlier
+ *  step of Escape takes is no key of the command's, so none is said. Keys are said by
+ *  name, as a screen reader would otherwise read a chip's "esc" literally, or by the
+ *  command's label where the keys carry no modifier ("1–3"). Commands under one title,
+ *  as a mode's own key and the Escape that leaves it, are said once. A touchscreen hears
+ *  no keys, as it is shown none (`advertisesKeys`). */
+export function sayKeys(
+  get          ,
+  said                                                       ,
+) {
+  const mirrored = keyReading(get);
+  if (!mirrored || !advertisesKeys(get)) return "";
+  // Read again from where the user is as it is said, since what a gesture says follows
+  // the move it made: the root's reading of that move may not have drawn yet.
+  const input = { location: get(keyLocation), scopes: mirrored.input.scopes };
+  const current = { input, reading: readKeys(input, get(quickShortcutsAtom)) };
+  const wanted = Array.isArray(said)
+    ? (to            ) => said.some((at) => sameAddress(at, to))
+    : (said                               );
+  // Owners side by side at one place each report a scope of that name, so the row is
+  // found among all of them.
+  const rowOf = (to            ) =>
+    current.input.scopes
+      .filter(({ scope, of }) => scope === to.scope && of === to.of)
+      .flatMap(({ rows }) => rows)
+      .find(({ command }) => command === to.command);
+  const keys = new Map                                            ();
+  for (const { binding, to } of current.reading.bindings) {
+    if (!wanted(to)) continue;
+    const id = `${to.scope}\u0000${to.of ?? ""}\u0000${to.command}`;
+    keys.set(id, { to, keys: [...(keys.get(id)?.keys ?? []), binding] });
+  }
+  const spoken = new Map                  ();
+  for (const { to, keys: reached } of keys.values()) {
+    const row = rowOf(to);
+    if (!row) continue;
+    const words =
+      row.label && reached.every((binding) => !parsed(binding).mods.length)
+        ? row.label
+        : reached.map(spokenBinding).join(" or ");
+    spoken.set(row.title, [...(spoken.get(row.title) ?? []), words]);
+  }
+  return [...spoken]
+    .map(([title, words]) => `${words.join(" or ")} ${title}`)
+    .join(", ");
+}
+
+/** The keys that run each command of a scope where the user is now, by the command, and
+ *  of the question its owner asks (`answers`): those Leaf runs and those the browser or
+ *  the focused control answers, as `?` lists them. */
+
+const ScopeAt = Schema.Struct({
+  ...KeyScopeAddress.fields,
+  answers: Schema.optional(KeyScopeAddress),
+});
+
+// The keys that run something where the user is, apart from the rest of the reading, so a
+// reading that changes only what `?` says of a command, as its title, moves no member
+// below: each key Leaf runs, with its command, and the keys of each command `?` lists for
+// its keys alone, as one the browser or the focused control answers.
+const keyBindings = Atom.map(keyboardWritable, (mirrored) => [
+  ...(mirrored?.reading.bindings ?? []).map(({ binding, to }) => ({
+    at: to,
+    keys: [binding],
+  })),
+  ...(mirrored?.reading.commands ?? []).flatMap(({ at, keys, runs }) =>
+    runs ? [] : [{ at, keys }],
+  ),
+]).pipe(Atom.withEquality(Equal.equals));
+const scopeBindings = Atom.family(({ scope, of, answers }         ) =>
+  Atom.make((get)                => {
+    const keys                           = {};
+    const within = (to                 , address                 ) =>
+      to.scope === address.scope && to.of === address.of;
+    for (const { at, keys: works } of get(keyBindings)) {
+      if (!within(at, { scope, of }) && !(answers && within(at, answers))) continue;
+      const shown = (keys[at.command] ??= []);
+      for (const key of works) if (!shown.includes(key)) shown.push(key);
+    }
+    return keys;
+  }).pipe(Atom.withEquality(Equal.equals)),
+);
+/** One member for each scope, so a move redraws only what shows a key it changed. */
+export const ScopeBindings = UiAtom.family(scopeBindings, { name: "ScopeBindings" });
+
+/** Whether a key face shows its key now (`advertisesKeys`), so a face empties as keyboard
+ *  focus leaves the document and fills again as it comes back. */
+export const AdvertisesKeys = UiAtom.share(
+  Atom.make((get) => advertisesKeys(get)),
+  { name: "AdvertisesKeys" },
+);
+
+/** The keys a scope's elements show. `scope` names the scope on the element its commands
+ *  work in; `control` says on an element which keys run `commands` there, or any of the
+ *  scope's where it names none, and which command it is where it names one; `keys` gives
+ *  a command's keys for a tooltip or a control's `aria-keyshortcuts`; `badge` draws the
+ *  key that runs a command now in Leaf's key face, naming the command
+ *  (`data-lf-key-for`), and draws it empty where none does or the page advertises no
+ *  keys, as on a touch screen.
+ *  `answers` is the address of the question its owner asks, whose commands' keys these
+ *  give too (state/obligations/source.ts, `questionScope`). */
+export const ScopeKeys = Html.component({
+  name: "ScopeKeys",
+  props: ScopeAt,
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    bindings: { provider: ScopeBindings, select: (_model, at) => at },
+    advertises: AdvertisesKeys,
+  },
+}).make({
+  init: () => null,
+  update: {},
+  parts: (p) => {
+    const keys = (command        ) => p.reads.bindings[command] ?? [];
+    return {
+      keys,
+      scope: p.part((element) => element.attr(KEY_SCOPE, p.props.scope)),
+      // A control one command presses names it (`data-lf-command`), so Go-to's chip on
+      // the control wears that command's key (go-to-sequence.ts, `namedKey`).
+      control: p.part((element, ...commands          ) => {
+        const shown = commands.length ? commands : Object.keys(p.reads.bindings);
+        return element
+          .attr("aria-keyshortcuts", ariaKeys(shown.flatMap(keys)))
+          .attr("data-lf-command", commands.length === 1 ? commands[0] : undefined);
+      }),
+      badge: p.part(["span", "kbd"], (element, command        ) => {
+        const [binding] = p.reads.advertises ? keys(command) : [];
+        return (
+          element
+            .class("lf-key-badge", "lf-binding-seat")
+            .attr("aria-hidden", "true")
+            // Which command's key it shows, for the render check that every answer a
+            // question takes from elsewhere is shown (`unshownContextKeys`).
+            .attr("data-lf-key-for", command)
+            .children(binding === undefined ? null : spell(binding))
+        );
+      }),
+    };
+  },
+});

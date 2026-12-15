@@ -8,11 +8,11 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Navigate } from "/runtime/effect-widget.js";
-import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { acceptData } from "/runtime/host/data.js";
+import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { watchNativeContent } from "/runtime/records/native-content.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
@@ -87,12 +87,6 @@ const mountCallDiff = (id, source) => {
   };
 };
 
-const settle = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await afterDraw(() => {});
-};
-
 test("the fold Expand all or Collapse all made is announced", () => {
   story((s) => {
     s.send(CallDiffMessage.Folded({ open: false }))
@@ -127,7 +121,7 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
   adoptCallDiff();
   await setCallData("bulk-source", value);
   const mounted = mountCallDiff("bulk-calls", "bulk-source");
-  await settle();
+  await drawSettled();
   const control = () =>
     /** @type {HTMLButtonElement} */ (
       mounted.element().querySelector(".lf-call-toggle")
@@ -141,14 +135,14 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
     // The reader folds one root, and presses before the browser's `toggle` arrives.
     roots()[0].open = false;
     control().click();
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [true, true],
     );
     assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
     control().click();
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
@@ -166,7 +160,7 @@ test("a root the reader closed stays closed when the element leaves and comes ba
   adoptCallDiff();
   await setCallData("returning-source", value);
   let mounted = mountCallDiff("returning-calls", "returning-source");
-  await settle();
+  await drawSettled();
   const roots = () =>
     /** @type {HTMLDetailsElement[]} */ ([
       ...mounted.element().querySelectorAll("details.lf-call-group"),
@@ -174,14 +168,14 @@ test("a root the reader closed stays closed when the element leaves and comes ba
   try {
     const [first] = roots();
     first.open = false;
-    await settle();
+    await drawSettled();
     // A thread view that closes takes the element away; one that opens again, in a
     // later task, mounts the widget back, and its root draws anew.
     mounted.tree.close();
     mounted.host.remove();
-    await settle();
+    await drawSettled();
     mounted = mountCallDiff("returning-calls", "returning-source");
-    await settle();
+    await drawSettled();
     assert.notEqual(roots()[0], first);
     assert.deepEqual(
       roots().map((root) => root.open),
@@ -189,9 +183,9 @@ test("a root the reader closed stays closed when the element leaves and comes ba
     );
     // A spell without data, as while the source has none, keeps the fold too.
     await setCallData("returning-source", null);
-    await settle();
+    await drawSettled();
     await setCallData("returning-source", value);
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, true],
@@ -201,14 +195,14 @@ test("a root the reader closed stays closed when the element leaves and comes ba
       mounted.element().querySelector(".lf-call-toggle")
     );
     control.click();
-    await settle();
+    await drawSettled();
     control.click();
-    await settle();
+    await drawSettled();
     mounted.tree.close();
     mounted.host.remove();
-    await settle();
+    await drawSettled();
     mounted = mountCallDiff("returning-calls", "returning-source");
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
@@ -274,7 +268,7 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
     ],
   });
   const mounted = mountCallDiff("nested-calls", "nested-source");
-  await settle();
+  await drawSettled();
   try {
     assert.equal(
       mounted.element().querySelector(".lf-call-summary")?.textContent,
@@ -292,6 +286,76 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
         "removed call parse() at app.py:4",
         "unchanged call link() at app.py:5",
       ],
+    );
+    assert.equal(
+      mounted.element().querySelector(".lf-call-group-count")?.textContent,
+      "+1 −1",
+    );
+    assert.equal(
+      mounted
+        .element()
+        .querySelector("[data-lf-meta] .lf-call-body")
+        ?.getAttribute("title"),
+      null,
+    );
+  } finally {
+    mounted.tree.close();
+    mounted.host.remove();
+  }
+});
+
+test("full commit SHAs shorten in meta display while keeping full SHAs in title and datum label, and synthetic/empty states omit empty wrappers", async () => {
+  adoptCallDiff();
+  const fromSha = "d4de46b111111111111111111111111111111111";
+  const toSha = "9ca8f78222222222222222222222222222222222";
+  await setCallData("sha-source", {
+    mode: "diff",
+    from: fromSha,
+    to: toSha,
+    trees: [
+      {
+        entry: "synthetic()",
+        tree: {
+          key: "synthetic",
+          label: "synthetic()",
+          status: "same",
+          file: null,
+          line: null,
+          children: [],
+        },
+      },
+    ],
+  });
+  const mounted = mountCallDiff("sha-calls", "sha-source");
+  await drawSettled();
+  try {
+    const meta = mounted.element().querySelector("[data-lf-meta]");
+    const metaBody = meta?.querySelector(".lf-call-body");
+    assert.equal(metaBody?.textContent, "Call diff: d4de46b → 9ca8f78");
+    assert.equal(metaBody?.getAttribute("title"), `${fromSha} → ${toSha}`);
+    assert.equal(
+      meta?.getAttribute("data-lf-datum-label"),
+      `Call diff: ${fromSha} → ${toSha}`,
+    );
+    assert.equal(meta?.querySelector(".lf-call-marker"), null);
+    assert.equal(mounted.element().querySelector(".lf-call-root-location"), null);
+    assert.equal(
+      mounted.element().querySelector(".lf-call-group-count")?.textContent,
+      "1 unchanged",
+    );
+
+    await setCallData("sha-source", {
+      mode: "diff",
+      from: fromSha,
+      to: toSha,
+      trees: [],
+      message: "No call changes.",
+    });
+    await drawSettled();
+    assert.equal(mounted.element().querySelector(".lf-call-toggle"), null);
+    assert.equal(
+      mounted.element().querySelector("[data-lf-meta] .lf-call-body")?.textContent,
+      "No call changes.",
     );
   } finally {
     mounted.tree.close();

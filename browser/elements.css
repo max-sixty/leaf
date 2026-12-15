@@ -7,18 +7,15 @@
  * keep a guarantee for the author's own elements stay in base.css, below the page's
  * `base`. A declared tree doesn't read this sheet. */
 
-/* A list of facts on a surface Leaf draws for its interface, the chrome (`.lf-ui`, as
-   About's counts) or a popover a control opens (`.lf-popover`, as a capture's details),
-   keeps the facts idiom's layout (styles/components/idioms.css) at the surface's
-   density: its labels take the interface's small font, as the surface's other labels
-   do, and the list the prose face's spacing. They don't share an ancestor class, so
-   the rule names both. It outranks the idiom's rules at any weight (idioms.css), and
-   weighs less than the frame's edge trims (rendered.css), so they still take a first
+/* A list of facts on a popover a control opens (`.lf-popover`, as a capture's details)
+   keeps the facts idiom's layout (styles/components/idioms.css) at the surface's density:
+   its labels take the interface's small font, as the surface's other labels do, and the
+   list the prose face's spacing. It outranks the idiom's rules at any weight (idioms.css),
+   and weighs less than the frame's edge trims (rendered.css), so they still take a first
    or last list's margin. */
-:where(.lf-ui dl.lf-facts, .lf-popover dl.lf-facts) {
+:where(.lf-popover dl.lf-facts) {
   margin-block: 10px;
 }
-:where(.lf-ui) dl.lf-facts dt,
 :where(.lf-popover) dl.lf-facts dt {
   font: var(--lf-font-small);
 }
@@ -257,8 +254,7 @@ lf-suggestion:has(
     )
 ) {
   display: block;
-  & > :is(lf-old, lf-new),
-  & [data-lf-authored] > :is(lf-old, lf-new) {
+  & > :is(lf-old, lf-new) {
     display: block;
     /* A framed box that starts or ends the slot, such as an options group, stands
        clear of the tint's edge (`--lf-clear`) rather than nearly meeting it. */
@@ -290,18 +286,14 @@ lf-suggestion:has(
  * about: the tokens themselves move when the user's system flips to dark, so every
  * slot on the page would animate from one palette to the other for a change nobody
  * made. */
-lf-suggestion[data-lf-state] > :is(lf-old, lf-new),
-lf-suggestion[data-lf-state] [data-lf-authored] > :is(lf-old, lf-new) {
+lf-suggestion[data-lf-state] > :is(lf-old, lf-new) {
   background: none;
   color: inherit;
   text-decoration: none;
 }
 /* The retiring slot keeps its ordinary inset until native fold motion gives it
    back; restyling it first would change the fold's intrinsic starting box. */
-lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]),
-lf-suggestion[data-lf-state]
-  [data-lf-authored]
-  > :is(lf-old, lf-new):not([data-lf-retired]) {
+lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   padding: 0;
 }
 

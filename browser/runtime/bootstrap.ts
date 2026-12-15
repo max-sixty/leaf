@@ -1,8 +1,7 @@
 import type {
   ChildMessage,
-  ParentMessage,
+  SampleConnection,
   SampleOffer,
-  SampleSettings,
 } from "./base/sample-protocol.js";
 
 // The server places this script before any loadable page resource.
@@ -45,65 +44,17 @@ import type {
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-  // A framed document places focus only while it holds input (dom/focus-targets.js,
-  // `canPlaceFocus`). Aim cancels native mousedown focus and places its editor after
-  // layout, so a trusted input enters the browsing context before those handlers run.
-  if (window !== window.top) {
-    const nativeWindowFocus = window.focus;
-    const enterFrame = (event: Event) => {
-      if (event.isTrusted && !document.hasFocus()) nativeWindowFocus.call(window);
-    };
-    for (const type of ["pointerdown", "keydown"])
-      window.addEventListener(type, enterFrame, true);
-  }
   // The sample URL grants this document its own server operations. An opaque
   // origin keeps it out of its parent's DOM and storage; native network APIs keep
   // their ordinary browser behavior. Only presentation values use the private port.
+  // This script connects the port, since the host waits for that, and tells the host
+  // what a document whose runtime never started has no other way to say: a fault that
+  // keeps the page from starting, as an entry module that never loaded, and its
+  // departure. The runtime takes the port from there (base/sample-port.js).
   if (root.hasAttribute("data-lf-sample")) {
-    if (window.lfSampleBridge) {
-      root.lfSample = window.lfSampleBridge;
-      root.lfSample.install();
-    } else {
-      let connection: { port: MessagePort; settings: SampleSettings } | null = null;
-      const { promise: ready, resolve: readyResolve }: PromiseWithResolvers<void> =
-        Promise.withResolvers();
-      const queued: ChildMessage[] = [];
-      const listeners: Set<(message: ParentMessage) => void> = new Set();
-      const send = (value: ChildMessage) =>
-        connection ? connection.port.postMessage(value) : queued.push(value);
-      const bridge: LeafSampleBridge = {
-        ready,
-        get settings() {
-          if (!connection) throw new Error("The sample private port is not connected");
-          return connection.settings;
-        },
-        send,
-        install() {
-          const root = document.documentElement;
-          window.lfRootState.setRuntimeRootAttribute(
-            root,
-            "data-lf-sample-block",
-            bridge.settings.window ? null : "",
-          );
-          const { attributes, properties } = bridge.settings.appearance ?? {};
-          for (const [name, value] of Object.entries(attributes ?? {}))
-            window.lfRootState.setRuntimeRootAttribute(root, name, value);
-          for (const [name, value] of Object.entries(properties ?? {}))
-            window.lfRootState.setRuntimeRootStyle(root, name, value);
-        },
-        receive: (callback) => listeners.add(callback),
-        present() {
-          window.lfRootState.setRuntimeRootAttribute(
-            document.documentElement,
-            "inert",
-            null,
-          );
-        },
-      };
-      root.lfSample = bridge;
-      window.lfSampleBridge = bridge;
-      const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
-      const nonce = randomId();
+    const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
+    const nonce = randomId();
+    const connection: Promise<SampleConnection> = new Promise((connected) => {
       const connect = (event: MessageEvent<SampleOffer | undefined>) => {
         const port = event.ports[0];
         if (
@@ -114,76 +65,40 @@ import type {
         )
           return;
         window.removeEventListener("message", connect);
-        const settings = event.data.settings;
-        connection = { port, settings };
         // The bootstrap element owns diagnostic readings before the entry starts.
         script.lfDocumentPort = port;
-        port.onmessage = ({ data }: MessageEvent<ParentMessage>) => {
-          if (data.type === "appearance") {
-            const previous = settings.appearance;
-            const next = data.detail;
-            for (const name of Object.keys(previous?.attributes ?? {}))
-              if (!Object.hasOwn(next?.attributes ?? {}, name))
-                window.lfRootState.setRuntimeRootAttribute(
-                  document.documentElement,
-                  name,
-                  null,
-                );
-            for (const name of Object.keys(previous?.properties ?? {}))
-              if (!Object.hasOwn(next?.properties ?? {}, name))
-                window.lfRootState.removeRuntimeRootStyle(
-                  document.documentElement,
-                  name,
-                );
-            settings.appearance = next;
-            bridge.install();
-          } else for (const callback of listeners) callback(data);
-        };
-        port.postMessage({ type: "connected", nonce });
-        bridge.install();
-        window.lfRootState.setRuntimeRootAttribute(
-          root,
-          "data-lf-sample-connecting",
-          null,
-        );
-        readyResolve();
-        for (const value of queued.splice(0)) port.postMessage(value);
+        port.postMessage({ type: "connected", nonce } satisfies ChildMessage);
+        connected({ port, settings: event.data.settings });
       };
-      // Wait for the containing page's settings before painting the child. A
-      // document opened as a window has no containing page and paints at once.
-      if (window.parent !== window)
-        window.lfRootState.setRuntimeRootAttribute(
-          root,
-          "data-lf-sample-connecting",
-          "",
-        );
       window.addEventListener("message", connect);
-      window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
-      // A frame's own navigation never keeps its document in the page cache, so a
-      // persisted pagehide is the containing page's, which takes this document and
-      // its port along and brings both back together (host/sample.js keeps the host then).
-      window.addEventListener("pagehide", (event) => {
-        if (!event.persisted) send({ type: "departed" });
-      });
-    }
-    const sampleBridge = root.lfSample;
-    window.addEventListener("lf-startup-failed", () =>
-      window.lfDocumentLifetime.whenActive("sample error", () =>
-        sampleBridge.send({
-          type: "error",
-          detail: root.lfStartupException ?? {
-            message:
-              document.documentElement.dataset.lfStartupError ||
-              "Sample could not start",
-          },
-        }),
-      ),
-    );
+    });
+    window.lfSampleConnection = connection;
+    // A framed sample paints once its page wears what the host offered with the port
+    // (host/sample-child.js, `WearAppearance`). A document opened as a window has no
+    // containing page and paints at once.
+    root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
+    window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
+    // A frame's own navigation never keeps its document in the page cache, so a
+    // persisted pagehide is the containing page's, which takes this document and its
+    // port along and brings both back together (host/sample.js keeps the host then).
+    window.addEventListener("pagehide", (event) => {
+      if (!event.persisted)
+        void connection.then(({ port }) =>
+          port.postMessage({ type: "departed" } satisfies ChildMessage),
+        );
+    });
+    // The prepaint names the page's first fault (prepaint.js). The host takes it as the
+    // sample's failure and retires the frame that holds this document
+    // (host/sample.js, `settle`), so the hold that hides it stays.
+    window.addEventListener("lf-startup-fault", () => {
+      const detail = root.lfStartupException ?? {
+        message: root.dataset.lfStartupError || "Sample could not start",
+      };
+      void connection.then(({ port }) =>
+        port.postMessage({ type: "error", detail } satisfies ChildMessage),
+      );
+    });
   }
-  // A served page draws the live chrome, the floating panel, over the page once the
-  // runtime mounts (`html[data-lf-live]`). An export runs the runtime without it
-  // (prepaint.js).
-  root.toggleAttribute("data-lf-live", true);
   const incarnation = script.dataset.lfServer;
   const layer = script.dataset.lfLayer;
   const release = script.dataset.lfRelease;

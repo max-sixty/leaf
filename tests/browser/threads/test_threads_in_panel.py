@@ -6,8 +6,13 @@ records/thread/destination.js's)."""
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import SEAT, SEATED_OBLIGATION_PAGE, panel_comment
+from render_cases_interaction import (
+    SEAT,
+    SEATED_OBLIGATION_PAGE,
+    panel_comment,
+)
 from render_harness import (
+    comment_note,
     leaf_page,
     open_page,
     open_threads,
@@ -16,13 +21,22 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    told,
     undo,
     word_point,
     write,
 )
 
 from browser.navigation.test_reading_place import ITEMS_LAYER, ITEMS_WIDGETS
-from browser.threads import PANEL_REPLY, open_panel_thread
+from browser.threads import (
+    PANEL_NEWS,
+    PANEL_REPLY,
+    SEAT_WORDS,
+    append_agent_reply,
+    open_panel_thread,
+    seated_page,
+    summarize_thread,
+)
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.browser import PANEL, PANEL_THREAD, choose_threads_in_panel, panel_view
 
@@ -408,7 +422,8 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
 ):
     """On a narrow viewport where the only open anchored thread stands in the floating
     panel, pressing `t` stays put: the panel view is neither torn down nor re-animated,
-    no duplicate history entry is pushed, and the panel still reports `1 of 1`."""
+    no duplicate history entry is pushed, and the panel's pips still show the one
+    thread."""
     url = serve(
         leaf_page(
             "Single thread",
@@ -457,9 +472,9 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
     rendered(page)
 
     expect(view).to_be_focused()
-    expect(page.locator(".lf-fp-field .lf-compose-placeholder-lead")).to_contain_text(
-        "1 of 1"
-    )
+    expect(
+        page.locator(".lf-fp-field .lf-compose-placeholder-lead .lf-stops")
+    ).to_have_attribute("aria-label", "Thread 1 of 1")
     result = page.evaluate(
         """() => ({
         sameNode: document.querySelector(".lf-fp-view") === window.__beforeView,
@@ -609,3 +624,235 @@ def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, 
     page.keyboard.press("m")
     page.keyboard.press("m")
     expect(view("far")).to_be_visible()
+
+
+def test_a_reply_carries_its_caret_and_undo_history_to_the_next_box(browser, serve):
+    """A reply's words, caret and undo history go on in the next box its thread draws,
+    as a margin card's thread opens in the panel."""
+    url = serve(leaf_page("Carry", '<h1>Plan</h1><p id="para">Combine the jobs.</p>'))
+    root = panel_comment(
+        serve.page_dir, "Please combine the jobs.", {"section": "para"}
+    )
+    page = open_page(browser, url)
+    comment_note(page, "#para").press("Enter")
+    card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
+    box = card.locator("leaf-text")
+    box.click()
+    page.keyboard.type("Keep this")
+    box.press("End")
+    page.keyboard.type(" reply")
+    for _ in range(6):
+        page.keyboard.press("ArrowLeft")
+    caret = box.evaluate("field => [field.selectionStart, field.selectionEnd]")
+    assert caret == [9, 9]
+    page.locator(".lf-margin-preview-expand").click()
+    reply = page.locator(PANEL_REPLY)
+    expect(reply).to_be_focused()
+    assert reply.evaluate("field => field.value") == "Keep this reply"
+    assert (
+        reply.evaluate("field => [field.selectionStart, field.selectionEnd]") == caret
+    )
+    # The history came along: undo takes back what was typed in the card.
+    page.keyboard.press("ControlOrMeta+z")
+    assert reply.evaluate("field => field.value") != "Keep this reply"
+
+
+def test_a_summary_the_user_opened_stays_open_across_moves(browser, serve):
+    """A summary the user opened in a thread's card stands open in the panel once the
+    thread moves there, and in the card again once it moves back: the fold is the
+    thread's, not the surface's (records/thread/card.ts, the header)."""
+    url, roots = threads_page(serve)
+    root = roots["near"]
+    folded = [
+        append_agent_reply(serve.page_dir, root, f"Folded {n}.") for n in range(3)
+    ]
+    append_agent_reply(serve.page_dir, root, "Later.")
+    summarize_thread(
+        serve.page_dir, folded[0]["id"], folded[-1]["id"], "The first three, in short."
+    )
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    cards = page.locator(".lf-margin-preview")
+    card = cards.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
+    view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    fold = card.locator(".lf-summary-expand")
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    fold.click()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+
+    cards.get_by_role("button", name="Open in panel", exact=True).click()
+    expect(view.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+    expect(card.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+
+
+def test_show_on_page_while_writing_carries_the_reply_back_whole(browser, serve):
+    """Show on page while the user writes the panel's reply carries the reply back to
+    the thread's card with its words, selection and undo history."""
+    url, roots = threads_page(serve)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    cards = page.locator(".lf-margin-preview")
+    card = cards.locator(f'.lf-page-thread[data-lf-thread="{roots["near"]}"]')
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    cards.get_by_role("button", name="Open in panel", exact=True).click()
+    field = page.locator(PANEL_REPLY)
+    field.click()
+    page.keyboard.type("Written in the panel")
+    for _ in range(5):
+        page.keyboard.press("Shift+ArrowLeft")
+
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+    reply = card.locator(".lf-thread-reply leaf-text")
+    expect(reply).to_have_js_property("value", "Written in the panel")
+    assert reply.evaluate("f => [f.selectionStart, f.selectionEnd]") == [15, 20]
+    reply.focus()
+    page.keyboard.press("ControlOrMeta+z")
+    assert reply.evaluate("f => f.value") != "Written in the panel"
+
+
+@pytest.mark.parametrize("first", ["news", "scroll"])
+def test_a_seat_scrolled_away_leaves_the_panel_holding_its_news(browser, serve, first):
+    """A thread seated on the page and open in the panel, the user writing its reply
+    there: an edit that would move the panel's messages waits behind the panel's notice,
+    whether the seat scrolls off screen after the edit arrives or before. Each place
+    drawing the thread holds for what its own reader sees, so the seat leaving the
+    window shows the edit there and leaves the panel's hold standing
+    (records/thread/held-news.ts, `placesAtom`)."""
+    url, host = seated_page(serve, "task")
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Opening remark. " + SEAT_WORDS,
+            "anchor": {"section": host[1:]},
+        },
+    )["id"]
+    answer = append_agent_reply(serve.page_dir, root, "A short answer.")["id"]
+    page = open_page(browser, url)
+    resized(page, 1920, 900)
+    seat = page.locator(f'{host} .lf-page-thread[data-lf-thread="{root}"]')
+    view = open_panel_thread(page, root)
+    seat.scroll_into_view_if_needed()
+    scroll_settled(page)
+    page.locator(PANEL_REPLY).click()
+    page.keyboard.type("Half a thought")
+    words = view.locator(f'[data-lf-event="{answer}"] .lf-msg-text')
+    expect(words).to_have_text("A short answer.")
+    before = words.evaluate("node => node.getBoundingClientRect().top")
+
+    def scroll_seat_away():
+        page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+        scroll_settled(page)
+        assert seat.evaluate("node => node.getBoundingClientRect().top") > 900
+
+    if first == "scroll":
+        scroll_seat_away()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "message": answer,
+            "text": "A much longer edited answer. " * 25,
+        },
+    )
+    told(page)
+    if first == "news":
+        rendered(page)
+        expect(seat.locator(".lf-thread-news")).to_be_visible()
+        scroll_seat_away()
+    rendered(page)
+    # The seat, out of sight, shows the edit; the panel keeps it behind its notice.
+    expect(seat.locator(".lf-thread-news")).to_have_count(0)
+    expect(page.locator(PANEL_NEWS)).to_be_visible()
+    expect(words).to_have_text("A short answer.")
+    assert words.evaluate("node => node.getBoundingClientRect().top") == before
+    expect(page.locator(PANEL_REPLY)).to_be_focused()
+
+
+def test_an_answer_a_seat_draws_out_of_sight_leaves_the_panel_s_new_reply(
+    browser, serve
+):
+    """A thread seated on the page and open in the panel, the user writing a reply
+    there after a turn they sent: the agent's answer to that turn, too long for the
+    panel's view, waits below its fold behind New reply, and the seat, standing where
+    its growth would be seen, holds it behind its notice. Scrolling the page takes the
+    seat out of sight, so it draws the answer there; the reader still hasn't seen the
+    answer, and the panel's New reply stays (records/thread/answers.ts,
+    `answerWaitAtom`)."""
+    url, host = seated_page(serve, "task")
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Which job first? " + SEAT_WORDS,
+            "anchor": {"section": host[1:]},
+        },
+    )["id"]
+    for step in range(6):
+        append_agent_reply(serve.page_dir, root, f"Step {step}. " + SEAT_WORDS * 2)
+    page = open_page(browser, url)
+    resized(page, 1920, 900)
+    seat = page.locator(f'{host} .lf-page-thread[data-lf-thread="{root}"]')
+    view = open_panel_thread(page, root)
+    write(page.locator(PANEL_REPLY), "And the frost?")
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    page.locator(PANEL_REPLY).click()
+    page.keyboard.type("Half a thought")
+    # The seat's end stands in the band of page the panel leaves seen above it, where
+    # the answer's growth would move what the reader sees, so the seat holds it.
+    page.evaluate(
+        """(seat) => {
+          const root = document.scrollingElement;
+          const top = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+          const panel = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const foot = seat.querySelector('.lf-thread-transcript')
+            .getBoundingClientRect().bottom;
+          root.scrollBy({top: foot - (top + panel.top) / 2, behavior: 'instant'});
+        }""",
+        seat.element_handle(),
+    )
+    scroll_settled(page)
+    answer = append_agent_reply(
+        serve.page_dir,
+        root,
+        "The mounts come first. " + "They need the frost to lift. " * 80,
+    )["id"]
+    told(page)
+    rendered(page)
+    press = view.locator(".lf-new-reply")
+    expect(press).to_have_text("New reply")
+    expect(seat.locator(".lf-thread-news")).to_be_visible()
+
+    page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+    scroll_settled(page)
+    assert seat.evaluate("node => node.getBoundingClientRect().top") > 900
+    # The seat, out of sight, draws the answer the panel still waits behind.
+    expect(seat.locator(f'[data-lf-event="{answer}"]')).to_be_attached()
+    expect(seat.locator(".lf-thread-news")).to_have_count(0)
+    rendered(page)
+    expect(press).to_be_visible()
+    expect(press).to_have_text("New reply")
+    # The answer's first line stands below the top of New reply's ground, out of sight.
+    start, ground = view.evaluate(
+        """(view, id) => [
+          view.querySelector(`[data-lf-event="${id}"]`).firstElementChild,
+          view.querySelector('.lf-awaited'),
+        ].map((node) => node.getBoundingClientRect().top)""",
+        answer,
+    )
+    assert start >= ground, (start, ground)
+    expect(page.locator(PANEL_REPLY)).to_be_focused()

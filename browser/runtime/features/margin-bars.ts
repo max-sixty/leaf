@@ -98,11 +98,13 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { keeps, layoutPx } from "../lib/keeps.js";
-import { pageRung } from "../dom/keyboard/register.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import type { Change, Comparing } from "./version.js";
 import type { Placement } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
-import type { createAnnotationInventory } from "./annotation-inventory.js";
+import type { Inventory } from "./annotation-inventory.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
@@ -261,9 +263,7 @@ function cardFor(change: Change, comparing: Comparing) {
   return card;
 }
 
-export function createMarginBars(
-  inventory: ReturnType<typeof createAnnotationInventory>,
-) {
+export function createMarginBars() {
   const bars = paintSet(marginBarLayer);
   const drawn: Record<Kind, Map<Element, HTMLElement>> = {
     change: new Map(),
@@ -401,14 +401,16 @@ export function createMarginBars(
     if (changed) redraw();
   }
 
-  inventory.watch((entries) => {
+  // Where the agent is at work, as each paint of the margin's entries says
+  // (application.js).
+  function work({ entries, targets }: Inventory) {
     const places = new Set<Element>();
     for (const entry of entries) {
-      const target = entry.atWork ? inventory.targetFor(entry) : null;
+      const target = entry.atWork ? targets.get(entry.key) : null;
       if (target?.isConnected) places.add(target);
     }
     show("work", places);
-  });
+  }
   documentRuntime.registry.subscribe(
     comparisonChangesAtom,
     (changes) => {
@@ -508,12 +510,35 @@ export function createMarginBars(
     },
     { immediate: true },
   );
-  // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape").
-  pageRung("change card", (get) =>
-    get(openedChangeAtom)
-      ? { title: "close change details", out: closeChangeCard }
-      : null,
+  // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape"), at its
+  // place in the keyboard's one order of what closes next.
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] =>
+      get(openedChangeAtom)
+        ? [
+            {
+              scope: "change card",
+              stands: "page",
+              title: null,
+              rows: [
+                {
+                  command: "change.card.close",
+                  keys: ["Escape"],
+                  title: "close change details",
+                  does: "runs",
+                },
+              ],
+            },
+          ]
+        : [],
+    ),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      closeChangeCard();
+      sayRan(row, binding);
+    },
   );
   document.addEventListener(LAYOUT, schedule);
   addEventListener("resize", schedule, { passive: true });
+  return { work };
 }

@@ -11,9 +11,10 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Busy,
   datumMarks,
   defineWidget,
-  HoldPresentation,
+  drawRoot,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -51,19 +52,28 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// Dresses the code of each value the view draws. The page waits on it, since the view
-// holds the page's presentation until the value it shows is the one last dressed.
+// Dresses the code of each value the view draws, and takes the last dressing off as the
+// Mount ends; a dressing repaints what an earlier one painted. The page waits on it,
+// since the view holds the page's presentation until the value it shows is the one last
+// dressed.
 const Message = UiSchema.TaggedEnum({ Dressed: { value: Value } });
 const Dress = Mount.makeStream(
   "DressPrBrief",
   { args: { value: Value } },
-  (/** @type {HTMLElement} */ node, _args, changes) =>
-    Stream.mapEffect(changes, ({ value }) =>
-      Effect.as(
-        Effect.promise(() => dressCode(node)),
-        Message.Dressed({ value }),
+  (/** @type {HTMLElement} */ node, _args, changes) => {
+    let release = () => {};
+    return changes.pipe(
+      Stream.mapEffect(({ value }) =>
+        Effect.promise(() => dressCode(node)).pipe(
+          Effect.map((next) => {
+            release = next;
+            return Message.Dressed({ value });
+          }),
+        ),
       ),
-    ),
+      Stream.ensuring(Effect.sync(() => release())),
+    );
+  },
 );
 
 const PrBrief = Html.component({
@@ -80,82 +90,91 @@ const PrBrief = Html.component({
   view: (h, { dressed }) => {
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
-    const drawing = h.div.style({ display: "contents" }).onMount(Dress({ value }));
     if (!value)
-      return drawing.children(
-        h.p
-          .attrs(datumMarks("unavailable", null))
-          .children("Waiting for pull request data."),
+      return drawRoot(h, (root) =>
+        root
+          .onMount(Dress({ value }))
+          .children(
+            h.p
+              .attrs(datumMarks("unavailable", null))
+              .children("Waiting for pull request data."),
+          ),
       );
 
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
-    return drawing.children(
-      h.article
-        .key(identity)
-        .class("pr-brief")
-        .attr(
-          "aria-label",
-          `${value.repository} pull request ${value.number}: ${value.title}`,
-        )
-        .attrs(datumMarks(identity, origin, { identity }))
-        .children(
-          dressed !== value && HoldPresentation(h, {}),
-          h.header.children(
-            h.p.children(`${value.repository} · PR #${value.number} · ${value.status}`),
-            h.h3.children(value.title),
-            h.p.children(`Opened by ${value.author}`),
-            h.p.children(`${value.base} → ${value.head} · revision ${value.revision}`),
-          ),
-          h.dl
-            .class("lf-facts")
-            .children(
-              h.dt.children("Files"),
-              h.dd.children(String(value.diff.files)),
-              h.dt.children("Added"),
-              h.dd.children(`+${value.diff.additions}`),
-              h.dt.children("Deleted"),
-              h.dd.children(`−${value.diff.deletions}`),
-              h.dt.children("Commits"),
-              h.dd.children(String(value.diff.commits)),
+    return drawRoot(h, (root) =>
+      root.onMount(Dress({ value })).children(
+        h.article
+          .key(identity)
+          .class("pr-brief")
+          .attr(
+            "aria-label",
+            `${value.repository} pull request ${value.number}: ${value.title}`,
+          )
+          .attrs(datumMarks(identity, origin, { identity }))
+          .children(
+            dressed !== value && Busy(h, {}),
+            h.header.children(
+              h.p.children(
+                `${value.repository} · PR #${value.number} · ${value.status}`,
+              ),
+              h.h3.children(value.title),
+              h.p.children(`Opened by ${value.author}`),
+              h.p.children(
+                `${value.base} → ${value.head} · revision ${value.revision}`,
+              ),
             ),
-          h.section
-            .class("pr-description")
-            .children(
-              h.h4.children("Author's description"),
-              h.div.prop(
-                "innerHTML",
-                renderMarkdown(
-                  value.description || "No description was provided by the author.",
-                  pageLinks,
+            h.dl
+              .class("lf-facts")
+              .children(
+                h.dt.children("Files"),
+                h.dd.children(String(value.diff.files)),
+                h.dt.children("Added"),
+                h.dd.children(`+${value.diff.additions}`),
+                h.dt.children("Deleted"),
+                h.dd.children(`−${value.diff.deletions}`),
+                h.dt.children("Commits"),
+                h.dd.children(String(value.diff.commits)),
+              ),
+            h.section
+              .class("pr-description")
+              .children(
+                h.h4.children("Author's description"),
+                h.div.prop(
+                  "innerHTML",
+                  renderMarkdown(
+                    value.description || "No description was provided by the author.",
+                    pageLinks,
+                  ),
                 ),
               ),
-            ),
-          h.table
-            .class("pr-checks")
-            .children(
-              h.caption.children("Observed checks"),
-              h.tbody.children(
-                checks.length
-                  ? checks.map(([name, status]) =>
-                      h.tr
-                        .key(name)
-                        .children(
-                          h.th.attr("scope", "row").children(name),
-                          h.td.children(
-                            h.small
-                              .class("lf-tag", TONES.get(status) ?? "")
-                              .children(status),
+            h.table
+              .class("pr-checks")
+              .children(
+                h.caption.children("Observed checks"),
+                h.tbody.children(
+                  checks.length
+                    ? checks.map(([name, status]) =>
+                        h.tr
+                          .key(name)
+                          .children(
+                            h.th.attr("scope", "row").children(name),
+                            h.td.children(
+                              h.small
+                                .class("lf-tag", TONES.get(status) ?? "")
+                                .children(status),
+                            ),
                           ),
-                        ),
-                    )
-                  : h.tr.children(h.td.children("No checks reported")),
+                      )
+                    : h.tr.children(h.td.children("No checks reported")),
+                ),
               ),
-            ),
-          h.p
-            .class("pr-observed")
-            .children("Observed ", h.el("lf-age").attr("datetime", value.observedAt)),
-        ),
+            h.p
+              .class("pr-observed")
+              .children("Observed ", h.el("lf-age").attr("datetime", value.observedAt)),
+          ),
+      ),
     );
   },
 });

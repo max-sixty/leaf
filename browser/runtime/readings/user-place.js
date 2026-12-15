@@ -20,8 +20,8 @@
    - a control under the user's hands below growth on screen, as an agent's turn
      arriving just above the reply box they type in, or an action joining Page Map
      just above the row they are on, which anchoring keeps still only where its anchor
-     stands below the growth: a reading from outside the tab keeps it
-     (`holdUserPlace`, below);
+     stands below the growth: a reading from outside the tab, or the surface that
+     changes with no reading behind it, keeps it (`holdUserPlace`, below);
    - for a reader whose focus is scrolled away, the reading line, a quarter of the way
      down the window the page shows, where growth starts below the box anchoring holds
      and above the line, as an edit growing the first paragraph of the message whose
@@ -31,6 +31,21 @@
      standing for it takes its place: the paragraph's top, or the words read where
      the paragraph began above the window (`holdPlace`, which a module takes around
      such a change, as dial.js does).
+   A reading draws partly in the document pass its applier waits on
+   (host/state-application.js), which takes the hold around that pass, and partly in
+   Effect UI's flushes, which go on after it: a thread's card draws the reading,
+   decides what to show of it and draws again (records/thread/card.js). So the
+   document root also holds the user's place around each of its own Effect UI flushes
+   from a reading's adoption until the frame pass's `nextRender` callback closes the
+   window (`ReadingPlace`): the flush reads the place before it writes and keeps it
+   once it has committed. A callback registered after that one in the same frame pass,
+   and a renderer of its own, such as the margin card's chrome root, draws outside the
+   hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
+   AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
+   arriving, takes no hold, and nor does a revision's. A scroll or focus that a
+   change chooses inside the window stands, as a card landing the user on a message
+   it shows or a seat bringing a folded thread's summary into view does: a hold keeps
+   nothing once a scroll was chosen since, nor a focus that moved.
    A reader who focused nothing is anchoring's to keep, by the first block in view.
    Rejected: holding the reading line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words
@@ -100,12 +115,19 @@ import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tre
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { onUserInput, typesText } from "../dom/focus-targets.js";
+import { readAtom,               } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { flushSubscription } from "./authored-tree.js";
+import { applicationState } from "../state/semantic-state.js";
+import { pageSourceAtom } from "../state/page-source.js";
+import { typesText } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { repaint } from "../dom/repaint.js";
+import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one: a thread where its reply box
 // waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or the On Me
@@ -176,12 +198,37 @@ export function focusPlace() {
     : null;
 }
 declareFocusPlace(focusPlace);
-// A scroll can take the control out of sight or bring it back, which changes where `c`
-// goes and whether the comment box waits beside the control (annotations/composing/surface.js,
-// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the page is
-// painted again in the frame where that changes, while the scroll still moves, as a
-// trackpad's momentum carries the control back in.
-whenChanges(focusPlace, () => repaint());
+// The focused node while `focusPlace` judges it out of the user's sight. A scroll can
+// take the control out of sight or bring it back, which changes where `c` goes and
+// whether the comment box waits beside the control (annotations/composing/surface.js,
+// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
+// stands on is watched while it stands there (`whenChanges`): judged first in the frame
+// after focus reaches it, which a script's scroll bringing it into view precedes, then
+// in each frame that takes it out of sight or brings it back, while the scroll still
+// moves, as a trackpad's momentum carries the control back in, and the page painted.
+// The watch and its judgement go as focus leaves the node, a node the page removes from
+// under focus included. It stays mounted, so the watch runs while no reading follows it.
+const outOfSight                            = Atom.make((get) => {
+  const node = focused(get);
+  if (node && node !== document.body)
+    get.addFinalizer(
+      whenChanges(
+        () => focusPlace() === node,
+        (seen) => {
+          Atom.batch(() => get.setSelf(seen ? null : node));
+          repaint();
+        },
+        [node],
+      ),
+    );
+  return null;
+});
+documentRuntime.registry.mount(outOfSight);
+/** Whether `node`, focused, is out of the user's sight (`focusPlace`), read through
+ *  `get`, which reads the judgement and no geometry. A node focus reached since the
+ *  last judgement counts as in sight, as focus placed where the user is does. */
+export const focusOutOfSight = (get          , node         ) =>
+  get(outOfSight) === node;
 // Whether a finite animation moves a box holding `node`, as the slide a moved card makes
 // from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
 // one held paused and one on a box's pseudo-element bring the user nowhere.
@@ -338,7 +385,9 @@ export function holdPlace(
 // server took with the agent's news in it, taken once where that reading is applied and
 // kept once the page shows it, every renderer and the data its widgets read included
 // (host/state-application.js), or across a change a surface makes with no reading behind it,
-// as a thread's held news releasing (records/thread/held-news.js). The place is what the
+// as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
+// entry a widget's own work added, around that draw (panel/page-map-dialog.js,
+// `HoldPlace`). The place is what the
 // user last named: the control under a
 // resting pointer, which rests on nothing once it has left the window (base/pointer.js), or
 // the control holding focus, whichever input came last, and then the other (dom/focus.js,
@@ -372,7 +421,7 @@ export function holdPlace(
 // kept: a landing in another pane made the keep give up a focused control the change
 // then moved. It yields
 // to the user's own act since too, a press or a key anywhere but in the field held
-// (dom/focus-targets.js, `onUserInput`), whose result is its own to place: a disclosure the user
+// (dom/user-inputs.js, `onUserInput`), whose result is its own to place: a disclosure the user
 // opened while a diff waited on its syntax grammar moved 140px when the keep put the
 // line read back. Words typed into the field held
 // grow it where it stands, and leave it kept; focus leaving a place it named leaves
@@ -492,3 +541,42 @@ export function holdUserPlace() {
     }
   };
 }
+
+/** The document root's hold on the user's place across what Effect UI draws of a
+ *  reading (the header): around each flush from the reading's adoption to the frame it
+ *  draws in. A revision, which changes the page's source, takes none. */
+export const ReadingPlace = flushSubscription(
+  "leaf/ReadingPlace",
+  (registry) => {
+    const reading = () => registry.get(applicationState.atom).authoritative;
+    let last = reading();
+    let frame                = null;
+    let keep                      = null;
+    const close = () => {
+      cancelRender(frame);
+      frame = null;
+    };
+    return {
+      before: (revising) => {
+        const next = reading();
+        if (revising) close();
+        else if (next !== last && frame === null)
+          frame = nextRender(() => {
+            frame = null;
+          });
+        last = next;
+        keep = frame === null ? null : holdUserPlace();
+      },
+      after: () => {
+        keep?.();
+        keep = null;
+      },
+      // Ending mid-draw runs the pending keep only to let go of the hold.
+      dispose: () => {
+        close();
+        keep?.();
+      },
+    };
+  },
+  pageSourceAtom,
+);

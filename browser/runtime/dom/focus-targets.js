@@ -1,5 +1,5 @@
-/* Compiled from focus-targets.ts by build/typescript.mjs; edit that file. */ /* DOM focus target queries, sequential tab stops, caret reading, input predicates,
-   input counters, and document keyboard-focus state.
+/* Compiled from focus-targets.ts by build/typescript.mjs; edit that file. */ /* DOM focus target queries, sequential tab stops, caret reading, input predicates, and
+   document keyboard-focus state.
 
    This module owns the low-level readings of what can take focus, where native focus
    currently stands across open shadow roots (`deepFocus`, `activeIn`), whether a
@@ -12,20 +12,13 @@
    input may place focus: one the user has not entered would take them from the page
    around it. A top-level document always may, since placing focus in a background tab
    takes it from nobody. A trusted pointer or keyboard entry gives the frame that
-   ownership before Leaf handles the gesture (bootstrap.js); arrival, the embedding
-   page's navigation, remote commands and delayed work cannot borrow it from the
-   parent. This is a rule for Leaf placements, not a restriction on authored browser
-   scripts.
-
-   And it exposes the document's input count and text-entry predicates, begun by
-   prepaint.js before any module can load, so startup and runtime share their reading.
-   Delayed work (`retainUserIntent`, user-intent.js) reads `inputCount`: has the user
-   pressed, typed, scrolled, touched or left the window since the gesture that started
-   it. Its question is whether that gesture is still their latest word, and any input
-   is a newer one, wherever focus is; a move that only counted placements would pull
-   the user back to its destination after they had gone on typing elsewhere. */
-import { inputs } from "../base/inputs.js";
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+   ownership before Leaf handles the gesture (dom/user-inputs.js); arrival, the
+   embedding page's navigation, remote commands and delayed work cannot borrow it from
+   the parent. This is a rule for Leaf placements, not a restriction on authored
+   browser scripts. The user's input count, which delayed work reads, is
+   dom/user-inputs.js's too. */
+import { userInputLayer } from "./user-inputs.js";
+import { Atom } from "/vendor/effect-ui.js";
 import {
 
   createStateAtom,
@@ -201,10 +194,6 @@ const readsKeyboardFocus = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
 const keyboardFocus = createStateAtom(readsKeyboardFocus());
 export const documentHoldsKeysAtom = keyboardFocus.atom;
-/** Whether keyboard input currently reaches this document, as a read-only Effect UI
- *  shared atom for views that react to document keyboard focus. */
-export const DocumentHoldsKeys                                              =
-  UiAtom.share(documentHoldsKeysAtom, { name: "DocumentHoldsKeys" });
 const keyboardFocusReaders                                     = new Set();
 export const onDocumentKeyboardFocus = (read                               ) => {
   keyboardFocusReaders.add(read);
@@ -234,22 +223,6 @@ window.addEventListener("blur", (event) => {
 });
 document.addEventListener("visibilitychange", syncKeyboardFocus);
 
-// The user's inputs, counted: a key, a press, a wheel, a touch, text entered, the
-// window losing focus, as find-in-page takes it, or a step Back or Forward. Delayed work
-// compares the count it began at (user-intent.js), as a hand-back waiting a frame for
-// its target does. A scroll is none of these: the runtime's own landings fire it, and
-// each of the user's ways of scrolling begins with one that is.
-export const inputCount = () => inputs.count;
-// The user's inputs within the entry they are on: all of them but those that take
-// them away from it, their steps Back and Forward and their leaving the window
-// (base/document-inputs.js, `away`). A return to an entry's record (records/history.js) yields to
-// these alone, counted from where it began, or for the document's arrival from the
-// document's start.
-export const entryInputCount = () => inputs.count - inputs.away;
-// Mechanical owners may stop motion at the input edge, before a command or drawing
-// handler consumes it. Observation adds no binding and never claims the event.
-export const onUserInput                        = (read) => inputs.observe(read);
-
 // A field's words and caret are the browser's, so a reading asks the field each time,
 // and a reading through `get` follows that field's moves (`fieldCaret`), so typing in
 // one field reads no other field's readings again. An edit moves the field by the
@@ -277,7 +250,8 @@ document.addEventListener(
 // task after the key's, or the next key, so a row read outside a key reads the live
 // caret, and a reading through `get` reads it again as each key's caret stands or lets go.
 const keyCarets = createStateAtom                                    (null);
-onUserInput((event) => {
+/** Reads the carets as each key goes down, for as long as the root stands. */
+export const keyCaretsLayer = userInputLayer((event) => {
   if (event.type !== "keydown") return;
   const carets = new Map                ();
   for (const node of event.composedPath()) {

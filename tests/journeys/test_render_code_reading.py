@@ -43,7 +43,9 @@ def test_code_reference_keeps_command_context_and_cancel_destination(browser, se
     expect(leaf).to_be_focused()
     pre.tap()
     page.keyboard.press("?")
-    reference.get_by_role("option", name=re.compile(r"^Unwrap lines\b")).tap()
+    # Until the reader turns it, the page's styles decide whether the lines wrap, so
+    # the row names both ways; here they wrap, and its press unwraps them.
+    reference.get_by_role("option", name=re.compile(r"^Wrap or unwrap lines\b")).tap()
     expect(pre).to_be_focused()
     assert pre.evaluate("e => e.scrollWidth > e.clientWidth")
     page.locator("#code").get_by_role("button", name="Copy code", exact=True).tap()
@@ -78,23 +80,22 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     page = open_page(browser, url, context=context)
     host = page.locator("#code")
     pre = host.locator(".lf-code-source")
-    # What lf-code declares rather than asks for, which only Leaf reads: its `w`
-    # (`Contribute`), a Copy control in its toolbar (`data-lf-copy`),
-    # and the word its highlighted line says to a listener (`data-lf-quiet`).
-    expect(host).to_have_attribute(
-        "aria-keyshortcuts", re.compile(r"^w$", re.IGNORECASE)
-    )
-    expect(host.locator(".lf-code-bar > .lf-code-copy")).to_have_count(1)
+    # What lf-code draws for Leaf's readers: a Copy control in its toolbar, the word
+    # its highlighted line says to a listener (`quietWord`), and its `w` (`withKeys`),
+    # which the command reference lists once the user is in the block.
+    expect(host.locator('.lf-code-bar > [aria-label="Copy code"]')).to_have_count(1)
     expect(host.locator(".lf-code-line[data-lf-hi] > .lf-quiet")).to_have_text(
         "highlighted"
     )
     before = pre.evaluate("e => ({text:e.textContent, height:e.clientHeight})")
     lines = host.locator(".lf-code-line")
     lines.evaluate_all("rows => { window.sourceRows = rows; }")
-    # A finger starts at the source, then uses the existing command reference.
+    # A finger starts at the source, then uses the existing command reference. Until
+    # the reader turns it, the page's styles decide whether the lines wrap, so the row
+    # names both ways; here they wrap, and its press unwraps them.
     pre.tap(position={"x": 30, "y": 20})
     open_keyboard_shortcuts(page)
-    page.get_by_role("option", name=re.compile(r"^Unwrap lines\b")).tap()
+    page.get_by_role("option", name=re.compile(r"^Wrap or unwrap lines\b.*\bw$")).tap()
     expect(pre).to_be_focused()
     assert pre.evaluate("e => e.scrollWidth > e.clientWidth")
     assert pre.evaluate("e => e.clientHeight") < before["height"]

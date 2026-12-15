@@ -25,10 +25,11 @@ sections below by heading.
 Before fixing a failing test, name the user-facing behavior its failure caught. A test
 that broke only on the shape it read, above all one that unrelated changes keep
 breaking (`git log -L`), is simplified to that behavior, moved lower, or deleted. Look
-at the picture a failing browser test leaves of each page it held
-(`.tmp/test-results/screens/`, uploaded by CI) before reading the cause off the
-assertion. A failure that comes and goes on the same code is a defect, a race in the
-product or in the test's setup ("Races"); fix that cause.
+at the pictures a failing browser test lists in its report ("Captured pictures": each
+page it held, and each element an axe sweep flagged, outlined as the sweep found it; CI
+uploads them) before reading the cause off the assertion. A failure that comes and goes
+on the same code is a defect, a race in the product or in the test's setup ("Races");
+fix that cause.
 
 When a change turns a test red, the assertion is evidence, not authority. Choose the
 repair that keeps both the change's intent, read from its pull request and its author's
@@ -48,18 +49,19 @@ tests with `pnpm run test:runtime [file]`.
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
 
-- `model/` (nothing outside pytest, such as the CLI in process) and `process/` (a real
-  server or subprocess): under 3 s, every run.
+- `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
+  tests what a server or subprocess itself does; `model/` holds the rest, and its tests
+  may still start a subprocess or a server.
 - `smoke/`: the browser journeys both landing gates keep, every run.
 - `browser/`: a browser, its pages and gestures; under 8 s, each push to main.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
 
-Put a new test in the directory of the boundary it crosses, and move one earlier by
-making it cheaper. A subject spanning
-boundaries has a module of the same name in each directory (`model/` and `process/`
-share one), with its helpers in the largest; a subject too large for one module is a
-package, such as `browser/margin/`.
+Put a new test in the directory of the boundary it crosses, choosing between `model/`
+and `process/` by its subject, and move one earlier by making it cheaper. A subject
+spanning boundaries has a module of the same name in each directory (`model/` and
+`process/` share one), with its helpers in the largest; a subject too large for one
+module is a package, such as `browser/margin/`.
 
 Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
 every tier; both landing gates add the later-tier tests whose own source the change
@@ -135,7 +137,7 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
   tree; wording with no machine side is left to review.
 - Test focus with real clicks and keyboard arrivals, requiring `:focus` and comparing
   the paint, since current location and visible focus are separate (`dom/focus.js`,
-  `dom/focus-paint.js`). A keyboard test reaches its stop by `Tab` or its declared
+  `shownFocus`). A keyboard test reaches its stop by `Tab` or its declared
   command, not `element.focus()`, and `RELEASE_FOCUS`, not `blur()`, resets where Tab
   starts. Read a ring through `rings_drawn` and `ring_faults`, since an ancestor may
   draw it.

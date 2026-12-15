@@ -17,10 +17,10 @@ import { mountTree } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { drawSource, widgetProps } from "/runtime/effect-widget.js";
-import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import { acceptData } from "/runtime/host/data.js";
+import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { seatLayer } from "/runtime/host/widget-seat.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
@@ -62,10 +62,12 @@ for (const tag of Object.keys(declarations))
       init: () => null,
       update: {},
       view: (h) =>
-        contents(h, [
-          h.output.children(h.props.value?.value ?? ""),
-          ...drawSource(h, h.props.children ?? []),
-        ]),
+        drawRoot(h, (root) =>
+          root.children(
+            h.output.children(h.props.value?.value ?? ""),
+            drawSource(h, h.props.children ?? []),
+          ),
+        ),
     }),
   );
 
@@ -274,14 +276,18 @@ test("a custom element's failed drawing shows in the element until its next, and
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.children(
-          h
-            .el("x-slow")
-            .children(
-              Array.from({ length: h.reads.rows }, (_, row) =>
-                h.p.key(`row-${row}`).children(`${h.reads.label} ${row}`),
-              ),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h
+                .el("x-slow")
+                .children(
+                  Array.from({ length: h.reads.rows }, (_, row) =>
+                    h.p.key(`row-${row}`).children(`${h.reads.label} ${row}`),
+                  ),
+                ),
             ),
+          ),
         ),
     }),
   );
@@ -300,7 +306,12 @@ test("a custom element's failed drawing shows in the element until its next, and
       await settled();
       const widget = host.querySelector("lf-wraps");
       const element = /** @type {Slow} */ (host.querySelector("x-slow"));
-      const shown = () => [...element.children].map((child) => child.textContent);
+      const shown = () =>
+        [...element.children].map((child) =>
+          child.classList.contains("lf-error")
+            ? `${child.querySelector(".lf-error-head")?.textContent}: ${child.querySelector(".lf-error-reason")?.textContent}`
+            : child.textContent,
+        );
       const failure = "<x-slow> failed: no canvas";
       drawings.at(-1)?.reject(new Error("no canvas"));
       await whenApplicationPresented();
@@ -349,9 +360,15 @@ test("a revision around an authored custom element leaves its one failure standi
       await settled();
       revise(page("after"));
       await settled();
+      assert.equal(host.querySelector("#words")?.textContent, "after");
+      assert.equal(host.querySelector("#authored > b")?.textContent, "Its own");
       assert.equal(
-        host.querySelector("#around")?.textContent,
-        "afterIts own<x-slow> failed: no canvas",
+        host.querySelector("#authored > .lf-error .lf-error-head")?.textContent,
+        "<x-slow> failed",
+      );
+      assert.equal(
+        host.querySelector("#authored > .lf-error .lf-error-reason")?.textContent,
+        "no canvas",
       );
       assert.deepEqual(told, ["x-slow: no canvas"]);
     } finally {

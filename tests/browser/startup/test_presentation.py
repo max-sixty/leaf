@@ -116,13 +116,10 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
     )
     url = serve(leaf_page("Folded host", content))
     context = browser.new_context(viewport={"width": 1600, "height": 900})
-    priming = context.new_page()
-    priming.goto(url, wait_until="load")
-    priming.evaluate(
-        "async () => (await import(new URL('runtime/state/storage.js',"
-        " new URL(document.querySelector('script[data-lf-entry]').dataset.lfEntry, location.href)).href"
-        ")).userStore.set('lf-chrome-rest', 'mark')"
-    )
+    priming = open_page(browser, url, context=context)
+    priming.locator("body").focus()
+    priming.keyboard.press(".")
+    expect(priming.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     priming.close()
 
     host = context.new_page()
@@ -131,6 +128,26 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
     expect(host.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     child = host.frame_locator("#practice iframe")
     expect(child.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+
+
+def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
+    """The panel's rest is the reader's chrome preference for every page on the
+    origin, so folding the panel to the leaf in one tab folds it in another tab already
+    open, which the browser tells of the write, and unfolding it there unfolds it in
+    the first tab again."""
+    url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    here = open_page(browser, url, context=context)
+    there = open_page(browser, url, context=context)
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    here.locator("body").focus()
+    here.keyboard.press(".")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    there.locator("body").focus()
+    there.keyboard.press(".")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 
 def test_workspace_starts_folded_while_document_starts_as_row_until_chosen(
@@ -172,7 +189,7 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text("""
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const FeedLinks = Html.component({
   name: 'FeedLinks',
@@ -188,7 +205,7 @@ const FeedLinks = Html.component({
   view: (h) => {
     const raw = h.props.value?.value ?? null;
     const list = Array.isArray(raw) ? raw : [];
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .children(
         list.map(({ key, value }) =>
@@ -208,7 +225,7 @@ const FeedLinks = Html.component({
                 .children('Inspect'),
             ),
         ),
-      );
+      )));
   },
 });
 
@@ -318,7 +335,7 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
         modules[f"{tag}.js"] = f"""
 import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, widgetProps }} from '/runtime/effect-widget.js';
+import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
 import {{ shadowStage }} from '/runtime/widget-api.js';
 
 const MountMotion = Mount.make(
@@ -348,7 +365,10 @@ const MotionWidget = Html.component({{
 }}).make({{
   init: () => null,
   update: {{}},
-  view: (h) => h.div.style({{ display: 'contents' }}).onMount(MountMotion({{}})),
+  view: (h) =>
+    drawRoot(h, (root) =>
+      root.children(h.div.style({{ display: 'contents' }}).onMount(MountMotion({{}}))),
+    ),
 }});
 
 export default defineWidget('{tag}', MotionWidget);
@@ -445,7 +465,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
             layer_widgets={
                 "lf-settled-link.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
 
 const MountSettled = Mount.make(
@@ -475,14 +495,14 @@ const SettledLink = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.style({ display: 'contents' }).onMount(MountSettled({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(MountSettled({})))),
 });
 
 export default defineWidget('lf-settled-link', SettledLink);
 """,
                 "lf-shadow-link.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const MountShadowLink = Mount.make(
@@ -514,7 +534,7 @@ const ShadowLink = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(MountShadowLink({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(MountShadowLink({})))),
 });
 
 export default defineWidget('lf-shadow-link', ShadowLink);
@@ -888,11 +908,12 @@ def test_a_scroller_a_revision_adds_renames_or_removes_marks_its_edges(browser, 
         )
 
     module = f"""import {{Html, Schema}} from '/vendor/effect-ui.js';
-import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
+import {{defineWidget, drawRoot, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
 export default defineWidget('lf-reach-probe', Html.component({{
   name: 'ReachProbe', props: Schema.Struct(widgetProps), model: Schema.Null,
   message: Schema.Never,
-}}).make({{init: () => null, update: {{}}, view: {view}}}));"""
+}}).make({{init: () => null, update: {{}},
+  view: (h, model) => drawRoot(h, (root) => root.children(({view})(h, model)))}}));"""
     entry = {
         "description": "A scroller the test draws.",
         "attributes": {
@@ -1116,7 +1137,7 @@ def test_a_scroller_a_dependency_builds_marks_its_edges(browser, serve):
     scrolls; the widget marks that box `data-lf-scroll`, since no view of its draws it,
     and its edges fade as a drawn scroller's do."""
     module = """import {Component, Effect, Html, Mount, Schema} from '/vendor/effect-ui.js';
-import {defineWidget, widgetProps} from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Build = Mount.make('BuildScroller', {args: {}}, (node) => Effect.sync(() => {
   const box = document.createElement('div');
   box.id = 'built';
@@ -1129,7 +1150,7 @@ const Build = Mount.make('BuildScroller', {args: {}}, (node) => Effect.sync(() =
 export default defineWidget('lf-built', Html.component({
   name: 'Built', props: Schema.Struct(widgetProps), model: Schema.Null,
   message: Schema.Never,
-}).make({init: () => null, update: {}, view: (h) => h.div.onMount(Build({}))}));"""
+}).make({init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(Build({}))))}));"""
     entry = {
         "description": "A box a dependency builds.",
         "attributes": {"properties": {}, "required": ["id"]},
@@ -1152,12 +1173,12 @@ def widget_page(serve, tag, view, *, model="Schema.Null", update="{}", content="
     """A page holding one layer widget `tag` whose component draws `view`, and
     `content` after it."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';
-import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
+import {{defineWidget, drawRoot, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({{Next: {{}}}});
 export default defineWidget('{tag}', Html.component({{
   name: 'Probe', props: Schema.Struct(widgetProps), model: {model}, message: Message,
 }}).make({{init: () => {"0" if model == "Schema.Int" else "null"}, update: {update},
-  view: {view}}}));"""
+  view: (h, model) => drawRoot(h, (root) => root.children(({view})(h, model)))}}));"""
     entry = {
         "description": "A reader the test draws.",
         "attributes": {"properties": {}, "required": ["id"]},
@@ -1261,14 +1282,14 @@ def test_a_bound_a_widget_draws_on_an_authored_child_holds_its_region(browser, s
     """A widget that bounds an authored child through `drawSource`'s overrides makes it a
     bounded reading region, which opens at its end."""
     module = """import {Html, Schema} from '/vendor/effect-ui.js';
-import {defineWidget, drawSource, widgetProps} from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 export default defineWidget('lf-bounds-child', Html.component({
   name: 'BoundsChild', props: Schema.Struct(widgetProps), model: Schema.Null,
   message: Schema.Never,
 }).make({init: () => null, update: {}, view: (h) =>
-  h.span.attr('data-lf-authored', '').style({display: 'contents'}).children(
+  drawRoot(h, (root) => root.children(h.span.attr('data-lf-authored', '').style({display: 'contents'}).children(
     (h.props.children ?? []).map((child) => typeof child === 'string' ? child
-      : drawSource(h, child, {attrs: {'data-lf-bound': 'end'}})))}));"""
+      : drawSource(h, child, {attrs: {'data-lf-bound': 'end'}})))))}));"""
     entry = {
         "description": "A widget that bounds its authored child.",
         "attributes": {"properties": {}, "required": ["id"]},

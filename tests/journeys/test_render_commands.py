@@ -529,15 +529,15 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
             "  (el.textContent = (step.cmp ?? []).map(String).join());\n",
             "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
             'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
             "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node, { cmp: 3 }); return Component.noop; }));\n"
-            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Paint()) });\n"
+            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(Paint()))) });\n"
             "export default defineWidget('lf-film', Film);\n",
             "widgets/lf-loader.js": 'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
             "async function load() { await null; throw new Error('the trace never loaded'); }\n"
             "const Load = Mount.make('Load', {}, () => Effect.sync(() => { void load(); return Component.noop; }));\n"
-            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Load()) });\n"
+            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.onMount(Load())) });\n"
             "export default defineWidget('lf-loader', Loader);\n",
         },
     )
@@ -584,8 +584,8 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     )
     (d / "page" / "widgets" / "lf-loader.js").write_text(
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.children('loaded') });\n"
+        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
+        "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children('loaded')) });\n"
         "export default defineWidget('lf-loader', Loader);\n"
     )
     clean = check(0, LEAF_BROWSER_EXECUTABLE=headless_shell)
@@ -654,7 +654,7 @@ def test_render_reads_widget_chrome_where_it_stands(
     add_test_widget(package, "lf-badge", upgrade=True)
     module = package / "widgets" / "lf-badge.js"
     source = module.read_text()
-    starter = "  view: (h) => drawAuthored(h, h.props.children ?? []),"
+    starter = "  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),"
     assert source.count(starter) == 1
     module.write_text(source.replace(starter, BADGE_CHROME))
     narrow = solid_png(400, 300, (235, 215, 205))
@@ -1049,7 +1049,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
-    # Wait for HoldPresentation and async image decoding after recovery from refusal.
+    # Wait for the shot's Busy and async image decoding after recovery from refusal.
     render_checks_model.rendered(page)
     expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
         "naturalWidth", 1200
@@ -1131,13 +1131,13 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
             "helper.js": 'export const label = "loaded";\n',
             "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
             'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
             "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node); return Component.noop; }));\n"
-            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Paint()) });\n"
+            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(Paint()))) });\n"
             "export default defineWidget('lf-film', Film);\n",
             "widgets/lf-loader.js": 'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
-            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.children('loaded') });\n"
+            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children('loaded')) });\n"
             "export default defineWidget('lf-loader', Loader);\n",
         },
         media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},

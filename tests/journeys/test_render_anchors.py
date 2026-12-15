@@ -1,20 +1,24 @@
 """Selection, passage, syntax, and version-travel tests."""
 
+import json
 import re
 from html import escape
 
 import pytest
 from browser.test_render_anchors import (
+    _SYNTAX_HIGHLIGHTS,
     DIFF_EMPTY_CONTEXT_MARKUP,
     DIFF_INERT_SOURCE,
     DIFF_MIXED_RENAME_SOURCE,
     DIFF_PATCH_CASES,
+    DRAWN_PARTS_PAGE,
 )
 from click.testing import CliRunner
 from interact_support import append_carried_log_record, record_claim, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
+    panel_comment,
 )
 from render_cases_navigation import (
     _publish,
@@ -284,16 +288,18 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     A numbered widget and both ordinary block shapes share the same gesture.
     The retained widget's Copy returns after a hidden widget is detached and
-    reconnected. The control stays reachable beside code that keeps its lines and
-    scrolls them sideways, and a revision updates its source or removes it without
-    duplicating controls.
+    reconnected. A document block's Copy is drawn only while it shows. The control
+    stays reachable beside code that keeps its lines and scrolls them sideways, and a
+    revision updates its source, removes it, or leaves its block without code.
     """
     colored = '\n  print("' + "long source " * 30 + '")\t\n'
     suffix = "VISIBLE_END"
     plain = "dense_source_" * 30 + suffix
     widget = 'def greet():\n    return "hello"'
 
-    def document(colored_source=colored, plain_source=plain, *, keep_colored=True):
+    def document(
+        colored_source=colored, plain_source=plain, *, keep_colored=True, coded=True
+    ):
         return leaf_page(
             "copy source",
             '<h1 id="title">Copy source</h1>'
@@ -306,9 +312,13 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 if keep_colored
                 else ""
             )
-            + '<pre id="plain" tabindex="0"><code>'
-            + escape(plain_source)
-            + '</code></pre><a id="after-copy" href="#title">After code</a>'
+            + '<pre id="plain" tabindex="0">'
+            + (
+                f"<code>{escape(plain_source)}</code>"
+                if coded
+                else escape(plain_source)
+            )
+            + '</pre><a id="after-copy" href="#title">After code</a>'
             + '<lf-code id="numbered" hi="2"><pre><code class="language-python">'
             + escape(widget)
             + "</code></pre></lf-code>"
@@ -320,23 +330,31 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     url = live_url(serve(document()))
     page = open_page(browser, url)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    # The draft's Copy stands in its toolbar (`lfBar`); these are the code blocks'.
-    expect(page.locator("#draft .lf-draft-tools > .lf-code-copy")).to_have_count(1)
-    controls = page.locator(".lf-code-copy:not(#draft *)")
-    expect(controls).to_have_count(3)
+    # The draft's Copy stands in its toolbar; these are the code blocks'.
+    expect(
+        page.locator("#draft .lf-draft-tools > :last-child")
+    ).to_have_accessible_name("Copy Markdown")
+    widget_copy = page.locator("#numbered .lf-code-bar > :last-child")
+    expect(widget_copy).to_have_count(1)
+    # A document block's Copy is drawn only while it shows.
     document_controls = page.locator(".lf-chrome .lf-code-copy")
-    expect(document_controls).to_have_count(2)
+    expect(document_controls).to_have_count(0)
     expect(page.locator("#colored")).to_have_attribute("tabindex", "0")
+    # The block names its Copy key while the user is on it, where Enter copies.
+    page.locator("#colored").focus()
     expect(page.locator("#colored")).to_have_attribute("aria-keyshortcuts", "Enter")
     expect(page.locator("#numbered .lf-quiet")).to_have_count(1)
 
+    # A document block's Copy anchors to its block beside the names the author gave it;
+    # the widget's stands in its own toolbar and leaves the author's names alone.
     anchors = {}
-    for block, control in (
-        ("colored", document_controls.nth(0)),
-        ("plain", document_controls.nth(1)),
-        ("numbered", page.locator("#numbered .lf-code-copy")),
-    ):
-        anchors[block] = control.evaluate(
+    for block in ("colored", "plain"):
+        page.locator(f"#{block}").hover()
+        hovered = page.locator(
+            f'.lf-chrome .lf-code-copy[data-lf-control-for="{page.locator(f"#{block}").get_attribute("data-lf-block")}"]'
+        )
+        expect(hovered).to_have_count(1)
+        anchors[block] = hovered.evaluate(
             """(copy, selector) => {
               const pre = document.querySelector(selector);
               return {
@@ -344,30 +362,36 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 copyAnchor: getComputedStyle(copy).positionAnchor,
               };
             }""",
-            "#numbered .lf-code-source" if block == "numbered" else f"#{block}",
+            f"#{block}",
         )
     authored = {
         "colored": {"--authored-colored", "--authored-secondary"},
         "plain": {"--authored-plain"},
-        "numbered": {"--authored-numbered"},
     }
     for block, reading in anchors.items():
         assert authored[block].issubset(reading["names"]), anchors
         assert reading["copyAnchor"] in reading["names"], anchors
+    assert (
+        page.locator("#numbered .lf-code-source").evaluate(
+            "pre => getComputedStyle(pre).anchorName"
+        )
+        == "--authored-numbered"
+    )
 
     def copy(pre_selector, control, expected, *, keyboard=False):
         button = control
         pre = page.locator(pre_selector)
-        expect(button).to_have_attribute("aria-label", "Copy code")
+        drawn_by_widget = pre_selector.startswith("#numbered")
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
         page.evaluate(RELEASE_FOCUS)
-        face = (
-            control.locator("..") if pre_selector.startswith("#numbered") else control
-        )
-        expect(face).to_have_css("opacity", "0")
+        face = control.locator("..") if drawn_by_widget else control
+        if drawn_by_widget:
+            expect(face).to_have_css("opacity", "0")
+        else:
+            expect(control).to_have_count(0)
 
-        def geometry():
+        def geometry(copy=None):
             return pre.evaluate(
                 """(pre, copy) => {
                   const source = pre.querySelector('code') ?? pre.querySelector('.lf-code-line');
@@ -378,26 +402,21 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                     padding: getComputedStyle(pre).paddingTop,
                     frame: rect(pre.getBoundingClientRect()),
                     source: rect(range.getClientRects()[0]),
-                    copy: rect(copy.getBoundingClientRect()),
+                    copy: copy && rect(copy.getBoundingClientRect()),
                   };
                 }""",
-                control.element_handle(),
+                copy,
             )
 
         before = geometry()
         # Copy reserves no room: a page block keeps its code line above the code, and
         # the numbered widget its own inset.
-        padding = "12px" if pre_selector.startswith("#numbered") else "20px"
+        padding = "12px" if drawn_by_widget else "20px"
         assert before["padding"] == padding, before
-        # Copy's toolbar stands just inside the block's top-right corner.
-        frame, overlay = before["frame"], before["copy"]
-        assert 0 <= overlay[1] - frame[1] <= 8, before
-        assert 0 <= frame[0] + frame[2] - overlay[0] - overlay[2] <= 8, before
         if keyboard:
             # Enter on the source copies it, though the control stands outside
-            # authored markup and the Tab sequence. The register names that press
-            # wherever it names keys: the command reference and the block's
-            # aria-keyshortcuts.
+            # authored markup and the Tab sequence. Leaf names that press wherever it
+            # names keys: the command reference and the block's aria-keyshortcuts.
             pre.focus()
             expect(pre).to_have_attribute("aria-keyshortcuts", "Enter")
             page.keyboard.press("?")
@@ -413,9 +432,14 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
             expect(face).to_have_css("opacity", "1")
             button.hover()
         expect(face).to_have_css("opacity", "1")
-        after = geometry()
-        for box in ("frame", "source", "copy"):
+        expect(button).to_have_attribute("aria-label", "Copy code")
+        after = geometry(control.element_handle())
+        for box in ("frame", "source"):
             assert after[box] == pytest.approx(before[box], abs=0.5), (before, after)
+        # Copy's toolbar stands just inside the block's top-right corner.
+        frame, overlay = after["frame"], after["copy"]
+        assert 0 <= overlay[1] - frame[1] <= 8, after
+        assert 0 <= frame[0] + frame[2] - overlay[0] - overlay[2] <= 8, after
         if keyboard:
             page.keyboard.press("Enter")
             expect(pre).to_be_focused()
@@ -425,13 +449,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         expect_panel_says(page, "Code copied")
         assert page.evaluate("navigator.clipboard.readText()") == expected
 
-    copy("#colored", document_controls.nth(0), colored)
+    copy("#colored", document_controls, colored)
     # Make this block itself scrollable, so Tab has a known native starting stop.
     resized(page, 360, 900)
-    copy("#plain", document_controls.nth(1), plain, keyboard=True)
+    copy("#plain", document_controls, plain, keyboard=True)
     page.keyboard.press("Tab")
     expect(page.locator("#after-copy")).to_be_focused()
-    widget_copy = page.locator("#numbered .lf-code-copy")
     page.evaluate("document.querySelector('#numbered').style.display = 'none'")
     expect(widget_copy).to_be_hidden()
     page.evaluate(
@@ -443,14 +466,17 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
       detachedCodeWidget.style.removeProperty('display');
     }""")
     copy("#numbered .lf-code-source", widget_copy, widget)
+    # Enter on the widget's source copies it too, named with the block's other keys.
+    copy("#numbered .lf-code-source", widget_copy, widget, keyboard=True)
 
     pre = page.locator("#colored")
     pre.scroll_into_view_if_needed()
     assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
-    control = document_controls.nth(0)
+    pre.focus()
+    control = document_controls
+    expect(control).to_have_count(1)
     before = control.bounding_box()
     assert before
-    pre.focus()
     page.keyboard.press("ArrowRight")
     page.wait_for_function("document.querySelector('#colored').scrollLeft > 0")
     scroll_settled(page, "#colored", axis="x")
@@ -464,33 +490,32 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     revised = colored.replace("print", "display")
     _publish(serve.page_dir, 2, document(revised), "Revise copied source")
     wait_for_revision(page, 2)
-    expect(controls).to_have_count(3)
-    copy("#colored", document_controls.nth(0), revised)
+    copy("#colored", document_controls, revised)
     _publish(serve.page_dir, 3, document(keep_colored=False), "Remove copied block")
     wait_for_revision(page, 3)
-    expect(controls).to_have_count(2)
-    copy("#plain", document_controls.first, plain)
+    expect(page.locator("#colored")).to_have_count(0)
+    copy("#plain", document_controls, plain)
 
-    # A renderer can keep the pre while changing what it holds. Leaving the code
-    # shape must retire its generated control just as removing the pre does.
-    page.locator("#plain").evaluate("pre => pre.replaceChildren('ordinary text')")
+    # A revision can keep the pre while changing what it holds. Leaving the code
+    # shape takes its Copy away, and with it the Copy key the block names while the
+    # user is on it.
+    page.locator("#plain").focus()
+    expect(page.locator("#plain")).to_have_attribute("aria-keyshortcuts", "Enter")
+    _publish(
+        serve.page_dir,
+        4,
+        document(keep_colored=False, coded=False),
+        "Take the code out of the block",
+    )
+    wait_for_revision(page, 4)
     expect(page.locator("#plain > code")).to_have_count(0)
+    page.locator("#plain").hover()
     expect(document_controls).to_have_count(0)
     expect(page.locator("#plain")).not_to_have_attribute("aria-keyshortcuts")
-    expect(controls).to_have_count(1)
 
-    restored = "\n  restored_source()\t\n"
-    page.locator("#plain").evaluate(
-        """(pre, source) => {
-          const code = document.createElement('code');
-          code.textContent = source;
-          pre.replaceChildren(code);
-        }""",
-        restored,
-    )
-    expect(document_controls).to_have_count(1)
-    expect(controls).to_have_count(2)
-    copy("#plain", document_controls.first, restored)
+    _publish(serve.page_dir, 5, document(keep_colored=False), "Restore the code")
+    wait_for_revision(page, 5)
+    copy("#plain", document_controls, plain)
 
     touch_context = browser.new_context(
         viewport={"width": 390, "height": 844},
@@ -504,9 +529,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # hover.
     touch_control = touch.locator(".lf-chrome .lf-code-copy")
     touch_button = touch_control
-    expect(touch_control).to_have_count(1)
-    expect(touch_control).to_have_css("opacity", "0")
-    expect(touch_control).to_have_css("pointer-events", "none")
+    rendered(touch)
+    expect(touch_control).to_have_count(0)
     expect(touch.locator("#plain")).to_have_css("padding-top", "20px")
 
     def copied(expected):
@@ -521,16 +545,20 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # The tap that reveals the control does not also press it, though its click is
     # aimed once the control shows.
     touch.evaluate("navigator.clipboard.writeText('cleared')")
-    corner = touch_control.bounding_box()
+    inset, size = touch.evaluate(
+        """() => ['--lf-block-control-inset', '--lf-code-copy-box'].map((name) =>
+          parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)))"""
+    )
+    assert frame
     touch.touchscreen.tap(
-        corner["x"] + corner["width"] / 2, corner["y"] + corner["height"] / 2
+        frame["x"] + frame["width"] - inset - size / 2, frame["y"] + inset + size / 2
     )
     expect(touch_control).to_have_css("opacity", "1")
     rendered(touch)
     expect(touch_button).to_have_accessible_name("Copy code")
     assert touch.evaluate("navigator.clipboard.readText()") == "cleared"
     touch.locator("#title").tap()
-    expect(touch_control).to_have_css("opacity", "0")
+    expect(touch_control).to_have_count(0)
 
     touch_pre.tap(position={"x": 20, "y": 20})
     expect(touch_pre).to_be_focused()
@@ -550,7 +578,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     copied(plain)
     assert touch_pre.bounding_box() == frame
     touch.locator("#title").tap()
-    expect(touch_control).to_have_css("opacity", "0")
+    expect(touch_control).to_have_count(0)
 
     # The source owns a finger's horizontal swipe. Focus must not cancel the native
     # scroll.
@@ -583,7 +611,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
           const rect = range.getBoundingClientRect();
           const copy = document.querySelector('.lf-chrome .lf-code-copy');
           const hit = document.elementFromPoint(rect.right - 2, rect.top + rect.height / 2);
-          return {covered: hit === copy || copy.contains(hit),
+          return {covered: !!copy && (hit === copy || copy.contains(hit)),
                   suffix: range.toString(),
                   start: [rect.left, rect.top + rect.height / 2],
                   end: [rect.right, rect.top + rect.height / 2],
@@ -636,7 +664,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # removes overflow. Touch focus reveals the same corner copy control.
     numbered_pre = touch.locator("#numbered .lf-code-source")
     numbered_bar = touch.locator("#numbered .lf-code-bar")
-    numbered_control = numbered_bar.locator(".lf-code-copy")
+    numbered_control = numbered_bar.locator(":scope > :last-child")
     expect(numbered_pre).to_have_attribute("tabindex", "0")
     expect(numbered_bar).to_have_css("opacity", "0")
     numbered_pre.tap(position={"x": 20, "y": 20})
@@ -876,8 +904,8 @@ diff --git a/README.md b/README.md
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
     expect(search).to_have_value("")
     expect(added).to_be_in_viewport()
-    expect(added).to_have_attribute("data-lf-mark-here", "")
-    expect(deleted).not_to_have_attribute("data-lf-mark-here")
+    expect(added).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    expect(deleted).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(inline).to_have_count(1)
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(0)
     panel_settled(page, open=False)
@@ -972,7 +1000,7 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_attribute("data-lf-mark-here")
+    expect(added).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")
@@ -1226,8 +1254,11 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     readings = page.locator("lf-diff").evaluate_all(
         """hosts => Object.fromEntries(hosts.map(host => [host.id, {
           rendered: host.hasAttribute('data-lf-rendered'),
-          errors: [...host.querySelectorAll('.lf-error')]
-            .map(box => box.firstChild?.textContent ?? null),
+          errors: [...host.querySelectorAll('.lf-error')].map(box => {
+            const head = box.querySelector('.lf-error-head')?.textContent;
+            const reason = box.querySelector('.lf-error-reason')?.textContent;
+            return head ? `${head}: ${reason ?? ''}` : (box.firstChild?.textContent ?? null);
+          }),
           source: host.querySelector('.lf-error pre')?.textContent ?? null,
           files: [...host.querySelectorAll('.lf-diff-path')].map(
             path => (path.querySelector('.lf-diff-destination-path') ?? path)
@@ -1763,3 +1794,237 @@ def test_page_search_reads_a_docs_captions_title_apart_from_its_text(
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill(words)
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+
+
+def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw(
+    serve,
+):
+    """`thread reply --part` refuses an undrawn part symmetrically with `thread create`.
+    When a later revision stops drawing a part that an open thread already stands on,
+    the render check names each such open thread with the parts the visual drew. A
+    thread on an event the timeline didn't draw stands on the whole timeline, so it
+    names none."""
+    serve(DRAWN_PARTS_PAGE)
+    page = str(serve.page_dir)
+
+    def leaf(*args: str) -> dict:
+        result = CliRunner().invoke(cli_model.cli, [*args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    flow_thread = None
+    for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
+        thread = leaf(
+            "thread",
+            "create",
+            page,
+            "--title",
+            "Slow step",
+            "--section",
+            section,
+            "--part",
+            part,
+            "--text",
+            "Is this the slow step?",
+        )
+        if section == "flow":
+            flow_thread = thread
+            refused = CliRunner().invoke(
+                cli_model.cli,
+                [
+                    "thread",
+                    "reply",
+                    page,
+                    thread["id"],
+                    "--section",
+                    "flow",
+                    "--part",
+                    "node:nope",
+                    "--text",
+                    "Moved it here.",
+                ],
+            )
+            assert refused.exit_code != 0
+            assert "§ flow drew no part 'node:nope'" in refused.output
+
+    # Removing `build` from the diagram leaves `flow_thread` standing on an undrawn part.
+    assert flow_thread is not None
+    (serve.page_dir / "index.html").write_text(
+        DRAWN_PARTS_PAGE.replace("build[Build] --&gt; ", ""),
+        encoding="utf-8",
+    )
+    checked = CliRunner().invoke(cli_model.cli, ["page", "check", page, "--render"])
+    undrawn = [
+        found["text"]
+        for found in json.loads(checked.stdout)["findings"]
+        if found["code"] == "undrawn-part"
+    ]
+    assert undrawn == [
+        f"open thread {flow_thread['id']} stands on part 'node:build' of § flow, which"
+        " the visual didn't draw, so the page shows no marker for it; it drew"
+        " node:test, node:ship. Move the thread with `leaf thread reply"
+        " --section flow` and --part naming one of those, or without --part for the"
+        " whole visual (fails the check so that each comment anchors to the one"
+        " passage its quote or id names)"
+    ]
+
+
+def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
+    browser, serve
+):
+    """Unthemed pages keep native tables, author-coloured code and comments without
+    Leaf's code or prose faces. The `ui` theme applies the shared flow face (compact
+    headings, proportional `.lf-lede`, ruled native `display: table` tables, and
+    `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
+    plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
+    Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
+    unthemed_url = serve(
+        leaf_page(
+            "Unthemed",
+            '<section id="embedded">'
+            '<table id="own-table" style="width:100%">'
+            "<tr><td>Short</td><td>Columns</td></tr></table>"
+            '<pre id="own-pre"><code class="language-yaml">'
+            '<span id="own-token" style="color:rgb(160, 20, 80)">key</span>: value'
+            "</code></pre>"
+            '<pre id="plain-pre"><code class="language-yaml">key: value</code></pre>'
+            "</section>",
+        ),
+        reading=False,
+        anchored=[("own-token", "key")],
+    )
+    msg_thread = panel_comment(
+        serve.page_dir,
+        "Check this snippet:\n\n```js\nconst value = 1;\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+        author="agent",
+    )
+    unthemed = open_page(browser, unthemed_url)
+    assert unthemed.locator("#own-table").evaluate(
+        "el => [getComputedStyle(el).display, getComputedStyle(el).borderCollapse]"
+    ) == ["table", "separate"]
+    assert (
+        unthemed.locator("#own-token").evaluate("el => getComputedStyle(el).color")
+        == "rgb(160, 20, 80)"
+    )
+    assert (
+        unthemed.locator("#own-pre").evaluate(
+            "el => getComputedStyle(el, '::after').content"
+        )
+        == "none"
+    )
+    assert unthemed.locator("#own-pre code").get_attribute("data-lf-syntax") is None
+    assert unthemed.locator("#plain-pre code").get_attribute("data-lf-syntax") is None
+    assert unthemed.evaluate(
+        """() => [...(CSS.highlights.get('lf-mark') ?? [])].some((range) =>
+          range.intersectsNode(document.querySelector('#own-token').firstChild))"""
+    )
+    open_panel_thread(unthemed, msg_thread)
+    msg_code = unthemed.locator(
+        '.lf-fp-view[data-lf-route="thread"] .lf-msg-body pre code'
+    )
+    expect(msg_code).to_have_attribute("data-lf-syntax", "javascript")
+    msg_reading = unthemed.evaluate(
+        f"""() => {{
+          const readHighlights = {_SYNTAX_HIGHLIGHTS};
+          const body = document.querySelector('.lf-fp-view[data-lf-route="thread"] .lf-msg-body');
+          const pre = body.querySelector('pre');
+          const s = getComputedStyle(pre);
+          const table = body.querySelector('table');
+          return {{
+            codeBlock: s.getPropertyValue('--lf-code-block').trim(),
+            whiteSpace: s.whiteSpace,
+            backgroundColor: s.backgroundColor,
+            tokens: readHighlights(pre.querySelector('code')).length,
+            tableDisplay: getComputedStyle(table).display,
+          }};
+        }}"""
+    )
+    assert msg_reading["codeBlock"] == "1", msg_reading
+    assert msg_reading["whiteSpace"] == "pre-wrap", msg_reading
+    assert msg_reading["backgroundColor"] != "rgba(0, 0, 0, 0)", msg_reading
+    assert msg_reading["tokens"] > 0, msg_reading
+    assert msg_reading["tableDisplay"] == "block", msg_reading
+
+    ui_url = serve(
+        leaf_page(
+            "UI theme",
+            '<h1 id="ui-h1">UI theme</h1>'
+            '<p id="ui-lede" class="lf-lede">Summary</p>'
+            '<h2 id="ui-h2">Section</h2>'
+            '<table id="ui-table" style="width:100%">'
+            "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+            "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table>"
+            '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
+            '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
+            '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
+            '<article class="reading-prose">'
+            '<h2 id="prose-h2">Background</h2>'
+            '<table id="prose-table"><tr><td>One</td><td>Two</td></tr></table>'
+            '<details id="prose-details"><summary>More</summary><p>Detail</p></details>'
+            "</article>",
+        ),
+        packages=("ui",),
+        reading=False,
+    )
+    ui_thread = panel_comment(
+        serve.page_dir,
+        "| Col | Val |\n| - | - |\n| x | 1 |",
+        author="agent",
+    )
+    ui_page = open_page(browser, ui_url)
+    expect(ui_page.locator("#ui-code code")).to_have_attribute("data-lf-syntax", "yaml")
+    ui_styles = ui_page.evaluate(
+        """() => {
+          const cs = (sel) => getComputedStyle(document.querySelector(sel));
+          const tbl = cs('#ui-table');
+          const tree = cs('#ui-tree');
+          return {
+            h1Size: parseFloat(cs('#ui-h1').fontSize),
+            h2Size: parseFloat(cs('#ui-h2').fontSize),
+            proseH2Size: parseFloat(cs('#prose-h2').fontSize),
+            ledeSize: parseFloat(cs('#ui-lede').fontSize),
+            tableDisplay: tbl.display,
+            tableCollapse: tbl.borderCollapse,
+            thAlign: cs('#ui-table th').textAlign,
+            tdBorderStyle: cs('#ui-table td').borderBottomStyle,
+            tdPadTop: cs('#ui-table td').paddingTop,
+            tdFirstPadLeft: cs('#ui-table td:first-child').paddingLeft,
+            tdLastPadRight: cs('#ui-table td:last-child').paddingRight,
+            proseFirstPadLeft: parseFloat(cs('#prose-table td:first-child').paddingLeft),
+            treeMarginPad: [tree.marginTop, tree.paddingTop],
+            asciiWhiteSpace: cs('#ascii-pre').whiteSpace,
+            proseTableDisplay: cs('#prose-table').display,
+            proseDetailsPadTop: cs('#prose-details').paddingTop,
+          };
+        }"""
+    )
+    assert ui_styles["proseH2Size"] == ui_styles["h2Size"], ui_styles
+    assert ui_styles["ledeSize"] < ui_styles["h1Size"], ui_styles
+    assert ui_styles["tableDisplay"] == "table", ui_styles
+    assert ui_styles["tableCollapse"] == "collapse", ui_styles
+    assert ui_styles["thAlign"] == "start", ui_styles
+    assert ui_styles["tdBorderStyle"] == "solid", ui_styles
+    assert ui_styles["tdPadTop"] == "6px", ui_styles
+    assert ui_styles["tdFirstPadLeft"] == "10px", ui_styles
+    assert ui_styles["tdLastPadRight"] == "10px", ui_styles
+    assert ui_styles["proseFirstPadLeft"] < 10, ui_styles
+    assert ui_styles["treeMarginPad"] == ["0px", "0px"], ui_styles
+    assert ui_styles["asciiWhiteSpace"] == "pre", ui_styles
+    assert ui_styles["proseTableDisplay"] == "block", ui_styles
+    assert ui_styles["proseDetailsPadTop"] == "8px", ui_styles
+    open_panel_thread(ui_page, ui_thread)
+    thread_table = ui_page.evaluate(
+        """() => {
+          const body = document.querySelector('.lf-fp-view[data-lf-route="thread"] .lf-msg-body');
+          return {
+            display: getComputedStyle(body.querySelector('table')).display,
+            tdPadTop: getComputedStyle(body.querySelector('td')).paddingTop,
+            bodySp3: getComputedStyle(body).getPropertyValue('--lf-sp-3').trim(),
+          };
+        }"""
+    )
+    assert thread_table == {
+        "display": "block",
+        "tdPadTop": "8px",
+        "bodySp3": "10px",
+    }, thread_table

@@ -287,9 +287,9 @@ def pytest_runtest_call(item):
     """A test body that returns has its last shifts and lost words judged before its
     fixtures end (`render_harness.judge_watches`), and a test marked `xfail` fails on
     them here, where pytest reads that mark (`reject_browser_problems`). One that fails
-    is marked so its browser fixture keeps a picture of each page
-    (`render_harness.clean_browser`)."""
-    from render_harness import judge_watches, reject_browser_problems
+    has each page it holds pictured here, while its fixtures still serve the pages as
+    the failing check read them (`render_harness.picture_failure`)."""
+    from render_harness import judge_watches, picture_failure, reject_browser_problems
 
     try:
         result = yield
@@ -297,7 +297,7 @@ def pytest_runtest_call(item):
         if item.get_closest_marker("xfail"):
             reject_browser_problems()
     except (Exception, pytest.fail.Exception):
-        item.lf_failed = True
+        picture_failure(item)
         raise
     return result
 
@@ -774,6 +774,23 @@ def browser(_browser, request):
     """The shared Chromium process, lent to one test (`_lent`)."""
     with _lent(_browser, request) as lent:
         yield lent
+
+
+@pytest.fixture
+def window_focus_browser(_playwright, request):
+    """Full Chromium, where a page has the window's focus to lose, as it does when the
+    user switches to another tab: the headless shell `browser` lends keeps every page
+    focused. A page here loses focus to another page of its context brought to the
+    front, once its focus emulation is off (`render_harness.let_window_focus_go`).
+    Browser problems are rejected as in `browser`."""
+    from render_harness import WatchedBrowser, clean_browser
+
+    chromium = _playwright.chromium.launch(channel="chromium")
+    try:
+        with clean_browser(request.node):
+            yield WatchedBrowser(chromium)
+    finally:
+        chromium.close()
 
 
 @pytest.fixture(scope="session")

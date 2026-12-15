@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { mountSeat, wireInput } from "./seated-threads.mjs";
 
-import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
@@ -14,7 +14,6 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
-import { registerThreadSeat } from "/runtime/records/thread/surfaces.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
@@ -68,25 +67,12 @@ const threadOf = (section, messages, { resolved = false } = {}) =>
       : {}),
   });
 
-const wireInput = () =>
-  Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    closed: () => false,
-    cancelDictation() {},
-    writingAtom: Atom.make(false),
-  });
 // What a view of a thread asks of the page, as the runtime hands it.
 const surfaceView = {
   composition: {
     active: () => null,
     outlet: () => null,
-    node: () => null,
     open: () => {},
-    seat: () => false,
-    restore() {},
-    finishPlacement() {},
   },
   read: {
     observeMessage: () => () => {},
@@ -105,24 +91,16 @@ const surfaceView = {
 // pass, once drawn, asked the primary reader to give its last-resort threads back.
 function threadPresenter({
   readDraft = () => CLOSED_DRAFT,
-  finishPlacement,
+  pageShifted = () => {},
   marginCommitted = () => Promise.resolve(),
 } = {}) {
   const counts = { passes: 0, returns: 0 };
   const presenter = createThreadPresentation({
-    surfaceView: {
-      ...surfaceView,
-      composition: {
-        ...surfaceView.composition,
-        ...(finishPlacement && { finishPlacement }),
-      },
-    },
-    anchorPaint: { paint() {} },
+    surfaceView,
     anchorControls: { render() {}, withholdVisualActions() {} },
     drawingPaint: { paint() {} },
-    pageGeometry: { pageShifted() {} },
+    pageGeometry: { pageShifted },
     readDraft,
-    activeActionAnchor: () => null,
     openThread: async () => null,
     continueThread: async () => null,
     returnToPage: async () => {
@@ -148,26 +126,13 @@ const CLOSED_DRAFT = Object.freeze({
   drawing: null,
 });
 
-// A widget's outlet for threads, in an element the page holds.
-function seatOn(id) {
-  const owner = document.createElement("section");
-  owner.id = id;
-  const outlet = document.createElement("div");
-  owner.append(outlet);
-  document.body.append(owner);
-  const seat = registerThreadSeat(
-    owner,
-    { outlet, datum: null, hold: null },
-    surfaceView,
-  );
-  return {
-    owner,
-    end() {
-      seat.unregister();
-      owner.remove();
-    },
-  };
-}
+// A page widget `id` whose view draws an outlet for the threads about it
+// (`ThreadCards`), mounted on the page once it offers that outlet.
+const seatOn = async (id) => {
+  const seat = await mountSeat(id, surfaceView);
+  await turns();
+  return seat;
+};
 // Whether `promise` has settled once the tasks queued now have run.
 const settledNow = async (promise) => {
   let settled = false;
@@ -199,7 +164,7 @@ function boxesOnScreen(t) {
 test("held news a page seat shows waits for no widget the primary reader holds", async (t) => {
   boxesOnScreen(t);
   applicationState.setPhase("ready");
-  const page = seatOn("presentation-seat");
+  const page = await seatOn("presentation-seat");
   const first = said("c3m1", page.owner.id);
   const elsewhere = threadOf("presentation-elsewhere", [said("elsewhere", "nowhere")]);
   serve([threadOf(page.owner.id, [first]), elsewhere]);
@@ -207,14 +172,17 @@ test("held news a page seat shows waits for no widget the primary reader holds",
   // The primary reader draws another thread, whose message holds a widget.
   const panel = document.createElement("aside");
   const outlet = document.createElement("div");
+  outlet.id = "presentation-panel-outlet";
   const widget = document.createElement("div");
   widget.id = SLOW;
   panel.append(outlet, widget);
   document.body.append(panel);
   const reader = presenter.registerChromeThreadPresentation(panel, {
-    render: (collection, { thread }) => {
-      const shown = collection.threads.find(({ id }) => id === "elsewhere");
-      if (shown) thread(shown.key, outlet);
+    parts: (get) => {
+      const shown = threadNamed("elsewhere", get(threadStateAtom));
+      return shown
+        ? [{ outlet: outlet.id, part: "thread", thread: shown.key, message: null }]
+        : [];
     },
     reveal: () => false,
     yielded: () => null,
@@ -241,9 +209,8 @@ test("held news a page seat shows waits for no widget the primary reader holds",
   const drawn = () => Boolean(page.owner.querySelector('[data-lf-message="c3m2"]'));
   assert.ok(page.owner.querySelector(".lf-thread-news"), "the seat says news waits");
   assert.equal(drawn(), false, "the seat holds the reply back");
-  const shown = showHeld(first.id);
-  assert.ok(shown, "the seat holds news of the thread");
-  await shown;
+  showHeld(first.id);
+  await turns();
   assert.equal(drawn(), true);
   // The thread's presentation still stands until the widget is prepared.
   const presented = whenApplicationPresented();
@@ -257,7 +224,7 @@ test("held news a page seat shows waits for no widget the primary reader holds",
 // stays open there in the one pass its settlement claims.
 test("a thread resolved while its reply is written in a seat is drawn in one pass", async (t) => {
   applicationState.setPhase("ready");
-  const page = seatOn("self-write-seat");
+  const page = await seatOn("self-write-seat");
   const root = said("sw1", page.owner.id);
   serve([threadOf(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
@@ -278,12 +245,12 @@ test("a thread resolved while its reply is written in a seat is drawn in one pas
   assert.equal(folded(), false, "the reply being written keeps it open");
 });
 
-// Only a seat showing a thread resolved reads the replies being written, so a reply
-// begun or put away in an open thread claims no pass, and one put away in a resolved
-// thread the seat keeps open claims one, which folds it.
-test("a reply begun or put away claims a thread pass only in a resolved thread", async (t) => {
+// A seat reads the replies being written itself (inline.js), so a reply begun or put
+// away claims no thread pass, and a thread resolved while its reply is written folds as
+// the reply is put away.
+test("a reply begun or put away claims no thread pass, and a resolved thread folds as it is put away", async (t) => {
   applicationState.setPhase("ready");
-  const page = seatOn("session-seat");
+  const page = await seatOn("session-seat");
   const root = said("ss1", page.owner.id);
   serve([threadOf(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
@@ -312,7 +279,7 @@ test("a reply begun or put away claims a thread pass only in a resolved thread",
   assert.equal(folded(), false, "the reply being written keeps it open");
   dismissReply(key);
   await turns();
-  assert.equal(counts.passes - passes, 2);
+  assert.equal(counts.passes - passes, 1, "a reply put away in a resolved thread");
   assert.equal(folded(), true);
 });
 
@@ -320,7 +287,7 @@ test("a reply begun or put away claims a thread pass only in a resolved thread",
 // place, claim no pass as they start being saved, and a comment's on a passage does.
 test("a reply's saved words claim no thread pass, and a comment draft's do", async (t) => {
   applicationState.setPhase("ready");
-  const page = seatOn("saved-words-seat");
+  const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([threadOf(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
@@ -365,14 +332,14 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
 // write in its own commit superseded leaves both to the pass that supersedes it.
 test("a pass superseded by a write in its own commit leaves continuity to the next", async (t) => {
   applicationState.setPhase("ready");
-  const page = seatOn("superseded-seat");
+  const page = await seatOn("superseded-seat");
   serve([threadOf(page.owner.id, [said("ss1", page.owner.id)])]);
   const draft = createStateAtom(CLOSED_DRAFT);
   let written = false;
   const { presenter, counts } = threadPresenter({
     readDraft: (get) => get(draft.atom),
     // The first commit writes what the reading holds, as a draw's write would.
-    finishPlacement() {
+    pageShifted() {
       if (written) return;
       written = true;
       draft.set({ ...CLOSED_DRAFT, about: "written in the commit" });
@@ -388,7 +355,7 @@ test("a pass superseded by a write in its own commit leaves continuity to the ne
 // and only the pass that supersedes it carries the user on and gives threads back.
 test("a pass superseded while the margin commits leaves continuity to the next", async (t) => {
   applicationState.setPhase("ready");
-  const page = seatOn("margin-wait-seat");
+  const page = await seatOn("margin-wait-seat");
   serve([threadOf(page.owner.id, [said("mw1", page.owner.id)])]);
   const margins = [];
   let ended = false;
@@ -421,7 +388,7 @@ test("a pass superseded while the margin commits leaves continuity to the next",
 test("a route to a held message lands though another stage fails meanwhile", async (t) => {
   boxesOnScreen(t);
   applicationState.setPhase("ready");
-  const page = seatOn("route-seat");
+  const page = await seatOn("route-seat");
   const first = said("rt1", page.owner.id);
   serve([threadOf(page.owner.id, [first])]);
   const { presenter } = threadPresenter();

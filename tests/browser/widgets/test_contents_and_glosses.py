@@ -1074,9 +1074,10 @@ def test_the_lens_follows_the_scroll_in_every_engine(request, serve, engine):
 
 def test_the_current_section_is_the_one_that_fills_the_window(browser, serve):
     """A heading risen into the window's top half makes its section current, and one
-    lower leaves the section above it current, whose words fill the window. A short
-    section reached by its link is current though the next heading stands in the top
-    half too."""
+    lower leaves the section above it current, whose words fill the window. A jump that
+    carries headings from below the window to above it in one frame makes the last of
+    them current. A short section reached by its link is current though the next
+    heading stands in the top half too."""
     sections = "".join(
         f'<section><h2 id="{name.lower()}">{name}</h2>'
         f'<div style="height: {height}px"></div></section>'
@@ -1086,9 +1087,12 @@ def test_the_current_section_is_the_one_that_fills_the_window(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1728, 999)
     current = page.locator("#contents a[aria-current='location']")
-    move = page.locator("#move")
-    for top, name in ((147, "Move"), (700, "Prepare")):
-        move.evaluate(
+    for heading, top, name in (
+        ("#move", 147, "Move"),
+        ("#move", 700, "Prepare"),
+        ("#verify", -300, "Verify"),
+    ):
+        page.locator(heading).evaluate(
             "(node, top) => scrollTo({behavior: 'instant', "
             "top: node.getBoundingClientRect().top + scrollY - top})",
             top,

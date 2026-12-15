@@ -501,7 +501,7 @@ WORKER = {
     }
 }
 WORKER_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const PlainWorker = Html.component({
   name: "PlainWorker",
@@ -514,7 +514,7 @@ const PlainWorker = Html.component({
   view: (h) => {
     const state = h.props.state?.state;
     const text = `${state?.value ?? ""}: ${state?.detail?.text ?? "no report yet"}`;
-    return h.output.children(text);
+    return drawRoot(h, (root) => root.children(h.output.children(text)));
   },
 });
 

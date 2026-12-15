@@ -12,9 +12,9 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE,                    } from "../state/page-source.js";
+import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
   resolvedPassage,
@@ -22,7 +22,7 @@ import {
   passageGeometry,
 } from "./resolved-target.js";
 import { overlaps } from "../lib/rect.js";
-import { DRAWING, DRAWING_TAGS } from "../lib/shown-box.js";
+import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
@@ -34,7 +34,7 @@ import {
   upFrom,
   viewHolder,
 } from "../lib/shadow-tree.js";
-import { ADDRESS, inUi, inChrome } from "../base/ui-marks.js";
+import { ADDRESS, inUi, inChrome, standInsFor } from "../base/ui-marks.js";
 import {
   registeredVisualPart,
   registeredVisualPartLabel,
@@ -64,6 +64,8 @@ import {
   elementById,
   excerpt,
   findQuote,
+  followDrawn,
+  followId,
   quoteCopies,
   holdsEditedValue,
   leafSurface,
@@ -83,10 +85,10 @@ import { PRESSES, WORKS } from "../dom/control-selectors.js";
 import {
   accessibleName,
   addressableLabel,
+  kindWord,
   LABEL_WORDS,
   ownName,
 } from "./addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
 
 
 
@@ -182,27 +184,41 @@ function currentDatums(
     : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
 }
 
+// Where the data of the widget `source` says a key it hasn't drawn stands
+// (base/ui-marks.js, `standInsFor`): the first place it names that the widget has
+// drawn, as a diff's file head for a line of a folded file; `"gone"` where the data no
+// longer holds the key; `"held"` where it holds it but no place it names is drawn; and
+// undefined where its module says nothing.
+function standingIn(
+  source                ,
+  key        ,
+)                                        {
+  const keys = source ? standInsFor(source, key) : undefined;
+  if (keys === undefined || keys === "gone") return keys;
+  for (const stand of keys) {
+    const drawn = projectedDatum(source, stand);
+    if (drawn) return drawn;
+  }
+  return "held";
+}
+
 // What stands for a datum a widget hasn't drawn as the anchor names it
 // (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
-// anchor's key, where the anchor names an identity no row now bears, or else the item
-// it offers for the key; null otherwise. An offered item that isn't a datum itself is
-// judged by the first datum it holds, as a diff offers a closed file for a line in it
-// and the file's head names the revision it shows. Another item the widget drew says
-// nothing of the datum's own revision.
-function undrawnBasis(source                , anchor        ) {
+// anchor's key, where the anchor names an identity no row now bears, or else the place
+// its data says stands in for the key (`stand`, from `standingIn`), as a diff's file
+// head names the revision its folded file shows; null otherwise. Another item the
+// widget drew says nothing of the datum's own revision.
+function undrawnBasis(
+  source                ,
+  anchor        ,
+  stand                               ,
+) {
   if (!anchor.datum) return null;
   const [keyed] = anchor.identity
     ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
     : [];
-  const item = keyed ?? source?.lfDataDatum?.(anchor.datum);
-  const offered =
-    item instanceof Element && !item.matches(DATUM) ? item.querySelector(DATUM) : item;
-  return offered instanceof Element &&
-    offered.matches(DATUM) &&
-    dataOwner(offered) === source &&
-    offered.getAttribute("data-lf-source") === anchor.source
-    ? offered
-    : null;
+  const offered = keyed ?? (stand instanceof Element ? stand : null);
+  return offered?.getAttribute("data-lf-source") === anchor.source ? offered : null;
 }
 
 export const projectedDatum = (source                , key        ) => {
@@ -210,22 +226,31 @@ export const projectedDatum = (source                , key        ) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: the label its projection gave the element drawn
-// for it, found as resolution finds it, or for a datum its lazy widget has not drawn,
-// what that widget calls it (`lfDatumLabel`), so a thread on a line of a closed file
-// is named as its row would be. A passage across data is named by its first datum and
-// its last. It reads the page's nodes (`currentDatums`), so a paint that draws it
-// follows the document changing, as a projection relabelling it does.
-export function datumLabel(anchor                           ) {
+// What an anchor's datum is called: what its widget's module calls the item its key
+// names (`datumLabel`, a `defineWidget` option), from the key and the widget's Source,
+// so a thread on a line of a closed file is named as its row would be, whether or not
+// the row is drawn; else the label its projection gave the element drawn for it, found
+// as resolution finds it, as the page stands. A passage across data is named by its
+// first datum and its last. Read through `get`, it follows the page's Source and the
+// module's options.
+export function datumLabel(get          , anchor                           ) {
   if (!anchor?.datum) return "";
-  const source = sectionOf(anchor);
+  const widget = anchor.section
+    ? (sourceNodeById(get, anchor.section)                             )
+    : undefined;
+  const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   const labelOf = (key        , identity               ) => {
-    const datums = currentDatums(source, key, identity, anchor.source ?? null);
-    const [datum] = datums;
-    const label = datum
-      ? datums.length === 1 && datum.getAttribute("data-lf-datum-label")
-      : source?.lfDatumLabel?.(key);
+    const label = named?.(key) ?? drawnLabel(key, identity);
     return typeof label === "string" ? label.trim() : "";
+  };
+  // The label the projection gave the one element drawn for the datum, which follows
+  // the widget the page draws by the anchor's section and what it draws.
+  const drawnLabel = (key        , identity               ) => {
+    if (anchor.section) followId(get, anchor.section);
+    const source = sectionOf(anchor);
+    if (source) followDrawn(get, source);
+    const datums = currentDatums(source, key, identity, anchor.source ?? null);
+    return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
@@ -382,10 +407,20 @@ export const visualPartLabel = (visual                , part        ) =>
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
 
-// The tags a picture's element has: a widget that declares `visual`, or a native
-// drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a table as
-// readily as a drawing, so the drawing inside it is the picture.
-export const visualTags = () => [...declaredVisualTags(), ...DRAWING_TAGS];
+// The selector of the elements that may be pictures: a widget that declares `visual`, or
+// a native drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a
+// table as readily as a drawing, so the drawing inside it is the picture. It leaves out
+// what `visualAt` gives to an element around it in the same tree: anything inside a
+// declared widget, which owns every hit inside it, and a drawing inside another drawing.
+// `visualAt` still decides, since it also climbs out of shadow trees.
+export const visualCandidates = () => {
+  const declared = declaredVisualSelector();
+  if (!declared) return `:is(${DRAWING}):not(:is(${DRAWING}) *)`;
+  return (
+    `:is(${declared}):not(:is(${declared}) *), ` +
+    `:is(${DRAWING}):not(:is(${declared}, ${DRAWING}) *)`
+  );
+};
 
 const outermostAcross = (element         , selector        ) => {
   for (let parent = upFrom(element); parent;) {
@@ -492,7 +527,7 @@ export const lightSeat = (seat                ) =>
   (seat && shadowHost(seat.getRootNode())) ?? seat;
 
 const aimLabel = (addressable         , says         = addressableLabel(addressable)) =>
-  [addressableWord(addressable), says].filter(Boolean).join(": ");
+  [kindWord(addressable), says].filter(Boolean).join(": ");
 
 const addressableAimTarget = (addressable         )            => ({
   anchor: { section: addressable.id },
@@ -572,7 +607,7 @@ const PASSAGE = "[data-lf-passage]";
 function passageAimTarget(passage         , datum         )                   {
   const anchor = anchorForDatum(datum);
   if (!anchor || !/\S/.test(passage.textContent)) return null;
-  const target = { anchor, element: passage, label: addressableWord(passage) };
+  const target = { anchor, element: passage, label: kindWord(passage) };
   return {
     ...target,
     capture() {
@@ -723,7 +758,7 @@ const controlName = (control         ) =>
     : ownName(control) ||
       (control.matches(PRESSES)
         ? labelWords(control instanceof HTMLElement ? control.innerText : "") ||
-          addressableWord(control)
+          kindWord(control)
         : "");
 const controlFaces = (control                                                     ) => [
   control,
@@ -1161,10 +1196,7 @@ export function resolveAnchor(
     // name a location within one value (such as a diff line), so those are held to the
     // value the user saw, where the anchor names it (records/projection/data.js).
     const anchoredToData = typeof anchor.source === "string";
-    // A datum the widget hasn't drawn is judged by the item it offers for the key
-    // (`undrawnBasis`), and by nothing where it offers none.
-    const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
-    const basisMatches =
+    const matches = (basis                ) =>
       !anchoredToData ||
       basis === null ||
       (anchor.identity
@@ -1172,22 +1204,22 @@ export function resolveAnchor(
           basis.getAttribute("data-lf-identity") === anchor.identity
         : anchor.value === undefined ||
           basis.getAttribute("data-lf-value") === anchor.value);
-    if (!basisMatches) {
-      const contextual = source?.lfDataDatum?.(anchor.datum, {
-        outdated: true,
-      });
-      const fallback =
-        contextual instanceof Element && under(contextual, source)
-          ? contextual
-          : source;
-      if (!(fallback instanceof Element)) return null;
-      return {
-        ...resolvedElement({ element: fallback }),
-        datumElement: null,
+    // Where the widget's data says the datum stands (`standingIn`), asked once where
+    // the datum isn't drawn or doesn't show what the anchor saw.
+    const [drawn] = datums;
+    const stand =
+      drawn && matches(drawn) ? undefined : standingIn(source, anchor.datum);
+    // A datum the widget hasn't drawn is judged by the place its data says stands in
+    // for the key (`undrawnBasis`), and by nothing where none is drawn.
+    const basis =
+      drawn ?? (anchoredToData ? undrawnBasis(source, anchor, stand) : null);
+    const outdatedOn = (element                ) =>
+      element && {
+        ...resolvedElement({ element }),
         exact: false,
-        status: "outdated",
+        status: "outdated"         ,
       };
-    }
+    if (!matches(basis)) return outdatedOn(stand instanceof Element ? stand : source);
     // A projection/key pair identifies exactly one current fact. Disappearance detaches
     // and duplicates refuse to guess. Changed text falls back to the same datum element
     // where the quote was all of the datum's words, so it named the datum, as a row's
@@ -1198,22 +1230,24 @@ export function resolveAnchor(
     // finding it costs what the datum holds rather than what the page does.
     if (datums.length > 1) return null;
     const [datum] = datums;
-    // A widget that offers nothing for a datum it hasn't drawn shows nothing of it, as a
-    // closed tab's document does until it draws after presentation (lf-text-document.js,
-    // `drawLater`), so an anchor on it stands on what the widget gives in its place, or
-    // on the widget, not on earlier data.
+    // A datum the widget hasn't drawn stands where its data says (`standingIn`): on the
+    // place drawn in its stead, on the widget where its data holds the key but shows
+    // nothing of it, and on the widget as outdated where its data no longer holds it, as
+    // a revision that removes a line leaves it. Where the module says nothing, a datum
+    // from a source stands on the widget, not on earlier data, as a closed tab's
+    // document does until it draws after presentation (lf-text-document.js,
+    // `drawLater`).
     if (!datum) {
-      const offered = source?.lfDataDatum?.(anchor.datum);
+      if (stand === "gone") return outdatedOn(source);
       const virtual =
-        offered instanceof Element && under(offered, source)
-          ? offered
-          : anchoredToData && basis === null
+        stand instanceof Element
+          ? stand
+          : stand === "held" || (anchoredToData && basis === null)
             ? source
             : null;
       if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
-        datumElement: null,
         exact: false,
         status: "fallback",
       };
@@ -1231,8 +1265,8 @@ export function resolveAnchor(
     // widget; once that datum is gone, the passage is too.
     const start = anchor.from ? runStart(source, anchor.from, datum) : datum;
     if (!start) {
-      const virtual = anchor.from ? source?.lfDataDatum?.(anchor.from) : null;
-      if (!(virtual instanceof Element) || !under(virtual, source)) return null;
+      const held = anchor.from ? standingIn(source, anchor.from) : undefined;
+      if (!(held instanceof Element || held === "held")) return null;
       return {
         ...resolvedElement({ element: datum }),
         datumElement: null,
@@ -1406,14 +1440,12 @@ function elementNamedBy(
   const found = fragmentAddress(fragment, { named });
   return found ? (found.place ?? found.element) : null;
 }
-// The element an address names, read through `get`: it is read from the page, so the
-// reader follows the page as it is presented (`presentDocument`), and what settled away
-// of each element it finds; a reading made once passes `readAtom`.
+// The element an address names on the page as it stands, read through `get`, which
+// follows what settled away of each element it finds; a reading made once passes
+// `readAtom`. A reader that follows what holds an id reads the page's Source
+// (state/widget-output.js, `sourceNodeById`).
 export const elementNamed = (
   get          ,
   address                           ,
   from              = null,
-) => {
-  get(documentChangesAtom);
-  return elementNamedBy((element) => settledAway(get, element), address, from);
-};
+) => elementNamedBy((element) => settledAway(get, element), address, from);

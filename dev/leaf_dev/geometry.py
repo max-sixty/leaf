@@ -40,17 +40,17 @@ GEOMETRY = (
 IDIOMS = sorted(AUTHORED_CLASSES)
 
 
-def read(page, *, running: bool = True) -> list[dict]:
+def read(page, *, upgraded: bool = True) -> list[dict]:
     """The edge and ring findings of the settled tab `page`. A tab that takes no script
     with arguments, as the iOS simulator's Safari doesn't, has none. Rings are read in
-    Chromium alone, whose protocol names the rule that drew each, and only where the
-    runtime is `running`: a state holding its entry module shows the authored layout
-    (`State.activated`), which draws no ring."""
+    Chromium alone, whose protocol names the rule that drew each, and only once the
+    page's widgets have `upgraded`: the ring reading waits for the page's rendering to
+    settle, which never happens while their modules are held (`State.upgraded`)."""
     if not isinstance(page, Page):
         return []
     findings = page.evaluate(GEOMETRY, {"idioms": IDIOMS})
     chromium = page.context.browser.browser_type.name == "chromium"
-    for seen in rings_drawn(page) if running and chromium else ():
+    for seen in rings_drawn(page) if upgraded and chromium else ():
         faults = seen["cuts"] + seen["covers"]
         if faults:
             findings.append(

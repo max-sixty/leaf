@@ -62,14 +62,15 @@
    `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
-import { answers, cycledRow } from "../dom/keyboard/bindings.js";
+import { ListNavigation } from "/vendor/effect-ui.js";
+import { answers } from "../dom/keyboard/bindings.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { onUserInput } from "../dom/focus-targets.js";
+import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications,                 } from "../transport/notifications.js";
 import { beginWalk, walkPositionLabel } from "./walk-position.js";
@@ -89,7 +90,7 @@ import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
 import {
   obligationPlace,
-  obligationsByRegion,
+  obligationSource,
   readObligations,
 } from "./obligations/place.js";
 import { ON_CARD } from "./obligations/view-elements.js";
@@ -107,10 +108,11 @@ import { eventSource } from "../base/pointer.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
+import {
+  live,
 
 
-
-
+} from "../state/obligations/source.js";
 
 
 
@@ -221,9 +223,10 @@ export function questionAsked(get          , node                         ) {
   const latest = thread?.msgs.findLast((message) => message.author === "agent");
   const asked =
     (latest && thread?.obligations.filter((item) => item.message === latest.id)) || [];
+  // The live ones this drawing of the thread draws, each at its own source in it.
   const drawn = byRenderedOrder(
-    obligationsByRegion([whole], asked).get(whole) ?? [],
-    (item) => obligationPlace(item, inventory, whole).source,
+    asked.filter((item) => live(item) && obligationSource(item, whole) !== null),
+    (item) => obligationSource(item, whole),
   );
   return drawn.find((item) => item.state !== "done") ?? null;
 }
@@ -398,7 +401,10 @@ onCurrentLocation((node) => {
   cursor = onLocationEvent(cursor, hasTarget);
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
-onUserInput((event) => {
+/** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
+ *  it ends a walk, and a key that walks on keeps it. Heard for as long as the root
+ *  stands. */
+export const currentTargetInputsLayer = userInputLayer((event) => {
   const isKeydown = event instanceof KeyboardEvent && event.type === "keydown";
   const modifier = isKeydown && MODIFIER_KEYS.includes(event.key);
   const keepsWalk =
@@ -585,8 +591,8 @@ export function stepWalk                ({
 // place holds `here`, such as a thread on the paragraph the caret is in, is the nearest
 // either way: the user is at it without being on it, so the press arrives there. An
 // item with no place stands after every placed one, so it is ahead of any place. A
-// caller whose user is on an item steps off it with `cycledRow` instead; with no
-// `here` the walk enters at the end it faces. An `enter` origin reaches its
+// caller whose user is on an item steps off it with `ListNavigation.step` instead; with
+// no `here` the walk enters at the end it faces. An `enter` origin reaches its
 // contained stops first, from the end the direction faces, before leaving it. `at` is
 // an item the caller finds the user at by a reading of its own, as a thread drawn
 // with the place they stand at is (thread/destination.js, `threadAtCurrentLocation`),
@@ -605,6 +611,9 @@ export function stepFrom   (
   placeOfItem                             ,
   at           = null,
 ) {
+  // A step from outside `rows` lands on the end of `rows` that it faces.
+  const enter = (rows              ) =>
+    rows[ListNavigation.step(-1, rows.length - 1, dir)];
   if (kind === "view" && here) {
     const seen = seenWhereRead(here);
     let first                      = null;
@@ -621,20 +630,20 @@ export function stepFrom   (
     if (first) return first[0];
   }
   if (at !== null) return at;
-  if (!here) return cycledRow(list, null, dir);
+  if (!here) return enter(list);
   if (kind === "enter") {
     const inside = list.filter((item) => {
       const place = placeOfItem(item);
       return place && renderedUnder(place, here);
     });
-    if (inside.length) return cycledRow(inside, null, dir);
+    if (inside.length) return enter(inside);
   }
   const reach = list.filter((item) => {
     const place = placeOfItem(item);
     if (!place) return dir > 0;
     return renderedUnder(here, place) || Math.sign(renderedOrder(here, place)) === -dir;
   });
-  return (dir > 0 ? reach[0] : reach.at(-1)) ?? (dir > 0 ? list[0] : list.at(-1));
+  return enter(reach) ?? enter(list);
 }
 
 // The obligation holding the user's place, answered or not: where letting go lands, and

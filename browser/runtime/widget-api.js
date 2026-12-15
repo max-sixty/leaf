@@ -21,11 +21,27 @@
    follows only what the reading read. Code that reads once, outside a reactive query (as
    a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
    form without `get` is the runtime's own. */
-import { Cause, Context, Effect, Exit, Fiber, Option } from "/vendor/effect-ui.js";
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+
+} from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { MarginLayout } from "./host/app-services.js";
-import { captureDocumentEntry, documentContextFor } from "./base/document-context.js";
+import {
+  captureDocumentEntry,
+  documentContextFor,
+
+} from "./base/document-context.js";
+
+
+
+
 
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -34,14 +50,14 @@ export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
-export { shadowStage } from "./dom/shadow-stage.js";
+export { shadowStage } from "./shadow-stage.js";
 export { asSearchField } from "./dom/control-labels.js";
 export { focusDestination } from "./dom/focus.js";
-export { onUserInput } from "./dom/focus-targets.js";
+export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";
-export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
+export { setRenderedChildren } from "./dom/dom-children.js";
 export { langForPath } from "./state/registry.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
@@ -74,6 +90,10 @@ export function holdPlace(
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
 export { onCurrentLocation } from "./dom/focus.js";
+// `shownFocus(get)`: the element that shows the user's keyboard focus, or none, which a
+// widget can't ask of a frame it draws, since a frame matches no focus pseudo-class
+// once its document holds focus.
+export { shownFocus } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
 // `readObligations(get, region?)`: the page's obligations, or those a region of it
 // holds by the rule every count and walk of them reads, with whether the region's
@@ -89,15 +109,16 @@ export { scopedMediaUrl } from "./records/media.js";
 export { scrollerFor } from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
 export { named, phrasing, saysWith as says } from "./readings/passages.js";
+// `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.
+export { drawnFrom } from "./base/ui-marks.js";
 export { boundFile } from "./host/file-api.js";
 export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and
-// `whenNear` for the reader to near a node, then each runs its callback (and Effect UI
-// components can hold arrival declaratively via `HoldPresentation(h, { props: { until: "arrived" } })`
-// in `effect-widget.js`). `afterPresentation`'s callback may return work the widget has
-// already started, which it counts from its call.
+// `whenNear` for the reader to near a node, then each runs its callback.
+// `afterPresentation`'s callback may return work the widget has already started, which
+// it counts from its call.
 export { afterPresentation, whenNear } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value.
 export function PresentCopy({
@@ -120,51 +141,68 @@ export { aimedAt } from "./dom/widget-elements.js";
 // the page has presented.
 export { leafEditorView } from "./annotations/editor-view.js";
 
+// The one way a sample mounts, which both forms below share. A block's frame the reader
+// sees as it mounts is drawing under way (lib/pending-task.js), announced in the
+// caller's stack before the first wait: the page's presentation waits for it, or the
+// gesture whose rendering showed the frame owns its fit. The host says when that drawing
+// is in (host/sample.js, `landed`); a mount that fails or is interrupted ends it first.
+const acquireSample = (
+  frame                   ,
+  options                    ,
+  entry               ,
+)                            =>
+  Effect.suspend(() => {
+    const landing =
+      !options.window && growthIsSeen(frame) ? Promise.withResolvers      () : null;
+    if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
+    return Effect.gen(function* () {
+      // The page counts the sample's arrival from here; the host counts it once it starts.
+      const { ensureSampleRuntime } = yield* Effect.promise(() =>
+        deferredArrival(import("./host/sample.js")),
+      );
+      options.signal.throwIfAborted();
+      const runtime = yield* ensureSampleRuntime(entry);
+      options.signal.throwIfAborted();
+      return runtime.mountSample(frame, options, landing && landing.resolve);
+    }).pipe(Effect.onError(() => Effect.sync(() => landing?.resolve())));
+  });
+
+const CLOSED = "Cannot mount sample on a closed document";
+
 // Render a declared template or a generated document as an isolated live Leaf page.
 // The returned host owns readiness, the frame's height, Reset and disposal
-// (live-samples.md). A block's frame the reader sees as it mounts is drawing under way
-// (lib/pending-task.js), read here in the caller's stack: the page's presentation
-// waits for it, or the gesture whose rendering showed the frame owns its fit. The host
-// says when that drawing is in (host/sample.js, `landed`).
+// (live-samples.md), until `options.signal` aborts.
 export async function mountSample(
   frame                   ,
   options                    ,
 )                      {
   options.signal.throwIfAborted();
   const entry = captureDocumentEntry(frame.ownerDocument ?? document);
-  if (!entry) throw new Error("Cannot mount sample on a closed document");
-  const landing                                    =
-    !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
-  if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-  try {
-    // The page counts the sample's arrival from here; the host counts it once it starts.
-    const exit = await Effect.runPromise(
-      Effect.forkIn(
-        Effect.gen(function* () {
-          const { ensureSampleRuntime } = yield* Effect.promise(() =>
-            deferredArrival(import("./host/sample.js")),
-          );
-          options.signal.throwIfAborted();
-          const runtime = yield* ensureSampleRuntime(entry);
-          options.signal.throwIfAborted();
-          return runtime.mountSample(frame, options, landing && landing.resolve);
-        }),
-        entry.scope,
-        { startImmediately: true },
-      ).pipe(Effect.flatMap(Fiber.await)),
-    );
-    options.signal.throwIfAborted();
-    if (Exit.isFailure(exit)) {
-      throw Cause.hasInterruptsOnly(exit.cause)
-        ? new Error("Cannot mount sample on a closed document")
-        : Cause.squash(exit.cause);
-    }
-    return exit.value;
-  } catch (error) {
-    landing?.resolve();
-    throw error;
-  }
+  if (!entry) throw new Error(CLOSED);
+  const exit = await Effect.runPromise(
+    Effect.forkIn(acquireSample(frame, options, entry), entry.scope, {
+      startImmediately: true,
+    }).pipe(Effect.flatMap(Fiber.await)),
+  );
+  options.signal.throwIfAborted();
+  if (Exit.isFailure(exit))
+    throw Cause.hasInterruptsOnly(exit.cause)
+      ? new Error(CLOSED)
+      : Cause.squash(exit.cause);
+  return exit.value;
 }
+
+/** `mountSample` for a widget's Mount: the host lives until the Mount's scope closes. */
+export const mountSampleEffect = (
+  frame                   ,
+  options                    ,
+)                                                =>
+  Effect.gen(function* () {
+    const entry = captureDocumentEntry(frame.ownerDocument ?? document);
+    if (!entry) return yield* Effect.die(new Error(CLOSED));
+    const signal = yield* Effect.abortSignal;
+    return yield* acquireSample(frame, { ...options, signal }, entry);
+  });
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a

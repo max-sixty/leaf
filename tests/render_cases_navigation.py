@@ -249,7 +249,7 @@ def wait_for_pending_mark(page):
     that ran out rather than the assertion written to name it."""
     page.wait_for_function(
         "() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"
-        " || document.querySelector('[data-lf-marked][data-lf-pending]') !== null"
+        " || document.querySelector('[data-lf-mark~=pending]') !== null"
     )
 
 
@@ -300,7 +300,7 @@ def mark_shows_beside_composer(page):
         const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
         const rects = [...(CSS.highlights.get('lf-pending') ?? [])]
             .flatMap(r => [...r.getClientRects()])
-            .concat([...document.querySelectorAll('[data-lf-marked][data-lf-pending]')]
+            .concat([...document.querySelectorAll('[data-lf-mark~=pending]')]
                 .map(e => e.getBoundingClientRect()));
         const onScreen = (r) => r.right > 0 && r.left < innerWidth
                              && r.bottom > 48 && r.top < innerHeight;
@@ -420,7 +420,7 @@ def current_location_mark(page):
     return {
         "text": painted(page, "lf-mark-here"),
         "elements": page.evaluate(
-            "() => [...document.querySelectorAll('[data-lf-mark-here]')].map(e => e.id)"
+            "() => [...document.querySelectorAll('[data-lf-mark~=here]')].map(e => e.id)"
         ),
     }
 
@@ -429,7 +429,7 @@ CURRENT_LOCATION = """([text, ids]) => {
     const h = CSS.highlights.get('lf-mark-here');
     const said = (h ? [...h].map(r => r.toString()).join('') : '').split(/\\s+/)
         .filter(Boolean).join(' ');
-    const on = [...document.querySelectorAll('[data-lf-mark-here]')].map(e => e.id);
+    const on = [...document.querySelectorAll('[data-lf-mark~=here]')].map(e => e.id);
     return said === text && String(on) === String(ids);
 }"""
 
@@ -1011,7 +1011,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 
 DATA_PROJECTION_MODULE = """
 import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, MarkHost, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, drawRoot, ShowFailure, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 import { valueDigest } from '/runtime/lib/digest.js';
 
@@ -1029,10 +1029,8 @@ const FeedMessage = UiSchema.TaggedEnum({
 const ShowFeed = Mount.makeStream(
   'test/FeedShown',
   { args: { token: Schema.Any } },
-  (node, _initial, changes) =>
+  (host, _initial, changes) =>
     Stream.map(changes, ({ token }) => {
-      const host = node.closest('lf-feed');
-      if (!host) return Component.noop;
       const value = token && typeof token === 'object' ? token.value : token;
       host.value = value;
       try {
@@ -1059,11 +1057,10 @@ const Feed = Html.component({
     const value = h.props.value?.value ?? null;
     const rows = Array.isArray(value) ? value : [];
     const token = tokenFor(value);
-    return h.div
-      .style({ display: 'contents' })
+    return drawRoot(h, (root) => root
       .onMount(ShowFeed({ token }))
       .children(
-        failed?.token === token && MarkHost(h, { props: { failure: { reason: failed.reason } } }),
+        failed?.token === token && ShowFailure(h, { props: { reason: failed.reason } }),
         ...rows.map(({ key, value: words }) =>
           h.p
             .key(key)
@@ -1073,7 +1070,7 @@ const Feed = Html.component({
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
             ),
         ),
-      );
+      ));
   },
 });
 

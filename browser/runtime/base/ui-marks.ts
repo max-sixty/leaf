@@ -11,20 +11,34 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
+/** What the authored rendering boundary says of an element it drew: the `Source`
+ *  element it was drawn from, and for a widget's `<tag>`, the data the widget draws from
+ *  and what its module says that data holds for a key it hasn't drawn
+ *  (readings/authored-tree.js, `withSource`). */
+export type DrawnOccurrence = NonNullable<Element["lfDrawn"]>;
+
 /** The authored `Source` element `node` was drawn from, or null for a node no Source
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
- *  boundary associates each element it draws with its Source, an ordinary element as
- *  `drawPlainElement` draws it (readings/authored-tree.js) and a widget's `<tag>` as its
- *  seat draws it (host/widget-seat.js), in every state the seat draws: loading, drawn
- *  and failed. A message drawn twice draws two elements for each of its Source elements,
- *  each associated with it. */
+ *  boundary associates each element it draws with its Source in the commit that draws
+ *  it, an ordinary element as `drawPlainElement` draws it (readings/authored-tree.js)
+ *  and a widget's `<tag>` from what its seat computes for it
+ *  (readings/widget-primitives.js, `drawRoot`), in each of its views: loading, drawn and
+ *  failed. A revision associates the element it keeps
+ *  with the new Source, and a message drawn twice draws two elements for each of its
+ *  Source elements, each associated with it. */
 export const drawnFrom = (node: Node) =>
-  (node as Partial<Element>).lfSourceNode ?? null;
+  (node as Partial<Element>).lfDrawn?.source ?? null;
 
-/** Whether `element` is a currently mounted widget host. */
-export function isWidgetHost(element: Element): boolean {
-  return Boolean(element.lfWidgetHost);
-}
+/** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
+export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
+
+/** What the data of the widget `element` is the `<tag>` of holds for `key`, which it
+ *  hasn't drawn (state/widget-output.js, `StandIn`): the keys of the places that stand
+ *  in for it, nearest first, or `"gone"`; undefined where its module says nothing. */
+export const standInsFor = (element: Element, key: string) => {
+  const widget = element.lfDrawn?.widget;
+  return widget?.standIn?.(key, widget.data);
+};
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
@@ -124,9 +138,12 @@ const markedOver = (
 export const inUi = (node: Node | null | undefined) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);
 
-// What the author didn't write: Leaf's chrome, every node a widget or the runtime
-// drew (`data-lf-gen`), and every datum projected from bound data (`data-lf-projection`).
-export const GENERATED = ".lf-ui, [data-lf-gen], [data-lf-projection]";
+// What Leaf draws: its chrome, and every node a widget or the runtime drew
+// (`data-lf-gen`).
+export const LEAF_DRAWN = ".lf-ui, [data-lf-gen]";
+// What the author didn't write: what Leaf draws, and every datum projected from bound
+// data (`data-lf-projection`).
+export const GENERATED = `${LEAF_DRAWN}, [data-lf-projection]`;
 // A message's body: what the runtime renders from its writer's Markdown, any HTML an
 // agent wrote in it included.
 export const MESSAGE_BODY = ".lf-msg-body";

@@ -160,7 +160,10 @@ credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 
 `source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
 declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for
-`mountSample`'s `window` option and the host it returns). Reset
+`mountSample`'s `window` option and the host it returns). A widget's Mount mounts its
+sample with `mountSampleEffect(frame, { template, window })` (or `source`) instead, as
+`lf-sample` does: it takes no signal, since the Mount's scope ends the sample, and Leaf
+announces the frame's first fit as `mountSample` does. Reset
 starts a fresh child from the same source, and aborting the signal destroys the child;
 removing the iframe alone does not, and a frame removed while it loads also keeps one of
 the page's three loading slots, so later samples on the page wait.

@@ -6,12 +6,12 @@
 
    Intent is captured at the gesture and handed to what the work later does: `reveal`
    takes it as a required argument, so no delayed caller can take a fresh one after its
-   wait. Which inputs supersede it is focus.js's count (`inputCount`), the one reading of
-   the user's inputs. */
+   wait. Which inputs supersede it is the root's input count (user-inputs.js,
+   `inputCount`), the one reading of the user's inputs. */
 import { carriedFrom } from "./focus-holds.js";
 import { focused } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { inputCount } from "./focus-targets.js";
+import { inputCount } from "./user-inputs.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 // Focus a repaint took from the source and dropped on a container holding it, as a
@@ -47,7 +47,7 @@ export type UserIntent = {
 // Document arrival names count zero: its work began before any module loaded,
 // so a reader already using that document owns it even before this call runs. A
 // return to an entry's record counts the user's inputs within the entry alone
-// (`count`; focus-targets.js, `entryInputCount`), so neither a step Back or Forward nor
+// (`count`; user-inputs.js, `entryInputCount`), so neither a step Back or Forward nor
 // leaving the window supersedes it (records/history.js, `beginRestoration`).
 // The source is held weakly: an intent can be kept long after its gesture, as a reading
 // place keeps one, and a source the document has since dropped can neither hold focus

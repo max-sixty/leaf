@@ -3,7 +3,7 @@
    `pending-task` that its drawing is under way (lib/pending-task.ts). Such an element has
    no component to hold a claim for it (presentation-claims.ts), so this module hears the
    event at the document and reads what it needs off the element's place in the page. A
-   widget's own work doesn't need it: its view holds the page with `HoldPresentation`.
+   widget's own work doesn't need it: its view holds the page with a `Busy`.
 
    Each task holds a region of its own and the page's rendering until it settles or its
    element leaves the document, whichever comes first. The region is named under the
@@ -22,7 +22,7 @@
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
-import { failureBox, failureMessage, reportFailure } from "../lib/failure.js";
+import { failureBox, reportFailure } from "../lib/failure.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { isElement } from "../lib/shadow-tree.js";
 import { declarationFor } from "../state/registry.js";
@@ -63,8 +63,8 @@ const hearTasks = () => {
     // with the task.
     const region = attachApplicationPresentation(name);
     const rendered = holdRendering();
-    const leaveData = path.some((around) => declarationFor(around)?.inputs)
-      ? joinDataDelivery(name)
+    const data = path.some((around) => declarationFor(around)?.inputs)
+      ? joinDataDelivery()
       : null;
     let standing = true;
     // Whether the task still stood, and its element with it.
@@ -74,7 +74,7 @@ const hearTasks = () => {
       stopWatch();
       const landed = element.isConnected;
       rendered(landed ? "settle" : "cancel");
-      leaveData?.();
+      data?.leave();
       region.disconnect();
       return landed;
     };
@@ -82,7 +82,7 @@ const hearTasks = () => {
     complete.then(end, (reason         ) => {
       if (!end()) return;
       if (drawsItself && latest.get(element) === task) {
-        task.box = failureBox(failureMessage(element.localName, reason));
+        task.box = failureBox(element.localName, reason);
         (element.shadowRoot ?? element).append(task.box);
       }
       reportFailure(element, reason);

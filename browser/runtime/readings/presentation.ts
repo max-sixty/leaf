@@ -2,7 +2,7 @@
    presentation (`deferredArrival`), and the events startup dispatches to present the
    page (`PRESENTATION`, `PAGE_INTERFACE`). The marks the runtime paints onto
    page-owned elements are stamped as Leaf's root draws them (readings/authored-tree.js,
-   `computeDeclaredMarks`); its quiet words live in records/native-content.js.
+   `computeDeclaredMarks`).
 
    The page has three readiness facts, all three written on `body` rather than on the
    root element. A reader waiting on the root sees an empty `dataset` forever, with every
@@ -42,11 +42,10 @@
    the page that knows a deferred upgrade exists is whoever remembered to name it, which
    is a reader repeating what the page should settle.
 
-   A widget reaches this through three routes, and each declares what it defers, so no
-   widget keeps work off the presentation path without the page counting it.
-   `HoldPresentation(h, { props: { until: "arrived" } })` (`effect-widget.js`) holds the
-   page's `arrived` stage declaratively while it stays mounted, without blocking
-   presentation. `afterPresentation` is the wait and the declaration together,
+   A widget reaches this through two routes, and each declares what it defers, so no
+   widget keeps work off the presentation path without the page counting it. (Work a
+   widget's view places a `Busy` for, `effect-widget.js`, holds presentation itself.)
+   `afterPresentation` is the wait and the declaration together,
    for work the widget earns the right to start only once the user has the page, or work
    already running that presentation need not wait for, which its `work` callback returns:
    the page presents without it, and `arrived` waits for it, counted from the call either
@@ -144,8 +143,8 @@ const askingAllNear: Set<() => void> = new Set();
  * runs, so work that reading starts is counted before the wait lands. A gesture
  * whose rendering brought the node near owns what `start`'s work later moves only
  * where `start` announces that work, in its own stack, with a `pending-task` event
- * (lib/pending-task.js; tests/shift_watch.js), as `mountSample` does for a live
- * sample's frame (widget-api.js). Returns the step that stops waiting. */
+ * (lib/pending-task.js; tests/shift_watch.js), as a live sample's Mount
+ * does for its frame (lf-sample.js). Returns the step that stops waiting. */
 export function whenNear(node: Element, start: () => void) {
   const { promise: read, resolve: land }: PromiseWithResolvers<void> =
     Promise.withResolvers();

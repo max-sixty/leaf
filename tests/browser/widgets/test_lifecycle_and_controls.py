@@ -11,6 +11,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    reported_browser_errors,
     told,
 )
 
@@ -48,7 +49,7 @@ def test_a_source_widget_releases_its_fallback_face_when_it_renders(browser, ser
         layer_widgets={
             "lf-source-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const SourceView = Html.component({
   name: 'SourceView',
   props: Schema.Struct(widgetProps),
@@ -57,18 +58,17 @@ const SourceView = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.span.children('Rendered evidence'),
+  view: (h) => drawRoot(h, (root) => root.children(h.span.children('Rendered evidence'))),
 });
 export default defineWidget('lf-source-view', SourceView);
 """,
             "lf-source-stage.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
-const StageMount = Mount.make('test/SourceStage', { args: {} }, (node) =>
+const StageMount = Mount.make('test/SourceStage', { args: {} }, (host) =>
   Effect.sync(() => {
-    const host = node.closest('lf-source-stage');
-    if (host && !host.shadowRoot) shadowStage(host, [...node.childNodes]);
+    if (!host.shadowRoot) shadowStage(host, [...host.childNodes]);
     return Component.noop;
   }),
 );
@@ -81,10 +81,8 @@ const SourceStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(StageMount({}))
-      .children(drawSource(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root.onMount(StageMount({})).children(drawSource(h, h.props.children ?? []))),
 });
 export default defineWidget('lf-source-stage', SourceStage);
 """,
@@ -99,6 +97,9 @@ export default defineWidget('lf-source-stage', SourceStage);
     with hold_routes(page, "**/widgets/lf-{code,diagram,diff,source-view}.js") as held:
         page.goto(url, wait_until="commit")
         holding(page, held, 4, "the data widget modules")
+        # The stage's own module isn't held: its drawing replaces the loading view's
+        # `<tag>`, and the nested source with it, so the reads below wait for it.
+        expect(page.locator("#stage")).to_have_attribute("data-lf-rendered", "")
         expect(page.locator("#document pre")).to_be_visible()
         fallback = page.locator("#document").evaluate(face)
         typography = ("font", "size", "line", "color")
@@ -172,7 +173,7 @@ def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
         layer_widgets={
             "lf-slow-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const SlowView = Html.component({
   name: 'SlowView',
   props: Schema.Struct(widgetProps),
@@ -181,7 +182,7 @@ const SlowView = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? [])))),
 });
 export default defineWidget('lf-slow-view', SlowView);
 """
@@ -319,6 +320,38 @@ export default defineWidget('lf-broken-view', BrokenView);
     assert page.evaluate("location.hash") == "#evidence"
 
 
+def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
+    """When a widget fails to load while holding an unsent draft, the failure card keeps
+    the draft in its own card and copies those words when the user presses Copy draft."""
+    saved = "First paragraph of unsent work.\n\nSecond paragraph to keep."
+    url = serve(
+        leaf_page(
+            "Draft recovery",
+            '<h1>Draft recovery</h1><lf-draft id="notes"><pre>Original note.</pre></lf-draft>',
+        )
+    )
+    page = open_page(browser, live_url(url))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.evaluate(
+        """async (words) => {
+          const { draft } = await window.__lfWidgetApi();
+          draft('notes', 'edit').save(words);
+        }""",
+        saved,
+    )
+    page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
+    page.reload()
+    error = page.locator("#notes .lf-error")
+    expect(error).to_be_visible()
+    reported_browser_errors(page, "ERR_FAILED", '<lf-draft id="notes"> failed:')
+    expect(error.locator(".lf-error-head")).to_have_text("<lf-draft> failed")
+    expect(error.locator(".lf-error-draft-label")).to_have_text("Your draft")
+    expect(error.locator("pre.lf-unsent")).to_have_text(saved)
+    error.get_by_role("button", name="Copy draft", exact=True).click()
+    expect(page.locator(".lf-live")).to_have_text("Draft copied")
+    assert page.evaluate("() => navigator.clipboard.readText()") == saved
+
+
 def test_words_typed_in_a_widget_outlast_its_failure_and_its_recovery(browser, serve):
     """Words typed in the fields and boxes an author put in a widget survive the widget
     failing and recovering, whatever drew their field: those in a field with an id stay in
@@ -349,7 +382,7 @@ def test_words_typed_in_a_widget_outlast_its_failure_and_its_recovery(browser, s
         layer_widgets={
             "lf-trip-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const TripView = Html.component({
   name: 'TripView',
   props: Schema.Struct(widgetProps),
@@ -360,7 +393,7 @@ const TripView = Html.component({
   update: {},
   view: (h) => {
     if (h.props.attrs.mode === 'broken') throw new Error('cannot draw the trip');
-    return h.div.children(drawSource(h, h.props.children ?? []));
+    return drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? []))));
   },
 });
 export default defineWidget('lf-trip-view', TripView);
@@ -457,7 +490,7 @@ def open_failed_note(browser, serve, authored):
         layer_widgets={
             "lf-note-source.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { WidgetOutput, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { WidgetOutput, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Msg = UiSchema.TaggedEnum({ Mended: {} });
 const NoteSource = Html.component({
   name: 'NoteSource',
@@ -470,13 +503,13 @@ const NoteSource = Html.component({
 }).make({
   init: () => ({ unreadable: () => {} }),
   update: { Mended: () => 'mended' },
-  view: (h) => h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
+  view: (h) => drawRoot(h, (root) => root.children(h.button.class('mend').on('click', Msg.Mended()).children('Mend'))),
 });
 export default defineWidget('lf-note-source', NoteSource);
 """,
             "lf-answer.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Msg = UiSchema.TaggedEnum({ Answered: {} });
 const Answer = Html.component({
   name: 'Answer',
@@ -487,17 +520,17 @@ const Answer = Html.component({
   init: () => false,
   update: { Answered: () => true },
   view: (h, answered) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.input.class('words').attr('aria-label', 'Words'),
       h.button.on('click', Msg.Answered()).children('Answer'),
       answered ? h.output.children('answered') : null,
-    ),
+    ))),
 });
 export default defineWidget('lf-answer', Answer);
 """,
             "lf-note-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const NoteView = Html.component({
   name: 'NoteView',
   props: Schema.Struct({ ...widgetProps, note: Schema.optional(Schema.Unknown) }),
@@ -507,10 +540,10 @@ const NoteView = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.output.children(String(h.props.note?.value ?? '')),
       drawSource(h, h.props.children ?? []),
-    ),
+    ))),
 });
 export default defineWidget('lf-note-view', NoteView);
 """,

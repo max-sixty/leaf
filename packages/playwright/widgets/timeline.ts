@@ -15,13 +15,14 @@
  * The owner draws the timeline from its Model with `Timeline`, which holds the
  * window it shows (`TimelineFrame`: zoom, the time at its left edge, and the width
  * and type `FollowTimeline` measured), and changes that window with the functions
- * below. `FollowTimeline`, the Mount on the drawn timeline, scrolls the track to the
+ * below. `FollowTimeline`, the Mount on the track's scroller, scrolls the track to the
  * window's left time once each draw commits, measures the track, and hears every
- * gesture: what a press means depends on where along the track it lands, which a view
- * handler's payload can't say. It tells the owner what happened as a
- * `TimelineEvent`, and holds the page still (`lf-hold`) while a scrub lasts. The
- * owner owns which capture is shown; this module owns only geometry, labels and
- * gestures. Times are milliseconds from the recording's origin. */
+ * gesture on it: what a press means depends on where along the track it lands, which a
+ * view handler's payload can't say. `PanOverview`, the Mount on the overview of the
+ * whole recording, moves the window a drag on it names. Each tells the owner what
+ * happened as a `TimelineEvent`, and a scrub holds the page still (`lf-hold`) while it
+ * lasts. The owner owns which capture is shown; this module owns only geometry, labels
+ * and gestures. Times are milliseconds from the recording's origin. */
 import {
   Effect,
   Html,
@@ -29,12 +30,12 @@ import {
   Option,
   Positioning,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion } from "/runtime/effect-widget.js";
+import { ReadingRegions } from "/runtime/effect-widget.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -126,6 +127,8 @@ export const TIMELINE_EVENTS = {
     time: Schema.Number,
   },
   ZoomedTimeline: { factor: Schema.Number, anchor: Schema.Number },
+  // A drag on the overview, at a fraction of its width.
+  PannedOverview: { at: Schema.Number },
   SeparatedMarks: { from: Schema.Number, to: Schema.Number, gap: Schema.Number },
   // The mark the pointer is on, as its tooltip shows it: what it says, and the box it
   // stands by, the mark's own width and its lane's height; null on none.
@@ -203,6 +206,18 @@ export function zoomed(
   const zoom = clamp(frame.zoom * factor, 1, maxZoom(duration, frame.width));
   const next = { ...scale, zoom };
   return { ...frame, zoom, start: startAt(next, timeToPx(next, about) - offset) };
+}
+
+/** The frame whose window centres on the fraction `at` of the whole recording, as a
+ *  drag on the overview names it, its left edge clamped and rounded as the scroller
+ *  holds it. */
+export function panned(
+  duration: number,
+  frame: TimelineFrame,
+  at: number,
+): TimelineFrame {
+  const scale = scaleOf(duration, frame);
+  return { ...frame, start: startAt(scale, at * trackWidth(scale) - scale.width / 2) };
 }
 
 /** The whole recording. */
@@ -722,14 +737,12 @@ function CapturesLane<Msg>(
   );
 }
 
-/** The timeline's box and everything in it; the owner adds its own attributes and
- *  issues `FollowTimeline` on it. Its lanes and ruler are drawn again only when what
+/** The timeline's box and everything in it, with the Mounts on its scroller and its
+ *  overview; the owner adds its own attributes. Its lanes and ruler are drawn again only when what
  *  they show changes, so a playhead moving between captures redraws the playhead
  *  alone. `h.lazy` tells its calls apart by their first argument, so each lane's
  *  comes first: the marks it draws. */
-const ScrollerRef = Html.ref("TraceTimeline.scroller", "div");
-
-export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
+export function Timeline<Msg>(h: Html.H<Msg | TimelineEvent>, props: TimelineProps) {
   const { marks, time, frame, quoted, action, capture, moments } = props;
   const { zoom, start, width, font } = frame;
   const at = fractionOf(marks);
@@ -738,55 +751,74 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
     .attr("style", `--lf-trace-zoom: ${zoom}`)
     .children(
       h.lazy(LaneNames, marks),
-      h.div
-        .ref(ScrollerRef)
-        .class("lf-trace-scroller")
-        .pipe(asReadingRegion({ name: "" }))
-        .children(
-          // A different recording, scope or time scale is a new drawing: its marks are
-          // replaced rather than carried to new positions.
-          h.div
-            .key(marks.signature)
-            .class("lf-trace-track")
-            .attr("style", `--lf-axis-edge: ${EDGE}px`)
+      // The scroller's own Mount follows the window, so it holds its scroll edges from a
+      // part's layer beside that Mount.
+      ReadingRegions(h, {
+        key: "scroller",
+        view: (regions) =>
+          regions
+            .region(h.div, { name: "" })
+            .class("lf-trace-scroller")
+            .onMount(FollowTimeline({ duration: marks.duration, zoom, start, quoted }))
             .children(
-              h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
-              h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
-              marks.moments.length
-                ? h.lazy(MomentsLane, marks.moments, marks, zoom, width, font, moments)
-                : null,
-              marks.inputs.length
-                ? h.lazy(
-                    InputLane,
-                    marks.inputs,
-                    marks,
-                    zoom,
-                    width,
-                    font,
-                    action,
-                    props.at,
-                  )
-                : null,
-              marks.calls.length
-                ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
-                : null,
-              h.lazy(CapturesLane, marks.captures, marks, capture),
+              // A different recording, scope or time scale is a new drawing: its marks are
+              // replaced rather than carried to new positions.
               h.div
-                .class("lf-trace-playhead lf-on-axis")
-                .attr("aria-hidden", "true")
-                .attr("style", `--lf-axis-at: ${at(time)}`)
+                .key(marks.signature)
+                .class("lf-trace-track")
+                .attr("style", `--lf-axis-edge: ${EDGE}px`)
                 .children(
-                  h.span
-                    .class("lf-trace-playhead-handle")
-                    .attr(
-                      "title",
-                      quoted ? "Selected recorded time" : "Drag to scrub the recording",
+                  h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
+                  h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
+                  marks.moments.length
+                    ? h.lazy(
+                        MomentsLane,
+                        marks.moments,
+                        marks,
+                        zoom,
+                        width,
+                        font,
+                        moments,
+                      )
+                    : null,
+                  marks.inputs.length
+                    ? h.lazy(
+                        InputLane,
+                        marks.inputs,
+                        marks,
+                        zoom,
+                        width,
+                        font,
+                        action,
+                        props.at,
+                      )
+                    : null,
+                  marks.calls.length
+                    ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
+                    : null,
+                  h.lazy(CapturesLane, marks.captures, marks, capture),
+                  h.div
+                    .class("lf-trace-playhead lf-on-axis")
+                    .attr("aria-hidden", "true")
+                    .attr("style", `--lf-axis-at: ${at(time)}`)
+                    .children(
+                      h.span
+                        .class("lf-trace-playhead-handle")
+                        .attr(
+                          "title",
+                          quoted
+                            ? "Selected recorded time"
+                            : "Drag to scrub the recording",
+                        ),
                     ),
                 ),
             ),
-        ),
+      }),
       h.div
         .class("lf-trace-overview")
+        .pipe((overview) =>
+          zoom > 1 && !quoted ? overview.onMount(PanOverview()) : overview,
+        )
         .attrs({
           "data-lf-zoomed": zoom > 1 ? "" : undefined,
           style: `--lf-trace-time: ${at(time)}`,
@@ -801,11 +833,46 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
 
 // Gestures -------------------------------------------------------------------------
 
-/** The timeline's Mount, on the box `Timeline` draws: it scrolls the track to the
- *  window's left time once each draw commits, measures the track, and says what the
- *  reader did. A scrub holds the page still from that box (`lf-hold`). A quoted
+/** The overview's Mount, issued while the window shows part of the recording and takes
+ *  input: a drag on the overview of the whole recording says where along it the pointer
+ *  stands (`PannedOverview`), and the owner moves the window there (`panned`). */
+const PanOverview = Mount.makeStream(
+  "PanTimelineOverview",
+  {},
+  (overview: HTMLElement) =>
+    listenEvents<TimelineEvent>((send, signal) => {
+      const pan = (moved: PointerEvent) => {
+        const box = overview.getBoundingClientRect();
+        send(
+          TimelineEvent.PannedOverview({ at: (moved.clientX - box.left) / box.width }),
+        );
+      };
+      overview.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          overview.setPointerCapture(event.pointerId);
+          pan(event);
+          const end = () => {
+            overview.removeEventListener("pointermove", pan);
+            overview.removeEventListener("pointerup", end);
+            overview.removeEventListener("pointercancel", end);
+          };
+          overview.addEventListener("pointermove", pan);
+          overview.addEventListener("pointerup", end);
+          overview.addEventListener("pointercancel", end);
+        },
+        { signal },
+      );
+    }),
+);
+
+/** The timeline's Mount, on the track's scroller: it scrolls the track to the window's
+ *  left time once each draw commits, measures the track, and says what the reader did
+ *  on it. A scrub holds the page still from the scroller (`lf-hold`). A quoted
  *  timeline takes no input. */
-export const FollowTimeline = Mount.makeStream(
+const FollowTimeline = Mount.makeStream(
   "FollowTimeline",
   {
     args: {
@@ -816,10 +883,8 @@ export const FollowTimeline = Mount.makeStream(
     },
   },
   (node: HTMLElement, initial, changes) =>
-    Stream.callback<TimelineEvent, never, Renderer.Refs>((queue) =>
+    Stream.callback<TimelineEvent>((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const scrollerNode = Option.getOrNull(yield* refs.lookup(ScrollerRef));
         const send = (event: TimelineEvent) => Queue.offerUnsafe(queue, event);
         let args = initial;
         // The width last reported, the offset a scroll of ours goes to, the pointer a
@@ -829,28 +894,23 @@ export const FollowTimeline = Mount.makeStream(
         let scrubbing: number | null = null;
         let release: (() => void) | null = null;
         let touched: { target: Element; clientX: number } | null = null;
-        const scroller = () => scrollerNode;
         const scale = () => ({
           duration: args.duration,
           zoom: args.zoom,
-          width: scroller()?.clientWidth ?? 0,
+          width: node.clientWidth,
         });
-        const eventTime = (clientX: number) => {
-          const box = scroller();
-          if (!box) return 0;
-          return pxToTime(
+        const eventTime = (clientX: number) =>
+          pxToTime(
             scale(),
-            clientX - box.getBoundingClientRect().left + box.scrollLeft,
+            clientX - node.getBoundingClientRect().left + node.scrollLeft,
           );
-        };
         const measureBox = () => {
-          const box = scroller();
-          const at = box?.clientWidth ?? 0;
-          if (!box || !at || at === width) return;
+          const at = node.clientWidth;
+          if (!at || at === width) return;
           width = at;
           // Labels are set in the track's family at the labels' weight; their box adds
           // padding, a border and the 2px staff.
-          const style = getComputedStyle(box);
+          const style = getComputedStyle(node);
           send(
             TimelineEvent.MeasuredTimeline({
               width: at,
@@ -859,34 +919,29 @@ export const FollowTimeline = Mount.makeStream(
           );
         };
         const follow = () => {
-          const box = scroller();
-          if (!box?.clientWidth || box.clientWidth !== width) return;
-          const max = box.scrollWidth - box.clientWidth;
+          if (!node.clientWidth || node.clientWidth !== width) return;
+          const max = node.scrollWidth - node.clientWidth;
           const left = Math.round(Math.min(max, leftOf(scale(), args.start)));
-          if (left === Math.round(box.scrollLeft)) return;
+          if (left === Math.round(node.scrollLeft)) return;
           expected = left;
-          box.scrollTo({ left, behavior: "instant" });
+          node.scrollTo({ left, behavior: "instant" });
         };
 
         const scrolled = (event: Event) => {
-          const box = scroller();
-          if (!box || event.target !== box) return;
+          if (event.target !== node) return;
           // A clamp from a width change waits for the resize to restore the place.
-          if (box.clientWidth !== width) return;
-          if (expected !== null && Math.abs(box.scrollLeft - expected) < 1.5) {
+          if (node.clientWidth !== width) return;
+          if (expected !== null && Math.abs(node.scrollLeft - expected) < 1.5) {
             expected = null;
             return;
           }
           send(
-            TimelineEvent.PannedTimeline({ start: leftTime(scale(), box.scrollLeft) }),
+            TimelineEvent.PannedTimeline({ start: leftTime(scale(), node.scrollLeft) }),
           );
         };
         const wheel = (event: WheelEvent) => {
           // Pinch arrives as Ctrl+wheel; Cmd+wheel is the macOS mouse equivalent.
           if (!(event.ctrlKey || event.metaKey) || args.quoted) return;
-          const box = scroller();
-          if (!box || !(event.target instanceof Node) || !box.contains(event.target))
-            return;
           event.preventDefault();
           send(
             TimelineEvent.ZoomedTimeline({
@@ -930,8 +985,6 @@ export const FollowTimeline = Mount.makeStream(
           if (args.quoted || event.button !== 0) return;
           const target = event.target;
           if (!(target instanceof Element)) return;
-          const overview = target.closest<HTMLElement>(".lf-trace-overview");
-          if (overview) return panOverview(event, overview);
           const track = target.closest<HTMLElement>(".lf-trace-track");
           if (!track) return;
           const handle = target.closest(".lf-trace-playhead-handle");
@@ -967,30 +1020,6 @@ export const FollowTimeline = Mount.makeStream(
           track.addEventListener("pointermove", moved);
           track.addEventListener("pointerup", ended);
           track.addEventListener("pointercancel", ended);
-        };
-        const panOverview = (event: PointerEvent, overview: HTMLElement) => {
-          if (args.zoom === 1) return;
-          event.preventDefault();
-          overview.setPointerCapture(event.pointerId);
-          const pan = (moved: PointerEvent) => {
-            const box = overview.getBoundingClientRect();
-            const track = scroller();
-            if (!track) return;
-            const at = (moved.clientX - box.left) / box.width;
-            track.scrollTo({
-              left: at * track.scrollWidth - track.clientWidth / 2,
-              behavior: "instant",
-            });
-          };
-          pan(event);
-          const end = () => {
-            overview.removeEventListener("pointermove", pan);
-            overview.removeEventListener("pointerup", end);
-            overview.removeEventListener("pointercancel", end);
-          };
-          overview.addEventListener("pointermove", pan);
-          overview.addEventListener("pointerup", end);
-          overview.addEventListener("pointercancel", end);
         };
         const tapped = (event: MouseEvent) => {
           if (args.quoted) return;
@@ -1075,8 +1104,7 @@ export const FollowTimeline = Mount.makeStream(
           measureBox();
           follow();
         });
-        const box = scroller();
-        if (box) sizes.observe(box);
+        sizes.observe(node);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             lifetime.abort();

@@ -103,6 +103,50 @@ def test_inline_settlement_retains_focus_when_its_controls_are_replaced(browser,
     page.unroute("**/api/event")
 
 
+def test_a_thread_resolved_while_the_user_writes_folds_onto_its_summary(browser, serve):
+    """The agent resolving a seat's thread while the user writes in it leaves the thread
+    open, its settlement behind the notice, until the user shows it and stops writing.
+    Then it folds into the seat's Resolved disclosure, and the user goes on from the
+    disclosure's summary, and the thread reopening from another tab takes them back
+    to it."""
+    url = serve(
+        leaf_page(
+            "Settled while writing",
+            '<h1>Review the plan</h1><lf-group id="proposal-q" label="Share a visit?">'
+            '<lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict>'
+            "</lf-group>",
+        ),
+        layer_registry=SEATED_OBLIGATION_LAYER,
+        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+    )
+    root = panel_comment(
+        serve.page_dir, "Please combine the jobs.", {"section": "proposal"}
+    )
+    page = open_page(browser, url)
+    thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
+    box = thread.locator("leaf-text")
+    box.click()
+    page.keyboard.type("Thinking it over")
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Claude", "parent": root},
+    )
+    told(page)
+    thread.locator(".lf-thread-news").click()
+    expect(thread.get_by_role("button", name="Reopen")).to_be_visible()
+    page.keyboard.press("Escape")
+    summary = page.locator("#proposal .lf-resolved-summary")
+    expect(summary).to_be_focused()
+    # Reopened from another tab, the thread leaves the disclosure, which goes, and the
+    # user on its summary goes on to the thread.
+    append_carried_log_record(
+        serve.page_dir, {"kind": "unresolve", "author": "user", "parent": root}
+    )
+    told(page)
+    expect(summary).to_have_count(0)
+    expect(thread).to_be_focused()
+
+
 def test_resolve_acknowledges_the_press_and_recovers_a_refusal(held_events, serve):
     """A thread's card resolves immediately and restores a refused request."""
     browser, held = held_events
@@ -631,9 +675,6 @@ def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, s
     expect(thread).to_be_focused()
     # The card's face draws the ring the user sees on its `::after` overlay
     # (test_threads.py, `test_an_inline_thread_rings_its_card_for_keyboard_focus`).
-    expect(card.locator(".lf-margin-preview-card")).to_have_attribute(
-        "data-lf-control-focus-visible", ""
-    )
     assert (
         card.locator(".lf-margin-preview-card").evaluate(
             "el => getComputedStyle(el, '::after').outlineStyle"

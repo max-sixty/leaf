@@ -31,7 +31,6 @@ from render_cases_navigation import (
     pending_text,
 )
 from render_harness import (
-    AVAILABLE_COMMANDS,
     BOARD_PAGE,
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
@@ -79,6 +78,7 @@ from render_harness import (
     take_browser_errors,
     told,
     undo,
+    undo_offered,
     wait_for_check_api,
     wait_for_revision,
     write,
@@ -118,17 +118,6 @@ def fail_reading_commit(page, reading, fault):
           };
         }""",
         {"reading": reading, "fault": fault},
-    )
-
-
-def undo_offered(page, offered=True):
-    """Wait until the dispatcher would, or would not, take ⌘Z for Undo where focus
-    stands: the reading the leaf's menu greys its Undo row by."""
-    page.evaluate(AVAILABLE_COMMANDS)
-    page.wait_for_function(
-        "offered => (window.__lfAvailableCommands()['history.undo']?.includes('Mod+z')"
-        " ?? false) === offered",
-        arg=offered,
     )
 
 
@@ -1509,7 +1498,7 @@ def test_an_outer_refusal_preserves_a_different_nested_widgets_state(
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-outer-board.js").write_text(
         """import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const syncColumns = (state) => {
   const value = state?.move?.value ?? {};
@@ -1546,10 +1535,10 @@ const OuterBoard = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .onMount(SyncColumns({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget("lf-outer-board", OuterBoard);
@@ -2922,13 +2911,13 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     # a heartbeat two seconds out repaints the line whatever this drag did, so an
     # assertion that re-decisions passes on the poll and says nothing about the edge.
     assert "Mod+z" not in available_commands(page).get("history.undo", []), (
-        "the line offered a press the dispatcher refuses for the length of a drag"
+        "⌘Z ran Undo for the length of a drag, which takes nothing back"
     )
 
     page.mouse.up()
     assert not page.evaluate(DRAG_HELD)
     assert "Mod+z" in available_commands(page).get("history.undo", []), (
-        "the drop that sent nothing left the line refusing a press that is live"
+        "the drop that sent nothing left ⌘Z running no Undo"
     )
     assert _traffic(page).sends == sent, "the drop that moved nothing sent a move"
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
@@ -2951,7 +2940,7 @@ def _serve_preparing_thread(serve, page=SUGGESTION_PAGE):
         layer_widgets={
             "lf-preparation.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
 
 const Prepare = Mount.make(
@@ -2977,10 +2966,10 @@ const Preparation = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(Prepare({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-preparation', Preparation);
@@ -3085,18 +3074,18 @@ def test_an_optimistic_presentation_fault_does_not_change_delivery_result(
     page = open_page(browser, serve(SUGGESTION_PAGE))
     page.route("**/api/state*", refuse)
     # The fault is raised by the widget's own optimistic paint: the proposed deletion
-    # loses its quiet label once the suggestion is decided, which only that paint
+    # loses its quiet word once the suggestion is decided, which only that paint
     # changes before the log answers.
     page.evaluate(
         """() => {
           const target = document.querySelector('#sug-refill lf-old');
-          const removeAttribute = target.removeAttribute;
-          target.removeAttribute = function(name) {
-            if (name === 'data-lf-quiet') {
-              target.removeAttribute = removeAttribute;
+          const removeChild = target.removeChild;
+          target.removeChild = function(node) {
+            if (node.classList?.contains('lf-quiet')) {
+              target.removeChild = removeChild;
               throw new Error('injected optimistic presentation fault');
             }
-            return removeAttribute.call(this, name);
+            return removeChild.call(this, node);
           };
         }"""
     )

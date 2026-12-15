@@ -12,14 +12,21 @@
    mechanical landing. After adoption, the draw, optional interface installation and the
    canonical document proof all finish before that landing; declining stale focus never
    retracts accepted truth. */
-import { Context, Effect, FiberSet, Layer, Semaphore } from "/vendor/effect-ui.js";
+import {
+  AtomRegistry,
+  Context,
+  Effect,
+  FiberSet,
+  Layer,
+  Semaphore,
+} from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenDocumentPresented,
   readApplication,
+  stateApplying,
 } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   LayerClient,
   type CompletedState,
@@ -40,7 +47,7 @@ import {
   type MessagePreparation,
   messageText,
 } from "../records/thread/messages.js";
-import { acceptData, notifyDataSubscribers } from "./data.js";
+import { acceptData, deliverData } from "./data.js";
 import {
   combineSemanticNews,
   currentSemanticNews,
@@ -70,7 +77,10 @@ export type StateApplicationOptions = Readonly<{
 }>;
 
 export type StateApplicationService = Readonly<{
-  isApplying: (get?: AtomRead) => boolean;
+  /** Whether the adopted reading's own document pass is still owed, during which a
+   *  second pass would supersede the one presenting it (application.js,
+   *  `invalidateDom`). */
+  holdsPasses: () => boolean;
   stateInHand: () => CompletedState | null;
   receiveState: (state: CompletedState) => Promise<void>;
   runSerialized: <T>(operation: () => Promise<T>) => Promise<T>;
@@ -89,7 +99,9 @@ function buildStateApplication({
   notifications: NotificationsService;
   traffic: TrafficService;
   layerClient: LayerClientService;
-  runPromise: <A, E>(effect: Effect.Effect<A, E, never>) => Promise<A>;
+  runPromise: <A, E>(
+    effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
+  ) => Promise<A>;
 }): StateApplicationService {
   type PresentedNews = { reading: NewsReading; observed: ObservedNews };
   let presentedNews: PresentedNews | null = null;
@@ -98,9 +110,7 @@ function buildStateApplication({
   // it replaced: a notice waiting its turn would keep both alive.
   const newsFormat = (current: PresentedNews) => (value: readonly SemanticNews[]) =>
     semanticNewsNotice(currentSemanticNews(value, current.reading, current.observed));
-  // Whether an adopted reading is still being presented, which Undo's key reads through
-  // `get`, so the key follows it as the presentation ends.
-  const stateApplying = createStateAtom(false);
+  let holdsPasses = false;
   const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
   // it is still being prepared or applied. Until one is adopted or dropped,
@@ -142,7 +152,7 @@ function buildStateApplication({
     if (!layerClient.sameLayer(state.layer.generation)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
-    const notifyChangedData = () => (dataChanged ? notifyDataSubscribers() : undefined);
+    const notifyChangedData = () => (dataChanged ? runPromise(deliverData) : undefined);
     if (applicationState.overtaken(state)) {
       await notifyChangedData();
       return;
@@ -236,6 +246,7 @@ function buildStateApplication({
       authoredChanges.commit();
       presence.observeServerNow(state.now, layerClient.reportCarried);
       stateApplying.set(true);
+      holdsPasses = true;
       try {
         if (installed) await installed.draw();
         // Page scripts and widgets rebind to the installed revision when
@@ -248,10 +259,13 @@ function buildStateApplication({
         // Version-owned mechanical landing follows proof and reports its own failures;
         // it cannot turn accepted truth into a refusal or strand proved receipts.
         if (installed) await installed.land();
-        await notifyDataSubscribers();
         // A widget's paint from its new data can claim other regions, as a diff that
-        // drops a commented line sends its thread to a margin card, and the place is
-        // kept only once those have drawn too.
+        // drops a commented line sends its thread to a margin card. The reading's own
+        // pass is on the page, so those passes run as the widget draws, in the task that
+        // takes its old drawing down, and the place is kept only once they have drawn
+        // too.
+        holdsPasses = false;
+        await runPromise(deliverData);
         await whenDocumentPresented();
         keepPlace?.();
         markStateApplied(state);
@@ -295,13 +309,14 @@ function buildStateApplication({
         layerClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
+        holdsPasses = false;
         stateApplying.set(false);
       }
     });
   }
 
   return {
-    isApplying: (get: AtomRead = readAtom) => get(stateApplying.atom),
+    holdsPasses: () => holdsPasses,
     stateInHand,
     receiveState,
     runSerialized,
@@ -320,7 +335,8 @@ export class StateApplication extends Context.Service<
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
         const layerClient = yield* LayerClient;
-        const runPromise = yield* FiberSet.makeRuntimePromise();
+        const runPromise =
+          yield* FiberSet.makeRuntimePromise<AtomRegistry.AtomRegistry>();
         return buildStateApplication({
           ...options,
           presence,

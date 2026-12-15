@@ -24,7 +24,6 @@ lf-trace {
   overflow-wrap: anywhere;
 }
 
-.lf-trace-frame,
 .lf-trace-body {
   min-inline-size: 0;
 }
@@ -552,6 +551,7 @@ lf-trace {
 }
 .lf-trace-image-viewport {
   position: relative;
+  z-index: 0;
   inline-size: 100%;
   margin-inline: auto;
   overflow: clip;
@@ -776,6 +776,11 @@ lf-trace-bookmark {
   object-fit: contain;
   border: 0;
 }
+/* The capture's source image is Viewer's to show: it fills the canvas unseen, so the
+ * Mount that hands it to Viewer measures the canvas's room on it. */
+.lf-trace-canvas > img:not(.lf-trace-playback-image) {
+  visibility: hidden;
+}
 .lf-trace-canvas .viewer-container {
   background: var(--lf-ground);
   touch-action: pan-y;
@@ -813,11 +818,12 @@ lf-trace-bookmark {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
-/* The viewer and the marks over it are positioned boxes on the paper, which paint over
- * an outline on the canvas itself, so the canvas is a ring overlay (surfaces.css,
- * `.lf-ring-overlay`), whose ring stands above the highest of them, the input's badge
- * and point; the canvas's own layer keeps them all under that ring. */
-.lf-trace-canvas::after {
+/* The capture, its viewer and the marks over it are positioned boxes on the paper,
+ * which paint over an outline on the image viewport, so the viewport is a ring overlay
+ * (surfaces.css, `.lf-ring-overlay`), whose ring stands above the highest of them, the
+ * input's badge and point; the viewport's own layer keeps them all, ring included,
+ * under the sticky heading the image scrolls beneath. */
+.lf-trace-image-viewport::after {
   z-index: 3;
 }
 
@@ -929,7 +935,7 @@ lf-trace-compare .lf-trace-heading {
     --lf-trace-chooser-padding: var(--lf-sp-1);
   }
   lf-trace-compare > [data-lf-view],
-  html[data-lf-interactive] lf-trace-compare:not([data-lf-rendered])::before {
+  html[data-lf-interactive] lf-trace-compare[inert]::before {
     --lf-trace-chooser-padding: var(--lf-sp-1);
     --lf-trace-compare-head-default: calc(
       var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
@@ -940,8 +946,9 @@ lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
 }
-/* Reserve the chooser's row before its module draws so first paint does not shift. */
-html[data-lf-interactive] lf-trace-compare:not([data-lf-rendered])::before {
+/* Reserve the chooser's row while the comparison's code loads, so nothing below it
+ * moves as the chooser draws. */
+html[data-lf-interactive] lf-trace-compare[inert]::before {
   content: "";
   display: block;
   block-size: var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default));
@@ -950,6 +957,7 @@ html[data-lf-interactive] lf-trace-compare:not([data-lf-rendered])::before {
 .lf-trace-image-scale {
   anchor-name: --lf-trace-scale;
   inline-size: 10ch;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 /* The scale's choices hang below their trigger, or above it where the window has no

@@ -19,7 +19,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Contribute,
+  defineWidget,
+  drawRoot,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { presentContributionEntry } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 
@@ -371,76 +376,81 @@ const Gallery = Html.component({
   view: (h, model) => {
     const id = h.props.id ?? h.props.attrs?.id ?? "";
     const result = `${id}-projection-result`;
-    return h.div
-      .style({ display: "contents" })
-      .onMount(
-        Contribute({
-          margin: {
-            subject: "Margin entry projection",
-            entries: [
-              {
-                key: "inspect-projection",
-                icon: "question",
-                label: "Inspect projection",
-                context: "Compact face · full row",
-                behavior: "disclosure",
-                rank: "reading",
-                relation: { kind: "element", id: result, expanded: model.inspecting },
-                message: Message.Inspected(),
-              },
-            ],
-          },
-        }),
-      )
-      .children(
-        GROUPS.map((group, g) =>
-          h.div
-            .class("margin-entry-gallery-group")
-            .children(
-              h.div
-                .class("margin-entry-gallery-introduction")
-                .children(
-                  h.strong
-                    .class("margin-entry-gallery-heading")
-                    .attr("data-lf-gen", "1")
-                    .children(group.heading),
-                  h.span
-                    .class("margin-entry-gallery-summary")
-                    .attr("data-lf-gen", "1")
-                    .children(group.summary),
-                ),
-              h.div
-                .class("margin-entry-gallery-items")
-                .children(
-                  SAMPLES.filter(({ at }) => at.startsWith(`${g}-`)).map((sample) =>
-                    sampleView(h, id, model.open, sample),
+    return drawRoot(h, (root) =>
+      root
+        .onMount(
+          Contribute({
+            margin: {
+              subject: "Margin entry projection",
+              entries: [
+                {
+                  key: "inspect-projection",
+                  icon: "question",
+                  label: "Inspect projection",
+                  context: "Compact face · full row",
+                  behavior: "disclosure",
+                  rank: "reading",
+                  relation: {
+                    kind: "element",
+                    id: result,
+                    expanded: model.inspecting,
+                  },
+                  message: Message.Inspected(),
+                },
+              ],
+            },
+          }),
+        )
+        .children(
+          GROUPS.map((group, g) =>
+            h.div
+              .class("margin-entry-gallery-group")
+              .children(
+                h.div
+                  .class("margin-entry-gallery-introduction")
+                  .children(
+                    h.strong
+                      .class("margin-entry-gallery-heading")
+                      .attr("data-lf-gen", "1")
+                      .children(group.heading),
+                    h.span
+                      .class("margin-entry-gallery-summary")
+                      .attr("data-lf-gen", "1")
+                      .children(group.summary),
                   ),
-                ),
-            ),
+                h.div
+                  .class("margin-entry-gallery-items")
+                  .children(
+                    SAMPLES.filter(({ at }) => at.startsWith(`${g}-`)).map((sample) =>
+                      sampleView(h, id, model.open, sample),
+                    ),
+                  ),
+              ),
+          ),
+          h.div.class("margin-entry-gallery-projection").children(
+            h.strong
+              .class("margin-entry-gallery-heading")
+              .attr("data-lf-gen", "1")
+              .children("Projection"),
+            h.span
+              .class("margin-entry-gallery-summary")
+              .attr("data-lf-gen", "1")
+              .children("Compact margin face · full Page Map row"),
+            h.p
+              .class("margin-entry-gallery-projection-guide")
+              .attr("data-lf-gen", "1")
+              .children(
+                "Use the live Inspect projection control at this exhibit's margin. Press g then Shift+P to find the same disclosure as a labeled Page Map row.",
+              ),
+            h.p
+              .class("margin-entry-gallery-projection-result")
+              .attr("data-lf-gen", "1")
+              .attr("id", result)
+              .attr("hidden", model.inspecting ? undefined : "")
+              .children("The same contributed action serves both projections."),
+          ),
         ),
-        h.div.class("margin-entry-gallery-projection").children(
-          h.strong
-            .class("margin-entry-gallery-heading")
-            .attr("data-lf-gen", "1")
-            .children("Projection"),
-          h.span
-            .class("margin-entry-gallery-summary")
-            .attr("data-lf-gen", "1")
-            .children("Compact margin face · full Page Map row"),
-          h.p
-            .class("margin-entry-gallery-projection-guide")
-            .attr("data-lf-gen", "1")
-            .children(
-              "Use the live Inspect projection control at this exhibit's margin. Press g then Shift+P to find the same disclosure as a labeled Page Map row.",
-            ),
-          h.p
-            .class("margin-entry-gallery-projection-result")
-            .attr("data-lf-gen", "1")
-            .attr("id", result)
-            .attr("hidden", model.inspecting ? undefined : "")
-            .children("The same contributed action serves both projections."),
-        ),
-      );
+    );
   },
 });
 

@@ -6,18 +6,26 @@ import { TraceComparison } from "../../packages/playwright/widgets/lf-trace-comp
 
 test("a comparison pairs the explicit bookmark key and transfers inspection across source switches", () =>
   Effect.gen(function* () {
-    const members = [
-      { id: "before", label: "Before" },
-      { id: "after", label: "After" },
-    ];
+    const recording = (id, label) => ({
+      tag: "lf-trace",
+      key: id,
+      attrs: { id, label },
+      children: [],
+    });
     const story = yield* Story.make(TraceComparison, {
       id: "comparison",
-      members,
-      initialSelected: 0,
+      children: [recording("before", "Before"), recording("after", "After")],
+      activeView: "before",
       exhibit: false,
     });
 
-    assert.equal(story.model.selected, 0);
+    // The comparison holds the recording it shows by its id.
+    assert.equal(story.model.selected, "before");
+    // The comparison tells Leaf's view store the view it opens on.
+    const opened = story.pending[0].command;
+    assert.equal(opened.name, "ShowComparedRecording");
+    assert.deepEqual(opened.args, { selected: 0 });
+    story.resolve(opened, Component.noop);
     story.expectNone();
 
     story.send({ _tag: "ChoseMoment", id: "before", key: "open" }).expectNone();
@@ -43,7 +51,7 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
       .expectNone();
 
     story.send({ _tag: "ChoseSource", index: 1 });
-    assert.equal(story.model.selected, 1);
+    assert.equal(story.model.selected, "after");
     assert.deepEqual(story.model.inspection, {
       targetId: "after",
       view,

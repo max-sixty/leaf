@@ -5,6 +5,7 @@
    from it without a separate manual index write. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 
+import { labelWords } from "../lib/words.js";
 
 
 
@@ -18,6 +19,9 @@ import { Atom, Equal } from "/vendor/effect-ui.js";
 
 
 export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
+
+
+
 
 
 
@@ -58,20 +62,28 @@ const indexKeys = new WeakMap
 
 
  ();
+const indexLabels = new WeakMap
+
+
+ ();
 
 /** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
- *  opaque custom-element interiors) and record each element's parent `SourceElement`
- *  and stable Seat key (`node.key`) for O(1) lookups without extra tree scans. */
+ *  opaque custom-element interiors) and record each element's parent `SourceElement`,
+ *  its stable Seat key (`node.key`) and, for each id a `<label for>` names, the first
+ *  such label, for O(1) lookups without extra tree scans. */
 export function indexSourceById(
   nodes                       ,
 )                             {
   const map = new Map                       ();
   const parents = new Map                              ();
   const byKey = new Map                       ();
+  const labels = new Map                       ();
   const visit = (node               , parent                      ) => {
     if (parent) parents.set(node, parent);
     if (node.attrs.id) map.set(node.attrs.id, node);
     byKey.set(node.key, node);
+    const named = node.tag === "label" ? node.attrs.for : undefined;
+    if (named && !labels.has(named)) labels.set(named, node);
     if (node.tag === "template" || node.opaque) return;
     for (const child of node.children)
       if (typeof child !== "string") visit(child, node);
@@ -79,6 +91,7 @@ export function indexSourceById(
   for (const node of nodes) if (typeof node !== "string") visit(node, null);
   indexParents.set(map, parents);
   indexKeys.set(map, byKey);
+  indexLabels.set(map, labels);
   return map;
 }
 
@@ -93,10 +106,45 @@ export const sourceKeysOf = (
   index                              ,
 )                                     => indexKeys.get(index) ?? NO_KEYS;
 
+/** The first `<label>` whose `for` names each id. */
+export const sourceLabelsOf = (
+  index                              ,
+)                                     => indexLabels.get(index) ?? NO_KEYS;
+
 /** The live page's `SourceNode[]` tree, kept alive for the document's life. */
 export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pipe(
   Atom.keepAlive,
 );
+
+/** The `lang` and `dir` the author wrote on `<html>`, as written, null where absent,
+ *  and the title the author wrote in its document's `<title>`. */
+
+
+
+
+
+
+/** What `root`, an authored `<html>`, says of its `lang` and `dir`, and its document of
+ *  its title. */
+export const authoredRootOf = (root         )               => ({
+  lang: root.getAttribute("lang"),
+  dir: root.getAttribute("dir"),
+  title: labelWords(root.ownerDocument.title),
+});
+
+/** What the document delivery wrote says of its `lang`, `dir` and title, read as this
+ *  module loads, before the root draws anything into them (document-root.js). */
+export const deliveredRoot = authoredRootOf(document.documentElement);
+/** The `<html>` `lang` and `dir` and the title of the version shown, which the document
+ *  root's head writes (document-root.js): as delivery wrote them, as a revision since
+ *  said them, or with the title a page's own script wrote into `document.title`
+ *  (document-root.js, `TitleWrites`). */
+export const authoredRootAtom = Atom.make              (deliveredRoot).pipe(
+  Atom.keepAlive,
+);
+/** The page's title as its author last set it (`authoredRootAtom`): what every reader of
+ *  "this page's title" reads, whatever the tab shows in front of it. */
+export const authoredTitleAtom = Atom.map(authoredRootAtom, ({ title }) => title);
 
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom                                                =

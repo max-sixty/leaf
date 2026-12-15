@@ -9,12 +9,12 @@
    reads the same once the thread is put away. */
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";
+import { kindWord } from "../../readings/addressable-names.js";
 import { addressableAt } from "../thread/messages.js";
-import { registry, tagsDeclaring } from "../../state/registry.js";
+import { registry } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
 import {
   sourceNodeById,
@@ -23,23 +23,20 @@ import {
 } from "../../state/widget-output.js";
 import { holdsState } from "../../state/projection/model.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { followWords } from "../../readings/passages.js";
 import { reportFailure } from "../../lib/failure.js";
 import type { SourceElement } from "../../state/page-source.js";
 
 import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord, WidgetWord } from "../../state/semantic-application.js";
 
-export function ownedObligationControl(source: Element, commandSource: Element) {
-  const selector = tagsDeclaring((entry) => entry.awaits).join(",");
-  return !selector || closestAcross(commandSource, selector) === source;
-}
-
 /* What On Me's By kind groups call an obligation on the user's list: a widget's own
-   word, so lf-options reads Options. */
+   word (readings/addressable-names.js, `kindWord`), so lf-options reads Options and a
+   suggestion its kind of change. */
 export function obligationWord(item: AnswerableObligation) {
   if (answeredInWords(item)) return "Reply";
-  return capitalized(widgetWord(item.source.tag, addressableAt(item.source.id)));
+  const { tag, id } = item.source;
+  const element = addressableAt(id);
+  return capitalized(element ? kindWord(element) : widgetWord(tag));
 }
 
 /** A widget class's static `name` and the widget's element wherever it stands, on the
@@ -110,7 +107,6 @@ export function answerWordsWith(get: AtomRead, item: ObligationRecord) {
   if (answeredInWords(item))
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
   if (!hasObligationSource(item, "widget")) return "";
-  followWords(get);
   const { tag, id } = item.source;
   const formatter = widgetStatic(get, tag, id, "answerWords");
   return labelWords(

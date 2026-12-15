@@ -1,6 +1,10 @@
 /* Compiled from draft-resume.ts by build/typescript.mjs; edit that file. */ /* Resume writing (`g i`, `resumeDraft`, `showDraft`) and orphaned-draft relocation
    into the page comment (`moveToPage`).
 
+   Resume writing is a row of the page's, reached through Go-to (`through`,
+   dom/keyboard/key-reading.ts) and by a finger from the menu, which runs while a writing
+   place stands.
+
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
    registered for its context, each for its owner's lifetime. */
@@ -9,7 +13,7 @@ import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
-import { namedIn } from "./carry.js";
+import { namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
@@ -28,7 +32,6 @@ import {
   noticeDraftKept,
   pageDraftContext,
   saveDraft,
-  tellDraft,
 } from "./drafts.js";
 import {
   editorsForContext,
@@ -38,7 +41,10 @@ import {
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
-
+import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 
 
 
@@ -68,19 +74,21 @@ function moveToPage(ctx        ) {
     selection: [start + shift, end + shift, ...direction],
     generation: randomId(),
   });
-  tellDraft(PAGE_DRAFT, moved);
   return true;
 }
 
 // Words a reload or a revision carried that nothing on the page holds where the user
-// typed them join the page's own draft after the words it already holds, as
-// `moveToPage`'s do, and the user hears they were kept (records/carry.js,
-// `captureTyped`).
-export function keepOnPage(words        ) {
+// typed them join the page's own draft after the words it already holds, each after
+// the label of the control they were typed in, as `moveToPage`'s do, and the user hears
+// they were kept (records/carry.js, `captureTyped`).
+export function keepOnPage(records                       ) {
+  const words = records
+    .flatMap(({ words, label }) =>
+      words.trim() ? [label ? `${label}: ${words}` : words] : [],
+    )
+    .join("\n\n");
   if (!words) return;
-  const text = onPage(words);
-  saveDraft(PAGE_DRAFT, text);
-  tellDraft(PAGE_DRAFT, text);
+  saveDraft(PAGE_DRAFT, onPage(words));
   noticeDraftKept();
 }
 
@@ -110,7 +118,6 @@ function promoteSavedPageDraft(
   const parked = parkPageDraft(currentSelection);
   const moved = moveDraft(ctx, PAGE_DRAFT, source.text);
   if (moved === null) return null;
-  tellDraft(PAGE_DRAFT, moved);
   const place               = {
     context: PAGE_DRAFT,
     selection: selection ?? [moved.length, moved.length],
@@ -142,7 +149,6 @@ export function createWritingResume({
 
 
  )
-
 
 
   {
@@ -218,7 +224,7 @@ export function createWritingResume({
       // Coming back to the words is the user dealing with any error over them, as a
       // press on it is (transport/errors.js, `passErrorsAt`).
       intent.handoff(() => {
-        getService(Errors).passErrorsAt(field);
+        getService(Errors).passErrorsAt(field, place.context);
         if (within && within !== box) focusDestination(within, "return");
         else focusDestination(field, "move", { caret: place.selection });
       });
@@ -259,21 +265,31 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  return {
-    command: {
-      id: "writing.resume",
-      keys: ["i"],
-      title: "Resume writing",
-      touch: "Resume writing",
-      menu: "keys",
-      travels: true,
-      when: (get) => get(hasWritingPlaceAtom),
-      run: () => {
-        leavePageModes();
-        return resume();
+  declareKeys(
+    Atom.make((get)                      => [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "writing.resume",
+            title: "Resume writing",
+            keys: [],
+            through: { command: GO_TO_OPEN, binding: "i" },
+            does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+            travels: true,
+            touch: { words: "Resume writing", group: "keys" },
+          },
+        ],
       },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      sayRan(row, binding);
+      leavePageModes();
+      void resume();
     },
-    resumeDraft,
-    showDraft,
-  };
+  );
+  return { resumeDraft, showDraft };
 }

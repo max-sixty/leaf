@@ -64,7 +64,7 @@ test("resolveCard follows a thread moved to another row and marks moved=true", (
   assert.equal(resolved.moved, true);
 });
 
-test("resolveCard returns null once a widget seat claims the thread", () => {
+test("resolveCard returns null once a widget's outlet seats the thread", () => {
   const entry = entryWithThreads("e1", "p1", [threadItem("t1")]);
   assert.equal(resolveCard(intentFor("e1", "t1"), [entry], new Set(["t1"])), null);
 });
@@ -150,7 +150,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     carriedByPass: false,
     inventory: [sectionEntry],
     targetThreadIds: ["t1"],
-    claimed: new Set(),
+    seated: new Set(),
     standing: { id: "t1", resolved: false },
     room: true,
     accompaniesOnMove: () => true,
@@ -169,7 +169,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
     targetThreadIds: ["t2"],
-    claimed: new Set(),
+    seated: new Set(),
     standing: { id: "t1", resolved: true },
     room: true,
     accompaniesOnMove: () => false,
@@ -185,7 +185,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
     targetThreadIds: ["t2"],
-    claimed: new Set(),
+    seated: new Set(),
     standing: { id: "t1", resolved: true },
     room: true,
     accompaniesOnMove: () => false,
@@ -194,19 +194,19 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   assert.equal(advancedElsewhere.kind, "advance");
   assert.equal(advancedElsewhere.landing, "none");
 
-  const claimedBySeat = decideCardTransition({
+  const seatedInOutlet = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
     carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
     targetThreadIds: ["t1"],
-    claimed: new Set(["t1"]),
+    seated: new Set(["t1"]),
     standing: { id: "t1", resolved: false },
     room: true,
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.deepEqual(claimedBySeat, { kind: "close", landing: "none" });
+  assert.deepEqual(seatedInOutlet, { kind: "close", landing: "none" });
 
   const closedLastFromCard = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
@@ -214,7 +214,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     carriedByPass: false,
     inventory: [],
     targetThreadIds: [],
-    claimed: new Set(),
+    seated: new Set(),
     standing: { id: "t1", resolved: true },
     room: true,
     accompaniesOnMove: () => false,
@@ -228,7 +228,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
     targetThreadIds: ["t1"],
-    claimed: new Set(),
+    seated: new Set(),
     standing: { id: "t1", resolved: false },
     room: false,
     accompaniesOnMove: () => false,
@@ -243,7 +243,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
     carriedByPass: false,
     inventory: [],
     targetThreadIds: [],
-    claimed: new Set(),
+    seated: new Set(),
     room: true,
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),

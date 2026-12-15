@@ -3,12 +3,20 @@
    wiring hands back. A thread's reply box and a message's rewrite wire their own fields
    from below the composer, so the contract is named here. */
 
-import type { Cell } from "../base/command-declaration.js";
 import type { AtomRead } from "../base/state-atom.js";
-import type { Command } from "../dom/keyboard/bindings.js";
+import type { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { Atom, Html } from "/vendor/effect-ui.js";
 import type { DraftDrawing } from "../../types/domain.js";
 import type { View } from "effect/ui";
+
+/** A field that may follow the page: a value, or a function of the page read through the
+ *  `get` it is given, so whatever reads the field reads it again as what it read moves. */
+export type Cell<T> = T | ((get: AtomRead) => T);
+/** What a field holds as data another field takes up: its words, with whatever else its
+ *  kind keeps, as `<leaf-text>` keeps its caret and undo history
+ *  (annotations/composing/text-field.js, `FieldHeld`). */
+export type HeldField = { readonly text: string };
+
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 export type InputField = HTMLElement & {
@@ -21,7 +29,9 @@ export type InputField = HTMLElement & {
     redo: (host: HTMLElement) => void,
   ) => void;
   restartHistory: () => void;
-  restore?: (from: InputField) => void;
+  putAhead: (words: string) => void;
+  readonly held?: HeldField;
+  adopt?(held: HeldField): void;
 };
 export type Sender = (
   text: string,
@@ -65,16 +75,22 @@ export type InputOptions = {
     undoStroke: () => unknown;
     remove: () => unknown;
   } | null;
-  rows?: readonly Command[];
+  /** Keys the box answers on its words beyond sending (key-reading.js, `KeyRow`), as they
+   *  stand now in `box`, read through `get`, and what a press of one does. */
+  keys?: {
+    rows: (get: AtomRead, box: InputSync) => readonly KeyRow[];
+    press: (command: string) => unknown;
+  } | null;
   /** Additional submit bindings beyond Enter / Mod+Enter (such as Mod+s in editors). */
   extraSubmitKeys?: readonly string[];
   submitIn?: HTMLElement | null;
   sentMedia?: boolean;
   fieldNodes?: readonly Element[];
   lasting?: boolean;
-  /** Shared dictation session key across surfaces of one logical draft, such as a
-   *  thread reply whose editor remounts as its thread moves between surfaces. */
-  dictationKey?: string;
+  /** The editing session the box presents (records/editor-sessions.js), shared by every
+   *  field of one draft across the surfaces it moves between, as a thread's reply is;
+   *  a box naming none presents a session of its own. */
+  session?: string;
 };
 export type InputSync = {
   (): void;
@@ -83,7 +99,7 @@ export type InputSync = {
   closed: (get: AtomRead) => boolean;
   hasMedia: () => boolean;
   arrive: () => void;
-  load: (value: string) => void;
+  load: (value: string, ahead?: string) => void;
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
@@ -94,4 +110,17 @@ export type InputSync = {
   covered: (get: AtomRead) => { frame: HTMLElement; key: HTMLElement } | null;
 };
 export type WireInput = (field: InputField, options: InputOptions) => InputSync;
-export {};
+
+/** Where a wired field carries its seam (`InputSync`). A reader outside the composer
+ *  reaches the seam through it without loading the composer, and so without defining
+ *  `leaf-text`, as the page's key vocabulary does (panel/page-keys/go-to-sequence.js). */
+export const INPUT_DRAFT = Symbol("composition draft");
+type Wired = (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined;
+// Ask a wired field to paint again, as its own `sync()` does, where what its hint or
+// name reads has changed and the caller holds the field rather than its wiring.
+export const syncInput = (ta: Wired) => ta?.[INPUT_DRAFT]?.();
+// Whether a wired box takes no words now (`closed`), as the panel's field while a
+// stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
+// also sets on a box that `c` may still move to another passage.
+export const takesNoWords = (get: AtomRead, ta: Wired) =>
+  Boolean(ta?.[INPUT_DRAFT]?.closed(get));

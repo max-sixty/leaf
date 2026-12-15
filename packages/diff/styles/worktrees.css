@@ -173,14 +173,6 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   grid-column: 4 / -1;
 }
 
-.lf-worktree-additions {
-  color: var(--lf-ok-ink);
-}
-
-.lf-worktree-deletions {
-  color: var(--lf-danger-ink);
-}
-
 /* The label and the path, set in the sans and the mono, stand on one baseline. */
 .lf-worktree-path {
   margin-block-start: var(--lf-sp-3);
@@ -295,27 +287,32 @@ lf-worktree dd {
   }
 }
 
-lf-worktree:not([data-lf-rendered]) {
+/* A worktree whose evidence stands directly in it, as written, rather than in the
+   disclosure its view draws: on a page without scripts, while it loads and where it
+   fails. */
+lf-worktree:not(:has(> .lf-worktree-disclosure)) {
   display: block;
   padding-inline: var(--lf-sp-4);
 }
-html[data-lf-interactive] lf-worktree:not([data-lf-rendered])::before {
+/* While it loads (`inert`), a worktree holds the room its summary, and its path where
+   it stands open, will take, and a collection the room of its totals. */
+html[data-lf-interactive] lf-worktree[inert]::before {
   content: "";
   display: block;
   block-size: max(4rem, var(--lf-aim-floor));
 }
-html[data-lf-interactive] lf-worktree[open]:not([data-lf-rendered]) {
+html[data-lf-interactive] lf-worktree[open][inert] {
   padding-block-end: var(--lf-sp-4);
 }
-html[data-lf-interactive] lf-worktree[open]:not([data-lf-rendered])::before {
+html[data-lf-interactive] lf-worktree[open][inert]::before {
   /* The path adds its line and top gap after the fixed summary. */
   font: var(--lf-font-small);
   block-size: calc(max(4rem, var(--lf-aim-floor)) + var(--lf-sp-3) + 1lh);
 }
-html[data-lf-interactive] lf-worktree:not([open]):not([data-lf-rendered]) > * {
+html[data-lf-interactive] lf-worktree:not([open])[inert] > * {
   display: none;
 }
-html[data-lf-interactive] lf-worktree-diffs:not([data-lf-rendered])::before {
+html[data-lf-interactive] lf-worktree-diffs[inert]::before {
   content: "";
   grid-column: 1 / -1;
   font: var(--lf-font-title);

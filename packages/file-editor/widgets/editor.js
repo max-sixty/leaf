@@ -59,8 +59,7 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
   ".cm-content": { caretColor: "var(--lf-accent)" },
-  // Its wrapped rows' mark stands past this padding (`hangs`).
-  ".cm-line": { padding: "0 .85rem", "--lf-pre-line-inset": ".85rem" },
+  ".cm-line": { padding: "0 .85rem" },
   // A line another writer changed (`written`), tinted and barred in the accent.
   ".cm-line.lf-written": {
     background:
@@ -200,8 +199,8 @@ const loadLanguage = (name        ) => {
   }
   return pending;
 };
-// Each line in view is a line of code whose wrapped rows hang from its indent behind a
-// mark, as a code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
+// Each line in view is a line of code whose wrapped rows hang from its indent, as a
+// code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
 // wraps onto reads as the rest of that line: started at the editor's edge, it read as a
 // line of its own, and in YAML as a new top-level key. The line states its hang
 // (`--lf-code-hang`), which CSS can't count, from its leading spaces and tabs at the
@@ -405,8 +404,13 @@ export function createEditor(
     readOnly = false,
     label = "File contents",
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
+    keys = {},
     onChange,
   }
+
+
+
+
 
 
 
@@ -418,7 +422,9 @@ export function createEditor(
 ) {
   const editable = new Compartment(),
     language = new Compartment(),
-    hint = new Compartment();
+    hint = new Compartment(),
+    keyed = new Compartment();
+  let shownKeys = keys;
   let shownHint = "";
   let readonly = readOnly,
     shownLanguage                            = null,
@@ -474,6 +480,7 @@ export function createEditor(
           autocapitalize: "off",
           autocomplete: "off",
         }),
+        keyed.of(EditorView.contentAttributes.of(shownKeys)),
         editable.of(readonlyExtension()),
         EditorView.lineWrapping,
         hangs,
@@ -570,6 +577,19 @@ export function createEditor(
       shownHint = text;
       view.dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
     },
+    // The attributes of the widget's keys as they stand now.
+    set keys(value                                  ) {
+      const names = Object.keys(value);
+      if (
+        names.length === Object.keys(shownKeys).length &&
+        names.every((name) => shownKeys[name] === value[name])
+      )
+        return;
+      shownKeys = value;
+      view.dispatch({
+        effects: keyed.reconfigure(EditorView.contentAttributes.of(value)),
+      });
+    },
     set readOnly(value         ) {
       if (readonly === value) return;
       readonly = value;
@@ -609,6 +629,7 @@ export function createEditor(
         effects: [
           editable.reconfigure(readonlyExtension()),
           hint.reconfigure(shownHint ? placeholder(shownHint) : []),
+          keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
           languageEffect(langForPath(name)),
         ],
       }).state;

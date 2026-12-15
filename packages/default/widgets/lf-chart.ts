@@ -8,8 +8,9 @@
  * pending targets coalesce; clearing one after its reply lets the next identical
  * gesture run again. A replacement supersedes a target the surface hasn't acted
  * on. A fresh surface waits for its drawing before it acts on an outstanding
- * target. The surface also owns the parts that Leaf reads from its SVG,
- * and hears the pointer and focus on the chart it stands in.
+ * target. The surface, a Mount on the box Plot draws in, also owns the parts that
+ * Leaf reads from its SVG and hears the pointer over the drawing. Focus is the
+ * chart's own element's: a Mount there hears it arrive, and the view hears it leave.
  * A failed drawing shows its diagnostic over its source.
  *
  * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
@@ -27,7 +28,9 @@
  */
 import {
   Effect,
+  FiberHandle,
   Html,
+  ListNavigation,
   Mount,
   Queue,
   Schema,
@@ -36,19 +39,22 @@ import {
 } from "/vendor/effect-ui.js";
 import type { Component } from "/vendor/effect-ui.js";
 import {
+  Announce,
+  Busy,
   declare,
   defineWidget,
-  Contribute,
-  Announce,
-  HoldPresentation,
+  drawRoot,
+  WalkStop,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
-import { layoutChanged, WALK } from "/runtime/lib/widget-events.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   AXIS,
   ChartDrawing,
@@ -89,14 +95,12 @@ const PlotInfo = Schema.Struct({
   lengths: Schema.Array(Schema.Number),
   height: Schema.Number,
 });
-const Move = Schema.Literals([
-  "previous",
-  "next",
-  "first",
-  "last",
-  "previous-series",
-  "next-series",
-]);
+// The arrows along the plotted axis step through a series' points, and the arrows
+// across it change series.
+const axes = (axis: typeof PlotInfo.Type.axis) =>
+  axis === "y"
+    ? ({ along: "vertical", across: "horizontal" } as const)
+    : ({ along: "horizontal", across: "vertical" } as const);
 const CrossTarget = Schema.Struct({ from: PointIndex, series: Schema.Number });
 const WalkTarget = Schema.Struct({
   point: PointIndex,
@@ -123,7 +127,7 @@ const Message = UiSchema.TaggedEnum({
   Focused: { stepped: Schema.Boolean },
   Blurred: {},
   PartFocused: { point: PointKey },
-  Stepped: { move: Move },
+  Stepped: { key: Schema.String },
   Landed: { crossing: CrossTarget, point: PointKey },
   Presented: { said: Schema.NullOr(Said) },
   Dismissed: {},
@@ -131,57 +135,56 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 
+// Every drawing awaits the one promise the first load made. In Chromium and Firefox an
+// `import()` call resumes its caller a task later even once the bundle has loaded, so a
+// redraw would paint a frame after the resize that asked for it.
 let plotReady: Promise<PlotBundle> | undefined;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
-// Focus landing on the chart, as Leaf's reading of where the user is tells it, until
-// `signal` aborts.
-function followFocus(
-  host: HTMLElement,
-  send: (message: Msg) => void,
-  signal: AbortSignal,
-) {
-  const focus = (stepped: boolean) =>
-    queueMicrotask(() => {
-      if (!signal.aborted && host.matches(":focus-visible"))
-        send(Message.Focused({ stepped }));
-    });
-  return Effect.acquireRelease(
-    Effect.sync(() =>
-      onCurrentLocation((node, cause) => {
-        if (node === host) focus(cause === "step");
-      }),
-    ),
-    (release) => Effect.sync(release),
-  );
-}
+// Focus landing on the chart's own element, as Leaf's reading of where the user is
+// tells it.
+const FollowFocus = Mount.makeStream("FollowChartFocus", {}, (host: HTMLElement) =>
+  listenEvents<Msg>((send, signal) =>
+    onCurrentLocation((node, cause) => {
+      if (node !== host) return;
+      queueMicrotask(() => {
+        if (!signal.aborted && host.matches(":focus-visible"))
+          send(Message.Focused({ stepped: cause === "step" }));
+      });
+    }),
+  ),
+);
 
+// Where a key's step landed: the words a listener hears, and the walk stop, the shape
+// Plot drew for the point, or the drawing where it drew none, with its place among the
+// series, whose first and last points bound it. The ends take ids under `ring` and
+// their series where Plot gave them none, for the place to name them by.
 function walkPlace(
   drawing: ChartDrawing,
   { point, position, total }: typeof WalkTarget.Type,
+  ring: string,
 ) {
   const landed = drawing.point(point);
-  if (!landed) return "";
+  if (!landed) return null;
   const { reading, nodes } = drawing;
   const series = reading.series[landed.series] ?? [];
-  const end = (point: Point | undefined) =>
-    point && drawing.part(POINT + datumOf(point), () => point)?.element;
-  const target = shapeOf(reading, landed) ?? nodes.svg;
-  target.dispatchEvent(
-    new CustomEvent(WALK, {
-      bubbles: true,
-      composed: true,
-      detail: {
-        noun: "Point",
-        position,
-        total,
-        list: [end(series[0]), end(series.at(-1))],
-      },
-    }),
-  );
-  return [pointWords(landed), `Point ${position} of ${total}`]
-    .filter(Boolean)
-    .join(", ");
+  const end = (point: Point | undefined, which: string) => {
+    const element = point && drawing.part(POINT + datumOf(point), () => point)?.element;
+    return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
+  };
+  const place = {
+    noun: "Point",
+    position,
+    total,
+    step: 0,
+    list: [end(series[0], "first"), end(series.at(-1), "last")] as const,
+  };
+  return {
+    words: [pointWords(landed), `Point ${position} of ${total}`]
+      .filter(Boolean)
+      .join(", "),
+    stop: { node: shapeOf(reading, landed) ?? nodes.svg, place },
+  };
 }
 
 const ChartSurface = Mount.makeStream(
@@ -195,14 +198,31 @@ const ChartSurface = Mount.makeStream(
       by: By,
     },
   },
-  (node: HTMLDivElement, initial, changes) =>
+  // The box Plot's drawing stands in, inside the chart's own element.
+  (node: HTMLElement, initial, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const host = node.closest<HTMLElement>("lf-chart")!;
-        const controller = new AbortController();
-        const { signal } = controller;
+        const signal = yield* Effect.abortSignal;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding<void>(1);
+        // The walk stop a key's step landed on, while the reader stays at its point.
+        // Each step stands it afresh on the node it landed on, so a step onto the point
+        // the last one reached is a step of its own, and the handle closes the last
+        // stop's scope as the next stands, the reader leaves the point or a drawing
+        // replaces its shape.
+        const standAt = yield* FiberHandle.makeRuntime<never, never, void>();
+        const stand = (landed: ReturnType<typeof walkPlace>) =>
+          void standAt(
+            landed
+              ? Effect.scoped(
+                  Mount.run(WalkStop, {
+                    node: landed.stop.node,
+                    args: landed.stop.place,
+                    send: () => Effect.void,
+                  }),
+                )
+              : Effect.void,
+          );
         let shown = initial;
         let drawing: ChartDrawing | undefined;
         let presented: Point | null = null;
@@ -213,7 +233,6 @@ const ChartSurface = Mount.makeStream(
         let width = 0;
         let height = 0;
         let legendHeight = 0;
-        let asked = false;
         let frame = 0;
         let settled = false;
         const settle = () => {
@@ -229,7 +248,8 @@ const ChartSurface = Mount.makeStream(
           width = next;
           if (drawing) draw();
           else {
-            height = box.height || Number(host.getAttribute("data-height")) || 400;
+            // The box holds the height the chart states, or 400px (chart.css).
+            height = box.height || 400;
             // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);
@@ -249,13 +269,11 @@ const ChartSurface = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            controller.abort();
             room.disconnect();
             legend.disconnect();
             cancelRender(frame);
             drawing = undefined;
-            keeps(host, "tabindex", null);
-            if (asked && host.isConnected) layoutChanged(host);
+            if (node.isConnected) layoutChanged(node);
           }),
         );
 
@@ -289,26 +307,20 @@ const ChartSurface = Mount.makeStream(
             }),
           );
         };
-        host.addEventListener("pointermove", aim, { signal, passive: true });
-        host.addEventListener(
+        node.addEventListener("pointermove", aim, { signal, passive: true });
+        node.addEventListener(
           "pointerover",
           (event) => {
             if (event.pointerType !== "mouse") aim(event);
           },
           { signal, passive: true },
         );
-        host.addEventListener("pointerleave", leave, { signal });
-        host.addEventListener("blur", () => send(Message.Blurred()), { signal });
-        yield* followFocus(host, send, signal);
+        node.addEventListener("pointerleave", leave, { signal });
 
         declare(node, {
           lfParts: {
-            read: () => {
-              asked = true;
-              return drawing?.parts() ?? [];
-            },
+            read: () => drawing?.parts() ?? [],
             find: (id) => {
-              asked = true;
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
               return plot?.part(id, () => {
@@ -319,9 +331,10 @@ const ChartSurface = Mount.makeStream(
             at: (target) => {
               if (!drawing) return null;
               const near = drawing.point(shown.at ?? shown.away);
-              // Focus takes the point the keys reached, or what the pointer is on
-              // unless the reader let its point go; the pointer takes what it is on.
-              if (target !== host || !host.matches(":focus"))
+              // Focus on the chart, whose element holds the drawing, takes the point
+              // the keys reached, or what the pointer is on unless the reader let its
+              // point go; the pointer takes what it is on.
+              if (!target.contains(node) || !target.matches(":focus"))
                 return drawing.partUnder(target, pointer, near);
               if (shown.by !== "pointer") {
                 const point = drawing.point(shown.at);
@@ -370,7 +383,9 @@ const ChartSurface = Mount.makeStream(
           }
           if (walk && !sameWalk(walk, before.walk)) {
             walked = plot.point(walk.point);
-            send(Message.Walked({ walk, words: walkPlace(plot, walk) }));
+            const landed = walkPlace(plot, walk, shown.ring);
+            stand(landed);
+            send(Message.Walked({ walk, words: landed?.words ?? "" }));
           }
         };
 
@@ -384,10 +399,7 @@ const ChartSurface = Mount.makeStream(
             drawing.present(at, drawing.point(next.away));
             if (presented !== at) {
               if (walked && !next.walk) {
-                const target = shapeOf(drawing.reading, walked) ?? drawing.nodes.svg;
-                target.dispatchEvent(
-                  new CustomEvent(WALK, { bubbles: true, composed: true }),
-                );
+                stand(null);
                 walked = null;
               }
               present(at);
@@ -401,20 +413,19 @@ const ChartSurface = Mount.makeStream(
         queueMicrotask(() => {
           if (signal.aborted) return;
           let immediate = false;
-          measure(host, () => {
+          measure(node, () => {
             immediate = true;
             if (signal.aborted) return;
             if (!settled) send(Message.StartedDrawing());
-            room.observe(host);
+            room.observe(node);
           });
           if (!immediate && !settled) send(Message.Settled());
         });
 
         let compiled: { source: string; body: Function } | undefined;
-        let bundle: PlotBundle | undefined;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
-            bundle ??= yield* Effect.promise(loadPlot);
+            const bundle = yield* Effect.promise(loadPlot);
             const { source } = shown;
             if (compiled?.source !== source) {
               compiled = { source, body: compile(source) };
@@ -438,22 +449,22 @@ const ChartSurface = Mount.makeStream(
               away: again(shown.away),
             };
             drawing = next;
+            if (walked) stand(null);
             walked = null;
             next.nodes.dot.id = shown.ring;
             present(next.point(points.at));
             next.present(presented, next.point(points.away));
             node.replaceChildren(next.nodes.built);
             const { axis, series } = next.reading;
-            keeps(host, "tabindex", series.length ? "0" : null);
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;
             if (!hasLegend) settle();
-            if (hasLegend || asked)
-              nextRender(() => {
-                if (signal.aborted || drawing !== next) return;
-                if (hasLegend) legend.observe(next.nodes.built);
-                if (asked) layoutChanged(host);
-              });
+            // Its parts stand where this drawing put them once it renders.
+            nextRender(() => {
+              if (signal.aborted || drawing !== next) return;
+              if (hasLegend) legend.observe(next.nodes.built);
+              layoutChanged(node);
+            });
             send(
               Message.Drawn({
                 info: { axis, lengths: series.map((run) => run.length), height },
@@ -504,27 +515,26 @@ function land($: Update, point: Key) {
 
 const rows = (info: typeof PlotInfo.Type | null) => {
   if (!info?.lengths.length) return [];
-  const [back, ahead, before, after]: [string, string, string, string] =
-    info.axis === "y"
-      ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
-      : ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-  const moves: Array<[typeof Move.Type, string, string]> = [
-    ["previous", "Previous point", back],
-    ["next", "Next point", ahead],
+  const { along, across } = axes(info.axis);
+  const point = ListNavigation.arrowKeys(along);
+  const series = ListNavigation.arrowKeys(across);
+  const moves: Array<[string, string, string]> = [
+    ["previous", "Previous point", point.previous],
+    ["next", "Next point", point.next],
     ["first", "First point", "Home"],
     ["last", "Last point", "End"],
   ];
   if (info.lengths.length > 1)
     moves.push(
-      ["previous-series", "Previous series", before],
-      ["next-series", "Next series", after],
+      ["previous-series", "Previous series", series.previous],
+      ["next-series", "Next series", series.next],
     );
   return moves.map(([move, title, key]) => ({
     id: "chart." + move,
     title,
     keys: [key],
     repeat: key.startsWith("Arrow"),
-    message: Message.Stepped({ move }),
+    message: Message.Stepped({ key }),
   }));
 };
 
@@ -573,37 +583,42 @@ export const Chart = Html.component({
       });
     },
     PartFocused: ($, { point }) => choose($, point, "placed"),
-    Stepped: ($, { move }) => {
+    Stepped: ($, { key }) => {
       const { info, at, place } = $.model;
       if (!info?.lengths.length) return $;
       const from = at ?? place;
-      if (!from) {
-        const last = (info.lengths[0] ?? 1) - 1;
-        return land($, move === "last" ? { series: 0, n: last } : firstPoint);
-      }
-      const { series, n } = from;
-      if (move === "previous-series" || move === "next-series") {
-        const next = series + (move === "previous-series" ? -1 : 1);
-        return info.lengths[next]
-          ? $.evolve({ crossing: { from, series: next }, walk: null })
-          : land($, from);
-      }
-      const last = (info.lengths[series] ?? 1) - 1;
-      const index =
-        move === "first"
-          ? 0
-          : move === "last"
-            ? last
-            : Math.max(0, Math.min(last, n + (move === "previous" ? -1 : 1)));
-      return land($, { series, n: index });
+      // The chart's own start: with no point, every key but End enters at the first
+      // point, where ListNavigation would enter the backward arrow at the last.
+      if (!from && key !== "End") return land($, firstPoint);
+      const point = from ?? { series: 0, n: -1 };
+      const { along, across } = axes(info.axis);
+      const last = (info.lengths[point.series] ?? 1) - 1;
+      const n = ListNavigation.target(key, {
+        at: point.n,
+        last,
+        orientation: along,
+        loop: "none",
+      });
+      if (n !== undefined) return land($, { series: point.series, n });
+      // A step past either end finds no series (`escape`), and the point stays put.
+      const series =
+        ListNavigation.target(key, {
+          at: point.series,
+          last: info.lengths.length - 1,
+          orientation: across,
+          loop: "escape",
+        }) ?? -1;
+      return info.lengths[series]
+        ? $.evolve({ crossing: { from: point, series }, walk: null })
+        : land($, point);
     },
     Landed: ($, { crossing, point }) =>
       sameCrossing($.model.crossing, crossing) ? land($, point) : $,
     Presented: ($, { said }) => $.evolve({ said }),
     // Escape lets go of the point the ring stands on, with its tooltip, and so does a
-    // press elsewhere on the page, which puts a standing tooltip away with an Escape
-    // (annotations/previews.js, `declarePreviewDismissal`). The keys step on from it, and
-    // the pointer reads it again once it has been to another.
+    // press, which puts a standing tooltip away as Escape does (dom/tooltip-keys.js).
+    // The keys step on from it, and the pointer reads it again once it has been to
+    // another.
     Dismissed: ($) => {
       const { at, by, over, place } = $.model;
       return choose($, null, "pointer", {
@@ -626,7 +641,7 @@ export const Chart = Html.component({
       .class("lf-chart-drawing")
       .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }));
-    const hold = waiting && HoldPresentation(h, {});
+    const hold = waiting && Busy(h, {});
     const tip =
       said &&
       by !== "placed" &&
@@ -635,13 +650,21 @@ export const Chart = Html.component({
         dismissed: Message.Dismissed(),
         ...said,
       });
-    const commands = rows(info);
-    return commands.length
-      ? h.div
-          .attr("data-lf-gen", "1")
-          .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
-          .children(hold, drawing, tip)
-      : h.div.attr("data-lf-gen", "1").children(hold, drawing, tip);
+    // The keys stand on the chart's own element, so they work wherever in it the user is.
+    return drawRoot(h, (root) =>
+      root
+        // A chart with points to step through takes a stop of its own.
+        .attr("tabindex", info?.lengths.length ? "0" : undefined)
+        .on("blur", Message.Blurred())
+        .onMount(FollowFocus())
+        .children(
+          withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
+            hold,
+            drawing,
+            tip,
+          ]),
+        ),
+    );
   },
 });
 

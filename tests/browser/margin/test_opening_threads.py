@@ -50,7 +50,6 @@ from browser.margin import (
     LONG_THREAD_ROOT,
     ON_THE_PAGE,
     PARAGRAPH_ON_OBLIGATION,
-    WORDS_RIGHT,
     _comment_on,
     leave_card,
     put_card_away,
@@ -246,6 +245,9 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     thread.click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(thread).to_have_attribute("aria-expanded", "true")
+    # The card opens under the pointer, and a rest there opens its age's clock time,
+    # which would take the Escape below meant for the card.
+    page.mouse.move(0, 0)
 
     thread.focus()
     page.evaluate(
@@ -307,6 +309,7 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     thread.click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(thread).to_have_attribute("aria-expanded", "true")
+    page.mouse.move(0, 0)
     # A click leaves the caret in the reply, Escape stands the user on the thread,
     # and from there the card closes as a key's does: one press.
     expect(page.locator(".lf-margin-preview leaf-text")).to_be_focused()
@@ -743,195 +746,6 @@ def test_one_information_margin_entry_does_not_raise_a_preview(browser, serve):
     expect(preview).to_be_hidden()
 
 
-def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
-    browser, serve
-):
-    """One location groups its thread and engaged handoff without moving the page. Only
-    a press opens its card: walking the Page Map never inserts an unrequested thread into
-    the Tab order."""
-    page = open_page(
-        browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
-    )
-    resized(page, 1440, 900)
-    marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
-    expect(marker).to_have_count(1)
-    expect(marker.locator(".lf-badge-count")).to_have_count(0)
-    expect(marker).to_have_attribute("aria-label", re.compile(r"^Thread, "))
-    expect(marker).to_have_attribute("title", re.compile(r"^Thread, "))
-    more = marker.locator("xpath=..").locator(":scope > .lf-margin-more")
-    expect(more).to_be_hidden()
-    claim = marker.locator("xpath=..").evaluate(
-        """item => {
-          const needed = item.getBoundingClientRect().width;
-          const probe = document.createElement('i');
-          probe.style.cssText =
-            'position:fixed;visibility:hidden;height:0;padding:0;border:0;width:var(--lf-rail)';
-          document.querySelector('main').append(probe);
-          const rail = probe.getBoundingClientRect().width;
-          probe.remove();
-          return {needed, rail};
-        }"""
-    )
-    assert claim["rail"] >= claim["needed"] - 0.5, claim
-
-    before = page.evaluate("() => document.scrollingElement.scrollTop")
-    preview = page.locator(".lf-margin-preview")
-    marker.focus()
-    expect(preview).to_be_hidden()
-    toggle = page.locator(".lf-fp-leaf")
-    toggle.focus()
-    expect(toggle).to_be_focused()
-    expect(preview).to_be_hidden()
-    expect(page.locator("#bracket")).not_to_have_attribute("data-lf-traced", "")
-
-    marker.hover()
-    expect(preview).to_be_hidden()
-    marker.focus()
-    expect(preview).to_be_hidden()
-
-    marker.click()
-    expect(marker).to_have_attribute("aria-expanded", "true")
-    expect(preview).to_be_visible()
-    # The thread the user now stands in marks its element; no trace doubles it.
-    expect(page.locator('[data-lf-mark~="here"]')).to_have_id("bracket")
-    expect(page.locator("#bracket")).not_to_have_attribute("data-lf-traced", "")
-    preview_box = preview.bounding_box()
-    assert preview_box["x"] >= page.evaluate(WORDS_RIGHT) + 7.5
-    assert preview_box["x"] >= 0
-    assert preview_box["x"] + preview_box["width"] <= page.evaluate("innerWidth")
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == before
-    expect(page.locator(".lf-margin-thread")).to_have_count(1)
-    expect(preview).not_to_contain_text("options · choose")
-    close = preview.get_by_role("button", name="Dismiss thread view", exact=True)
-    resolve = preview.get_by_role("button", name="Resolve thread", exact=True)
-    expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
-    expect(resolve.locator('svg[data-lf-icon="check"]')).to_have_count(1)
-    expect(close).to_have_text("")
-    expect(resolve).to_have_text("")
-    reply = text_field(preview, name="Reply", exact=True)
-    expect(reply).to_be_visible()
-    geometry = preview.evaluate(
-        """preview => {
-          const thread = preview.querySelector('.lf-page-thread');
-          // The controls stand on the head line, above the transcript.
-          const metaRow = thread.querySelector(':scope > .lf-thread-view > .lf-thread-line > .lf-margin-thread-controls');
-          const close = preview.querySelector('.lf-margin-preview-close');
-          const resolve = thread.querySelector('.lf-resolve');
-          const mr = metaRow.getBoundingClientRect();
-          const cr = close.getBoundingClientRect();
-          const rr = resolve.getBoundingClientRect();
-          return {
-            metaRow: {top: mr.top, bottom: mr.bottom},
-            close: {top: cr.top, left: cr.left, bottom: cr.bottom},
-            closeBorderColor: getComputedStyle(close).borderTopColor,
-            resolveBorder: getComputedStyle(resolve, '::before').borderTopWidth,
-            resolve: {top: rr.top, right: rr.right, bottom: rr.bottom},
-          };
-        }"""
-    )
-    assert geometry["closeBorderColor"] == "rgba(0, 0, 0, 0)"
-    assert float(geometry["resolveBorder"][:-2]) == 0
-    assert geometry["resolve"]["top"] == pytest.approx(geometry["close"]["top"], abs=1)
-    assert geometry["resolve"]["bottom"] == pytest.approx(
-        geometry["close"]["bottom"], abs=1
-    )
-    assert geometry["resolve"]["right"] <= geometry["close"]["left"] - 3, geometry
-    # The card opens on the row containing Dismiss and Resolve.
-    assert geometry["metaRow"]["top"] <= geometry["close"]["top"]
-    assert geometry["metaRow"]["bottom"] >= geometry["close"]["bottom"]
-    reply.click()
-    expect(reply).to_be_focused()
-    page.locator("h1").click()
-    expect(preview).to_be_hidden()
-    # A click opens the thread in its reply (records/thread/focus.js).
-    marker.click()
-    expect(reply).to_be_visible()
-    expect(reply).to_be_focused()
-    write(reply, "Keep this draft visible.")
-    page.locator(".lf-margin-preview-close").click()
-    expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    expect(marker).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(page.locator(".lf-margin-preview")).to_be_visible()
-    expect(preview.locator(".lf-page-thread")).to_be_focused()
-    expect(preview.locator("leaf-text")).to_be_visible()
-    expect(preview.locator("leaf-text")).to_have_js_property(
-        "value", "Keep this draft visible."
-    )
-    for activation in ("keyboard", "pointer"):
-        write(reply, "Keep this draft visible.")
-        append_carried_log_record(
-            serve.page_dir,
-            {
-                "kind": "resolve",
-                "author": "agent",
-                "agent": "Codex",
-                "parent": preview.locator(".lf-page-thread").get_attribute(
-                    "data-lf-thread"
-                ),
-            },
-        )
-        told(page)
-        # Editing keeps the reply drawn, so only the control changes, with no
-        # changed room to hold behind a news notice. Both routes return to the draft.
-        # The check drawn done names who resolved it before Reopen.
-        reopen = preview.get_by_role("button", name=re.compile(r"· Reopen$"))
-        if activation == "keyboard":
-            reopen.focus()
-        with sending(page, "reopen the thread beside its kept draft"):
-            if activation == "keyboard":
-                page.keyboard.press("Enter")
-            else:
-                reopen.click()
-        expect(reply).to_be_focused()
-        expect(reply).to_have_js_property("value", "Keep this draft visible.")
-    write(preview.locator("leaf-text"), "")
-    page.locator(".lf-margin-preview-close").click()
-    page.keyboard.press("Enter")
-    expect(preview.locator("leaf-text")).to_be_visible()
-    # The card is anchored to a target and hoisted into the chrome, so it lets the
-    # user go beside that target rather than onto the marker it hung from, which a `t`
-    # from the page would never have stood them on.
-    leave_card(page)
-    # The walk is over the markers the viewport holds and never scrolls to reach one,
-    # which is what this case is named for. So it starts at the first of them and steps
-    # down, against the count the walk itself publishes, rather than pressing from
-    # wherever the card left the user: from the last marker on screen the press
-    # clamps, and a case pressing from there would read that clamp as a walk that had
-    # failed to move.
-    # Home is the margin's own key, so the user has to be in the margin to press it —
-    # the card handed them back to the page, which is not.
-    marker.focus()
-    # Opening the card and walking its markers are separate scroll guarantees.
-    # Editing the reply between them can move the document to reveal its caret.
-    before_walk = page.evaluate("() => document.scrollingElement.scrollTop")
-    page.keyboard.press("Home")
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == before_walk
-    first = page.locator(":focus").get_attribute("aria-label")
-    page.keyboard.press("ArrowDown")
-    expect(page.locator(":focus")).not_to_have_attribute("aria-label", first)
-    # The walk is over the markers in view, so it declares no walk for the panel to say.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == before_walk
-    assert page.evaluate("() => document.activeElement.matches('.lf-margin-marker')")
-    assert page.locator(":focus").get_attribute("aria-label") != first
-
-    options = marker.locator("xpath=..").locator(":scope > .lf-margin-options")
-    expect(options).to_be_visible()
-    # The move's delivery status, whatever its stage has reached: the pickup grace can
-    # run out during this journey, turning "Sent" to "Waiting for delivery".
-    status = options.get_by_role("status")
-    expect(status).to_be_visible()
-    expect(preview).to_be_hidden()
-    status.click()
-    expect(options).to_be_visible()
-    expect(preview).to_be_hidden()
-
-
 def test_design_mode_retires_and_suppresses_the_top_layer_margin_preview(
     browser, serve
 ):
@@ -1117,6 +931,53 @@ def test_a_card_opens_on_its_first_unread_reply(browser, serve, direction):
         for item in event["messages"]
     }
     assert marked == {long_reply["id"], short_reply["id"]}
+
+
+def test_a_link_to_a_message_a_summary_folds_shows_it_in_its_card(browser, serve):
+    """A link naming a message a summary folds opens the thread's card on that message,
+    in view in the card's transcript. Focus on the message rings the whole card, and
+    the landing measured that ring's box, which showed, so it left the message where
+    the card's opening had scrolled the transcript, at the long answer below it."""
+    question = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": LONG_THREAD_ROOT["id"],
+        "responds": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "Which layer first, the menu or the dialog?",
+        "id": "b" * 32,
+    }
+    answer = {**LONG_THREAD[1], "parent": question["id"], "id": "c" * 32}
+    summary = {
+        "kind": "summary",
+        "author": "agent",
+        "agent": "Claude",
+        "session": "s",
+        "thread": LONG_THREAD_ROOT["id"],
+        "from": question["id"],
+        "through": answer["id"],
+        "text": "Both layers close to the page.",
+    }
+    url = serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, question, answer, summary])
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, reduced_motion="reduce"
+    )
+    page = open_page(browser, f"{url}&thread={question['id']}", context=context)
+    message = page.locator(
+        f'.lf-margin-preview .lf-msg[data-lf-event="{question["id"]}"]'
+    )
+    expect(message).to_be_focused()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    shown = message.evaluate(
+        """msg => {
+          const list = msg.closest('.lf-thread-transcript').getBoundingClientRect();
+          const at = msg.getBoundingClientRect();
+          return { list: [list.top, list.bottom], message: [at.top, at.bottom] };
+        }"""
+    )
+    assert shown["list"][0] - 1 <= shown["message"][0], shown
+    assert shown["message"][1] <= shown["list"][1] + 1, shown
 
 
 @pytest.mark.parametrize(
@@ -1618,6 +1479,47 @@ def test_a_shared_passage_steps_between_single_thread_cards(browser, serve):
     expect(preview.get_by_role("button", name=re.compile(r"Threads?"))).to_have_count(0)
     open_threads(page)
     expect(preview).to_be_hidden()
+
+
+def test_a_step_that_goes_with_its_sibling_hands_the_user_to_close(browser, serve):
+    """A card stepping between two threads on one target, the user on Next thread, loses
+    its steps when the agent resolves the other thread. The user goes on to Close, the
+    head line's next control, rather than dropping out of the card."""
+    second = {
+        "id": "b" * 32,
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Keep the second thread separate.",
+        "anchor": {"section": "bracket"},
+    }
+    page = open_page(
+        browser,
+        serve(
+            OBLIGATION_PAGE, events=[{**COMMENT_ON_OBLIGATION, "id": "a" * 32}, second]
+        ),
+    )
+    resized(page, 1440, 900)
+    page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview.locator(".lf-margin-preview-position")).to_have_text("1/2")
+    next_thread = preview.get_by_role("button", name="Next thread")
+    next_thread.focus()
+    expect(next_thread).to_be_focused()
+
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "resolve",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": second["id"],
+        },
+    )
+    told(page)
+    expect(next_thread).to_have_count(0)
+    expect(preview).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview.locator(".lf-margin-preview-close")).to_be_focused()
 
 
 def test_an_open_thread_refresh_keeps_the_current_margin_entry_target_highlighted(

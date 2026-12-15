@@ -63,12 +63,15 @@ export function createPendingLedger({
       const [attempt] = sending();
       return attempt ? handles.get(attempt) : null;
     },
-    /** The gestures refused with `entry`, each answered null here. */
+    /** The gestures refused with `entry`, each passed to `cover` and then answered null
+     * here, so whatever `cover` holds back is held before the gesture's sender hears. */
     refuse(
       entry: DeliveryHandle,
+      cover: (attempt: string) => void,
     ): { attempt: string; answer: Promise<Event | null> }[] {
       return applicationState.refuse(entry.event.attempt).flatMap((attempt) => {
         const handle = handles.get(attempt);
+        if (handle) cover(attempt);
         handle?.resolve(null);
         return handle ? [{ attempt, answer: handle.answer }] : [];
       });

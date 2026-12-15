@@ -59,16 +59,6 @@ export const coarsePointer = matchMedia("(pointer: coarse)");
 export const pressIsKeyboardActivation = (event         ) =>
   event.type === "click" && !event.detail;
 
-// An automatic revision activation replaces the document, not the user's pointer.
-// New input wins over a handoff captured by the departing document. A handoff from a
-// document whose runtime never started carries no pointer (features/version.js).
-export function restorePointer(point                                      ) {
-  if (x !== -1 || y !== -1 || !point) return;
-  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-  x = point.x;
-  y = point.y;
-}
-
 /** The DOM origin across shadow roots; a window-only event has no DOM source. */
 export const eventSource = (event       )              =>
   event.composedPath().find((node) => isNode(node)) ?? null;

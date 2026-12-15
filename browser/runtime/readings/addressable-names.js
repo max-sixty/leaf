@@ -4,46 +4,92 @@
  * surface shows for it away from the page (`addressableLabel`), and the word and label
  * an anchor on it shows (`sectionLabel`). Each reads authored words through the passage
  * reader, so generated chrome never names anything. The word for an element's kind is
- * the library's (lib/element-word.js, `addressableWord`).
+ * its widget module's where it gives one (`kindWord`), else the library's
+ * (lib/element-word.js, `addressableWord`).
  *
  * A name and a label are read by one rule from either form of an element (`Nameable`):
- * the element the page draws, or the authored Source a widget reads while it draws. The
- * Source holds only what the author wrote, so the words and holders a widget draws, and
- * the <label> the page matches to a form control, name an element only as drawn.
+ * the element the page draws, or the authored Source a widget reads while it draws. A
+ * control in the Source is named by the <label> HTML associates with it there, the one
+ * whose `for` names its id, else the label around it. The Source holds only what the
+ * author wrote, so the words and holders a widget draws are all that name an element
+ * only as drawn.
+ *
+ * What a widget's authored Source settles about it, its module says from that Source
+ * through options it registers with `defineWidget` (state/widget-output.js,
+ * `WidgetMeta`): the word for its kind (`word`) and the words that name it where its
+ * author gave it no name (`says`), as a suggestion is a rewrite that says "red → blue".
+ * A drawn widget is asked by the Source it was drawn from (`drawnFrom`).
  *
  * Each reading has one implementation, which takes `get` and reads an element's words
- * through it (passages.js, `elementReading`), so a reader that takes `get` follows the
- * settlements that take words off the page as well as the page as it is presented. A
- * form without `get` reads once (`readAtom`), for a caller such as a paint or a press. */
+ * through it (passages.js, `named`, `elementReading`). A reader that hands a Source
+ * element follows the page's Source, the settlements that take words off the page and
+ * the modules' options, whatever the page draws: what the author's markup settles is a
+ * fold of the Source. One that hands a drawn element reads what the page draws, as a
+ * widget or a script may draw an element no Source holds, and follows what the walk
+ * tells of the words it reads (`elementReading`), of how the elements it reads are put
+ * together (`followOwn`) and of what names a part (`followFiling`), as each naming it
+ * reads does. A form without `get` reads once (`readAtom`), for a caller such as a
+ * paint or a press. */
 import { isElementName } from "../state/registry-contract.js";
 import { registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
   elementReading,
+  followFiling,
+  followOwn,
   HEADING,
   named,
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { PAGE_OUTPUT_SCOPE, sourceParentsOf } from "../state/page-source.js";
-import { readSourceIndex } from "../state/widget-output.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sourceLabelsOf,
+  sourceParentsOf,
+} from "../state/page-source.js";
+import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
-import { AUTHORED, uiInside } from "../base/ui-marks.js";
+import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { excerptWords } from "../lib/words.js";
 import { readAtom,               } from "../base/state-atom.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 
+
+// The options a widget's module registers for an element's tag, and the Source it
+// reads them over: the element's own, or the one a drawn element was drawn from.
+const optionsFor = (get          , node          ) => {
+  const source = drawn(node) ? drawnFrom(node) : node;
+  return source ? { source, meta: get(widgetMetaAtom(source.tag)) } : null;
+};
+// The words a widget's module says name an element of its tag (`says`), or "".
+const widgetSays = (get          , node          ) => {
+  const options = optionsFor(get, node);
+  return options?.meta?.says?.(options.source, get) ?? "";
+};
 
 // The label is rooted at the addressable and reads its authored words. Generated annotation
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.
 const saysOf = (get          , addressable         ) =>
-  addressable.lfSays?.() || elementReading(get, addressable);
+  widgetSays(get, addressable) || elementReading(get, addressable);
 export const addressableSays = (addressable                            ) =>
   addressable ? saysOf(readAtom, addressable) : "";
+
+/** The word for an element's kind as Leaf names it, read through `get`: the
+ *  `aria-roledescription` its author gave it, else the word its widget's module gives
+ *  its kind from its Source (`word`), as a suggestion is a rewrite, else the library's
+ *  (lib/element-word.js, `addressableWord`). */
+export const kindWordWith = (get          , node                             ) => {
+  if (!node) return "";
+  const role = attributeOf(node, "aria-roledescription");
+  if (role) return role;
+  const options = optionsFor(get, node);
+  return options?.meta?.word?.(options.source) || addressableWord(node);
+};
+export const kindWord = (node                             ) =>
+  kindWordWith(readAtom, node);
 
 // What names an element, where the authoring contract gives it a name
 // (`skills/leaf/references/extending-leaf.md`, "Reading the page and content helpers"): the name its author
@@ -58,8 +104,9 @@ export const addressableSays = (addressable                            ) =>
 // for their sections" without saying which element is the section, and an element that
 // opens with its heading is the case where the two agree. No other element is named by
 // a heading inside it, and a <strong> names nothing. The words are the ones the author
-// wrote less a popover's (the `named` reading), so a gloss's explanation is no part of
-// a heading's name, and generated chrome names nothing: chrome inside the element,
+// wrote less a popover's and a tag chip's (the `named` reading), so neither a gloss's
+// explanation nor a "new" chip is part of a heading's name, and generated chrome names
+// nothing: chrome inside the element,
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names an obligation's
@@ -108,7 +155,7 @@ function firstIn(node          )                           {
   return null;
 }
 const tagsIn = (selector        )                      => new Set(selector.split(", "));
-const HEADING_TAGS = tagsIn(HEADING);
+export const HEADING_TAGS = tagsIn(HEADING);
 const SUMMARY_TAGS = tagsIn(SUMMARY);
 const CAPTION_TAGS = tagsIn(CAPTIONS);
 const SECTION_TAGS = tagsIn("section, article");
@@ -189,8 +236,8 @@ export const addressableName = (node                             ) =>
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
 // else its own caption, the `aria-label` its author gave it, or a control's <label>.
-// An element whose words are its own (a block of prose, anything holding text of its
-// own, or a module that answers `lfSays`) is otherwise named by them, cut short. Any other
+// An element its module names (a module's `says`), or whose words are its own (a block
+// of prose, anything holding text of its own), is otherwise named by them, cut short. Any other
 // element's words are its members' run together, a question's with its options' and
 // their chips', which name nothing, so it takes the name of the nearest element
 // holding it that has one, short of the document it stands in (the page's column, or
@@ -209,19 +256,58 @@ function accessibleNaming(get          , node          )                        
   const label = attributeOf(node, "aria-label");
   if (label) return { words: label };
   const alt = PICTURED.has(tagOf(node)) ? attributeOf(node, "alt") : "";
-  return (
-    namedBy(get, (node                             ).labels?.[0]) ??
-    (alt ? { words: alt } : null)
-  );
+  return namedBy(get, labelOf(get, node)) ?? (alt ? { words: alt } : null);
+}
+// The <label> that names a control: the first the page lists for a drawn one, and for
+// one in the Source, the label whose `for` names its id, else the label around it
+// whose first control it is, as HTML associates them.
+function labelOf(get          , node          )                  {
+  if (drawn(node)) return (node                             ).labels?.[0] ?? null;
+  if (!labelable(node)) return null;
+  const index = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
+  const forIt = node.attrs.id ? sourceLabelsOf(index).get(node.attrs.id) : undefined;
+  if (forIt) return forIt;
+  const parents = sourceParentsOf(index);
+  for (let at = parents.get(node); at; at = parents.get(at))
+    if (at.tag === "label")
+      return !Object.hasOwn(at.attrs, "for") && firstControlIn(at) === node ? at : null;
+  return null;
+}
+// The elements a <label> can name (HTML's labelable elements).
+const LABELABLE = new Set([
+  "button",
+  "input",
+  "meter",
+  "output",
+  "progress",
+  "select",
+  "textarea",
+]);
+const labelable = (node               ) =>
+  LABELABLE.has(node.tag) && node.attrs.type?.toLowerCase() !== "hidden";
+// The first element under `node` a <label> can name, in the Source's order.
+function firstControlIn(node               )                       {
+  for (const child of node.children) {
+    if (typeof child === "string" || child.tag === "template") continue;
+    if (labelable(child)) return child;
+    const inner = firstControlIn(child);
+    if (inner) return inner;
+  }
+  return null;
 }
 export const accessibleName = (element         ) =>
   namingWords(readAtom, accessibleNaming(readAtom, element));
 // The name an element has itself, before any holder lends it one, and where it comes
-// from.
-const ownNamingOf = (get          , node          )                          =>
-  addressableNaming(get, node) ??
-  namedBy(get, drawn(node) ? captionOf(node) : childOf(node, CAPTION_TAGS)) ??
-  accessibleNaming(get, node);
+// from. A drawn element's is read from how it is put together, its children and
+// attributes, which it follows (`followOwn`), and from the words of what names it.
+const ownNamingOf = (get          , node          )                          => {
+  if (drawn(node)) followOwn(get, node);
+  return (
+    addressableNaming(get, node) ??
+    namedBy(get, drawn(node) ? captionOf(node) : childOf(node, CAPTION_TAGS)) ??
+    accessibleNaming(get, node)
+  );
+};
 export const ownNamingWith = (get          , element         ) =>
   ownNamingOf(get, element)                 ;
 export const ownNaming = (element         ) => ownNamingWith(readAtom, element);
@@ -230,19 +316,31 @@ export const ownName = (element         ) => namingWords(readAtom, ownNaming(ele
 const saysItself = (node          ) =>
   TEXT_BLOCK_TAGS.has(tagOf(node)) ||
   (drawn(node)
-    ? node.lfSays?.() ||
-      [...authoredHolder(node).childNodes].some((child) => bareWords(child)?.trim())
+    ? [...authoredHolder(node).childNodes].some((child) => bareWords(child)?.trim())
     : node.children.some((child) => typeof child === "string" && child.trim()));
-// The label is read from the page, so a reader that takes `get` follows the page as it
-// is presented (`presentDocument`), or the authored Source as it changes, and from its
-// words, the settlements too.
+// The label is read from the authored Source handed it, which a reader that takes `get`
+// follows with the settlements and the modules' options, or from a drawn element. A
+// drawn element's label follows the words it is read from, each reading following its
+// own (`elementReading`, `named`), and how the element and its holders are put together
+// (`followOwn`), which decides whether it holds words of its own and what names it: a
+// section named by its heading follows the heading and its own children, not a counter
+// a script rewrites in a paragraph further down, and a result its section names follows
+// the words a script later gives it. It follows a <label> for it or a caption over it
+// as the walk refiles (`followFiling`).
 export function addressableLabelWith(get          , node                             ) {
-  if (!node || drawn(node)) get(documentChangesAtom);
   if (!node) return "";
+  if (drawn(node)) followFiling(get);
   const own = namingWords(get, ownNamingOf(get, node));
   if (own) return own;
+  const said = widgetSays(get, node);
+  if (said) return excerptWords(said, LABEL_WORDS);
+  // Whether it holds words of its own is read from what its outlet holds directly.
+  if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
-    excerptWords(drawn(node) ? saysOf(get, node) : named(get, node), LABEL_WORDS);
+    excerptWords(
+      drawn(node) ? elementReading(get, node) : named(get, node),
+      LABEL_WORDS,
+    );
   if (saysItself(node)) return excerpt();
   const held = namingWords(get, holderNaming(get, node));
   if (held) return held;
@@ -291,9 +389,9 @@ function* holdersOf(get          , node          )                      {
 // A thread's § coordinate and the visual-action picker both show it.
 export const sectionLabelWith = (
   get          ,
-  addressable                            ,
+  addressable                             ,
 ) =>
-  [addressableWord(addressable), addressableLabelWith(get, addressable)]
+  [kindWordWith(get, addressable), addressableLabelWith(get, addressable)]
     .filter(Boolean)
     .join(" · ");
 export const sectionLabel = (addressable                            ) =>

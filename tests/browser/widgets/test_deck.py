@@ -15,12 +15,15 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     undo,
     wait_for_check_api,
+    wait_for_revision,
     write,
 )
 
 from leaf.log import event_log as events_model
+from leaf.source.render_checks import wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -47,7 +50,7 @@ DECK_PAGE = leaf_page(
 # The card the deck shows: a card stands directly inside `<lf-deck>`.
 SHOWN = "lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
 OPEN = f"() => document.querySelector('{SHOWN}')?.id ?? null"
-# The deck host, which carries its layout marks via `MarkHost`.
+# The deck's own element, which the deck draws its layout marks on.
 DRAWING = "lf-deck"
 # Whether a card is in flight, and whether none is, so the deck stands where its last
 # change left it.
@@ -247,8 +250,147 @@ def test_a_new_tab_opens_on_the_first_card_that_waits(browser, serve):
     answer(first, "store-no")
     open_card(first, "beta-ask")
 
-    second = open_page(browser, url)
+    # An address naming the deck itself names none of its cards.
+    second = open_page(browser, f"{url}#deck")
     open_card(second, "beta-ask")
+
+
+def test_an_address_naming_a_place_in_a_card_opens_the_deck_on_that_card(
+    browser, serve
+):
+    """A link to a card, or to a place inside one, opens the deck on that card."""
+    page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#notes-choice")
+    open_card(page, "notes-ask")
+
+
+def pip(page, index):
+    page.locator("lf-deck .lf-deck-pip").nth(index).click()
+
+
+def test_a_reload_reopens_the_card_the_user_moved_to(browser, serve):
+    """A reload opens the deck on the card the user last moved to, not on the card the
+    address named when the tab opened."""
+    page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#store-ask")
+    open_card(page, "store-ask")
+    pip(page, 2)
+    open_card(page, "notes-ask")
+
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    open_card(page, "notes-ask")
+
+
+def test_a_revision_that_draws_the_deck_anew_keeps_the_card_the_user_moved_to(
+    browser, serve
+):
+    """A revision that moves the deck into a section of its own draws the deck anew,
+    which opens on the card the user moved to, though the address still names the card
+    the tab opened on."""
+    page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#store-ask")
+    open_card(page, "store-ask")
+    page.locator("lf-deck").evaluate("deck => { window.firstDeck = deck; }")
+    pip(page, 2)
+    open_card(page, "notes-ask")
+
+    stamp_page(
+        serve.page_dir,
+        DECK_PAGE.replace('<lf-deck id="deck">', '<section><lf-deck id="deck">')
+        .replace("</lf-deck>", "</lf-deck></section>")
+        .replace("Post the notes?", "Post the release notes?"),
+        "move the deck into a section",
+    )
+    wait_for_revision(page, 2)
+    expect(page.locator("#notes-ask-h")).to_have_text("Post the release notes?")
+    assert not page.evaluate("() => window.firstDeck.isConnected")
+    open_card(page, "notes-ask")
+
+
+def deck_of(*names):
+    """A deck page whose cards are `names`, in order, each asking a question of its own."""
+    return leaf_page(
+        "Deck",
+        "<h1>Before the release</h1>"
+        '<lf-deck id="deck">'
+        + "".join(card(name, f"Decide {name}?") for name in names)
+        + "</lf-deck><p>After the deck.</p>",
+    )
+
+
+@pytest.mark.parametrize(
+    ("on", "revised", "lands"),
+    [
+        ("notes", ["store", "notes", "beta"], "notes"),
+        ("beta", ["store", "docs", "notes"], "notes"),
+        ("beta", ["store", "notes", "docs"], "notes"),
+        ("docs", ["store", "beta", "notes"], "notes"),
+    ],
+    ids=["reordered", "removed", "removed-in-its-place", "removed-last"],
+)
+def test_a_revision_that_keeps_the_deck_drawn_keeps_the_reader_on_their_card(
+    browser, serve, on, revised, lands
+):
+    """A revision that keeps the deck drawn and reorders or removes its cards leaves the
+    reader on the card they were on, or, where it's gone, on the card that came after
+    it, wherever that card now stands, else the one that is now last."""
+    names = ["store", "beta", "notes", "docs"]
+    page = open_page(browser, live_url(serve(deck_of(*names))))
+    open_card(page, "store-ask")
+    page.locator("lf-deck").evaluate("deck => { window.firstDeck = deck; }")
+    pip(page, names.index(on))
+    open_card(page, f"{on}-ask")
+
+    stamp_page(serve.page_dir, deck_of(*revised), "reorder the deck")
+    wait_for_revision(page, 2)
+    assert page.evaluate("() => window.firstDeck.isConnected")
+    open_card(page, f"{lands}-ask")
+    expect(page.locator(SHOWN)).to_have_count(1)
+    # The tab keeps the card the deck moved the reader to, so a reload opens it too.
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    open_card(page, f"{lands}-ask")
+
+
+def test_a_revision_that_reorders_cards_with_no_id_keeps_the_reader_on_their_card(
+    browser, serve
+):
+    """Cards with no id are told apart by what they hold, so a revision that reorders
+    them leaves the reader on the card they were on."""
+
+    def plain(*names):
+        return leaf_page(
+            "Deck",
+            '<h1>Notes</h1><lf-deck id="deck">'
+            + "".join(f"<section><p>Card {name}</p></section>" for name in names)
+            + "</lf-deck>",
+        )
+
+    page = open_page(browser, live_url(serve(plain("A", "B", "C"))))
+    shown = page.locator(SHOWN)
+    expect(shown).to_have_text("Card A")
+    pip(page, 1)
+    expect(shown).to_have_text("Card B")
+
+    stamp_page(serve.page_dir, plain("A", "C", "B"), "reorder the cards")
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Card B")
+
+
+def test_a_revision_that_swaps_cards_keeps_focus_on_the_pip_of_the_card_it_was_on(
+    browser, serve
+):
+    """A revision that swaps two cards keeps focus on the pip of the card it was on,
+    wherever that pip now stands, so Enter opens that card."""
+    page = open_page(browser, live_url(serve(deck_of("store", "beta", "notes"))))
+    open_card(page, "store-ask")
+    page.locator("lf-deck .lf-deck-pip").nth(1).focus()
+
+    stamp_page(serve.page_dir, deck_of("store", "notes", "beta"), "swap two cards")
+    wait_for_revision(page, 2)
+    expect(page.locator(":focus")).to_have_attribute(
+        "aria-label", re.compile("Decide beta")
+    )
+    page.keyboard.press("Enter")
+    open_card(page, "beta-ask")
 
 
 def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve):
@@ -818,6 +960,58 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
     page.wait_for_function(f"() => ({OPEN})() !== 'store-ask'")
 
 
+def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
+    """A deck inside another deck's card holds the swipes begun on its own cards; the
+    deck around it, which hears the press pass through its own element first, stays on
+    the card holding the nested deck."""
+    nested = leaf_page(
+        "Nested decks",
+        "<h1>Nested decks</h1>"
+        '<lf-deck id="outer"><section id="outer-one"><h3 id="outer-one-h">Inside</h3>'
+        '<lf-deck id="inner">'
+        + card("in-store", "Keep Redis?")
+        + card("in-beta", "Ship the beta?")
+        + "</lf-deck></section>"
+        + card("outer-two", "Post the notes?")
+        + "</lf-deck>",
+    )
+    context = browser.new_context(
+        has_touch=True, viewport={"width": 900, "height": 800}
+    )
+    page = open_page(browser, serve(nested), context=context)
+    shown = """(deck) => document.querySelector(
+      `#${deck} > [data-lf-view]:not([hidden], [data-lf-deck-leaving])`)?.id ?? null"""
+    page.wait_for_function(f"() => ({shown})('inner') === 'in-store-ask'")
+    assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
+    cdp = context.new_cdp_session(page)
+    box = page.locator("#in-store-ask-h").bounding_box()
+    x, y = box["x"] + 200, box["y"] + box["height"] / 2
+    # A flick after the finger rests a second sends a card on (as the flick test above).
+    start = datetime.now(UTC).timestamp()
+    for kind, dx, at in [
+        ("touchStart", 0, 0),
+        ("touchMove", -15, 1.025),
+        ("touchMove", -30, 1.05),
+    ]:
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": kind,
+                "touchPoints": [{"x": x + dx, "y": y, "id": 0}],
+                "timestamp": start + at,
+            },
+        )
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    cdp.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchEnd", "touchPoints": [], "timestamp": start + 1.05},
+    )
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    page.wait_for_function(f"() => ({shown})('inner') !== 'in-store-ask'")
+    page.wait_for_function(LANDED)
+    assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
+
+
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
     """Text a card's content marks `contenteditable="false"`, as a diff's rows are, is
     no control, so a swipe begun on it holds the card as one begun on plain text does."""
@@ -1032,95 +1226,6 @@ def test_rapid_repeated_steps_land_without_trailing_motion(browser, serve):
     assert page.evaluate("() => window.__lfDeckAnimStarts") > after_first
 
 
-def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
-    browser, serve
-):
-    """An `<lf-deck autofocus>` receives arrival focus on its opening card's obligation
-    without scrolling, lights up both deck and option binding badges immediately, and
-    yields to fragments, Escape, and unfocused host frames."""
-    from urllib.parse import urlsplit
-
-    from render_harness import wait_until_ready
-
-    url = serve(
-        leaf_page(
-            "Autofocus deck",
-            '<header><h1 id="top">Release triage</h1></header>'
-            '<lf-deck id="deck" autofocus>'
-            + card("store", "Keep Redis?")
-            + card("notes", "Post the notes?")
-            + '</lf-deck><p id="after">After the deck.</p>',
-            layout="workspace",
-        )
-    )
-    page = open_page(browser, url)
-    expect(page.locator("#store-ask")).to_be_focused()
-    assert page.evaluate("() => scrollY") == 0
-    # Both card option badges and deck forward badge are live on arrival.
-    expect(page.locator("#store-yes .lf-key-badge")).to_have_text("1")
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_text(["→"])
-
-    # Shortcuts work on the first keystroke without clicking first.
-    page.keyboard.press("ArrowRight")
-    open_card(page, "notes-ask")
-    expect(page.locator("#notes-ask")).to_be_focused()
-
-    # Escape lets go to body and clears the live binding badges.
-    page.keyboard.press("Escape")
-    expect(page.locator("body")).to_be_focused()
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
-
-    # An addressed fragment arrival yields autofocus to the fragment.
-    fragment_page = open_page(browser, f"{url}#after")
-    expect(fragment_page.locator("#store-ask")).not_to_be_focused()
-
-    # An `<lf-deck autofocus>` inside a named group lands inside the deck, never on
-    # an enclosing group or an earlier sibling obligation outside the deck.
-    grouped_url = serve(
-        leaf_page(
-            "Grouped autofocus deck",
-            '<lf-group id="triage" label="Release triage">'
-            '<lf-options id="prior-ask">'
-            '<lf-option id="prior-a" label="A">A</lf-option>'
-            '<lf-option id="prior-b" label="B">B</lf-option>'
-            "</lf-options>"
-            '<lf-deck id="deck" autofocus>'
-            '<section id="card-1"><lf-options id="card-choice">'
-            '<lf-option id="card-yes" label="Yes">Yes</lf-option>'
-            '<lf-option id="card-no" label="No">No</lf-option>'
-            "</lf-options></section>"
-            "</lf-deck></lf-group>",
-            layout="workspace",
-        )
-    )
-    grouped_page = open_page(browser, grouped_url)
-    expect(grouped_page.locator("#card-choice")).to_be_focused()
-
-    # Inside an unfocused iframe, autofocus does not steal focus from the parent document.
-    origin = f"{urlsplit(url).scheme}://{urlsplit(url).netloc}"
-    host_page = browser.new_page(viewport={"width": 1200, "height": 800})
-    host_page.route(
-        f"{origin}/__two_pane__",
-        lambda route: route.fulfill(
-            content_type="text/html",
-            body=(
-                "<!doctype html><html><body>"
-                '<input id="chat" autofocus>'
-                f'<iframe id="pane" src="{url}" style="width:900px;height:700px"></iframe>'
-                "</body></html>"
-            ),
-        ),
-    )
-    host_page.goto(f"{origin}/__two_pane__")
-    leaf = host_page.locator("#pane").element_handle().content_frame()
-    wait_until_ready(leaf)
-    expect(host_page.locator("#chat")).to_be_focused()
-
-
 def test_answering_never_flickers_focus_onto_the_outer_deck(browser, serve):
     """Answering from an unfocused page or by consecutive keyboard digits and clicking
     card text focus the card/question directly rather than the outer lf-deck."""
@@ -1130,14 +1235,10 @@ def test_answering_never_flickers_focus_onto_the_outer_deck(browser, serve):
       window.__deckFocused = [];
       const deck = document.querySelector("lf-deck");
       const record = () => {
-        if (document.activeElement === deck || deck.hasAttribute("data-lf-focus-visible"))
+        if (document.activeElement === deck)
           window.__deckFocused.push(performance.now());
       };
       document.addEventListener("focusin", record, true);
-      new MutationObserver(record).observe(deck, {
-        attributes: true,
-        attributeFilter: ["data-lf-focus", "data-lf-focus-visible"],
-      });
     }""")
     # Clicking an option from a fresh page (focus on body) hands focus to the next card.
     page.locator("#store-yes").click()

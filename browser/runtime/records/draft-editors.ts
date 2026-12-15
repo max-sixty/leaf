@@ -17,10 +17,13 @@
    mechanical handoff, and a newer edit is never overwritten by it. */
 
 import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import {
+  followKeys,
   invalidate,
+  invalidateKeys,
   invalidation,
   readAtom,
   type AtomRead,
@@ -34,10 +37,10 @@ import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
   currentWritingPlace,
+  draftAtom,
   draftsAtom,
   dropWritingPlace,
   keepWritingPlace,
-  listenToDraft,
 } from "./drafts.js";
 import type { Caret } from "../base/held-place.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
@@ -48,17 +51,8 @@ import { sameFields } from "../base/snapshot.js";
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 export type DraftField = HTMLElement & { value: string };
 
-/** Carry caret and CodeMirror undo/redo history from a previous surface's field to its
- *  replacement when both hold the same words. */
-export function carryFieldState<T extends DraftField & { restore?: (from: T) => void }>(
-  source: T | null | undefined,
-  target: T,
-) {
-  if (source && source !== target && source.value === target.value)
-    target.restore?.(source);
-}
 type InputSync = {
-  load: (value: string) => void;
+  load: (value: string, ahead?: string) => void;
   closed: (get: AtomRead) => boolean;
   composition: () => { frame: Element };
 };
@@ -93,17 +87,22 @@ type DraftHost = {
 export type DraftEditor = {
   ctx: string;
   input: DraftField | null;
+  // Whether the editor outlives its box being shown, as the panel keeps the page's
+  // box while it shows another view; an ordinary editor retires as its box leaves.
+  retained: boolean;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
   closed: (get: AtomRead) => boolean;
   box: () => Element | null;
 };
 
-// Existing draft subscriptions own current editor identity and lifetime. The store
-// supplies active words and an optional submission payload, or null and no payload
-// for settlement. Editor membership is mechanical: connected root editors recover
-// by context, and retained reply mirrors land through their current thread owner.
-// Unsubscribing retires that membership alongside the listener. A subscription also
+// Existing draft subscriptions own current editor identity and lifetime. A subscription
+// follows the draft's reading (`draftAtom`): it hears active words, an optional
+// submission payload and any words put ahead of the box's own, or null and no payload
+// where the draft is settled or this document is sending it, at each change of the
+// reading, its own box's saves included. Editor membership is mechanical: connected
+// root editors recover by context, and retained reply mirrors land through their
+// current thread owner. Unsubscribing retires that membership alongside the listener. A subscription also
 // says whether its box takes words now (`closed`) and which box its words are written
 // in (`box`), which a wired box's wiring answers (`mirrorDraft`), so Resume writing and
 // history ask the editor they reach.
@@ -144,6 +143,7 @@ function addEditor(editor: DraftEditor) {
   if (editor.input) {
     if (!editorsByField.has(editor.input)) fieldSizes.observe(editor.input);
     addTo(editorsByField, editor.input, editor);
+    invalidateKeys([editor.input]);
   }
   invalidate(boxesMoved);
 }
@@ -154,6 +154,7 @@ function removeEditor(editor: DraftEditor) {
   if (editor.input) {
     takeFrom(editorsByField, editor.input, editor);
     if (!editorsByField.has(editor.input)) fieldSizes.unobserve(editor.input);
+    invalidateKeys([editor.input]);
   }
   invalidate(boxesMoved);
 }
@@ -170,13 +171,29 @@ export function hasEditorsForContext(ctx: string): boolean {
   return editorsByContext.has(ctx);
 }
 
-export function editorForField(node: EventTarget | null): DraftEditor | null {
+function editorForField(node: EventTarget | null): DraftEditor | null {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }
+/** The draft the field `field` holds, read through `get` where one is given, which
+ *  follows that field's editor registering and unregistering alone, so its cover
+ *  follows an error about that draft to whichever field takes it up
+ *  (transport/errors.js). */
+export const draftIn = (field: Element, get?: AtomRead) => {
+  if (get) followKeys(get, [field]);
+  return editorForField(field)?.ctx ?? null;
+};
+/** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
+ *  and closing. */
+export const readEditorsForContext = (get: AtomRead, ctx: string) => {
+  get(boxesMoved);
+  return [...editorsForContext(ctx)];
+};
 
-// The box on screen that shows `ctx`'s words, or null where none does.
-export function shownIn(ctx: string) {
+// The box on screen that shows `ctx`'s words, or null where none does, read through
+// `get` where one is given.
+export function shownIn(ctx: string, get?: AtomRead) {
+  get?.(boxesMoved);
   const views = editorsByContext.get(ctx);
   if (!views) return null;
   for (const view of views) {
@@ -393,15 +410,17 @@ export function restoreDraftEditing(editing: DraftEditing, input: Element | null
 
 export function watchDraft(
   ctx: string,
-  callback: (value: string | null, payload?: DraftPayload) => void,
+  callback: (value: string | null, payload?: DraftPayload, ahead?: string) => void,
   {
     input = null,
+    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
   }: {
     input?: DraftField | null;
+    retained?: boolean;
     mirrored?: boolean;
     resume?: (() => EditorDestination | null) | null;
     closed?: (get: AtomRead) => boolean;
@@ -412,13 +431,22 @@ export function watchDraft(
   const editor = (input || resume) && {
     ctx,
     input,
+    retained,
     mirrored,
     resume,
     closed,
     box,
   };
   if (editor) addEditor(editor);
-  const stop = listenToDraft(ctx, callback);
+  // A view that throws is reported, and the code that changed the draft goes on.
+  const stop = documentRuntime.registry.subscribe(draftAtom(ctx), (reading) => {
+    const shown = reading?.sending ? null : reading;
+    try {
+      callback(shown?.text ?? null, shown?.payload, shown?.ahead);
+    } catch (error) {
+      reportError(error);
+    }
+  });
   return () => {
     stop();
     if (editor) removeEditor(editor);
@@ -457,13 +485,14 @@ export function mirrorDraft(
 ) {
   const off = watchDraft(
     ctx,
-    (value) => {
+    (value, _payload, ahead) => {
       if (!retained && !ta.isConnected) return off();
-      sync.load(value ?? blank());
+      sync.load(value ?? blank(), ahead);
       onChange(value);
     },
     {
       input: ta,
+      retained,
       mirrored,
       resume,
       closed: sync.closed,

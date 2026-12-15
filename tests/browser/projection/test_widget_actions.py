@@ -25,6 +25,7 @@ from render_cases_navigation import actions, composer_quote, painted
 from render_harness import (
     EXAMPLE_PACKAGES,
     consume_browser_errors,
+    expect_comment_notes,
     leaf_page,
     navigate,
     open_page,
@@ -157,7 +158,7 @@ def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
     (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(
         """\
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Tally = Html.component({
   name: "Tally",
@@ -167,7 +168,7 @@ const Tally = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-tally", Tally);
@@ -214,7 +215,7 @@ export default defineWidget("lf-tally", Tally);
 
 LEAF_OWNER = """\
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const syncOwner = (state) => {
   const value = state?.move?.value ?? {};
@@ -251,10 +252,10 @@ const Owner = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: "contents" })
-      .onMount(SyncOwner({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .onMount(SyncOwner({ state: h.props.state }))
+        .children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-owner", Owner);
@@ -263,7 +264,7 @@ export default defineWidget("lf-owner", Owner);
 
 LEAF_PIECE = """\
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Piece = Html.component({
   name: "Piece",
@@ -273,7 +274,7 @@ const Piece = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-piece", Piece);
@@ -330,12 +331,10 @@ def test_lit_parent_moves_before_controller_members_render_selection(
     (package / "widgets/lf-owner.js").write_text(LEAF_OWNER)
     (package / "widgets/lf-zone.js").write_text("""\
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
-const syncZone = (node, state) => {
-  const host = node.closest("lf-zone");
-  if (!host) return;
+const syncZone = (host, state) => {
   const chosen = state?.choose?.value ?? [];
   for (const piece of host.querySelectorAll("lf-piece"))
     keeps(piece, "selected", chosen.includes(piece.id) ? "" : null);
@@ -344,14 +343,13 @@ const syncZone = (node, state) => {
 const SyncZone = Mount.make(
   "test/ZoneSync",
   { args: { state: Schema.Any } },
-  (node, initial, changes) =>
+  (host, initial, changes) =>
     Effect.suspend(() => {
       let latest = initial.state;
-      const sync = () => syncZone(node, latest);
+      const sync = () => syncZone(host, latest);
       sync();
-      const host = node.closest("lf-zone");
       const observer = new MutationObserver(sync);
-      if (host) observer.observe(host, { childList: true });
+      observer.observe(host, { childList: true });
       return Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
         Effect.sync(() => {
           latest = state;
@@ -373,10 +371,10 @@ const Zone = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: "contents" })
-      .onMount(SyncZone({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .onMount(SyncZone({ state: h.props.state }))
+        .children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-zone", Zone);
@@ -735,13 +733,13 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     )
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    # Pending, the outline hangs on a box the user can see, and it is read as a box
-    # rather than as a class: a class on a wrapper that was display: contents would
-    # paint no outline, so the half of this docstring about drawing nothing would be
-    # true of the attached case too. The wrapper draws its own box, so the mark is the
-    # wrapper itself rather than the slot.
-    shown = page.locator("#sug-thistle[data-lf-marked]")
-    expect(shown).to_have_count(1)
+    # Attached, the thread stands on a box the user can see, and it is read as a box:
+    # a wrapper that was display: contents would draw no outline, so the half of this
+    # docstring about drawing nothing would be true of the attached case too. The
+    # wrapper draws its own box, so the thread's note is the wrapper's itself rather
+    # than the slot's.
+    expect_comment_notes(page, "#sug-thistle", 1)
+    shown = page.locator("#sug-thistle")
     box = shown.evaluate("el => el.getBoundingClientRect().toJSON()")
     assert box["width"] > 0 and box["height"] > 0, (
         f"the attached thread's outline hangs on a box of no size: {box}"
@@ -750,7 +748,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
         suggestion_control(page, "sug-thistle", "reject", visible=False)
     ).click()
     expect(thread_head(page, serve.page_dir)).to_have_attribute("data-lf-detached", "")
-    expect(page.locator("#sug-thistle[data-lf-marked]")).to_have_count(0)
+    expect_comment_notes(page, "#sug-thistle", 0)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     # Beside its passage again, where the comment's box becomes its card on Send.

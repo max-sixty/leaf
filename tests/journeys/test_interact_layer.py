@@ -15,12 +15,16 @@ from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     COMMAND_HUB_PACKAGE,
+    COMPOSITE_TIMEOUT,
     PAGE,
+    PLUGIN_ROOT,
+    ROOT,
     STATED_TIMEOUT,
     add_test_widget,
     check,
     fetch,
     install_payload,
+    leaf,
     publish,
     vendored_at_another_protocol,
 )
@@ -966,10 +970,10 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     widgets.mkdir()
     callout_module = (
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         'const View = Html.component({ name: "lf-callout", props: Schema.Struct(widgetProps), '
         "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawAuthored(h, h.props.children ?? []) });\n"
+        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
         'export default defineWidget("lf-callout", View);\n'
     )
     (widgets / "lf-calout.js").write_text(callout_module)
@@ -1058,3 +1062,83 @@ def test_package_init_widget_refuses_existing_members_without_writing(
         for path in package.rglob("*")
         if path.is_file()
     } == before
+
+
+def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
+    """The one flag that can put a run's fixtures inside the tree is refused.
+
+    `--basetemp` is the whole reachable condition: it is the only way the run's
+    temporary tree lands anywhere but `$TMPDIR`, and inside the checkout it would
+    hand the payload test (`test_claude_and_codex_load_the_same_plugin_payload`) every
+    page the run writes. The refusal happens at
+    configure time, so collecting one node id is enough to ask for it, and the
+    outside path is the control that says what is refused is where the basetemp
+    points rather than the flag itself.
+    """
+
+    def collect(basetemp):
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "--collect-only",
+                f"--basetemp={basetemp}",
+                "-o",
+                f"cache_dir={tmp_path / 'cache'}",
+                f"{ROOT / 'tests/model/test_interact_layer.py'}"
+                "::test_claude_and_codex_load_the_same_plugin_payload",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=COMPOSITE_TIMEOUT,
+            check=False,
+        )
+
+    inside = PLUGIN_ROOT / "basetemp-under-test"
+    refused = collect(inside)
+    assert refused.returncode != 0, refused.stdout + refused.stderr
+    assert "would count as shipped payload" in refused.stdout + refused.stderr
+
+    assert collect(tmp_path / "outside").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("package", "markup"),
+    [
+        (
+            str(ROOT / "examples" / "pr-walkthrough.page"),
+            '<lf-pr-brief id="pr" source="pr-data"></lf-pr-brief>',
+        ),
+        (
+            "diff",
+            (
+                '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+                '<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n'
+                "@@ -1 +1 @@\n-old()\n+new()\n</pre></lf-diff>"
+            ),
+        ),
+    ],
+)
+def test_review_evidence_packages_export_independently(
+    tmp_path, monkeypatch, package, markup
+):
+    """Call navigation and page-owned PR metadata export with their selected declarations."""
+    monkeypatch.chdir(tmp_path)
+    selection = (
+        "./" + os.path.relpath(package, tmp_path)
+        if Path(package).is_absolute()
+        else package
+    )
+    page = tmp_path / "review"
+    initialized = leaf("page", "init", "--package", selection, page)
+    assert initialized.exit_code == 0, initialized.output
+    (page / "index.html").write_text(
+        "<!doctype html><html><head><title>Review evidence</title></head><body>"
+        f'<main><h1 id="title">Review evidence</h1>{markup}</main></body></html>'
+    )
+    stamped = leaf("page", "stamp", page, "--text", "Review evidence")
+    assert stamped.exit_code == 0, stamped.output
+    exported = leaf("page", "export", page, "-o", tmp_path / "export.html", "--runtime")
+    assert exported.exit_code == 0, exported.output

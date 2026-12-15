@@ -6,12 +6,19 @@
    admission path, so a stale or unavailable command returns null. A new comment
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
+import { Context } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
+
+
+
+
+
+
 
 
 
@@ -178,3 +185,48 @@ export function createThreadActions({
     setReaction,
   });
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** The page's thread acts, which the application provides (`application.ts`): the
+ *  commands above (`threadActions`), what widgets read and start threads by, and the
+ *  acts a thread's card takes (`commands`). */
+export class ThreadActions extends Context.Service
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ()("leaf/ThreadActions") {}

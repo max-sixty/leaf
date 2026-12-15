@@ -129,7 +129,7 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     assert next_button.bounding_box() == before
     page.keyboard.press("ArrowRight")
     expect(position).to_have_text("Step 3 of 6 · 1 s")
-    # A key's step is said aloud, which Leaf does for the timeline (`lf-announce`).
+    # A key's step is said aloud, which Leaf does for the timeline (`Announce`).
     expect(page.locator(".lf-live")).to_have_text(
         "Step 3 of 6. Job B: Reads balance: 100"
     )
@@ -164,9 +164,9 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     expect(position).to_have_text("Step 4 of 6 · 1.2 s")
     page.locator('[data-lf-event="a-write"] .lf-timeline-mark').click()
     expect(position).to_have_text("Step 5 of 6 · 4.2 s")
-    timeline_view = page.locator("#race .lf-timeline-view")
-    expect(timeline_view).to_be_focused()
-    expect(timeline_view).not_to_have_attribute("data-lf-focus-visible", "")
+    timeline = page.locator("#race")
+    expect(timeline).to_be_focused()
+    assert not timeline.evaluate("node => node.matches(':focus-visible')")
     page.keyboard.press("ArrowRight")
     expect(position).to_have_text("Step 6 of 6 · 5.2 s")
     page.keyboard.press("ArrowLeft")
@@ -356,7 +356,8 @@ def test_compared_runs_line_up_on_one_axis_under_one_playhead(browser, serve):
             heads: Object.fromEntries([...steps.querySelectorAll('.lf-timeline-steps-run')]
               .map((head) => [head.textContent, x(head)])),
             cells: [...steps.querySelectorAll('.lf-timeline-step-cell')].map((cell) =>
-              [cell.dataset.lfQuiet, x(cell), Math.round(cell.getBoundingClientRect().top)]),
+              [cell.querySelector(':scope > .lf-quiet:first-child')?.textContent, x(cell),
+               Math.round(cell.getBoundingClientRect().top)]),
           };
         }"""
     )
@@ -415,6 +416,13 @@ def test_a_legend_says_what_each_short_form_stands_for(browser, serve):
     expect(legend.locator("dd")).to_have_text(
         ["Before the fix", "After the fix", "Job A", "Job B"]
     )
+    # A listener hears each step's lane, and the run a cell stands in, by its label.
+    lanes = page.locator("#race .lf-timeline-step-lane > .lf-quiet:first-child")
+    expect(lanes.first).to_be_attached()
+    assert set(lanes.all_text_contents()) == {"Job A", "Job B"}
+    cells = page.locator("#race .lf-timeline-step-cell > .lf-quiet:first-child")
+    expect(cells.first).to_be_attached()
+    assert set(cells.all_text_contents()) == {"Before the fix", "After the fix"}
 
 
 def test_timeline_revision_keeps_position_and_updates_labels_steps_and_routes(

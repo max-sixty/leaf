@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* Which layer a node stands in, read across the boundaries a shadow root draws, and
    when the page's one reading of those layers may change.
 
@@ -34,19 +33,18 @@ import {
   pageRuns,
   pageWords,
   quoteFrom,
-  quotesChanged,
   refuseBareText,
   says,
   segmentsIn,
   settledAway,
-  trackQuotes,
 } from "/runtime/readings/passages.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
+import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
 import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
-import { adoptShadowStage, shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [
@@ -276,36 +274,24 @@ test("words that become the runtime's own leave the next reading", () => {
   assert.doesNotMatch(pageText().raw, /Beta/);
 });
 
-test("drawing a data widget silences its source in quotes and keeps what the author wrote", () => {
+test("a data widget's source is the page's words where its view shows it, and goes with a drawing that leaves it out", () => {
+  // The loading view, the failure view or a stand-in the widget draws shows the source.
   document.body.innerHTML =
-    '<main><lf-walk data-lf-content="data"><pre>return 42</pre>' +
-    '<div data-lf-gen="1"><pre>return 42</pre></div></lf-walk></main>';
+    '<main><lf-walk data-lf-content="data" data-lf-rendered=""><pre>return 42</pre>' +
+    "</lf-walk></main>";
   const widget = document.querySelector("lf-walk");
   const source = widget.querySelector(":scope > pre").firstChild;
-  const drawn = widget.querySelector("div pre").firstChild;
-
   assert.ok(pageText().positions.has(source));
-  widget.setAttribute("data-lf-rendered", "");
+
+  // The widget's own drawing takes its place: quotes find what it drew.
+  widget.innerHTML = '<div data-lf-gen="1"><pre>return 42</pre></div>';
+  const drawn = widget.querySelector("div pre").firstChild;
   const rendered = pageText();
   assert.equal(rendered.positions.has(source), false);
   assert.deepEqual(
     findQuote(rendered, "return 42", {}, widget).map(({ node }) => node),
     [drawn],
   );
-  assert.equal(elementReading(readAtom, widget, "wrote"), "return 42");
-
-  widget.removeAttribute("data-lf-content");
-  assert.ok(pageText().positions.has(source));
-  widget.setAttribute("data-lf-content", "data");
-  assert.equal(pageText().positions.has(source), false);
-  widget.removeAttribute("data-lf-rendered");
-  assert.ok(pageText().positions.has(source));
-
-  widget.setAttribute("data-lf-rendered", "");
-  assert.equal(pageText().positions.has(source), false);
-  widget.removeAttribute("data-lf-content");
-  widget.removeAttribute("data-lf-rendered");
-  assert.ok(pageText().positions.has(source));
 });
 
 test("a mark the runtime paints is not a change to what the page says", () => {
@@ -314,7 +300,7 @@ test("a mark the runtime paints is not a change to what the page says", () => {
   // The painter toggles its own marks on the page's own elements between passes. The
   // reading does not read them, and re-walking the document for one is the cost this
   // page could not afford.
-  document.querySelector("p").setAttribute("data-lf-marked", "");
+  document.querySelector("p").setAttribute("data-lf-mark", "here");
   document.querySelector("p").classList.add("authored-highlight");
   assert.equal(pageText(), first, "a painted mark leaves the reading unchanged");
 });
@@ -388,18 +374,18 @@ test("a reply's changes leave the page's reading as it was", () => {
     <lf-staged></lf-staged></div></div>`;
   document.body.append(chrome);
   try {
-    const root = shadowStage(chrome.querySelector("lf-staged"), [
-      Object.assign(document.createElement("p"), {
-        textContent: "Reply words.",
-      }),
-    ]);
+    const host = chrome.querySelector("lf-staged");
+    const words = Object.assign(document.createElement("p"), {
+      textContent: "Reply words.",
+    });
+    shadowStage(host, [words]);
     const page = pageText();
     // A reply is a document of its own, so its widget redrawing is no change to the page.
-    root.querySelector("p").textContent = "Reply changed.";
+    words.textContent = "Reply changed.";
     assert.equal(pageText(), page);
-    // A root the walk already watches reports its own changes, as a reply's diff is
-    // adopted again when its module loads.
-    adoptShadowStage(root);
+    // A root the walk already watches reports its own changes, as a stage staged again
+    // after its library draws does.
+    shadowStage(host, [words]);
     assert.equal(pageText(), page);
   } finally {
     chrome.remove();
@@ -862,7 +848,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
     "Pi rho.",
   ];
   trackQuotes(quotes);
-  let seen = quotesChanged(0).version;
+  const told = hearQuotes();
   // Each answer as the text nodes it stands in, by name, and its offsets in them.
   const names = new Map();
   const answer = (/** @type {string} */ quote) =>
@@ -921,14 +907,14 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
       quotes.map((quote) => answer(` ${quote}`)),
       change,
     );
-    const { version, quotes: changed } = quotesChanged(seen);
-    seen = version;
+    const changed = told.take();
     for (const [at, quote] of quotes.entries())
       if (before[at] !== after[at])
         assert.ok(changed.includes(quote), `${change}: ${quote} changed`);
     for (const quote of changed) assert.ok(near.includes(quote), `${change}: ${quote}`);
   }
   assert.ok(answer("beta gamma") && answer("mu nu xi"));
+  told.close();
   trackQuotes([]);
 });
 
@@ -1014,11 +1000,13 @@ test("a change beside a kept quote's copy, where it was told apart, changes the 
     '<main><p id="x">one MARK two</p><p id="y">three MARK four</p></main>';
   const anchor = { prefix: "one", suffix: "two" };
   trackQuotes(["MARK"]);
-  const { version } = quotesChanged(0);
+  const told = hearQuotes();
   assert.equal(findQuote(pageText(), "MARK", anchor)[0]?.node.parentElement?.id, "x");
+  told.take();
   document.querySelector("#x").firstChild.data = "uno MARK two";
-  assert.ok(quotesChanged(version).quotes.includes("MARK"));
+  assert.ok(told.take().includes("MARK"));
   assert.deepEqual(findQuote(pageText(), "MARK", anchor), []);
+  told.close();
   trackQuotes([]);
 });
 
@@ -1031,9 +1019,10 @@ test("a quote first answered before the index kept it is heard when its words ar
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
   trackQuotes(["beta"]);
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
-  const { version } = quotesChanged(0);
+  const told = hearQuotes();
   /** @type {Element} */ (document.querySelector("#x")).innerHTML = "alpha beta gamma";
-  assert.deepEqual(quotesChanged(version).quotes, ["beta"]);
+  assert.deepEqual(told.take(), ["beta"]);
+  told.close();
   trackQuotes([]);
 });
 

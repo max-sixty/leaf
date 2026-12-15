@@ -18,18 +18,6 @@ globalThis.fetch = async (url) =>
   String(url).endsWith("/api/drafts")
     ? Response.json(served)
     : new Response(null, { status: 204 });
-const tabMemory = new Map();
-window.lfStorage.tabStore = {
-  read: (key) => ({ available: true, value: tabMemory.get(key) ?? null }),
-  get: (key) => tabMemory.get(key) ?? null,
-  set: (key, value) => {
-    if (value === null) tabMemory.delete(key);
-    else tabMemory.set(key, value);
-    return true;
-  },
-  where: (key) => ({ store: "session", key }),
-  keys: () => [...tabMemory.keys()],
-};
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
@@ -38,6 +26,7 @@ provideDocumentLayer(document, coreServicesLayer);
 const { Drafts, composerCtx, composerPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
+const { composerDraft } = await import("/runtime/annotations/composing/comment-bar.js");
 const { documentStage } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose reading holds the
@@ -47,7 +36,7 @@ let paints = [];
 const threads = documentStage({
   region: "thread",
   reading: (get) => {
-    const draft = selection.composerDraft(get);
+    const draft = composerDraft(get);
     return {
       open: draft.open,
       anchor: draft.anchor,

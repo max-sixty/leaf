@@ -4,11 +4,14 @@
  * component can import these helpers directly from the library without growing
  * Leaf's package interface. */
 import {
+  Command,
   Component,
   Effect,
   Equivalence,
   Html,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -44,6 +47,18 @@ export const listenEvents =      (
 
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;
+
+/** Presses the control `ref` names in the issuing component, as a click would: a key
+ *  that asks for what the control does, such as Enter on a list's match or a copy key,
+ *  makes the press the pointer would. */
+export const Press = Command.make("Press", { args: { ref: Renderer.Ref } }, ({ ref }) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const control = Option.getOrNull(yield* refs.lookup(ref));
+    if (control instanceof HTMLElement) control.click();
+    return Component.noop;
+  }),
+);
 
 const Contents = Html.component({
   name: "leaf/Contents",

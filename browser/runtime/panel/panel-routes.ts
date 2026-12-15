@@ -4,12 +4,7 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
-import type { Command } from "../dom/keyboard/bindings.js";
 import { threadName } from "../records/thread/messages.js";
-import type {
-  NominationParts,
-  PrimaryCollection,
-} from "../records/thread/primary-reader.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 
@@ -52,13 +47,23 @@ export const LEAF_PRESSES = Object.freeze({
 export const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 export const LEAF = "panel.floating.leaf";
+// Versions' own `l` and `v`: the live latest version, and the comparison with the
+// version the user is on.
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
+export const VERSIONS_COMPARE_COMMAND = "panel.floating.versions.compare";
 export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
 ]);
 
 export type QueueTab = "you" | "agent";
+
+// What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
+export type PanelDoor =
+  | "menu"
+  | "threads"
+  | QueueTab
+  | Extract<PanelRoute["view"], "leaves" | "versions">;
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
@@ -109,17 +114,12 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  nominate?: (
-    route: R,
-    collection: PrimaryCollection,
-    parts: NominationParts,
-  ) => unknown;
+  // Whether it draws outlets Leaf's reader draws threads or messages in.
+  drawsThreads?: true;
   at?: string;
   listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;
   launcher?: boolean;
-  keys?: readonly Command[];
-  claims?: (binding: string) => boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };

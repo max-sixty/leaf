@@ -1,6 +1,7 @@
-/* Compiled from effect-runtime.ts by build/typescript.mjs; edit that file. */ /* The document's Effect runtime: one shared `AtomRegistry` per document, the queue of
-   faults Leaf's own code meets, and the Layer every root and the document's own Layers
-   stand on, which provides both, the default async scheduler and the logger.
+/* Compiled from effect-runtime.ts by build/typescript.mjs; edit that file. */ /* The document's Effect runtime: one shared `AtomRegistry` per document, its keyed
+   invalidation (`Reactivity`, base/state-atom.js, `followKeys`), the queue of faults
+   Leaf's own code meets, and the Layer every root and the document's own Layers stand
+   on, which provides these, the default async scheduler and the logger.
 
    Every runtime surface and widget root in a document shares its `AtomRegistry`
    (readings/effect-root.ts), so `UiAtom` readers and writers operate on the same
@@ -21,7 +22,7 @@
    blank, and says so only in an Error-level log with the failure's Cause. The logger
    offers each such log as a fault named for the log's message. It does so a task
    later: a widget that shows and reports its own failure (host/widget-seat.ts,
-   `ReportFailure`; lib/failure.js, `reportFailure`) does so in a microtask, so by then
+   `TellTried`; lib/failure.js, `reportFailure`) does so in a microtask, so by then
    the logger finds it reported. */
 import {
   AtomRegistry,
@@ -32,6 +33,7 @@ import {
   Layer,
   Logger,
   Queue,
+  Reactivity,
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
@@ -43,6 +45,9 @@ import { reportedFailure } from "../lib/failure.js";
 export class Faults extends Context.Service                            ()(
   "leaf/Faults",
 ) {}
+
+
+
 
 
 
@@ -63,8 +68,8 @@ export function documentRuntimeFor(doc          )                  {
   let runtime = runtimes.get(doc);
   if (!runtime) {
     const registry = AtomRegistry.make();
-    const faults = Effect.runSync(
-      Queue.unbounded       ().pipe(
+    const [reactivity, faults] = Effect.runSync(
+      Effect.all([Reactivity.make, Queue.unbounded       ()]).pipe(
         Effect.provideService(Scheduler.Scheduler, scheduler),
       ),
     );
@@ -82,9 +87,11 @@ export function documentRuntimeFor(doc          )                  {
     });
     runtime = {
       registry,
+      reactivity,
       faults,
       layer: Layer.mergeAll(
         Layer.succeed(AtomRegistry.AtomRegistry, registry),
+        Layer.succeed(Reactivity.Reactivity, reactivity),
         Layer.succeed(Faults, faults),
         Logger.layer([failures], { mergeWithExisting: true }),
         Layer.succeed(Scheduler.Scheduler, scheduler),

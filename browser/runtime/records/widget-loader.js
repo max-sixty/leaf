@@ -4,7 +4,6 @@ import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
-import { dressCode } from "../readings/code-dressing.js";
 import {
   offlineInteractive,
   runtimeModule,
@@ -19,11 +18,9 @@ import {
 import { widgetImports } from "../state/widget-imports.js";
 import { getService } from "../base/document-context.js";
 import { LayerClient } from "../transport/layer-client.js";
-import { watchCodeBlocks } from "./code-copy.js";
-import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
 import { runHeadScripts } from "./leaf-root.js";
-import { watchNativeContent, watchQuietWords } from "./native-content.js";
+import { watchNativeContent } from "./native-content.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
@@ -115,7 +112,8 @@ export const prepareDocument = (captured               ) =>
   });
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, attach native watchers, and dress any script-inserted code blocks. */
+ *  `<head>`, and attach native watchers. A page script that writes code dresses it
+ *  itself (`dressCode` in widget-api.js), as a widget's own draw does. */
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
@@ -128,22 +126,11 @@ export async function upgradeWidgets({
   getService(LayerClient).revealLayer();
   buildReactionBar();
   await whenApplicationPresented();
-  if (initialDocument.scripts.length) {
-    await runHeadScripts(initialDocument.scripts);
-    afterScripts?.();
-  }
-  const scope = document.body;
+  if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
+  afterScripts?.();
   watchNativeContent();
-  watchQuietWords();
-  watchCodeBlocks();
-  watchHeadingLinks();
   watchMediaImages();
   watchRootHeaders();
-  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements are
-  // dressed by the Mounts that draw them, which hold the presentation awaited above
-  // (readings/code-dressing.js, `FinishDrawing`); only authored `<script>`s can insert
-  // undressed blocks outside `LeafDocument`.
-  if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
   return true;
 }

@@ -26,9 +26,14 @@
  * ends, `leaf session-end`. Claude Code records and reads a module's context as it
  * does a command hook's, and a Stop's context continues the turn (measured at
  * 2.1.335). Running them here lets one owner see every launch fail, so a broken
- * launcher is reported once rather than after every prompt, tool batch and stop. The
- * first hook or pages follower that fails (`hook` says how) pauses every launch the
- * module makes, until the user retries with `/reload-plugins`, which raises
+ * launcher is reported once rather than after every prompt, tool batch and stop.
+ * Every process the module starts runs in the root of its copy of Leaf rather than
+ * in the session's directory, where Claude Code would start it. The agent can remove
+ * that directory under the session, as merging a worktree from inside it does, and a
+ * process started there fails as if its launcher were missing, which would pause
+ * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
+ * The first hook or pages follower that fails (`hook` says how) pauses every launch
+ * the module makes, until the user retries with `/reload-plugins`, which raises
  * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
  * or the session ends: its diagnostic goes to the transcript (`pause`) and the
  * band says Leaf paused. A report of an instruction that fails is that
@@ -107,13 +112,16 @@
  * as a hook's environment does. That process is the parent of every process the
  * module starts (measured at Claude Code 2.1.291).
  *
- * The band has a line for each live page the session holds: the word Leaf in the
- * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
- * user with the name of the first of it, the agent's status, and how many
- * threads hold words the user hasn't read. These are the marks the panel makes, its
- * count over the leaf and its dot for an unread reply; the panel makes no mark of
- * the open threads, since On Me lists each thread message that waits on the user,
- * which the user chose (`panel/floating-panel.js`, "The row"). The user ranked
+ * The band has a line for each live page the session works on with the user, which
+ * is each page it holds but a developer preview. A session shows the user a preview,
+ * such as an example for Leaf's catalog, from a page they work on together
+ * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's Leaf panel
+ * gives its leaf, a link to the page, how much is On the user with the name of the
+ * first of it, the agent's status, and how many threads hold words the user hasn't
+ * read. These are the marks the panel makes, its count over the leaf and its dot
+ * for an unread reply; the panel makes no mark of the open threads, since On Me
+ * lists each thread message that waits on the user, which the user chose
+ * (`panel/floating-panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
  * short keeps them in that order. While anything is On the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the
@@ -135,6 +143,25 @@
  * browser started here would open on the wrong machine, so it copies the link to
  * the user's own clipboard, which OSC 52 reaches. Other surfaces draw the link as
  * an anchor their keyboard reaches.
+ *
+ * Where the user turns on the plugin option `on_me_in_title`, the session's name
+ * also carries how much is On the user, so `claude agents`, which lists every
+ * session by its name and nothing a plugin draws, shows which sessions wait on
+ * them. Leaf decides the name, from the name Claude Code or the user gave the
+ * session (`claude_code.on_me_title`), and the follower lists it where the name
+ * must change. The module renames the session to it through `/rename`, which
+ * Claude Code runs at once while the session waits and holds to the end of a
+ * running turn, starting no turn either way, so a session that asked the user
+ * something stays in Needs input. Since a held rename takes effect only as the turn
+ * ends anyway, the module asks for none while a main-loop turn runs: it keeps the
+ * name the follower last listed and asks for that one as the turn ends, so a count
+ * that changed and came back during the turn leaves no row. Each rename shows as a
+ * `/rename` row in the session and tells the model at its next turn that the user
+ * named the session.
+ * A plugin's `sessionTitle` starts no turn either, but takes only as a turn
+ * starts, so the question a turn ends on would stay out of the name until the
+ * user answered it, and the user chose the rename's note over that (measured at
+ * 2.1.346).
  *
  * In the terminal one link runs from the word Leaf through the title. The desktop
  * app draws a `Link` as plain text unless it goes to https or localhost, but links
@@ -188,9 +215,11 @@ let remote: boolean | undefined;
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 
-// A live page the session holds, as the follower prints it (`hooks.cmd_pages`).
+// A live page the session holds, as the follower prints it (`hooks.cmd_pages`), and
+// whether it is a developer preview.
 type Leaf = {
   page_key: string;
+  preview: boolean;
   url: string;
   title: string;
   on_user: number;
@@ -220,8 +249,9 @@ type SpawnForkRequest = { prompt: string };
 type Answer = { do?: Instruction[]; log?: string } | undefined;
 
 // What the follower prints each time it changes (`hooks.cmd_pages`): the live pages,
-// and the instructions Leaf has for the module.
-type Listing = { pages: Leaf[]; do: Instruction[] };
+// the instructions Leaf has for the module, and the name the session takes to show
+// how much is On the user, where its name must change.
+type Listing = { pages: Leaf[]; do: Instruction[]; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
 // (`activity.py`), in Claude Code's theme: the tone the page's Leaf panel paints its
@@ -247,11 +277,21 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
   return presence === "away" ? "Away" : "";
 }
 
-// The follower's last list, how to stop the follower while one runs, and whether
-// something asked for one while it ran, which may have outlived its last read.
+// The pages the band draws from the follower's last list, how to stop the follower
+// while one runs, and whether something asked for one while it ran, which may have
+// outlived its last read.
 let leaves: Leaf[] = [];
 // The pages whose On Me the user listed under their line, by `page_key`.
 const listing = new Set<string>();
+// Whether the user has the session's name carry how much is On them (the plugin
+// option `on_me_in_title`); the name the follower last listed for the session to
+// take, none where its name needs no change; the name the module last renamed the
+// session to, which the follower lists again until Claude Code holds it; and whether
+// a main-loop turn runs, during which the module asks for no name.
+let onMeInTitle = false;
+let wanted: string | undefined;
+let named: string | undefined;
+let turning = false;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
@@ -268,7 +308,9 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
-    claudePid = (await $.process.run(["/bin/sh", "-c", "echo $PPID"])).stdout.trim();
+    claudePid = (
+      await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
+    ).stdout.trim();
   })().catch((error) => {
     // A read that failed is read again by the next hook.
     initialized = undefined;
@@ -352,6 +394,7 @@ async function hook(
   };
   try {
     const ran = await $.process.run([launcher($), ...args], {
+      cwd: $.plugin.root,
       env: environment(await sessionOf($)),
       stdin: JSON.stringify(payload),
       timeoutMs,
@@ -409,7 +452,9 @@ async function openPage(
       else $.ui.log(`Leaf: the link to ${title} was not copied (${copied.reason})`);
       return;
     }
-    const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url]);
+    const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url], {
+      cwd: $.plugin.root,
+    });
     if (ran.exitCode !== 0)
       $.ui.log(`Leaf: opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
   } catch (error) {
@@ -421,7 +466,7 @@ async function openPage(
 let leafCommands = 0;
 
 function show($: EngineInterface, listed: Leaf[], since = leafCommands) {
-  leaves = listed;
+  leaves = listed.filter((page) => !page.preview);
   $.ui.invalidate("ui.render");
   // A listing the follower took before the latest `leaf` command may predate a page
   // that command took on, so it can't take the limit back.
@@ -479,6 +524,14 @@ async function settleLimit($: EngineInterface) {
   }
 }
 
+/** Rename the session to the name the follower last listed for it, unless the
+ * module already asked for that name. */
+function rename($: EngineInterface) {
+  if (!onMeInTitle || wanted === undefined || wanted === named) return;
+  named = wanted;
+  void $.command.run({ command: "rename", args: named });
+}
+
 /** Start the follower of the session's pages, or once the running one exits. */
 function follow($: EngineInterface, session: string) {
   if (paused) return;
@@ -499,6 +552,7 @@ function follow($: EngineInterface, session: string) {
         "--if-claimed",
         "--pages",
       ],
+      cwd: $.plugin.root,
       env: environment(session),
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
@@ -525,6 +579,9 @@ function follow($: EngineInterface, session: string) {
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
         const listed: Listing = JSON.parse(last);
+        wanted = listed.title;
+        if (wanted === undefined) named = undefined;
+        if (!turning) rename($);
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
@@ -568,6 +625,7 @@ async function tellLeaf(
   const ran = await $.process.run(
     [launcher($), "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
     {
+      cwd: $.plugin.root,
       env: environment(session),
       stdin: JSON.stringify({
         hook_event_name: "Fork",
@@ -867,7 +925,9 @@ async function spawnFork(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-export const register: Register = (on) => {
+export const register: Register = (on, options) => {
+  onMeInTitle = options.on_me_in_title === true;
+
   on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
     if (!paused) return next(e);
     generation++;
@@ -888,6 +948,7 @@ export const register: Register = (on) => {
     e.source === "compact" ? delivered($, e, next) : next(e),
   );
   on("classic.SessionEnd", async ($, e, next) => {
+    named = wanted = undefined;
     const [, ended] = await Promise.all([
       hook($, ["session-end"], e, next.signal, SESSION_END_TIMEOUT_MS),
       next(e),
@@ -963,6 +1024,7 @@ export const register: Register = (on) => {
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
+    turning = true;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -979,6 +1041,8 @@ export const register: Register = (on) => {
       spawned.delete(e.agentId);
       return completed;
     }
+    turning = false;
+    rename($);
     const session = await sessionOf($);
     follow($, session);
     // Only a turn the model answered: an interrupted one has no reply to read.

@@ -19,6 +19,7 @@ from interact_support import (
     append_carried_log_record,
     record_claim,
     serving,
+    wait_for,
 )
 
 from leaf.agents import wake as wake_model
@@ -983,7 +984,6 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     Also verifies `wake_pending_page` wakes Antigravity on turn close for a due
     to-do even when there is no new user input."""
     import threading
-    import time
 
     from interact_support import STATED_TIMEOUT
 
@@ -1028,18 +1028,15 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert wake_model.wake_pending_page(page_dir) is True
     assert done.wait(STATED_TIMEOUT)
 
-    # Wait briefly for the daemon reaper to log and move `wake` to `backoff`.
-    deadline = time.monotonic() + STATED_TIMEOUT
-    while time.monotonic() < deadline:
-        claim = service_model.page_claim(page_dir)
-        if claim is not None and (claim.get("wake") or {}).get("state") == "backoff":
-            break
-        time.sleep(0.02)
-
-    claim = service_model.page_claim(page_dir)
-    assert claim is not None
+    # The daemon reaper logs the failure and moves `wake` to `backoff`.
+    claim = wait_for(
+        lambda: service_model.page_claim(page_dir),
+        lambda claim: (
+            claim is not None and (claim.get("wake") or {}).get("state") == "backoff"
+        ),
+        failure="the reaper never moved the failed wake to backoff",
+    )
     wake = claim["wake"]
-    assert wake["state"] == "backoff"
     assert wake["attempts"] == 1
     assert wake["retry_at"] == 1000.0 + detached_model.retry_delay(1)
     failed = [

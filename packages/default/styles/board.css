@@ -33,34 +33,19 @@ lf-board {
     );
   }
 }
-lf-board:has(
-  > lf-column:nth-of-type(2),
-  > [data-lf-authored] > lf-column:nth-of-type(2)
-) {
+lf-board:has(> lf-column:nth-of-type(2)) {
   --lf-board-columns: 2;
 }
-lf-board:has(
-  > lf-column:nth-of-type(3),
-  > [data-lf-authored] > lf-column:nth-of-type(3)
-) {
+lf-board:has(> lf-column:nth-of-type(3)) {
   --lf-board-columns: 3;
 }
-lf-board:has(
-  > lf-column:nth-of-type(4),
-  > [data-lf-authored] > lf-column:nth-of-type(4)
-) {
+lf-board:has(> lf-column:nth-of-type(4)) {
   --lf-board-columns: 4;
 }
-lf-board:has(
-  > lf-column:nth-of-type(5),
-  > [data-lf-authored] > lf-column:nth-of-type(5)
-) {
+lf-board:has(> lf-column:nth-of-type(5)) {
   --lf-board-columns: 5;
 }
-lf-board:has(
-  > lf-column:nth-of-type(6),
-  > [data-lf-authored] > lf-column:nth-of-type(6)
-) {
+lf-board:has(> lf-column:nth-of-type(6)) {
   --lf-board-columns: 6;
 }
 lf-board {
@@ -80,21 +65,6 @@ lf-board {
   overflow-x: auto;
   scroll-snap-type: inline proximity;
   /* Scrolling sideways, it is the scroller for anything sticking in a card. */
-  --lf-top: 0px;
-}
-lf-board[data-lf-rendered] {
-  display: block;
-  overflow-x: visible;
-  scroll-snap-type: none;
-}
-lf-board > .lf-board-scroll {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: var(--lf-sp-3);
-  align-items: stretch;
-  overflow-x: auto;
-  scroll-snap-type: inline proximity;
   --lf-top: 0px;
 }
 /* The column states its own floor rather than the board stating it as a track, because a
@@ -124,11 +94,13 @@ lf-column {
    own box, so a board in a workspace pane answers for the room it has rather than for
    the room the window has. The grid flows by column and a container query cannot restyle its own
    container, so each column takes the first track and sparse placement gives it the
-   next row. */
+   next row. Its cards read `--lf-board-stacked` as an arrow past a column's end is
+   pressed, so Down there continues into the column below (lf-card.ts). */
 @media screen {
   @container lf-board (width <= 40rem) {
     lf-column {
       grid-column: 1;
+      --lf-board-stacked: 1;
     }
   }
 }
@@ -217,7 +189,7 @@ lf-card {
    block after the card's first child clears the grip: it starts under the grip's box
    and takes the card's width. An inline child ignores `clear`. The word a screen reader
    hears for a card's provenance, such as "my change" once the user moves it, stands
-   before the card's first child (records/native-content.js, `quietWord`) and out of flow, so
+   before the card's first child (readings/widget-primitives.js, `quietWord`) and out of flow, so
    the child after it is still the card's first. */
 @media screen {
   html[data-lf-interactive] lf-board:not(:where([data-lf-exhibit]) *) {
@@ -244,19 +216,29 @@ lf-card {
     clear: right;
   }
 }
-/* A card's title is the <strong> its author writes in it; its `label` is its name, which
-   nothing draws. The prose after the title starts on its next line whether the author
-   wrote it as a sentence or as a paragraph, so neither the title nor that paragraph has a
-   margin between them. */
-lf-card > strong {
+/* A card's title is the first <strong> its author writes in it; its `label` is its name,
+   which nothing draws. A later bold word stays in its sentence. The prose after the
+   title starts on its next line whether the author wrote it as a sentence or as a
+   paragraph, so neither the title nor that paragraph has a margin between them. */
+lf-card > strong:first-of-type {
   display: block;
   font: var(--lf-font-title);
   color: var(--lf-ink);
   padding-block-end: var(--lf-sp-1);
   text-wrap: pretty;
 }
-lf-card > strong + p {
+lf-card > strong:first-of-type + p {
   margin-block-start: 0;
+}
+/* A card's history waits in a closed <details> at its foot. Its summary is apparatus,
+   a quiet line a step under the face rather than a second heading on every card. */
+lf-card > details {
+  margin-block: var(--lf-sp-2) 0;
+  padding-block: 0;
+}
+lf-card > details > summary {
+  font: var(--lf-font-compact);
+  color: var(--lf-muted);
 }
 /* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {

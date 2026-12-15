@@ -12,12 +12,14 @@ from interact_support import (
     append_command,
     check,
     check_findings,
+    command_notes,
     comment,
     decide,
     declare_on_page,
     found,
     publish,
     published,
+    read_page_data,
     stamp,
     state_json,
     suggested,
@@ -30,6 +32,7 @@ from leaf.log.events import build_threads
 from leaf.records import event_contracts as event_contracts_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.file_bindings import bind_file
 
 
 def declare_part_prefixes(page_dir, *prefixes):
@@ -600,3 +603,125 @@ def test_a_widget_sharing_its_opening_line_is_refused_for_its_paragraph_alone(
     assert [f["code"] for f in json.loads(refused.output)["findings"]] == ["unclosed"]
     kept = comment(page_dir, "--text", "Here:\n\n" + code.format("\n"))
     assert kept.exit_code == 0, kept.output
+
+
+def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_path):
+    """A write to a bound file makes no revision, so nothing moves a thread on words
+    the user selected in its preview, and the page shows the thread on no passage once
+    the file drops them. Leaf reads the file instead: `page check` and each reply name
+    the thread until a reply places it or resolves it. A quote the agent gives from
+    the file gets no note that the files don't hold it, whether it names the document
+    or a section around it, and one the file never held gets its note once and is
+    never named as dropped."""
+    target = tmp_path / "essay.md"
+    target.write_text(
+        "Finished tasks *compact early*, while deep debugging can be cheaper to keep.\n"
+    )
+    bind_file(page_dir, "essay", target)
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<section id="essay"><h2>Essay</h2>'
+            '<lf-text-document id="essay-doc" source="essay" preview="markdown">'
+            "</lf-text-document></section>\n</main>",
+        )
+    )
+    publish(page_dir)
+    drawn = read_page_data(page_dir)["sources"]["essay"]["revision"]
+
+    def selected(quote, prefix, suffix):
+        return append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "anchor": {
+                    "section": "essay-doc",
+                    "datum": "preview",
+                    "source": "essay",
+                    "source_revision": drawn,
+                    "identity": "preview:essay",
+                    "quote": quote,
+                    "prefix": prefix,
+                    "suffix": suffix,
+                },
+                "text": "Is this right?",
+            },
+        )
+
+    cheaper = selected("can be cheaper", "while deep debugging", "to keep.")
+    # Words the preview draws across the file's Markdown.
+    early = selected("tasks compact early", "Finished", ", while deep")
+    # A selection whose context told no copy apart names none to lose.
+    append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "essay", "quote": "no such words", "detached": True},
+            "text": "And this?",
+        },
+    )
+    assert check_findings(page_dir)[1] == []
+
+    target.write_text(
+        "Finished tasks *compact early*, while deep debugging gets more done per "
+        "dollar.\n"
+    )
+
+    def named(findings):
+        return [
+            (f.code, f.values.get("thread"), f.values["section"])
+            for f in findings
+            if f.code
+            in (
+                "dropped-quote",
+                "relocated-anchor",
+                "rewritten-anchor",
+                "unplaced-quote",
+            )
+        ]
+
+    dropped = [("dropped-quote", cheaper["id"], "essay-doc")]
+    assert named(check_findings(page_dir)[1]) == dropped
+
+    def reply(root, *options):
+        return ["thread", "reply", page_dir, root["id"], *options]
+
+    # A data write publishes no revision, so every reply names the thread, a reply in
+    # it that leaves it where it stands among them.
+    assert named(command_notes(*reply(early, "--text", "Kept."))) == dropped
+    assert named(command_notes(*reply(cheaper, "--text", "Reworded."))) == dropped
+    placed = reply(cheaper, "--section", "essay", "--quote", "more done per dollar")
+    assert named(command_notes(*placed, "--text", "Moved it.")) == []
+    assert named(check_findings(page_dir)[1]) == []
+
+    # A quote the agent gives records no data it was found in, so words the file
+    # never held stay unnamed after their note.
+    nowhere = command_notes(
+        "thread",
+        "create",
+        page_dir,
+        "--section",
+        "essay",
+        "--quote",
+        "words nowhere",
+        "--title",
+        "Nowhere",
+        "--text",
+        "Look here.",
+    )
+    assert named(nowhere) == [("unplaced-quote", None, "essay")]
+    assert named(check_findings(page_dir)[1]) == []
+
+    target.write_text(
+        "Finished tasks wrap up, while deep debugging gets more done per dollar.\n"
+    )
+    dropped = [("dropped-quote", early["id"], "essay-doc")]
+    assert named(check_findings(page_dir)[1]) == dropped
+    # A reply that resolves the thread settles where it stands.
+    resolving = reply(early, "--text", "Dropped the clause.", "--resolve")
+    assert named(command_notes(*resolving)) == []
+    assert named(check_findings(page_dir)[1]) == []

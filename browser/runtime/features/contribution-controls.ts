@@ -1,7 +1,11 @@
 /* Shared contribution controls. Records carry no browser capabilities; this owner
-   retains their command scopes and presented controls, independently of the renderer
-   that seats them. Every projection uses this directory for control, focus and
-   containment, so a producer updates one registration whichever surface shows it. */
+   retains each entry's presented controls, independently of the renderer that seats
+   them. Every projection uses this directory for control, focus and containment, so a
+   producer updates one registration whichever surface shows it.
+
+   A control a widget that asks the user contributes stands for the widget's question, so
+   it carries the question's name among its key scopes (state/obligations/source.ts,
+   `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconElement, setIcon } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
@@ -13,25 +17,19 @@ import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { projectCommandScope, statedScope } from "../dom/keyboard/scopes.js";
-import {
-  commandAvailable,
-  commandBinding,
-  commandRoutes,
-  controlAvailabilityOutput,
-} from "../dom/keyboard/bindings.js";
-import {
-  isContributionEntry,
-  contributionEntry as normalizeContributionEntry,
-  normalizeContributionReading,
-} from "../base/contribution-model.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
+import { declarationFor } from "../state/registry.js";
+import { questionScope } from "../state/obligations/source.js";
+import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
+import { wordsText } from "../base/voice.js";
 import type {
   ContributionEntry,
-  ContributionReading,
+  EntryInput,
   OwnedEntry,
 } from "../base/contribution-model.js";
 import type {
@@ -39,25 +37,11 @@ import type {
   ContributionSource,
   ContributionSurface,
 } from "./contributions.js";
-import type { CommandCapability, CommandDeclaration } from "../dom/keyboard/scopes.js";
 import type { Workflow } from "../../types/domain.js";
 
-/** An entry as a contributor offers it, its command scope by the keyboard's own contract
- * (dom/keyboard/scopes.js), whose rows carry the routes and scopes base can't name. */
-export type EntryInput = Omit<
-  import("../base/contribution-model.js").EntryInput,
-  "scope"
-> & {
-  scope?: CommandDeclaration | CommandCapability | null | undefined;
-};
 type Entry = ContributionEntry;
 type PresentedEntry = Entry & { owner?: string };
-export type ReadingOptions = Omit<
-  import("../base/contribution-model.js").ReadingOptions,
-  "entries"
-> & { entries?: readonly EntryInput[] };
 type Surface = ContributionSurface;
-type CommandScope = CommandCapability;
 type HostOptions = {
   accessibleLabel?: string | null;
   relatedControlIds?: readonly string[];
@@ -76,112 +60,12 @@ type ControlActivation = {
   entry: OwnedEntry;
   control: Element;
 };
-// Scopes belong to the browser declaration, not the immutable model record.
-const commandScopes = new WeakMap<object, CommandScope>();
-const commandEntries = new WeakSet<object>();
-export const contributionOwnsCommand = (record: object | undefined) =>
-  record !== undefined && commandEntries.has(record);
-// The key this module projects an entry's scope onto its control under.
-const CONTRIBUTION_ENTRY = Symbol("contribution entry");
-// An entry's scope: the one kept for its record, or the one its `scope` states, which
-// a package gives as the object its element holds as `lfCommands` (`statedScope`).
-const scopeOf = (declared: EntryInput) =>
-  commandScopes.get(declared) ??
-  (declared.scope == null ? undefined : statedScope(declared.scope));
-function bindScope<R extends object>(record: R, declared: EntryInput) {
-  const scope = scopeOf(declared);
-  if (scope) commandScopes.set(record, scope);
-  if (contributionOwnsCommand(declared)) commandEntries.add(record);
-  return record;
-}
-
-export function contributionEntry(offered: EntryInput) {
-  const command = entryCommand(scopeOf(offered), offered.activation);
-  if (command) commandEntries.add(offered);
-  return bindScope(
-    normalizeContributionEntry(
-      contributionOwnsCommand(offered)
-        ? {
-            ...offered,
-            disabled: commandDisabled(readAtom, command),
-          }
-        : offered,
-    ),
-    offered,
-  );
-}
-
-// An entry may project a declared command as its native action. The stable command
-// id in activation keeps every projection on that callback, including its disabled
-// reading, while the native adapter retains surface and gesture intent.
-export function contributionCommand(record: EntryInput | Entry | undefined) {
-  if (!record || !contributionOwnsCommand(record)) return null;
-  const scope = commandScopes.get(record);
-  return entryCommand(scope, record.activation);
-}
-export function contributionCommandDisabled(
-  get: AtomRead,
-  record: EntryInput | Entry | undefined,
-) {
-  const command = contributionCommand(record);
-  return contributionOwnsCommand(record) && commandDisabled(get, command);
-}
-const commandDisabled = (get: AtomRead, command: ReturnType<typeof entryCommand>) =>
-  Boolean(
-    !command ||
-    (command.scope.scope.when && !command.scope.scope.when(get)) ||
-    !commandAvailable(get, command.row, command.route),
-  );
-function entryCommand(
-  scope: CommandScope | null | undefined,
-  id: string | null | undefined,
-) {
-  if (!scope) return null;
-  for (const row of scope.scope.rows) {
-    if (!row.run && !row.runKey) continue;
-    const routes = commandRoutes(readAtom, row);
-    if (!routes.length && row.id === id)
-      return { scope, row, route: null, binding: commandBinding(readAtom, row) };
-    const route = routes.find((route) => route.id === id);
-    if (route)
-      return { scope, row, route, binding: commandBinding(readAtom, row, route) };
-  }
-  return null;
-}
-
-export function normalizeReading(
-  reading: ReadingOptions,
-  owner: string,
-  previous: ContributionReading | null = null,
-) {
-  const priorEntries = new Map(
-    (previous?.entries ?? []).map((entry) => [entry.key, entry]),
-  );
-  const entries = (reading.entries ?? []).map((entry) => {
-    const prior = priorEntries.get(entry.key);
-    if (
-      prior &&
-      contributionOwnsCommand(prior) &&
-      entry.activation === prior.activation &&
-      scopeOf(entry) === commandScopes.get(prior)
-    )
-      commandEntries.add(entry);
-    if (!isContributionEntry(entry)) return contributionEntry(entry);
-    if (!contributionOwnsCommand(entry)) return entry;
-    const { owner: _owner, ...fields } = entry;
-    const declaration = { ...fields, scope: commandScopes.get(entry) };
-    commandEntries.add(declaration);
-    return contributionEntry(declaration);
-  });
-  const normalized = normalizeContributionReading({ ...reading, entries }, owner);
-  const declarations = entries[Symbol.iterator]();
-  for (const entry of normalized.entries) {
-    const declared = declarations.next();
-    if (declared.done) break;
-    bindScope(entry, declared.value);
-  }
-  return normalized;
-}
+// The question a contribution's source asks, where it is a widget that declares it asks
+// (`awaits`): the scope of that widget's obligation, `widget:<id>`.
+const askedBy = (source: Element | null) =>
+  source?.id && declarationFor(source)?.awaits
+    ? questionScope(`widget:${source.id}`)
+    : null;
 
 // Primary annotation and inline Thread seats share each native entry. Page Map
 // keeps its own modal projection in the presented directory below.
@@ -294,12 +178,13 @@ function paintAgentDescription(control: Element) {
     [reading?.description, ...work].filter(Boolean).join(" · ") || null,
   );
   // No view draws a margin entry, so the browser's own tooltip says its label, unless its
-  // face is that, as a reaction's emoji is, and what its contributor and its receipt say
-  // beyond it.
+  // face is that, as a reaction's emoji is, then its context line and what its
+  // contributor and its receipt say beyond them.
   const record = records.get(control);
   if (!record || !control.matches(".lf-margin-entry")) return;
   const label = record.glyph === record.label ? null : record.label;
-  const parts = [...new Set([label, record.title, ...work])];
+  const context = record.context ? wordsText(record.context) : null;
+  const parts = [...new Set([label, context, record.title, ...work])];
   keeps(
     control,
     "title",
@@ -368,13 +253,6 @@ export function presentContributionHost(
     : contributionEntry(offered);
   if (control instanceof HTMLButtonElement && record.behavior === "status")
     throw new TypeError("A status margin entry needs a stable span host");
-  controlAvailabilityOutput(
-    control,
-    CONTRIBUTION_ENTRY,
-    contributionOwnsCommand(record)
-      ? { disabled: control instanceof HTMLButtonElement, ariaDisabled: true }
-      : null,
-  );
   records.set(control, record);
   keeps(control, "data-lf-margin-entry-key", record.key);
   keeps(control, "data-lf-margin-entry-owner", record.owner || null);
@@ -432,8 +310,10 @@ export function presentContributionHost(
     }
   }
   keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
+  // The keys that answer its question with it where the user is now, as its face wears
+  // the first (`paintFace`).
+  keeps(control, "aria-keyshortcuts", ariaKeys(record.keys) ?? null);
   syncAgentDescriptionBase(control, record.description || null);
-  projectCommandScope(control, CONTRIBUTION_ENTRY, commandScopes.get(record));
   return record;
 }
 
@@ -459,6 +339,7 @@ export function presentContributionReceipts(
 type Face = {
   mark: Element | null;
   badges: HTMLElement;
+  key: HTMLElement;
   dot: HTMLElement;
   count: HTMLElement;
 };
@@ -477,6 +358,7 @@ function paintFace(
     face = {
       mark: null,
       badges,
+      key: el("kbd", "lf-key-badge"),
       dot: el("span", "lf-unread-dot"),
       count: el("span", "lf-badge-count"),
     };
@@ -506,20 +388,36 @@ function paintFace(
   }
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
-  const { badges, dot, count } = face;
+  const { badges, key, dot, count } = face;
+  // An entry that answers a question names the command, and wears the key that runs it
+  // where the user is now in Leaf's key face, empty where none does or where the page
+  // shows no keys (`showsKeys`), as a widget's own answer does
+  // (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`). Its `aria-keyshortcuts` keeps
+  // them (`presentContributionHost`) for a keyboard someone attaches.
+  const { command } = record;
+  if (command) {
+    const [binding] = record.showsKeys ? record.keys : [];
+    keepsText(key, binding === undefined ? "" : spell(binding));
+    keeps(key, "data-lf-key-for", command);
+  }
   // Unread news outranks a put-away draft on the dot, matching the leaf (controls.css).
   const dotted = unread || draft;
   keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
   keeps(dot, "data-lf-drafts", !unread && draft ? "" : null);
-  setChildren(badges, [...(dotted ? [dot] : []), ...(counted ? [count] : [])]);
-  if (dotted || counted) move(control, badges, mark.nextSibling);
+  setChildren(badges, [
+    ...(command ? [key] : []),
+    ...(dotted ? [dot] : []),
+    ...(counted ? [count] : []),
+  ]);
+  if (command || dotted || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
-// row on its top edge (`.lf-badges`, controls.css): the dot, for unread agent content
-// (the same Thread `unread` the panel paints) or a draft the user put away when nothing
-// is unread, and its count where it stands for more than one. The face is written by hand in the control
+// row on its top edge (`.lf-badges`, controls.css): the key that answers its question
+// with it where the user is now, the dot, for unread agent content (the same Thread
+// `unread` the panel paints) or a draft the user put away when nothing is unread, and
+// its count where it stands for more than one. The face is written by hand in the control
 // (`paintFace`), since the control is a retained node that each of the margin's owners
 // keeps and retires in its own way, and moves to Effect UI with the margin's controls,
 // as a view function of the view that draws them. Each pass presents every entry, so a
@@ -609,6 +507,7 @@ export function trackContributionControl(
   place?: Place,
 ) {
   controlContributions.set(control, offered);
+  keeps(control, KEY_SCOPE, askedBy(offered.source()));
   // A retained control a surface hands to another goes with the new surface's way.
   if (place) placements.set(control, place);
   else placements.delete(control);
@@ -682,8 +581,7 @@ export const contributionHasCurrentLocation = (offered: ContributionSource) =>
   presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
 
 function releaseContributionControl(control: Element) {
-  controlAvailabilityOutput(control, CONTRIBUTION_ENTRY);
-  projectCommandScope(control, CONTRIBUTION_ENTRY, null);
+  keeps(control, KEY_SCOPE, null);
   controlContributions.delete(control);
 }
 export function forgetContributionControls(offered: ContributionSource) {

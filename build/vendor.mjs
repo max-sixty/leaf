@@ -333,6 +333,17 @@ const bundles = {
   //   that preserves selections across live revisions without the seam (not filed; React
   //   and Vue overwrite text nodes the same way).
   //
+  // Works around Effect: a modal dialog closed by anything else reopens unheard.
+  //   `dom.js` `commit`: Effect UI calls `showModal()` at every commit for each dialog
+  //   whose prop says modal. When a script, the browser or DevTools closes one, a
+  //   commit can run before the browser's queued `close` event (the focus `close()`
+  //   hands back starts one), so the host shows the dialog again and then drops that
+  //   `close` as belonging to an earlier showing. The dialog stays open and its Model
+  //   never hears the close. The seam leaves such a dialog closed until its `close`
+  //   event has reached the Model, whose prop then decides; a dialog the host closed
+  //   itself, as `pause` does, still reopens. Removed by Effect UI waiting for that
+  //   `close` before showing the dialog again (not filed).
+  //
   // Works around Effect: dirty and reader lookups scan the whole tree.
   //   `sharedRun.js` & `kernel.js`: Effect UI finds dirty ancestors by scanning every
   //   dirty instance (`renderAbove`), and `tree.drawn` scans every reader in the tree
@@ -420,6 +431,11 @@ const bundles = {
                 "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
                 "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
               "Effect UI text writes",
+            ],
+            [
+              'if (!dialog.isConnected) modalWanted.delete(dialog);else if (!held) showDialog(dialog, "modal");',
+              'if (!dialog.isConnected) modalWanted.delete(dialog);else if (!held && (dialog.open || showings.get(dialog)?.at(-1)?.closed !== false)) showDialog(dialog, "modal");',
+              "Effect UI modal closed elsewhere",
             ],
           ].reduce(
             (edited, [original, replacement, what]) =>

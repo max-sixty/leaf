@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -9,7 +8,7 @@ import {
   setRenderedChildren,
 } from "/runtime/dom/dom-children.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 import { showFailure } from "/runtime/lib/failure.js";
 
 test("failure replacement replaces children and supports native recovery", () => {
@@ -18,13 +17,21 @@ test("failure replacement replaces children and supports native recovery", () =>
   initial.textContent = "Before failure";
   setChildren(host, [initial]);
   showFailure(host, new Error("first failure"));
-  assert.equal(host.textContent, "<test-widget> failed: first failure");
+  assert.equal(
+    host.querySelector(".lf-error-head")?.textContent,
+    "<test-widget> failed",
+  );
+  assert.equal(host.querySelector(".lf-error-reason")?.textContent, "first failure");
   const native = document.createElement("p");
   native.textContent = "Recovered native reading";
   setChildren(host, [native]);
   assert.equal(host.textContent, "Recovered native reading");
   showFailure(host, new Error("second failure"));
-  assert.equal(host.textContent, "<test-widget> failed: second failure");
+  assert.equal(
+    host.querySelector(".lf-error-head")?.textContent,
+    "<test-widget> failed",
+  );
+  assert.equal(host.querySelector(".lf-error-reason")?.textContent, "second failure");
 });
 
 test("repeating an identical failure leaves its box in place across every placement path", () => {
@@ -56,7 +63,7 @@ test("repeating an identical failure leaves its box in place across every placem
   // Recovering and failing again with the same message places a fresh box.
   host.replaceChildren();
   showFailure(host, new Error("different failure"), "line 1");
-  assert.equal(host.firstElementChild?.className, "lf-error");
+  assert.equal(host.firstElementChild?.classList.contains("lf-error"), true);
 
   // Shadow stage path: keeps the exact box and data-lf-failed until restaged.
   const stagedHost = document.createElement("test-widget");
@@ -93,8 +100,11 @@ test("a staged widget shows each failure in its stage and its next stage replace
     showFailure(host, new Error(message));
     const errors = host.shadowRoot.querySelectorAll(".lf-error");
     assert.deepEqual(
-      [...errors].map((box) => box.textContent),
-      [`<test-widget> failed: ${message}`],
+      [...errors].map((box) => [
+        box.querySelector(".lf-error-head")?.textContent,
+        box.querySelector(".lf-error-reason")?.textContent,
+      ]),
+      [["<test-widget> failed", message]],
     );
     assert.equal(view.isConnected, false);
     shadowStage(host, [view]);

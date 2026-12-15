@@ -970,7 +970,7 @@ def test_a_reaction_s_thread_keeps_an_unided_selected_blocks_visual_coordinate(
     # The choices stay with the captured selection. The thread the reaction opens must
     # keep that same visual coordinate even though the durable section coordinate
     # belongs to the surrounding id-bearing section.
-    reactions = bar.locator(":scope > .lf-response-options")
+    reactions = bar.locator(".lf-response-options")
     expect(reactions).to_be_visible()
 
     with sending(page, "the 👍 reaction"):

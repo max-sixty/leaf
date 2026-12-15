@@ -5,9 +5,9 @@
    (failure.js), and drawing an element that draws itself has still under way a
    `pending-task` event (pending-task.js). A
    rearrangement inside an unchanged box is `lf-layout` (`LAYOUT`), which the readers that
-   measure what a widget holds hear. Words for a listener are `lf-announce` on the window,
-   which Leaf says in the page's live region (transport/notifications.js). Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`),
-   which a Leaf page's panel says (records/walk-position.js). Words telling the user that
+   measure what a widget holds hear. A page script's words for a listener are
+   `lf-announce` on the window, which Leaf says in the page's live region
+   (transport/notifications.js). Words telling the user that
    something they did has not taken are `lf-error` on the window, which a Leaf page keeps
    in its Errors list (transport/errors.js). */
 
@@ -40,15 +40,7 @@ export const LAYOUT = "lf-layout";
 export const layoutChanged = (el         ) =>
   void el.dispatchEvent(new CustomEvent(LAYOUT, { bubbles: true, composed: true }));
 
-// Words a listener should hear now, such as where a step put the reader: a widget
-// dispatches an `lf-announce` CustomEvent on the window carrying them as its `detail`.
-// Leaf says them in the page's live region.
+// Words a listener should hear now, such as where a step put the reader: a page's own
+// script dispatches an `lf-announce` CustomEvent on the window carrying them as its
+// `detail`, and Leaf says them in the page's live region. A widget runs `Announce`.
 export const ANNOUNCE = "lf-announce";
-// Where a step of a widget's own walk landed, as a diff's step to its next hunk: a
-// bubbling, composed CustomEvent the widget dispatches on the stop the step landed on,
-// whose `detail` is the place, `{noun, position, total, list}`. Leaf's panel says it
-// for the step's moment where the list runs out of view (records/walk-position.js). The same
-// event with no `detail`, on the same stop, says the user has left the stop without
-// stepping, as a chart's pointer takes its reader to another point, and Leaf's panel
-// stops saying the place.
-export const WALK = "lf-walk";

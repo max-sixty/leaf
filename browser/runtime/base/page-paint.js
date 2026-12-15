@@ -59,22 +59,22 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   besideMarker: "data-lf-beside-marker",
   flush: "data-lf-flush",
   // The cursor's paint, on the element under the pointer, which the margin likewise does
-  // not hear: the hand over a thread's mark (annotations/anchor-paint.js,
+  // not hear: the hand over a thread's mark (annotations/comment-marks.js,
   // annotation-chrome.css), and the aim's hand where it has an item and the crosshair of
   // Draw mode and Capture area (annotations/composing/aim.js).
   overMark: "data-lf-over-mark",
   overItem: "data-lf-over-item",
   crosshair: "data-lf-crosshair",
-  // The anchor name a heading holds while its link shows (records/heading-links.js, marks.css),
-  // which the margin likewise does not hear.
-  headingLink: "data-lf-heading-link",
+  // The block a control stands over (readings/block-anchors.js), which its control finds
+  // it by and the margin likewise does not hear.
+  block: "data-lf-block",
   // A typeset formula's `<code>`, `inline` or `display`, whose rules stop drawing
   // code's face round it and round a display formula's `<pre>` (readings/formulas.js).
   formula: "data-lf-formula",
   // The language a code block's `<code>` is coloured as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (lib/keeps.js, `holdWords`; marks.css).
+  // name (annotations/comment-marks.js, `holds`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (lib/keeps.js, `holdWords`; marks.css).
@@ -85,31 +85,17 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   restoring: "data-lf-restoring",
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
   mediaZoom: "data-lf-media-zoom",
-  // The keyboard stop a document code block or a zoomable image claims (`claimReachStop`,
-  // dom/focus.js), so the stop's owner takes back only what it claimed and a reader of
-  // authored working regions passes over it (dom/control-selectors.js).
+  // The keyboard stop a document code block's view draws (readings/block-anchors.js) or a
+  // zoomable image claims (`claimReachStop`, dom/focus.js), so the stop's owner takes back
+  // only what it claimed and a reader of authored working regions passes over it
+  // (dom/control-selectors.js).
   lentReachStop: "data-lf-lent-reach-stop",
-  // Where focus is, as keyboard routing reads it, the boxes around it, and the box a
-  // focused control names to show its focus (dom/focus-paint.js), which rules read in
-  // place of `:focus` and `:focus-within`.
-  focus: "data-lf-focus",
-  focusVisible: "data-lf-focus-visible",
-  focusWithin: "data-lf-focus-within",
-  focusVisibleWithin: "data-lf-focus-visible-within",
-  controlFocus: "data-lf-control-focus",
-  controlFocusVisible: "data-lf-control-focus-visible",
   // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
   // start of those words (dom/css-anchors.js, `contentStart`; marks.css).
   contentStart: "data-lf-content-start",
-  // Anchor, draft, hover, current-location and comparison marks on page elements
-  // (annotations/anchor-paint.js, features/version.js, marks.css). Attributes rather
-  // than classes so authored `class` revisions never collide with runtime marks and
-  // `readings/passages.js` hears none of them.
-  marked: "data-lf-marked",
-  pending: "data-lf-pending",
-  actionTarget: "data-lf-action-target",
-  markHover: "data-lf-mark-hover",
-  markHere: "data-lf-mark-here",
+  // The comparison's mark on a changed block (features/version.js, marks.css). An
+  // attribute rather than a class so authored `class` revisions never collide with it
+  // and `readings/passages.js` hears none of it.
   insBlock: "data-lf-ins-block",
   // The element marks (annotations/visual-mark-paint.js, element-marks.css): the states
   // a box draws for the targets whose surfaces stand on it, and the mark each such
@@ -135,13 +121,11 @@ export const sidewaysBlock = (
 
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
-// names (features/details-shelf.js), the keys that reach the element
-// (dom/keyboard/scopes.js), and the keyboard stop focus lends an arrival or a code
-// block or zoomable image claims (dom/focus.js). An author may write each of these too,
+// names (features/details-shelf.js), and the keyboard stop focus lends an arrival or a
+// code block or zoomable image claims (dom/focus.js). An author may write each of these too,
 // so unlike the paint above no reading removes them from authored markup.
 export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
   details: "aria-details",
-  keyShortcuts: "aria-keyshortcuts",
   tabIndex: "tabindex",
 });
 
@@ -158,10 +142,6 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   layoutBox: "data-lf-layout-box",
   layoutShell: "data-lf-layout-shell",
   ...RUNTIME_PAINT_ATTRIBUTE,
-  // A module's, not a runtime writer's: the quiet word it declares on a part, which the
-  // runtime writes there (records/native-content.js, `watchQuietWords`). Paint even on an
-  // authored element, a suggestion's slot, since the word follows the slot's state.
-  quiet: "data-lf-quiet",
 });
 
 // Whether the page has presented: the stamp readings/presentation.js writes once on `body` and

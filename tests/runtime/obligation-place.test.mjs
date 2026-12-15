@@ -5,12 +5,11 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
-  obligationsByRegion,
   obligationPlace,
   readObligations,
   subjectPlace,
 } from "/runtime/records/obligations/place.js";
-import { anchorPlacement } from "/runtime/records/thread/anchor-placement.js";
+import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
   placedThread,
@@ -20,7 +19,8 @@ import {
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
 import {
   obligationContexts,
   obligationPlaceNames,
@@ -33,6 +33,19 @@ const indexed = (items) => ({
   placeNames: obligationPlaceNames(items),
   contexts: obligationContexts(items),
 });
+
+// Resolves once placement tells the thread `id` a change to the page placed again
+// (records/thread/placement.js, `placedThread`).
+const placedAgain = (/** @type {string} */ id) =>
+  new Promise((resolve) => {
+    const stop = documentRuntime.registry.subscribe(
+      Atom.make((get) => placedThread(get, id)),
+      () => {
+        stop();
+        resolve(undefined);
+      },
+    );
+  });
 
 test("shared context keeps placement and containment specific to each obligation", () => {
   document.body.innerHTML =
@@ -139,50 +152,6 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
   };
   try {
     assert.equal(writes(64), writes(8));
-  } finally {
-    document.body.replaceChildren();
-  }
-});
-
-test("a region holds the live widget obligations whose source is it or stands under it", () => {
-  document.body.innerHTML =
-    '<section id="queue"><div id="item"><div id="first"></div><div id="gone"></div></div></section><div id="outside"></div>';
-  // Where each stands (`standing.py`): open, withdrawn, or answered.
-  const OPEN = { state: "waiting", outcome: null };
-  const WITHDRAWN = { state: "done", outcome: "dropped" };
-  const ANSWERED = { state: "done", outcome: "done" };
-  const item = (id, standing = OPEN, kind = "widget") => ({
-    id: `${kind}:${id}`,
-    thread: null,
-    message: null,
-    ...standing,
-    source: { kind, id },
-    prompt: { target: id },
-  });
-  const items = [
-    item("first"),
-    item("gone", WITHDRAWN),
-    item("outside", ANSWERED),
-    item("missing"),
-    item("item", ANSWERED),
-    item("first", OPEN, "reply"),
-  ];
-  const regions = ["queue", "item", "first", "outside"].map((id) =>
-    document.getElementById(id),
-  );
-  try {
-    const held = obligationsByRegion(regions, items);
-    assert.deepEqual(
-      Object.fromEntries(
-        regions.map((region) => [region.id, held.get(region).map((item) => item.id)]),
-      ),
-      {
-        queue: ["widget:first", "widget:item"],
-        item: ["widget:first", "widget:item"],
-        first: ["widget:first"],
-        outside: ["widget:outside"],
-      },
-    );
   } finally {
     document.body.replaceChildren();
   }
@@ -295,15 +264,13 @@ test("a region's reading is the page's, holding what the region holds in the pag
   }
 });
 
-test("a region's reading follows a widget moved to another region once the page presents it", async () => {
-  // The page's filing is kept for the inventory, which a move leaves as it is, until the
-  // page is presented, which the move asks for (records/thread/placement.js,
-  // `pageFiling`).
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+test("a region no Source drew is read where the page stands it", () => {
+  // A node Leaf drew from no Source, as the page's body or what a widget draws, holds
+  // what stands under it on the page now, so a widget a script moves is held where it
+  // went.
   document.body.innerHTML =
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
-  await presentDocument();
   const held = (/** @type {string} */ region) =>
     readObligations(readAtom, document.getElementById(region)).all.map(
       (item) => item.id,
@@ -313,26 +280,35 @@ test("a region's reading follows a widget moved to another region once the page 
     document
       .getElementById("second")
       .append(document.getElementById("ask").parentElement);
-    await presentDocument();
     assert.deepEqual([held("first"), held("second")], [[], ["widget:ask"]]);
   } finally {
     document.body.replaceChildren();
   }
 });
 
-test("a region's reading through get follows a widget moved to another region as the page is presented", async () => {
-  // A widget's `inputs` reads a region through its `get`, which follows the page as it
-  // is presented, so the move reaches it with the presentation that announces it.
-  const { Atom } = await import("/vendor/effect-ui.js");
-  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
-  document.body.innerHTML =
-    '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
+test("a region's reading through get follows a revision that moves a widget to another region", async () => {
+  // Which part of the page holds a widget is what the author's Source settles, so a
+  // widget's `inputs` reading a region of the Source follows the Source as a revision
+  // replaces it, and reads nothing back from the page.
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  const { sourceNodeById } = await import("/runtime/state/widget-output.js");
+  /** @param {string} markup */
+  const source = (markup) => {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    return walkSource(template.content);
+  };
+  documentRuntime.registry.set(
+    pageSourceAtom,
+    source(
+      '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>',
+    ),
+  );
   publish([served("ask")]);
-  await presentDocument();
-  const first = document.getElementById("first");
   const held = Atom.make((get) =>
-    readObligations(get, first).all.map((item) => item.id),
+    readObligations(get, sourceNodeById(get, "first")).all.map((item) => item.id),
   );
   let latest = null;
   const stop = documentRuntime.registry.subscribe(held, (value) => (latest = value), {
@@ -340,50 +316,85 @@ test("a region's reading through get follows a widget moved to another region as
   });
   try {
     assert.deepEqual(latest, ["widget:ask"]);
-    document
-      .getElementById("second")
-      .append(document.getElementById("ask").parentElement);
-    await presentDocument();
+    documentRuntime.registry.set(
+      pageSourceAtom,
+      source(
+        '<section id="first"></section><section id="second"><div><div id="ask"></div></div></section>',
+      ),
+    );
     assert.deepEqual(latest, []);
   } finally {
     stop();
-    document.body.replaceChildren();
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   }
 });
 
-test("reading every region of a page reads each obligation's place once", () => {
-  // A side list of tabs or a deck reads every panel or card in one render, so its cost
-  // is the obligations, not the obligations times the regions. Counted in the ids the
-  // placement looks up.
-  /** @param {number} n */
-  const lookups = (n) => {
-    const ids = Array.from({ length: n }, (_, k) => `r${k}`);
-    document.body.innerHTML = ids
-      .map((id) => `<section id="${id}"><div id="${id}-ask"></div></section>`)
-      .join("");
-    publish(ids.map((id) => served(`${id}-ask`)));
-    const regions = ids.map((id) => document.getElementById(id));
-    const lookup = document.getElementById;
-    let count = 0;
-    document.getElementById = function (id) {
-      count++;
-      return lookup.call(this, id);
-    };
-    try {
-      assert.deepEqual(
-        regions.map((region) =>
-          readObligations(readAtom, region).all.map((item) => item.id),
-        ),
-        ids.map((id) => [`widget:${id}-ask`]),
-      );
-    } finally {
-      document.getElementById = lookup;
-    }
-    return count / n;
-  };
+test("a region of the Source holds a message's widget where the widget seating its thread stands", async () => {
+  // Which surface draws an agent's message is state (records/thread/outlets.js): a widget
+  // whose outlet seats the thread draws its messages, so a region over that widget holds
+  // the widgets they hold, from the Source and the outlets alone, and lets them go as
+  // the outlet does.
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  const { sourceNodeById } = await import("/runtime/state/widget-output.js");
+  const { widgetOutletsAtom } = await import("/runtime/records/thread/outlets.js");
+  // The seat of the widget `review` offers `offers`, as its `ThreadCards` do.
+  const offer = (offers) =>
+    documentRuntime.registry.set(widgetOutletsAtom("review"), { seat: "seat", offers });
+  const markup =
+    '<section id="tab"><section id="review"><p>Line</p></section></section>' +
+    '<section id="other"></section>';
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  documentRuntime.registry.set(pageSourceAtom, walkSource(template.content));
+  document.body.innerHTML = markup;
+  const sent = served("sent", { thread: "t-1" });
+  publish(
+    [sent],
+    [
+      servedThread(
+        [
+          {
+            id: "t-1",
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Look here.",
+            anchor: { section: "review" },
+          },
+          {
+            id: "m-1",
+            kind: "reply",
+            author: "agent",
+            revision: 1,
+            parent: "t-1",
+            text: "Choose.",
+          },
+        ],
+        { anchor: { section: "review" }, seat: "review" },
+      ),
+    ],
+  );
+  setAnchoringReady(true);
+  placeThreads({
+    threads: readAtom(threadsAtom).collection.threads,
+    draft: { open: false, anchor: null },
+    saved: [],
+  });
+  const held = (region) =>
+    readObligations(readAtom, sourceNodeById(readAtom, region)).user.map(
+      (item) => item.id,
+    );
   try {
-    assert.equal(lookups(64), lookups(8));
+    assert.deepEqual([held("tab"), held("other")], [[], []]);
+    offer([{ outlet: "review-outlet", datum: null, hold: null }]);
+    assert.deepEqual([held("tab"), held("other")], [["widget:sent"], []]);
+    offer([]);
+    assert.deepEqual(held("tab"), [], "an outlet withdrawn draws the message nowhere");
   } finally {
+    offer([]);
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
     document.body.replaceChildren();
   }
 });
@@ -852,7 +863,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(docObs.places.get("message:e-broad"), innerP);
     assert.equal(docObs.places.get("message:e-quote"), innerP);
 
-    // Once anchorPlacement.read() indexes threads, saved drafts, and the open composer,
+    // Once placeThreads() indexes threads, saved drafts, and the open composer,
     // regional reads and readers following them through `get` wake up and consult the
     // shared quote index instead of re-resolving quotes.
     const outerP = document.getElementById("outer-p");
@@ -881,7 +892,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       threads = liveThreads,
       saved = [],
       draft = { open: false, anchor: null, about: null, drawing: null },
-    } = {}) => anchorPlacement.read({ threads, saved, draft, actionAnchor: null });
+    } = {}) => placeThreads({ threads, saved, draft });
     const readArgs = {
       saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
       draft: {
@@ -920,16 +931,20 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(trackedDoc.places.get("t-broad"), innerP);
     assert.equal(readObligations(readAtom, doc).places.get("message:e-broad"), innerP);
 
-    // Moving a DOM subtree holding a placed thread between regions invalidates both
-    // `readThreads(region)` and `readObligations(region)` once the page is presented,
-    // even when `placedAt` returns the exact same Element.
+    // Writing a placed thread's words into another region invalidates both
+    // `readThreads(region)` and `readObligations(region)` once placement tells the
+    // move. (A browser also places a thread again when its element alone moves, as the
+    // move collapses the live ranges over its words, which happy-dom leaves standing.)
     const moved = document.createElement("section");
     moved.id = "moved";
     document.getElementById("outer").append(moved);
     assert.deepEqual(readThreads(readAtom, moved).threads, []);
     assert.deepEqual(readObligations(readAtom, moved).user, []);
-    moved.append(innerP);
-    await presentDocument();
+    const told = placedAgain("t-broad");
+    const movedP = /** @type {Element} */ (innerP.cloneNode(true));
+    innerP.remove();
+    moved.append(movedP);
+    await told;
     assert.deepEqual(
       readThreads(readAtom, moved).threads.map((t) => t.id),
       ["t-broad", "t-quote"],
@@ -972,7 +987,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
 
     // A tracked thread whose quoted text is gone falls back to its connected section
     // without re-resolving, and leaves regional readings once that section is gone.
-    innerP.textContent = "Rewritten words.";
+    movedP.textContent = "Rewritten words.";
     readWith({ threads: readThreads(readAtom).threads });
     assert.equal(
       placedThread(readAtom, "t-broad")?.place,
@@ -991,11 +1006,10 @@ test("readThreads(region) and readObligations(region).places share canonical res
       undefined,
     );
   } finally {
-    anchorPlacement.read({
+    placeThreads({
       threads: [],
       saved: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
     });
     setAnchoringReady(false);
     document.body.replaceChildren();
@@ -1006,7 +1020,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
-  const { initialViewId } = await import("/runtime/records/views.js");
+  const { matchesSourceSelector } = await import("/runtime/records/views.js");
   // Pure Source selector matching never constructs custom elements while probing.
   let constructed = 0;
   const probeTag = "x-view-probe-selector";
@@ -1025,10 +1039,21 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   probeTpl.innerHTML = `<${probeTag} id="skip"></${probeTag}><section id="chosen">Body</section>`;
   const probeNodes = walkSource(probeTpl.content);
   constructed = 0;
-  assert.equal(initialViewId("holder", probeNodes, "section"), "chosen");
+  assert.deepEqual(
+    probeNodes
+      .filter(
+        (node) => typeof node !== "string" && matchesSourceSelector(node, "section"),
+      )
+      .map((node) => node.attrs.id),
+    ["chosen"],
+  );
   assert.equal(constructed, 0);
 
-  // Source-region reads share one page filing across 8 and 64 regions (O(1) per region).
+  // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
+  // counted in the ids the reads look up on the page and the On Me rows they visit, which
+  // the filing walks once for every region.
+  const { queuesAtom } = await import("/runtime/state/queue-api.js");
+  const ITERATIONS = ["map", "filter", "forEach", "some", "every", "find", "findLast"];
   const sourceLookups = (/** @type {number} */ n) => {
     const ids = Array.from({ length: n }, (_, k) => `sr${k}`);
     const html = ids
@@ -1041,25 +1066,39 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
     const byId = indexSourceById(nodes);
     for (const [id, src] of byId) {
       const el = document.getElementById(id);
-      if (el) el.lfSourceNode = src;
+      if (el) el.lfDrawn = { source: src };
     }
     documentRuntime.registry.set(pageSourceAtom, nodes);
     publish(ids.map((id) => served(`${id}-ask`)));
     const regions = ids.map((id) => byId.get(id));
+    const rows = readAtom(queuesAtom).on_user;
+    assert.equal(rows.length, n);
     const lookup = document.getElementById;
     let count = 0;
     document.getElementById = function (id) {
       count++;
       return lookup.call(this, id);
     };
+    // Each walk of the On Me rows counts each row it visits.
+    const iterations = Object.fromEntries(
+      [...ITERATIONS, Symbol.iterator].map((name) => [name, Array.prototype[name]]),
+    );
+    for (const name of [...ITERATIONS, Symbol.iterator])
+      Array.prototype[name] = function (...args) {
+        if (this === rows) count += this.length;
+        return iterations[name].apply(this, args);
+      };
     try {
       assert.deepEqual(
-        regions.map((region) =>
-          readObligations(readAtom, region).all.map((item) => item.id),
-        ),
-        ids.map((id) => [`widget:${id}-ask`]),
+        regions.map((region) => {
+          const held = readObligations(readAtom, region);
+          return [...held.all, ...held.user].map((item) => item.id);
+        }),
+        ids.map((id) => [`widget:${id}-ask`, `widget:${id}-ask`]),
       );
     } finally {
+      for (const name of [...ITERATIONS, Symbol.iterator])
+        Array.prototype[name] = iterations[name];
       document.getElementById = lookup;
       documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
       document.body.replaceChildren();
@@ -1095,9 +1134,6 @@ test("multi-copy message obligations require an explicit scope and resolve per r
     assert.equal(obligationPlace(record, items, surfaceA).source, copyA);
     assert.equal(obligationPlace(record, items, surfaceB).source, copyB);
     assert.equal(obligationHolding(items, btnB), record);
-    const byRegion = obligationsByRegion([surfaceA, surfaceB], [record]);
-    assert.deepEqual(byRegion.get(surfaceA), [record]);
-    assert.deepEqual(byRegion.get(surfaceB), [record]);
   } finally {
     document.body.replaceChildren();
   }

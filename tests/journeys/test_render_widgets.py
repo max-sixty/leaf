@@ -23,7 +23,6 @@ from render_cases_layout import (
 )
 from render_cases_navigation import actions
 from render_harness import (
-    AVAILABLE_COMMANDS,
     BOARD_PAGE,
     RELEASE_FOCUS,
     CutOff,
@@ -39,6 +38,7 @@ from render_harness import (
     stamp_page,
     told,
     undo,
+    undo_offered,
     wait_for_revision,
     write,
 )
@@ -81,10 +81,9 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
-    vertical list as an overlay drawer. A row carries its
-    panel's summary under its name, and its obligation's state: On Me's symbol at the end
-    of the name's line while the obligation waits on the user, then a check and the
-    picked option's title under the summary. A tab's name is the words its row shows,
+    vertical list as an overlay drawer. A row shows On Me's symbol beside its name
+    while it waits on the user. A pick replaces that symbol with a check and puts the
+    option's title under the summary. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
     is answered, so an undo puts On Me's symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
@@ -157,14 +156,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    on_me = tabs.first.locator(".lf-tab-on-me")
+    on_me = tabs.first.locator("[data-lf-icon=inbox]")
     expect(on_me).to_be_visible()
-    expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
+    expect(answer).to_have_text("")
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(on_me).to_be_hidden()
+    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
@@ -203,21 +202,18 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 
-    page.evaluate(AVAILABLE_COMMANDS)
-    page.wait_for_function(
-        "() => window.__lfAvailableCommands()['history.undo']?.includes('Mod+z') ?? false"
-    )
+    undo_offered(page)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
     expect(on_me).to_be_visible()
-    expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
+    expect(answer).to_have_text("")
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
     expect(on_me).to_be_visible()
-    expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
+    expect(answer).to_have_text("")
     expect(tabs.first).to_have_accessible_description("To answer")
 
     page.locator("#o-a-fix .lf-pick").click()
@@ -232,6 +228,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     assert settled.count("settled") == 1 and settled.count(" selected>") == 1
     wait_for_revision(page, stamp_page(serve.page_dir, settled, "Settle a")["revision"])
     expect(page.locator("#o-a .lf-settled")).to_be_visible()
+    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
@@ -1242,7 +1239,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
             break
     expect(location).to_be_focused()
     assert location.evaluate("node => node.matches(':focus-visible')")
-    target = location.locator("xpath=..")
+    target = location.locator("xpath=ancestor::*[@data-lf-datum][1]")
     if destination == "patch":
         page.keyboard.press("Enter")
         target = page.locator(
@@ -1830,9 +1827,7 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     })()""")
     tone_sample = page.locator("#tone-sample")
     tone_sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(tone_sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(tone_sample).to_have_attribute("data-lf-load-state", "ready")
     page.locator("#tone-sample").evaluate("""sample => {
       window.lfTonePaints = null;
       const frame = sample.querySelector('iframe');
@@ -1991,10 +1986,17 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.keyboard.press("Space")
     assert values()["dim"] is False
 
-    # A sample whose page stands on nothing holds no one there.
-    page.frame_locator("#ring-sample iframe").get_by_text(
+    # A sample whose page stands on nothing holds no one there, whether the user came
+    # from a control outside it or from one inside it.
+    sample_text = page.frame_locator("#ring-sample iframe").get_by_text(
         "The page the candidate"
-    ).click()
+    )
+    sample_text.click()
+    thin.click()
+    expect(thin).to_be_focused()
+    child_button.click()
+    assert child_button.evaluate(focused)
+    sample_text.click()
     thin.click()
     expect(thin).to_be_focused()
 

@@ -48,7 +48,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
                 "registry.json": json.dumps({"lf-travel-sketch": travel_decl}),
                 "widgets/lf-travel-sketch.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { MotionClock } from '/widgets/lf-motion.js';
 
@@ -85,10 +85,10 @@ const TravelSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-travel-sketch', TravelSketch);
@@ -205,7 +205,7 @@ def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, 
                 "registry.json": json.dumps({"lf-breaking-sketch": breaking_decl}),
                 "widgets/lf-breaking-sketch.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { MotionClock, MotionClockMessage } from '/widgets/lf-motion.js';
 
 const Msg = UiSchema.TaggedEnum({
@@ -246,7 +246,7 @@ const BreakingSketch = Html.component({
       return next;
     },
   },
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget('lf-breaking-sketch', BreakingSketch);
@@ -275,7 +275,8 @@ export default defineWidget('lf-breaking-sketch', BreakingSketch);
     time = sketch.get_by_role("slider", name="Time", exact=True)
     time.press("End")
     box = sketch.locator(".lf-error")
-    expect(box).to_have_text("<lf-motion> failed: the frame broke")
+    expect(box.locator(".lf-error-head")).to_have_text("<lf-motion> failed")
+    expect(box.locator(".lf-error-reason")).to_have_text("the frame broke")
     time.press("ArrowLeft")
     sketch.locator(".lf-motion-play").click()
     expect(box).to_have_count(1)
@@ -442,6 +443,50 @@ def test_recordings_a_revision_adds_join_the_studys_clock(browser, serve):
     expect(play).not_to_have_attribute("aria-disabled", "true")
 
 
+def test_a_nested_study_keeps_its_recordings_to_its_own_clock(browser, serve):
+    """A study a preview of another study nests keeps its recordings: seeking the outer
+    study moves its own recording and leaves the nested study's where its clock is."""
+    recording = (
+        '<video muted playsinline width="320" height="180" aria-label="{label}"'
+        ' src="/media/2930ad3df7819c50.mp4"></video>'
+    )
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Nested studies",
+                    f"""<h1>Nested studies</h1>
+<lf-motion id="outer" duration="8000" aria-label="The outer study">
+  {recording.format(label="Outer")}
+  <lf-motion id="inner" duration="8000" aria-label="The nested study">
+    {recording.format(label="Inner")}
+  </lf-motion>
+</lf-motion>""",
+                ),
+                packages=("motion",),
+                media={
+                    "/media/2930ad3df7819c50.mp4": (
+                        example_media() / "2930ad3df7819c50.mp4"
+                    ).read_bytes()
+                },
+            )
+        ),
+    )
+    times = """() => Object.fromEntries([...document.querySelectorAll('video')]
+      .map(v => [v.getAttribute('aria-label'), v.currentTime]))"""
+    page.wait_for_function(
+        "[...document.querySelectorAll('video')].every(v => v.readyState >= 1)"
+    )
+    page.locator("#outer > .lf-motion-controls").get_by_role(
+        "slider", name="Time", exact=True
+    ).evaluate(
+        "el => { el.value = '2000'; el.dispatchEvent(new Event('input', { bubbles: true })); }"
+    )
+    page.wait_for_function(f"() => ({times})().Outer === 2")
+    assert page.evaluate(times)["Inner"] == 0
+
+
 def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
     """Scrolling across stacked previews with a wheel or touch gesture reads them while
     they play instead of interrupting playback; clicking or typing inside a preview still
@@ -470,7 +515,7 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
                 "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
                 "widgets/lf-dot-sketch.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { MotionClock } from '/widgets/lf-motion.js';
 
@@ -504,10 +549,10 @@ const DotSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-dot-sketch', DotSketch);
@@ -589,7 +634,7 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
             "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
             "widgets/lf-dot-sketch.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { MotionClock } from '/widgets/lf-motion.js';
 
@@ -623,10 +668,10 @@ const DotSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-dot-sketch', DotSketch);

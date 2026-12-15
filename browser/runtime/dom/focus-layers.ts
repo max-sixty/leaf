@@ -10,11 +10,11 @@ import {
   deepFocus,
   drawn,
   focusElement,
-  inputCount,
   nativeFocusTarget,
   placeable,
   type FocusDestination,
 } from "./focus-targets.js";
+import { inputCount } from "./user-inputs.js";
 import {
   focusDestination,
   focused,

@@ -52,7 +52,7 @@ const applicationState = [
 ];
 const exactClosures = {
   "base/ui-marks.js": [],
-  "dom/control-selectors.js": ["base/inputs.js", "base/page-paint.js"],
+  "dom/control-selectors.js": ["base/page-paint.js"],
   "base/contribution-model.js": [],
   "features/margin-model.js": [
     "base/contribution-model.js",
@@ -107,7 +107,7 @@ const forbiddenClosures = Object.fromEntries([
   ].map((root) => [root, applicationOwners]),
   ...[
     "annotations/anchor-controls.js",
-    "annotations/anchor-paint.js",
+    "annotations/comment-marks.js",
     "features/anchor-travel.js",
     "annotations/annotation-overlay/composing/drawing-paint.js",
     "annotations/annotation-overlay/margin-layout.js",
@@ -133,7 +133,8 @@ export default {
       name: "application-from-boot-only",
       comment:
         "Only the boot entry may import the runtime application composition root; " +
-        "runtime owners and the public widget boundary reach it through Effect services in host/app-services.js.",
+        "runtime owners and the public widget boundary reach it through Effect services " +
+        "(host/app-services.js, records/thread/actions.js's ThreadActions).",
       severity: "error",
       from: { path: owners },
       to: { path: isModule("application.js") },
@@ -146,15 +147,6 @@ export default {
       severity: "error",
       from: { path: owners, pathNot: isModule("state/semantic-state.js") },
       to: { path: isModule("state/semantic-application.js") },
-    },
-    {
-      name: "page-keyboard-from-boot-only",
-      comment:
-        "panel/page-keys/page.js declares the page's own keys as it evaluates; only leaf.js " +
-        "imports it, for that effect and to call declareCurrentLocation.",
-      severity: "error",
-      from: { path: owners, pathNot: isModule("panel/page-keys/page.js") },
-      to: { path: isModule("panel/page-keys/page.js") },
     },
     {
       name: "core-independent-of-overlay",

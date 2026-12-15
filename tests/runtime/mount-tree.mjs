@@ -14,10 +14,20 @@ import {
 import { seatLayer } from "/runtime/host/widget-seat.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { drawNodes, seatFocusSubscription } from "/runtime/readings/authored-tree.js";
-import { mountRoot } from "/runtime/readings/effect-root.js";
+import { drawNodes } from "/runtime/readings/authored-tree.js";
+import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { relayedKeyboard } from "/runtime/dom/keyboard/outside-keys.js";
+import { settled } from "./keyboard-host.mjs";
 
 let trees = 0;
+
+/** Let a draw settle: the draw under way commits, the Mounts and Seats it started run
+ *  in a later task, and what they changed draws in turn. */
+export const drawSettled = async () => {
+  await afterDraw(() => {});
+  await settled();
+  await afterDraw(() => {});
+};
 
 /** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children.
  *  @param {Element} container
@@ -34,15 +44,21 @@ export function mountTree(container, nodes) {
   }).make({
     init: () => null,
     update: {},
-    subscriptions: () => [seatFocusSubscription(sourceAtom)],
     view: (h) => contents(h, drawNodes(h, h.reads.nodes)),
   });
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   Effect.runSync(
-    mountRoot(Component.provide(AuthoredTree, seatLayer), {}, container, {
-      key: `tree-${++trees}`,
-    }).pipe(Scope.provide(scope)),
+    // The tree hosts the keyboard's shared keys, as a root of the chrome's own does, so a
+    // widget reports its keys as it would on a page.
+    mountRoot(
+      Component.provide(Component.provide(AuthoredTree, seatLayer), relayedKeyboard()),
+      {},
+      container,
+      {
+        key: `tree-${++trees}`,
+      },
+    ).pipe(Scope.provide(scope)),
   );
   return {
     /** @param {readonly any[]} next */

@@ -1,30 +1,18 @@
-// The sites of the old imperative architecture in the browser runtime's and the widget
-// modules' TypeScript, for `leaf-dev effect-census` (effect_census.py, whose header says
-// what each class is and how the census is kept). Prints a JSON array of
-// `{kind, file, declaration}`, one per site, for every `.ts` module under ROOT's
-// `browser/` and `packages/*/widgets/`, and one for each `[file, name]` pair of the
-// JSON array on stdin whose name the file still declares:
+// Dual-world Effect UI bridges and anti-idiom sites in browser runtime and widget
+// TypeScript, for `leaf-dev effect-census` (effect_census.py defines each class).
+// Prints a JSON array of `{kind, file, declaration}`, one per site, for every `.ts`
+// module under ROOT's `browser/` and `packages/*/widgets/`:
 //
-//   node dev/leaf_dev/commands/effect_census.mjs ROOT < NAMED.json
+//   node dev/leaf_dev/commands/effect_census.mjs ROOT
 //
-// Each module is parsed once, by the Babel TypeScript parser eslint.config.mjs lints
-// `.ts` with, so a call wrapped across lines, made under an import's alias or written
-// in a comment reads as the module means it, and with ESLint's scope analysis, which
-// says which binding each name stands for. A module's top level is its statements, or,
-// in a classic script that runs its body in a function it calls at once, that
-// function's. A site's declaration is the top-level statement that holds it: a
-// function, class or variable by its name, or `<module>` for a statement that runs at
-// import. A named pair's name is a top-level declaration, or `outer.inner` for an
-// `inner` (a binding, function, class member or object key) declared inside the
-// top-level `outer`.
+// Each module is parsed once with the Babel TypeScript parser eslint.config.mjs uses,
+// plus ESLint's scope analysis so calls under import aliases resolve to their imported
+// names. A classic script's top level is the body of the IIFE it runs immediately.
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
+import parser from "@babel/eslint-parser";
 
 const root = process.argv[2];
-const named = JSON.parse(readFileSync(0, "utf8"));
-// Loaded after stdin is read: with ESLint's parser loaded first, the read found the
-// pipe empty (EAGAIN).
-const { default: parser } = await import("@babel/eslint-parser");
 const options = {
   requireConfigFile: false,
   sourceType: "module",
@@ -37,186 +25,61 @@ const options = {
 };
 const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty.ts" });
 
-// Leaf's event names heard or sent outside the runtime: the package interface's
-// (`lib/widget-events.ts`, and those bundled packages hear) and the page's (the public
-// DOM CustomEvents `notes/effect-ui-transition.md` keeps). A bus is an event under any
-// other `lf-` name; the platform's own events carry no such prefix.
+// Leaf events that cross the runtime boundary: the package interface (`lib/widget-events.ts`),
+// page-script contracts, and pre-entry startup fault handoff (`prepaint.ts` -> `bootstrap.ts`).
+// Any other `lf-` event is an internal runtime bus.
 const OPEN_EVENTS = new Set([
   "lf-hold",
   "lf-layout",
-  "lf-walk",
   "lf-inspect",
   "lf-page-interface",
   "lf-sample-return",
   "lf-command-invoked",
   "lf-presentation",
   "lf-startup-failed",
+  "lf-startup-fault",
+  "lf-announce",
+  "lf-error",
+  "lf-node-click",
 ]);
 
-// The calls that open an Effect UI owner: what runs inside one has the lifetime Effect UI
-// gives it, whatever it does there.
+// Calls that establish an Effect or Effect UI owner lifetime. Atom reads and
+// subscriptions inside these calls belong to that owner rather than imperative code.
 const EFFECT_OWNERS =
-  /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+)$/;
+  /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
 const STAGES = new Set([
   "documentStage",
   "presentDocument",
-  "presentDocumentReaders",
   "attachApplicationPresentation",
 ]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;
-// The functions that hand a caller what the document's published context holds
-// (`base/document-context.ts`): a service, the context or the entry that holds it.
-const CONTEXT_LOOKUPS = new Set([
-  "getService",
-  "documentContextFor",
-  "captureDocumentEntry",
-]);
-// The document runtime's atom registry, as a callee or receiver reads after imports.
+const REF_ESCAPES = new Set(["strictRef", "elementRef", "callbackRef"]);
+const MOUNTS = /^Mount\.make(Stream)?$/;
 const REGISTRY = /^(documentRuntime|documentRuntimeFor\(.*\))\.registry$/s;
 const SELECTIONS = /^(applicationState\.select|selectPart)$/;
-const COLLECTIONS = /^(Set|Map|WeakMap|WeakSet)$/;
-// The methods that hand each member of a collection, or of an array copied from one, to
-// a callback.
-const ITERATIONS = new Set([
-  "forEach",
-  "map",
-  "flatMap",
-  "some",
-  "every",
-  "filter",
-  "find",
-]);
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionExpression"]);
-// The array methods that call the callback they're given before they return.
-const RUNS_NOW = new Set([...ITERATIONS, "reduce"]);
-const ANY_FUNCTION = new Set([...FUNCTIONS, "FunctionDeclaration"]);
 
-// The platform's DOM by name, for the widget classes. A receiver named with a capital,
-// such as Effect's `Array`, is a module, not a node.
-const DOM_WRITES = new Set([
-  "setAttribute",
-  "setAttributeNS",
-  "removeAttribute",
-  "toggleAttribute",
-  "append",
-  "prepend",
-  "before",
-  "after",
-  "appendChild",
-  "insertBefore",
-  "removeChild",
-  "replaceChild",
-  "replaceChildren",
-  "replaceWith",
-  "insertAdjacentElement",
-  "insertAdjacentHTML",
-  "insertAdjacentText",
-  "attachShadow",
-  "createElement",
-  "createElementNS",
-  "createTextNode",
-]);
-// Leaf's functions that write an element's attributes or children.
-const LEAF_DOM_WRITES = new Set(["keeps", "setChildLists", "setRenderedChildren"]);
-const WRITTEN_PROPERTIES = new Set([
-  "textContent",
-  "innerHTML",
-  "outerHTML",
-  "innerText",
-  "className",
-  "hidden",
-  "inert",
-]);
-const DOM_READS = new Set([
-  "querySelector",
-  "querySelectorAll",
-  "closest",
-  "getElementById",
-  "getElementsByClassName",
-  "getElementsByTagName",
-  "getAttribute",
-  "getAttributeNS",
-  "hasAttribute",
-  "matches",
-  "contains",
-]);
-const TREE_READS = new Set([
-  "activeElement",
-  "parentElement",
-  "parentNode",
-  "childNodes",
-  "firstChild",
-  "lastChild",
-  "firstElementChild",
-  "lastElementChild",
-  "nextSibling",
-  "previousSibling",
-  "nextElementSibling",
-  "previousElementSibling",
-  "shadowRoot",
-  "textContent",
-]);
-const BROWSER_GLOBALS = new Set([
-  "document",
-  "window",
-  "globalThis",
-  "navigator",
-  "location",
-  "history",
-  "performance",
-  "localStorage",
-  "sessionStorage",
-  "matchMedia",
-  "getComputedStyle",
-]);
-// The methods that change the collection or array they're called on, and the functions
-// that change the object they take first.
-const MUTATIONS = new Set([
-  "set",
-  "add",
-  "delete",
-  "clear",
-  "push",
-  "pop",
-  "shift",
-  "unshift",
-  "splice",
-  "sort",
-  "reverse",
-  "fill",
-  "copyWithin",
-]);
-const TARGET_WRITES = new Set([
-  "Object.assign",
-  "Object.defineProperty",
-  "Object.defineProperties",
-  "Reflect.set",
-  "Reflect.defineProperty",
-  "Reflect.deleteProperty",
-]);
-// The registry's methods that change what an atom holds.
-const REGISTRY_WRITES = new Set(["set", "update", "modify", "refresh"]);
-const COMPONENT_PARTS = new Set(["init", "update", "view"]);
+const modules = globSync(["browser/**/*.ts", "packages/*/widgets/**/*.ts"], {
+  cwd: root,
+})
+  .map((file) => file.split(path.sep).join("/"))
+  .filter((file) => !file.endsWith(".d.ts"))
+  .sort();
 
-// The modules the census reads: the runtime's with its entry, and the widget modules,
-// Leaf's own elements' and the bundled packages'.
-const scanned = (patterns) =>
-  globSync(patterns, { cwd: root })
-    .map((file) => file.split(path.sep).join("/"))
-    .filter((file) => !file.endsWith(".d.ts"));
-const widgetModules = new Set(
-  scanned(["browser/widgets/**/*.ts", "packages/*/widgets/**/*.ts"]),
-);
-const modules = scanned(["browser/**/*.ts", "packages/*/widgets/**/*.ts"]).sort();
+const parsed = new Map();
 function parse(file) {
+  let entry = parsed.get(file);
+  if (entry) return entry;
   const source = readFileSync(path.join(root, file), "utf8");
   const { ast: program, scopeManager } = parser.parseForESLint(source, {
     ...options,
     filePath: file,
   });
   walk(program, (node, above) => (node.parent = above.at(-1)));
-  return { source, program, scopeManager };
+  entry = { source, program, scopeManager };
+  parsed.set(file, entry);
+  return entry;
 }
 
 const children = function* (node) {
@@ -226,16 +89,12 @@ const children = function* (node) {
     else if (child) yield child;
   }
 };
-// Every node below `node`, with the nodes above it, outermost first.
 const walk = (node, visit, above = []) => {
   visit(node, above);
   const inner = [...above, node];
   for (const child of children(node)) walk(child, visit, inner);
 };
-const contains = (node, test) =>
-  !!node && (test(node) || [...children(node)].some((child) => contains(child, test)));
 
-// The identifiers a binding pattern binds, and their names.
 function bindings(pattern) {
   switch (pattern?.type) {
     case "Identifier":
@@ -256,46 +115,6 @@ function bindings(pattern) {
 }
 const names = (pattern) => bindings(pattern).map((identifier) => identifier.name);
 
-// The names `node` declares: a binding, function, class, class member or object key.
-function declares(node) {
-  switch (node.type) {
-    case "VariableDeclarator":
-      return names(node.id);
-    case "FunctionDeclaration":
-    case "FunctionExpression":
-    case "ClassDeclaration":
-    case "ClassExpression":
-      return node.id ? [node.id.name] : [];
-    case "MethodDefinition":
-    case "PropertyDefinition":
-    case "AccessorProperty":
-    case "Property":
-      return node.computed
-        ? []
-        : node.key.type === "PrivateIdentifier"
-          ? [`#${node.key.name}`]
-          : node.key.type === "Identifier"
-            ? [node.key.name]
-            : [];
-    default:
-      return [];
-  }
-}
-
-// Whether `scope` declares the path of names `[name, ...rest]`, each inside the one
-// before.
-function declaresWithin(scope, path) {
-  const [name, ...rest] = path;
-  let found = false;
-  walk(scope, (node) => {
-    if (!found && node !== scope && declares(node).includes(name))
-      found = !rest.length || declaresWithin(node, rest);
-  });
-  return found;
-}
-
-// The function a classic script calls at once to run its body, `(() => { … })()`, where
-// `statement` is that call.
 function runsBody(statement) {
   const call = statement.type === "ExpressionStatement" ? statement.expression : null;
   return call?.type === "CallExpression" &&
@@ -305,25 +124,9 @@ function runsBody(statement) {
     : null;
 }
 const bodyFunctions = (program) => program.body.map(runsBody).filter(Boolean);
-// A module's top-level statements, a classic script's body in place of the call that
-// runs it.
 const topLevel = (program) =>
   program.body.flatMap((statement) => runsBody(statement)?.body.body ?? [statement]);
 
-// Whether a module declares the qualified name `outer.inner…`, its first part at the
-// top level, as module state is.
-const declaresName = (program, [outer, ...rest]) =>
-  topLevel(program).some((statement) => {
-    const declared = statement.declaration ?? statement;
-    const nodes =
-      declared.type === "VariableDeclaration" ? declared.declarations : [declared];
-    return nodes.some(
-      (node) =>
-        declares(node).includes(outer) && (!rest.length || declaresWithin(node, rest)),
-    );
-  });
-
-// The name of the top-level statement `statement` that holds `node`.
 function declaration(statement, node) {
   const declared = statement.declaration ?? statement;
   if (declared.id?.name) return declared.id.name;
@@ -336,8 +139,7 @@ function declaration(statement, node) {
   return statement.type === "ExportDefaultDeclaration" ? "default" : "<module>";
 }
 
-// A string an event's name argument gives: a literal, or a constant the module declares
-// or imports. Null where the name is computed.
+// Resolve an event name argument from a string literal or a local/imported constant.
 function eventName(file, node, program) {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
   if (node?.type === "TemplateLiteral" && !node.expressions.length)
@@ -351,7 +153,6 @@ function eventName(file, node, program) {
     if (statement.type === "ImportDeclaration")
       for (const specifier of statement.specifiers)
         if (specifier.local.name === node.name && specifier.imported) {
-          // A widget module imports the runtime by the path Leaf serves it at.
           const source = statement.source.value.replace(
             /^\/runtime\//,
             "/browser/runtime/",
@@ -373,124 +174,9 @@ function eventName(file, node, program) {
   return null;
 }
 
-// The types a module declares, by name.
-function localTypes(program) {
-  const types = new Map();
-  for (const statement of topLevel(program)) {
-    const declared = statement.declaration ?? statement;
-    if (declared.type === "TSTypeAliasDeclaration")
-      types.set(declared.id.name, declared.typeAnnotation);
-    if (declared.type === "TSInterfaceDeclaration")
-      types.set(declared.id.name, declared.body);
-  }
-  return types;
-}
-
-// Whether a type holds a function, as a service does, through the module's own types.
-function holdsFunction(type, types, seen = new Set()) {
-  return contains(type, (inner) => {
-    if (inner.type === "TSFunctionType" || inner.type === "TSMethodSignature")
-      return true;
-    const name = inner.type === "TSTypeReference" ? inner.typeName.name : null;
-    if (!types.has(name) || seen.has(name)) return false;
-    seen.add(name);
-    return holdsFunction(types.get(name), types, seen);
-  });
-}
-
-// The module-level `let` bindings that hold a service: a function, or an object of them.
-function serviceLets(program, types) {
-  const lets = new Set();
-  for (const statement of topLevel(program)) {
-    const declared = statement.declaration ?? statement;
-    if (declared.type !== "VariableDeclaration" || declared.kind !== "let") continue;
-    for (const { id, init } of declared.declarations)
-      if (holdsFunction(id.typeAnnotation, types) || FUNCTIONS.has(init?.type))
-        for (const name of names(id)) lets.add(name);
-  }
-  return lets;
-}
-
-// Each function a module exports from a top-level statement, with its name.
-function* exportedFunctions(program) {
-  for (const statement of program.body) {
-    const declared = statement.declaration;
-    if (statement.type !== "ExportNamedDeclaration" || !declared) continue;
-    if (declared.type === "FunctionDeclaration") yield [declared.id.name, declared];
-    if (declared.type === "VariableDeclaration")
-      for (const { id, init } of declared.declarations)
-        if (FUNCTIONS.has(init?.type)) yield [id.name, init];
-  }
-}
-
-// The type a collection holds callbacks in: a set's members, a map's values.
-const heldType = (collection, typeArguments) =>
-  typeArguments?.params[/Map$/.test(collection) ? 1 : 0];
-
-// Whether code changes what `root`, a name or a field, holds: assigns, updates or
-// deletes it or a member of it, calls a mutating method on it or a member, or hands it or
-// a member to a function that changes the object it takes first.
-function changesThrough(root) {
-  let at = root;
-  while (at.parent?.type === "MemberExpression" && at.parent.object === at)
-    at = at.parent;
-  const { parent } = at;
-  const callee = parent?.type === "CallExpression" ? parent.callee : null;
-  return (
-    (parent?.type === "AssignmentExpression" && parent.left === at) ||
-    (parent?.type === "UpdateExpression" && parent.argument === at) ||
-    (parent?.type === "UnaryExpression" && parent.operator === "delete") ||
-    (callee === at && at !== root && MUTATIONS.has(at.property.name)) ||
-    (parent?.arguments?.[0] === at &&
-      callee?.type === "MemberExpression" &&
-      TARGET_WRITES.has(`${callee.object.name}.${callee.property.name}`))
-  );
-}
-// Whether a reference changes its variable.
-const changes = (reference) =>
-  reference.isWrite() ? !reference.init : changesThrough(reference.identifier);
-
-// The fields a class changes after it's made, by name: each one changed on `this` by a
-// method, or by an arrow function the constructor makes for later, such as a handler it
-// registers. The constructor's own statements and the callbacks it runs at once (an
-// array iteration's, or a function it calls where it makes it) initialize, and a
-// non-arrow function or a nested class has a `this` of its own.
-function changedFields(node) {
-  const fields = new Set();
-  const step = (inner, later) => {
-    if (
-      inner.type === "MemberExpression" &&
-      inner.object.type === "ThisExpression" &&
-      later &&
-      changesThrough(inner)
-    )
-      fields.add(
-        inner.computed
-          ? "[]"
-          : `${inner.property.type === "PrivateIdentifier" ? "#" : ""}${inner.property.name}`,
-      );
-    for (const child of children(inner)) {
-      if (/^(Class|Function)/.test(child.type)) continue;
-      const runsNow =
-        inner.type === "CallExpression" &&
-        (inner.callee === child ||
-          (RUNS_NOW.has(inner.callee.property?.name) &&
-            inner.arguments.includes(child)));
-      step(child, later || (child.type === "ArrowFunctionExpression" && !runsNow));
-    }
-  };
-  for (const member of node.body.body)
-    if (member.value && member.value.type !== "ClassExpression")
-      step(member.value, member.kind !== "constructor");
-  return fields;
-}
-
 const sites = [];
 for (const file of modules) {
   const { source, program, scopeManager } = parse(file);
-  for (const [holder, name] of named)
-    if (holder === file && declaresName(program, name.split(".")))
-      sites.push({ kind: "named", file, declaration: name });
   const text = (node) => source.slice(node.start, node.end);
   const tops = new Set([program, ...bodyFunctions(program).map((fn) => fn.body)]);
   const add = (kind, node) => {
@@ -499,7 +185,6 @@ for (const file of modules) {
     sites.push({ kind, file, declaration: declaration(statement, node) });
   };
 
-  // The variable each reference resolves to.
   const references = new WeakMap(
     scopeManager.scopes.flatMap((scope) =>
       scope.references.map((ref) => [ref.identifier, ref]),
@@ -508,10 +193,6 @@ for (const file of modules) {
   const referenceOf = (identifier) => references.get(identifier);
   const moduleScope = scopeManager.acquire(program, true);
 
-  // The name an identifier stands for: an import's name where it is declared, so a call
-  // under an alias reads as the call it is, or its own name. A name a function binds for
-  // itself that shadows an import, as a parameter can, is marked local, so it never
-  // reads as the import.
   const nameOf = (identifier) => {
     const resolved = referenceOf(identifier)?.resolved;
     const def = resolved?.defs[0];
@@ -534,48 +215,36 @@ for (const file of modules) {
         : node.type === "CallExpression"
           ? `${canonical(node.callee)}(${node.arguments.map(text).join(", ")})`
           : text(node);
+
   const isEffectOwner = (node) =>
     node.type === "CallExpression" && EFFECT_OWNERS.test(canonical(node.callee));
-  // The module's top-level scopes: the module's, a classic script's body, and the
-  // blocks in them.
-  const topScopes = new Set([
-    moduleScope,
-    ...bodyFunctions(program).map((fn) => scopeManager.acquire(fn, true)),
-  ]);
-  for (const scope of scopeManager.scopes)
-    if (["block", "switch"].includes(scope.type) && topScopes.has(scope.variableScope))
-      topScopes.add(scope);
+  const insideEffectOwner = (above) => above.some(isEffectOwner);
 
-  // A selection of the application's state (`applicationState.select`, `selectPart`),
-  // whose `subscribe` is the registry's.
   const isSelection = (node) =>
     node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
-  // The bindings of an atom registry or a selection: a variable, one destructured from
-  // the document runtime, or a parameter by its default or its `AtomRegistry` type.
+  // Registries taken from imperative runtime singletons or selections. A registry
+  // obtained from `yield* AtomRegistry.AtomRegistry` only exists inside an Effect
+  // (such as a named helper passed to `Layer.effect`), so it is excluded here.
   const isRegistrySource = (node) =>
     REGISTRY.test(canonical(node)) ||
     isSelection(node) ||
-    (node.type === "CallExpression" &&
-      canonical(node.callee) === "AtomRegistry.make") ||
-    (node.type === "YieldExpression" &&
-      node.delegate &&
-      canonical(node.argument) === "AtomRegistry.AtomRegistry");
+    (node.type === "CallExpression" && canonical(node.callee) === "AtomRegistry.make");
+
   const registries = new Set();
   walk(program, (node) => {
-    const [bound, source] =
+    const [bound, sourceNode] =
       node.type === "VariableDeclarator"
         ? [node.id, node.init]
         : node.type === "AssignmentPattern"
           ? [node.left, node.right]
           : [];
-    if (bound?.type === "Identifier" && source && isRegistrySource(source))
+    if (bound?.type === "Identifier" && sourceNode && isRegistrySource(sourceNode))
       registries.add(bound);
-    // `const { registry } = documentRuntimeFor(doc)`.
-    if (bound?.type === "ObjectPattern" && source)
+    if (bound?.type === "ObjectPattern" && sourceNode)
       for (const property of bound.properties)
         if (
           property.key?.name === "registry" &&
-          REGISTRY.test(`${canonical(source)}.registry`)
+          REGISTRY.test(`${canonical(sourceNode)}.registry`)
         )
           for (const identifier of bindings(property.value)) registries.add(identifier);
     const annotated = node.type === "Identifier" && node.typeAnnotation?.typeAnnotation;
@@ -588,115 +257,25 @@ for (const file of modules) {
     (node.type === "Identifier" &&
       !!referenceOf(node)?.resolved?.identifiers.some((id) => registries.has(id)));
 
-  const insideEffectOwner = (above) => above.some(isEffectOwner);
-  const types = localTypes(program);
-
-  // The callback collections the module declares, with what each name is asked to do:
-  // add to, delete from, and call the members of.
-  const collections = new Map();
-  const uses = new Map();
-  const use = (name, what) =>
-    uses.set(name, new Set([...(uses.get(name) ?? []), what]));
-  // Whether `body` calls one of the `held` names, or a method of one.
-  const calledIn = (body, held) =>
-    contains(body, (inner) => {
-      if (inner.type !== "CallExpression") return false;
-      const target =
-        inner.callee.type === "MemberExpression" ? inner.callee.object : inner.callee;
-      return target.type === "Identifier" && held.has(target.name);
-    });
-  // Copies of a collection (`[...set]`, `Array.from(set)`), by name, so a loop over the
-  // copy calls the collection's members.
-  const copies = new Map();
-  walk(program, (node) => {
-    const init = node.type === "VariableDeclarator" ? node.init : null;
-    if (
-      node.id?.type === "Identifier" &&
-      (init?.type === "ArrayExpression" ||
-        (init?.type === "CallExpression" && text(init.callee) === "Array.from"))
-    )
-      copies.set(node.id.name, init);
-  });
-  const useAll = (node, what, copied = true) =>
-    walk(node, (inner) => {
-      if (inner.type !== "Identifier") return;
-      use(inner.name, what);
-      if (copied && copies.has(inner.name)) useAll(copies.get(inner.name), what, false);
-    });
-  walk(program, (node, above) => {
-    if (
-      node.type === "VariableDeclarator" &&
-      node.id.type === "Identifier" &&
-      node.init?.type === "NewExpression" &&
-      !insideEffectOwner(above)
-    ) {
-      const collection = text(node.init.callee);
-      const annotated = node.id.typeAnnotation?.typeAnnotation;
-      if (
-        COLLECTIONS.test(collection) &&
-        (holdsFunction(heldType(collection, node.init.typeArguments), types) ||
-          holdsFunction(heldType(collection, annotated?.typeArguments), types))
-      )
-        collections.set(node.id.name, node);
-    }
-    if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
-      const { object, property } = node.callee;
-      if (object.type === "Identifier" && ["add", "set"].includes(property.name))
-        use(object.name, "add");
-      if (object.type === "Identifier" && property.name === "delete")
-        use(object.name, "delete");
-      const [each] = node.arguments;
-      if (
-        ITERATIONS.has(property.name) &&
-        FUNCTIONS.has(each?.type) &&
-        calledIn(each.body, new Set(names(each.params[0])))
-      )
-        useAll(object, "call");
-    }
-    // A loop that calls the members it takes, a map's values rather than its keys.
-    if (node.type === "ForOfStatement" && !/\.keys\(\)$/.test(text(node.right))) {
-      const left =
-        node.left.type === "VariableDeclaration"
-          ? node.left.declarations[0].id
-          : node.left;
-      const held = left.type === "ArrayPattern" ? left.elements.slice(1) : [left];
-      if (calledIn(node.body, new Set(held.flatMap(names)))) useAll(node.right, "call");
-    }
-  });
-  for (const [name, node] of collections) {
-    const asked = uses.get(name) ?? new Set();
-    if (["add", "delete", "call"].every((what) => asked.has(what)))
-      add("listener-set", node);
-  }
-
-  // Exported functions that wire a service into a module-level `let`: they replace it
-  // with one of their parameters, or a function made from one.
-  const lets = serviceLets(program, types);
-  for (const [name, fn] of exportedFunctions(program)) {
-    const params = new Set(fn.params.flatMap(names));
-    walk(fn.body, (node) => {
-      if (
-        node.type === "AssignmentExpression" &&
-        node.operator === "=" &&
-        node.left.type === "Identifier" &&
-        lets.has(node.left.name) &&
-        contains(
-          node.right,
-          (inner) => inner.type === "Identifier" && params.has(inner.name),
-        )
-      )
-        sites.push({ kind: "setter", file, declaration: name });
-    });
-  }
+  // Whether a Mount callback ignores the element it stands on (no parameter or unused
+  // first identifier parameter): a Mount parked on an unrelated node for its lifecycle.
+  const ignoresMountElement = (cb) => {
+    if (!cb || !FUNCTIONS.has(cb.type)) return false;
+    const first = cb.params[0];
+    if (!first) return true;
+    const firstId =
+      first.type === "Identifier"
+        ? first
+        : first.type === "AssignmentPattern" && first.left.type === "Identifier"
+          ? first.left
+          : null;
+    if (!firstId) return false;
+    const fnScope = scopeManager.acquire(cb, true);
+    const variable = fnScope?.variables.find((v) => v.name === firstId.name);
+    return !variable?.references.some((ref) => !ref.init);
+  };
 
   walk(program, (node, above) => {
-    // `module-state`'s fields: each field a class declared anywhere in the module
-    // changes after it's made.
-    if (node.type === "ClassDeclaration" || node.type === "ClassExpression")
-      changedFields(node).forEach(() => add("module-state", node));
-    // A registry read is the reading function the module imports or declares, wherever
-    // the code takes it: called, or handed to code that reads with it, as an argument or
-    // a parameter's default. A type that names it, or its declaration, reads nothing.
     const reference = node.type === "Identifier" ? referenceOf(node) : null;
     if (
       reference?.isRead() &&
@@ -715,9 +294,7 @@ for (const file of modules) {
         ? "atom-read"
         : node.property.name === "subscribe"
           ? "atom-pump"
-          : REGISTRY_WRITES.has(node.property.name)
-            ? "atom-write"
-            : null);
+          : null);
     if (registryUse) {
       if (!insideEffectOwner(above)) add(registryUse, node);
       return;
@@ -735,239 +312,35 @@ for (const file of modules) {
       return add("hand-runtime", node);
     if (node.type !== "CallExpression") return;
     const member = node.callee.type === "MemberExpression" && !node.callee.computed;
+    const calleeName = canonical(node.callee);
     const name = member
       ? node.callee.property.name
       : node.callee.type === "Identifier"
-        ? canonical(node.callee)
+        ? calleeName
         : null;
     const receiver = member ? node.callee.object : null;
-    if (name === "mountChrome") add("chrome-root", node);
+    if (name === "mountChrome" && !member) add("chrome-root", node);
     else if (
       DRAW_WAITS.has(name) ||
       /^when\w*Presented$/.test(name ?? "") ||
       (name === "committed" && member && !node.arguments.length)
     )
       add("draw-wait", node);
-    else if (
-      canonical(node.callee) === "Scope.makeUnsafe" ||
-      RUNS.test(canonical(node.callee))
-    )
+    else if (calleeName === "Scope.makeUnsafe" || RUNS.test(calleeName))
       add("hand-runtime", node);
     else if (
       STAGES.has(name) ||
       (name === "stage" && receiver && canonical(receiver) === "documentPass")
     )
       add("stage", node);
-    else if (CONTEXT_LOOKUPS.has(name) && !member) add("service-bridge", node);
-  });
-
-  // `module-state`: each binding the module's top level declares, or a block in it, as a
-  // `let`, or as a `const` other than a function that the module changes, as a table, a
-  // cache or a queue (the walk above counts a class's fields). Effect UI's shared state
-  // (`UiAtom.share`, `UiAtom.family`) is no such binding: its `set` returns an Effect for
-  // an owner to run.
-  const sharedState = (init) =>
-    init?.type === "CallExpression" && /^UiAtom\./.test(canonical(init.callee));
-  for (const scope of topScopes)
-    for (const variable of scope.variables) {
-      const def = variable.defs[0];
-      if (
-        def?.type === "Variable" &&
-        (def.parent.kind !== "const" ||
-          (!FUNCTIONS.has(def.node.init?.type) &&
-            !sharedState(def.node.init) &&
-            variable.references.some(changes)))
-      )
-        add("module-state", def.node);
-    }
-
-  // The widget classes, in a widget module (effect_census.py's header says what each
-  // is). A component's `init`, `update` and `view` are the properties of the object an
-  // `Html.component(…).make` call takes.
-  if (!widgetModules.has(file)) continue;
-  // What a function does as it runs: its body and the callbacks it hands an array's
-  // iteration, but not a function it makes for later, such as a handler, a predicate
-  // or a Command's reply.
-  const visitNow = (fn, each) => {
-    const step = (node) => {
-      each(node);
-      for (const child of children(node))
-        if (
-          !ANY_FUNCTION.has(child.type) ||
-          (node.type === "CallExpression" &&
-            RUNS_NOW.has(node.callee.property?.name) &&
-            node.arguments.includes(child))
-        )
-          step(child);
-    };
-    step(fn.body);
-  };
-
-  const isNode = (receiver) =>
-    !(receiver.type === "Identifier" && /^[A-Z]/.test(receiver.name));
-
-  // The identifier a member chain or a non-null assertion starts from.
-  const rootOf = (node) => {
-    while (node?.type === "MemberExpression" || node?.type === "TSNonNullExpression")
-      node = node.object ?? node.expression;
-    return node?.type === "Identifier" ? node : null;
-  };
-
-  // Whether `node` writes the module's state or reaches for the browser's globals as it
-  // runs, or calls a module function that does, followed through the calls it makes
-  // and those not yet seen.
-  const isImpure = (node, seen = new Set()) => {
-    if (node.type !== "Identifier") return false;
-    const reference = referenceOf(node);
-    if (!reference) return false;
-    const variable = reference.resolved;
-    if (!variable) return BROWSER_GLOBALS.has(node.name);
-    const def = variable.defs[0];
-    if (!topScopes.has(variable.scope) || !def || def.type === "ImportBinding")
-      return false;
-    if (changes(reference)) return true;
-    if (node.parent?.type !== "CallExpression" || node.parent.callee !== node)
-      return false;
-    const fn =
-      def.type === "FunctionName"
-        ? def.node
-        : def.node.type === "VariableDeclarator"
-          ? def.node.init
-          : null;
-    if (!fn || !ANY_FUNCTION.has(fn.type) || seen.has(fn)) return false;
-    seen.add(fn);
-    let found = false;
-    visitNow(fn, (inner) => {
-      found ||= isImpure(inner, seen);
-    });
-    return found;
-  };
-
-  // Whether `name` there is bound to an object literal, whose fields are no element's.
-  const recordAt = (identifier) => {
-    const node = identifier && referenceOf(identifier)?.resolved?.defs[0]?.node;
-    return (
-      node?.type === "VariableDeclarator" && node.init?.type === "ObjectExpression"
-    );
-  };
-
-  walk(program, (node) => {
-    // `impure-component`: a write to module state or a reach for the browser's globals,
-    // directly or through a module function, in a component's `init`, `update` or
-    // `view` as it runs.
-    if (
-      node.type === "CallExpression" &&
-      node.callee.type === "MemberExpression" &&
-      node.callee.property.name === "make" &&
-      node.callee.object.type === "CallExpression" &&
-      canonical(node.callee.object.callee) === "Html.component"
+    else if (
+      !member &&
+      REF_ESCAPES.has(name) &&
+      file !== "browser/runtime/lib/effect-helpers.ts"
     )
-      for (const part of node.arguments[0]?.properties ?? [])
-        if (COMPONENT_PARTS.has(part.key?.name))
-          for (const fn of part.value.type === "ObjectExpression"
-            ? part.value.properties.map((handler) => handler.value)
-            : [part.value])
-            if (ANY_FUNCTION.has(fn?.type))
-              visitNow(fn, (inner) => {
-                if (isImpure(inner)) add("impure-component", inner);
-              });
-
-    // `stateful-mount`: each variable a Mount declares as a `let`, a record, an array or
-    // a collection that a function inside it changes, so the Mount holds state from one
-    // call of that function to the next, and each instance it makes of a class the
-    // module declares that changes its own fields. A library's object the Mount drives,
-    // as an editor whose `value` it sets, holds the library's state, not the Mount's.
-    if (
-      node.type === "CallExpression" &&
-      /^Mount\.make(Stream)?$/.test(canonical(node.callee))
-    ) {
-      const [start, end] = node.range;
-      for (const scope of scopeManager.scopes) {
-        const [from, to] = scope.block.range;
-        if (scope.block === node || from < start || to > end) continue;
-        for (const variable of scope.variables) {
-          const def = variable.defs[0];
-          if (def?.type !== "Variable") continue;
-          const { init } = def.node;
-          const made = init?.type === "NewExpression" ? init.callee : null;
-          const holds =
-            def.parent.kind === "let" ||
-            init?.type === "ObjectExpression" ||
-            init?.type === "ArrayExpression" ||
-            (made && COLLECTIONS.test(text(made)));
-          // The class `made` names, declared as a class or bound to a class expression.
-          const madeFrom =
-            made?.type === "Identifier" ? referenceOf(made)?.resolved?.defs[0] : null;
-          const madeClass =
-            madeFrom?.type === "ClassName"
-              ? madeFrom.node
-              : madeFrom?.type === "Variable" &&
-                  madeFrom.node.init?.type === "ClassExpression"
-                ? madeFrom.node.init
-                : null;
-          if (
-            (holds &&
-              variable.references.some(
-                (reference) =>
-                  changes(reference) &&
-                  reference.from.variableScope !== variable.scope.variableScope,
-              )) ||
-            (madeClass && changedFields(madeClass).size)
-          )
-            add("stateful-mount", node);
-        }
-      }
-    }
-
-    // `dom-write`, `dom-read` and `element-channel`.
-    if (node.type === "CallExpression") {
-      const member =
-        node.callee.type === "MemberExpression" && !node.callee.computed
-          ? node.callee
-          : null;
-      if (!member) {
-        const called = canonical(node.callee);
-        if (LEAF_DOM_WRITES.has(called)) add("dom-write", node);
-        else if (called === "declare") add("element-channel", node);
-        return;
-      }
-      const name = member.property.name;
-      const on = text(member.object);
-      const [first] = node.arguments;
-      if (
-        name === "prop" &&
-        typeof first?.value === "string" &&
-        /^lf/.test(first.value)
-      )
-        add("element-channel", node);
-      else if (!isNode(member.object)) return;
-      else if (/(^|\.)classList$/.test(on))
-        add(name === "contains" ? "dom-read" : "dom-write", node);
-      else if (/(^|\.)style$/.test(on) && /^(set|remove)Property$/.test(name))
-        add("dom-write", node);
-      else if (DOM_WRITES.has(name) || (name === "remove" && !node.arguments.length))
-        add("dom-write", node);
-      else if (DOM_READS.has(name)) add("dom-read", node);
-    } else if (
-      node.type === "AssignmentExpression" &&
-      node.left.type === "MemberExpression" &&
-      !node.left.computed
-    ) {
-      if (/(^|\.)(style|dataset)$/.test(text(node.left.object))) add("dom-write", node);
-      else if (/^lf[A-Z]/.test(node.left.property.name)) add("element-channel", node);
-      else if (
-        WRITTEN_PROPERTIES.has(node.left.property.name) &&
-        !recordAt(rootOf(node.left))
-      )
-        add("dom-write", node);
-    } else if (
-      node.type === "MemberExpression" &&
-      !node.computed &&
-      TREE_READS.has(node.property.name) &&
-      !(node.parent?.type === "AssignmentExpression" && node.parent.left === node) &&
-      isNode(node.object)
-    )
-      add("dom-read", node);
+      add("ref-escape", node);
+    else if (MOUNTS.test(calleeName) && ignoresMountElement(node.arguments.at(-1)))
+      add("headless-mount", node);
   });
 }
 

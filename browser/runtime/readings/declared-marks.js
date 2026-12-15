@@ -33,15 +33,22 @@ export const isPagePaint = (name        )          =>
 
 
 
-const NATIVE_FLOW_TAGS = new Set(["section", "article", "details"]);
+const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const LAYOUTS = new Set(["column", "workspace"]);
 
+// A heading's words as its name reads them, less a popover's and a tag chip's
+// (readings/passages.js, `named`).
 const namedText = (node                          , root         )         => {
   if (typeof node === "string") return node;
-  if (!root && Object.hasOwn(node.attrs, "popover")) return "";
+  if (
+    !root &&
+    (Object.hasOwn(node.attrs, "popover") ||
+      (node.attrs.class ?? "").split(/\s+/).includes("lf-tag"))
+  )
+    return "";
   return node.children.map((child) => namedText(child, false)).join("");
 };
 
@@ -175,7 +182,11 @@ export function computeDeclaredMarks(
       for (const child of childElements) {
         const childMarks = result.get(child);
         if (!childMarks) continue;
-        const space = childMarks[KERNEL_MARKS.space.attribute];
+        // A code block or table that states no width grows up to the wide room
+        // (layouts.css).
+        const space =
+          childMarks[KERNEL_MARKS.space.attribute] ??
+          (child.tag === "pre" || child.tag === "table" ? "wide" : undefined);
         if (space === "wide" || space === "available") found.add(space);
         else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
           found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach] );

@@ -89,10 +89,11 @@
  * anchoring or a clamp before the keeper restores that layout change.
  *
  * A destination the user is on is measured by the box that wears its focus ring
- * (dom/focus-paint.js, `ringBox`), with its own margins, the ring's room: a playground's choice
+ * (dom/focus-box.js, `ringBox`), with its own margins, the ring's room: a playground's choice
  * rings its radio and words together, and a landing that measured the radio left the
- * face's ring cut at its pane's foot. Where that box is longer than its room, the
- * destination is its own box again, so the user still sees the control. Every other
+ * face's ring cut at its pane's foot. Where that box is longer than its room, or holds
+ * the control in a box that scrolls, the destination is its own box again, so the user
+ * still sees the control. Every other
  * destination is its own box, without its margins: a landing that takes the user
  * somewhere asks before focus arrives, and a row under a pinned file header, whose top
  * margin is that header's height, is shown where it stands just below it.
@@ -109,9 +110,10 @@
  */
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
-import { deepFocus, onUserInput } from "../dom/focus-targets.js";
+import { deepFocus } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import { ringBox } from "../dom/focus-paint.js";
+import { ringBox } from "../dom/focus-box.js";
 import {
   carried,
   clippedPlace,
@@ -148,7 +150,6 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setScroll } from "../dom/arrivals.js";
 
 
@@ -244,13 +245,18 @@ function scrollMargin(where             , side             = "Top")         {
 }
 
 // The element a landing shows of `where` (see the header): the box wearing its ring
-// where that fits the room a landing has, and otherwise `where` itself, since a ring
-// box longer than its room never shows whole and the user must still see the control
-// they stand on. Every walk out to the scrollers that move starts there, so a scroller
-// between the control and that box, such as a file editor's, is never moved to show it.
+// where that fits the room a landing has and nothing between them scrolls, and
+// otherwise `where` itself, since the user must still see the control they stand on. A
+// ring box longer than its room never shows whole, and one around a scroller holding
+// the control shows while the scroller carries the control out of view, as a margin
+// card rings for a message its transcript holds and a file editor rings its frame for
+// the content its scroller holds.
 function shownFor(where             )              {
+  if (where instanceof Range) return where;
   const ring = ringBox(where);
   if (ring === where) return where;
+  for (let at = renderedParent(where); at && at !== ring; at = renderedParent(at))
+    if (scrollContainer(at)) return where;
   const box = placeBox(ring);
   const room = roomAround(ring, where);
   return box.height <= room.height && box.width <= room.width ? ring : where;
@@ -388,8 +394,7 @@ function seesWhole(
 // Whether the user is on `where` or inside it, so it wears its ring and is measured out
 // to the ring's room (see the header).
 const ringed = (where             ) =>
-  where instanceof Element &&
-  where.matches(`:focus-within, [${RUNTIME_PAINT_ATTRIBUTE.focusWithin}]`);
+  where instanceof Element && where.matches(":focus-within");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
 // where focus will land made before it arrives (margin-roving.js, `seenRows`).
@@ -841,20 +846,29 @@ export const keepInBand = (where             ) =>
 // under the floating panel, which this landing brings above it, is where the user is
 // (user-place.js, `focusPlace`), so Enter pressed before the frame follows it rather
 // than letting go of it.
-let arrival                                           = null;
+// The arrival hears the user's inputs only while it waits. A pointer press aims where
+// things are drawn, so only a key lands it early.
+let arrival                                                             = null;
 function landArrival(node         ) {
-  arrival = null;
+  if (arrival?.node === node) {
+    cancelRender(arrival.render);
+    arrival.stop();
+    arrival = null;
+  }
   if (deepFocus() !== node) return;
   scrollIntoView(node, { block: "nearest" });
 }
 onCurrentLocation((node                , cause               ) => {
   if (cause !== "step" || !node) return;
-  cancelRender(arrival?.render);
-  arrival = { node, render: nextRender(() => landArrival(node)) };
-});
-// A pointer press aims where things are drawn, so only a key lands the arrival early.
-onUserInput((event) => {
-  if (event.type !== "keydown" || !arrival) return;
-  cancelRender(arrival.render);
-  landArrival(arrival.node);
+  if (arrival) {
+    cancelRender(arrival.render);
+    arrival.stop();
+  }
+  arrival = {
+    node,
+    render: nextRender(() => landArrival(node)),
+    stop: onUserInput((event) => {
+      if (event.type === "keydown") landArrival(node);
+    }),
+  };
 });

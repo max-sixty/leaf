@@ -12,7 +12,9 @@
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
-   - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
+   - Declared tag with no module: ordinary element with declared marks.
+     A named group (`reading-role: group`) also carries the key scope of the question it
+     stands for, read from the obligations' state (`AskingGroup`).
    - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
      (`node.markup !== undefined`): populate `.prop("innerHTML", node.markup)`; all
      except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
@@ -38,13 +40,19 @@ import {
   Schema,
   Stream,
   Subscription,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
+
 import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
+import { selectPart } from "../state/semantic-state.js";
+import { questionScope } from "../state/obligations/source.js";
+import { blockAttributes, codeOf } from "./block-anchors.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
   PAGE_OUTPUT_SCOPE,
@@ -57,12 +65,8 @@ import {
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
-import {
-  SeatFeature,
-  SeatFlush,
-
-
-} from "./seat.js";
+import { hearLayers } from "../dom/layer-stack.js";
+import { SeatFeature,                    } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
@@ -234,6 +238,7 @@ const extractShadow = (
 
 
 
+
 // A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
 // widget's seat): a block the theme scrolls sideways whatever its class says (a `pre`, a
 // table that lays data out, a widget that shows its data whole), and a bounded block,
@@ -300,6 +305,7 @@ export function walkSource(
       };
     }
     const extractedShadow = extractShadow(element);
+    const code = !ns && element.localName === "pre" && codeOf(element) !== null;
     if (holdsMarkup(element, declarations)) {
       return {
         tag: element.localName,
@@ -308,6 +314,7 @@ export function walkSource(
         children: [],
         markup: element.innerHTML,
         ...(ns && { ns }),
+        ...(code && { code }),
         ...(extractedShadow && { shadow: extractedShadow.shadow }),
       };
     }
@@ -327,6 +334,7 @@ export function walkSource(
       attrs,
       children,
       ...(ns && { ns }),
+      ...(code && { code }),
       ...(extractedShadow && { shadow: extractedShadow.shadow }),
     };
   };
@@ -394,6 +402,7 @@ export function walkSource(
       ...(node.shadow && { shadow: node.shadow }),
       ...(node.opaque && { opaque: true }),
       ...(node.ns && { ns: node.ns }),
+      ...(node.code && { code: true }),
       scope,
       inExhibit,
     });
@@ -444,32 +453,36 @@ const showsWords = (node            )          =>
         ? node.children.some(showsWords)
         : /\S/.test(sourceText(node)));
 
-// ---------- Seat delegation & flush focus hook ----------
+// ---------- Flush hooks ----------
 
-/** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
- *  after each draw. When given `sourceAtom`, treats any change since the last flush
- *  (`current !== lastSeen`) as a live source revision, which `before` hears. */
+/** What runs before and after each draw of a tree (`flushSubscription`). */
+
+
+
+
+
+
+/** Tree-level `Renderer.onFlush` subscription running the hook `makeHook` gives, from
+ *  the tree's atom registry, before and after each draw, `before` hearing whether
+ *  `sourceAtom` changed since the last flush: the page's source, where that is a live
+ *  revision, or what a surface draws, such as Page Map's entries. */
 export const flushSubscription = (
   name        ,
-  making                                          ,
-  sourceAtom                                   ,
+  makeHook                                                    ,
+  sourceAtom                    ,
 )                                                              =>
   Subscription.make(name, [], () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const hook = yield* making;
-        if (!hook) return;
         const registry = yield* AtomRegistry.AtomRegistry;
-        let lastSeen = sourceAtom ? registry.get(sourceAtom) : undefined;
+        const hook = makeHook(registry);
+        let lastSeen = registry.get(sourceAtom);
         yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
         yield* Renderer.onFlush({
           before: () => {
-            let revising = false;
-            if (sourceAtom) {
-              const current = registry.get(sourceAtom);
-              revising = current !== lastSeen;
-              if (revising) lastSeen = current;
-            }
+            const current = registry.get(sourceAtom);
+            const revising = current !== lastSeen;
+            lastSeen = current;
             hook.before(revising);
           },
           after: hook.after,
@@ -477,15 +490,6 @@ export const flushSubscription = (
         return yield* Effect.never;
       }),
     ).pipe(Stream.fromEffect, Stream.drain),
-  );
-
-/** Keeps focus across widget redraws, in every revising widget seat where `sourceAtom`
- *  changes. */
-export const seatFocusSubscription = (sourceAtom                                   ) =>
-  flushSubscription(
-    "leaf/SeatFocus",
-    Effect.map(SeatFlush, (makeHook) => makeHook?.()),
-    sourceAtom,
   );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
@@ -526,9 +530,11 @@ const DeclaredShadow = Mount.make(
         // Element cannot host a shadow root or already hosts a closed one.
       }
     }
+    // The layers the page opens in it, which stay in its tree, are heard there.
+    const listening = root ? hearLayers(root) : () => {};
     return Stream.runForEach(changes, ({ markup }) =>
       Effect.sync(() => root?.setHTMLUnsafe(markup)),
-    ).pipe(Effect.as(Component.noop));
+    ).pipe(Effect.ensuring(Effect.sync(listening)), Effect.as(Component.noop));
   },
 );
 
@@ -609,6 +615,19 @@ export const drawNodes =      (
     typeof node === "string" ? node : drawElement(h                 , node),
   )         ;
 
+/** The element a view draws for `node`, associated with it in the commit that draws it:
+ *  the one association of each drawn occurrence with its Source, which `drawnFrom`,
+ *  `isWidgetHost` and `standInsFor` read (base/ui-marks.js). Each element
+ *  `drawPlainElement` draws takes it, and a widget's `<tag>` takes it from its seat,
+ *  with the data the widget draws from and its module's `standIn` (`widget`). The
+ *  renderer writes it with the element and again on every patch, so the element a
+ *  revision keeps holds the new Source, and a widget's `<tag>` its newest data. */
+export const withSource =                                                         (
+  element   ,
+  source               ,
+  widget                            ,
+)    => element.prop("lfDrawn", { source, widget }                          );
+
 const drawElement = (
   h               ,
   node               ,
@@ -623,6 +642,35 @@ const drawElement = (
   return drawPlainElement(h, node, overrides);
 };
 
+// The question a group the author declares round a widget stands for, by the group's
+// id: the one widget obligation whose context it is (`prompt.target`), which stands
+// there (records/obligations/place.ts, `obligationPlace`); none where the group holds
+// several, each of which stands at its own widget.
+const contextsPart = selectPart((root) => root.effective.obligations.contexts);
+const groupQuestion = Atom.family((id        ) =>
+  Atom.make((get) => {
+    const held = get(contextsPart.atom).get(id);
+    const [only] = held?.size === 1 ? held : [];
+    return only === undefined ? null : questionScope(only);
+  }),
+);
+const GroupQuestion = UiAtom.family(groupQuestion, { name: "GroupQuestion" });
+
+/** A group the author declares round a widget that asks the user carries the question's
+ *  name among its key scopes, so its digits answer it wherever the user is in the group
+ *  (state/obligations/source.ts, `questionScope`). */
+const AskingGroup = Html.component({
+  name: "AskingGroup",
+  props: Schema.Struct({ id: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { asked: { provider: GroupQuestion, select: (_model, { id }) => id } },
+}).make({
+  init: () => null,
+  update: {},
+  parts: (p) => ({ asked: p.reads.asked }),
+});
+
 // The reading region an element's marks or a widget's overrides name, which its
 // attributes draw. An element with no mount of its own holds it from a `ReadingRegion`
 // mount. One that a mount dresses, its markup or its shadow root, holds it from the
@@ -633,20 +681,47 @@ const drawPlainElement = (
   node               ,
   overrides                ,
 ) => {
+  const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
+  const group =
+    attrs[kernelMarks["reading-role"] .attribute] === "group" ? attrs.id : undefined;
+  return group
+    ? AskingGroup(h, {
+        key: node.key,
+        props: { id: group },
+        view: ({ asked }) =>
+          drawAttributed(
+            h,
+            node,
+            asked ? { ...attrs, [KEY_SCOPE]: asked } : attrs,
+            overrides,
+          )         ,
+      })
+    : drawAttributed(h, node, attrs, overrides);
+};
+
+const drawAttributed = (
+  h               ,
+  node               ,
+  attrs                                  ,
+  overrides                ,
+) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
-  // code does, is drawn anew rather than patched under the markup a Mount dressed.
-  const attrs = mergeSourceAttrs(node, overrides?.attrs);
+  // code does, is drawn anew rather than patched under the markup a Mount dressed. A
+  // view's children take the markup's place.
   const region = regionArgs(attrs);
-  const element = h
-    .el(node.tag)
-    .key(node.markup === undefined ? node.key : `${node.key}/markup`)
-    .attrs(attrs)
-    .prop("lfSourceNode"         , node         );
+  const markup = overrides?.children === undefined ? node.markup : undefined;
+  const element = withSource(
+    h
+      .el(node.tag)
+      .key(markup === undefined ? node.key : `${node.key}/markup`)
+      .attrs(attrs),
+    node,
+  );
   const drawn = node.opaque
     ? element
-    : node.markup !== undefined
-      ? element.prop("innerHTML"         , node.markup         )
+    : markup !== undefined
+      ? element.prop("innerHTML", markup)
       : element.children(
           overrides?.children !== undefined
             ? (overrides.children         )
@@ -656,8 +731,8 @@ const drawPlainElement = (
     ? OpaqueMount({ markup: node.markup ?? "" })
     : node.shadow
       ? DeclaredShadow(node.shadow)
-      : node.markup !== undefined && node.tag !== "template"
-        ? CodeBlock({ markup: node.markup })
+      : markup !== undefined && node.tag !== "template"
+        ? CodeBlock({ markup })
         : undefined;
   // A link to a place on the page opens the card that shows it (annotations/previews.js),
   // whose trigger carries a mount of its own.

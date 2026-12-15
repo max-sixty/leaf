@@ -25,6 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   anchorLabel,
+  drawnFrom,
   elementById,
   nameOf,
   readHistory,
@@ -32,10 +33,12 @@ import {
 
 } from "/runtime/widget-api.js";
 import {
+  asReadingRegion,
   defineWidget,
+  drawRoot,
   HoldReading,
   Kept,
-  asReadingRegion,
+
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -53,11 +56,15 @@ import { clockTime } from "/runtime/lib/clock-time.js";
 
 const NAME = 60;
 
-// Where something happened, as the chrome names it, else its word.
+// Where something happened, as the chrome names it, else its word: by the element its
+// Source holds, which a revision replaces and the reading follows, else by one only the
+// page draws, as it stands.
 function nameById(get                 , id                           ) {
-  const element = id ? elementById(get, id) : null;
-  if (!element) return id || "the page";
-  return excerptWords(nameOf(get, element), NAME) || `the ${addressableWord(element)}`;
+  const named = id
+    ? ((sourceById(get, id)                             ) ?? elementById(get, id))
+    : null;
+  if (!named) return id || "the page";
+  return excerptWords(nameOf(get, named), NAME) || `the ${addressableWord(named)}`;
 }
 
 // A comment's place: a passage, a drawing's part, a datum, or a design subject as
@@ -295,13 +302,17 @@ const fragmentsOf = (rows                        ) =>
 
 const fragmentExists = (get                 , fragment        )          => {
   if (!fragment) return false;
-  if (elementById(get, fragment) !== null) return true;
   try {
     const id = decodeURIComponent(fragment.slice(1));
-    return Boolean(id) && sourceById(get, id) !== undefined;
+    if (id && sourceById(get, id) !== undefined) return true;
   } catch {
-    return false;
+    // An address no id spells may still name what the page draws.
   }
+  // The Source answers for what it drew: an element drawn from a Source that no longer
+  // holds the id is leaving with the draw a revision brings, which this reading may run
+  // ahead of, and nothing tells the reading when the draw removes it.
+  const element = elementById(get, fragment);
+  return element !== null && drawnFrom(element) === null;
 };
 
 // Which of those fragments name an element standing in the document as it is now, read
@@ -466,6 +477,8 @@ export const Activity = Html.component({
         { key: `target:${row.id}`, detail: [when] },
       );
     };
+    // The feed's own `<lf-activity>` keeps its presentation; the box inside it holds
+    // back the rows that arrive while the reader reads (`HoldRows`).
     const sync = SyncActivity({ presentation });
     const feed =
       ready && (model.shown === null || (model.open && news))
@@ -480,11 +493,8 @@ export const Activity = Html.component({
             ),
           )
         : h.div;
-    return h.div
-      .attr("data-lf-gen", "1")
-      .style({ display: "contents" })
-      .onMount(sync)
-      .children(
+    return drawRoot(h, (root) =>
+      root.onMount(sync).children(
         feed.children(
           actionPress(
             h,
@@ -549,7 +559,8 @@ export const Activity = Html.component({
             .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
             .children("Nothing shown yet."),
         ),
-      );
+      ),
+    );
   },
 });
 

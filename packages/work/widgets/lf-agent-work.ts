@@ -8,7 +8,12 @@ import {
   readObligations,
   sourceById,
 } from "/runtime/widget-api.js";
-import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import type { Work as PageWork } from "./plan.js";
@@ -78,79 +83,81 @@ const AgentWork = Html.component({
     Conversation: ($, { thread, message }) =>
       $.run(OpenThread.make({ thread, ...(message && { message }) })),
   },
-  view: (h) => {
-    const { agent, phase, open, results } = h.reads.work;
-    const line = (row: (typeof open)[number]) => {
-      const { id, title, answer, status, detail, time, thread, message } = row;
-      const holder = row.linked
-        ? h.button
-            .attrs(pressAttributes("row", "lf-agent-line"))
-            .attr("disabled", h.props.exhibit ? "" : undefined)
-            .on(
-              "click",
-              thread ? Message.Conversation({ thread, message }) : Message.Show({ id }),
-            )
-        : h.div.class("lf-agent-line");
-      return holder
-        .key(id)
-        .attr("data-lf-tone", row.tone)
-        .children(
-          h.span
-            .class("lf-agent-status")
-            .attr("data-lf-voice", row.voice)
-            .children(status),
-          h.span
-            .class("lf-agent-task")
-            .children(
-              h.span.class("lf-agent-title").children(title),
-              answer ? h.span.class("lf-agent-answer").children(answer) : null,
-              detail ? h.span.class("lf-agent-detail").children(detail) : null,
-            ),
-          h.span
-            .class("lf-agent-meta")
-            .children(
-              time ? h.el("lf-age").attr("datetime", time) : null,
-              row.linked ? h.span.attr("aria-hidden", "true").children("→") : null,
-            ),
-        );
-    };
-    const empty =
-      phase === "offline"
-        ? `On ${agent} is unavailable offline`
-        : phase === "waiting"
-          ? `Loading On ${agent}…`
-          : `Nothing waiting on ${agent}`;
-    return h.div
-      .attr("data-lf-gen", "1")
-      .attr("role", "region")
-      .attr("aria-label", `On ${agent}`)
-      .children(
-        h.div
-          .class("lf-work-heading")
-          .children(
-            h.span.children(`On ${agent}`),
-            open.length
-              ? h.span
-                  .class("lf-chip")
-                  .attr("data-lf-tone", "accent")
-                  .children(String(open.length))
-              : null,
-          ),
-        open.length ? open.map(line) : h.span.class("lf-work-empty").children(empty),
-        results[0] ? h.div.class("lf-agent-latest").children(line(results[0])) : null,
-        results.length > 1
-          ? h.details
-              .key("earlier")
-              .attr("data-lf-open-key", "earlier")
-              .children(
-                h.summary
-                  .class("lf-disclosure-marker lf-work-summary")
-                  .children(`Earlier results · ${results.length - 1}`),
-                results.slice(1).map(line),
+  view: (h) =>
+    drawRoot(h, (root) => {
+      const { agent, phase, open, results } = h.reads.work;
+      const line = (row: (typeof open)[number]) => {
+        const { id, title, answer, status, detail, time, thread, message } = row;
+        const holder = row.linked
+          ? h.button
+              .attrs(pressAttributes("row", "lf-agent-line"))
+              .attr("disabled", h.props.exhibit ? "" : undefined)
+              .on(
+                "click",
+                thread
+                  ? Message.Conversation({ thread, message })
+                  : Message.Show({ id }),
               )
-          : null,
-      );
-  },
+          : h.div.class("lf-agent-line");
+        return holder
+          .key(id)
+          .attr("data-lf-tone", row.tone)
+          .children(
+            h.span
+              .class("lf-agent-status")
+              .attr("data-lf-voice", row.voice)
+              .children(status),
+            h.span
+              .class("lf-agent-task")
+              .children(
+                h.span.class("lf-agent-title").children(title),
+                answer ? h.span.class("lf-agent-answer").children(answer) : null,
+                detail ? h.span.class("lf-agent-detail").children(detail) : null,
+              ),
+            h.span
+              .class("lf-agent-meta")
+              .children(
+                time ? h.el("lf-age").attr("datetime", time) : null,
+                row.linked ? h.span.attr("aria-hidden", "true").children("→") : null,
+              ),
+          );
+      };
+      const empty =
+        phase === "offline"
+          ? `On ${agent} is unavailable offline`
+          : phase === "waiting"
+            ? `Loading On ${agent}…`
+            : `Nothing waiting on ${agent}`;
+      return root
+        .attr("role", "region")
+        .attr("aria-label", `On ${agent}`)
+        .children(
+          h.div
+            .class("lf-work-heading")
+            .children(
+              h.span.children(`On ${agent}`),
+              open.length
+                ? h.span
+                    .class("lf-chip")
+                    .attr("data-lf-tone", "accent")
+                    .children(String(open.length))
+                : null,
+            ),
+          open.length ? open.map(line) : h.span.class("lf-work-empty").children(empty),
+          results[0] ? h.div.class("lf-agent-latest").children(line(results[0])) : null,
+          results.length > 1
+            ? h.details
+                .key("earlier")
+                .attr("data-lf-open-key", "earlier")
+                .children(
+                  h.summary
+                    .class("lf-disclosure-marker lf-work-summary")
+                    .children(`Earlier results · ${results.length - 1}`),
+                  results.slice(1).map(line),
+                )
+            : null,
+        );
+    }),
 });
 
 export default defineWidget("lf-agent-work", AgentWork);

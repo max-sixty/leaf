@@ -1,7 +1,7 @@
 /* lf-motion: one transport for page-authored illustrations and compared video
  * recordings, drawn by an Effect UI component (runtime/effect-widget.js) in the page's
- * own tree: a transport above the authored previews, which the view draws directly
- * inside `<lf-motion>` via `contents()` + `drawSource`.
+ * own tree: `<lf-motion>`, which the view draws itself (`drawRoot`), holding a transport
+ * above the authored previews it draws via `drawSource`.
  *
  * The Model is what the user does with the study: the clock's time, its speed and
  * whether it plays, and what it was told by the page around it (reduced motion, whether
@@ -9,7 +9,7 @@
  * frame). Descendant drawing widgets subscribe to `MotionClock` (`reads` + optional
  * `report` + `$.send(MotionClock, ...)`) to draw pure frames from `{ time, rate,
  * playing, duration, reduced }` and report readiness or draw failures. Recordings are
- * DOM work after each commit, done by one mount on the transport (`DriveStudy`): it
+ * DOM work after each commit, done by one mount on `<lf-motion>` (`DriveStudy`): it
  * normalizes child `<video>` elements, seeks, plays and pauses them, and reports what
  * the page tells it back as messages.
  *
@@ -33,8 +33,8 @@
  * into Show end, which seeks to the end, and leaves manual seeking available.
  *
  * Play is the widget's own button: its click plays, and the transport draws it
- * `aria-disabled` while there is nothing to play. Leaf reads the Play command, which binds no key, from `Contribute`
- * and names the button by it in its command reference. A playback failure says so in
+ * `aria-disabled` while there is nothing to play. Its command binds no key, and Leaf's
+ * command reference lists it for the study (`withKeys`) and runs it as the click does. A playback failure says so in
  * the clock's place and reaches Leaf as the element's `error` event. A frame that fails
  * shows the failure box under the transport, with the study still standing, and stops
  * the clock: the box stays until a frame draws. */
@@ -53,16 +53,18 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   defineWidget,
+  type DrawnKeys,
+  drawRoot,
   drawSource,
   Kept,
-  widgetProps,
   type SourceNode,
+  widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { reportFailure } from "/runtime/lib/failure.js";
+import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
@@ -71,6 +73,8 @@ const RATES = [1, 0.5, 0.25];
 // (`wheel` or touch-scroll `pointerdown`) reads stacked previews rather than taking
 // control of one, so touch pauses on `click` while mouse/pen still pause on `pointerdown`.
 const INPUTS = ["click", "keydown", "input"];
+// The class of the study's controls, which the view draws and the Mount tells apart.
+const CONTROLS = "lf-motion-controls";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 // The clock at rest, as the tab keeps it.
@@ -240,7 +244,8 @@ const playable = (model: { readonly videos: boolean; readonly subscribers: boole
 
 const clamp = (time: number, duration: number) => Math.max(0, Math.min(duration, time));
 
-const ControlsRef = Html.ref("Motion.controls", "div");
+// The study's own element, `<lf-motion>`, which its failures reach Leaf from.
+const MotionRoot = Renderer.ref<HTMLElement>("Motion.root");
 
 const ReportDrawFailure = Command.make(
   "MotionReportDrawFailure",
@@ -248,8 +253,7 @@ const ReportDrawFailure = Command.make(
   ({ message }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
-      const host = controls?.closest("lf-motion");
+      const host = Option.getOrNull(yield* refs.lookup(MotionRoot));
       if (host) reportFailure(host, new Error(message));
       return Component.noop;
     }),
@@ -263,7 +267,7 @@ const persistClock = (
   if (!id || model.playing) return [];
   return [
     Kept.set(
-      { id, name: "clock", tag: "lf-motion", scope: props.scope },
+      { id, name: "clock", scope: props.scope },
       { time: model.time, rate: model.rate },
     ),
   ];
@@ -271,10 +275,18 @@ const persistClock = (
 
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
-const motionKeys = (word: string) => ({
+// Play binds no key; `?` lists it for the study, and runs it as a click does.
+const motionKeys = (word: string, canPlay: boolean): DrawnKeys<MotionMessage> => ({
   title: "In a motion study",
-  at: "host" as const,
-  rows: [{ id: "motion.play", title: word, control: ".lf-motion-play" }],
+  at: "host",
+  rows: [
+    {
+      id: "motion.play",
+      title: word,
+      when: canPlay,
+      message: MotionMessage.ClickedPlay(),
+    },
+  ],
 });
 
 interface StudyArgs {
@@ -312,14 +324,17 @@ const DriveStudy = Mount.makeStream(
       playing: Schema.Boolean,
     },
   },
-  (clock: Element, _args, changes) =>
+  (host: HTMLElement, _args, changes) =>
     Stream.callback<MotionMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: MotionMessage) => Queue.offerUnsafe(queue, message);
-        const host = clock.closest("lf-motion")!;
-        const controls = clock.closest(".lf-motion-controls")!;
+        // The study's own controls, which the view draws as the host's child: input
+        // there runs the clock rather than interrupting it. They are told apart by
+        // their selector, as the kit's Dismissal tells its inside (`insideSelector`), and
+        // a study a preview nests keeps its own.
         const inControls = (target: EventTarget | null) =>
-          target instanceof Node && controls.contains(target);
+          target instanceof Element &&
+          target.closest(`.${CONTROLS}`)?.parentElement === host;
         // The recordings the previews hold as drawn; the observer below hears any that
         // arrive later.
         const videos = (): HTMLVideoElement[] =>
@@ -460,7 +475,7 @@ const DriveStudy = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const changed = new MutationObserver((records) => {
-              if (records.some((record) => !controls.contains(record.target))) report();
+              if (records.some((record) => !inControls(record.target))) report();
             });
             changed.observe(host, { childList: true, subtree: true });
             return changed;
@@ -659,100 +674,102 @@ export const Motion = Html.component({
     const shownTime = duration > 0 ? Math.min(model.time, duration) : 0;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     const canPlay = playable(model) || hasVideoInSource(h.props.children);
-    return contents(h, [
-      h.div
-        .ref(ControlsRef)
-        .attrs(offerAttributes("div", "lf-motion-controls"))
-        .attr("part", "controls")
-        .attr("role", "group")
-        .attr("aria-label", label)
-        .onMount(Contribute({ keys: motionKeys(word) }))
+    return drawRoot(h, (root) =>
+      root
+        .ref(MotionRoot)
+        .onMount(
+          DriveStudy({
+            time: model.time,
+            duration,
+            rate: model.rate,
+            playing: model.playing,
+          }),
+        )
         .children(
-          // The play button wears the symbol role's face and names its action, which
-          // its state turns.
-          actionPress(
-            h,
-            "symbol",
-            "lf-motion-play",
-            word,
-            { key: "play", action: model.playing ? "pause" : "play" },
-            (press) =>
-              press
-                .attr("part", "play")
-                .attr("aria-disabled", canPlay ? undefined : "true")
-                .on("click", MotionMessage.ClickedPlay()),
-          ),
-          h.input
-            .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
-            .attr("part", "time")
-            .attr("type", "range")
-            .attr("name", "time")
-            .attr("min", "0")
-            .attr("max", String(duration))
-            .attr("step", "1")
-            .attr("aria-label", "Time")
-            .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
-            .value(String(shownTime))
-            .on("input", ({ value }) => MotionMessage.Sought({ time: Number(value) })),
-          h.span
-            .attrs(offerAttributes("span", "lf-motion-clock"))
-            .attr("part", "clock")
-            .onMount(
-              DriveStudy({
-                time: model.time,
-                duration,
-                rate: model.rate,
-                playing: model.playing,
-              }),
-            )
-            .children(model.failure ?? `${Math.round(model.time)} ms`),
-          h.label
-            .attrs(offerAttributes("label", "lf-motion-speed"))
-            .attr("part", "speed")
-            .children(
-              "Speed",
-              h.select
-                .attrs(offerAttributes("select"))
-                .attr("part", "speed-select")
-                .attr("name", "speed")
-                .value(String(model.rate))
-                .on("change", ({ value }) =>
-                  MotionMessage.ChoseRate({ rate: Number(value) }),
-                )
-                .children(
-                  RATES.map((rate) =>
-                    h.option.attr("value", String(rate)).children(`${rate}×`),
-                  ),
+          withKeys(h, motionKeys(word, canPlay), () =>
+            h.div
+              .attrs(offerAttributes("div", CONTROLS))
+              .attr("part", "controls")
+              .attr("role", "group")
+              .attr("aria-label", label)
+              .children(
+                // The play button wears the symbol role's face and names its action, which
+                // its state turns.
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-motion-play",
+                  word,
+                  { key: "play", action: model.playing ? "pause" : "play" },
+                  (press) =>
+                    press
+                      .attr("part", "play")
+                      .attr("aria-disabled", canPlay ? undefined : "true")
+                      .on("click", MotionMessage.ClickedPlay()),
                 ),
-            ),
+                h.input
+                  .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
+                  .attr("part", "time")
+                  .attr("type", "range")
+                  .attr("name", "time")
+                  .attr("min", "0")
+                  .attr("max", String(duration))
+                  .attr("step", "1")
+                  .attr("aria-label", "Time")
+                  .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
+                  .value(String(shownTime))
+                  .on("input", ({ value }) =>
+                    MotionMessage.Sought({ time: Number(value) }),
+                  ),
+                h.span
+                  .attrs(offerAttributes("span", "lf-motion-clock"))
+                  .attr("part", "clock")
+                  .children(model.failure ?? `${Math.round(model.time)} ms`),
+                h.label
+                  .attrs(offerAttributes("label", "lf-motion-speed"))
+                  .attr("part", "speed")
+                  .children(
+                    "Speed",
+                    h.select
+                      .attrs(offerAttributes("select"))
+                      .attr("part", "speed-select")
+                      .attr("name", "speed")
+                      .value(String(model.rate))
+                      .on("change", ({ value }) =>
+                        MotionMessage.ChoseRate({ rate: Number(value) }),
+                      )
+                      .children(
+                        RATES.map((rate) =>
+                          h.option.attr("value", String(rate)).children(`${rate}×`),
+                        ),
+                      ),
+                  ),
+              ),
+          ),
+          model.broken
+            ? failureView(h, "lf-motion", model.broken).attr("part", "error")
+            : null,
+          MotionClockScope(h, {
+            key: "clock",
+            props: {
+              time: model.time,
+              rate: model.rate,
+              playing: model.playing,
+              duration,
+              reduced: model.reduced,
+            },
+            onEmit: {
+              Play: () => MotionMessage.RequestedPlay(),
+              Pause: () => MotionMessage.Interrupted(),
+              Seek: ({ time }) => MotionMessage.Sought({ time }),
+              FailedDraw: ({ message }) => MotionMessage.FailedDraw({ message }),
+              Drew: () => MotionMessage.Drew(),
+              Collected: ({ reports }) => MotionMessage.CollectedReports({ reports }),
+            },
+            view: () => contents(h, drawSource(h, h.props.children ?? [])),
+          }),
         ),
-      model.broken
-        ? h.div
-            .class("lf-error")
-            .attr("data-lf-gen", "1")
-            .attr("part", "error")
-            .children(`<lf-motion> failed: ${model.broken}`)
-        : null,
-      MotionClockScope(h, {
-        key: "clock",
-        props: {
-          time: model.time,
-          rate: model.rate,
-          playing: model.playing,
-          duration,
-          reduced: model.reduced,
-        },
-        onEmit: {
-          Play: () => MotionMessage.RequestedPlay(),
-          Pause: () => MotionMessage.Interrupted(),
-          Seek: ({ time }) => MotionMessage.Sought({ time }),
-          FailedDraw: ({ message }) => MotionMessage.FailedDraw({ message }),
-          Drew: () => MotionMessage.Drew(),
-          Collected: ({ reports }) => MotionMessage.CollectedReports({ reports }),
-        },
-        view: () => contents(h, drawSource(h, h.props.children ?? [])),
-      }),
-    ]);
+    );
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onMediaQuery(REDUCED_MOTION, (reduced) =>

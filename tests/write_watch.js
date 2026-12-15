@@ -10,8 +10,9 @@
 // node's data) change nothing when the place ends the script holding the value it
 // started with, whether the script restated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
-// it took out. Comments draw no content; renderers such as Lit replace their ownership
-// markers while updating real content, so comment-only restoration is not judged.
+// it took out. A comment and an empty text node draw no content; renderers replace such
+// markers while updating real content, as Effect UI does where a component that draws
+// nothing comes and goes, so restoring only them is not judged.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
 // (browser/runtime/lib/keeps.js).
@@ -150,7 +151,11 @@
       (tree) => tree instanceof ShadowRoot && tree.host === node && hasFrame(tree),
     );
   const renderedChildren = (nodes) =>
-    [...nodes].filter((node) => node.nodeType !== Node.COMMENT_NODE);
+    [...nodes].filter(
+      (node) =>
+        node.nodeType !== Node.COMMENT_NODE &&
+        !(node.nodeType === Node.TEXT_NODE && node.data === ""),
+    );
   const restored = (target, records, readings) => {
     const frameRecords = new Set(
       records.filter((record) =>
@@ -431,6 +436,27 @@
       through.every((value) => withoutShift(value) === before)
     );
   };
+  // Walking an open thread's rewrites in the floating panel (↑ from an unchanged
+  // rewrite's start) drops focus to the body between one rewrite's editor leaving and
+  // the next one's taking it. The panel's chrome root hears the keyboard through a relay
+  // (dom/keyboard/keyboard.ts, `Keys`, which sets `KeyboardMirror` once for each reading
+  // `Keyboard` passes through), so it can draw two readings in one task: the keys that
+  // run from the body, Escape on the panel and `o` on its leaf, come and go. A user sees
+  // nothing, since both writes land in one task. Only those keys are credited. Effect
+  // UI item 10, where the panel draws under the document's root and reads `Keyboard`
+  // itself, removes this.
+  const bodyKeys = [
+    ["leaf-floating-panel", "Escape"],
+    ["button.lf-fp-leaf", "o"],
+  ];
+  const panelBodyKeyFlip = ({ record, through }) => {
+    if (record.attributeName !== "aria-keyshortcuts") return false;
+    const flip = bodyKeys.find(([selector]) => record.target.matches(selector))?.[1];
+    if (!flip) return false;
+    const keys = (value) =>
+      new Set((value ?? "").split(" ").filter((key) => key && key !== flip));
+    return through.every((value) => sameTokens(keys(value), keys(record.oldValue)));
+  };
   const putBack = ({ record, through }) =>
     (record.attributeName === "tabindex" &&
       record.oldValue === null &&
@@ -439,7 +465,8 @@
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||
     columnProbe({ record, through }) ||
-    nativeFocusGuard({ record, through });
+    nativeFocusGuard({ record, through }) ||
+    panelBodyKeyFlip({ record, through });
   // An element reference set through reflection (`ariaDetailsElements`, and the rest of
   // the aria-*Elements family) writes an empty attribute whatever the elements are, so
   // an empty value that stays empty says nothing about whether the relation changed.

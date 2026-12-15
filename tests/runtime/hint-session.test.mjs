@@ -3,29 +3,44 @@
 
    Each case arms a session over a scene of links the test states, the way a caller
    (go-to-sequence.js, target-picker.js) does: `read` names the links in view that
-   nothing covers, each with its code and its box, and `layout` puts a chip on each. A
+   nothing covers, each with its code and its box, and `layout` puts a chip on each. The
+   walk's rows stand in a scope of the case's own, which the keyboard the document's root
+   hosts reads, and its press hands them back to the session, as each caller's does. A
    case awaits `arm`, which stands once the frames arming paints are drawn (hints.js), a
    paint is called where a frame would run one, and a scroll is the `scroll` and
    `scrollend` events the page's scroll tracking hears (dom/arrivals.js), with the page's
-   clock held between them (`scrollStarts`), so no case waits on a clock. The live region speaks after its own delay (transport/notifications.js), which the
-   mocked timers run. */
+   clock held between them (`scrollStarts`), so no case waits on a clock. The live region
+   speaks after its own delay (transport/notifications.js), which the mocked timers run,
+   once the keyboard has read what the case did. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 
-import { createHintSession, codedHints } from "/runtime/readings/key-badges/hints.js";
+import {
+  createHintSession,
+  codedHints,
+  hintChips,
+  hintState,
+  hintWalkRows,
+} from "/runtime/readings/key-badges/hints.js";
 import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
-import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import {
-  commandScope,
-  keys,
-  reflectFirstScopes,
-  reflectKeys,
-} from "/runtime/dom/keyboard/scopes.js";
-import { AtomRegistry, Layer } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+  Atom,
+  AtomRegistry,
+  BrowserHost,
+  Component,
+  Effect,
+  Fiber,
+  Html,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
@@ -36,6 +51,8 @@ import {
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import { after } from "node:test";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];
@@ -51,7 +68,46 @@ test("generated addresses retain members and expand the last shortest leaf", () 
   ]);
 });
 
-let sessions = 0;
+// The keyboard the document's root hosts, which says the key that takes a heard member.
+const Root = Html.component({
+  name: "Root",
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
+});
+{
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  after(() => Effect.runPromise(Fiber.interrupt(root)));
+}
+
+// Each case's map draws its chips as a vocabulary's view does (`hintChips`), in a root of
+// its own.
+let maps = 0;
+function chipsLayer(t, state) {
+  maps += 1;
+  const Layered = hintChips(`FixtureHints${maps}`, state, "fixture-hints");
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(BrowserHost.mount(Layered, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
+  );
+  t.after(async () => {
+    await Effect.runPromise(Fiber.interrupt(root));
+    at.remove();
+  });
+  return at;
+}
 
 function hintMap(t, names) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -65,8 +121,11 @@ function hintMap(t, names) {
       ),
     ),
   );
-  const layer = document.createElement("div");
-  document.body.append(layer);
+  const state = hintState({
+    id: "fixture.hint",
+    choose: { title: "go there", description: "Go to the heard target" },
+  });
+  const layer = chipsLayer(t, state);
   const links = new Map();
   const link = (name) => {
     if (!links.has(name)) {
@@ -97,9 +156,7 @@ function hintMap(t, names) {
   let reads = 0;
   let lastRead = [];
   const taken = [];
-  const session = createHintSession({
-    layer,
-    walk: `hint-session-${++sessions}`,
+  const hints = createHintSession(state, {
     read: () => {
       reads += 1;
       lastRead = codedHints(
@@ -131,34 +188,45 @@ function hintMap(t, names) {
       all: "All hints.",
     },
   });
-  session.mount();
-  const [walk, choose] = session.walkRows({
-    id: "fixture.hint",
-    choose: { title: "go there", description: "Go to the heard target" },
-  });
-  // The rows answer where the user is, as a caller's scope puts them, so a heard target
-  // says the key that takes it.
-  const owner = document.createElement("div");
-  owner.tabIndex = -1;
-  document.body.append(owner);
-  keys(owner, commandScope("Hints", [walk, choose]));
-  owner.focus();
+  hints.mount();
+  // The notices a vocabulary's Command hands each step, and the session as a press
+  // reaches it through one.
+  const say = getService(Notifications);
+  const session = {
+    ...hints,
+    type: (key) => hints.type(key, say),
+    backOneLetter: () => hints.backOneLetter(say),
+    reportMiss: (steps) => hints.reportMiss(steps, say),
+    pressWalk: (command) => hints.pressWalk(command, say),
+  };
+  // The walk's rows in a scope over the page, as a caller's stand, so a heard target says
+  // the key that takes it; a press of one goes back to the session.
+  const rows = Atom.make(hintWalkRows(state));
+  const withdraw = declareKeys(
+    Atom.make((get) => [
+      { scope: "go to", stands: "over", title: "Hints", rows: get(rows) },
+    ]),
+    ({ command }) => void session.pressWalk(command),
+  );
+  const unmount = documentRuntime.registry.mount(rows);
+  const row = (command) =>
+    documentRuntime.registry.get(rows).find((one) => one.command === command);
   t.after(() => {
-    owner.remove();
+    unmount();
+    withdraw();
     session.disarm();
-    layer.remove();
     for (const node of links.values()) node.remove();
     for (const release of covers) release();
   });
   return {
     session,
-    // The keys the rows' scope says, as a pass that reads what moved finds them, with no
-    // paint of the keys asked for.
-    keys: () => {
-      reflectFirstScopes();
-      reflectKeys();
-      return owner.getAttribute("aria-keyshortcuts");
-    },
+    // The keys of the rows that run now, as an atom that follows them reads them.
+    keys: () =>
+      documentRuntime.registry
+        .get(rows)
+        .filter(({ does }) => does === "runs")
+        .flatMap(({ keys }) => keys)
+        .join(" ") || null,
     // A paint where a frame would run one, and the draws it starts, which a chip whose
     // seat stood takes in Effect UI's flush (chip-seats.js), and the seating after them,
     // all in the microtasks that end this task.
@@ -196,18 +264,20 @@ function hintMap(t, names) {
     },
     seat: (code) =>
       layer.querySelector(`[data-lf-hint-code="${code}"]`).closest(".lf-chip-seat"),
-    tab: () => walk.runKey("Tab"),
-    shiftTab: () => walk.runKey("Shift+Tab"),
-    enter: () => choose.run(),
-    canChoose: () => choose.when(readAtom),
+    tab: () => session.pressWalk("fixture.hint.next"),
+    shiftTab: () => session.pressWalk("fixture.hint.previous"),
+    enter: () => session.pressWalk("fixture.hint.choose"),
+    canChoose: () => row("fixture.hint.choose").does === "runs",
     // The codes of the chips on screen, and the one the walk stands on.
     shown: () =>
       [...layer.querySelectorAll("[data-lf-hint-code]")]
         .filter((chip) => chip.closest(".lf-chip-seat").style.visibility !== "hidden")
         .map((chip) => chip.dataset.lfHintCode),
     current: () => layer.querySelector(".lf-current")?.dataset.lfHintCode ?? null,
-    // What the live region says once its delay has run.
-    heard: () => {
+    // What the live region says once the keyboard has read what the case did and the
+    // region's delay has run.
+    heard: async () => {
+      await afterTask();
       t.mock.timers.tick(30);
       return liveEl.textContent;
     },
@@ -273,7 +343,7 @@ test("a letter typed before the scene is drawn reads the map at once, and holds 
   const armed = map.session.arm();
   map.session.type("d");
   assert.equal(map.reads(), 1);
-  assert.equal(map.heard(), "2 targets remain.");
+  assert.equal(await map.heard(), "2 targets remain.");
   await armed;
   assert.equal(map.reads(), 1);
   await map.paint();
@@ -303,19 +373,22 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
 
   map.session.type("d");
-  assert.equal(map.heard(), "2 targets remain.");
+  assert.equal(await map.heard(), "2 targets remain.");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
 
   map.session.type("f");
-  assert.equal(map.heard(), "No d f shortcut. The current hints are unchanged.");
+  assert.equal(
+    await map.heard(),
+    "No d f shortcut here. The current hints are unchanged.",
+  );
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.deepEqual(readAtom(noticeReadingAtom).message, [
     leafSays("No "),
     keyWords(["d", "f"]),
-    leafSays(" shortcut"),
+    leafSays(" shortcut here"),
   ]);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No d f shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No d f shortcut here");
   assert.equal(readAtom(gestureAtom).moment, "error");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
@@ -332,10 +405,10 @@ test("painting an empty hint map keeps an active miss notice alive", async (t) =
   await map.session.arm();
   map.session.type("x");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
   await map.paint();
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
 });
 
 test("Escape gives back one letter at a time, then hands Escape on", async (t) => {
@@ -344,7 +417,7 @@ test("Escape gives back one letter at a time, then hands Escape on", async (t) =
   map.session.type("d");
 
   assert.equal(map.session.backOneLetter(), true);
-  assert.equal(map.heard(), "All hints.");
+  assert.equal(await map.heard(), "All hints.");
   assert.equal(map.session.prefix(), "");
   await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
@@ -359,15 +432,15 @@ test("Tab and Shift+Tab walk the map aloud, round from either end, and Enter tak
   assert.equal(map.canChoose(), false, "Enter is offered before anything is heard");
 
   map.tab();
-  assert.equal(map.heard(), "Hint a: Link, one. Enter go there");
+  assert.equal(await map.heard(), "Hint a: Link, one. Enter go there");
   await map.paint();
   assert.equal(map.current(), "a");
   map.tab();
-  assert.equal(map.heard(), "Hint s: Link, two. Enter go there");
+  assert.equal(await map.heard(), "Hint s: Link, two. Enter go there");
   map.tab();
-  assert.equal(map.heard(), "Hint a: Link, one. Enter go there");
+  assert.equal(await map.heard(), "Hint a: Link, one. Enter go there");
   map.shiftTab();
-  assert.equal(map.heard(), "Hint s: Link, two. Enter go there");
+  assert.equal(await map.heard(), "Hint s: Link, two. Enter go there");
   await map.paint();
   assert.equal(map.current(), "s");
 
@@ -380,9 +453,9 @@ test("a walk begun with Shift+Tab starts at the last target and walks back", asy
   const map = hintMap(t, ["one", "two", "three"]);
   await map.session.arm();
   map.shiftTab();
-  assert.equal(map.heard(), "Hint d: Link, three. Enter go there");
+  assert.equal(await map.heard(), "Hint d: Link, three. Enter go there");
   map.shiftTab();
-  assert.equal(map.heard(), "Hint s: Link, two. Enter go there");
+  assert.equal(await map.heard(), "Hint s: Link, two. Enter go there");
 });
 
 test("a typed letter puts the walk back at the head of what it leaves", async (t) => {
@@ -392,7 +465,7 @@ test("a typed letter puts the walk back at the head of what it leaves", async (t
   map.session.type("d");
   assert.equal(map.canChoose(), false);
   map.tab();
-  assert.equal(map.heard(), "Hint da: Link, three. Enter go there");
+  assert.equal(await map.heard(), "Hint da: Link, three. Enter go there");
 });
 
 test("a target that left the scene is not taken by its stale code", async (t) => {
@@ -405,7 +478,10 @@ test("a target that left the scene is not taken by its stale code", async (t) =>
   assert.deepEqual(map.shown(), ["da", "ds"]);
 
   map.session.type("a");
-  assert.equal(map.heard(), "That target is no longer visible. The hints are reset.");
+  assert.equal(
+    await map.heard(),
+    "That target is no longer visible. The hints are reset.",
+  );
   assert.deepEqual(map.taken, []);
   assert.equal(map.session.prefix(), "");
   assert.deepEqual(map.reading(), [
@@ -453,7 +529,10 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
 
   // The old code of a link that scrolled away acts nowhere.
   map.session.type("s");
-  assert.equal(map.heard(), "No s shortcut. The current hints are unchanged.");
+  assert.equal(
+    await map.heard(),
+    "No s shortcut here. The current hints are unchanged.",
+  );
   assert.deepEqual(map.taken, []);
   map.session.type("a");
   assert.deepEqual(map.taken, ["bottom"]);
@@ -465,13 +544,16 @@ test("a miss typed before arming finishes keeps its notice and is not overwritte
   const armed = map.session.arm((all) => found.push(all.length));
   map.session.type("x");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
-  assert.equal(map.heard(), "No x shortcut. The current hints are unchanged.");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
+  assert.equal(
+    await map.heard(),
+    "No x shortcut here. The current hints are unchanged.",
+  );
 
   await armed;
   assert.deepEqual(found, []);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
 });
 
 test("a letter typed during a scroll hides the chips it rules out", async (t) => {
@@ -520,13 +602,13 @@ test("without character routes the chips go, and the walk and Enter remain", asy
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
   await map.paint();
-  setQuickShortcuts(false);
-  t.after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await map.paint();
   assert.deepEqual(map.shown(), []);
 
   map.tab();
-  assert.equal(map.heard(), "Link, one. Enter go there");
+  assert.equal(await map.heard(), "Link, one. Enter go there");
   await map.paint();
   // The heard target's chip names the key that takes it rather than a code.
   const native = document.querySelector("[data-lf-hint-native]");
@@ -539,8 +621,8 @@ test("without character routes the chips go, and the walk and Enter remain", asy
 // the next chip where it already stands rather than seating the map again at each Tab.
 test("without character routes a walk shows each chip in the seat it stood in", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
-  setQuickShortcuts(false);
-  t.after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await map.session.arm();
   await map.paint();
   const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];
@@ -654,7 +736,7 @@ test("a page that moves under the map keeps every letter and the walk", async (t
   assert.deepEqual(map.shown(), ["a", "s", "d"]);
   assert.equal(map.current(), "s");
   map.tab();
-  assert.equal(map.heard(), "Hint d: Link, three. Enter go there");
+  assert.equal(await map.heard(), "Hint d: Link, three. Enter go there");
 });
 
 test("a walk redraws the chips it moves between and reads no target's box", async (t) => {
@@ -705,7 +787,7 @@ test("an animation that stands at its start without moving doesn't hold the map 
   t.after(() => (document.getAnimations = animations));
   document.getAnimations = () => [heldAtStart(0)];
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s"]);
 });
 
@@ -730,7 +812,6 @@ test("a map disarmed while its scene is arriving stops looking", async (t) => {
 test("taking or confirming a visible chip leaves a pressed afterimage until it finishes or re-arms", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   document.body.dataset.lfPresented = "";
-  map.layer.style.setProperty("--lf-motion-hint-confirm", "160ms");
   const originalAnimate = HTMLElement.prototype.animate;
   /** @type {{ el: HTMLElement, duration: number, finish: () => void, cancelled: boolean }[]} */
   const played = [];
@@ -761,6 +842,9 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
 
   await map.session.arm();
   await map.paint();
+  map.layer
+    .querySelector(".fixture-hints")
+    .style.setProperty("--lf-motion-hint-confirm", "160ms");
   map.session.type("d");
   await map.paint();
   map.session.type("s");
@@ -768,6 +852,7 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
 
   // Disarming clears live chips while the afterimage finishes playing.
   map.session.disarm();
+  await afterTask();
   assert.deepEqual(map.shown(), []);
   const ghost = map.layer.querySelector(".lf-hint-confirm");
   assert.equal(ghost?.dataset.lfHintConfirm, "ds");
@@ -788,23 +873,29 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 
-  // `confirm` flashes a visible chip by code, leaves chip-less or withheld codes
-  // unhighlighted, and arming again cancels an active afterimage at once.
-  await map.session.arm();
-  await map.paint();
-  assert.equal(map.session.confirm("missing"), false);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-  const aSeat = map.layer
-    .querySelector('[data-lf-hint-code="a"]')
-    ?.closest(".lf-chip-seat");
-  aSeat?.setAttribute("data-lf-withheld", "");
-  assert.equal(map.session.confirm("a"), false);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-  aSeat?.removeAttribute("data-lf-withheld");
-  assert.equal(map.session.confirm("a"), true);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
+  // A chip taken by its code as the map ends (`confirm`, then the map disarmed, as a
+  // page key a target wears does) flashes where it stood. A code no chip wears, and a
+  // chip withheld for want of room, leave none, and arming again cancels an active
+  // afterimage at once.
+  const confirmed = async (code, withheld = false) => {
+    await map.session.arm();
+    await map.paint();
+    if (withheld)
+      map.layer
+        .querySelector(`[data-lf-hint-code="${code}"]`)
+        ?.closest(".lf-chip-seat")
+        ?.setAttribute("data-lf-withheld", "");
+    map.session.confirm(code);
+    map.session.disarm();
+    await afterTask();
+    return map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm ?? null;
+  };
+  assert.equal(await confirmed("missing"), null);
+  assert.equal(await confirmed("a", true), null);
+  assert.equal(await confirmed("a"), "a");
   const active = played.at(-1);
-  await map.session.arm();
+  map.session.arm();
+  await afterTask();
   assert.equal(active.cancelled, true);
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 });

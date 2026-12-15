@@ -10,9 +10,15 @@
    release's click each its own way, by a timer the next press could outrun or a flag
    held until the next press, and a flag a stopped release left standing.
 
+   Its listeners start at import, from focus.ts (`startPressTracking`), at the place in
+   the window's capture order that focus.ts's own listeners rely on: after the press's
+   place input and before the label press. They move into the root's scope with
+   focus.ts's listeners, once the last of the items that move focus.ts's readers into
+   components (notes/effect-ui-transition.md, items 2, 8 to 11 and 13) has done so.
+
    Depends only on input observation, pointer activation classification, and composed
    ancestry. */
-import { inputs } from "../base/inputs.js";
+import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
@@ -177,17 +183,32 @@ let started = false;
 export function startPressTracking(hooks: PressLifecycleHooks) {
   if (started) return;
   started = true;
-  inputs.observe((event) => {
+  onUserInput((event) => {
     if (event.type !== "blur") return;
     hooks.onCancel();
     endPress(event, false);
   });
+  // A tap that stands the user on a block reveals its control before the tap's click
+  // is aimed, so the click lands on a control the press never touched. So a toolbar of
+  // marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`) or a block's
+  // control (`data-lf-control-for`, records/block-controls.js) that a tap reveals under
+  // the finger takes only a click whose press began on it; Enter's click carries no
+  // press. A mouse press that began elsewhere clicks no mark, so a toolbar always shown
+  // loses no press to it.
   document.addEventListener(
     "click",
     (event) => {
-      if (!press?.clickClaimed || !event.isTrusted || pressIsKeyboardActivation(event))
-        return;
-      press.clickClaimed = false;
+      if (pressIsKeyboardActivation(event)) return;
+      const revealed = event
+        .composedPath()
+        .find(
+          (node): node is Element =>
+            node instanceof Element &&
+            node.matches(".lf-mark-bar, [data-lf-bar], [data-lf-control-for]"),
+        );
+      const claimed = press?.clickClaimed && event.isTrusted;
+      if (!claimed && !(revealed && !press?.path.includes(revealed))) return;
+      if (claimed) press!.clickClaimed = false;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
@@ -203,7 +224,7 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       },
       { capture: true, passive: true },
     );
-  inputs.observe((event) => {
+  onUserInput((event) => {
     if (press?.released && event.type !== "pointerdown") overSoon(press);
   });
   addEventListener(

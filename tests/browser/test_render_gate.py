@@ -78,6 +78,7 @@ from render_harness import (
     still_page,
     take_browser_errors,
     wait_for_revision,
+    wide_width,
 )
 
 from browser.threads import open_panel_thread
@@ -141,7 +142,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     posted_events = []
     widget_source = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const ToggleWidget = Html.component({
   name: 'ToggleWidget',
@@ -157,14 +158,14 @@ const ToggleWidget = Html.component({
     },
   },
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.button
         .attr('type', 'button')
         .attr('id', 'widget-view-toggle')
         .attr('aria-pressed', String(h.model))
         .on('click', { _tag: 'Flip' })
         .children(h.model ? 'On' : 'Widget view toggle'),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-widget-toggle', ToggleWidget);
@@ -460,22 +461,10 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert nested.values["in_bar"] is True
 
 
-# A module that leaves an attribute of its own on its element as it connects.
+# A module that draws an attribute of its own on its element.
 MOOD_WIDGET = """
-import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawAuthored, widgetProps }} from '/runtime/effect-widget.js';
-
-const SetMood = Mount.make(
-  'test/MoodSet',
-  {{ args: {{}} }},
-  (node) =>
-    Effect.sync(() => {{
-      const host = node.closest('{tag}');
-      host?.setAttribute('mood', 'calm');
-      host?.setAttribute('translate', 'no');
-      return Component.noop;
-    }}),
-);
+import {{ Html, Schema }} from '/vendor/effect-ui.js';
+import {{ defineWidget, drawAuthored, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
 
 const MoodWidget = Html.component({{
   name: 'MoodWidget',
@@ -486,10 +475,11 @@ const MoodWidget = Html.component({{
   init: () => null,
   update: {{}},
   view: (h) =>
-    h.div
-      .style({{ display: 'contents' }})
-      .onMount(SetMood({{}}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .attr('mood', 'calm')
+        .attr('translate', 'no')
+        .children(drawAuthored(h, h.props.children ?? []))),
 }});
 
 export default defineWidget('{tag}', MoodWidget);
@@ -811,30 +801,6 @@ def test_an_unanswered_entry_fails_the_render_gate(
     assert asked.is_set(), "the browser never requested the held entry"
     assert completed is False
     assert [failure.code for failure in failures] == ["no-runtime"]
-
-
-def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, serve):
-    """A widget whose paint schedules another keeps the page's rendering from settling.
-    The wait fails at its deadline as it does for any stage, and names the element
-    still asking for a paint, so its author knows which widget to look at."""
-    page = browser.new_page()
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    wait_until_ready(page)
-    page.evaluate(
-        """async () => {
-          const { frameFor } = await import("/runtime/widget-api.js");
-          const paint = frameFor(document.getElementById("t"), () => paint());
-          paint();
-        }"""
-    )
-
-    with pytest.raises(render_checks_model.PageNotReady) as unready:
-        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
-    assert unready.value.stage == "rendering"
-    assert str(unready.value) == (
-        f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
-        " and <h1 id=t> was still asking for a paint"
-    )
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
@@ -1258,18 +1224,15 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
             layer_widgets={
                 "lf-staged.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const Stage = Mount.make(
   'test/GateStaged',
   { args: {} },
-  (node) =>
+  (host) =>
     Effect.sync(() => {
-      const host = node.closest('lf-staged');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
+      shadowStage(host, [...host.childNodes]);
       return Component.noop;
     }),
 );
@@ -1283,10 +1246,8 @@ const Staged = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(Stage({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root.onMount(Stage({})).children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget('lf-staged', Staged);
@@ -1391,7 +1352,7 @@ REPLAY_THROWS = {
     }
 }
 REPLAY_THROWS_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 let first;
 function replayProjection(state) {
@@ -1408,7 +1369,7 @@ const ReplayThrows = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.output.children(replayProjection(h.props.state)),
+  view: (h) => drawRoot(h, (root) => root.children(h.output.children(replayProjection(h.props.state)))),
 });
 
 export default defineWidget("lf-replay-throws", ReplayThrows);"""
@@ -1561,14 +1522,8 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
     module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
     module.write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
-        'const SetMood = Mount.make("test/CalloutMood", { args: {} }, (node) =>\n'
-        "  Effect.sync(() => {\n"
-        '    node.closest("lf-callout")?.setAttribute("mood", "unsettled");\n'
-        "    return Component.noop;\n"
-        "  }),\n"
-        ");\n"
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         "const Callout = Html.component({\n"
         '  name: "CalloutMood",\n'
         "  props: Schema.Struct(widgetProps),\n"
@@ -1578,8 +1533,8 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
         "  init: () => null,\n"
         "  update: {},\n"
         "  view: (h) =>\n"
-        '    h.div.style({ display: "contents" }).onMount(SetMood({})).children(\n'
-        "      drawAuthored(h, h.props.children ?? []),\n"
+        "    drawRoot(h, (root) =>\n"
+        '      root.attr("mood", "unsettled").children(drawAuthored(h, h.props.children ?? [])),\n'
         "    ),\n"
         "});\n"
         'export default defineWidget("lf-callout", Callout);\n'
@@ -1663,6 +1618,36 @@ def test_a_page_whose_rendering_never_settles_is_read_no_further(
     assert [(f.code, f.values) for f in failures] == [
         ("not-ready", {"stage": "rendering", "error": "held rendering"})
     ]
+
+
+@pytest.mark.parametrize("draws", [False, True], ids=["still", "drawing"])
+def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
+    """A page script that runs on the browser's own animation frames, which the page's
+    counted rendering doesn't see, can still be drawing once the rendering is quiet,
+    nothing moves and no widget is busy. The reading looks at the page twice, a frame
+    apart: a loop that changes nothing reads clean, and one that rewrites the heading's
+    words each frame is named, since a finding may describe a drawing still under
+    way."""
+    paint = "let n = 0; const paint = () => {"
+    paint += " heading.textContent = `Long ${++n}`;" if draws else ""
+    paint += " requestAnimationFrame(paint); }; requestAnimationFrame(paint);"
+    url = serve(
+        LONG_PAGE.replace(
+            "</head>",
+            '<script>const heading = document.getElementById("t");'
+            f"{paint}</script></head>",
+        )
+    )
+
+    found, _notices, completed = render_gate_model._render_page(
+        browser, url, {"width": 1200, "height": 900}, 30_000, []
+    )
+
+    assert completed is True
+    drawing = [finding for finding in found if finding.code == "still-drawing"]
+    assert [finding.values["changed"] for finding in drawing] == (
+        [["<h1 id=t>"]] if draws else []
+    )
 
 
 def test_a_transition_on_a_hidden_control_leaves_the_page_settled(
@@ -2532,19 +2517,18 @@ SCROLL_ALL_BACK = """() => {
 
 
 def into_the_page(page):
-    """Tab to a page control where `c` reaches Leaf's comment, by the dispatcher's own
+    """Tab to a page control where `c` reaches Leaf's comment, by the keyboard's own
     reading, rather than the control's text or typeahead."""
     for _ in range(12):
         page.keyboard.press("Tab")
+        rendered(page)
         if page.evaluate("""async () => {
-            const {focused, readAtom} = await window.__lfCheckApi();
-            const {availableCommandRoutes} = await window.__lfCheckApi();
+            const {focused, keyReading, readAtom} = await window.__lfCheckApi();
             const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
             const at = focused(readAtom);
             if (!at || !closestAcross(at, 'main')) return false;
-            for (const [row, keys] of availableCommandRoutes(readAtom))
-              if (row.id === 'comment.create' && keys.has('c')) return true;
-            return false;
+            return (keyReading(readAtom)?.reading.bindings ?? []).some(
+              ({binding, to}) => binding === 'c' && to.command === 'comment.create');
         }"""):
             return True
     return False
@@ -2638,7 +2622,7 @@ def unshown_key_findings(page, source):
         where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
         findings += [
             f"<{command['tag']} id={command['id']!r}> {command['command']} declares "
-            f"context keys and no bindingBadge{where}"
+            f"context keys and draws no key for it{where}"
             for command in render_checks_model.evaluate_probe(
                 frame, "unshownContextKeys", tags
             )
@@ -3470,7 +3454,9 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
     """The track's clearance is already present when a box gains horizontal overflow.
 
     A scroll-state query added it on the next frame, shifting the following control
-    after both the first layout and the layout caused by a resize.
+    after both the first layout and the layout caused by a resize. Each box stands in a
+    plain wrapper, since in a flow a block may grow into the wide room rather than
+    overflow.
     """
     words = "0123456789" * 6
     boxes = {
@@ -3484,8 +3470,8 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
             leaf_page(
                 "Stable scrollbar clearance",
                 "".join(
-                    f'<section id="{name}" style="width:1000px">{box}'
-                    "<button>Following control</button></section>"
+                    f'<div id="{name}" style="width:1000px">{box}'
+                    "<button>Following control</button></div>"
                     for name, box in boxes.items()
                 ),
             )
@@ -3850,12 +3836,10 @@ def test_the_squeeze_reading_follows_words_into_an_open_shadow_root(
     module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
     module.write_text(
         'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawRoot, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
         'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'const StageSpan = Mount.make("test/SqueezeCallout", { args: { text: Schema.String } }, (node, initial) =>\n'
+        'const StageSpan = Mount.make("test/SqueezeCallout", { args: { text: Schema.String } }, (host, initial) =>\n'
         "  Effect.sync(() => {\n"
-        '    const host = node.closest("lf-callout");\n'
-        "    if (!host) return Component.noop;\n"
         '    const span = document.createElement("span");\n'
         "    span.textContent = initial.text;\n"
         "    shadowStage(host, [span]);\n"
@@ -3871,7 +3855,9 @@ def test_the_squeeze_reading_follows_words_into_an_open_shadow_root(
         "  init: () => null,\n"
         "  update: {},\n"
         "  view: (h) =>\n"
-        '    h.div.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
+        "    drawRoot(h, (root) =>\n"
+        '      root.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
+        "    ),\n"
         "});\n"
         'export default defineWidget("lf-callout", Callout);\n'
     )
@@ -3989,12 +3975,14 @@ def test_a_table_held_open_by_a_cell_s_kept_spaces_is_reported_squeezed(
             }, reading["squeezed"]
 
 
-def test_a_table_too_wide_to_wrap_scrolls_inside_the_column(browser, serve, subtests):
+def test_a_table_too_wide_to_wrap_scrolls_inside_the_wide_room(
+    browser, serve, subtests
+):
     """The theme's answer for a table with more in it than the column holds. Its
-    columns hold what is in them, so it takes the measure only when it needs to
-    and wraps its cells past that; when even wrapping can't fit it scrolls inside
-    itself — like pre, like lf-board — rather than out into the margin
-    where a suggestion's controls hang. `width: 100%` has no third case: the
+    columns hold what is in them, so it grows from the prose's start edge into the wide
+    room only as far as they need, as a code block does, and wraps its cells past
+    that; when even wrapping can't fit it scrolls inside itself — like pre, like
+    lf-board — rather than out past the room. `width: 100%` has no third case: the
     table would spill, and at this viewport the window is wide enough that nothing
     would scroll to say so.
 
@@ -4014,16 +4002,17 @@ def test_a_table_too_wide_to_wrap_scrolls_inside_the_column(browser, serve, subt
     with subtests.test("column"):
         measured = page.locator("#sessions").evaluate(
             """(t) => {
-            const main = t.closest('main'), pad = parseFloat(getComputedStyle(main).paddingRight);
-            const column = main.getBoundingClientRect().right - pad;
-            return { past: Math.round(t.getBoundingClientRect().right - column),
+            const main = t.closest('main'), pad = parseFloat(getComputedStyle(main).paddingLeft);
+            const start = main.getBoundingClientRect().left + pad;
+            const box = t.getBoundingClientRect();
+            return { start: Math.round(box.left - start), width: Math.round(box.width),
                      scrolls: Math.round(t.scrollWidth - t.clientWidth) };
         }"""
         )
         # Where the width went, then that there was width to go anywhere: a table
         # narrow enough to fit satisfies the first of these while proving nothing,
         # and it is the second that says this one was never such a table.
-        assert measured["past"] <= 0
+        assert measured["start"] == 0 and measured["width"] <= wide_width(page) + 1
         assert measured["scrolls"] > 0, "this table fits, so it proves nothing"
         assert root_overflow(page) == 0
     with subtests.test("quiet word"):
@@ -4196,7 +4185,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
     advice = [finding for finding in findings if finding.code == "contained-space"]
     assert len(advice) == 5
     assert all(finding.severity == "advice" for finding in advice)
-    assert "as a section, article or details" in str(advice[0])
+    assert "as a section, article, details or figure" in str(advice[0])
     assert "put data-width on the frame" in str(advice[0])
 
 
@@ -4671,26 +4660,18 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
     )
     module = widgets / "lf-callout.js"
     source = module.read_text()
-    runtime_import = 'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";'
+    runtime_import = 'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";'
     assert source.count(runtime_import) == 1
     source = source.replace(
-        'import { Html, Schema } from "/vendor/effect-ui.js";',
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";',
-    )
-    source = source.replace(
         runtime_import,
-        runtime_import
-        + '\nimport { label } from "./callout-label.js";\n'
-        + 'const MarkHelper = Mount.make("test/CalloutHelper", { args: {} }, (node) =>\n'
-        + '  Effect.sync(() => { const host = node.closest("lf-callout"); if (host) host.dataset.helper = label; return Component.noop; }),\n'
-        + ");",
+        runtime_import + '\nimport { label } from "./callout-label.js";',
     )
-    starter = "view: (h) => drawAuthored(h, h.props.children ?? []),"
+    starter = "view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),"
     assert source.count(starter) == 1
     module.write_text(
         source.replace(
             starter,
-            'view: (h) => h.div.style({ display: "contents" }).onMount(MarkHelper({})).children(drawAuthored(h, h.props.children ?? [])),',
+            'view: (h) => drawRoot(h, (root) => root.attr("data-helper", label).children(drawAuthored(h, h.props.children ?? []))),',
         )
     )
 
@@ -4803,12 +4784,10 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
     registry_path.write_text(json.dumps(entries, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
         'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawRoot, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
         'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'const StageSpan = Mount.make("test/ClearanceCallout", { args: { text: Schema.String } }, (node, initial) =>\n'
+        'const StageSpan = Mount.make("test/ClearanceCallout", { args: { text: Schema.String } }, (host, initial) =>\n'
         "  Effect.sync(() => {\n"
-        '    const host = node.closest("lf-callout");\n'
-        "    if (!host) return Component.noop;\n"
         "    const content = document.createElement('span');\n"
         "    content.textContent = initial.text;\n"
         "    shadowStage(host, [content]);\n"
@@ -4824,7 +4803,9 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
         "  init: () => null,\n"
         "  update: {},\n"
         "  view: (h) =>\n"
-        '    h.div.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
+        "    drawRoot(h, (root) =>\n"
+        '      root.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
+        "    ),\n"
         "});\n"
         'export default defineWidget("lf-callout", Callout);\n'
     )
@@ -4956,7 +4937,8 @@ def test_a_table_keeps_its_columns_natural_width_wherever_it_stands(browser, ser
     which is a limit rather than a size, and in an obligation, even an obligation inside the granted
     figure. Spreading the columns over a frame worked in Chrome alone, since Firefox
     never widens a table's grid to its caption. One granted room stands where the prose
-    starts. A table too wide for the panel still scrolls inside it.
+    starts. A table too wide for the wide room still scrolls inside it, and its section
+    reaches round it.
     Code in a cell is set relative to the cell's text rather than at the chip size."""
     page = open_page(browser, serve(FRAMED_TABLES_PAGE))
     measured = page.evaluate(
@@ -4988,7 +4970,8 @@ def test_a_table_keeps_its_columns_natural_width_wherever_it_stands(browser, ser
                 - bare.querySelector('tr').getBoundingClientRect().left),
             asked,
             wideScrolls: wide.scrollWidth - wide.clientWidth,
-            wideInside: Math.round(inner(wide.parentElement) - wide.getBoundingClientRect().right),
+            wideInside: Math.round(wide.parentElement.getBoundingClientRect().right
+                - wide.getBoundingClientRect().right),
             codeRatio: parseFloat(getComputedStyle(code).fontSize)
                 / parseFloat(getComputedStyle(cell).fontSize),
         };

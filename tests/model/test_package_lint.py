@@ -117,8 +117,28 @@ def test_css_has_and_selector_cost_rules():
     assert [f.code for f in _css(".a:has(:focus) > .c { color: inherit; }")] == [
         "css-no-has-focus"
     ]
+    # A box reads focus inside it in its own compound, as a mark on it would.
+    assert _css(".a:has(> .b:focus-visible)::after { outline: none; }") == []
+    assert _css(".a:has(.b .c:focus-visible) { color: inherit; }") == []
     assert [
-        f.code for f in _css(".a:has([data-lf-focus]) > .c { color: inherit; }")
+        f.code for f in _css(".a:has(> .b:focus-visible) > .c { color: inherit; }")
+    ] == ["css-no-has-focus"]
+    assert [
+        f.code for f in _css(".x:is(.a:has(:focus-visible) .b) { color: inherit; }")
+    ] == ["css-no-has-focus"]
+    assert _css(".x:is(:focus-visible, :has(:focus-visible)) { opacity: 1; }") == []
+    assert [
+        f.code
+        for f in _css(
+            ".b:nth-child(1 of .a:has(:focus-visible) .b) { color: inherit; }"
+        )
+    ] == ["css-no-has-focus"]
+    assert "css-no-has-focus" not in [
+        f.code for f in _css('.a:has([href=":focus"]) .b { color: inherit; }')
+    ]
+    assert [
+        f.code
+        for f in _css("@scope (.a:has(:focus-visible)) { .x { color: inherit; } }")
     ] == ["css-no-has-focus"]
 
     assert _css(".lead:has(~ .tail) { color: inherit; }") == []
@@ -232,11 +252,11 @@ def test_css_has_and_selector_cost_rules():
         == []
     )
     assert _css("lf-old *::highlight(lf-search) { background: yellow; }") == []
-    # 4. Focus mark in ancestor compound before type-only subject
+    # 4. Focus state in ancestor compound before type-only subject
     assert [f.code for f in _css(".box:focus-within small { opacity: 1; }")] == [
         "css-focus-ancestor-type"
     ]
-    assert [f.code for f in _css("[data-lf-focus-within] td { color: inherit; }")] == [
+    assert [f.code for f in _css(":focus-within td { color: inherit; }")] == [
         "css-focus-ancestor-type"
     ]
     assert _css(".box:focus-within .help { opacity: 1; }") == []
@@ -257,6 +277,7 @@ def test_js_migrated_runtime_and_package_rules():
     assert _js('focusDestination(el, "move");') == []
     assert [f.code for f in _js("el.focus();")] == ["js-placement"]
     assert [f.code for f in _js('el["focus"]();')] == ["js-placement"]
+    assert _js("window.focus();") == []
     assert [f.code for f in _js("el.scrollIntoView();")] == ["js-placement"]
     assert [f.code for f in _js("focusDestination(el);")] == ["js-placement"]
     assert (
@@ -310,13 +331,34 @@ def test_js_migrated_runtime_and_package_rules():
     assert [f.code for f in _js('const tip = "\\u2014 x closes";')] == [
         "js-spelled-key"
     ]
-    assert [f.code for f in _js('el.addEventListener("focusin", fn);')] == [
-        "js-focus-listener"
-    ]
-    assert [f.code for f in _js('document.addEventListener("focus", fn);')] == [
-        "js-focus-listener"
-    ]
-    assert _js('el.addEventListener("focus", fn);') == []
+
+    # A listener on the document or window that hears an element's focus reads where the
+    # user is on the page; a component hears focus on its own elements, and the window's
+    # own focus says whether the window has it.
+    for page_wide in (
+        'document.addEventListener("focusin", fn);',
+        'window.addEventListener("focusout", fn);',
+        'addEventListener("focusin", fn);',
+        'document.addEventListener("focus", fn, true);',
+        'globalThis.addEventListener("blur", fn, { capture: true });',
+        'Stream.fromEventListener(document, "focusin");',
+        'document.body.addEventListener("focusin", fn);',
+        'document.documentElement.addEventListener("focusout", fn);',
+        'window.document.addEventListener("focusin", fn);',
+        'eventInvalidation(window, "focus", { capture: true });',
+    ):
+        assert [f.code for f in _js(page_wide)] == ["js-focus-listener"], page_wide
+    for own in (
+        'h.div.on("focusin", Msg.Entered()).on("focusout", ({ within }) => Msg.Left());',
+        'el.addEventListener("focusin", fn);',
+        'el.addEventListener("focus", fn, { capture: true });',
+        'window.addEventListener("focus", fn);',
+        'addEventListener("blur", fn);',
+        'const events = ["focusin", "focusout"];',
+        'Stream.fromEventListener(el, "focusin");',
+        'eventInvalidation(window, "blur");',
+    ):
+        assert _js(own) == [], own
 
 
 def test_js_bindings_across_a_deep_expression():

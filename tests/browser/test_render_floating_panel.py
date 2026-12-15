@@ -64,6 +64,7 @@ from render_harness import (
     undo,
     wait_for_revision,
     watched,
+    with_deck_keys,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -117,8 +118,8 @@ def field(page):
 
 
 def lead(page):
-    """What stands before an open thread's reply in the field: whose turn it is, then a
-    walk's position."""
+    """What stands before an open thread's reply in the field: a walk's pips, whose
+    turn it is, then a walk's position where it has no pips."""
     return page.locator(".lf-fp-field .lf-compose-placeholder-lead")
 
 
@@ -222,16 +223,18 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
         "() => !document.querySelector('.lf-floating-panel').contains(document.activeElement)"
     )
 
-    # A view a pointer opens names its keys as one a key opens does: the field its
-    # Escape, and Threads its `/`.
+    # A view a pointer opens names its keys as one a key opens does: the panel Threads'
+    # `/`, and the field its Escape once the caret is in it, where Escape leaves it.
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
     expect(inventory).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute(
+        "aria-keyshortcuts", re.compile(r"(^| )/( |$)")
+    )
+    field(page).click()
     expect(page.locator(".lf-fp-editors")).to_have_attribute(
         "aria-keyshortcuts", "Escape"
     )
-    expect(page.locator(".lf-fp-opened")).to_have_attribute("aria-keyshortcuts", "/")
-    field(page).click()
     page.keyboard.press("Escape")
     expect(inventory).to_be_visible()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
@@ -1333,6 +1336,49 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
         }"""
     )
     expect(field(page)).to_have_js_property("value", "I think the export")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_an_arrow_under_go_to_leaves_it_standing_over_threads(engine, request, serve):
+    """Go-to stands over the keyboard and binds no arrow, so ↓ on a row of Threads
+    leaves Go-to standing and walks no row; once Escape puts Go-to away, ↓ walks to
+    the next row."""
+    page = floating(request.getfixturevalue(engine), serve(LONG_PAGE, comments=3))
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    body = page.locator("body")
+    page.keyboard.press("g")
+    expect(body).to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("ArrowDown")
+    rendered(page)
+    expect(body).to_have_attribute("data-lf-go-to-active", "")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
+    engine, request, serve
+):
+    """A slide deck's shortcut code on the document turns its slide on ↓, and prevents
+    it, whether or not Leaf has answered the key. On a row of Threads, ↓ is Leaf's: it
+    walks to the next row, and the deck never hears it."""
+    page = floating(
+        request.getfixturevalue(engine), serve(with_deck_keys(LONG_PAGE), comments=3)
+    )
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    page.evaluate("() => { window.deckHeard = []; }")
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+    assert page.evaluate("() => window.deckHeard") == []
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
@@ -2811,7 +2857,7 @@ def _reader_entry(tag):
 
 LATE_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
 window.revealed = [];
 const Message = UiSchema.TaggedEnum({
@@ -2833,7 +2879,7 @@ const LateReader = Html.component({
     Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .onMount(
         PrimaryReader({ ready: model.token }).pipe(
           Mount.map((event) =>
@@ -2845,9 +2891,9 @@ const LateReader = Html.component({
       )
       .children(
         model.threads.map((thread) =>
-          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+          ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
-      ),
+      ))),
 });
 export default defineWidget('lf-late-reader', LateReader);
 """
@@ -2896,7 +2942,7 @@ def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, ser
 
 WHOLE_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
 const Message = UiSchema.TaggedEnum({
   Open: { token: Schema.Number },
@@ -2914,7 +2960,7 @@ const WholeReader = Html.component({
     Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .onMount(
         PrimaryReader({ ready: model.token }).pipe(
           Mount.map((event) =>
@@ -2926,16 +2972,16 @@ const WholeReader = Html.component({
       )
       .children(
         model.threads.map((thread) =>
-          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+          ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
-      ),
+      ))),
 });
 export default defineWidget('lf-whole-reader', WholeReader);
 """
 
 
 def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, serve):
-    """A package that renders a whole thread (`PrimaryReader` + `ThreadPart({ kind: 'thread' })`):
+    """A package that renders a whole thread (`PrimaryReader` + a `ThreadPart` of `kind: 'thread'`):
     Leaf draws the thread, and news that would move it waits behind the notice beside its
     first message's head, as a card's does, which stands there from its first paint."""
     # Over the page, so drawing it moves none of the page's words.
@@ -2961,7 +3007,7 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
 # and split fragment (`kind: 'message'` + `kind: 'reply'`) layouts.
 PACKAGE_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
 const Message = UiSchema.TaggedEnum({
   Open: { token: Schema.Number },
@@ -2985,7 +3031,7 @@ const PackageReader = Html.component({
     SetMode: ($, { mode }) => ({ ...$.model, mode }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .onMount(
         PrimaryReader({ ready: model.token }).pipe(
           Mount.map((event) =>
@@ -2999,24 +3045,24 @@ const PackageReader = Html.component({
         h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
         ...model.threads.map((thread) =>
           model.mode === 'whole'
-            ? h.div
-                .key(`whole-${thread.key}`)
-                .class('whole-slot')
-                .onMount(ThreadPart({ kind: 'thread', thread: thread.key }))
+            ? ThreadPart(h, {
+                key: `whole-${thread.key}`,
+                props: { kind: 'thread', thread: thread.key, class: 'whole-slot' },
+              })
             : h.div.key(`split-${thread.key}`).children(
                 ...thread.turns.map((turn) =>
-                  h.div
-                    .key(`msg-${turn.key}`)
-                    .class('msg-slot')
-                    .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: turn.key })),
+                  ThreadPart(h, {
+                    key: `msg-${turn.key}`,
+                    props: { kind: 'message', thread: thread.key, message: turn.key, class: 'msg-slot' },
+                  }),
                 ),
-                h.div
-                  .key(`reply-${thread.key}`)
-                  .class('reply-slot')
-                  .onMount(ThreadPart({ kind: 'reply', thread: thread.key })),
+                ThreadPart(h, {
+                  key: `reply-${thread.key}`,
+                  props: { kind: 'reply', thread: thread.key, class: 'reply-slot' },
+                }),
               ),
         ),
-      ),
+      ))),
 });
 export default defineWidget('lf-package-reader', PackageReader);
 """
@@ -3097,9 +3143,121 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
+# A `PrimaryReader` whose view offers one thread's parts more than once, in a layout a
+# button picks: a whole thread before a message of it, a message before the whole
+# thread, or one message twice.
+OVERLAPPING_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
+import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+const LAYOUTS = ['whole-first', 'message-first', 'twice'];
+const Message = UiSchema.TaggedEnum({
+  Open: { token: Schema.Number },
+  Threads: { token: Schema.Number, threads: Schema.Unknown },
+  Lay: { layout: Schema.Literals(LAYOUTS) },
+});
+const OverlappingReader = Html.component({
+  name: 'OverlappingReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    token: Schema.Number,
+    threads: Schema.Unknown,
+    layout: Schema.Literals(LAYOUTS),
+  }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0, threads: [], layout: 'whole-first' }),
+  update: {
+    Open: ($, { token }) => ({ ...$.model, token }),
+    Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+    Lay: ($, { layout }) => ({ ...$.model, layout }),
+  },
+  view: (h, model) => {
+    const [thread] = model.threads;
+    const whole = (at) => ThreadPart(h, {
+      key: `whole-${at}`,
+      props: { kind: 'thread', thread: thread.key, class: `slot-${at}` },
+    });
+    const message = (at) => ThreadPart(h, {
+      key: `message-${at}`,
+      props: { kind: 'message', thread: thread.key, message: thread.root.key, class: `slot-${at}` },
+    });
+    const parts = !thread
+      ? []
+      : model.layout === 'whole-first'
+        ? [whole('a'), message('b')]
+        : model.layout === 'message-first'
+          ? [message('a'), whole('b')]
+          : [message('a'), message('b')];
+    return drawRoot(h, (root) => root.children(h.div
+      .onMount(
+        PrimaryReader({ ready: model.token }).pipe(
+          Mount.map((event) =>
+            event._tag === 'Open'
+              ? Message.Open({ token: event.token })
+              : Message.Threads({ token: event.token, threads: event.threads }),
+          ),
+        ),
+      )
+      .children(
+        ...LAYOUTS.map((layout) =>
+          h.button.key(layout).attr('data-layout', layout)
+            .on('click', Message.Lay({ layout })).children(layout)),
+        ...parts,
+      )));
+  },
+});
+export default defineWidget('lf-overlapping-reader', OverlappingReader);
+"""
+
+
+@pytest.mark.parametrize(
+    ("layout", "drawn"),
+    [
+        ("whole-first", {"a": "thread", "b": None}),
+        ("message-first", {"a": "message", "b": None}),
+        ("twice", {"a": "message", "b": None}),
+    ],
+)
+def test_a_reader_draws_each_part_of_a_thread_once_where_it_first_offers_it(
+    browser, serve, layout, drawn
+):
+    """A package's reader that offers a thread's parts more than once gets each drawn
+    once, in the first place its view offers it: a whole thread draws every part of the
+    thread, so a message of it offered after the whole thread draws nothing, and a whole
+    thread offered after a message of it draws nothing either; a message offered twice
+    draws in its first place."""
+    url = serve(
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-overlapping-reader id="reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-overlapping-reader></main>',
+        ),
+        layer_registry={
+            "lf-overlapping-reader": _reader_entry("lf-overlapping-reader")
+        },
+        layer_widgets={"lf-overlapping-reader.js": OVERLAPPING_PRIMARY_READER},
+    )
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    reader = page.locator("#reader")
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    reader.locator(f'[data-layout="{layout}"]').click()
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    for at, kind in drawn.items():
+        slot = reader.locator(f".slot-{at}")
+        expect(slot).to_have_count(1)
+        if kind is None:
+            expect(slot.locator(".lf-msg")).to_have_count(0)
+        elif kind == "thread":
+            expect(slot.locator(".lf-page-thread .lf-msg")).to_have_count(1)
+            expect(slot.locator(".lf-primary-part")).to_have_count(0)
+        else:
+            expect(slot.locator(".lf-primary-part .lf-msg")).to_have_count(1)
+
+
 QUIET_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader } from '/runtime/threads.js';
 const Message = UiSchema.TaggedEnum({
   Ack: { token: Schema.Number },
@@ -3113,11 +3271,11 @@ const QuietReader = Html.component({
   init: () => ({ token: 0 }),
   update: { Ack: ($, { token }) => ({ token }) },
   view: (h, model) =>
-    h.div.onMount(
+    drawRoot(h, (root) => root.children(h.div.onMount(
       PrimaryReader({ ready: model.token }).pipe(
         Mount.map((event) => Message.Ack({ token: event.token })),
       ),
-    ),
+    ))),
 });
 export default defineWidget('lf-quiet-reader', QuietReader);
 """
@@ -3695,13 +3853,13 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
 
 
-def test_a_walk_says_its_position_in_the_panel(browser, serve):
-    """A walk's position is said where the panel says whatever passes, not against the
-    window: in the empty field's place, as a notice is. The room the page shows (dom/geometry.js, `shownWindow`) runs from the window's
-    head to the panel's row whether or not a walk is under way. The position goes
-    unsaid once the caret is in the field, though its moment has not passed, and stays
-    unsaid once the comment's thread opens over the row and the send leaves the user
-    on it: on the line over the field, and in the leaf's peek, which would lie on the
+def test_a_walk_shows_its_position_in_the_panel(browser, serve):
+    """A walk's position stands where the panel says whatever passes, not against the
+    window: On Me's, a pip per stop named by the position's words, at the start of the
+    empty field. The room the page shows (dom/geometry.js, `shownWindow`) runs from the
+    window's head to the panel's row whether or not a walk is under way. The position
+    goes once the comment's thread opens over the row and the send leaves the user on
+    it: from the line over the field, and from the leaf's peek, which would lie on the
     thread's last words."""
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
@@ -3716,10 +3874,9 @@ def test_a_walk_says_its_position_in_the_panel(browser, serve):
 
     page.locator("body").focus()
     page.keyboard.press("m")
-    expect(field(page)).to_have_attribute("data-lf-says", "notice")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("1 of 2 waiting on me")
-    )
+    pips = page.locator(".lf-fp-field .lf-stops")
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(pips.locator(".lf-stop")).to_have_count(2)
     assert page.evaluate(room) == before
 
     # Once the landing's scroll has stopped, the obligation is the block being read.
@@ -3734,72 +3891,107 @@ def test_a_walk_says_its_position_in_the_panel(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator(panel_view("thread"))).to_be_focused()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Reply… c"))
+    expect(pips).to_have_count(0)
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
 
 
-def test_a_walk_s_position_gives_the_field_back_to_the_status(browser, serve):
-    """A walk's position answers its step for a notice's moment, and then the field
-    says the agent's status again, though the walk still stands where it landed, so
-    the agent's updates show while the user reads there. Each step says its own
-    position for a moment of its own."""
+def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
+    """A walk's pips stand while the walk stands where it landed, past its step's
+    moment, and the field goes on saying the agent's status after them, so the agent's
+    updates show while the user reads there. Each step moves the stop the user is at
+    along the pips, and an item that comes to wait on the user while the walk stands
+    joins them, the words after them reflowing along the field's line."""
     page = floating(clocked(browser), serve(OBLIGATION_PAGE))
+    pips = page.locator(".lf-fp-field .lf-stops")
+    at = pips.locator(".lf-stop[data-lf-current]")
     page.locator("body").focus()
     page.keyboard.press("m")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("^1 of 2 waiting on me")
-    )
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(pips.locator(".lf-stop")).to_have_count(2)
+    expect(pips.locator('.lf-stop[data-lf-stop="user"]')).to_have_count(2)
+    expect(at).to_have_count(1)
+    assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 0
+    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
     rendered(page)
     page.clock.run_for(
         page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
     )
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
-    expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
-    position = page.evaluate(
-        "async () => (await window.__lfCheckApi()).walkPosition()?.position"
-    )
-    assert position == 1
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     page.keyboard.press("m")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("^2 of 2 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "2 of 2 waiting on me")
+    assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 1
+    panel_comment(
+        serve.page_dir, "Which day suits the launch?", author="agent", obligation=True
     )
+    told(page)
+    expect(pips.locator(".lf-stop")).to_have_count(3)
+    expect(pips).to_have_attribute("aria-label", re.compile(" of 3 waiting on me$"))
 
 
-# A widget's step saying its place on a paragraph of the long page (`lf-walk`), among
-# three stops whose first and last are the paragraphs `ends` names.
-SAY_PLACE = """([stop, position, ends]) => document.getElementById(stop).dispatchEvent(
-  new CustomEvent('lf-walk', {bubbles: true, composed: true, detail: {
-    noun: 'Stop', position, total: 3,
-    list: ends.map((end) => document.getElementById(end))}}))"""
+# A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
+# among `total` stops (three unless given) whose first and last are the paragraphs
+# `ends` names by id. Each stands until the page goes, as a part some other widget
+# still applies would.
+SAY_PLACE = """async ([stop, position, ends, total = 3]) => {
+  const { Effect, Mount } = await import('/vendor/effect-ui.js');
+  const { WalkStop } = await import('/runtime/effect-widget.js');
+  Effect.runFork(Effect.scoped(Mount.run(WalkStop, {
+    node: document.getElementById(stop),
+    args: { noun: 'Stop', position, total, step: 1, list: ends },
+    send: () => Effect.void,
+  })));
+}"""
 
 
 def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, serve):
-    """The field says the place a widget's step says for the step's moment, as it says
-    a walk of Leaf's own, but the widget gives no reader to keep the place true, so
-    none stands after the moment. A next step that says none, its stops all standing in
-    view, takes the last step's place with it rather than leaving it over a stop the
-    user has left."""
+    """The field's pips show the place a widget's walk stop says for the step's moment,
+    plain since a widget's stops have no standing, and none stand after the moment. A
+    next step that says none, its stops all standing in view, takes the last step's
+    place with it rather than leaving it over a stop the user has left."""
     page = floating(clocked(browser), serve(LONG_PAGE))
     walk = "async () => (await window.__lfCheckApi()).walkPosition()?.text ?? null"
+    pips = page.locator(".lf-fp-field .lf-stops")
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Stop 1 of 3"))
+    expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
+    expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).to_have_count(3)
     page.evaluate(SAY_PLACE, ["p1", 2, ["p0", "p1"]])
     # Read at once: the first step's moment, which would also end its place, runs on.
     assert page.evaluate(walk) is None
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(pips).to_have_count(0)
 
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Stop 1 of 3"))
+    expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
     rendered(page)
     page.clock.run_for(
         page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
     )
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(pips).to_have_count(0)
     assert page.evaluate(walk) is None
+
+
+def test_a_walk_too_long_for_pips_draws_a_track_with_its_place_in_figures(
+    browser, serve
+):
+    """A walk of more stops than the strip draws a pip each for draws one track
+    coloured by its stops' marks, with the stop the user is at on it and the place in
+    figures after it, since a step moves that stop by less than a pixel. A mark with no
+    ink of its own would void the track's whole fill, so the fill is read as drawn."""
+    page = floating(clocked(browser), serve(LONG_PAGE))
+    pips = page.locator(".lf-fp-field .lf-stops")
+    page.evaluate(SAY_PLACE, ["p0", 37, ["p0", "p59"], 240])
+    expect(pips).to_have_attribute("aria-label", "Stop 37 of 240")
+    expect(pips.locator(".lf-stops-place")).to_have_text("37 of 240")
+    track = pips.locator(".lf-stops-track")
+    expect(track.locator(".lf-stop[data-lf-current]")).to_have_count(1)
+    expect(pips.locator(".lf-stop")).to_have_count(1)
+    fill = track.evaluate("t => getComputedStyle(t, '::before').backgroundImage")
+    assert fill.startswith("linear-gradient"), fill
 
 
 def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, serve):
     """A thread open in the panel keeps saying that its field takes the reply, with the
-    key that enters it, when the thread walk stands on it: the walk's place stands
+    key that enters it, when the thread walk stands on it: the walk's pips stand
     before the reply, beside the leaf, and Reply and its key stand at the field's end,
     where `c` writes."""
     page = floating(browser, serve(LONG_PAGE))
@@ -3810,7 +4002,9 @@ def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, ser
     expect(view).to_be_visible()
     view.focus()
     page.keyboard.press("t")
-    expect(lead(page)).to_contain_text(re.compile(r"\b1 of 1$"))
+    expect(lead(page).locator(".lf-stops")).to_have_attribute(
+        "aria-label", "Thread 1 of 1"
+    )
     expect(field(page)).to_have_attribute("data-lf-says", "turn")
     expect(field(page)).to_have_attribute("placeholder", re.compile(r"^Reply\b.* c$"))
     key = page.locator(".lf-fp-field .lf-compose-placeholder kbd")
@@ -3847,7 +4041,9 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
 
     page.keyboard.press("m")
-    expect(lead(page)).to_have_text("1 of 2 waiting on me")
+    expect(lead(page).locator(".lf-stops")).to_have_attribute(
+        "aria-label", "1 of 2 waiting on me"
+    )
     expect(view).to_be_visible()
     expect(placeholder).not_to_contain_text("Reply")
     expect(key).to_have_text("")
@@ -4813,10 +5009,10 @@ def test_a_finger_reads_a_version_s_note_whole(browser, serve):
     }""")
 
 
-def test_versions_rests_the_page_s_keys_and_takes_a_version_s_number(browser, serve):
-    """While Versions holds focus the page's keys rest, where d and j scrolled the page
-    under it and c left it for the field. A version's number shows that version, not
-    the row in that place, and `?` lists the numbers among the panel's keys."""
+def test_versions_takes_a_version_s_number(browser, serve):
+    """A version's number shows that version, not the row in that place, and `?` lists
+    the numbers among the panel's keys. The page's other keys answer in Versions as
+    they do in Threads."""
     url = serve(LONG_PAGE)
     for words, note in (("Paragraph zero.", "two"), ("Paragraph nought.", "three")):
         stamp_page(serve.page_dir, LONG_PAGE.replace("Paragraph 0.", words), note)
@@ -4826,12 +5022,6 @@ def test_versions_rests_the_page_s_keys_and_takes_a_version_s_number(browser, se
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     expect(view.locator(".lf-fp-version")).to_have_count(3)
-    document = "() => document.scrollingElement.scrollTop"
-    before = page.evaluate(document)
-    for key in "djc":
-        page.keyboard.press(key)
-    one_frame(page)
-    assert page.evaluate(document) == before
     # The tab shows v1, the last row, which the key stands on.
     shown = view.locator(".lf-fp-version[data-lf-current] > .lf-fp-item")
     expect(shown).to_have_accessible_name(re.compile(r"^v1\b"))

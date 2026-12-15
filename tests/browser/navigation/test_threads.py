@@ -11,8 +11,10 @@ from render_cases_interaction import PANEL_PAGE, SEATED_OBLIGATION_PAGE, panel_c
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
+    ASK_COMMAND,
     INLINE_PAGE,
     LONG_PAGE,
+    available_commands,
     before_landing_frame,
     command_reference_rows,
     comment_note,
@@ -22,6 +24,7 @@ from render_harness import (
     open_page,
     open_threads,
     opened_tab,
+    page_comment,
     panel_field,
     panel_settled,
     panel_view,
@@ -61,9 +64,10 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
     card = page.locator(f'.lf-margin-preview [data-lf-thread="{nearby}"]')
     page.keyboard.press("t")
     expect(card).to_be_focused()
+    page.evaluate(ASK_COMMAND)
     before_landing_frame(
         page,
-        """window.__lfCheckApi().then(({executeCommand}) => {
+        """(() => {
       const paragraph = document.querySelector('#p3');
       const range = document.createRange();
       range.selectNodeContents(paragraph);
@@ -71,13 +75,13 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
       return route => {
         window.returnSubject = paragraph.getBoundingClientRect().toJSON();
         queueMicrotask(() => {
-          if (route === 'walk') executeCommand('thread.previous');
+          if (route === 'walk') window.__lfAsk('thread.previous');
           else paragraph.dispatchEvent(new MouseEvent('click', {
             bubbles: true, button: 0, clientX: line.left + 8, clientY: line.top + 8,
           }));
         });
       };
-    })""",
+    })()""",
         return_route,
     )
     page.keyboard.press("t")
@@ -363,7 +367,7 @@ def test_the_thread_walk_starts_at_a_fresh_fragment_reading(browser, serve, shad
         layer_widgets = {
             "lf-shadow-reading.js": """
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, sourceText, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { shadowStage } from "/runtime/widget-api.js";
 
 const StageReading = Mount.make(
@@ -389,9 +393,9 @@ const ShadowReading = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.onMount(
+    drawRoot(h, (root) => root.children(h.div.onMount(
       StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
-    ),
+    ))),
 });
 
 export default defineWidget("lf-shadow-reading", ShadowReading);
@@ -587,6 +591,9 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     page.keyboard.press("t")
     expect(box).to_be_focused()
     expect(field).to_have_js_property("value", "About the passage.")
+    # Opening the box closed the thread card the walk stepped off, which lets go of
+    # it; the step still lands, so the walk stands at the comment.
+    expect_walk_position(page, "3 of 3 threads and drafts")
     key = box.locator(":scope > .lf-compose-key")
     expect(key).to_have_text("c")
     expect(key).to_be_visible()
@@ -786,10 +793,9 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
             if (event.target === document)
               window.lfPageTrip.push(document.scrollingElement.scrollTop);
           }, {capture: true});
-          // Nothing is focused, so the key is aimed at the page itself, and the
-          // runtime answers it in its capture listener on the document. Registered
-          // after that one, this reads the press's task once the walk has.
-          document.addEventListener('keydown', () => {
+          // The runtime answers the key on the document, so this listener on the
+          // window reads the press's task once the walk has.
+          window.addEventListener('keydown', () => {
             window.lfAfterPress = {
               page: document.scrollingElement.scrollTop,
               rail: document.querySelector('#rail').scrollLeft,
@@ -797,7 +803,7 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
               localXFits: document.querySelector('#local').scrollWidth
                 <= document.querySelector('#local').clientWidth,
             };
-          }, {capture: true});
+          });
         }"""
     )
 
@@ -887,6 +893,9 @@ def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, su
                     page.locator(
                         '.lf-margin-marker[data-lf-kinds="comment"]'
                     ).first.click()
+                    # The card opens under the pointer, and a rest there opens its
+                    # age's clock time, which would take an Escape meant for the card.
+                    page.mouse.move(0, 0)
                 else:
                     page.keyboard.press(step)
                 rendered(page)
@@ -1553,6 +1562,70 @@ def test_t_after_a_reload_goes_on_from_the_thread_it_reopened(browser, serve):
     assert page.evaluate("history.length") == entries + 1
 
 
+TWO_THREADS = [("p", "bold text"), ("p2", "neighbouring block")]
+
+
+def test_g_b_goes_back_to_the_last_thread_and_a_second_press_comes_back(browser, serve):
+    """`g b` opens the last thread the user was in, and from inside it the one before,
+    so arriving swaps the two and a second press comes back. A reload, as a
+    revision's, keeps both."""
+    page = open_page(browser, serve(INLINE_PAGE, anchored=TWO_THREADS))
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    first = card.get_attribute("data-lf-thread") or ""
+    assert "thread.return" not in available_commands(page)
+    page.keyboard.press("t")
+    expect(card).not_to_have_attribute("data-lf-thread", first)
+    second = card.get_attribute("data-lf-thread") or ""
+    for there in (first, second):
+        page.keyboard.press("g")
+        page.keyboard.press("b")
+        expect(card).to_have_attribute("data-lf-thread", there)
+        expect(card).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(card).not_to_be_focused()
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(card).to_have_attribute("data-lf-thread", second)
+    expect(card).to_be_focused()
+    page.reload()
+    wait_until_ready(page)
+    expect(card).to_have_attribute("data-lf-thread", second)
+    expect(card).to_be_focused()
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(card).to_have_attribute("data-lf-thread", first)
+
+
+def test_g_b_from_a_thread_just_sent_goes_back_to_the_one_before(browser, serve):
+    """A thread the user just sent keeps its place under the id the log then gives it,
+    so `g b` from it goes back to the thread they were in before, not to itself,
+    whether or not they moved within it first."""
+    page = open_page(browser, serve(INLINE_PAGE, anchored=TWO_THREADS[:1]))
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    first = card.get_attribute("data-lf-thread") or ""
+    box = page_comment(page)
+    box.type("A question about the whole page")
+    with sending(page, "the page comment"):
+        page.keyboard.press("Enter")
+    view = page.locator(PANEL_THREAD)
+    expect(view).to_be_visible()
+    sent = view.get_attribute("data-lf-thread")
+    for keys in ([], ["c", "Escape"]):
+        for key in keys:
+            page.keyboard.press(key)
+        page.keyboard.press("g")
+        page.keyboard.press("b")
+        expect(card).to_have_attribute("data-lf-thread", first)
+        expect(card).to_be_focused()
+        page.keyboard.press("g")
+        page.keyboard.press("b")
+        expect(view).to_have_attribute("data-lf-thread", sent or "")
+
+
 def test_back_to_a_hidden_fragment_opens_the_thread_its_entry_names(browser, serve):
     """Back to an entry naming a thread and a fragment the page has hidden since reveals
     the fragment, which puts away the panel's view standing over it, and opens the
@@ -1766,6 +1839,69 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
     expect(
         followed.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{reply}"]')
     ).to_be_focused()
+
+
+def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
+    """In a thread, the copy key copies the message the user is in as Markdown, else the
+    latest one, and `y` copies the link of the message the user is in, else the
+    opening one's, the thread's. Each copy shows on that message's own control."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Where does this end?")
+    reply = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": root,
+            "revision": 1,
+            "text": "At the last paragraph.",
+        },
+    )["id"]
+    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    page = open_page(browser, thread_url(url, root, "p59"), context=context)
+    thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+    opening = thread.locator(f'.lf-msg[data-lf-event="{root}"]')
+    answer = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
+
+    def copied(key, expected, control):
+        page.evaluate("navigator.clipboard.writeText('cleared')")
+        page.keyboard.press(key)
+        # The control shows the copy only for a moment, so it is read first; it says
+        # success once the clipboard holds the words.
+        expect(control).to_have_attribute("data-lf-copy-status", "success")
+        assert expected(page.evaluate("navigator.clipboard.readText()")), key
+
+    def link_to(id):
+        return lambda text: dict(parse_qsl(urlsplit(text).query)).get("thread") == id
+
+    # In the thread but in no message: the latest message's words, the thread's link.
+    page.locator(".lf-fp-thread-controls .lf-resolve").focus()
+    copied(
+        "ControlOrMeta+c",
+        lambda text: text == "At the last paragraph.",
+        answer.locator(".lf-msg-copy"),
+    )
+    copied("y", link_to(root), opening.locator(".lf-msg-link"))
+    # `?` lists them as the message's controls stand, Markdown, then the link.
+    page.keyboard.press("?")
+    listed = (
+        command_reference_rows(page, "In a thread")
+        .locator("[data-lf-command]")
+        .evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
+    )
+    assert listed.index("message.copy") < listed.index("message.link"), listed
+    page.keyboard.press("Escape")
+    # In the opening message: its own words.
+    opening.locator(".lf-msg-text p").first.click()
+    copied(
+        "ControlOrMeta+c",
+        lambda text: text == "Where does this end?",
+        opening.locator(".lf-msg-copy"),
+    )
+    # In the reply: its own link.
+    answer.locator(".lf-msg-text p").first.click()
+    copied("y", link_to(reply), answer.locator(".lf-msg-link"))
 
 
 def test_a_finger_copies_a_reply_s_link(browser, serve):
@@ -2035,3 +2171,26 @@ def test_thread_url_reveals_a_tab_despite_its_generated_display_fragment(
     wait_until_ready(heading_tab)
     expect(heading_tab.locator("#start")).to_be_in_viewport()
     expect(linked_thread(heading_tab, "anchor01")).to_have_count(0)
+
+
+def test_g_b_goes_back_to_a_thread_since_resolved(browser, serve):
+    """A thread resolved after the user left it is still one `g b` goes back to: its
+    card has left the margin, so it opens in the panel, and a second press comes back."""
+    page = open_page(browser, serve(INLINE_PAGE, anchored=TWO_THREADS))
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    first = card.get_attribute("data-lf-thread") or ""
+    page.keyboard.press("t")
+    expect(card).not_to_have_attribute("data-lf-thread", first)
+    second = card.get_attribute("data-lf-thread") or ""
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    expect(page.locator(f'.lf-page-thread[data-lf-thread="{second}"]')).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(page.locator(PANEL_THREAD)).to_have_attribute("data-lf-thread", second)
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(card).to_have_attribute("data-lf-thread", first)
+    expect(card).to_be_focused()

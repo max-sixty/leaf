@@ -1,17 +1,40 @@
 /* Compiled from document-root.ts by build/typescript.mjs; edit that file. */ /* The document's one Effect UI root, mounted on the parsed `<body>` for the authored page
    and Leaf's chrome.
 
-   `LeafDocument` leaves `<head>` alone (`head: false`) and draws the body's children: the
-   authored page (`drawNodes`) and, last, `ChromeRoot`, which draws `div.lf-chrome` after
-   every box the page writes, so it stacks over them (chrome.css, `body > div:scope`).
-   The body keeps the attributes the author wrote, as parsed; a revision rewrites them as
-   it rewrites `<html>`'s (features/version.ts). Placing chrome atoms inside `ChromeRoot`
-   keeps chrome updates (opening About, toggling annotations) from walking `drawNodes`.
+   `LeafDocument` draws the body's children: the authored page (`drawNodes`) and, last,
+   `ChromeRoot`, which draws `div.lf-chrome` after every box the page writes, so it
+   stacks over them (chrome.css, `body > div:scope`). The body keeps the attributes the
+   author wrote, as parsed; a revision rewrites them as it rewrites `<html>`'s
+   (features/version.ts). Placing chrome atoms inside `ChromeRoot` keeps chrome updates
+   (opening About, toggling annotations) from walking `drawNodes`.
+
+   `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
+   what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
+   `lang` and `dir` as the version shown was written, and in a live sample whether it
+   lays out as a block (`data-lf-sample-block`). The title goes into the authored
+   `<title>`, which a revision leaves to the root, bringing its own title as data
+   (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
+   the page's title from then on (`TitleWrites`), with the count still in front of it.
+   Delivery lists `lang` and `dir` under the head's marker (revision_delivery.py,
+   `compose_document`), so Effect UI's head takes both as its own from the start and
+   removes one the author removes, where it would otherwise put back the delivered value
+   (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
+   changes, so a value a page script set there stands until the head next changes: a
+   revision, a change in what waits on the user (the count in the tab's title), or a
+   sample changing its layout. It takes the delivered version's and the settings
+   the sample's host offered with the port as its props (`DocumentProps`), and a
+   revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
+   (host/sample-child.ts), which hears the host for as long as it stands and tells the
+   root when the host asks for a window or a block. Its own `head` stays the only one in
+   the tree, since Effect UI folds the head by walking every instance below the root
+   once any other instance has one (`effect/src/ui/internal/headRun.ts`,
+   `Folding.run`).
 
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
-   UI draws here as a child of `ChromeRoot`. */
+   UI draws here as a child of `ChromeRoot`, the floating comment box ahead of that
+   node, where it stood among the imperative chrome. */
 import {
   AtomRegistry,
   Cause,
@@ -21,51 +44,77 @@ import {
   Effect,
   Exit,
   Fiber,
+  Head,
   Html,
+  HtmlHead,
   Layer,
   Mount,
+  Queue,
   Schema,
   Scope,
+  Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
+import { KeepChromeKeys } from "./base/field-keys.js";
+
+import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
+import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
+import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { scrollBehavior } from "./dom/motion.js";
+import { keyCaretsLayer } from "./dom/focus-targets.js";
+import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
+import { scrollAimLayer } from "./readings/scroll-containers.js";
+import { currentTargetInputsLayer } from "./records/current-target.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
+import { CommentMarks } from "./annotations/comment-marks.js";
 import { TooltipReading } from "./lib/tooltip.js";
-import { drawnKeys } from "./readings/key-badges/command-hints.js";
-import { advertisesKeys, spell } from "./dom/keyboard/bindings.js";
-import {
-  commandBindingsNow,
-  controlKeys,
-  reachingNow,
-} from "./dom/keyboard/control-keys.js";
+import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
+import { keyReading } from "./dom/keyboard/shown-keys.js";
+import { scopesAround } from "./dom/keyboard/key-location.js";
+import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
+import { UndoKeys } from "./records/undo.js";
+import { NavigationKeys } from "./panel/navigation.js";
+import { PageKeys } from "./panel/page-keys/page.js";
+import { DesignKeys, DesignLegend } from "./annotations/design.js";
+import { BlockControls } from "./records/block-controls.js";
+import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
+import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import {
-  drawNodes,
-  flushSubscription,
-  seatFocusSubscription,
-} from "./readings/authored-tree.js";
+import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
-import { reloadAt } from "./records/history.js";
+import { EditorSessions } from "./records/editor-sessions.js";
+import { viewsLayer } from "./records/views.js";
+import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
+import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, runtime } from "./state/context.js";
+import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
 import { Presence } from "./state/presence.js";
-import { pageSourceAtom } from "./state/page-source.js";
+import {
+  authoredRootAtom,
+  pageSourceAtom,
+
+} from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import { onUserCountAtom } from "./state/queue-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -79,6 +128,7 @@ import {
 
 } from "./panel/page-map-dialog.js";
 import {
+  MediaKeys,
   MediaViewer,
   viewerOpening,
 
@@ -92,6 +142,8 @@ import { Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
+const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
+const Waiting = UiAtom.share(onUserCountAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -217,6 +269,7 @@ export const ChromeRoot = Html.component({
     reference: ReferenceOpening,
     map: MapOpening,
     viewer: ViewerOpening,
+    comment: CommentSeat,
   },
 }).make({
   init: () => null,
@@ -245,8 +298,21 @@ export const ChromeRoot = Html.component({
     h.div
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
-      .onMount(Adopt({ nodes: [chromeRoot] }))
+      // A key pressed in the chrome is Leaf's before any listener of the page's.
+      .onMount(KeepChromeKeys())
       .children(
+        // The comment box floats over the page beside its target while no widget's
+        // outlet draws it (annotations/composing/comment-bar.js); a page that draws its
+        // own annotations stands it in the floating panel's row instead. It stands
+        // ahead of the imperative chrome, as the box Tab leaves for the page behind it
+        // and the panel after it.
+        h.reads.comment === "floating"
+          ? CommentBar(h, { key: "comment", props: { surface: "floating" } })
+          : null,
+        h.div
+          .key("imperative")
+          .style({ display: "contents" })
+          .onMount(Adopt({ nodes: [chromeRoot] })),
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),
@@ -275,66 +341,248 @@ export const ChromeRoot = Html.component({
         referenceView(h, h.reads.reference),
         mapView(h, h.reads.map),
         viewerView(h, h.reads.viewer),
+        Keys(h, {}),
+        UndoKeys(h, {}),
+        NavigationKeys(h, {}),
+        MediaKeys(h, {}),
+        PageKeys(h, {}),
+        DesignKeys(h, {}),
+        DesignLegend(h, {}),
+        QueueWalkKeys(h, {}),
+        HintKeys(h, {}),
+        GoToKeys(h, {}),
+        GoToHints(h, {}),
+        PickerKeys(h, {}),
+        PickerHints(h, {}),
+        BlockControls(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
+        CommentMarks(h, {}),
       ),
 });
 
+const Authored = Schema.Struct({
+  lang: Schema.NullOr(Schema.String),
+  dir: Schema.NullOr(Schema.String),
+  title: Schema.String,
+});
+
+/** What the root starts from: what the document delivery wrote says of its `lang`, `dir`
+ *  and title (state/page-source.js, `deliveredRoot`), and in a live sample, the
+ *  settings its host offered with the port. */
+
+
+
+
+
+const DocumentMessage = UiSchema.TaggedEnum({
+  // The version shown says `authored`, as a revision drew it or a page script retitled it.
+  Revised: { authored: Authored },
+  // What waits on the user now counts `waiting` (state/queue-api.js, `onUserCountAtom`).
+  Counted: { waiting: Schema.Number },
+  // The page's own script wrote `title` into `document.title` (`TitleWrites`).
+  TitleWritten: { title: Schema.String },
+  // The sample's host asked that it lay out as a window or a block.
+  Framed: { window: Schema.Boolean },
+});
+
+/** Works around Effect: `HtmlHead.dir` takes only `ltr` and `rtl`.
+ *  An author may write any of HTML's `dir` values on `<html>`, `auto` among them, and
+ *  the head writes the value it is given (`effect/src/ui/html/internal/head.ts`,
+ *  `attribute`), so Leaf hands it the authored one. Removed when `HtmlHead.dir` takes
+ *  `auto`. */
+const authoredDir = (dir        ) => HtmlHead.dir(dir                 );
+
+/** The tab's title: the authored title, with what waits on the user counted in front of
+ *  it while it is above zero ("(2) Finish the ship review"). The user chose this:
+ *  someone waiting on the agent has the terminal in front of them and the page in a
+ *  tab, and the favicon says the agent's state but not whether anything waits on them.
+ *  The count is On Me's own (`onUserCountAtom`, state/queue-api.js), so the tab and the
+ *  panel's badge show one number. */
+const tabTitle = (waiting        , title        ) =>
+  waiting > 0 ? `(${waiting}) ${title}`.trim() : title;
+/** The page's own title in one its script wrote over the tab's, as by appending to the
+ *  title it reads: the words after the count the root drew there, if they follow it. */
+const scriptsTitle = (waiting        , written        ) => {
+  const count = waiting > 0 ? `(${waiting}) ` : "";
+  return written.startsWith(count) ? written.slice(count.length) : written;
+};
+
+/** A title other than `shown`, the one the root draws, as the page's own script sets it
+ *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
+ *  ends this watch rather than reaching it, and any other change in the head, as a
+ *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
+const TitleWrites = (shown        ) =>
+  Subscription.make("leaf/TitleWrites", [shown], ([shown]) =>
+    Stream.callback                             ((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const watch = new MutationObserver(() => {
+            if (document.title !== shown)
+              Queue.offerUnsafe(
+                queue,
+                DocumentMessage.TitleWritten({ title: labelWords(document.title) }),
+              );
+          });
+          watch.observe(document.head, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+          return watch;
+        }),
+        (watch) => Effect.sync(() => watch.disconnect()),
+      ),
+    ),
+  );
+
 const LeafDocument = Html.component({
   name: "leaf/Document",
-  model: Schema.Null,
-  message: Schema.Never,
+  props: Schema.Struct({
+    authored: Authored,
+    sample: Schema.NullOr(
+      Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
+    ),
+  }),
+  model: Schema.Struct({
+    authored: Authored,
+    waiting: Schema.Number,
+    sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
+  }),
+  message: DocumentMessage,
   reads: {
     nodes: PageSource,
+    // A copy in the Model, since a component's `head` reads only its Model, props and
+    // queries (`effect/src/ui/Component.ts`, `head`).
+    authored: {
+      provider: AuthoredRootShare,
+      onChange: (authored              ) => DocumentMessage.Revised({ authored }),
+    },
+    waiting: {
+      provider: Waiting,
+      onChange: (waiting        ) => DocumentMessage.Counted({ waiting }),
+    },
   },
 }).make({
-  init: () => null,
-  update: {},
-  subscriptions: () => [
-    seatFocusSubscription(pageSourceAtom),
-    flushSubscription(
-      "leaf/TypedWords",
-      Effect.sync(createTypedWordsHook),
-      pageSourceAtom,
-    ),
+  init: ({ props }) => ({
+    authored: props.authored,
+    waiting: 0,
+    sample: props.sample && { window: props.sample.window },
+  }),
+  update: {
+    Revised: ($, { authored }) => $.evolve({ authored }),
+    Counted: ($, { waiting }) => $.evolve({ waiting }),
+    // The page's own title from then on, with what waits on the user still counted in
+    // front of it.
+    TitleWritten: ($, { title: written }) => {
+      const title = scriptsTitle($.model.waiting, written);
+      return title === $.model.authored.title
+        ? $.model
+        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
+    },
+    Framed: ($, { window }) =>
+      $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
+  },
+  subscriptions: ({ model: { authored, waiting } }) => [
+    TitleWrites(tabTitle(waiting, authored.title)),
+    hearDocumentLayers,
+    flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    ReadingPlace,
   ],
-  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
+  // The tab's title is drawn from the first draw on, which writes nothing while it is
+  // the title delivery wrote, so the head never puts back the title it found
+  // (`effect/src/ui/html/internal/head.ts`, `sync`).
+  head: ({ model: { authored, waiting, sample } }) => [
+    Head.title(tabTitle(waiting, authored.title)),
+    ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
+    ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
+    ...(sample && !sample.window
+      ? [HtmlHead.htmlData("data-lf-sample-block", "")]
+      : []),
+  ],
+  view: (h, { sample }) =>
+    contents(h, [
+      ...drawNodes(h, h.reads.nodes),
+      sample &&
+        HostedSample(h, {
+          props: {
+            appearance: h.props.sample?.appearance ?? null,
+            window: sample.window,
+          },
+          onEmit: { Framed: ({ window }) => DocumentMessage.Framed({ window }) },
+        }),
+      ChromeRoot(h, {}),
+    ]),
 });
 
 // What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
 // control opens it, and so does focus a Tab put there; focus a command placed, or a
 // closing layer handed back, doesn't, and a pointer still where the user pressed points
 // at nothing new as focus comes back there, so it counts only where it moved since
-// (`recentPlaceInput`). Its keys are those that press the control now, and those of the
-// command it names (`data-lf-command`), less those its face or the hints beside it
-// already draw.
+// (`recentPlaceInput`). Its keys are those that run what the control presses now, from
+// the keyboard's reading (dom/keyboard/shown-keys.js), as the control says them
+// (`aria-keyshortcuts`, which its view draws from the same reading), and those of the
+// command it names (`data-lf-command`), or the presses through the door that reaches a
+// command no key of its own does, as `g A`, less those its face already draws. A key a
+// scope runs only in the element carrying its name reaches the control only where the
+// control stands in that element, so another drawing's control naming the same command,
+// as another thread's Resolve, shows none of it, nor does a button beside a box show the
+// Enter that sends the box.
 const tooltipReadingLayer = Layer.succeed(TooltipReading, {
   opens: (control) =>
     control.matches(":hover") && recentPlaceInput() === "pointer"
       ? Promise.resolve(true)
       : steppedOnto(control),
   keys: (control) => {
-    if (!advertisesKeys(readAtom)) return [];
-    const reaching = reachingNow();
-    const drawn = new Set([
-      ...drawnKeys(reaching, control),
-      ...[...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
+    const mirrored = keyReading(readAtom);
+    if (!mirrored || !advertisesKeys(readAtom)) return [];
+    const { input, reading } = mirrored;
+    const drawn = new Set(
+      [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
         key.textContent.trim(),
       ),
-    ]);
+    );
+    const around = new Set(
+      input.scopes.flatMap(({ scope, stands }) => (stands === "around" ? [scope] : [])),
+    );
+    const names = scopesAround(control);
+    const reaching = reading.bindings.filter(
+      ({ to }) => !around.has(to.scope) || names.has(to.scope),
+    );
+    const says = new Set(control.getAttribute("aria-keyshortcuts")?.split(" "));
+    const own = reaching.flatMap(({ binding }) => {
+      const aria = ariaBindings(binding);
+      return aria.length && aria.every((key) => says.has(key))
+        ? [[spell(binding)]]
+        : [];
+    });
+    // A control that names a command it doesn't run itself, as a menu row or a tab, until
+    // its view draws that command's keys as its own.
     const command = control.getAttribute("data-lf-command");
-    const named = command ? commandBindingsNow(command).map(spell) : [];
-    return [...controlKeys(reaching, control), ...(named.length ? [named] : [])].filter(
+    const named = reaching
+      .filter(({ to }) => command !== null && to.command === command)
+      .map(({ binding }) => spell(binding));
+    const door = reading.commands.find(({ at }) => at.command === command)?.through;
+    const reached = named.length ? named : (door ?? []).map(spell);
+    return [...own, ...(reached.length ? [reached] : [])].filter(
       (steps) => !steps.every((key) => drawn.has(key)),
     );
   },
 });
+
+// The document's root and the state it hosts for every view it draws.
+const LeafRoot = Component.provide(LeafDocument, [
+  ...keyboardProviders,
+  TooltipDismissal,
+]);
+
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
   DocumentConfig.layer,
   leafHttpLayer,
   Presence.layer,
   Traffic.layer,
+  UserInputs.layer,
 );
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
@@ -345,18 +593,21 @@ const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer)
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
- *  services other Layers build on, the walk of the page's words (`PageWalk`) and where
- *  its blocks stand on screen (`ReadingGeometry`), the
- *  presentation of code drawn outside every seat, and the page's wait for drawing Leaf's
- *  tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
- *  compose above this core at the document root or test boot layer. */
+ *  services other Layers build on, what the user changed (`UserInputs`) among them,
+ *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
+ *  words (`PageWalk`) and where its blocks stand on screen
+ *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
+ *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
+ *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
+ *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, PageWalk.layer).pipe(
+  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
     Layer.provideMerge(coreClientLayer),
   ),
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
+  viewsLayer,
 );
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across
@@ -387,30 +638,62 @@ export async function acquireEnvironment                        (
   return Context.empty()                        ;
 }
 
+/** The readers of the user's inputs that hear every input for the page's life, which the
+ *  root provides as the page shows: the count, the scroll an input aims, the walk's
+ *  cursor and the carets a key goes down at. */
+export const pageInputsLayer = Layer.mergeAll(
+  userInputsLayer,
+  scrollAimLayer,
+  currentTargetInputsLayer,
+  keyCaretsLayer,
+);
+
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once, then removes what the body held as parsed (the source
+ *  complete context once with the root's own Layers (`pageInputsLayer`, and the port of a
+ *  live sample's `connection`), then removes what the body held as parsed (the source
  *  template, and where an early fault revealed it, the locked copy of the authored
- *  content and the notice of the fault), and reloads if the root fails. */
+ *  content and the notice of the fault), and reloads if the root fails. `authored` is
+ *  what the document delivery wrote says of its `lang`, `dir` and title. */
 export async function mountDocument   (
   rootLayer                                                                          ,
+  {
+    authored,
+    connection,
+  }                                                                      ,
   scope                  = Scope.makeUnsafe(),
   memoMap                = Layer.makeMemoMapUnsafe(),
 )                               {
   const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
+  const props                = {
+    authored,
+    sample: connection
+      ? {
+          window: connection.settings.window,
+          appearance: connection.settings.appearance ?? null,
+        }
+      : null,
+  };
   try {
     const docContext = openDocumentLayer(
       document,
-      Layer.mergeAll(reportAboutErrorLayer, commandReferenceLayer).pipe(
-        Layer.provideMerge(rootLayer),
-      ),
+      Layer.mergeAll(
+        reportAboutErrorLayer,
+        commandReferenceLayer,
+        pageInputsLayer,
+        hostedSampleLayer(connection?.port),
+      ).pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafDocument, {}, document.body, {
+      mountRoot(LeafRoot, props, document.body, {
         key: "document",
+        head: true,
+        // The fallback draws over the page, its editors included, so the reload's
+        // checkpoint is read first, while the words the user typed still stand.
         fallback: (_failure, h) => {
+          holdCheckpoint();
           queueMicrotask(() => reloadAt(new URL(location.href)));
           return h.span;
         },

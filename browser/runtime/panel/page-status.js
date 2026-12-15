@@ -18,8 +18,7 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { paintTabTitle } from "../base/tab-title.js";
+import { queuesAtom } from "../state/queue-api.js";
 import { Errors,                    } from "../transport/errors.js";
 
 // ---------- status ----------
@@ -172,10 +171,6 @@ export function mountPageStatus() {
       immediate: true,
     },
   );
-  // The count follows the same reading as the panel's badge (base/tab-title.js).
-  documentRuntime.registry.subscribe(onUserCountAtom, (count) => paintTabTitle(count), {
-    immediate: true,
-  });
   document.addEventListener(
     UPGRADE,
     () => {

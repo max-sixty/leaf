@@ -24,8 +24,8 @@ import {
   sectionOf,
   unclaimedVisualGesture,
   visualAt,
+  visualCandidates,
   visualParts,
-  visualTags,
 } from "../readings/anchor-resolution.js";
 import {
   authoredScope,
@@ -48,14 +48,11 @@ import { Errors } from "../transport/errors.js";
 import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
 import { chromeRoot } from "../base/chrome.js";
-import { anchorPlacement } from "../records/thread/anchor-placement.js";
-import { anchorLabel } from "../records/thread/messages.js";
-import { composerQuote } from "./composing/selection.js";
+import { hearPlacements } from "../records/thread/anchor-placement.js";
 import type { Anchor } from "../../types/domain.js";
 import type { PlacementReading } from "../records/thread/anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
-import { readAtom } from "../base/state-atom.js";
 
 const MSG_REF = '.lf-msg-body a[href^="#"]';
 // Why a message's link to a section the shown version lacks goes nowhere.
@@ -83,7 +80,6 @@ export function createAnchorControls({
   >();
   const anchorNotes = createAnchorNoteProjection({ openThread });
   let mounted = false;
-  let stopHearing: (() => void) | null = null;
   // Each thread the last render read, and the blocks it seated the thread's notes at.
   let seated: Map<string, { thread: ThreadReading["thread"]; seats: Element[] }> =
     new Map();
@@ -109,7 +105,7 @@ export function createAnchorControls({
   function visualActionPlan() {
     const groups = new Map<Element, VisualAction[]>();
     const claimed = new Set();
-    for (const candidate of readingElements(visualTags())) {
+    for (const candidate of readingElements(visualCandidates())) {
       const found = visualAt(candidate);
       if (!found || found.element !== candidate) continue;
       const parts = visualParts(candidate);
@@ -207,8 +203,6 @@ export function createAnchorControls({
   // The plan is a reading of the page's own pictures, their labels and the parts their
   // widgets register, none of which a thread changes, read as each thread pass draws.
   // Publishing it again keeps each proxy whose target stands (`reconcileVisualActions`).
-  // The pictures are found among the elements the page's reading keeps until the page
-  // changes (readings/passages.js, `readingElements`).
   function prepareVisualActions() {
     pendingVisualActions = visualActionPlan();
     if (pageUpgraded()) publishVisualActions();
@@ -231,13 +225,6 @@ export function createAnchorControls({
       keeps(anchor, "aria-disabled", alive ? null : "true");
       keeps(anchor, "title", alive ? null : missingReference(fragmentId(href)));
     }
-  }
-
-  function paintDraft({ open, anchor, about, resolved }: AnchorReading["draft"]) {
-    const label = open ? anchorLabel(anchor, about) : "";
-    keepsText(composerQuote, label);
-    const located = Boolean(resolved && resolved.status !== "outdated");
-    composerQuote.classList.toggle("lf-quiet", !label || (located && !about));
   }
 
   // Where a thread's notes stand, by its placement: at each block its passage spans. A
@@ -272,7 +259,7 @@ export function createAnchorControls({
   // shown (records/thread/presentation.js), so they draw again when a revision replaces
   // it, as one that writes its own `aria-details` on a commented block it keeps, which
   // the note's relation must then follow (features/details-shelf.js).
-  function render({ readings, draft }: AnchorReading) {
+  function render({ readings }: AnchorReading) {
     const notes = new Map<Element, [string, ...string[]]>();
     seated = new Map();
     for (const { thread, placement: found } of readings) {
@@ -286,7 +273,6 @@ export function createAnchorControls({
     }
     prepareVisualActions();
     anchorNotes.present(notes);
-    paintDraft(draft);
     paintMessageReferences();
   }
 
@@ -326,35 +312,12 @@ export function createAnchorControls({
     if (mounted) return;
     mounted = true;
     document.addEventListener("lf-layout", onLayoutInvalidated);
-    // A script can move a thread with no widget to announce it, as one that draws its
-    // block anew or moves its words into another block does. Placement hears it and
-    // names the threads it placed again (records/thread/anchor-placement.js, `hearPlaced`), and where
-    // one of them now seats its note elsewhere than the last render did, a
-    // pass seats it there, as a widget's `lf-layout` asks. Words rewritten inside a
-    // block, as a counter redrawn each frame, move no seat and ask for none. A thread
-    // the last render didn't read is the anchor paint's to present (anchor-paint.js,
-    // `replace`).
-    stopHearing = anchorPlacement.hearPlaced(({ threads }) => {
-      const moved = threads.some((id) => {
-        const was = seated.get(id);
-        return (
-          was &&
-          !sameSeats(
-            was.seats,
-            seatsOf(was.thread, anchorPlacement.placedAt(readAtom, id)),
-          )
-        );
-      });
-      if (moved) queueInvalidation();
-    });
     chromeRoot.addEventListener("click", onMessageReference);
   }
 
   function destroy() {
     if (mounted) {
       document.removeEventListener("lf-layout", onLayoutInvalidated);
-      stopHearing?.();
-      stopHearing = null;
       chromeRoot.removeEventListener("click", onMessageReference);
     }
     mounted = false;
@@ -365,6 +328,22 @@ export function createAnchorControls({
   return {
     mount,
     destroy,
+    // A script can move a thread with no widget to announce it, as one that draws its
+    // block anew or moves its words into another block does. Placement hears it and
+    // tells the threads it placed again, with where each now stands
+    // (records/thread/anchor-placement.js, `changes`), and where one of them now seats
+    // its note elsewhere than the last render did, a pass seats it there, as a widget's
+    // `lf-layout` asks. Words rewritten inside a block, as a counter redrawn each frame,
+    // move no seat and ask for none. A thread the last render didn't read is the comment
+    // marks' to present, which follow each thread's placement (comment-marks.js).
+    layer: hearPlacements("anchor controls", ({ threads }) => {
+      if (!mounted) return;
+      const moved = [...threads].some(([id, placement]) => {
+        const was = seated.get(id);
+        return was && !sameSeats(was.seats, seatsOf(was.thread, placement));
+      });
+      if (moved) queueInvalidation();
+    }),
     render,
     publishVisualActions,
     withholdVisualActions,

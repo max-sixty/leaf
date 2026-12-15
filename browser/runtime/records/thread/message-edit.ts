@@ -105,26 +105,22 @@ import {
   clearDraft,
   draftHasContent,
   loadDraft,
+  draftAtom,
   rewriteContext,
   saveDraft,
-  tellDraft,
 } from "../drafts.js";
-import {
-  carryFieldState,
-  forgetWritingPlace,
-  mirrorDraft,
-  watchDraft,
-} from "../draft-editors.js";
+import { forgetWritingPlace, mirrorDraft } from "../draft-editors.js";
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { caretAtKey, fieldCaret } from "../../dom/focus-targets.js";
+import { caretAtKey, fieldCaret, readCaret } from "../../dom/focus-targets.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";
 import { PENDING } from "../../state/thread/identity.js";
-import { keys } from "../../dom/keyboard/scopes.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { Notifications } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -157,6 +153,8 @@ type RewriteOwnerState = {
 } | null;
 type RewriteEditorOptions = {
   id: string;
+  // The scope the editor's box and controls name, where its Escape works.
+  scope: string;
   wireInput: WireInput;
   said: () => string;
   base: () => string;
@@ -187,19 +185,12 @@ export const RewriteOwner = UiAtom.family(rewriteOwnerAtom, {
 
 // Rewrites whose words are on their way to the log: neither open nor kept.
 const sendingIds = createStateAtom<ReadonlySet<string>>(new Set());
-const rewriteDraftAtom = Atom.family((id: string) =>
-  Atom.make((get) => {
-    const off = watchDraft(rewriteContext(id), () => get.refreshSelf());
-    get.addFinalizer(off);
-    return draftHasContent(rewriteContext(id));
-  }),
-);
 const keptRewriteAtom = Atom.family((id: string) =>
   Atom.make(
     (get) =>
       get(rewriteOwnerAtom(id)) === null &&
       !get(sendingIds.atom).has(id) &&
-      get(rewriteDraftAtom(id)),
+      Boolean(get(draftAtom(rewriteContext(id)))?.text),
   ),
 );
 
@@ -209,7 +200,8 @@ export const KeptRewrite = UiAtom.family(keptRewriteAtom, {
 });
 
 // Live mounted rewrite editors (each returning whether its words are unchanged) and the
-// last owning `<leaf-text>` per open rewrite (for `carryFieldState` across surface moves).
+// last owning `<leaf-text>` per open rewrite, whose words, caret and history the next
+// field takes up across surface moves (`LeafText.held`).
 const liveEditors = new Map<string, () => boolean>();
 const lastInputs = new Map<string, LeafTextElement>();
 const isUnchanged = (id: string) =>
@@ -330,8 +322,8 @@ export function threadRewrites({
   home: (node?: Element) => Element;
   opening?: () => void;
 }) {
-  // Moves as the reader presents the thread (`drawn`), so the reply box's ↑ row reads
-  // this to reflect when the user's editable messages change (dom/keyboard/scopes.js).
+  // Moves as the reader presents the thread (`drawn`), so the reply box's ↑ row, which
+  // reads it through `get`, moves when the user's editable messages change.
   const drawn = invalidation();
   // The user's latest words the reader draws, or the latest before message `before`,
   // which ↑ opens: from the empty reply box, or from the start of a rewrite already
@@ -391,19 +383,19 @@ export function closeRewrite(id: string, { discard }: { discard: boolean }) {
   if (!discard) return;
   const ctx = rewriteContext(id);
   clearDraft(ctx);
-  tellDraft(ctx, null);
   forgetWritingPlace(ctx);
 }
 
 /** Attach one rewrite editor inside Effect UI's `.lf-msg-editor` (`node`) and
  *  `.lf-msg-edit-actions` (`actions`). Restores caret and CodeMirror history from a
- *  previous surface's field via `carryFieldState`, wires `wireInput`, `mirrorDraft`,
+ *  previous surface's field (`LeafText.held`), wires `wireInput`, `mirrorDraft`,
  *  and Escape keys, and returns `{ input, follow, enter, dispose }`. */
 export function attachRewriteEditor(
   node: HTMLElement,
   actions: HTMLElement,
   {
     id,
+    scope,
     wireInput,
     said,
     base: currentBase,
@@ -447,7 +439,10 @@ export function attachRewriteEditor(
   actions.replaceChildren(cancel);
   // The words a closed rewrite left, or the message's own. An empty draft is none.
   input.value = kept?.text || said();
-  carryFieldState(lastInputs.get(id), input);
+  // The field the rewrite last stood in, where it holds the same words, hands this one
+  // its caret and undo history.
+  const last = lastInputs.get(id);
+  if (last && last !== input && last.held.text === input.value) input.adopt(last.held);
 
   let walked = false;
   let settling: ResizeObserver | null = null;
@@ -521,10 +516,7 @@ export function attachRewriteEditor(
     sentMedia: true,
     // The foot follows the words, ahead of the message's pictures under them.
     fieldNodes: [foot],
-    save: (value) => {
-      saveDraft(ctx, value, { over: base });
-      tellDraft(ctx, value, { over: base });
-    },
+    save: (value) => saveDraft(ctx, value, { over: base }),
     send: async (_text, raw, owns) => {
       if (whole() === said())
         return leave(true, { landing: saved, says: "No change to save" });
@@ -550,53 +542,69 @@ export function attachRewriteEditor(
       // rewrite another tab may have made since.
       if (sent) forgetWritingPlace(ctx);
     },
-    rows: [
-      {
-        id: "message.edit.previous",
-        keys: ["ArrowUp"],
-        description: "When the box is unchanged and the caret is at its start",
-        title: "edit previous message",
-        // A walk passes over words as they stand: words the user changed hold ↑ for
-        // the caret, as a reply box holding words does, until Save or Escape. It
-        // starts where the caret stood as the key went down, before the field's own ↑
-        // took it to the start of a first line; a held ↑'s repeats run no row. A
-        // reading through `get` follows the field's words and caret.
-        when: (get) => {
-          fieldCaret(get, input);
-          const [start, end] = caretAtKey(get, input) ?? [
-            input.selectionStart,
-            input.selectionEnd,
-          ];
-          return start === 0 && end === 0 && unchanged() && Boolean(previous());
-        },
-        run: () => {
-          openWalkedRewrite(previous());
-        },
+    // ↑ walks to the message before while the box is unchanged and the caret stands at
+    // its start, as it stood before the key, ahead of the field's own ↑ that takes it to
+    // the start of a first line (`caretAtKey`); a held ↑'s repeats run no row. Words the
+    // user changed hold ↑ for the caret, as a reply box holding words does, until Save or
+    // Escape. Escape closes the editor, keeping an edit, ahead of the way back to the
+    // thread that every box in one offers (field-frame.js, `frameScope`). A reading
+    // through `get` follows the field's words and caret.
+    keys: {
+      rows: (get) => {
+        fieldCaret(get, input);
+        const caret = caretAtKey(get, input) ?? readCaret(input);
+        const walks =
+          caret?.[0] === 0 && caret[1] === 0 && unchanged() && Boolean(previous());
+        return [
+          {
+            command: "message.edit.previous",
+            title: "edit previous message",
+            description: "When the box is unchanged and the caret is at its start",
+            keys: ["ArrowUp"],
+            does: walks ? "runs" : "unavailable",
+          },
+          {
+            command: "message.edit.close",
+            title: unchanged() ? "close" : "close — edit kept",
+            keys: ["Escape"],
+            does: "runs",
+          },
+        ];
       },
-    ],
+      press: (command) =>
+        command === "message.edit.close" ? keep() : openWalkedRewrite(previous()),
+    },
   });
   sync = wired;
   opened = whole();
   // Escape answers on the editor's controls as in its words, so it is a scope of the
-  // editor's own, on the box and on its controls, rather than a row of the text box
-  // alone; closing is a step ahead of the ladder's way out of a text box.
-  for (const where of [node, actions])
-    keys(
-      where,
-      "Editing a message",
-      [
+  // editor's own, which its box and its controls name (transcript.ts), rather than a row
+  // of the text box alone; it stands around the box, so it closes the editor before the
+  // way out of a text box takes a step.
+  const withdrawKeys = declareKeys(
+    Atom.make((get) => {
+      fieldCaret(get, input);
+      return [
         {
-          id: "message.edit.close",
-          keys: ["Escape"],
-          title: (get) => {
-            fieldCaret(get, input);
-            return unchanged() ? "close" : "close — edit kept";
-          },
-          run: () => keep(),
+          scope,
+          title: "Editing a message",
+          stands: "around" as const,
+          rows: [
+            {
+              command: "message.edit.close",
+              title: unchanged() ? "close" : "close — edit kept",
+              keys: ["Escape"],
+              does: "runs" as const,
+            },
+          ],
         },
-      ],
-      { escape: "inner" },
-    );
+      ];
+    }),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      keep();
+    },
+  );
   cancel.addEventListener("mousedown", (event) => event.preventDefault());
   cancel.addEventListener("click", () => close());
   stop = mirrorDraft(input, wired, ctx, { retained: true, blank: said });
@@ -626,6 +634,7 @@ export function attachRewriteEditor(
     enter,
     dispose() {
       settling?.disconnect();
+      withdrawKeys();
       stop();
       if (liveEditors.get(id) === unchanged) liveEditors.delete(id);
       node.replaceChildren();

@@ -3,10 +3,27 @@
  * count status are synchronous projections over native controller state. */
 import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
-import { bindings, cycledRow, hasRows, spell } from "../../dom/keyboard/bindings.js";
-import { saying } from "../../dom/keyboard/control-keys.js";
+import {
+  bindingEnabledFor,
+  quickShortcutsAtom,
+  spell,
+} from "../../dom/keyboard/bindings.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { sayKeys } from "../../dom/keyboard/shown-keys.js";
+import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import {
+  Atom,
+  Command,
+  Effect,
+  Equal,
+  Html,
+  ListNavigation,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { contents } from "../../lib/effect-helpers.js";
 import { counted } from "../../lib/words.js";
-import { el } from "../../lib/elements.js";
 import { holdWords, keeps } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -43,24 +60,23 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
+  hintChips,
+  hintState,
+  hintWalkRows,
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { getService } from "../../base/document-context.js";
-import { Notifications } from "../../transport/notifications.js";
+import {
+  Notifications,
+  type NotificationsService,
+} from "../../transport/notifications.js";
 import {
   beginWalk,
   walkPosition,
   walkPositionLabel,
 } from "../../records/walk-position.js";
 
-import {
-  ELEMENTS,
-  allButCommandReference,
-  pageCommand,
-  pageScope,
-  pageScopes,
-} from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { scrollToPassage } from "../../features/anchor-travel.js";
@@ -73,15 +89,11 @@ import {
 import type { PageReading, Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { Box } from "../../base/box.js";
-import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
+import type { Step } from "../../dom/keyboard/bindings.js";
 import type { HintSessionOptions } from "../../readings/key-badges/hints.js";
 
 // Hints are paint only; page search highlights paint through the CSS Custom Highlight
 // Registry (`marks.css`). The floating panel draws the field and match controls in its main row.
-export const targetPickerHintLayer = el("div", "lf-ui lf-target-picker-hints");
-targetPickerHintLayer.setAttribute("aria-hidden", "true");
-const hintRoot = el("div", "lf-key-chips");
-targetPickerHintLayer.append(hintRoot);
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";
 const SEARCH_WORDS = RUNTIME_PAINT_ATTRIBUTE.searchWords;
@@ -139,6 +151,259 @@ const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
+// What the picker shows: nothing, its hints, or its search. Mode predicates feed tracked
+// keyboard controls, the shared panel and Design mode's legend, so mode changes publish
+// themselves even when accepting a match retains its list.
+const pickerMode = createStateAtom<"closed" | "hints" | "search">("closed");
+// Whether the picker's map stands: a direct slash opens the mode for search alone, and
+// the map stands while the mode shows the hints.
+export const choosingTarget = (get: AtomRead) => get(pickerMode.atom) === "hints";
+// A member of the picker's map: a target, the box it shows, and its code.
+type PickerCandidate = PickerTarget & {
+  code: string;
+  rect: Box & { width: number; height: number };
+};
+// The map the picker's keys and chips read (readings/key-badges/hints.js, `hintState`).
+const pickerHints = hintState<PickerCandidate>({
+  id: "target.picker.hint",
+  choose: { title: "choose target" },
+});
+/** The picker's chips, which the chrome draws (document-root.js), and none while page
+ *  search stands over the picker, which hides them. */
+export const PickerHints = hintChips(
+  "PickerHints",
+  pickerHints,
+  "lf-ui lf-key-chips lf-target-picker-hints",
+  (get) => pageSearchOpen(get),
+);
+
+const canChoose = (get: AtomRead) => anchoringIsReady(get);
+
+// What the picker shows, as its keys and the panel read it.
+const targetPickerOpen = (get: AtomRead) => get(pickerMode.atom) !== "closed";
+const pageSearchOpen = (get: AtomRead) => get(pickerMode.atom) === "search";
+// The search's matches are a state atom because the walk's rows read them through `get`
+// for the arrows' availability: a query that arrives with no key, as a paste does,
+// offers the arrows all the same.
+const matches = createStateAtom<Match[]>([]);
+// A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
+// slice in the task the query changed in, each later one in a task of its own, so no
+// search holds the page while it reads documents the page hasn't read or checks a
+// million matches. `matches` holds what has arrived, in reading order. Its state atom
+// changes as the first match arrives, and the array grows in place after. `pending`
+// finds the rest, a state atom as it starts and ends: with the first match, all the arrows'
+// availability reads (`searchStands`). A step or a choice takes matches at once until
+// it can be answered as it would be with every match in (`settle`).
+const pending = createStateAtom<Iterator<Match | null> | null>(null);
+// Whether a step or a choice has a search to answer it: one with matches in, or one
+// still finding them, which `settle` finishes. A change to the page starts the search
+// again with none in (`restart`), so the matches alone don't say.
+const searchStands = (get: AtomRead) =>
+  get(matches.atom).length > 0 || get(pending.atom) !== null;
+// Whether search was opened from the hints, so its way out goes back to them, which the
+// way out's title reads through `get`.
+const searchReturnsToHints = createStateAtom(false);
+const pickerWalkRows = hintWalkRows(pickerHints);
+// The keys of the picker and of search. While either stands it claims every key but
+// `?` from the page (key-reading.ts, `claims`), and keeps search's `/` among its own,
+// since the page owns search even with the hints over it. Each way out goes back where
+// it came from: search to the hints it opened from, the picker to the page.
+//
+// Escape takes back a typed hint letter, one at a time, before it closes the picker, as
+// a step of its own (`targeting.letter.back`), so the way out's words, key and press
+// always end what they name.
+const lettersTyped = (get: AtomRead) =>
+  !pageSearchOpen(get) && Boolean(get(pickerHints.typed.atom));
+const backTitle = (get: AtomRead) =>
+  pageSearchOpen(get)
+    ? get(searchReturnsToHints.atom)
+      ? "back to hints"
+      : "close search"
+    : "close picker";
+const runsIf = (live: boolean) => (live ? ("runs" as const) : ("unavailable" as const));
+const searchDoor = (get: AtomRead): KeyRow => ({
+  command: "page.search.open",
+  title: "search page",
+  keys: ["/"],
+  does: runsIf(anchoringIsReady(get) && !pageSearchOpen(get)),
+});
+const wayOut = (get: AtomRead): KeyRow => ({
+  command: "targeting.back",
+  title: backTitle(get),
+  keys: lettersTyped(get) ? [] : ["Escape"],
+  does: "runs",
+});
+const searchWalk = (get: AtomRead, direction: "next" | "previous"): KeyRow => ({
+  command: `page.search.match.${direction}`,
+  title: `Go to the ${direction} search match`,
+  keys: [direction === "next" ? "Tab" : "Shift+Tab"],
+  repeat: true,
+  travels: true,
+  does: runsIf(searchStands(get)),
+});
+const repeatRow = (direction: "next" | "previous"): KeyRow => ({
+  command: `page.search.${direction}`,
+  title: `${direction} match`,
+  description: `Go to the ${direction} match for the last page search`,
+  keys: [direction === "next" ? "n" : "Shift+n"],
+  repeat: true,
+  travels: true,
+  // With no search to repeat, the press says so, as every walk with nothing to step
+  // through does (dom/keyboard/AGENTS.md, "Page grammar").
+  does: "runs",
+});
+const pickerScopes = Atom.make((get): readonly KeyScope[] => {
+  const mode = get(pickerMode.atom);
+  const choosable = canChoose(get);
+  // The page itself is already a Comment target; `s` plus a hint names a more
+  // particular one. Either route opens Comment, while reactions wait for a target. The
+  // leaf menu's Annotations lists it for every pointer. The user chose this over
+  // listing it only where no keyboard is there to press `s`: a mouse user who never
+  // learns `s` has no visible way to comment on a whole widget or picture, since
+  // selecting words picks neither. They set aside a row at the menu's top level for
+  // Annotations. It is named Select mode beside Draw and Design mode, as the user chose
+  // over Comment on an element.
+  const typesHints = HINT_KEYS.some((key) =>
+    bindingEnabledFor(key, get(quickShortcutsAtom)),
+  );
+  const page: KeyScope = {
+    scope: "page",
+    stands: "page",
+    title: null,
+    rows: [
+      {
+        command: "target.picker.open",
+        title: "select mode",
+        description: typesHints
+          ? "Choose an element by pressing it or typing its hint, then comment"
+          : "Choose an element by pressing it or browsing targets with Tab and Enter, then comment",
+        keys: ["s"],
+        touch: { words: "Select mode", group: "annotate" },
+        does: runsIf(choosable),
+      },
+      // A finger can select words it can see, but not find them elsewhere on a long page.
+      { ...searchDoor(get), touch: { words: "Search page", group: "navigate" } },
+      repeatRow("next"),
+      repeatRow("previous"),
+    ],
+  };
+  if (mode === "hints")
+    return [
+      page,
+      {
+        scope: "target picker",
+        stands: "over",
+        title: "In the target picker",
+        claims: "all",
+        stance: { says: "Select", exit: "targeting.back" },
+        rows: [
+          {
+            command: "target.picker.hint.type",
+            title: "type hint",
+            keys: HINT_KEYS,
+            label: "a–z",
+            travels: true,
+            listed: "keys",
+            does: runsIf(get(pickerHints.offered)),
+          },
+          // The walk over the hints, as the hint session offers it to both of its
+          // vocabularies (readings/key-badges/hints.ts, `hintWalkRows`).
+          ...pickerWalkRows(get),
+          {
+            command: "targeting.letter.back",
+            title: "back one letter",
+            keys: ["Escape"],
+            does: runsIf(lettersTyped(get)),
+          },
+          wayOut(get),
+          searchDoor(get),
+          // A printed key no hint begins with says so, and the hints stay.
+          {
+            command: "target.picker.hint.miss",
+            title: "say no hint begins with the key",
+            keys: [],
+            misses: true,
+            listed: "never",
+            does: "runs",
+          },
+        ],
+      },
+    ];
+  if (mode === "search")
+    return [
+      page,
+      {
+        scope: "page search",
+        stands: "over",
+        title: "In page search",
+        claims: "all",
+        stance: { says: "In page search", exit: "targeting.back" },
+        rows: [
+          {
+            command: "page.search.match.select",
+            title: "select match",
+            keys: ["Enter"],
+            travels: true,
+            does: runsIf(searchStands(get)),
+          },
+          searchWalk(get, "next"),
+          searchWalk(get, "previous"),
+          wayOut(get),
+        ],
+      },
+    ];
+  return [page];
+}).pipe(Atom.withEquality(Equal.equals));
+
+const PickerScopes = UiAtom.share(pickerScopes, { name: "PickerScopes" });
+/** A press of one of the picker's rows, with the key that pressed it. */
+class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicker", {
+  args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+}) {}
+/** The picker's Command, which the application provides. The picker is the chrome's
+ *  (`createTargetPicker`), which the application makes once the document's root has
+ *  mounted, so the Command asks for it at the press. */
+export const pickerLayer = (
+  picker: () => Pick<ReturnType<typeof createTargetPicker>, "pressRow">,
+) =>
+  PressPicker.toLayer(
+    Effect.gen(function* () {
+      const say = yield* Notifications;
+      return ({ command, binding }) =>
+        Effect.sync(() => picker().pressRow(command, binding, say));
+    }),
+  );
+const PickerKeysMessage = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+});
+/** The keys of the picker and of search, reported while the chrome draws them
+ *  (document-root.js). */
+export const PickerKeys = Html.component({
+  name: "PickerKeys",
+  model: Schema.Null,
+  message: PickerKeysMessage,
+  reads: { scopes: PickerScopes },
+}).make({
+  init: () => null,
+  update: {
+    Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
+  },
+  view: (h) =>
+    contents(
+      h,
+      h.reads.scopes.map((scope) =>
+        KeyScopeRows(h, {
+          key: scope.scope,
+          props: { scope },
+          onEmit: {
+            Pressed: ({ command, binding }) =>
+              PickerKeysMessage.Pressed({ command, binding }),
+          },
+        }),
+      ),
+    ),
+});
+
 export function createTargetPicker({
   commentOnTarget,
   updateFab,
@@ -146,45 +411,17 @@ export function createTargetPicker({
   armChanged,
   searchPanel,
 }: TargetPickerOptions) {
-  const canChoose = (get: AtomRead) => anchoringIsReady(get);
-
-  // Mode predicates feed tracked keyboard controls and the shared panel, so mode
-  // changes publish themselves even when accepting a match retains its list.
-  const pickerMode = createStateAtom("closed");
-  const targetPickerOpen = (get: AtomRead) => get(pickerMode.atom) !== "closed";
-  const pageSearchOpen = (get: AtomRead) => get(pickerMode.atom) === "search";
-  // The search's matches are a state atom because the walk's rows read them for the arrows'
-  // availability, which follows what it reads (dom/keyboard/scopes.js): a query
-  // that arrives with no key, as a paste does, offers the arrows all the same.
-  const matches = createStateAtom<Match[]>([]);
   // The page's reading `matches` were found in, which a change to the page's words
   // replaces (`pageText`).
   let matchesIn: PageReading | null = null;
   let matchesFor = ""; // the query they match
   let active = -1;
-  // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
-  // slice in the task the query changed in, each later one in a task of its own, so no
-  // search holds the page while it reads documents the page hasn't read or checks a
-  // million matches. `matches` holds what has arrived, in reading order. Its state atom
-  // changes as the first match arrives, and the array grows in place after. `pending`
-  // finds the rest, a state atom as it starts and ends: with the first match, all the arrows'
-  // availability reads (`searchStands`). A step or a choice takes matches at once until
-  // it can be answered as it would be with every match in (`settle`).
-  const pending = createStateAtom<Iterator<Match | null> | null>(null);
-  // Whether a step or a choice has a search to answer it: one with matches in, or one
-  // still finding them, which `settle` finishes. A change to the page starts the search
-  // again with none in (`restart`), so the matches alone don't say.
-  const searchStands = (get: AtomRead) =>
-    get(matches.atom).length > 0 || get(pending.atom) !== null;
   // Where the search lands once it can tell: the match the search stood on before the
   // page changed, found again, else the match at its index; for a new query, the first
   // match at or below the top of the window, else the first. `show` brings it into view.
   let landing: { was: Match | null; index: number; show: boolean } | null = null;
   // How long a slice searches before the page may draw.
   const SLICE_MS = 8;
-  // Whether search was opened from the hints, so its way out goes back to them, which the
-  // way out's title reads through `get`.
-  const searchReturnsToHints = createStateAtom(false);
   let repeatedSearch: { query: string; index: number } | null = null;
   const matchNodeId = objectIds();
 
@@ -338,8 +575,8 @@ export function createTargetPicker({
     if (on) {
       hints.arm((found) =>
         getService(Notifications).announce(
-          () =>
-            `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys()}`,
+          (get) =>
+            `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys(get)}`,
         ),
       );
     } else {
@@ -379,7 +616,7 @@ export function createTargetPicker({
       // again rather than being the one search covered.
       hints.invalidate();
       getService(Notifications).announce(
-        () => `Choose a target — press an element. ${choosingKeys()}`,
+        (get) => `Choose a target — press an element. ${choosingKeys(get)}`,
       );
     }
     armChanged();
@@ -641,7 +878,7 @@ export function createTargetPicker({
   function moveMatch(direction: Step) {
     settle((found) => direction < 0 || active + 1 < found.length);
     const found = matches.peek();
-    if (!hasRows(found)) {
+    if (!found.length) {
       publishSearch();
       return;
     }
@@ -649,8 +886,8 @@ export function createTargetPicker({
       publishSearch();
       return getService(Notifications).notice("Searching");
     }
-    const selected = cycledRow(found, found[active], direction);
-    active = found.indexOf(selected);
+    active = ListNavigation.step(active, found.length - 1, direction);
+    const selected = found[active]!;
     publishSearch();
     showMatch();
     const query = matchesFor;
@@ -702,7 +939,7 @@ export function createTargetPicker({
     const said = landOnMatch(segments, repeatedSearch.query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
     getService(Notifications).announce(
-      () => `${match} ${saying([REPEAT_PAGE_SEARCH, ...commentRows()])}`,
+      (get) => `${match} ${sayKeys(get, SELECTED_SAID)}`,
     );
   }
 
@@ -732,7 +969,7 @@ export function createTargetPicker({
       find(repetition.query, null);
     settle((found) => found.length > index + (direction > 0 ? 1 : 0));
     const found = matches.peek();
-    if (!hasRows(found)) {
+    if (!found.length) {
       repeatedSearch = null;
       active = -1;
       getService(Notifications).notice(`No matches left for “${repetition.query}”`);
@@ -741,8 +978,8 @@ export function createTargetPicker({
     const from = Math.min(index, found.length - 1);
     if (stillFinding(from, direction))
       return getService(Notifications).notice("Searching");
-    const selected = cycledRow(found, found[from], direction);
-    active = found.indexOf(selected);
+    active = ListNavigation.step(from, found.length - 1, direction);
+    const selected = found[active]!;
     repetition.index = active;
     showMatch();
     const said = landOnMatch(selected, repetition.query);
@@ -762,9 +999,8 @@ export function createTargetPicker({
     getService(Notifications).announce("Target picker closed.");
   }
 
-  // The picker's hints stand in `hintRoot`; page search hides them while open.
-  const hintOptions: HintSessionOptions<ReturnType<typeof visibleTargets>[number]> = {
-    layer: hintRoot,
+  // Page search hides the picker's hints while open.
+  const hintOptions: HintSessionOptions<PickerCandidate> = {
     read: visibleTargets,
     identity: hintElement,
     layout: (candidates) =>
@@ -792,7 +1028,7 @@ export function createTargetPicker({
       all: "All target hints.",
     },
   };
-  const hints = createHintSession(hintOptions);
+  const hints = createHintSession(pickerHints, hintOptions);
 
   function matchRange(segments: Match): StaticRange {
     const first = segments[0]!;
@@ -914,165 +1150,15 @@ export function createTargetPicker({
     hints.paint();
   }
 
-  const PAGE_SEARCH: Command = {
-    id: "page.search.open",
-    // A finger can select words it can see, but not find them elsewhere on a long page.
-    touch: "Search page",
-    menu: "navigate",
-    keys: ["/"],
-    title: "search page",
-    when: (get) => anchoringIsReady(get) && !pageSearchOpen(get),
-    run: openPageSearch,
-  };
-
-  const REPEAT_PAGE_SEARCH: Command = {
-    id: "page.search.repeat",
-    touch: false,
-    keys: ["n", "Shift+n"],
-    routes: [
-      {
-        id: "page.search.next",
-        binding: "n",
-        title: "Go to the next match for the last page search",
-      },
-      {
-        id: "page.search.previous",
-        binding: "Shift+n",
-        title: "Go to the previous match for the last page search",
-      },
-    ],
-    // Its two keys' directions in the order they are said, as `top / bottom` is.
-    title: "next / previous match",
-    repeat: true,
-    travels: true,
-    // With no search to repeat, the press says so, as every walk with nothing to step
-    // through does (dom/keyboard/AGENTS.md, "Page grammar").
-    runKey: (binding) =>
-      repeatedSearch
-        ? repeatSearch(binding === "n" ? 1 : -1)
-        : getService(Notifications).notice("No search to repeat"),
-  };
-
-  // Escape takes back a typed hint letter, one at a time, before it closes the picker,
-  // as a step of its own (`TARGETING_LETTER`), so the way out's words, key and press
-  // always end what they name.
-  const lettersTyped = (get: AtomRead) =>
-    !pageSearchOpen(get) && Boolean(hints.prefix(get));
-  const TARGETING_LETTER: Command = {
-    id: "targeting.letter.back",
-    keys: ["Escape"],
-    title: "back one letter",
-    touch: false,
-    when: lettersTyped,
-    run: () => hints.backOneLetter(),
-  };
-  const TARGETING_BACK: Command = {
-    id: "targeting.back",
-    keys: (get) => (lettersTyped(get) ? [] : ["Escape"]),
-    title: (get) =>
-      pageSearchOpen(get)
-        ? get(searchReturnsToHints.atom)
-          ? "back to hints"
-          : "close search"
-        : "close picker",
-    // The way out of both stances, which the panel offers (dom/keyboard/AGENTS.md, "Touch
-    // routes"). Its press closes the picker, typed letters and all.
-    exit: true,
-    run: back,
-  };
-
-  const targetingClaims = (binding: string) =>
-    allButCommandReference(binding) &&
-    !bindings(readAtom, PAGE_SEARCH).includes(binding);
-
-  const TARGET_HINT_TYPE: Command = {
-    id: "target.picker.hint.type",
-    touch: false,
-    keys: HINT_KEYS,
-    label: "a–z",
-    title: "type hint",
-    travels: true,
-    when: hints.offered,
-    runKey: hints.type,
-  };
-
-  const TARGET_PICKER_SCOPE: Scope = {
-    title: "In the target picker",
-    says: "Select",
-    escape: "inner",
-    at: (get) => get(pickerMode.atom) === "hints",
-    // The page owns search, even when target hints are standing over it. Exempt the
-    // binding read from that row so one declaration drives both entry routes and every
-    // keyboard projection.
-    claims: targetingClaims,
-    onMiss: (binding) => {
-      hints.reportMiss([...hints.prefix(), spell(binding)]);
-    },
-    rows: [
-      TARGET_HINT_TYPE,
-      ...hints.walkRows({
-        id: "target.picker.hint",
-        choose: {
-          title: "choose target",
-        },
-      }),
-      TARGETING_LETTER,
-      TARGETING_BACK,
-    ],
-  };
-
   // What Select mode says beside its words as it stands up: its own keys and search's,
-  // which the page still answers over the hints, read off their rows (`saying`).
-  const choosingKeys = () => saying([...TARGET_PICKER_SCOPE.rows, PAGE_SEARCH]);
-  // The page's `c`, declared where commenting is (surface.js), which a chosen match is
-  // selected for.
-  const commentRows = () =>
-    pageScopes().flatMap((scope) =>
-      scope === ELEMENTS ? [] : scope.rows.filter((row) => row.id === "comment.create"),
-    );
-
-  const PAGE_SEARCH_SCOPE: Scope = {
-    title: "In page search",
-    escape: "inner",
-    at: pageSearchOpen,
-    claims: targetingClaims,
-    rows: [
-      {
-        id: "page.search.match.select",
-        keys: ["Enter"],
-        title: "select match",
-        travels: true,
-        // A finger presses the marked match itself (`pressMatch`).
-        touch: false,
-        when: searchStands,
-        run: chooseMatch,
-      },
-      {
-        id: "page.search.match.walk",
-        keys: ["Tab", "Shift+Tab"],
-        touch: false,
-        routes: [
-          {
-            id: "page.search.match.previous",
-            binding: "Shift+Tab",
-            title: "Go to the previous search match",
-            control: searchPanel.previous,
-          },
-          {
-            id: "page.search.match.next",
-            binding: "Tab",
-            title: "Go to the next search match",
-            control: searchPanel.next,
-          },
-        ],
-        title: "matches",
-        repeat: true,
-        travels: true,
-        when: searchStands,
-      },
-      TARGETING_BACK,
-    ],
-  };
+  // which the page still answers over the hints, read off the reading (`sayKeys`).
+  const choosingKeys = (get: AtomRead) =>
+    sayKeys(get, ({ scope }) => scope === "target picker");
+  // What a chosen match says it can do next: search again from it, or comment on it with
+  // the page's `c`, declared where commenting is (surface.js).
+  const SELECTED_SAID = ({ scope, command }: KeyAddress) =>
+    scope === "page" &&
+    ["page.search.next", "page.search.previous", "comment.create"].includes(command);
 
   const openTargetPicker = () => setTargetPicker(true);
   const closeTargetPicker = (restore = false) => {
@@ -1128,43 +1214,65 @@ export function createTargetPicker({
     hints.mount();
     document.addEventListener(LAYOUT, refreshMatchWalk);
   }
-  pageScope("page search", PAGE_SEARCH_SCOPE);
-  pageScope("target picker", TARGET_PICKER_SCOPE);
-  // The page itself is already a Comment target; `s` plus a hint names a more particular
-  // one. Either route opens Comment, while reactions wait for a target. The leaf menu's
-  // Annotations lists it for every pointer. The user chose this over
-  // listing it only where no keyboard is there to press `s`: a mouse user who never
-  // learns `s` has no visible way to comment on a whole widget or picture, since
-  // selecting words picks neither. They set aside a row at the menu's top level for
-  // Annotations. It is named Select mode beside Draw and Design mode, as the
-  // user chose over Comment on an element.
-  pageCommand({
-    id: "target.picker.open",
-    keys: ["s"],
-    description: (get) =>
-      bindings(get, TARGET_HINT_TYPE).length
-        ? "Choose an element by pressing it or typing its hint, then comment"
-        : "Choose an element by pressing it or browsing targets with Tab and Enter, then comment",
-    title: "select mode",
-    touch: "Select mode",
-    menu: "annotate",
-    when: canChoose,
-    run: openTargetPicker,
-  });
-  pageCommand(PAGE_SEARCH);
-  pageCommand(REPEAT_PAGE_SEARCH);
+  // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
+  function pressRow(
+    command: string,
+    binding: string | null,
+    say: NotificationsService,
+  ) {
+    const searchStep = (direction: Step) => {
+      if (searchStands(readAtom)) moveMatch(direction);
+    };
+    switch (command) {
+      case "target.picker.open":
+        openTargetPicker();
+        break;
+      case "page.search.open":
+        openPageSearch();
+        break;
+      case "page.search.next":
+      case "page.search.previous":
+        if (repeatedSearch) repeatSearch(command === "page.search.next" ? 1 : -1);
+        else say.notice("No search to repeat");
+        break;
+      case "target.picker.hint.type":
+        if (binding === null) return;
+        hints.type(binding, say);
+        break;
+      case "target.picker.hint.miss":
+        if (binding === null) return;
+        hints.reportMiss([...hints.prefix(), spell(binding)], say);
+        break;
+      case "targeting.letter.back":
+        hints.backOneLetter(say);
+        break;
+      case "targeting.back":
+        back();
+        break;
+      case "page.search.match.select":
+        chooseMatch();
+        break;
+      case "page.search.match.next":
+        searchStep(1);
+        break;
+      case "page.search.match.previous":
+        searchStep(-1);
+        break;
+      default:
+        hints.pressWalk(command, say);
+    }
+  }
 
   return {
     visibleTargets,
     chooseTarget,
-    // The map, not the mode: a direct slash opens the mode for search alone, and the map
-    // stands while the mode shows the hints.
-    choosing: (get: AtomRead) => get(pickerMode.atom) === "hints",
+    choosing: choosingTarget,
     paintTargetPickerHints,
     targetPickerOpen,
     pageSearchOpen,
     search,
     closeTargetPicker,
     mount,
+    pressRow,
   };
 }

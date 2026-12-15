@@ -138,6 +138,98 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
     assert last == {"pages": [], "do": []}
 
 
+@pytest.mark.parametrize("preview", [False, True], ids=["page", "preview"])
+def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
+    """A page's row counts the asks On Me holds, which the session's name, its
+    Claude Code band and `leaf page list` read. A developer preview's row counts
+    none, since its asks are test material, while its own On Me still lists them."""
+    publish(claimed)
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "title": "Runner image",
+            "text": "Should the runner image pin its Node version?",
+            "obligation": True,
+        },
+    )
+    if preview:
+        service_model.PREVIEW.write(
+            claimed / schema_model.PREVIEW_FILE,
+            {
+                "example": "review-a-plan",
+                "checkout": "leaf",
+                "interaction": "user",
+                "started": "2026-12-13T00:00:00+00:00",
+                "input": {"source": "s", "authored": "a"},
+            },
+        )
+    serving(claimed, 1)
+    server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
+    [(_, row)] = presence_model.live_leaves({claimed.resolve()})
+    assert (row["on_user"], row["on_user_names"]) == (
+        (0, []) if preview else (1, ["Runner image"])
+    )
+    assert len(page_state(claimed)["browser"]["views"]["1"]["queues"]["on_user"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "on_me", "restarting", "first", "last"),
+    [
+        ("Fix the build", 2, False, "🍃2 Fix the build", None),
+        ("🍃1 Fix the build", 0, False, "Fix the build", "Fix the build"),
+        ("🍃2 Fix the build", 2, True, None, "Fix the build"),
+    ],
+    ids=["counted", "cleared", "restarting"],
+)
+def test_pages_follower_lists_the_name_that_shows_on_me(
+    claimed, monkeypatch, capsys, name, on_me, restarting, first, last
+):
+    """Under Claude Code the follower lists the name the session takes to show how
+    much is On Me on its pages, only where its name must change, down to the name
+    without Leaf's count once the session holds no page. A page whose server has
+    published no row yet, as after a restart, leaves the name as it is."""
+    record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    cleanup_model.write_json(
+        record,
+        {
+            "pid": os.getpid(),
+            "sessionId": "s1",
+            "status": "idle",
+            "statusUpdatedAt": int(time.time() * 1000),
+            "name": name,
+        },
+    )
+    leaf = {
+        "page_key": "k",
+        "url": "http://127.0.0.1:1/?t=k",
+        "title": "Release",
+        "on_user": on_me,
+        "on_user_names": [],
+        "threads": {"open": 0, "unread": 0},
+        "activity": {},
+    }
+    if restarting:
+        serving(claimed, 1)
+    else:
+        monkeypatch.setattr(
+            presence_model, "live_leaves", lambda _held: [(claimed, leaf)]
+        )
+
+    def release(_marks, _timeout):
+        sessions_model.end_session("s1")
+
+    monkeypatch.setattr(file_changes_model, "wait", release)
+    hooks_model.cmd_pages({"session_id": "s1"})
+    listed, released = map(json.loads, capsys.readouterr().out.splitlines())
+    assert listed.get("title") == first
+    assert listed["pages"] == ([] if restarting else [{**leaf, "preview": False}])
+    assert released == {"pages": [], "do": [], **({"title": last} if last else {})}
+
+
 def test_pages_follower_lists_completions_whatever_its_pages_show(
     claimed, monkeypatch, capsys
 ):
@@ -806,7 +898,7 @@ def test_a_pointer_is_handed_once_per_turn_until_its_reader_confirms(
 
 
 def test_a_prompt_that_reopens_the_turn_lets_its_tool_boundary_point_again(
-    claimed, printing, capsys
+    claimed, printing, capsys, monkeypatch
 ):
     """Escape drops a prompt with its hook's pointer, and Claude Code submits it
     again into the same turn. Whether or not that prompt's own hook hands the input
@@ -835,8 +927,13 @@ def test_a_prompt_that_reopens_the_turn_lets_its_tool_boundary_point_again(
     turn_record = sessions_model.session_record("s1")
     assert turn_record is not None
     turn = turn_record["turn"]
-    time.sleep(0.002)  # `turn_opened` counts milliseconds
-    sessions_model.prompt_turn("s1")
+    # `turn_opened` counts milliseconds, so the reopening is dated a moment later.
+    reopened = (
+        datetime.fromisoformat(turn_record["turn_opened"]) + timedelta(milliseconds=1)
+    ).isoformat(timespec="milliseconds")
+    with monkeypatch.context() as clock:
+        clock.setattr(sessions_model, "now_iso", lambda: reopened)
+        sessions_model.prompt_turn("s1")
     turn_record_2 = sessions_model.session_record("s1")
     assert turn_record_2 is not None
     assert turn_record_2["turn"] == turn
@@ -1045,7 +1142,6 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     watch, outcome, passed = prompt_watch("p1", monkeypatch)
     assert outcome == []
 
-    time.sleep(0.01)
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     with transaction_model.PageTransaction(claimed) as page:
         assert [event["id"] for event in delivery_model.deliverable(page)] == updates
@@ -1069,8 +1165,8 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         finally:
             successor.release()
     else:
-        monkeypatch.setattr(session_model, "HOOK_TIMEOUT_S", 0.05)
-        time.sleep(0.1)
+        # No grace left: the dropped prompt's successor is already overdue.
+        monkeypatch.setattr(session_model, "HOOK_TIMEOUT_S", 0)
         retitled("Which ships first, and when")
         watch.join(timeout=STATED_TIMEOUT)
         [woke] = outcome
@@ -1114,7 +1210,6 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     server.refresh()
     assert nudged == []
 
-    time.sleep(0.01)
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     lease_path_4 = leases_model.waiter_lease_path(claimed, "s1")
     assert lease_path_4 is not None
@@ -1518,7 +1613,6 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
     assert asked["id"] in boundary["additionalContext"]
 
     assert outcome == []
-    time.sleep(0.01)
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     append_carried_log_record(
         claimed, {"kind": "error", "author": "page", "text": "moves the log"}

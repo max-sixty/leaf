@@ -8,12 +8,9 @@ import { WidgetBuilder } from "../../examples/dynamic-widgets.page/widgets/lf-wi
 test("One request starts two independent arms and a failed arm leaves the other working", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(WidgetBuilder, { exhibit: false });
-    // The tab keeps the words in the request field as the Model holds them
-    // (lf-widget-builder.js, `members`), and a submit leaves them.
-    assert.equal(story.model.draft, null);
+    // A widget with no id has no tab store to keep what is typed in.
     story.send({ _tag: "Typed", text: "Build a picker" }).expectNone();
     story.send({ _tag: "Submitted", input: "Build a picker", at: 12 });
-    assert.equal(story.model.draft, "Build a picker");
     const [leaf, html] = story.pending.map(({ command }) => command);
     assert.deepEqual(
       [leaf, html].map(({ args }) => args.input),
@@ -62,4 +59,23 @@ test("One request starts two independent arms and a failed arm leaves the other 
     });
     assert.equal(story.model.lanes.leaf.phase, "ready");
     story.expectNone();
+  }).pipe(Effect.scoped, Effect.runSync));
+
+// What the reader types in the request field is kept in the tab's store under the
+// widget's id, from which a reload restores it (lf-widget-builder.js, `keptDraft`).
+test("typing a request keeps it in the tab for a reload", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(WidgetBuilder, {
+      exhibit: false,
+      id: "builder",
+      scope: { kind: "page" },
+    });
+    story.send({ _tag: "Typed", text: "Build a clock" });
+    const [kept] = story.pending.map(({ command }) => command);
+    assert.equal(kept?.name, "leaf/Kept.set");
+    assert.deepEqual(kept?.args, {
+      arg: { id: "builder", name: "draft", scope: { kind: "page" } },
+      value: "Build a clock",
+    });
+    story.resolve(kept, undefined);
   }).pipe(Effect.scoped, Effect.runSync));

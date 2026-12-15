@@ -41,6 +41,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf.serving import server_rows as server_rows_model
+from leaf_dev.commands.preview import mark_preview
 
 DRIVER = Path(__file__).parents[1].joinpath("claude_code_driver.mjs")
 
@@ -69,6 +70,7 @@ class ClaudeCode:
         self.completions = queue.Queue()
         self.spawns = queue.Queue()
         self.environ = queue.Queue()
+        self.commands = queue.Queue()
         threading.Thread(target=self.route, daemon=True).start()
         self.pid = self.read()["pid"]
 
@@ -91,6 +93,8 @@ class ClaudeCode:
                 self.spawns.put(record["spawned"])
             elif "environ" in record:
                 self.environ.put(record["environ"])
+            elif "command" in record:
+                self.commands.put(record["command"])
             elif {"copied", "toast"} & record.keys():
                 self.pressed.put(record)
             else:
@@ -313,6 +317,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
         "on_user": 3,
         "on_user_names": ["Which route?", "Poll interval"],
         "threads": {"open": 2, "unread": 1},
+        "preview": False,
         "activity": {
             "presence": "here",
             "state": "running",
@@ -358,6 +363,107 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     )
     driven.send({"press": listed["less"]})
     band(folded)
+    driven.quit()
+
+
+@pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
+def test_the_module_renames_the_session_to_show_its_on_me_count(
+    spawn, sessionless, tmp_path, option
+):
+    """Where the user turns the plugin option on, the module renames the session
+    through `/rename` to the name the follower lists, which `claude agents` shows,
+    once however often the follower lists it before Claude Code holds it, and again
+    once the name loses the count after Claude Code held it. While a turn runs it
+    keeps the name the follower last listed and asks for it as the turn ends, so a
+    count that comes back during the turn renames nothing; off, it leaves the name
+    alone."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    page = {
+        "page_key": "k",
+        "url": "http://127.0.0.1:1/?t=k",
+        "title": "Release",
+        "on_user": 2,
+        "on_user_names": ["Which route?", "Poll interval"],
+        "threads": {"open": 0, "unread": 0},
+        "preview": False,
+        "activity": {
+            "presence": "here",
+            "state": "waiting",
+            "reason": None,
+            "detail": "",
+        },
+    }
+    bare, title = "Release notes", "🍃2 Release notes"
+    # Each listing as the follower prints it, the page titled for the band to tell
+    # them apart, with the turn events between: the name to take, again before
+    # Claude Code holds it, none once it does; in a turn, the count dropped and back;
+    # in the next, the count dropped; then, the turn over, the count again.
+    steps = [
+        ("Release one", title),
+        ("Release two", title),
+        ("Release three", None),
+        "turn.start",
+        ("Release four", bare),
+        ("Release five", None),
+        "turn.complete",
+        "turn.start",
+        ("Release six", bare),
+        "turn.complete",
+        ("Release seven", None),
+        ("Release eight", title),
+    ]
+    listings = [step for step in steps if isinstance(step, tuple)]
+    script = ["#!/bin/sh", 'case "$*" in *--pages*)']
+    for n, (shown, name) in enumerate(listings):
+        listed = {"pages": [{**page, "title": shown}], "do": []}
+        if name:
+            listed["title"] = name
+        if n:
+            script.append(
+                f"  while [ ! -e '{tmp_path / str(n)}' ]; do sleep 0.05; done"
+            )
+        script.append(f"  echo '{json.dumps(listed)}'")
+    launcher.write_text("\n".join([*script, "  exec sleep 60;;", "esac", ""]))
+    launcher.chmod(0o755)
+    driven = ClaudeCode(
+        spawn,
+        "cc-titled",
+        {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    renames = []
+    for step in steps:
+        if isinstance(step, str):
+            driven.emit(step, {"reason": "aborted"} if step == "turn.complete" else {})
+            driven.settle()
+            while not driven.commands.empty():
+                renames.append((step, driven.commands.get()))
+            continue
+        shown, _ = step
+        n = listings.index(step)
+        if n:
+            (tmp_path / str(n)).touch()
+        wait_for(
+            lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+            lambda band, shown=shown: any(
+                line[0].startswith(f"Leaf {shown}")
+                for line in band_lines(band["terminal"], "terminal")
+            ),
+            failure=f"the follower's listing for {shown} never arrived",
+        )
+        driven.settle()
+        while not driven.commands.empty():
+            renames.append((shown, driven.commands.get()))
+    assert renames == (
+        [
+            ("Release one", {"command": "rename", "args": title}),
+            ("turn.complete", {"command": "rename", "args": bare}),
+            ("Release eight", {"command": "rename", "args": title}),
+        ]
+        if option
+        else []
+    )
     driven.quit()
 
 
@@ -445,15 +551,20 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     on marked as a running module's: with `--if-claimed` at a prompt, a tool batch, a
     Stop and the start after a compaction but no other start; the PreToolUse hook
     before a `leaf` command alone, which names the prompt the session is on; and
-    `leaf session-end` as the session ends."""
+    `leaf session-end` as the session ends. It starts Leaf in its own copy, so the
+    hooks run after the agent removed the session's directory, as merging a worktree
+    from inside it does, where a start in that directory would fail."""
     context = json.dumps(
         {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
     )
     recording_launcher(
         tmp_path, f"case \"$*\" in *--if-claimed*) echo '{context}';; esac\n"
     )
+    removed = tmp_path / "merged-worktree"
     driven = ClaudeCode(
-        spawn, "cc-hooks", {"pluginRoot": str(tmp_path), "promptId": "p1"}
+        spawn,
+        "cc-hooks",
+        {"pluginRoot": str(tmp_path), "promptId": "p1", "cwd": str(removed)},
     )
     for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
         # The driver's bottom of the chain answers with the input it reached, so
@@ -692,6 +803,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
         "on_user": 0,
         "on_user_names": [],
         "threads": {"open": 0, "unread": 0},
+        "preview": False,
         "activity": {
             "presence": "here",
             "state": "waiting",
@@ -1269,6 +1381,45 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     own.settle()
     assert own.environ.empty()
     own.quit()
+
+
+def test_the_band_draws_no_line_for_a_developer_preview(
+    page_dir, initialized_page, monkeypatch, spawn, sessionless, tmp_path
+):
+    """A session shows the user a developer preview, such as an example for Leaf's
+    catalog, from a page they work on together, so the band draws no line for the
+    preview. The session still holds it, so its long commands are limited while the
+    preview is the only page it holds."""
+    preview = initialized_page(tmp_path / "preview", ())
+    mark_preview(Path("example.html"), preview, Path("leaf"), True, "authored")
+    driven = ClaudeCode(spawn, "cc-preview", {})
+    holding_page(driven, preview, monkeypatch)
+    server_id = read_record(preview / "service.json")["server_id"]
+    server_rows_model.RowPublisher(preview, server_id).refresh()
+    assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
+    driven.settle()
+    while not driven.bands.empty():
+        drawn = driven.bands.get()
+        assert all(band_lines(drawn[s], s) == [] for s in ("terminal", "desktop"))
+    claim_page(page_dir)
+    serving(page_dir, 2)
+    hosting_model.handoff_page(page_dir)
+    server_id = read_record(page_dir / "service.json")["server_id"]
+    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    server = server_model.running_server(page_dir)
+    assert server is not None
+    row = rows_model.ROW.read(rows_model.row_path(page_dir))
+    assert row is not None
+    line = [(f"Leaf {row['row']['title']}", server["url"])]
+    wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        lambda drawn: all(
+            band_lines(drawn[surface], surface) == line
+            for surface in ("terminal", "desktop")
+        ),
+        failure="the band never showed the working page alone",
+    )
+    driven.quit()
 
 
 def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(

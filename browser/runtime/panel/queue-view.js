@@ -7,9 +7,9 @@
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
    in `queue-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
    ticks stay subscribed and folded groups skip row derivation). Asked-message
-   `.lf-fp-asked.lf-fp-outlet` divs stay empty of drawn children so Leaf's reader
-   (`nominateAsked`, `panel-thread-controller.ts`) can mount `ThreadMessage` roots into them without Effect UI clearing
-   them on redraw.
+   `.lf-fp-asked.lf-fp-outlet` divs, each reported as an outlet (records/thread/outlets.js,
+   `OutletReport`), stay empty of drawn children so Leaf's reader can mount
+   `ThreadMessage` roots into them without Effect UI clearing them on redraw.
 
    Product decisions this view embodies:
    - Show placement: on a card, Show stands at the end of the card's first line, beside
@@ -34,6 +34,9 @@
      its place.
    - The latest outcome is visible until history opens. The plan can be inspected
      across owners without taking the place of the queue. */
+import { OutletReport } from "../records/thread/outlets.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { questionScope } from "../state/obligations/source.js";
 
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
@@ -52,6 +55,10 @@ import {
   VoiceWord,
 } from "./panel-helpers.js";
 
+// An item that asks a question carries the question's name, so its digits answer it from
+// the item as from the thread asking it (state/obligations/source.ts, `questionScope`).
+const askedHere = ({ obligationId }                                 ) =>
+  obligationId === null ? undefined : questionScope(obligationId);
 const PlanFace = Schema.Literals([
   "waiting",
   "running",
@@ -650,6 +657,30 @@ export const HoldCardSeat = Mount.make(
     }),
 );
 
+// The outlet Leaf's reader draws an asked message in, and its report of it
+// (records/thread/outlets.js, `OutletReport`), keyed `${keyed}:` thread and message.
+const askedOutlet =      (
+  h             ,
+  threadKey        ,
+  messageKey        ,
+  keyed = "outlet",
+)                      => {
+  const key = `${threadKey}:${messageKey}`;
+  const outlet = h.id("asked", key);
+  return [
+    h.div
+      .key(`${keyed}:${key}`)
+      .attr("id", outlet)
+      .class("lf-fp-asked lf-fp-outlet")
+      .attr("data-lf-thread", threadKey)
+      .attr("data-lf-message", messageKey),
+    OutletReport(h, {
+      key: `${keyed}-report:${key}`,
+      props: { outlet, part: "message", thread: threadKey, message: messageKey },
+    }),
+  ];
+};
+
 const queueItemView =      (
   h             ,
   item                ,
@@ -670,13 +701,7 @@ const queueItemView =      (
             .class("lf-fp-on-title")
             .children(headingNodes(h, item.heading)),
         );
-      parts.push(
-        h.div
-          .key(`outlet:${item.message.threadKey}:${item.message.messageKey}`)
-          .class("lf-fp-asked lf-fp-outlet")
-          .attr("data-lf-thread", item.message.threadKey)
-          .attr("data-lf-message", item.message.messageKey),
-      );
+      parts.push(...askedOutlet(h, item.message.threadKey, item.message.messageKey));
     } else if (item.prompt) {
       parts.push(
         h.h3
@@ -696,6 +721,7 @@ const queueItemView =      (
       .ref(PanelRowSectionRef.at(`card:${item.key}`))
       .onMount(HoldCardSeat())
       .class("lf-fp-on-item")
+      .attr(KEY_SCOPE, askedHere(item))
       .attr("data-lf-walk-key", `card:${item.key}`)
       .attr("data-lf-card", "")
       .attr("data-lf-answered", item.answered ? "" : undefined)
@@ -713,17 +739,15 @@ const queueItemView =      (
             show,
           ),
         rest,
-        item.carried.map((carried, index) =>
+        item.carried.flatMap((carried, index) =>
           carried.kind === "outlet"
-            ? h.div
-                .key(`carried:${carried.threadKey}:${carried.messageKey}`)
-                .class("lf-fp-asked lf-fp-outlet")
-                .attr("data-lf-thread", carried.threadKey)
-                .attr("data-lf-message", carried.messageKey)
-            : h.p
-                .key(`carried-prompt:${index}`)
-                .class("lf-fp-prompt")
-                .children(carried.text),
+            ? askedOutlet(h, carried.threadKey, carried.messageKey, "carried")
+            : [
+                h.p
+                  .key(`carried-prompt:${index}`)
+                  .class("lf-fp-prompt")
+                  .children(carried.text)                     ,
+              ],
         ),
         h.div.key("answers").class("lf-fp-answers").children(answers, discuss),
       );
@@ -757,6 +781,7 @@ const queueItemView =      (
   const section = h.section
     .key(item.key)
     .class("lf-fp-on-item")
+    .attr(KEY_SCOPE, askedHere(item))
     .attr("data-lf-list", item.list)
     .attr("data-lf-state", item.state)
     .attr("data-lf-key", item.key)
@@ -799,11 +824,7 @@ const queueItemView =      (
             .class("lf-fp-on-body")
             .children(
               item.message
-                ? h.div
-                    .key(`outlet:${item.message.threadKey}:${item.message.messageKey}`)
-                    .class("lf-fp-asked lf-fp-outlet")
-                    .attr("data-lf-thread", item.message.threadKey)
-                    .attr("data-lf-message", item.message.messageKey)
+                ? askedOutlet(h, item.message.threadKey, item.message.messageKey)
                 : item.prompt
                   ? h.p.key("prompt").class("lf-fp-prompt").children(item.prompt)
                   : null,

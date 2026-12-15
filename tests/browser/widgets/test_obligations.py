@@ -8,13 +8,13 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CURRENT_OBLIGATION,
+    KEYBOARD_HINT_REGISTRY,
     OBLIGATION_IN_A_CARD_PAGE,
     OBLIGATION_WITH_CONTEXT_PAGE,
     OBLIGATIONS_IN_ORDER,
     OBLIGATIONS_PAGE,
     SEATED_OBLIGATION_LAYER,
     SEATED_OBLIGATION_WIDGETS,
-    SHORT_SUGGESTION,
     SUGGESTION_IN_CONTEXT_PAGE,
     answered_comment,
     live_url,
@@ -44,7 +44,6 @@ from browser.widgets import (
     expect_accept_all,
     observe_live_region,
 )
-from leaf.source.render_checks import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -653,7 +652,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
     page.keyboard.press("Escape")
-    assert "m" in available_commands(page).get("queue.walk", [])
+    assert "m" in available_commands(page).get("queue.next", [])
 
     # Leaving the obligation takes the place off the count the way it takes the ring off the
     # page: a click into the prose is the user located nowhere in the list.
@@ -765,18 +764,17 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
 
     # Tab remains the complementary route into the widget's controls. Read after the
     # landing above, because a Tab onto a control below the fold scrolls to it and would
-    # take the arrival's own geometry with it. The obligation action context remains the same;
-    # its key badges may move to the shared chrome when Linux font metrics leave a local
-    # badge clipped, but the controls retain the same semantic routes.
+    # take the arrival's own geometry with it. The question's digits still answer it from
+    # the pick, which says them beside its own keys.
     page.keyboard.press("Tab")
     expect(page.locator("#storage-options .lf-pick").first).to_be_focused()
     picks = page.locator("#storage-options .lf-pick")
     expect(picks.nth(0)).to_have_attribute(
         "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 1"
     )
-    expect(picks.nth(1)).to_have_attribute(
-        "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 2"
-    )
+    # The other pick says only the digit that picks it from here: its own keys work on
+    # it alone.
+    expect(picks.nth(1)).to_have_attribute("aria-keyshortcuts", "2")
 
     # And nothing of the borrowed stop is left behind: PAGE_PAINT_ATTRIBUTES is the whole
     # of what the runtime may leave on an author's element, and `tabindex` is not in it.
@@ -800,7 +798,7 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
     expect(page.locator("#live-question-decision")).to_be_focused()
     assert active_digit_bindings(page) == "1–3"
     expect(
-        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#live-question lf-option .lf-key-badge:not(:empty)")
     ).to_have_text(["1", "2"])
 
     page.keyboard.press("2")
@@ -826,208 +824,79 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "reject")
 
 
-def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
-    browser, serve
-):
-    """An obligation digit aliases a command without replacing its focused widget binding."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    resized(page, 900, 900)
+# A widget that asks a question with three answers, by 1, 2 and 3 wherever the user is
+# in it, and has a command of its own by 3 on its Inspect button.
+DIGIT_PROBE = """\
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
 
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const suggestion = document.getElementById('sug');
-          const source = document.createElement('span');
-          const inspect = document.createElement('button');
-          inspect.id = 'inspect-action';
-          inspect.textContent = 'Inspect';
-          source.append(inspect);
-          suggestion.append(source);
-          setContributedCommands(source, { title: 'Suggestion action', rows: [
-            {
-              id: 'test.inspect',
-              keys: ['x', 'y'], contextKeys: ['3'],
-              control: inspect, bindingBadge: null,
-              label: 'I',
-              decision: true,
-              title: 'Inspect',
-              line: 'Inspect',
-              run: () => { inspect.dataset.activated = '1'; },
-            },
-          ] });
-        }"""
-    )
+const Message = UiSchema.TaggedEnum({ Ran: { what: Schema.String } });
 
-    inspect = page.get_by_role("button", name="Inspect")
-    page.keyboard.press("m")
-    expect(page.locator("#sug")).to_be_focused()
-    assert active_digit_bindings(page) == "1–3"
-    expect(inspect).to_have_attribute("aria-keyshortcuts", "3")
-    rendered(page)
-    assert sorted(
-        page.locator(
-            ".lf-command-binding-badges .lf-command-binding-badge"
-        ).all_text_contents()
-    ) == ["1", "2", "3"]
+const DigitProbe = Html.component({
+  name: 'DigitProbe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Array(Schema.String),
+  message: Message,
+}).make({
+  init: () => [],
+  update: { Ran: ($, { what }) => [...$.model, what] },
+  view: (h, ran) =>
+    drawRoot(h, (root) => root.children(withKeys(
+      h,
+      {
+        title: 'Inspect control',
+        rows: [
+          ...['1', '2', '3'].map((digit) => ({
+            id: `probe.answer-${digit}`, title: `Answer ${digit}`, decision: true,
+            contextKeys: [digit], message: Message.Ran({ what: `answer ${digit}` }),
+          })),
+          { id: 'probe.local-three', keys: ['3'], title: 'Run the local third command',
+            message: Message.Ran({ what: 'local three' }) },
+        ],
+      },
+      (keys) =>
+        h.div.style({ display: 'contents' }).children(
+          keys.scope(h.button.attrs(offerAttributes('button', ''))).children('Inspect'),
+          h.output.attrs(offerAttributes('output', '')).children(ran.join(', ')),
+        ),
+    ))),
+});
 
-    # The obligation's third route invokes the original command. Once the command's own control
-    # is focused, both equivalent intrinsic bindings and the independent obligation digit remain
-    # reachable routes to that command.
-    page.keyboard.press("3")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-    inspect.focus()
-    rendered(page)
-    assert set(inspect.get_attribute("aria-keyshortcuts").split()) == {"x", "y", "3"}
-    assert {"x", "y"} <= set(available_commands(page)["test.inspect"])
-    rendered(page)
-    assert sorted(
-        page.locator(
-            ".lf-command-binding-badges .lf-command-binding-badge"
-        ).all_text_contents()
-    ) == ["1", "2", "3"]
-    page.keyboard.press("y")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-
-    # A nearer dead declaration removes only x. The route snapshot keeps y rather than
-    # collapsing the command's equivalent bindings into whichever one came first.
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const inspect = document.getElementById('inspect-action');
-          setContributedCommands(inspect, { title: 'Inspect control', rows: [{
-            id: 'test.dead-local-x', keys: ['x'],
-            title: 'Run an unavailable local command',
-            line: 'unavailable local command', when: () => false,
-            run: () => { inspect.dataset.deadLocalX = '1'; },
-          }] });
-        }"""
-    )
-    rendered(page)
-    assert set(inspect.get_attribute("aria-keyshortcuts").split()) == {"y", "3"}
-    reaching = set(available_commands(page)["test.inspect"])
-    assert "y" in reaching and "x" not in reaching, reaching
-    page.keyboard.press("x")
-    expect(inspect).not_to_have_attribute("data-dead-local-x", "1")
-    expect(inspect).not_to_have_attribute("data-activated", "1")
-    page.keyboard.press("y")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-    page.keyboard.press("3")
-    expect(inspect).to_have_attribute("data-activated", "1")
-
-    # On the command's own control, the reference shows the one key of the command's
-    # own that still works there, beside the obligation's digit, which presses the same
-    # control; once the nearer declaration goes, both of its own keys work, and it
-    # wears the command's keycap override for them, its contextual and intrinsic
-    # bindings still one command identity.
-    page.keyboard.press("?")
-    focused_inspect = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
-    )
-    expect(focused_inspect.locator("kbd")).to_have_text(["y", "3"])
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-command-reference")).to_be_hidden()
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          setContributedCommands(document.getElementById('inspect-action'), null);
-        }"""
-    )
-    inspect.focus()
-    page.keyboard.press("?")
-    expect(focused_inspect.locator("kbd")).to_have_text(["I", "3"])
+export default defineWidget('lf-keyboard-probe', DigitProbe);
+"""
 
 
 def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):
-    """A focused widget digit suppresses its obligation alias without taking other digits.
-    A command whose computed title is not text is refused in that command's name."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const suggestion = document.getElementById('sug');
-          const inspect = document.createElement('button');
-          inspect.textContent = 'Inspect';
-          suggestion.append(inspect);
-          setContributedCommands(inspect, { title: 'Inspect control', rows: [
-            {
-              id: 'test.inspect', keys: ['1'], contextKeys: ['3'], control: inspect, label: 'I',
-              decision: true, title: 'Inspect', line: 'Inspect',
-              run: () => { inspect.dataset.activated = '1'; },
-            },
-            {
-              id: 'test.local-three', keys: ['3'],
-              title: 'Run the local third command', line: 'local three',
-              run: () => { inspect.dataset.localThree = '1'; },
-            },
-          ] });
-        }"""
+    """A digit a widget gives a command of its own, where the user is on the element it
+    stands on, takes that digit from the question's answer and no other digit."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a local digit",
+                '<h1>Digits</h1><lf-group id="question" label="Which answer?">'
+                '<h2 id="question-h">Which answer?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": DIGIT_PROBE},
+        ),
     )
-
     inspect = page.get_by_role("button", name="Inspect")
+    ran = page.locator("#probe output")
     page.keyboard.press("m")
-    # The control's own scope names its keys wherever the user is located; the obligation adds
-    # the widget's explicitly declared digit that reaches it from the obligation.
-    expect(inspect).to_have_attribute("aria-keyshortcuts", "1 3")
-    inspect.focus()
-    expect(inspect).to_have_attribute("aria-keyshortcuts", "1 3")
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_text(["2"])
+    expect(page.locator("#question")).to_be_focused()
+    page.keyboard.press("3")
+    expect(ran).to_have_text("answer 3")
+    page.keyboard.press("Tab")
+    expect(inspect).to_be_focused()
+    commands = available_commands(page)
+    assert commands.get("probe.local-three") == ["3"], commands
+    assert "probe.answer-3" not in commands, commands
+    page.keyboard.press("3")
     page.keyboard.press("1")
-    expect(inspect).to_have_attribute("data-activated", "1")
-    inspect.evaluate("control => delete control.dataset.activated")
-    page.keyboard.press("3")
-    expect(inspect).to_have_attribute("data-local-three", "1")
-    expect(inspect).not_to_have_attribute("data-activated", "1")
-
-
-def test_an_obligation_alias_runs_the_original_command_in_its_own_scope(browser, serve):
-    """A projected digit enters through the widget command's own declaration, and the
-    layer it opens declares its own way out.
-
-    Nothing records which press opened the layer: Escape reads the layer standing in
-    front of the user, so the widget owning it owns the step that takes it off, and
-    that step is the same one whether the digit, the control, or a Tab put the user
-    inside."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-
-    page.evaluate(
-        """async () => {
-          const { setContributedCommands } = await window.__lfCheckApi();
-          const suggestion = document.getElementById('sug');
-          const control = document.createElement('button');
-          control.textContent = 'Configure';
-          const layer = document.createElement('div');
-          layer.id = 'test-command-layer';
-          layer.hidden = true;
-          const inside = document.createElement('button');
-          inside.textContent = 'Inside configuration';
-          layer.append(inside);
-          suggestion.append(control, layer);
-          setContributedCommands(control, { title: 'Configuration action', rows: [{
-            id: 'test.configure', keys: [], contextKeys: ['3'], control,
-            decision: true, title: 'Configure', line: 'configure',
-            run: () => { layer.hidden = false; inside.focus(); },
-          }] });
-          setContributedCommands(inside, { title: 'In the configuration layer', rows: [{
-            id: 'test.configure.close', keys: ['Escape'],
-            title: 'Close configuration', line: 'close configuration',
-            run: () => { layer.hidden = true; control.focus(); },
-          }] });
-        }"""
-    )
-
-    page.keyboard.press("m")
-    expect(page.locator("#sug")).to_be_focused()
-    page.keyboard.press("3")
-    expect(page.get_by_role("button", name="Inside configuration")).to_be_focused()
-    assert available_commands(page).get("test.configure.close") == ["Escape"]
-    page.keyboard.press("Escape")
-    expect(page.locator("#test-command-layer")).to_be_hidden()
-    expect(page.get_by_role("button", name="Configure")).to_be_focused()
+    expect(ran).to_have_text("answer 3, local three, answer 1")
 
 
 def test_obligation_action_binding_badges_use_the_available_card_action_seats(
@@ -1045,11 +914,8 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     resized(page, 900, 900)
 
     page.keyboard.press("m")
-    # Each option's badge in its own view, and the add field's in the group's.
-    selector = (
-        "#live-question :is(lf-option, .lf-another) "
-        "> .lf-key-badge[data-lf-binding-badge]"
-    )
+    # Each option's digit in its own view, and the add field's in the group's.
+    selector = "#live-question :is(lf-option, .lf-another) > .lf-key-badge:not(:empty)"
     item = page.locator(selector)
     expect(item).to_have_count(3)
     # In the order they stand down the group.
@@ -1099,7 +965,7 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     page.keyboard.press("Tab")
     expect(submit).to_be_focused()
     assert page.evaluate("window.__addEmptyBeforeFrame") is False
-    binding_badge = addition.locator("> .lf-key-badge[data-lf-binding-badge]")
+    binding_badge = addition.locator("> .lf-key-badge:not(:empty)")
     expect(binding_badge).to_be_visible()
     expect(submit).to_be_visible()
     badge_box = binding_badge.bounding_box()
@@ -1122,115 +988,15 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     ).to_have_count(0)
 
 
-def test_obligation_actions_replace_unusable_package_binding_badge_faces(
-    browser, serve
-):
-    """Disconnected, shared, covered, and clipped faces use core binding badges."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    resized(page, 900, 900)
-
-    page.evaluate(
-        """async () => {
-           const { setContributedCommands } = await window.__lfCheckApi();
-           const source = document.getElementById('sug');
-           const face = (id, top) => {
-             const bindingBadge = document.createElement('span');
-             bindingBadge.id = id;
-             bindingBadge.className = 'lf-key-badge';
-             bindingBadge.style.cssText = `position: fixed; left: 90px; top: ${top}px;`;
-             return bindingBadge;
-           };
-           let nextKey = 3;
-           const add = (id, top, bindingBadge) => {
-             const control = document.createElement('button');
-            control.id = id;
-            control.textContent = id;
-            control.style.cssText = `position: fixed; left: 560px; top: ${top}px;`;
-            source.append(control);
-            setContributedCommands(control, { title: id, rows: [{
-               id: `test.${id}`, keys: [], contextKeys: [String(nextKey++)], control, bindingBadge,
-              decision: true, title: `Activate ${id}`, line: id,
-              run: () => { control.dataset.activated = '1'; },
-            }] });
-          };
-
-           add('disconnected-face', 220, face('detached-binding-badge', 100));
-           const shared = face('shared-binding-badge', 120);
-          source.append(shared);
-          add('shared-face-one', 300, shared);
-          add('shared-face-two', 380, shared);
-           const covered = face('covered-binding-badge', 200);
-          source.append(covered);
-          const cover = document.createElement('span');
-           cover.id = 'binding-badge-cover';
-          cover.style.cssText =
-            'position: fixed; left: 90px; top: 200px; width: 24px; height: 24px;' +
-            ' z-index: 2; background: black;';
-          source.append(cover);
-          add('covered-face', 460, covered);
-          const clip = document.createElement('span');
-          clip.id = 'binding-badge-clip';
-          clip.style.cssText =
-            'position: fixed; left: 90px; top: 240px; width: 24px; height: 8px;' +
-            ' overflow: hidden;';
-          const clipped = document.createElement('span');
-          clipped.id = 'clipped-binding-badge';
-          clipped.className = 'lf-key-badge';
-          clipped.style.cssText = 'position: absolute; left: 0; top: 0;';
-          clip.append(clipped);
-          source.append(clip);
-          add('clipped-face', 540, clipped);
-        }"""
-    )
-
-    # The obligation's bindings are chrome, painted on the frame after the press that enters it.
-    page.keyboard.press("m")
-    for control, binding in (
-        ("#disconnected-face", "3"),
-        ("#shared-face-one", "4"),
-        ("#shared-face-two", "5"),
-        ("#covered-face", "6"),
-        ("#clipped-face", "7"),
-    ):
-        expect(page.locator(control)).to_have_attribute("aria-keyshortcuts", binding)
-    expect(page.locator("#shared-binding-badge[data-lf-binding-badge]")).to_have_count(
-        0
-    )
-    expect(page.locator("#covered-binding-badge[data-lf-binding-badge]")).to_have_count(
-        0
-    )
-    expect(page.locator("#clipped-binding-badge[data-lf-binding-badge]")).to_have_count(
-        0
-    )
-    for binding in ("3", "4", "5", "6", "7"):
-        expect(
-            page.locator(
-                ".lf-command-binding-badges .lf-command-binding-badge",
-                has_text=binding,
-            )
-        ).to_have_count(1)
-    # A covered or clipped face's chip takes the face's place, which the widget chose,
-    # rather than its control's corner, where a field's chip covered its first words.
-    for face, binding in (
-        ("#covered-binding-badge", "6"),
-        ("#clipped-binding-badge", "7"),
-    ):
-        seat = page.locator(face).bounding_box()
-        chip = page.locator(
-            ".lf-command-binding-badges .lf-command-binding-badge", has_text=binding
-        ).bounding_box()
-        assert abs(chip["x"] + chip["width"] / 2 - seat["x"] - seat["width"] / 2) <= 1
-        assert abs(chip["y"] + chip["height"] / 2 - seat["y"] - seat["height"] / 2) <= 1
-
-
 def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
-    """A binding badge that reaches the floating panel's row yields to it."""
+    """A question's digit that reaches the floating panel's row stands beneath it, so the
+    row's words and controls stay whole over the page."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
     # Narrow enough that the panel's row, which stands centred at the window's foot,
-    # spans the leading edge the badges stand at.
+    # spans the leading edge the digits stand at.
     resized(page, 480, 520)
 
-    # The first obligation uses titled cards, whose trailing binding badges cannot meet the
+    # The first obligation uses titled cards, whose trailing digits cannot meet the
     # panel's row. Step to the compact row obligation, where both occupy the leading edge.
     #
     # The walk arrives and then travels, in that order and in one task, so the arrival is
@@ -1238,60 +1004,43 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
     # same for a page that has finished travelling and one whose asynchronous reveal has
     # not started it, and the second answer is the one that loses this test: the geometry
     # below is measured where the walk began, the scroll it computes is issued there, and
-    # the travel then lands on top of it with the badge back above the bar.
+    # the travel then lands on top of it with the digit back above the bar.
     page.keyboard.press("m")
     expect(page.locator("#cards-decision")).to_be_focused()
     scroll_settled(page)
     page.keyboard.press("m")
     expect(page.locator("#rows-decision")).to_be_focused()
     scroll_settled(page)
-    expect(
-        page.locator("#rows lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_text(["1", "2"])
-    # Put the second row's badge one pixel into the panel row's band. The first stays a
-    # row above it, so a placement pass that reserves the legend keeps one and removes
-    # the other. Calculate the scroll from their current boxes rather than pinning the
-    # fixture to today's spacing.
+    digits = page.locator("#rows lf-option .lf-key-badge:not(:empty)")
+    expect(digits).to_have_text(["1", "2"])
+    # Put the second row's digit one pixel into the panel row's band. Calculate the
+    # scroll from their current boxes rather than pinning the fixture to today's spacing.
     page.evaluate(
         """() => {
-          const badges = [...document.querySelectorAll('#rows lf-option')]
-            .map((option) => option.querySelector('.lf-key-badge[data-lf-binding-badge]'))
-            .filter(Boolean);
-          const last = badges[badges.length - 1].getBoundingClientRect();
+          const last = [...document.querySelectorAll('#rows lf-option .lf-key-badge')]
+            .filter((digit) => digit.textContent).at(-1).getBoundingClientRect();
           const line = document.querySelector('.lf-fp-row').getBoundingClientRect();
           scrollTo(0, scrollY + last.top - line.top - 1);
         }"""
     )
     scroll_settled(page)
-    expect(
-        page.locator("#rows lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_count(1)
-    geometry = page.evaluate(
-        """() => {
-          const read = node => {
-            const box = node.getBoundingClientRect();
-            return {left: box.left, right: box.right, top: box.top, bottom: box.bottom};
-          };
-          return {
-            line: read(document.querySelector('.lf-fp-row')),
-            // The page's badges, the groups' and options' among them.
-            chips: [...document.querySelectorAll(
-                '.lf-command-binding-badges .lf-command-binding-badge, [data-lf-binding-badge]'
-              )]
-              .filter(node => node.checkVisibility({visibilityProperty: true})).map(read),
-          };
+    # What is drawn at a point the digit and the row share. A digit takes no pointer, so
+    # it is made to take one for the probe, or the hit test would pass through it.
+    reading = digits.last.evaluate(
+        """digit => {
+          const box = digit.getBoundingClientRect();
+          const line = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const left = Math.max(box.left, line.left), right = Math.min(box.right, line.right);
+          const top = Math.max(box.top, line.top), bottom = Math.min(box.bottom, line.bottom);
+          if (left >= right || top >= bottom) return {shared: false};
+          digit.style.pointerEvents = 'auto';
+          const drawn = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          digit.style.pointerEvents = '';
+          return {shared: true, digit: drawn === digit,
+                  panel: Boolean(drawn?.closest('.lf-floating-panel'))};
         }"""
     )
-    assert geometry["chips"], (
-        "the fixture did not leave an obligation binding badge on screen"
-    )
-    assert all(
-        chip["right"] <= geometry["line"]["left"]
-        or geometry["line"]["right"] <= chip["left"]
-        or chip["bottom"] <= geometry["line"]["top"]
-        or geometry["line"]["bottom"] <= chip["top"]
-        for chip in geometry["chips"]
-    ), geometry
+    assert reading == {"shared": True, "digit": False, "panel": True}, reading
 
 
 def walked_to(page, key, target):
@@ -1791,3 +1540,42 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
     # answer before either guard runs, so with the wrong reading at this door the press
     # reads exactly as it does here and the log stays empty.
     assert [event["action"] for event in actions(serve.page_dir)] == ["settle"]
+
+
+QUESTION_PAGE = leaf_page(
+    "question keys",
+    """<h1 id="title">Release</h1>
+<lf-group id="ship-ask" label="Ship when?">
+<lf-options id="ship">
+  <lf-option id="ship-friday" label="Friday" recommended>Friday</lf-option>
+  <lf-option id="ship-wait" label="Wait a week">Wait a week</lf-option>
+</lf-options>
+</lf-group>
+<p id="after">After the question.</p>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_question_s_digits_answer_it_from_anywhere_in_its_widget(
+    request, serve, engine
+):
+    """A question's answers are its widget's keys wherever the user is in the widget:
+    each option wears its digit while the user is there, and a digit picks its option
+    from another option's mark. Away from the widget the digits show nothing and run
+    nothing, so a digit typed elsewhere is the page's."""
+    page = open_page(request.getfixturevalue(engine), serve(QUESTION_PAGE))
+    badges = page.locator("#ship lf-option > .lf-key-badge")
+    expect(page.locator("#ship")).to_have_attribute(
+        "data-lf-key-scope", "question:widget:ship"
+    )
+    page.locator("#after").click()
+    page.keyboard.press("2")
+    expect(badges).to_have_text(["", ""])
+    expect(page.locator("#ship-wait")).not_to_have_attribute("selected", "")
+
+    page.locator("#ship-friday .lf-pick").focus()
+    expect(badges).to_have_text(["1", "2"])
+    page.keyboard.press("2")
+    round_trip(page)
+    expect(page.locator("#ship-wait")).to_have_attribute("selected", "")
+    expect(page.locator("#ship-friday .lf-pick")).to_be_focused()

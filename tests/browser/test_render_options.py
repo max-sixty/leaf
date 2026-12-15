@@ -351,7 +351,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
-    hints = group.locator(".lf-key-badge[data-lf-binding-badge]")
+    hints = group.locator(".lf-key-badge:not(:empty)")
     down = """es => es.map(e => { const r = e.getBoundingClientRect();
                                 return [e.textContent, r.x, r.y]; })
                      .sort((a, b) => a[2] - b[2])"""
@@ -935,14 +935,13 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
                 "answers rather than as one of them"
             )
 
-    with subtests.test("a picked cell rings every side alike"):
-        # A pick rings its cell in the user's green (`--lf-ok`) inside its edge. A hairline
-        # cast over the next cell lay over the ring's lower edge and left it half as thick
-        # as the other three, reading as the grey divider rather than the pick's edge;
-        # standing the pick above its neighbours only moved the cut onto the pick above
-        # it when two adjacent rows were taken. Counted in pixels down the picked cell's
-        # middle and across its top, on a card and on joined rows, with a row taken
-        # beside another.
+    with subtests.test(
+        "picked card rings every side; multiple bare rows show checkbox only"
+    ):
+        # Titled cards and single-pick rows stand on `--lf-ok-wash` and ring their cell
+        # in `--lf-ok` inside every edge; multiple-choice bare-label rows show selection
+        # in their filled green check on neutral `--lf-card` ground and still take the
+        # hover wash.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
@@ -994,7 +993,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
 
             return edge_run(inked), edge_run(inked[::-1])
 
-        for option in ("#c-redis", "#r-drill", "#r-rotate"):
+        def measure_edges(option):
             box = page.locator(option).bounding_box()
             mid_x = round(box["x"] + box["width"] / 2)
             # Above the cell's words and its mark, which a row hangs at its start.
@@ -1010,10 +1009,34 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
                     "height": 1,
                 }
             )
-            assert top == bottom == left == right > 0, (
-                f"{option}'s ring is {top}px at the top, {bottom}px at the bottom, "
-                f"{left}px on the left and {right}px on the right"
+            return top, bottom, left, right
+
+        top, bottom, left, right = measure_edges("#c-redis")
+        assert top == bottom == left == right > 0, (
+            f"#c-redis's ring is {top}px at the top, {bottom}px at the bottom, "
+            f"{left}px on the left and {right}px on the right"
+        )
+        card_ground = token_colour(page, "--lf-card")
+        for option in ("#r-drill", "#r-rotate"):
+            top, bottom, left, right = measure_edges(option)
+            assert top == bottom == left == right == 0, (
+                f"multiple bare row {option} drew a ring: {(top, bottom, left, right)}"
             )
+            assert (
+                page.locator(option).evaluate(
+                    "el => getComputedStyle(el).backgroundColor"
+                )
+                == card_ground
+            )
+            assert_selected_mark(page.locator(f"{option} .lf-pick"))
+        page.locator("#r-drill").hover()
+        assert (
+            page.locator("#r-drill").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            != card_ground
+        ), "a hovered ticked multiple bare row should take the aim wash"
+        page.mouse.move(0, 0)
 
 
 def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_sample(
@@ -1628,11 +1651,12 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     expect(page.locator("#job-heater[selected]")).to_have_count(1)
     expect(page.locator("#job-heater .lf-pick")).to_have_text("selected")
     assert page.locator("#job-heater .lf-pick").evaluate(hidden) == "0px"
-    # The control's accessible name carries the state and the authored option label;
-    # no visible status caption is added to the row.
+    # The control's accessible name carries the state and the authored option label,
+    # which leaves out the row's tag chip ("reversible") as every name does; no visible
+    # status caption is added to the row.
     assert (
         page.locator("#job-heater .lf-pick").get_attribute("aria-label")
-        == "selected: reversible Heat the bird bath, 2 of 3"
+        == "selected: Heat the bird bath, 2 of 3"
     )
 
 
@@ -1874,9 +1898,7 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
 
     page.keyboard.press("m")
     expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
-    expect(
-        page.locator("#routes lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_count(9)
+    expect(page.locator("#routes lf-option .lf-key-badge:not(:empty)")).to_have_count(9)
     opacity = "el => getComputedStyle(el).opacity"
     for index in range(1, 10):
         assert page.locator(f"#route-{index} .lf-pick").evaluate(opacity) == "0"
@@ -1954,7 +1976,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
     page.keyboard.press("2")
     expect(page.locator("#out-keys")).to_have_attribute("selected", "")
     round_trip(page)
-    own = "#outer > div > lf-options-done"
+    own = "#outer > lf-options-done"
     outer_done, inner_done = (
         page.locator(f"{own} .lf-done"),
         page.locator("#inner .lf-done"),
@@ -2142,14 +2164,14 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     assert page.evaluate("() => getSelection().toString()").strip()
     stop.locator(".lf-pick").hover()
     page.mouse.down()
-    expect(stop.locator(".lf-key-badge")).to_have_attribute("data-lf-binding-badge", "")
+    expect(stop.locator(".lf-key-badge")).to_have_text(re.compile(r"\S"))
     page.mouse.up()
     expect(stop).to_have_attribute("selected", re.compile(".*"))
 
     # The group's digits show now, the Add field's in the field's end corner. A press
     # there is the field's, which a digit that took the press would leave unfocused.
     digit = page.locator("#retry .lf-another > .lf-key-badge")
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
     seat = digit.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#retry .lf-another leaf-text")).to_be_focused()
@@ -2267,7 +2289,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(day.locator(".lf-pick")).to_be_focused()
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
 
     day_row, day_seat = day.bounding_box(), day.locator(".lf-key-badge").bounding_box()
     row, seat = night.bounding_box(), digit.bounding_box()
@@ -2280,10 +2302,10 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.mouse.click(seat["x"] + seat["width"] / 2, row["y"] + row["height"] - 4)
     expect(night).to_have_attribute("selected", re.compile(".*"))
     expect(mark).to_be_focused()
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
 
     add = page.locator("#when .lf-another > .lf-key-badge")
-    expect(add).to_have_attribute("data-lf-binding-badge", "")
+    expect(add).to_have_text(re.compile(r"\S"))
     seat = add.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#when .lf-another leaf-text")).to_be_focused()
@@ -2323,9 +2345,20 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(page.locator("#wh-day .lf-pick")).to_be_focused()
-    expect(page.locator("#wh-day")).to_have_attribute(
-        "data-lf-control-focus-visible", ""
-    )
+    expect(page.locator("#wh-day")).to_have_css("outline-style", "solid")
+    rendered(page)
+    ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    edges = mark_edges(page, "wh-day", ring_ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+def test_a_single_pick_bare_row_rings_every_side_alike(browser, serve):
+    """A single-pick joined bare-label row keeps its 1.5px `--lf-ok` contour on every
+    side, unlike `multiple` bare rows which stay ringless so adjacent ticks don't double."""
+    page = open_page(browser, serve(ROW_OPTIONS_PAGE))
+    page.locator("#wh-day .lf-pick").click()
+    expect(page.locator("#wh-day")).to_have_attribute("selected", "")
+    page.locator("h1").click()
     rendered(page)
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)
@@ -3053,7 +3086,7 @@ def test_a_thread_obligations_done_press_keeps_its_keys_and_one_workflow(
     # one stands), and its badge says the same digit ARIA names.
     expect(done).to_have_attribute("aria-keyshortcuts", re.compile(r"^\d$"))
     digit = done.get_attribute("aria-keyshortcuts")
-    expect(done.locator(".lf-key-badge[data-lf-binding-badge]")).to_have_text(digit)
+    expect(done.locator(".lf-key-badge:not(:empty)")).to_have_text(digit)
     frame = question.bounding_box()
     done_row = question.locator("lf-options-done").bounding_box()
     assert frame["y"] + frame["height"] - done_row["y"] - done_row[
@@ -3093,7 +3126,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
           const badge = o.querySelector('.lf-key-badge');
           const pick = o.querySelector('.lf-pick').getBoundingClientRect();
           const box = badge.getBoundingClientRect();
-          return {worn: badge.hasAttribute('data-lf-binding-badge'),
+          return {worn: badge.textContent !== '',
                   top: box.top - o.getBoundingClientRect().top,
                   seat: Math.abs(pick.height - box.height) < 1.5};
         })"""
@@ -3114,25 +3147,27 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
 
 
 def test_an_obligation_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk hangs an obligation control's digit off the control's upper-left corner. In
-    the notification playground at 1024px its Create button wraps under Reset and Copy,
-    8px below them, and a digit hung on that corner would stand over Reset's, so it
-    takes the first corner that stands over no other control."""
+    """The walk lights the digit a widget draws on its answer's control, on that
+    control's corner and over no other control. In the notification playground at
+    1024px its Create button wraps under Reset and Copy, 8px below them, so a digit
+    standing above the button's corner would cover theirs."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 1024, 768)
+    digit = page.locator('[data-lf-key-for="playground.choose"]')
+    expect(digit).to_be_hidden()
     page.keyboard.press("m")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    expect(chip).to_have_count(1)
-    reading = chip.evaluate(
-        """chip => {
-          const box = chip.getBoundingClientRect();
+    expect(digit).to_have_text("1")
+    expect(digit).to_be_visible()
+    reading = digit.evaluate(
+        """digit => {
+          const box = digit.getBoundingClientRect();
           const create = [...document.querySelectorAll('button')]
-            .find((b) => b.textContent.trim() === 'Create notification')
+            .find((b) => b.textContent.includes('Create notification'))
             .getBoundingClientRect();
           const hit = (r) => r.width && box.left < r.right && r.left < box.right
             && box.top < r.bottom && r.top < box.bottom;
           const others = [...document.querySelectorAll('main button')]
-            .filter((b) => b.textContent.trim() !== 'Create notification')
+            .filter((b) => !b.textContent.includes('Create notification'))
             .map((b) => b.getBoundingClientRect())
             .filter(hit);
           return {covers: others.length, touches: hit(create)};
@@ -3238,89 +3273,3 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
     )
     for shape in ("element", "paragraph"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
-
-
-def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
-    browser, serve, tmp_path
-):
-    """Settling a page pick via `leaf task status … done` without echoing `selected`
-    into markup keeps the pick in `<lf-options settled>`, `/versions/vN.html`, and
-    `--export`, and lets ⌘Z withdraw the pick cleanly."""
-    from click.testing import CliRunner
-
-    from leaf.commands import cli as cli_model
-
-    source = leaf_page(
-        "Rollout choice",
-        '<lf-group id="rollout-q" label="How should it roll out?">'
-        "<h2>How should it roll out?</h2>"
-        '<lf-options id="rollout">'
-        '<lf-option id="flag-first" label="Flag first">'
-        "<strong>Flag first</strong> Ship behind a flag.</lf-option>"
-        '<lf-option id="backfill-first" label="Backfill first">'
-        "<strong>Backfill first</strong> Run the backfill first.</lf-option>"
-        "</lf-options></lf-group>",
-    )
-    v1_url = serve(source)
-    page = open_page(browser, live_url(v1_url))
-    d = serve.page_dir
-
-    # User picks an option; no `selected` is written back into markup.
-    with sending(page, "the pick"):
-        page.locator("#backfill-first").click()
-    round_trip(page)
-    [pick] = [
-        event
-        for event in events_model.read_events(d)
-        if event["kind"] == "action" and event["widget"] == "rollout"
-    ]
-
-    # Agent marks the group `settled` without echoing `selected`, stamps v2, and
-    # settles the pick explicitly with `leaf task status … done`.
-    settled_source = source.replace(
-        '<lf-options id="rollout">', '<lf-options id="rollout" settled>'
-    )
-    stamp_page(d, settled_source, "Applied backfill-first")
-    wait_for_revision(page, 2)
-    done = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(d), pick["id"], "done"]
-    )
-    assert done.exit_code == 0, done.output
-    told(page)
-
-    # Settled row reads the pick from the log, not from markup.
-    settled_row = page.locator("#rollout .lf-settled")
-    expect(settled_row).to_contain_text("Settled: Backfill first")
-
-    # `/versions/v2.html` and `--export --runtime` also render the pick from the log.
-    pinned = open_page(
-        browser, v1_url.replace("/versions/v1.html", "/versions/v2.html")
-    )
-    expect(pinned.locator("#rollout .lf-settled")).to_contain_text(
-        "Settled: Backfill first"
-    )
-    pinned.close()
-
-    exported = tmp_path / "rollout-choice.html"
-    res = CliRunner().invoke(
-        cli_model.cli, ["page", "export", str(d), "--runtime", "-o", str(exported)]
-    )
-    assert res.exit_code == 0, res.output
-    offline = browser.new_page()
-    offline.goto(exported.as_uri(), wait_until="load")
-    wait_until_ready(offline, fixed_server=True)
-    expect(offline.locator("#rollout .lf-settled")).to_contain_text(
-        "Settled: Backfill first"
-    )
-    offline.close()
-
-    # ⌘Z Undo on the settled pick withdraws it cleanly from the log and UI.
-    page.keyboard.press("ControlOrMeta+z")
-    round_trip(page)
-    assert any(
-        event["kind"] == "undo" and event["undoes"] == pick["id"]
-        for event in events_model.read_events(d)
-    )
-    expect(settled_row).to_have_text("Settled")
-    settled_row.click()
-    expect(page.locator("#rollout lf-option[selected]")).to_have_count(0)

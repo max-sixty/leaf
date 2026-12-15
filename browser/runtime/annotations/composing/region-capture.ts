@@ -1,21 +1,21 @@
-/* Area capture is a bounded targeting mode; the selector and rasterizer load on demand.
+/* Area capture is a bounded targeting mode. It stands, with the panel's stance and its
+ * overlay, in the task of the press that opens it, so the selector loads with the page;
+ * the rasterizer loads on demand (host/page-image.js).
  * Its own pointer/touch listeners claim page input, while the shared page-mode slot
  * (`dom/page-modes.js`) keeps it exclusive with other modes. The passive overlay leaves
  * current target hit tests intact. Captures enter the same anchored draft and media
  * admission path as other attached images.
  */
 import { describeFailure } from "../../lib/exception.js";
-import {
-  pageCommand,
-  pageScope,
-  allButCommandReference,
-} from "../../dom/keyboard/register.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import type { KeyScope } from "../../dom/keyboard/key-reading.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { offlineInteractive } from "../../state/context.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { repaint } from "../../dom/repaint.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
 import { leafSurface, elementFromPointAcross } from "../../readings/passages.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { onCurrentLocation } from "../../dom/focus.js";
@@ -23,7 +23,7 @@ import { pressHolds, pressRecords } from "../../dom/press.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import type { RegionSelectorOptions, createRegionSelector } from "./region-selector.js";
+import { createRegionSelector, type RegionSelectorOptions } from "./region-selector.js";
 import type { PressRecords } from "../../dom/press.js";
 
 export function createRegionCapture({
@@ -36,7 +36,10 @@ export function createRegionCapture({
   // Whether a capture is under way, from the press that opens it until it ends, which its
   // door and its scope read through `get`, so their keys follow it.
   const opening = createStateAtom(false);
-  let selector: ReturnType<typeof createRegionSelector> | null = null;
+  // The selector standing, whose keys its scope reads.
+  const standing = createStateAtom<ReturnType<typeof createRegionSelector> | null>(
+    null,
+  );
   // A claimed drag owns its compatibility mouse events, even after release, for as long
   // as the press lasts (dom/press.js, `pressRecords`), and the next primary press starts a
   // new gesture, including on a chrome control. A timer cannot delimit that ownership:
@@ -65,6 +68,7 @@ export function createRegionCapture({
       type,
       (event) => {
         const held = Boolean(claimed.kept()) && pressHolds(event);
+        const selector = standing.peek();
         if (!held && (!selector || leafSurface(event.composedPath()[0]))) return;
         if (type === "pointerdown") {
           if (!event.isPrimary || event.button !== 0) return;
@@ -97,7 +101,7 @@ export function createRegionCapture({
       (event) => {
         if (
           !pressIsKeyboardActivation(event) &&
-          (claimed.kept() || (selector && !leafSurface(event.composedPath()[0])))
+          (claimed.kept() || (standing.peek() && !leafSurface(event.composedPath()[0])))
         )
           claim(event);
       },
@@ -106,6 +110,7 @@ export function createRegionCapture({
 
   // Native editing elsewhere is a new task. Keep the focus the user just chose.
   onCurrentLocation((node: Element | null) => {
+    const selector = standing.peek();
     if (
       selector &&
       node &&
@@ -118,66 +123,83 @@ export function createRegionCapture({
       selector.cancel({ restore: false });
   });
 
-  pageCommand({
-    id: "capture.region.open",
-    keys: [],
-    title: "Capture area",
-    touch: "Capture area",
-    menu: "annotate",
-    retainCurrentLocation: true,
-    when: (get) => anchoringIsReady(get) && !offlineInteractive && !active(get),
-    run: async () => {
-      let cancelled = false;
-      const cancel = () => {
-        cancelled = true;
-        selector?.cancel({ restore: false });
-      };
-      // Claim the page-mode slot before retaining intent so closing any open panel view
-      // or standing down a background composer does not supersede this capture's intent.
-      // Nest inside Design mode so capture keeps Design mode's target set and design intent.
-      enterPageMode("region-capture", cancel, { nestIn: "design" });
-      const intent = retainUserIntent();
-      opening.set(true);
+  // Capture opens from the page, and while it stands its scope claims every key but `?`:
+  // a capture stands over whatever the user is in until it attaches or is put away.
+  const open = async () => {
+    // Nest inside Design mode so capture keeps Design mode's target set and design intent.
+    enterPageMode("region-capture", () => standing.peek()?.cancel({ restore: false }), {
+      nestIn: "design",
+    });
+    opening.set(true);
+    repaint();
+    try {
+      const selector = createRegionSelector({
+        visibleTargets,
+        openComposerWithMedia,
+      });
+      standing.set(selector);
+      document.addEventListener("touchstart", claimTouch, {
+        capture: true,
+        passive: false,
+      });
+      document.documentElement.setAttribute("data-lf-region-capture", "");
+      refreshCrosshair();
+      await selector.done;
+    } catch (error) {
+      standing.peek()?.cancel();
+      getService(Errors).raiseError(
+        `Could not open area capture — ${describeFailure(error)}`,
+      );
+    } finally {
+      leavePageMode("region-capture");
+      document.removeEventListener("touchstart", claimTouch, true);
+      standing.set(null);
+      opening.set(false);
+      document.documentElement.removeAttribute("data-lf-region-capture");
+      refreshCrosshair();
       repaint();
-      let removeScope: (() => void) | undefined;
-      try {
-        const { createRegionSelector } = await import("./region-selector.js");
-        if (cancelled || !intent()) return;
-        selector = createRegionSelector({
-          visibleTargets,
-          openComposerWithMedia,
-        });
-        document.addEventListener("touchstart", claimTouch, {
-          capture: true,
-          passive: false,
-        });
-        document.documentElement.setAttribute("data-lf-region-capture", "");
-        refreshCrosshair();
-        removeScope = pageScope("region capture", {
-          title: "Drag an area to capture",
-          says: "Capture",
-          escape: "inner",
-          at: active,
-          claims: allButCommandReference,
-          rows: selector.rows,
-        });
-        await selector.done;
-      } catch (error) {
-        selector?.cancel();
-        getService(Errors).raiseError(
-          `Could not open area capture — ${describeFailure(error)}`,
-        );
-      } finally {
-        leavePageMode("region-capture");
-        document.removeEventListener("touchstart", claimTouch, true);
-        selector = null;
-        opening.set(false);
-        document.documentElement.removeAttribute("data-lf-region-capture");
-        refreshCrosshair();
-        removeScope?.();
-        repaint();
-      }
+    }
+  };
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
+      const selector = get(standing.atom);
+      const door: KeyScope = {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "capture.region.open",
+            title: "Capture area",
+            keys: [],
+            touch: { words: "Capture area", group: "annotate", retains: true },
+            does:
+              anchoringIsReady(get) && !offlineInteractive && !active(get)
+                ? "runs"
+                : "unavailable",
+          },
+        ],
+      };
+      return selector
+        ? [
+            door,
+            {
+              scope: "region capture",
+              stands: "over",
+              title: "Drag an area to capture",
+              claims: "all",
+              stance: { says: "Capture", exit: "capture.region.cancel" },
+              rows: selector.keys(get),
+            },
+          ]
+        : [door];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      if (row.command === "capture.region.open") void open();
+      else standing.peek()?.press(row.command, binding ?? row.keys[0] ?? "");
+      sayRan(row, binding);
     },
-  });
+  );
   return { active };
 }

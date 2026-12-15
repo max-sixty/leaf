@@ -455,16 +455,15 @@ def test_a_list_shows_the_markers_its_markup_asks_for(browser, serve):
     }
 
 
-def test_a_wrapped_row_hangs_from_its_line_s_indent_behind_a_mark(browser, serve):
+def test_a_wrapped_row_hangs_from_its_line_s_indent(browser, serve):
     """Each line of a code block stands in a box of its own (readings/code-lines.js), so the
-    rows a long line wraps onto start two columns past that line's own indent, and the
-    first of those columns holds a mark on each of them, which a line that fits never
-    shows (code-face.css, `pre`). The boxes change no text: the block reads, selects and
+    rows a long line wraps onto start two columns past that line's own indent
+    (code-face.css, `pre`). The boxes change no text: the block reads, selects and
     copies as its source, a selection in it survives the boxing, a line indented by a
     tab starts where one indented by spaces to the same column does, and its wrapped
     rows count the tab at the block's own `tab-size`. A block where an element holds a newline before its
-    end stays as authored, its wrapped rows two columns from the block's edge, unmarked,
-    and so does one whose `<code>` shares it with other text, which keeps its
+    end stays as authored, its wrapped rows two columns from the block's edge, and so
+    does one whose `<code>` shares it with other text, which keeps its
     colouring."""
     long = "compute(value, retries=3, timeout=5000, backoff=2.5, jitter=True, report=False)"
     source = f"def run(value):\n    return {long}\n"
@@ -503,20 +502,15 @@ and on</mark> {long}</pre>
         const at = text.data.search(/\S/);
         one.setStart(text, at);
         one.setEnd(text, at + 1);
-        const mark = getComputedStyle(line, '::before');
         return {
           rows: tops.length,
           hang: second ? (second.left - rows[0].left) / one.getBoundingClientRect().width : 0,
-          mark: parseFloat(mark.left) / one.getBoundingClientRect().width,
-          marked: parseFloat(mark.height) / parseFloat(getComputedStyle(line).lineHeight),
         };
     }"""
     first, wrapped = (lines.nth(0).evaluate(read), lines.nth(1).evaluate(read))
-    assert first["rows"] == 1 and first["marked"] == 0, first
+    assert first["rows"] == 1, first
     assert wrapped["rows"] > 1, wrapped
     assert wrapped["hang"] == pytest.approx(6, abs=0.1), wrapped
-    assert wrapped["mark"] == pytest.approx(4, abs=0.1), wrapped
-    assert wrapped["marked"] == pytest.approx(wrapped["rows"] - 1, abs=0.05), wrapped
     assert page.locator("#code").evaluate(
         """(pre) => {
           const selection = getSelection();
@@ -678,8 +672,15 @@ LEAF_CONTROLS = """async () => {
 # What a control's face draws, as `getComputedStyle` names it.
 FACE = (
     "el => Object.fromEntries(['paddingTop', 'paddingLeft', 'height', 'borderTopWidth',"
-    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color']"
+    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'textAlign']"
     ".map(p => [p, getComputedStyle(el)[p]]))"
+)
+
+# Where an element's first words stand: their box's top and height. Words of one face
+# stand on one baseline exactly when their boxes share a top.
+WORDS = (
+    "el => { const r = document.createRange(); r.selectNodeContents(el.firstChild);"
+    " const box = r.getBoundingClientRect(); return [box.top, box.height]; }"
 )
 
 
@@ -688,7 +689,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
     """Where the page's theme turns on markup's reading face, a bare button, a submit
     button, a pressed submit button and a text field the page writes wear the faces of
     Leaf's own word, commit, pressed commit and field (controls.css, "The faces of
-    Leaf's control roles"), so the page's controls and Leaf's read as one set, and a
+    Leaf's control roles"), so the page's controls and Leaf's read as one set, a label's
+    words stand on the line beside them in their face and on their baseline, and a
     label holding a checkbox at any depth is a choice whose ring stands on the label;
     a page that takes no theme keeps the browser's. A page taking these faces only by
     writing Leaf's class names, `lf-btn`, `lf-btn lf-commit`, `lf-field` and
@@ -703,7 +705,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
                 '<p><button id="own" type="button">Run all</button>'
                 ' <button id="own-submit" type="submit">Generate</button>'
                 ' <button id="own-done" type="submit" aria-pressed="true">Done</button>'
-                ' <input id="own-field" type="text" aria-label="Name"></p>'
+                ' <label id="own-caption">Name <input id="own-field" type="text"></label>'
+                ' <select id="own-choice"><option>Draft</option></select></p>'
                 '<p><label id="own-direct"><input type="checkbox">Include notes</label>'
                 ' <label id="own-nested"><span><input id="own-mark" type="checkbox">'
                 "</span>Include images</label></p>",
@@ -736,11 +739,26 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
             assert drawn["paddingLeft"] != leaf["paddingLeft"], (own, drawn)
         else:
             assert drawn == leaf, own
+    if reading:
+        assert faces["#own-submit"][0]["textAlign"] == "center"
     mark = page.locator("#own-mark")
     style = "(el, p) => getComputedStyle(el)[p]"
     if not reading:
         assert mark.evaluate(style, "appearance") == "auto"
         return
+    press, caption = (
+        page.locator(own).evaluate(WORDS) for own in ("#own", "#own-caption")
+    )
+    assert caption == pytest.approx(press, abs=0.1)
+    # A select as tall as the button beside it stands level with it, its value on the
+    # same baseline. Chromium sets a text field's value 0.65px low in its box, so the
+    # field's box rises that much above the button's.
+    button, field = (
+        page.locator(own).bounding_box() for own in ("#own", "#own-choice")
+    )
+    assert [field["y"], field["height"]] == pytest.approx(
+        [button["y"], button["height"]], abs=0.1
+    )
     assert mark.evaluate(style, "appearance") == "none"
     nested, direct = page.locator("#own-nested"), page.locator("#own-direct")
     assert nested.evaluate(style, "paddingLeft") == direct.evaluate(
@@ -1017,8 +1035,8 @@ CODE_CONTRAST = """() => {
     // Each block's Copy: the hovered document block's, which its hover shows in chrome,
     // out of the block, and the one on lf-code's toolbar, beside its source.
     const copies = Object.fromEntries([
-        ['hovered', document.querySelector('.lf-block-controls .lf-code-copy-hover')],
-        ['lf-code', code.querySelector('.lf-code-bar .lf-code-copy')],
+        ['hovered', document.querySelector('.lf-block-controls .lf-code-copy')],
+        ['lf-code', code.querySelector('.lf-code-bar [aria-label="Copy code"]')],
     ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {
         canvases,

@@ -17,7 +17,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawAuthored,
+  drawRoot,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { elementById, readAtom } from "/runtime/widget-api.js";
 
 const Props = Schema.Struct({
@@ -40,8 +45,8 @@ const buttonOf = (host, overview) => {
   return button instanceof HTMLElement ? button : null;
 };
 
-// The group wrapper the view draws, from which the Command finds the plan.
-const Marker = Html.ref("AtlasPlan.marker", "div");
+// The plan's own `<lf-atlas-plan>`, where the Command finds its children.
+const PlanRoot = Renderer.ref("AtlasPlan.root");
 
 const Message = UiSchema.TaggedEnum({
   PressedLatest: {},
@@ -50,7 +55,7 @@ const Message = UiSchema.TaggedEnum({
 export const ShowAtlasChildren = Command.make("ShowAtlasChildren", { args: {} }, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const host = Option.getOrNull(yield* refs.lookup(Marker))?.closest("lf-atlas-plan");
+    const host = Option.getOrNull(yield* refs.lookup(PlanRoot));
     for (const child of host?.querySelectorAll("lf-atlas-worker, lf-atlas-tree") ?? [])
       child.dispatchEvent(new Event("atlas-show-latest"));
     return Component.noop;
@@ -60,8 +65,7 @@ export const ShowAtlasChildren = Command.make("ShowAtlasChildren", { args: {} },
 const WatchLatest = Mount.makeStream(
   "WatchAtlasLatest",
   { args: { overview: Schema.NullOr(Schema.String) } },
-  (marker, _args, changes) => {
-    const host = /** @type {HTMLElement} */ (marker.closest("lf-atlas-plan"));
+  (host, _args, changes) => {
     const writes = Stream.zipLatestWith(
       changes,
       Stream.merge(
@@ -105,13 +109,14 @@ export const AtlasPlan = Html.component({
     PressedLatest: ($) => $.run(ShowAtlasChildren.make({})),
   },
   view: (h) =>
-    h.div
-      .class("atlas-plan-group")
-      .attr("role", "group")
-      .attr("aria-label", planLabel(h.props))
-      .ref(Marker)
-      .onMount(WatchLatest({ overview: planOverview(h.props) }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .attr("role", "group")
+        .attr("aria-label", planLabel(h.props))
+        .ref(PlanRoot)
+        .onMount(WatchLatest({ overview: planOverview(h.props) }))
+        .children(drawAuthored(h, h.props.children ?? [])),
+    ),
 });
 
 export default defineWidget("lf-atlas-plan", AtlasPlan);

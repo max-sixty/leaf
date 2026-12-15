@@ -88,6 +88,41 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     assert page.evaluate("getComputedStyle(document.body).minWidth") == "2px"
 
 
+def test_a_revision_that_changes_lang_or_dir_keeps_it(browser, serve):
+    """A revision that changes or removes the page's authored `lang` or `dir` keeps
+    what it wrote through the revisions after it, each of which draws the document
+    again: a removed one stays removed, rather than coming back as the value the page
+    was delivered with, and `dir="auto"` stands as written."""
+
+    def page_with(title, attributes):
+        doc = leaf_page(title, f'<h1 id="title">{title}</h1>')
+        return doc.replace('<html lang="en">', f"<html {attributes}>")
+
+    def publish(title, attributes):
+        (serve.page_dir / "index.html").write_text(page_with(title, attributes))
+        told(page)
+        expect(page).to_have_title(title)
+
+    page = open_page(
+        browser, live_url(serve(page_with("First", 'lang="ar" dir="rtl"')))
+    )
+    root = page.locator("html")
+    for title, attributes, lang, dir in [
+        ("Second", 'lang="en" dir="ltr"', "en", "ltr"),
+        ("Third", 'lang="en" dir="ltr" class="later"', "en", "ltr"),
+        ("Fourth", 'lang="en"', "en", None),
+        ("Fifth", "", None, None),
+        ("Sixth", 'lang="fr" dir="auto"', "fr", "auto"),
+        ("Seventh", 'dir="auto"', None, "auto"),
+    ]:
+        publish(title, attributes)
+        for name, value in (("lang", lang), ("dir", dir)):
+            if value is None:
+                expect(root).not_to_have_attribute(name, re.compile(".*"))
+            else:
+                expect(root).to_have_attribute(name, value)
+
+
 ROOTS = """() => [document.documentElement, document.body].map((root) => ({
   class: [...root.classList].filter((name) => name !== "from-script").join(" "),
   script: root.classList.contains("from-script"),
@@ -601,36 +636,6 @@ def test_a_revision_reorders_a_live_sample_without_replacing_its_document(
     ), "the revision's retained sample move replaced its child document"
     expect(editor).to_have_js_property("value", "Unsent sample words.")
     expect(editor).to_be_focused()
-
-
-def test_a_revision_that_rewrites_a_samples_template_shows_the_new_one(browser, serve):
-    """A sample draws the template its revision's document holds, so a revision that
-    rewrites the template shows the rewritten sample, though the tree keeps the
-    sample's element."""
-    first = leaf_page(
-        "Sample template",
-        """
-<h1 id="sample-title">Sample template</h1>
-<lf-sample id="sample-held" label="Live draft">
-  <template id="sample-source" data-sample>
-    <h1>Practice draft</h1>
-  </template>
-</lf-sample>
-""",
-    )
-    page = open_page(browser, live_url(serve(first)))
-    child = page.frame_locator("#sample-held iframe")
-    expect(child.locator("h1")).to_have_text("Practice draft")
-    page.evaluate("window.heldSample = document.getElementById('sample-held')")
-
-    stamp_page(
-        serve.page_dir,
-        first.replace("Practice draft", "Practice revised"),
-        "Rewrite the sample",
-    )
-    wait_for_revision(page, 2)
-    expect(child.locator("h1")).to_have_text("Practice revised")
-    assert page.evaluate("window.heldSample === document.getElementById('sample-held')")
 
 
 def test_a_prose_revision_takes_only_the_words_it_rewrote(browser, serve):
@@ -1169,7 +1174,7 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
 
 
 DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const DrawnData = Html.component({
   name: 'DrawnData',
@@ -1180,7 +1185,7 @@ const DrawnData = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')),
+    drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')))),
 });
 
 export default defineWidget('lf-drawn-data', DrawnData);"""
@@ -1224,7 +1229,7 @@ def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve
 
 
 GRIPPED = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const AttachGrip = Mount.make(
   'test/GrippedShadow',
@@ -1251,10 +1256,10 @@ const Gripped = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachGrip({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-gripped', Gripped);"""

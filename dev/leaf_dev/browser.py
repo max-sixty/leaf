@@ -318,7 +318,7 @@ def chosen_window(own: Window, viewport: Window | None, touch: bool | None) -> W
 
 
 # The style `screenshot` adds to the page and its open shadow roots for the shot.
-HELD = """:root { caret-animation: manual; }
+HELD = """* { caret-animation: manual !important; }
 @supports not (caret-animation: manual) {
   * { caret-color: transparent !important; }
 }"""
@@ -339,9 +339,10 @@ def screenshot(page) -> bytes:
     - A caret is drawn steadily where the engine can stop its blink, as Chromium can
       (`caret-animation: manual`), and hidden where it can't: Playwright's WebKit
       (build 2370) fades it in and out, and its Firefox (build 1555) draws none.
-      Both declarations are inherited, so they reach the caret inside Leaf's text
-      field, whose closed shadow root takes the caret's colour from its host
-      (`runtime/annotations/composing/text-field.js`).
+      Each is declared on every element, since Leaf's chrome starts from initial
+      values rather than inheriting the page's (`all: initial`, runtime/chrome.css),
+      and reaches the caret inside Leaf's text field, whose closed shadow root
+      inherits both from its host (`runtime/annotations/composing/text-field.js`).
     - An overlay scrollbar, such as a Mac's, starts to fade half a second after its
       box scrolls. The Chromium shell `launch` opens keeps it shown until the pointer
       passes over it and leaves, as a reader sees it while scrolling; Playwright's
@@ -587,14 +588,17 @@ PANEL = ".lf-floating-panel"
 # The words in the panel's one seat for what passes, such as a notice or a walk's
 # position (panel/field-controller.ts, `passing`): the leaf's peek while it shows one over an
 # open view, else an error standing over the field's words (annotations/composing/input.js), else
-# the empty field's placeholder.
+# the empty field's placeholder, after the name of a walk's pips, which stand in for the
+# walk's position in words (records/walk-position.js, `walkStops`).
 PANEL_SAYS = """() => {
   const peek = document.querySelector('.lf-fp-peek');
   if (peek?.hasAttribute('data-lf-shown')) return peek.textContent.trim();
   const cover = document.querySelector('.lf-fp-field .lf-compose-error:not([hidden])');
   if (cover) return cover.textContent.trim();
-  return document.querySelector('.lf-fp-field leaf-text')?.getAttribute('placeholder')
-    ?? '';
+  const pips = document.querySelector('.lf-fp-field .lf-stops')?.getAttribute('aria-label');
+  const words =
+    document.querySelector('.lf-fp-field leaf-text')?.getAttribute('placeholder') ?? '';
+  return pips ? `${pips} ${words}`.trim() : words;
 }"""
 
 
@@ -658,8 +662,11 @@ def choose_threads_in_panel(page: Page, on: bool = True) -> None:
     page.evaluate(
         f"""async (on) => {{
           const api = await {CHECK_API};
-          api.tabStore.set(api.THREADS_IN_PANEL_KEY, on ? "panel" : null);
-          api.restoreThreadsInPanel();
+          // The tab's entry, read again as another document's write is.
+          const {{ key }} = api.tabEntryAt(api.THREADS_IN_PANEL_KEY);
+          if (on) sessionStorage.setItem(key, "true");
+          else sessionStorage.removeItem(key);
+          dispatchEvent(new StorageEvent("storage", {{ key }}));
         }}""",
         on,
     )
@@ -672,17 +679,23 @@ def panel_tab(page: Page | FrameLocator, name: str):
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
-def unfold(page: Page | FrameLocator, press=None):
+def mouse_press(control: Locator) -> None:
+    """A mouse's press on `control`: how a pointer route presses unless its caller passes
+    another `press`, as a finger's `Locator.tap`."""
+    control.click()
+
+
+def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the leaf, by `.` or where focus landed on a place its
     row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf, which
-    then opens no view. `press` presses a control, a click by default."""
+    then opens no view."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
-        (press or (lambda control: control.click()))(page.locator(LEAF))
+        press(page.locator(LEAF))
         expect(host).to_have_attribute("data-lf-rest", "row")
 
 
-def on_tab(page: Page | FrameLocator, name: str):
+def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
     unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
     point at; another view, stance or search is closed first by its exit. `page` may be
@@ -693,24 +706,22 @@ def on_tab(page: Page | FrameLocator, name: str):
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
     )
     host = page.locator(PANEL)
-    unfold(page)
+    unfold(page, press)
     if host.get_attribute("data-lf-open") not in ("menu", "queue", "threads"):
         exit_control = page.locator(".lf-fp-exit")
         if exit_control.count():
-            exit_control.click()
-        page.locator(LEAF).click()
+            press(exit_control)
+        press(page.locator(LEAF))
     return panel_tab(page, name)
 
 
-def open_menu(page: Page | FrameLocator, press=None):
+def open_menu(page: Page | FrameLocator, press=mouse_press):
     """Open the leaf's menu by pointer, as a user reaches it from whatever the panel
     shows, and return the menu's view. The leaf unfolds a folded panel; a list over the
     menu goes back to it; otherwise the leaf opens the On view on the tab its marks
     point at, unless the view stands already, and the Menu tab turns the view to the
     menu. A press on the leaf that put away a view the On view led to, as a thread
-    opened from Threads, opens the view with the next. `press` presses a control, a
-    click by default."""
-    press = press or (lambda control: control.click())
+    opened from Threads, opens the view with the next."""
     host = page.locator(PANEL)
     leaf = page.locator(LEAF)
     on_view = re.compile("^(menu|queue|threads)$")
@@ -734,9 +745,9 @@ def open_menu(page: Page | FrameLocator, press=None):
     return menu
 
 
-def threads_tab(page: Page | FrameLocator):
+def threads_tab(page: Page | FrameLocator, press=mouse_press):
     """Stand the On view open and return the Threads tab at its foot (`on_tab`)."""
-    return on_tab(page, "Threads")
+    return on_tab(page, "Threads", press)
 
 
 def open_on_me(page: Page | FrameLocator):
@@ -753,7 +764,7 @@ def open_on_me(page: Page | FrameLocator):
     return view
 
 
-def open_threads(page: Page | FrameLocator) -> None:
+def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
     thread opened over Threads by its way back, else by the Threads tab (`threads_tab`)
     unless the leaf opened Threads itself. The view lists the open threads, then the
@@ -763,22 +774,22 @@ def open_threads(page: Page | FrameLocator) -> None:
         return
     back = page.get_by_role("button", name="Back to Threads")
     if back.count():
-        back.click()
+        press(back)
     else:
-        tab = threads_tab(page)
+        tab = threads_tab(page, press)
         if host.get_attribute("data-lf-open") != "threads":
-            tab.click()
+            press(tab)
     page.locator(panel_view("threads")).wait_for()
 
 
-def show_resolved(page: Page | FrameLocator):
+def show_resolved(page: Page | FrameLocator, press=mouse_press):
     """Unfold the resolved threads in the open Threads, which stand folded under their
     Resolved heading (`.lf-fp-settled`) until the user presses it, and return their
     rows."""
     threads = page.locator(panel_view("threads"))
     heading = threads.locator(".lf-fp-settled")
     if heading.get_attribute("aria-expanded") != "true":
-        heading.click()
+        press(heading)
     return threads.locator(".lf-fp-thread[data-lf-resolved]")
 
 

@@ -7,6 +7,7 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import (
     NESTED_PROPOSAL_PAGE,
+    live_url,
 )
 from render_cases_widgets import (
     BAD_CHARTS,
@@ -17,6 +18,7 @@ from render_harness import (
     leaf_page,
     open_page,
     round_trip,
+    told,
 )
 
 from leaf.log import event_log as events_model
@@ -24,22 +26,47 @@ from leaf.log import event_log as events_model
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_a_moved_card_keeps_its_title_beside_its_grip(browser, serve):
+def test_a_moved_card_keeps_its_title_its_sentence_and_its_open_detail(browser, serve):
     """A card the user moved says so to a screen reader with a word written before its
-    title, and the title still stands where it stood, level with the grip, rather than
-    dropping below the grip's room and pushing every card under it down."""
-    page = open_page(browser, serve(BOARD_PAGE))
+    face, and its chips and title still stand where they stood rather than dropping
+    below the grip's room and pushing every card under it down. A bold word in
+    the card's prose stays in its sentence rather than taking the title's line. The
+    card's history waits in a closed `<details>`; once the user opens it, it stays open
+    while the agent rewrites the card and while the user moves it."""
+    source = BOARD_PAGE.replace(
+        "<strong>Heated perch</strong></lf-card>",
+        '<small class="lf-tag">M</small> <strong>Heated perch</strong>'
+        " Wiring the south feeder. <strong>Blocked:</strong> the outlet is outdoors."
+        '<details id="heater-why"><summary>Why the south feeder</summary>'
+        "<p>It gets the morning sun.</p></details></lf-card>",
+    )
+    page = open_page(browser, live_url(serve(source)))
     title_top = """card => card.querySelector('strong').getBoundingClientRect().top
       - card.getBoundingClientRect().top"""
     card = page.locator("#card-heater")
+    bold = card.locator(":scope > strong").nth(1)
+    assert bold.evaluate("el => getComputedStyle(el).display") == "inline"
     before = card.evaluate(title_top)
+    why = page.locator("#heater-why")
+    why.locator("summary").click()
+    expect(why).to_have_attribute("open", "")
+
+    (serve.page_dir / "index.html").write_text(
+        source.replace("Wiring the south feeder.", "Wired the south feeder.")
+    )
+    told(page)
+    expect(card).to_contain_text("Wired the south feeder.")
+    expect(why).to_have_attribute("open", "")
+
     card.locator(".lf-grip").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
     round_trip(page)
+    expect(page.locator("#col-done #card-heater")).to_have_count(1)
     expect(card.locator(".lf-quiet")).to_have_text("my change")
     assert card.evaluate(title_top) == before
+    expect(why).to_have_attribute("open", "")
 
 
 def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
@@ -50,9 +77,7 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
     page.locator('[data-lf-margin-for="route-ask"] .lf-margin-marker').click()
     page.locator("#route .lf-pick").first.focus()
     badges = page.locator("#route lf-option .lf-key-badge")
-    expect(
-        page.locator("#route lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_count(2)
+    expect(page.locator("#route lf-option .lf-key-badge:not(:empty)")).to_have_count(2)
     expect(badges).to_have_text(["1", "2"])
 
     # The emphasis is painted with static ranges, read here as live ones.

@@ -703,9 +703,7 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
-        expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-            "data-lf-load-state", "ready"
-        )
+        expect(sample).to_have_attribute("data-lf-load-state", "ready")
 
 
 def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):
@@ -738,6 +736,8 @@ def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, 
         )
     )
     page = open_page(browser, url)
+    # A window with no room past the column, since a table takes the wide room first.
+    resized(page, 768, 720)
     scrolls = page.locator("#held").evaluate("(t) => t.scrollWidth - t.clientWidth")
     assert scrolls > 1, "the names fit the measure here, so the reading is never asked"
     options = page.locator("#options")
@@ -1030,7 +1030,7 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         "const Paint = Html.component({\n"
         '  name: "lf-paint",\n'
         "  props: Schema.Struct(widgetProps),\n"
@@ -1040,22 +1040,24 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
         "  init: () => null,\n"
         "  update: {},\n"
         "  view: (h) =>\n"
-        "    h.svg\n"
-        '      .attr("width", "160")\n'
-        '      .attr("height", "80")\n'
-        '      .attr("viewBox", "0 0 160 80")\n'
-        "      .children(\n"
-        "        h.rect\n"
-        '          .attr("data-id", "missing")\n'
-        '          .attr("width", "70")\n'
-        '          .attr("height", "70")\n'
-        '          .attr("fill", "var(--accent-glow)"),\n'
-        "        h.rect\n"
-        '          .attr("x", "80")\n'
-        '          .attr("width", "70")\n'
-        '          .attr("height", "70")\n'
-        '          .attr("fill", "var(--diagram-safe)"),\n'
-        "      ),\n"
+        "    drawRoot(h, (root) => root.children(\n"
+        "      h.svg\n"
+        '        .attr("width", "160")\n'
+        '        .attr("height", "80")\n'
+        '        .attr("viewBox", "0 0 160 80")\n'
+        "        .children(\n"
+        "          h.rect\n"
+        '            .attr("data-id", "missing")\n'
+        '            .attr("width", "70")\n'
+        '            .attr("height", "70")\n'
+        '            .attr("fill", "var(--accent-glow)"),\n'
+        "          h.rect\n"
+        '            .attr("x", "80")\n'
+        '            .attr("width", "70")\n'
+        '            .attr("height", "70")\n'
+        '            .attr("fill", "var(--diagram-safe)"),\n'
+        "        ),\n"
+        "    )),\n"
         "});\n"
         'export default defineWidget("lf-paint", Paint);\n'
     )
@@ -1717,8 +1719,9 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     move. Coming back to a page where it was already done is not a gesture — nothing
     was just decided, and a page that replays the decisions on arrival would be showing
     the user furniture instead of what they came back to read. The runtime puts the
-    arrangement back before the page is presented (`restoreUserView`,
-    state/restore-state.js), so it appears without the motion its gesture plays.
+    arrangement back before the page is presented, so it appears without the motion
+    its gesture plays: Design mode comes back through `designMode.restore()`, and the
+    annotations and where threads open are read from their tab entries.
 
     What is read is every motion the browser reports, which it does through the
     inspector's animation agent as it reports a request or a response: nothing is
@@ -1919,3 +1922,27 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
         and "thrown in the sample" in failure.values["text"]
         for failure in failures
     ), failures
+
+
+def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, serve):
+    """A widget whose paint schedules another keeps the page's rendering from settling.
+    The wait fails at its deadline as it does for any stage, and names the element
+    still asking for a paint, so its author knows which widget to look at."""
+    page = browser.new_page()
+    page.goto(serve(LONG_PAGE), wait_until="load")
+    wait_until_ready(page)
+    page.evaluate(
+        """async () => {
+          const { frameFor } = await import("/runtime/widget-api.js");
+          const paint = frameFor(document.getElementById("t"), () => paint());
+          paint();
+        }"""
+    )
+
+    with pytest.raises(render_checks_model.PageNotReady) as unready:
+        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
+    assert unready.value.stage == "rendering"
+    assert str(unready.value) == (
+        f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
+        " and <h1 id=t> was still asking for a paint"
+    )

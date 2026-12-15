@@ -9,8 +9,18 @@
 
 
 
+/** A field that may follow the page: a value, or a function of the page read through the
+ *  `get` it is given, so whatever reads the field reads it again as what it read moves. */
+
+/** What a field holds as data another field takes up: its words, with whatever else its
+ *  kind keeps, as `<leaf-text>` keeps its caret and undo history
+ *  (annotations/composing/text-field.js, `FieldHeld`). */
+
+
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
+
+
 
 
 
@@ -94,4 +104,23 @@
 
 
 
-export {};
+
+
+
+
+
+
+
+/** Where a wired field carries its seam (`InputSync`). A reader outside the composer
+ *  reaches the seam through it without loading the composer, and so without defining
+ *  `leaf-text`, as the page's key vocabulary does (panel/page-keys/go-to-sequence.js). */
+export const INPUT_DRAFT = Symbol("composition draft");
+
+// Ask a wired field to paint again, as its own `sync()` does, where what its hint or
+// name reads has changed and the caller holds the field rather than its wiring.
+export const syncInput = (ta       ) => ta?.[INPUT_DRAFT]?.();
+// Whether a wired box takes no words now (`closed`), as the panel's field while a
+// stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
+// also sets on a box that `c` may still move to another passage.
+export const takesNoWords = (get          , ta       ) =>
+  Boolean(ta?.[INPUT_DRAFT]?.closed(get));

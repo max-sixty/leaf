@@ -1,8 +1,8 @@
 /* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* Page-level projection coverage stamp and authored DOM signature helper.
 
-   Each widget's `Seat` renders its own state, declarative settlement marks (`data-lf-state`,
-   `data-lf-retired`), and provenance origin marks (`data-lf-restated`,
-   `data-lf-user-override`, `data-lf-reported`) directly inside its Effect UI tree. This
+   Each widget's `Seat` computes its settlement marks (`data-lf-state`, `data-lf-retired`)
+   and provenance origin marks (`data-lf-restated`, `data-lf-user-override`,
+   `data-lf-reported`), which the widget's `<tag>` draws inside its Effect UI tree. This
    module stamps `document.body` with how many log events the projection covers once every
    widget they touch has painted; a waiter outside the page reads that stamp to know the
    page has caught up. */

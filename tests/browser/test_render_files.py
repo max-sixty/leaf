@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -351,7 +352,7 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
     page.keyboard.press("ArrowLeft")
     page.evaluate(
         """async () => {
-          const { setChildLists } = await import('/runtime/widget-api.js');
+          const { setChildLists } = await import('/runtime/dom/dom-children.js');
           setChildLists([[document.querySelector('#destination'), [document.querySelector('lf-file-editor')]]]);
         }"""
     )
@@ -451,6 +452,121 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
     page.keyboard.press("d")
     expect(tree.locator("input")).to_have_value("d")
     consume_browser_errors(page, http_error_console(409))
+
+
+def test_words_typed_after_the_tab_returns_twice_reach_the_file(
+    browser, serve, tmp_path
+):
+    """The reader, writing in a file, leaves the tab and returns twice, which reads the
+    unchanged file each time, then types and clicks the heading: the words they typed
+    stay in the editor, and the next save keeps them."""
+    file = tmp_path / "notes.md"
+    file.write_text("Notes.\n")
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(browser, live_url(url))
+    page.evaluate("""() => {
+      window.lfShown = "visible";
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true, get: () => window.lfShown });
+      Object.defineProperty(document, "hidden", {
+        configurable: true, get: () => window.lfShown === "hidden" });
+    }""")
+    widget = page.locator("lf-file-editor")
+    editor = widget.get_by_role("textbox", name="File contents", exact=True)
+    # Retry, hidden while nothing failed, says the editor is busy while a request on
+    # the file is out, and stops saying so once the editor has taken its answer in.
+    retry = widget.locator(".lf-file-editor-retry")
+    expect(editor).to_contain_text("Notes.")
+    expect(retry).not_to_have_attribute("aria-disabled", "true")
+    editor.click()
+    for _ in range(2):
+        page.evaluate("""() => { window.lfShown = "hidden";
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("blur")); }""")
+        with page.expect_response(
+            lambda response: (
+                "/api/files/notes" in response.url and response.request.method == "GET"
+            )
+        ):
+            page.evaluate("""() => { window.lfShown = "visible";
+              document.dispatchEvent(new Event("visibilitychange"));
+              window.dispatchEvent(new Event("focus")); }""")
+        expect(retry).not_to_have_attribute("aria-disabled", "true")
+    page.keyboard.type("DRAFT")
+    # The text says the keys that work in it while the reader is there, and stops as
+    # they leave; the editor takes that change with whatever else its draw changed.
+    shortcuts = editor.get_attribute("aria-keyshortcuts")
+    assert shortcuts
+    page.locator("h1").click()
+    expect(editor).not_to_have_attribute("aria-keyshortcuts", shortcuts)
+    # Read at once: a later read of the file can put the words back, until the reader's
+    # next keystroke writes the loss to disk.
+    assert "DRAFT" in editor.text_content()
+    editor.click()
+    page.keyboard.press("ControlOrMeta+End")
+    with page.expect_response(
+        lambda response: (
+            "/api/files/notes" in response.url
+            and response.request.method == "POST"
+            and "!" in (response.request.post_data or "")
+        )
+    ):
+        page.keyboard.type("!")
+    assert "DRAFT" in file.read_text()
+
+
+def test_a_file_reverted_on_disk_after_a_save_shows_its_earlier_words(
+    browser, serve, tmp_path
+):
+    """The editor takes in a write from elsewhere, the reader types and saves, and the
+    agent reverts the file to the version written elsewhere: the editor shows that
+    version, rather than the reader's saved words over it."""
+    file = tmp_path / "notes.md"
+    file.write_text("Notes.\n")
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(browser, live_url(url))
+    widget = page.locator("lf-file-editor")
+    editor = widget.get_by_role("textbox", name="File contents", exact=True)
+    expect(editor).to_contain_text("Notes.")
+    file.write_text("Revised.\n")
+    expect(editor).to_contain_text("Revised.")
+    editor.click()
+    page.keyboard.press("ControlOrMeta+End")
+    with page.expect_response(
+        lambda response: (
+            "/api/files/notes" in response.url
+            and response.request.method == "POST"
+            and "Draft." in (response.request.post_data or "")
+        )
+    ):
+        page.keyboard.type("Draft.")
+    assert file.read_text() == "Revised.\nDraft."
+    # Retry, hidden while nothing failed, says the editor is busy while a request on
+    # the file is out, and stops once the editor has taken the save's answer in.
+    expect(widget.locator(".lf-file-editor-retry")).not_to_have_attribute(
+        "aria-disabled", "true"
+    )
+    file.write_text("Revised.\n")
+    expect(editor).not_to_contain_text("Draft.")
+    expect(editor).to_contain_text("Revised.")
+    # The reader's saved words leave with the revert, which the typed-words watch says.
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "Revised.Draft."}
+    )
 
 
 def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_path):
@@ -698,11 +814,12 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     page.keyboard.insert_text("Draft.")
     expect(retry).to_be_visible()
     # What the editor keeps of the file's unsettled work in this tab: its `drafts`
-    # entry in `tabStore`, which Leaf keeps via `Kept` as it changes.
+    # entry in the tab's storage under the page's scope, which Leaf keeps via `Kept` as
+    # it changes.
     kept = (
         "(() => { const el = document.querySelector('lf-file-editor');"
-        " return window.lfStorage.tabStore.get("
-        "JSON.stringify(['lf-file-editor', el.id, 'kept', 'drafts', 'notes'])); })()"
+        " return sessionStorage.getItem(document.documentElement.dataset.lfPageScope"
+        " + JSON.stringify([el.id, 'kept', 'drafts', 'notes'])); })()"
     )
     assert page.evaluate(kept) is not None
     for _ in "Draft.":
@@ -751,6 +868,39 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
         "Failed to load resource: net::ERR_FAILED",
         *([http_error_console(409)] if typed == "on" else []),
     )
+
+
+def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_went(
+    browser, serve, tmp_path
+):
+    """Retry puts the reader in the editor once the file reads, as the control they
+    pressed goes; a reader who moved on before the answer came stays where they went."""
+    file = tmp_path / "notes.md"
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<h1 id="title" tabindex="-1">Notes</h1>'
+            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    file.write_text("Notes.\n")
+    bind_file(serve.page_dir, "notes", file)
+    # The file is gone as the editor first reads it, and back before the retry.
+    file.unlink()
+    page = open_page(browser, live_url(url))
+    widget = page.locator("lf-file-editor")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    file.write_text("Notes.\n")
+    with hold_routes(page, "**/api/files/notes") as held:
+        retry.focus()
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the read the retry sends")
+        page.locator("#title").focus()
+    expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
+    expect(page.locator("#title")).to_be_focused()
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_a_retry_while_saves_lose_their_answers_keeps_the_typing_after_them(
@@ -825,10 +975,11 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "false")
+    # The editor says Save's keys while the user is in it, where they run.
+    editor.focus()
     expect(editor).to_have_attribute("aria-keyshortcuts", "Meta+s Control+s")
     # In the editor `?` is a character, so the menu's Keyboard shortcuts opens the
     # reference from there, where Save works.
-    editor.focus()
     panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
     expect(
         page.locator(".lf-command-reference [role=option]", has_text="Save")

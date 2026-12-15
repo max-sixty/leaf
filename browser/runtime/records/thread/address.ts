@@ -9,7 +9,7 @@
    written, keeping every other parameter, the page key above all, and the fragment. As a
    view opens, closes or turns to another thread where the user stands, the entry the
    user is on is renamed (`followOpenThread`), never added. Escape and the back
-   gesture put a view away by its close request (dom/keyboard/close-requests.js), so they
+   gesture put a view away by its close request (dom/keyboard/keyboard.ts), so they
    rename the entry and never traverse. A route that travels to a thread names the entry
    it adds the same way: the step is written once the view stands open, and the entry
    left keeps the name it had (records/history.js, `prepareEntry`). A seat's thread stands in
@@ -55,7 +55,7 @@
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
    the message, with no fragment, since a fragment left from an earlier step in the page
    would land the reader there and open the thread beside it. Like a section's link
-   (records/heading-links.js), it keeps the address's other parameters, so it reaches
+   (records/block-controls.js), it keeps the address's other parameters, so it reaches
    the page wherever the address it was copied from does. Rejected: the share address
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */

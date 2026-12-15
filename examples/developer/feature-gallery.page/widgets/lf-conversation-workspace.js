@@ -27,10 +27,11 @@ import {
   readThreads,
 } from "/runtime/threads.js";
 import {
+  asReadingRegion,
   defineWidget,
+  drawRoot,
   HoldReading,
   Navigate,
-  asReadingRegion,
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -153,6 +154,8 @@ const WorkspaceProps = Schema.Struct({
   threads: Schema.Array(Row),
   queues: Schema.Record(QueueName, Schema.Array(Row)),
   counts: Schema.String,
+  // The widget's own element, which the workspace draws (`drawRoot`).
+  root: widgetProps.root,
 });
 const WorkspaceModel = Schema.Struct({
   mode: Mode,
@@ -278,115 +281,118 @@ export const ConversationWorkspace = Html.component({
             h.div
               .key(JSON.stringify([part, key, turn]))
               .attrs(offerAttributes("div"))
-              .onMount(
-                ThreadPart({
-                  kind: part,
-                  thread: key,
-                  ...(turn !== null && { message: turn }),
+              .children(
+                ThreadPart(h, {
+                  key: "part",
+                  props: {
+                    kind: part,
+                    thread: key,
+                    ...(turn !== null && { message: turn }),
+                  },
                 }),
               ),
           ),
         );
-    return h.div
-      .key("workspace")
-      .attrs(offerAttributes("div", "workspace"))
-      .onMount(
-        HoldSlots({ slots: slotsOf(h.props), release: model.release }).pipe(
-          Mount.map(({ shown, pending }) =>
-            WorkspaceMessage.HeldSlots({ slots: shown, pending }),
-          ),
-        ),
-      )
-      .children(
-        h.div
-          .attrs(offerAttributes("div", "toolbar"))
-          .attr("role", "group")
-          .attr("aria-label", "Reader layout")
-          .children(
-            Mode.literals.map((mode) =>
-              h.button
-                .key(mode)
-                .attrs(pressAttributes("word", "", mode))
-                .attr("aria-pressed", String(model.mode === mode))
-                .on("click", WorkspaceMessage.ClickedLayout({ mode }))
-                .children(mode),
+    return drawRoot(h, (root) =>
+      root
+        .onMount(
+          HoldSlots({ slots: slotsOf(h.props), release: model.release }).pipe(
+            Mount.map(({ shown, pending }) =>
+              WorkspaceMessage.HeldSlots({ slots: shown, pending }),
             ),
-            h.button
-              .key("show")
-              .attrs(pressAttributes("word", "", "Show updated lists"))
-              .attr("disabled", holding ? undefined : "")
-              .on("click", WorkspaceMessage.RequestedShowLists())
-              .children("Show updated lists"),
           ),
-        h.div.attrs(offerAttributes("div", "body")).children(
-          h.aside
-            .attrs(offerAttributes("aside", "index"))
-            .pipe(asReadingRegion({ name: "index" }))
+        )
+        .children(
+          h.div
+            .attrs(offerAttributes("div", "toolbar"))
+            .attr("role", "group")
+            .attr("aria-label", "Reader layout")
             .children(
-              h.div
-                .key("conversations")
-                .attrs(offerAttributes("div", "group"))
-                .children(
-                  h.h4.attrs(offerAttributes("h4")).children("Conversations"),
-                  h.p.attrs(offerAttributes("p", "counts")).children(counts),
-                  h.ul
-                    .attrs(offerAttributes("ul"))
-                    .pipe(asReadingRegion({ name: "conversations" }))
-                    .children(
-                      threads.map(({ key, label }) =>
-                        h.li
-                          .key(key)
-                          .attrs(offerAttributes("li"))
-                          .children(
-                            h.button
-                              .attrs(pressAttributes("word", "", label))
-                              .attr("hidden", label === undefined ? "" : undefined)
-                              .attr(
-                                "aria-current",
-                                key === model.selected ? "true" : undefined,
-                              )
-                              .on("click", WorkspaceMessage.ClickedThread({ key }))
-                              .children(label ?? ""),
-                          ),
-                      ),
-                    ),
-                ),
-              QueueName.literals.map((name) =>
+              Mode.literals.map((mode) =>
+                h.button
+                  .key(mode)
+                  .attrs(pressAttributes("word", "", mode))
+                  .attr("aria-pressed", String(model.mode === mode))
+                  .on("click", WorkspaceMessage.ClickedLayout({ mode }))
+                  .children(mode),
+              ),
+              h.button
+                .key("show")
+                .attrs(pressAttributes("word", "", "Show updated lists"))
+                .attr("disabled", holding ? undefined : "")
+                .on("click", WorkspaceMessage.RequestedShowLists())
+                .children("Show updated lists"),
+            ),
+          h.div.attrs(offerAttributes("div", "body")).children(
+            h.aside
+              .attrs(offerAttributes("aside", "index"))
+              .pipe(asReadingRegion({ name: "index" }))
+              .children(
                 h.div
-                  .key(name)
+                  .key("conversations")
                   .attrs(offerAttributes("div", "group"))
                   .children(
-                    h.h4.attrs(offerAttributes("h4")).children(QUEUE_LABELS[name]),
+                    h.h4.attrs(offerAttributes("h4")).children("Conversations"),
+                    h.p.attrs(offerAttributes("p", "counts")).children(counts),
                     h.ul
                       .attrs(offerAttributes("ul"))
-                      .pipe(asReadingRegion({ name }))
+                      .pipe(asReadingRegion({ name: "conversations" }))
                       .children(
-                        queues[name].map(({ key, label }) =>
+                        threads.map(({ key, label }) =>
                           h.li
                             .key(key)
                             .attrs(offerAttributes("li"))
                             .children(
-                              label === undefined
-                                ? null
-                                : h.button
-                                    .attrs(pressAttributes("word", "", label))
-                                    .on(
-                                      "click",
-                                      WorkspaceMessage.ClickedObligation({ id: key }),
-                                    )
-                                    .children(label),
+                              h.button
+                                .attrs(pressAttributes("word", "", label))
+                                .attr("hidden", label === undefined ? "" : undefined)
+                                .attr(
+                                  "aria-current",
+                                  key === model.selected ? "true" : undefined,
+                                )
+                                .on("click", WorkspaceMessage.ClickedThread({ key }))
+                                .children(label ?? ""),
                             ),
                         ),
                       ),
                   ),
+                QueueName.literals.map((name) =>
+                  h.div
+                    .key(name)
+                    .attrs(offerAttributes("div", "group"))
+                    .children(
+                      h.h4.attrs(offerAttributes("h4")).children(QUEUE_LABELS[name]),
+                      h.ul
+                        .attrs(offerAttributes("ul"))
+                        .pipe(asReadingRegion({ name }))
+                        .children(
+                          queues[name].map(({ key, label }) =>
+                            h.li
+                              .key(key)
+                              .attrs(offerAttributes("li"))
+                              .children(
+                                label === undefined
+                                  ? null
+                                  : h.button
+                                      .attrs(pressAttributes("word", "", label))
+                                      .on(
+                                        "click",
+                                        WorkspaceMessage.ClickedObligation({ id: key }),
+                                      )
+                                      .children(label),
+                              ),
+                          ),
+                        ),
+                    ),
+                ),
               ),
-            ),
-          ReadingRegions(h, { key: "reader", view: reader }),
+            ReadingRegions(h, { key: "reader", view: reader }),
+          ),
+          ConversationComposer(h, {
+            onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },
+          }),
         ),
-        ConversationComposer(h, {
-          onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },
-        }),
-      );
+    );
   },
 });
 
@@ -435,7 +441,8 @@ const ConversationWorkspaceWidget = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
-  view: (h) => ConversationWorkspace(h, { props: h.reads.index }),
+  view: (h) =>
+    ConversationWorkspace(h, { props: { ...h.reads.index, root: h.props.root } }),
 });
 
 export default defineWidget("lf-conversation-workspace", ConversationWorkspaceWidget);

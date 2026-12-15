@@ -19,8 +19,9 @@
 
    - A sample's host reads its frame and adds admission: tab visibility, inertness,
      modal reach and `aria-hidden` (host/sample.js, `admitted`). It posts the answer across
-     the sample's port, and the child publishes it here. Exact message exposure asks
-     each containing geometry owner for a fresh band (`readSampleVisibility`).
+     the sample's port, and the child's root hears it and publishes it here
+     (`hearFrameNotice`). Exact message exposure asks each containing geometry owner
+     for a fresh band (`readSampleVisibility`).
    - Any other framed Leaf document watches its own `frameElement` and every frame
      element above it that it can reach, and shows when all of them do. A live page
      admits same-origin parents and other Leaf servers under its key (validation.md,
@@ -36,7 +37,7 @@
    frame's viewport instead: it runs in every frame, Leaf's or not, before the runtime
    it judges, and has no host to ask. */
 
-const child = document.documentElement.lfSample;
+import { inSample, sendToHost } from "./sample-port.js";
 let admitted = false;
 const observers                                                                   =
   new Set();
@@ -99,13 +100,13 @@ export function watchFrame(frame         , callback               ) {
 // A cross-origin ancestor's frame element reads null and ends the walk.
 const owners                                  = [];
 let containingView         = window;
-if (!child)
+if (!inSample)
   for (; containingView.frameElement; containingView = containingView.parent)
     owners.push(watchFrame(containingView.frameElement, publish));
 
 /** Null in a top-level document; otherwise whether its frame shows. */
 export function frameVisibility() {
-  if (child) return { visible: admitted };
+  if (inSample) return { visible: admitted };
   if (owners.length) return { visible: owners.every((owner) => owner.shown()) };
   return null;
 }
@@ -120,40 +121,41 @@ export function onFrameVisibility(
 // scan is entitled to reuse. A nested sample's containing owner obtains this same
 // reading from its own owner before answering. Null outside a sample.
 export function readSampleVisibility() {
-  const bridge = child;
-  if (!bridge) return null;
+  if (!inSample) return null;
   return new Promise((resolve                                        , reject) => {
     const id = ++readingId;
     readings.set(id, { resolve, reject });
-    bridge.send({ type: "visibility-read", detail: { id } });
+    sendToHost({ type: "visibility-read", detail: { id } });
   });
 }
 function publish() {
   const visibility = frameVisibility();
   for (const callback of observers) callback(visibility);
 }
-if (child) {
-  child.receive(({ type, detail }) => {
-    if (type === "visibility-reading") {
-      const reading = readings.get(detail.id);
-      readings.delete(detail.id);
-      if ("error" in detail)
-        reading?.reject(
-          Object.assign(
-            new Error(detail.error.message),
-            { stack: undefined },
-            detail.error,
-          ),
-        );
-      else reading?.resolve(detail);
-      return;
-    }
-    if (type !== "visibility") return;
-    admitted = detail.visible;
-    // An unchanged admission also carries a containing layout or scroll change.
-    // Exposure asks its containing geometry owner rather than reuse an old rect.
-    publish();
-  });
+/** What a sample's host said of its frame (host/sample-child.js, `hearHost`): whether
+ *  it admits the frame as shown, or the band it answered a reading with. */
+export function hearFrameNotice(
+  notice                                                                      ,
+) {
+  if (notice.type === "visibility-reading") {
+    const { detail } = notice;
+    const reading = readings.get(detail.id);
+    readings.delete(detail.id);
+    if ("error" in detail)
+      reading?.reject(
+        Object.assign(
+          new Error(detail.error.message),
+          { stack: undefined },
+          detail.error,
+        ),
+      );
+    else reading?.resolve(detail);
+    return;
+  }
+  admitted = notice.detail.visible;
+  // An unchanged admission also carries a containing layout or scroll change.
+  // Exposure asks its containing geometry owner rather than reuse an old rect.
+  publish();
 }
 // A persisted pagehide is the containing page's, and its page cache brings this
 // document back still standing where it stood (bootstrap.js).

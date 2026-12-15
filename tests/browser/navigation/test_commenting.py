@@ -463,7 +463,8 @@ def test_c_on_the_element_holding_a_drafted_passage_comments_on_the_element(
 
 
 def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser, serve):
-    """The composer sends with Enter; the draft saves with its advertised Mod+Enter."""
+    """The composer sends with Enter, which its box advertises as its own keys, and the
+    draft saves with its advertised Mod+Enter."""
     html = TARGETS_PAGE.replace(
         "</main>", '<lf-draft id="plan"><pre>Ship it.</pre></lf-draft></main>'
     )
@@ -486,7 +487,7 @@ def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser,
     page.keyboard.press("Shift+Enter")
     expect(field).to_have_js_property("value", "Send through the compact control.\n")
     expect(field).to_have_attribute(
-        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter Tab"
+        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
     with sending(page, "the composer shortcut"):
         page.keyboard.press("Enter")
@@ -1423,9 +1424,9 @@ def test_target_picker_comments_on_a_clipped_card_without_moving_the_board(
     Choosing either a whole card or a clipped card's visible sliver preserves the
     board's position; the response box fits the room already on screen.
     """
-    # Narrow boards stack; this crowded, wider board still scrolls sideways, in the
-    # scroller its view draws inside the host.
-    board = "#crowd .lf-board-scroll"
+    # Narrow boards stack; this crowded, wider board still scrolls sideways, in its own
+    # element.
+    board = "#crowd"
     url = serve(SQUEEZED_BOARD_PAGE)
     context = browser.new_context(
         viewport={"width": 720, "height": 844}, has_touch=True

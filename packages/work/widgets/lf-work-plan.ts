@@ -2,7 +2,12 @@
  * and only the update matching this answer can appear beside it. A task can
  * belong to several goals or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { markdownWords } from "/runtime/lib/markdown.js";
@@ -152,112 +157,110 @@ const WorkPlan = Html.component({
   update: {
     Open: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
   },
-  view: (h) => {
-    const { phase, groups, agent } = h.reads.work;
-    const body = h.div
-      .attr("data-lf-gen", "1")
-      .attr("role", "region")
-      .attr("aria-label", "Work by goal");
-    if (!groups.length)
-      return body
-        .class("lf-work-empty")
-        .children(
-          phase === "offline"
-            ? "Work is unavailable offline"
-            : phase === "ready"
-              ? "No work on this page"
-              : "Loading work…",
-        );
-    const heading = (title: string, step?: Step) =>
-      h.div.class("lf-plan-heading").children(
-        h.span.children(title),
-        step?.total
-          ? h.span.class("lf-plan-count").children(
-              h.span
-                .class("lf-plan-meter")
-                .attr("aria-hidden", "true")
-                .children(
-                  step.steps
-                    .filter((child) => child.outcome !== "dropped")
-                    .map((child) =>
-                      h.span
-                        .attr("data-lf-state", child.outcome ?? child.state)
-                        .children(),
-                    ),
-                ),
-              progressText(step),
-            )
-          : null,
-      );
-    const show = (line: (typeof groups)[number]["lines"][number]) => {
-      if ("heading" in line) return heading(line.heading.title ?? "", line.heading);
-      const { id, title, act, owner, status, detail, state, voice, next, progress } =
-        line.row;
-      const icon = marks[state];
-      const preview =
-        detail || progress
-          ? h.span
-              .class("lf-plan-detail")
-              .children(progress, progress && detail ? " · " : null, detail)
-          : null;
-      const element = act
-        ? h.button
-            .attrs(pressAttributes("row", "lf-plan-line"))
-            .attr("disabled", h.props.exhibit ? "" : undefined)
-            .on("click", Message.Open({ id }))
-        : h.div.class("lf-plan-line");
-      return element.attr("data-lf-state", state).children(
-        h.span
-          .class("lf-plan-mark")
-          .attr("aria-hidden", "true")
-          .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
-        h.span.class("lf-plan-body").children(
-          h.span.class("lf-plan-title").children(title),
-          next
-            ? h.span.class("lf-plan-transfer").children(
-                preview,
-                h.span
-                  .class("lf-plan-delivery")
-                  .attr("data-lf-voice", next.voice)
-                  .children(
-                    h.span
-                      .attr("role", "img")
-                      .attr("aria-label", `Handed to ${agent}`)
-                      .children("→ "),
-                    next.voice === "agent" ? `${agent} · ` : null,
-                    next.text,
-                  ),
-              )
-            : preview,
-        ),
-        h.span.class("lf-plan-owner").children(owner),
-        h.span
-          .class("lf-plan-status")
-          .attr("data-lf-voice", voice)
+  view: (h) =>
+    drawRoot(h, (root) => {
+      const { phase, groups, agent } = h.reads.work;
+      const body = root.attr("role", "region").attr("aria-label", "Work by goal");
+      if (!groups.length)
+        return body
+          .class("lf-work-empty")
           .children(
-            status,
-            act ? h.span.attr("aria-hidden", "true").children(" →") : null,
+            phase === "offline"
+              ? "Work is unavailable offline"
+              : phase === "ready"
+                ? "No work on this page"
+                : "Loading work…",
+          );
+      const heading = (title: string, step?: Step) =>
+        h.div.class("lf-plan-heading").children(
+          h.span.children(title),
+          step?.total
+            ? h.span.class("lf-plan-count").children(
+                h.span
+                  .class("lf-plan-meter")
+                  .attr("aria-hidden", "true")
+                  .children(
+                    step.steps
+                      .filter((child) => child.outcome !== "dropped")
+                      .map((child) =>
+                        h.span
+                          .attr("data-lf-state", child.outcome ?? child.state)
+                          .children(),
+                      ),
+                  ),
+                progressText(step),
+              )
+            : null,
+        );
+      const show = (line: (typeof groups)[number]["lines"][number]) => {
+        if ("heading" in line) return heading(line.heading.title ?? "", line.heading);
+        const { id, title, act, owner, status, detail, state, voice, next, progress } =
+          line.row;
+        const icon = marks[state];
+        const preview =
+          detail || progress
+            ? h.span
+                .class("lf-plan-detail")
+                .children(progress, progress && detail ? " · " : null, detail)
+            : null;
+        const element = act
+          ? h.button
+              .attrs(pressAttributes("row", "lf-plan-line"))
+              .attr("disabled", h.props.exhibit ? "" : undefined)
+              .on("click", Message.Open({ id }))
+          : h.div.class("lf-plan-line");
+        return element.attr("data-lf-state", state).children(
+          h.span
+            .class("lf-plan-mark")
+            .attr("aria-hidden", "true")
+            .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
+          h.span.class("lf-plan-body").children(
+            h.span.class("lf-plan-title").children(title),
+            next
+              ? h.span.class("lf-plan-transfer").children(
+                  preview,
+                  h.span
+                    .class("lf-plan-delivery")
+                    .attr("data-lf-voice", next.voice)
+                    .children(
+                      h.span
+                        .attr("role", "img")
+                        .attr("aria-label", `Handed to ${agent}`)
+                        .children("→ "),
+                      next.voice === "agent" ? `${agent} · ` : null,
+                      next.text,
+                    ),
+                )
+              : preview,
           ),
-      );
-    };
-    const steps = h.ol.class("lf-plan-steps");
-    const list = (lines: (typeof groups)[number]["lines"]): typeof steps =>
-      steps.children(
-        lines.map((line) =>
-          ("key" in line ? h.li.key(line.key) : h.li).children(
-            show(line),
-            line.children?.length ? list(line.children) : null,
+          h.span.class("lf-plan-owner").children(owner),
+          h.span
+            .class("lf-plan-status")
+            .attr("data-lf-voice", voice)
+            .children(
+              status,
+              act ? h.span.attr("aria-hidden", "true").children(" →") : null,
+            ),
+        );
+      };
+      const steps = h.ol.class("lf-plan-steps");
+      const list = (lines: (typeof groups)[number]["lines"]): typeof steps =>
+        steps.children(
+          lines.map((line) =>
+            ("key" in line ? h.li.key(line.key) : h.li).children(
+              show(line),
+              line.children?.length ? list(line.children) : null,
+            ),
           ),
+        );
+      return body.children(
+        groups.map(({ title, goal, lines }) =>
+          h.div
+            .class("lf-plan-section")
+            .children(title ? heading(title, goal) : null, list(lines)),
         ),
       );
-    return body.children(
-      groups.map(({ title, goal, lines }) =>
-        h.div
-          .class("lf-plan-section")
-          .children(title ? heading(title, goal) : null, list(lines)),
-      ),
-    );
-  },
+    }),
 });
 
 export default defineWidget("lf-work-plan", WorkPlan);

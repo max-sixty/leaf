@@ -19,7 +19,8 @@ const hidden = () => document.visibilityState === "hidden";
 const returnAtom = Atom.make               (hidden() ? Symbol() : null).pipe(
   Atom.keepAlive,
 );
-const continuousAtom = Atom.make((get) => get(returnAtom) === null);
+/** Whether the reading is continuous, read through `get`. */
+export const continuousAtom = Atom.make((get) => get(returnAtom) === null);
 const setReturn = (token               ) =>
   documentRuntime.registry.set(returnAtom, token);
 

@@ -1,8 +1,9 @@
-"""The `leaf task` commands, the agent's writes about its own work: a to-do
+"""The `leaf task` commands, the agent's work on a page: a to-do
 (`cmd_create`), updating an item's status (`cmd_status`: `running`, `active`,
 `later`, `on-hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
-Each activates the page's saved source (`revisioning.activate_source`), then appends
-through the append door (`event_contracts`).
+`cmd_show` reads one to-do from the published page. Each write activates
+the saved source (`revisioning.activate_source`), then appends through the
+append door (`event_contracts`).
 
 What each record means, and what admission accepts of it, is `todos`' and `plans`'.
 """
@@ -10,11 +11,12 @@ What each record means, and what admission accepts of it, is `todos`' and `plans
 from collections.abc import Sequence
 from pathlib import Path
 
+from leaf.agents.presence import read_work
 from leaf.agents.thread import agent_title
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.log.event_log import new_event_id
+from leaf.log.event_log import new_event_id, read_events
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
@@ -104,6 +106,15 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     return record
 
 
+def cmd_show(page_dir: Path, item: str) -> dict:
+    """The same standing the page shows, even for a to-do opened in a reply."""
+    # A transaction would require write access and could finish a publication.
+    for record in read_work(page_dir, read_events(page_dir)).records:
+        if record["id"] == item and record["source"]["kind"] == "todo":
+            return record
+    raise Rejected([Finding("unknown-todo", values={"todo": item})])
+
+
 @contract_writer
 def cmd_status(
     page_dir: Path,
@@ -111,6 +122,7 @@ def cmd_status(
     status: str,
     text: str | None = None,
     *,
+    following: dict | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
     """Update `item` to `status`:
@@ -120,9 +132,9 @@ def cmd_status(
     - `active` / `later`: move an open to-do to `waiting` or `later` (`task_status`),
       clearing any active start or on-hold wait; `gates`, when given, replaces the
       widget obligations gated off On Me while the to-do is open.
-    - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`,
-      clearing any active start; `gates`, when given, replaces the widget obligations
-      gated off On Me.
+    - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`
+      and an optional `following` reference, clearing any active start. `gates`,
+      when given, replaces the widget obligations gated off On Me.
     - `done` / `failed` / `dropped`: end an open to-do (`task_status`), or — with
       `done` — settle an owed page action, with optional `text` as `detail`.
     """
@@ -139,6 +151,7 @@ def cmd_status(
                 "author": "agent",
                 "item": target,
                 **task_fields(_state(status), text, gates),
+                **({"following": following} if following is not None else {}),
             },
         )
         return record

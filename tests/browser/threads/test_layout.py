@@ -211,7 +211,8 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     """A margin card's message heads span the card under its head line, so Copy at a
     message's head end stands at the card's edge, under Close, and copies the message's
     Markdown source; with nothing selected, the copy key in the thread presses the Copy
-    of the message whose words the user clicked."""
+    of the message whose words the user clicked, and with words selected it copies
+    them."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Can it **wait**?", {"section": "lede"})
     source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away"
@@ -257,6 +258,15 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
         "data-lf-copy-status", "success"
     )
     assert page.evaluate("navigator.clipboard.readText()") == source
+    # With words of the message selected, the copy key is the browser's.
+    reply.locator(".lf-msg-text li").first.select_text()
+    selected = page.evaluate("getSelection().toString()")
+    assert selected and selected != source
+    page.keyboard.press("ControlOrMeta+c")
+    page.wait_for_function(
+        "words => navigator.clipboard.readText().then((now) => now === words)",
+        arg=selected,
+    )
 
 
 def test_touch_message_controls_show_without_replaying_a_fade(browser, serve):
@@ -950,7 +960,7 @@ def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(serve, tmp_path, b
     (look / "registry.json").write_text(json.dumps({"lf-idiom-tree": declaration}))
     (look / "widgets" / "lf-idiom-tree.js").write_text("""
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const StageIdioms = Mount.make(
@@ -978,7 +988,7 @@ const IdiomTree = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageIdioms({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageIdioms({})))),
 });
 
 export default defineWidget('lf-idiom-tree', IdiomTree);

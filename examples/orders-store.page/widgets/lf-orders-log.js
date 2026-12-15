@@ -8,13 +8,16 @@
  * conversations beside the row. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Kept,
   datumMarks,
   defineWidget,
+  drawRoot,
+  Kept,
   widgetProps,
   WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
+import { PresentCopy } from "/runtime/widget-api.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -206,85 +209,87 @@ const Log = Html.component({
         if (open) body.push(queryDetail(h, item, bySql.get(item.r.statement)));
       }
     }
-    return h.div.class("log-body").children(
-      h.p
-        .key("sub")
-        .class("log-sub")
-        .children(`Statements over 1 s, the latest ${queries.length}`),
-      h.div
-        .key("filters")
-        .class("filters")
-        .attr("role", "toolbar")
-        .attr("aria-label", "Filter slow queries")
-        .children(
-          seg(
-            h,
-            "view",
-            "Show",
-            VIEWS.map(([v, label]) => [v, label, null]),
-            model.view,
-          ),
-          seg(
-            h,
-            "client",
-            "Client",
-            [
-              ["", "All clients", queries.length],
-              ...clients.map((cl) => [cl, cl, counts.get(cl)]),
-            ],
-            model.client,
-          ),
-          h.label.class("sel").children(
-            h.span.class("vh").children("Shard"),
-            h.select
-              .attr("name", "shard")
-              .on("change", ({ value }) => Msg.Chose({ field: "shard", value }))
-              .children(
-                h.option
-                  .attr("value", "")
-                  .prop("selected", model.shard === "")
-                  .children("All shards"),
-                SHARDS.map((s) =>
-                  h.option
-                    .key(s)
-                    .attr("value", s)
-                    .prop("selected", model.shard === s)
-                    .children(s),
-                ),
-              ),
-          ),
-          h.p.class("count").children(count),
-        ),
-      h.div
-        .key("grid")
-        .class("lgrid")
-        .attr("role", "table")
-        .attr("aria-label", "Slow queries")
-        .children(
-          h.div
-            .key("head")
-            .class("lrow lhead")
-            .attr("role", "row")
-            .children(
-              h.span.attr("aria-hidden", "true"),
-              h.span.class("h-a").attr("role", "columnheader").children(a),
-              h.span.class("h-b").attr("role", "columnheader").children(b),
-              h.span.class("h-c").attr("role", "columnheader").children(c),
-              h.span
-                .class("c-dur")
-                .attr("role", "columnheader")
-                .children(h.span.class("h-d").children(d)),
-              h.span.class("c-sql").attr("role", "columnheader").children("Query"),
-              h.span.attr("aria-hidden", "true"),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.p
+          .key("sub")
+          .class("log-sub")
+          .children(`Statements over 1 s, the latest ${queries.length}`),
+        h.div
+          .key("filters")
+          .class("filters")
+          .attr("role", "toolbar")
+          .attr("aria-label", "Filter slow queries")
+          .children(
+            seg(
+              h,
+              "view",
+              "Show",
+              VIEWS.map(([v, label]) => [v, label, null]),
+              model.view,
             ),
-          body,
-          list.length
-            ? null
-            : h.p
-                .key("empty")
-                .class("empty")
-                .children("No slow queries match these filters."),
-        ),
+            seg(
+              h,
+              "client",
+              "Client",
+              [
+                ["", "All clients", queries.length],
+                ...clients.map((cl) => [cl, cl, counts.get(cl)]),
+              ],
+              model.client,
+            ),
+            h.label.class("sel").children(
+              h.span.class("vh").children("Shard"),
+              h.select
+                .attr("name", "shard")
+                .on("change", ({ value }) => Msg.Chose({ field: "shard", value }))
+                .children(
+                  h.option
+                    .attr("value", "")
+                    .prop("selected", model.shard === "")
+                    .children("All shards"),
+                  SHARDS.map((s) =>
+                    h.option
+                      .key(s)
+                      .attr("value", s)
+                      .prop("selected", model.shard === s)
+                      .children(s),
+                  ),
+                ),
+            ),
+            h.p.class("count").children(count),
+          ),
+        h.div
+          .key("grid")
+          .class("lgrid")
+          .attr("role", "table")
+          .attr("aria-label", "Slow queries")
+          .children(
+            h.div
+              .key("head")
+              .class("lrow lhead")
+              .attr("role", "row")
+              .children(
+                h.span.attr("aria-hidden", "true"),
+                h.span.class("h-a").attr("role", "columnheader").children(a),
+                h.span.class("h-b").attr("role", "columnheader").children(b),
+                h.span.class("h-c").attr("role", "columnheader").children(c),
+                h.span
+                  .class("c-dur")
+                  .attr("role", "columnheader")
+                  .children(h.span.class("h-d").children(d)),
+                h.span.class("c-sql").attr("role", "columnheader").children("Query"),
+                h.span.attr("aria-hidden", "true"),
+              ),
+            body,
+            list.length
+              ? null
+              : h.p
+                  .key("empty")
+                  .class("empty")
+                  .children("No slow queries match these filters."),
+          ),
+      ),
     );
   },
 });
@@ -459,11 +464,19 @@ function controlRow(h, { key, r }) {
 
 function codeBlock(h, sql, params) {
   return h.div.class("code").children(
-    // Leaf's Copy stands at the statement's corner and copies it as written.
-    h.pre
-      .attr("data-lf-copy", "code")
-      .prop("lfCopy", () => sql)
-      .children(highlight(h, sql)),
+    h.pre.children(highlight(h, sql)),
+    // Copy stands at the statement's corner and copies it as written.
+    h.div.attrs(offerAttributes("div", "code-tools lf-mark-bar")).children(
+      actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
+        press.onMount(
+          PresentCopy({
+            value: sql,
+            success: "Code copied",
+            error: "Unable to copy code",
+          }),
+        ),
+      ),
+    ),
     params?.length
       ? h.dl
           .class("params")

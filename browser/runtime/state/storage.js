@@ -1,24 +1,36 @@
-/* Compiled from storage.ts by build/typescript.mjs; edit that file. */ /* Browser state has one backing policy, selected by prepaint and shared
- * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
- * documents use native scoped storage, whose refusal never prevents reading. */
-import {                createStateAtom, readAtom } from "../base/state-atom.js";
+/* Compiled from storage.ts by build/typescript.mjs; edit that file. */ /* What this browser keeps for the page and for the user, in three stores, each a
+ * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
+ * the writing place's (`localStorage`), scoped to the page, and the user's preferences
+ * (`localStorage`), which are theirs on every page. An entry of each is an atom
+ * (`tabEntry` or `tabValue`, `writingValue`, `preference`) whose backing is chosen as its
+ * store is
+ * acquired: memory where the browser refuses web storage, so a refusal costs the user the
+ * keeping and never the page, and in a live sample, whose state stays in its disposable
+ * realm and apart from the reader's even in a tab of its own. */
+import {
+  AsyncResult,
+  Atom,
+  Effect,
+  KeyValueStore,
+  Layer,
+  Option,
+  Schema,
+} from "/vendor/effect-ui.js";
 
 // ---------- which page the stores are scoped to ----------
 // Prepaint declares the page scope once; widget state and chrome use that same prefix.
-export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope;
+export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 
 // ---------- what the page keeps, and what a store may refuse ----------
 // Reading or writing web storage throws outright where the browser has it switched off —
-// a locked-down profile, a private window on some engines — and nothing kept here is
-// worth breaking the page for: a user who cannot save which tab they were on still
-// gets the page. Said once, because a policy spelled at each caller is a policy free to
-// be spelled differently at the next one, and eleven of them had accumulated across the
-// runtime and two widget modules.
+// a locked-down profile, a private window on some engines, a live sample's opaque frame —
+// and nothing kept here is worth breaking the page for: a user who cannot save which tab
+// they were on still gets the page. Said once, as each store's backing (`backing`).
 //
 // Which store is the part worth reading at a call site, and naming them is what puts it
-// there. `tabStore` is what only this window keeps, and it dies with the tab — the reading
+// there. The tab's is what only this window keeps, and it dies with the tab — the reading
 // position, which panel of a widget stands open, whether design mode is on — because each
-// of those is about the window rather than about the page. `writingStore` is where in
+// of those is about the window rather than about the page. The writing place's is where in
 // this page this browser was last writing, which Resume writing returns to, and it
 // outlives the tab, because closing one is the ordinary end of a tab here. The words
 // themselves, what the user typed or drew into a composition the log settles (a
@@ -27,78 +39,154 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope;
 // sending is when the user says them. An edit to a bound file is not one: the file on
 // disk is what tabs share, so its buffer stays in its tab. The tab holds unsent words
 // only from a page to its reload, while the server has yet to answer their writes
-// (records/drafts.js). `userStore` is this user's
-// lasting preference across pages, which is the chrome they arrange and expect to find
-// arranged. The stores reach this tab or this browser. What another browser or the agent
-// must read is none of the three: it goes in the log, which every tab already follows,
-// such as a playground's settings before the user submits them, or for unsent words, the
-// page's drafts. The skill's `extending-leaf.md`, "Where a widget keeps its state", tells
-// package authors which kind of state goes where.
-//
-// Values are the store's own vocabulary, strings and null, so nothing here has an
-// opinion about encoding: an absent key reads back as null, and writing null removes it.
-const { stored } = window.lfStorage;
-// Two of the three are scoped to the page (PAGE_SCOPE), and the odd one out is the reason
-// there are three backings: what the user arranges is theirs wherever they are reading,
-// while where they were writing here belongs to this page. None is on the helper surface:
-// a widget keeps its choices for the tab under its own element, which tab-store.js
-// owns, a module reaches its drafts through `draft`, the chrome the user arranges is
-// the runtime's own, and an export nothing imports is a promise nobody asked for.
-// records/views.js keeps which member a widget shows.
-export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
-// The delivery declares a child page's private user scope. Bootstrap reads the
-// same fact before this module loads; neither derives it from the viewed revision.
-export const userStore = stored(
-  () => localStorage,
-  "local",
-  document.documentElement.dataset.lfUserScope ?? "",
-);
+// (records/drafts.js). A `preference` is this user's lasting choice across pages, which
+// is the chrome they arrange and expect to find arranged. The stores reach this tab or
+// this browser. What another browser or the agent must read is none of them: it goes in
+// the log, which every tab already follows, such as a playground's settings before the
+// user submits them, or for unsent words, the page's drafts. The skill's
+// `extending-leaf.md`, "Where a widget keeps its state", tells package authors which kind
+// of state goes where. None of the stores is on the helper surface: a widget keeps its
+// choices for the tab under its own element, which tab-store.js owns, a module reaches
+// its drafts through `draft`, and the chrome the user arranges is the runtime's own.
+const backing = (open               ) =>
+  document.documentElement.hasAttribute("data-lf-sample")
+    ? KeyValueStore.layerMemory
+    : KeyValueStore.layerStorage(open).pipe(
+        Layer.catchCause(() => KeyValueStore.layerMemory),
+      );
 
-// Which of a view's arrangements the user chose, such as On Me's grouping, kept for
-// every page as the chrome they arrange is: the stored value while it is one of
-// `values`, else null, as a store that refuses reads, so the caller's default stands.
-// Backed by a state atom that every write brings current: one in this document, which
-// the store announces (`lf-stored`), and one in another, which the browser announces
-// (`"storage"`). So a reader follows it through `get` (`read`).
-export const userChoice =                   (key        , values              ) => {
-  const current = ()           => {
-    const value = userStore.get(key);
-    return values.find((candidate) => candidate === value) ?? null;
-  };
-  const choice = createStateAtom          (current());
-  const catchUp = () => {
-    choice.set(current());
-  };
-  window.addEventListener("storage", catchUp);
-  const kept = userStore.where(key);
-  document.addEventListener("lf-stored", (event) => {
-    const written = (event                            ).detail;
-    if (written.store === kept.store && written.key === kept.key) catchUp();
+// A store, whose keys stand under `scope` in the browser's storage. The tab's and the
+// writing place's are the page's (`PAGE_SCOPE`), so what one page on the origin keeps
+// never reaches another's: the reading position a user left on one example was once
+// handed back on the next, at an offset that meant nothing there.
+
+
+
+
+const store = (open               , scope        )        => ({
+  runtime: Atom.runtime(
+    Layer.effect(
+      KeyValueStore.KeyValueStore,
+      KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
+    ).pipe(Layer.provide(backing(open))),
+  ),
+  scope,
+});
+
+const tabStore = store(() => sessionStorage, PAGE_SCOPE);
+const writingStore = store(() => localStorage, PAGE_SCOPE);
+const userStore = store(() => localStorage, "");
+
+
+
+
+
+
+
+/** Works around Effect: `Atom.kvs` reads its key once.
+ *  An entry follows another document's write, which `Atom.kvs` can't: it keeps the read
+ *  of its key in an atom of its own (`effect/src/reactivity/Atom.ts`, `kvs`), and
+ *  refreshing the atom `kvs` returns recomputes it from that read without reading the
+ *  store again. `kvs` also writes its default under a key it finds missing, which would
+ *  keep a workspace's folded panel as the user's choice for every page. So this builds
+ *  the same atom from the runtime's `atom` and `fn`. Removed by `Atom.kvs` reading its
+ *  key again on refresh, leaving a missing key missing (not filed).
+ *
+ *  The value `store` keeps under `key`: the stored value while `schema` decodes it, else
+ *  `defaultValue()`. The store is read again at each `storage` event that names the key,
+ *  or names none as a clear does, by which the browser tells this document that another
+ *  document wrote, as Effect's `windowFocusSignal` hears `visibilitychange`. A write of
+ *  the value the entry already reads stores nothing, so a control that leaves a choice
+ *  as it stands doesn't turn a default into a choice, and a write of `undefined` removes
+ *  the key. Any other write shows at once, to a reader in the same `Atom.batch` too, though
+ *  the store takes it as the batch ends; a store that refuses the write leaves the value
+ *  standing for the page's life. */
+const entry =                                                     (
+  { runtime, scope }       ,
+  { key, schema, defaultValue }                 ,
+)                           => {
+  const kept = runtime.atom((get) => {
+    const written = (event              ) => {
+      if (event.key === null || event.key === scope + key) get.refreshSelf();
+    };
+    window.addEventListener("storage", written);
+    get.addFinalizer(() => window.removeEventListener("storage", written));
+    return KeyValueStore.KeyValueStore.use((store) =>
+      KeyValueStore.toSchemaStore(store, schema).get(key),
+    ).pipe(Effect.orElseSucceed(() => Option.none()));
   });
-  return Object.freeze({
-    read: (get          ) => get(choice.atom),
-    write: (value          ) => {
-      if (!userStore.set(key, value)) choice.set(value);
+  const keep = runtime.fn((value           ) =>
+    KeyValueStore.KeyValueStore.use((store) =>
+      value === undefined
+        ? store.remove(key)
+        : KeyValueStore.toSchemaStore(store, schema).set(key, value),
+    ),
+  );
+  const value                           = Atom.writable(
+    (get) =>
+      Option.getOrElse(AsyncResult.getOrElse(get(kept), Option.none), defaultValue),
+    (ctx, next           ) => {
+      if (ctx.get(value) === next) return;
+      ctx.set(keep, next);
+      ctx.setSelf(next);
     },
-  });
+  ).pipe(Atom.keepAlive);
+  return value;
 };
 
-// The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
-// A workspace starts folded to the leaf so the panel clears full-viewport panes, while
-// document layouts start as the row.
-const CHROME_REST_KEY = "lf-chrome-rest";
-const CHROME_REST_VALUES = ["row", "mark"]         ;
-const chromeRestChoice = userChoice(CHROME_REST_KEY, CHROME_REST_VALUES);
-const defaultChromeRest = ()                                      =>
-  (document.documentElement.getAttribute("data-lf-layout") ?? "")
-    .trim()
-    .split(/\s+/)
-    .includes("workspace")
-    ? "mark"
-    : "row";
-export const chromeRest = {
-  read: (get          ) => chromeRestChoice.read(get) ?? defaultChromeRest(),
-  setRest(value                                     ) {
-    if (chromeRest.read(readAtom) !== value) chromeRestChoice.write(value);
-  },
+/** The user's choice under `key` across pages (`entry`). */
+export const preference =                                                     (
+  options                 ,
+) => entry(userStore, options);
+
+/** What this tab keeps for the page under `key` until the tab closes (`entry`). */
+export const tabEntry =                                                     (
+  options                 ,
+) => entry(tabStore, options);
+
+// The JSON value `store` keeps under `key`, or undefined where it keeps none, which a
+// write of undefined removes. A value is kept as `JSON.stringify` writes it, so a field
+// that holds `undefined` is no field, and one that holds `null` holds it. It lives as
+// long as the entry it wraps, so a key keeps one entry and one `storage` listener.
+const jsonEntry = (
+  at       ,
+  key        ,
+)                                                  => {
+  const kept = entry(at, {
+    key,
+    schema: Schema.UndefinedOr(Schema.Json),
+    defaultValue: () => undefined,
+  });
+  return Atom.writable(
+    (get) => get(kept),
+    (ctx, value         ) =>
+      ctx.set(
+        kept,
+        value === undefined ? undefined : JSON.parse(JSON.stringify(value)),
+      ),
+  ).pipe(Atom.keepAlive);
 };
+
+/** The JSON value the tab keeps for the page under `key` until the tab closes, or
+ *  undefined where it keeps none (`jsonEntry`). */
+export const tabValue = Atom.family((key        ) => jsonEntry(tabStore, key));
+
+/** The JSON value this browser keeps for the page under `key` across tabs, or undefined
+ *  where it keeps none (`jsonEntry`): where the user was writing (records/drafts.js). */
+export const writingValue = (key        ) => jsonEntry(writingStore, key);
+
+// The floating panel's resting size (`row` or `mark`). A workspace starts folded to the
+// leaf so the panel clears full-viewport panes, while document layouts start as the row.
+const CHROME_RESTS = ["row", "mark"]         ;
+
+export const chromeRest = preference({
+  key: "lf-chrome-rest",
+  schema: Schema.Literals(CHROME_RESTS),
+  defaultValue: ()             =>
+    (document.documentElement.getAttribute("data-lf-layout") ?? "")
+      .trim()
+      .split(/\s+/)
+      .includes("workspace")
+      ? "mark"
+      : "row",
+});

@@ -1060,8 +1060,8 @@ def test_settled_request_repicks_keep_the_new_user_gesture_as_provenance():
     assert item["answer"]["event"]["id"] == "e2"
 
 
-def test_a_todo_end_names_only_a_todo():
-    """`todo_end` refuses a question's obligation id with how the question ends, and
+def test_a_task_status_names_only_a_todo():
+    """`task_status` refuses a question's obligation id with how the question ends, and
     an id that names neither a to-do nor an obligation as unknown."""
     from interact_support import ModelPage
 

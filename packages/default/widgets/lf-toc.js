@@ -17,7 +17,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -30,6 +29,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   comparisonChanges,
+  drawnFrom,
   focusDestination,
   landingInsets,
   named,
@@ -43,10 +43,11 @@ import {
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
+  drawRoot,
   Kept,
+
+
   widgetProps,
-
-
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -336,7 +337,7 @@ function findDomForSources(
   const found = new Map                        ();
   if (!wanted.size) return found;
   const check = (el         ) => {
-    const src = (el                                              ).lfSourceNode;
+    const src = drawnFrom(el);
     if (src && wanted.has(src)) found.set(src, el);
   };
   check(root);
@@ -393,11 +394,20 @@ const readings =    (changes                  ) =>
 
 
 
+/** Which outline a contents widget reads: its id and deepest heading level. */
+
+
+
+
+
+const tocKeyFor = (props                      )         => ({
+  tocId: props.id ?? props.attrs?.id ?? "",
+  maxLevel: maxLevelOf(props.attrs),
+});
+
 export const TocOutlineAtom = UiAtom.family(
-  (key        ) => {
-    const [tocId = "", rawMax = "6"] = key.split("\0");
-    const maxLevel = Number(rawMax) || 6;
-    return Atom.make((get)                  => {
+  Atom.family(({ tocId, maxLevel }        ) =>
+    Atom.make((get)                  => {
       const pageNodes = readPageSource(get);
       const { scope, sections } = readSourceOutline(get, pageNodes, tocId, maxLevel);
       if (!scope || !sections.length) return { rows: [] };
@@ -415,30 +425,13 @@ export const TocOutlineAtom = UiAtom.family(
           marks: marks[index] ?? NO_MARKS,
         })),
       };
-    });
-  },
+    }),
+  ),
   { name: "Toc.outline" },
 );
 
 
 export const EMPTY_TOC_SEARCH                 = EMPTY_SEARCH_COUNTS;
-
-
-
-
-
-
-const tocSearchScopeCache = new Map                        ();
-
-function tocSearchScopeFor(tocId        , maxLevel        )                 {
-  const key = `${tocId}\0${maxLevel}`;
-  let scope = tocSearchScopeCache.get(key);
-  if (!scope) {
-    scope = Equal.byReferenceUnsafe({ tocId, maxLevel });
-    tocSearchScopeCache.set(key, scope);
-  }
-  return scope;
-}
 
 const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
 
@@ -448,7 +441,7 @@ export const TocSearch = createSearchCountsFamily({
   name: "TocSearch",
   ready: () => typeof document !== "undefined",
   revision: (get) => get(tocDomRevision),
-  build: (scope                ) => {
+  build: (scope        ) => {
     const host = (
       scope.tocId
         ? document.getElementById(scope.tocId)
@@ -491,13 +484,13 @@ class MapFit {
 
   constructor(
     rows             ,
-    parts                                             ,
+    parts                                                               ,
     report                                     ,
   ) {
     this.#rows = rows;
     this.#markers = parts.markers;
     this.#lens = parts.lens;
-    this.#nav = rows.closest("nav")               ;
+    this.#nav = parts.nav;
     this.#report = report;
     const signal = this.#listening.signal;
     document.addEventListener("lf-presentation", () => this.#measure(), {
@@ -914,6 +907,11 @@ class Reading {
     };
     main.addEventListener("toggle", observe, { capture: true, signal });
     main.addEventListener("lf-layout", observe, { signal });
+    // The observer reports a heading only when a frame finds it has crossed an edge of
+    // the window's top half, so a jump that carries it from below the window to above it
+    // in one frame reports nothing and leaves its place stale. Observing afresh once a
+    // scroll ends reads every heading's place.
+    root.addEventListener("scrollend", observe, { signal });
     signal.addEventListener("abort", () => this.#observer?.disconnect());
     observe();
   }
@@ -995,8 +993,9 @@ export const TocMessage = UiSchema.TaggedEnum({
   SelectedUnided: { index: Schema.Number },
 });
 
+// The contents' own `<lf-toc>`, from which its outline is resolved.
+const TocRoot = Renderer.ref             ("Toc.root");
 const NavRef = Html.ref("Toc.nav", "nav");
-const RowsRef = Html.ref("Toc.rows", "div");
 const MarkersRef = Html.ref("Toc.markers", "div");
 const LensRef = Html.ref("Toc.lens", "span");
 
@@ -1011,8 +1010,7 @@ export const ScrollToSection = Command.make(
   ({ index, maxLevel }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const nav = Option.getOrNull(yield* refs.lookup(NavRef));
-      const host = nav?.closest             ("lf-toc");
+      const host = Option.getOrNull(yield* refs.lookup(TocRoot));
       if (!host) return Component.noop;
       const { main, sections } = resolveDomOutline(host, maxLevel);
       const section = sections[index];
@@ -1030,17 +1028,19 @@ export const ScrollToSection = Command.make(
     }),
 );
 
+// The map's fold, on the disclosure that holds it: its summary hides where the map
+// stands exposed, which opens the rows whatever the reader chose, and a narrower view
+// folds them again unless the reader opened them or is in them.
 export const FollowPosture = Mount.makeStream(
   "FollowPosture",
   {},
-  (summary             ) =>
-    Stream.callback                               ((queue) =>
+  (details                    ) =>
+    Stream.callback         ((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
+        const summary = details.querySelector             (":scope > summary");
+        if (!summary) return;
         let exposed                     ;
         let chosen = false;
-        const details = summary.parentElement                      ;
         const folded = () => {
           if (!exposed) {
             Queue.offerUnsafe(queue, details.open);
@@ -1064,7 +1064,9 @@ export const FollowPosture = Mount.makeStream(
             if (!details.open) chosen = false;
             const focused = (summary.getRootNode()                         )
               .activeElement;
-            open = chosen || Boolean(focused && rows?.contains(focused));
+            open =
+              chosen ||
+              Boolean(focused && focused !== summary && details.contains(focused));
           }
           if (details.open !== open) details.open = open;
         });
@@ -1093,11 +1095,12 @@ export const FitMap = Mount.makeStream(
     Stream.callback                                         ((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
+        const host = Option.getOrNull(yield* refs.lookup(TocRoot));
+        const nav = Option.getOrNull(yield* refs.lookup(NavRef));
         const markers = Option.getOrNull(yield* refs.lookup(MarkersRef));
         const lens = Option.getOrNull(yield* refs.lookup(LensRef));
-        const host = rows.closest             ("lf-toc");
-        if (!markers || !lens || !host) return;
-        const map = new MapFit(rows, { markers, lens }, (offMap) =>
+        if (!markers || !lens || !nav || !host) return;
+        const map = new MapFit(rows, { markers, lens, nav }, (offMap) =>
           Queue.offerUnsafe(queue, offMap),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
@@ -1132,11 +1135,9 @@ export const FollowReading = Mount.makeStream(
       keys: Schema.Array(Schema.String),
     },
   },
-  (nav             , _args, changes) =>
+  (host             , _args, changes) =>
     Stream.callback        ((queue) =>
       Effect.gen(function* () {
-        const host = nav.closest             ("lf-toc");
-        if (!host) return;
         const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
@@ -1198,13 +1199,11 @@ export const Toc = Html.component({
   reads: {
     outline: {
       provider: TocOutlineAtom,
-      select: (_model, props) =>
-        `${props.id ?? props.attrs?.id ?? ""}\0${maxLevelOf(props.attrs)}`,
+      select: (_model, props) => tocKeyFor(props),
     },
     search: {
       provider: TocSearch,
-      select: (_model, props) =>
-        tocSearchScopeFor(props.id ?? props.attrs?.id ?? "", maxLevelOf(props.attrs)),
+      select: (_model, props) => tocKeyFor(props),
     },
   },
 }).make({
@@ -1229,10 +1228,7 @@ export const Toc = Html.component({
       const next = $.evolve({ fold });
       return id
         ? next.run(
-            Kept.set(
-              { tag: "lf-toc", id, name: "fold", scope: $.props.scope },
-              fold || undefined,
-            ),
+            Kept.set({ id, name: "fold", scope: $.props.scope }, fold || undefined),
           )
         : next;
     },
@@ -1282,97 +1278,108 @@ export const Toc = Html.component({
       );
     };
     const [start, ...items] = rows;
-    return h.nav
-      .ref(NavRef)
-      .class("lf-toc-nav lf-ui")
-      .attr("aria-label", "On this page")
-      .attr("data-lf-gen", "1")
-      .attr("data-lf-toc-empty", rows.length ? undefined : "")
-      .onMount(
-        FollowReading({
-          maxLevel,
-          hrefs: rows.map((row) => row.href),
-          keys: rows.map((row) => row.key),
-        }).pipe(Mount.map((current        ) => TocMessage.Read({ current }))),
-      )
-      .children(
-        h.details
-          .class("lf-toc-disclosure")
-          .attr("open", model.open ? "" : undefined)
-          .children(
-            h.summary
-              .class("lf-toc-toggle lf-label lf-disclosure-marker")
-              .attrs(toggleAttributes)
-              .children(
-                "On this page",
-                markView(first),
-                // What stands before the first section, said where the mark stands.
-                firstWords
-                  ? h.span.class("lf-toc-start-says").children(` · ${firstWords}`)
-                  : null,
-              )
-              .onMount(
-                FollowPosture().pipe(
-                  Mount.map((open         ) => TocMessage.Folded({ open })),
-                ),
-              ),
-            h.div
-              .ref(RowsRef)
-              .class("lf-toc-rows")
-              .onMount(
-                FitMap({
-                  maxLevel,
-                  hrefs: rows.map((row) => row.href),
-                  depths: rows.map((row) => row.depth),
-                  keys: rows.map((row) => row.key),
-                }).pipe(
-                  Mount.map((offMap                   ) =>
-                    TocMessage.Fitted({ offMap }),
+    return drawRoot(h, (root) =>
+      root
+        .ref(TocRoot)
+        .onMount(
+          FollowReading({
+            maxLevel,
+            hrefs: rows.map((row) => row.href),
+            keys: rows.map((row) => row.key),
+          }).pipe(Mount.map((current        ) => TocMessage.Read({ current }))),
+        )
+        .children(
+          h.nav
+            .ref(NavRef)
+            .class("lf-toc-nav lf-ui")
+            .attr("aria-label", "On this page")
+            .attr("data-lf-gen", "1")
+            .attr("data-lf-toc-empty", rows.length ? undefined : "")
+            .children(
+              h.details
+                .class("lf-toc-disclosure")
+                .attr("open", model.open ? "" : undefined)
+                .onMount(
+                  FollowPosture().pipe(
+                    Mount.map((open         ) => TocMessage.Folded({ open })),
                   ),
-                ),
-              )
-              .children(
-                h.span.ref(LensRef).class("lf-toc-window").attr("aria-hidden", "true"),
-                h.div
-                  .ref(MarkersRef)
-                  .class("lf-toc-markers")
-                  .attr("aria-hidden", "true")
-                  .children(
-                    rows.map((row, index) =>
+                )
+                .children(
+                  h.summary
+                    .class("lf-toc-toggle lf-label lf-disclosure-marker")
+                    .attrs(toggleAttributes)
+                    .children(
+                      "On this page",
+                      markView(first),
+                      // What stands before the first section, said where the mark stands.
+                      firstWords
+                        ? h.span.class("lf-toc-start-says").children(` · ${firstWords}`)
+                        : null,
+                    ),
+                  h.div
+                    .class("lf-toc-rows")
+                    .onMount(
+                      FitMap({
+                        maxLevel,
+                        hrefs: rows.map((row) => row.href),
+                        depths: rows.map((row) => row.depth),
+                        keys: rows.map((row) => row.key),
+                      }).pipe(
+                        Mount.map((offMap                   ) =>
+                          TocMessage.Fitted({ offMap }),
+                        ),
+                      ),
+                    )
+                    .children(
                       h.span
-                        .class("lf-toc-marker")
-                        .attr("data-lf-depth", String(row.depth))
-                        .attr("data-lf-toc-changed", changed(marks[index] ))
-                        .attr("data-lf-toc-match", matchKind(marks[index] ))
-                        .attr("data-lf-toc-mark", markKind(marks[index] ))
-                        .attr("data-lf-current", index === current ? "" : undefined),
+                        .ref(LensRef)
+                        .class("lf-toc-window")
+                        .attr("aria-hidden", "true"),
+                      h.div
+                        .ref(MarkersRef)
+                        .class("lf-toc-markers")
+                        .attr("aria-hidden", "true")
+                        .children(
+                          rows.map((row, index) =>
+                            h.span
+                              .class("lf-toc-marker")
+                              .attr("data-lf-depth", String(row.depth))
+                              .attr("data-lf-toc-changed", changed(marks[index] ))
+                              .attr("data-lf-toc-match", matchKind(marks[index] ))
+                              .attr("data-lf-toc-mark", markKind(marks[index] ))
+                              .attr(
+                                "data-lf-current",
+                                index === current ? "" : undefined,
+                              ),
+                          ),
+                        ),
+                      h.div.class("lf-toc-labels").children(
+                        start
+                          ? h.div
+                              .class("lf-toc-start")
+                              .attr("data-lf-depth", "0")
+                              .attr("data-lf-toc-changed", changed(first))
+                              .attr("data-lf-toc-match", matchKind(first))
+                              .attr("data-lf-toc-mark", markKind(first))
+                              .children(link(start, 0), markView(first))
+                          : null,
+                        h.ol.children(
+                          items.map((row, at) =>
+                            h.li
+                              .key(row.key)
+                              .attr("data-lf-depth", String(row.depth))
+                              .attr("data-lf-toc-changed", changed(marks[at + 1] ))
+                              .attr("data-lf-toc-match", matchKind(marks[at + 1] ))
+                              .attr("data-lf-toc-mark", markKind(marks[at + 1] ))
+                              .children(link(row, at + 1), markView(marks[at + 1] )),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                h.div.class("lf-toc-labels").children(
-                  start
-                    ? h.div
-                        .class("lf-toc-start")
-                        .attr("data-lf-depth", "0")
-                        .attr("data-lf-toc-changed", changed(first))
-                        .attr("data-lf-toc-match", matchKind(first))
-                        .attr("data-lf-toc-mark", markKind(first))
-                        .children(link(start, 0), markView(first))
-                    : null,
-                  h.ol.children(
-                    items.map((row, at) =>
-                      h.li
-                        .key(row.key)
-                        .attr("data-lf-depth", String(row.depth))
-                        .attr("data-lf-toc-changed", changed(marks[at + 1] ))
-                        .attr("data-lf-toc-match", matchKind(marks[at + 1] ))
-                        .attr("data-lf-toc-mark", markKind(marks[at + 1] ))
-                        .children(link(row, at + 1), markView(marks[at + 1] )),
-                    ),
-                  ),
                 ),
-              ),
-          ),
-      );
+            ),
+        ),
+    );
   },
 });
 

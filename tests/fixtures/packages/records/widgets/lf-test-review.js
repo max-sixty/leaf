@@ -17,6 +17,7 @@ import {
 import {
   datumMarks,
   defineWidget,
+  drawRoot,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -100,40 +101,43 @@ const TestReview = Html.component({
       ? model.shown
       : (cases[0]?.id ?? null);
     const target = shown !== model.shown ? shown : null;
-    return h.div
-      .style({ display: "contents" })
-      .onMount(ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))))
-      .children(
-        cases.map(({ id, title }) => {
-          const active = id === shown;
-          return h.article
-            .key(id)
-            .class("test-case")
-            .attrs(
-              datumMarks(id, origin, {
-                identity: id,
-                label: title,
-              }),
-            )
-            .onMount(
-              CaseVisibility({ id, active }).pipe(
-                Mount.map((matched) => Message.ShowCase({ id: matched })),
-              ),
-            )
-            .children(
-              h.h3.key("heading").children(title),
-              active
-                ? ThreadCards(h, {
-                    key: "threads",
-                    props: { datum: id, class: "test-threads lf-ui" },
-                  })
-                : h.div
-                    .key("threads-empty")
-                    .class("test-threads lf-ui")
-                    .attr("data-lf-gen", "1"),
-            );
-        }),
-      );
+    return drawRoot(h, (root) =>
+      root
+        .onMount(
+          ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))),
+        )
+        .children(
+          cases.map(({ id, title }) => {
+            const active = id === shown;
+            return h.article
+              .key(id)
+              .class("test-case")
+              .attrs(
+                datumMarks(id, origin, {
+                  identity: id,
+                  label: title,
+                }),
+              )
+              .onMount(
+                CaseVisibility({ id, active }).pipe(
+                  Mount.map((matched) => Message.ShowCase({ id: matched })),
+                ),
+              )
+              .children(
+                h.h3.key("heading").children(title),
+                active
+                  ? ThreadCards(h, {
+                      key: "threads",
+                      props: { datum: id, class: "test-threads lf-ui" },
+                    })
+                  : h.div
+                      .key("threads-empty")
+                      .class("test-threads lf-ui")
+                      .attr("data-lf-gen", "1"),
+              );
+          }),
+        ),
+    );
   },
 });
 

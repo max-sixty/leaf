@@ -24,11 +24,13 @@ from render_cases_widgets import (
 from render_harness import (
     consume_browser_errors,
     displayed,
+    expect_panel_says,
     expect_preview_words,
     hold_routes,
     leaf_page,
     open_page,
     page_declarations,
+    panel_says,
     resized,
     said,
     scroll_settled,
@@ -715,6 +717,38 @@ def test_filtering_a_diff_keeps_its_field_and_toolbar_controls_fixed(browser, se
     expect(diff.locator(".lf-diff-search")).to_have_count(0)
 
 
+def test_clearing_a_filter_that_hid_a_step_s_file_says_no_place_again(browser, serve):
+    """A filter that hides the file a step reached takes the step's walk stop with it,
+    so clearing the filter draws the file again without the panel saying the step's
+    place again: the user has gone on to the filter and made no step there."""
+    url = serve(MANIFEST_DIFF_PAGE)
+    patch = "".join(
+        f"diff --git a/src/file-{index}.py b/src/file-{index}.py\n"
+        f"--- a/src/file-{index}.py\n+++ b/src/file-{index}.py\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+        for index in range(30)
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch_manifest(patch))
+    page = open_page(browser, url)
+    diff = page.locator("#patch")
+    shown = diff.locator(".lf-diff-file:not([hidden])")
+    expect(shown).to_have_count(30)
+    diff.evaluate("node => { node.tabIndex = -1; node.focus(); }")
+    page.keyboard.press("}")
+    page.keyboard.press("}")
+    expect_panel_says(page, "File 2 of 30")
+    diff.locator(".lf-diff-search input").focus()
+    page.keyboard.type("file-2.py")
+    expect(shown).to_have_count(1)
+    expect_panel_says(page, "File 2 of 30", says=False)
+    page.keyboard.press("Escape")
+    expect(shown).to_have_count(30)
+    rendered(page)
+    assert "File 2 of 30" not in panel_says(page), (
+        "clearing the filter said the place of a step the user had left"
+    )
+
+
 def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
     """A new patch changes evidence, while file disclosure and reading position
     belong to the reader inspecting the same files. The evidence is a manifest, whose
@@ -738,7 +772,8 @@ def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
               open: [...diff.querySelectorAll('details.lf-diff-fold')]
                 .map(details => details.open),
               focus: document.activeElement?.className,
-              top: diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]').getBoundingClientRect().top};
+              top: diff.querySelector(`[data-lf-datum='["app/handlers.py","new",81]']`)
+                .getBoundingClientRect().top};
     }"""
     before = page.evaluate(reading)
     page_data_model.cmd_data_set(
@@ -769,7 +804,7 @@ def test_a_changed_diff_file_keeps_its_sideways_reader(browser, serve):
         ).to_be_focused()
     reading = """() => {
       const diff = document.querySelector('lf-diff');
-      const row = diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]');
+      const row = diff.querySelector(`[data-lf-datum='["app/handlers.py","new",81]']`);
       return {scroll: scrollY, sideways: row.closest('code').scrollLeft,
               focus: document.activeElement?.dataset.lfDatum};
     }"""
@@ -990,7 +1025,7 @@ def test_a_diff_whose_text_cannot_be_read_shows_no_rows_as_current_and_draws_as_
         layer_widgets={
             "lf-note-source.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { WidgetOutput, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { WidgetOutput, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
 const text = (lines, extra) => ({ name: 'notes.md', text: lines, ...extra });
 const NoteSource = Html.component({
@@ -1008,10 +1043,10 @@ const NoteSource = Html.component({
     Mended: () => ({ text: text('one\\ntwo\\n') }),
   },
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.button.class('break').on('click', Msg.Broke()).children('Break'),
       h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
-    ),
+    ))),
 });
 export default defineWidget('lf-note-source', NoteSource);
 """
@@ -1119,6 +1154,50 @@ def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     assert page.evaluate("() => [scrollY, document.activeElement?.id]") == [0, "t"]
 
 
+# The file the deep focus stands in, read across the diff's shadow tree.
+FOCUSED_FILE = """() => {
+    let at = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    return at?.closest('.lf-diff-file')?.dataset.lfPath ?? null;
+}"""
+
+
+def test_a_patch_that_drops_the_file_a_reviewer_walks_hands_them_to_the_next(
+    browser, serve
+):
+    """A reviewer walking hunks with ] stands in a file the agent's next patch drops,
+    while other files remain: they land on the next file's head, and ] goes on from
+    there."""
+
+    def patch(*names):
+        return "".join(
+            f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
+            "@@ -1 +1 @@\n-old\n+new\n"
+            for name in names
+        )
+
+    url = serve(
+        leaf_page("Walk", '<lf-diff id="patch" source="review-patch"></lf-diff>')
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", patch("a.py", "b.py", "c.py")
+    )
+    page = open_page(browser, url)
+    heads = page.locator("lf-diff summary")
+    expect(heads).to_have_count(3)
+    heads.first.focus()
+    page.keyboard.press("]")
+    expect_walk_says(page, "Hunk 1 of 1: a.py")
+    assert page.evaluate(FOCUSED_FILE) == "a.py"
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py", "c.py"))
+    told(page)
+    expect(heads).to_have_count(2)
+    expect(heads.first).to_be_focused()
+    page.keyboard.press("]")
+    expect_walk_says(page, "Hunk 1 of 1: b.py")
+    assert page.evaluate(FOCUSED_FILE) == "b.py"
+
+
 def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serve):
     """A diff shows each failure, a failed file's or the whole patch's, where the reader
     is looking, inside its shadow stage, and the next good source replaces it. A failed
@@ -1160,8 +1239,11 @@ def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serv
 
 
 def test_a_diff_file_keeps_focus_when_its_evidence_changes_kind(browser, serve):
-    """A path keeps its controls; comment close and replaced evidence leave focus on its
-    file: a raw patch that starts as a rename, and a manifest that starts as a change."""
+    """A path keeps its controls through replaced evidence, and closing its comment leaves
+    focus on its file: a raw patch that starts as a rename, and a manifest that starts as
+    a change. A rename's row and a change's summary are different elements, so as the
+    evidence changes kind the user on one lands on the other, where the diff's keys go
+    on."""
     rename = (
         "diff --git a/old.py b/app/handlers.py\n"
         "similarity index 100%\nrename from old.py\nrename to app/handlers.py\n"
@@ -1214,6 +1296,14 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
             expect(
                 page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",2]\']')
             ).to_contain_text("new first")
+    if not starts_as_rename:
+        # The diff's keys go on from the head the user landed on: ] steps into a hunk.
+        page.keyboard.press("]")
+        page.wait_for_function(
+            "file => file.contains(document.activeElement)"
+            " && 'line' in document.activeElement.dataset",
+            arg=owner,
+        )
     if starts_as_rename:
         page_data_model.cmd_data_set(serve.page_dir, source, value(regular))
         told(page)
@@ -1893,7 +1983,7 @@ def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     # focusing the host itself publishes a new location and its pane band.
     host = page.locator("lf-diff")
     host.evaluate("node => { node.blur(); node.focus(); }")
-    expect(host).to_have_attribute("data-lf-focus", "")
+    expect(host).to_be_focused()
     host_ring = page.evaluate(
         """() => {
           const host = document.querySelector('lf-diff');
@@ -2323,7 +2413,7 @@ def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
     }""")
     summary = page.locator("lf-diff .lf-diff-fold > summary").first
     summary.focus()
-    # Enter keyboard focus modality so [data-lf-control-focus-visible] marks the fold.
+    # Enter keyboard focus modality so the summary matches `:focus-visible`.
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(summary).to_be_focused()
@@ -2383,7 +2473,7 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
     )
     alpha_file.locator("div[data-lf-line]").first.click()
     expect(alpha_file).to_be_focused()
-    expect(alpha_file).not_to_have_attribute("data-lf-focus-visible", "")
+    assert not alpha_file.evaluate("node => node.matches(':focus-visible')")
     page.keyboard.press("}")
     expect(beta_file.locator("summary")).to_be_focused()
     beta_file.locator("div[data-lf-line]").first.click()

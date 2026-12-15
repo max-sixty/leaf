@@ -38,15 +38,13 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { inputCount } from "./focus-targets.js";
+import { inputCount } from "./user-inputs.js";
 import { isWidgetHost } from "../base/ui-marks.js";
-import { revealView } from "../base/view-reveals.js";
+import { Views } from "../base/views.js";
+import { getService } from "../base/document-context.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
-import { showAction } from "../lib/icon-paths.js";
-import { setChildren } from "./dom-children.js";
-import { el } from "../lib/elements.js";
 import {
   closestAcross,
   closings,
@@ -57,7 +55,6 @@ import {
   viewHolder,
 } from "../lib/shadow-tree.js";
 
-import { keeps, keepsText } from "../lib/keeps.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { PressRecords } from "./press.js";
@@ -110,10 +107,10 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         );
         if (closing === "view" && a.parentElement) {
           const holder = viewHolder(a) ?? a.parentElement;
-          revealView(holder, a);
+          getService(Views).reveal(holder, a);
           if ("hidden" in a && a.hidden) {
             // Single-tree seated view: the member shows once its holder's Seat draws
-            // again, after revealView returns. The rest of the chain is revealed once
+            // again, after the reveal returns. The rest of the chain is revealed once
             // that draw is presented, since a box the view holds may be closed only
             // while the view shows, as a side list's drawer is a closed popover only
             // once the tab holding it opens.
@@ -139,7 +136,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           swapped.set(a, inputCount());
         }
         for (const owner of chain.slice(0, at + 1)) {
-          // Effect UI widget hosts flush view changes from `beforematch` / `revealView`
+          // Effect UI widget hosts flush view changes from `beforematch` / `Views.reveal`
           // on the next microtask; reporting `pending` makes callers such as
           // `scrollToElement` defer until `afterDraw` instead of scrolling synchronously.
           const wait =
@@ -165,10 +162,11 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // as the element leaves the page too, since one that left with the hand up would hold
 // every waiter for the rest of the page's life. This module holds each one, and
 // everything that has to wait for the hand asks here: `dragHeld` is whether any stands.
-// The hand holds back what would replace or take back the nodes under it, a new
-// revision and an undo (`unaccountedGesture`, annotations/composing/engagement.js, and the undo of
-// an action still in the ledger, records/undo.js's `travelling`). Every other widget
-// goes on drawing. An element that holds only its own drawing, as
+// The hand holds back what would replace or take back the nodes under it. A new
+// revision waits for it in `midComposition` (annotations/composing/engagement.js),
+// which `activates` (features/version.js) reads beside the pending gestures; an undo
+// waits in `unaccountedGesture` (records/undo.js), as the undo of an action still in
+// the ledger does (`travelling`). Every other widget goes on drawing. An element that holds only its own drawing, as
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
@@ -178,11 +176,11 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // revision on a page the user is only reading; and Undo's availability follows these
 // hands as a signal, so a pointer's would drop its chip at every press.
 //
-// Held is half of annotations/composing/engagement.js's `unaccountedGesture`, so taking it up or
-// putting it down moves core's ⌘Z row — a row no widget declares. The hands are an
-// atom that row's `when` reads through its `get`, so its reflection hears them move
-// (keyboard/scopes.js, `reflectKeys`). A widget's own rows that change with the grab are the widget's to
-// state, as `Contribute` does on the draw that changes them.
+// Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
+// down moves core's ⌘Z row — a row no widget declares. The hands are an
+// atom that row's owner reads through `get`, so the row moves as they do. A widget's own
+// rows that change with the grab are the widget's to report, from the draw that changes
+// them (`withKeys`).
 const hands = createStateAtom<ReadonlySet<Event>>(new Set());
 
 export const dragHeld = (get: AtomRead) => get(hands.atom).size > 0;
@@ -300,8 +298,8 @@ const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
  * holds of the author's markup, as a pane's words, an option's beside its mark, a
  * suggestion's old and new words or a playground's preview pane: the verbs a widget
  * declares (`verbs`) say what it records, not that a press on its content acts.
- * A thread's words preview the thread only where nothing does (annotations/anchor-paint.js,
- * `refreshHover`); presses don't ask, so a press on a thread's words acts as it always
+ * A thread's words preview the thread only where nothing does (annotations/comment-marks.js,
+ * `aims`); presses don't ask, so a press on a thread's words acts as it always
  * has. */
 export function aimableAt(node: Node | null): Element | null {
   for (
@@ -329,9 +327,6 @@ export const drawnByWidget = (node: Node) => {
     if (drawsItsContent(registry[at.localName])) return true;
   return false;
 };
-// Whether a widget drew what stands under `element`: the widget itself, or one round it.
-export const drawsUnder = (element: Element) =>
-  drawsItsContent(registry[element.localName]) || drawnByWidget(element);
 
 // The chrome a widget injects: a control, or the box that holds controls. Three
 // markers, one per question asked of it — `lf-ui` for apparatus identity, which
@@ -476,62 +471,3 @@ document.addEventListener(
   },
   true,
 );
-
-// The anchored response bar has one control grammar of its own. Its buttons share the
-// field's type, border, height, and floating elevation without claiming to be target-
-// margin entries. The repeated anatomy lets Comment, Suggest, and package reactions
-// change vocabulary without each inventing a button shape. A reaction shows its emoji,
-// and Leaf's own actions their symbol (icon-paths.js, `ACTIONS`), followed by the label
-// unless the action is collapsed, whose label is only its accessible name. Restating
-// the anatomy a control already wears writes nothing (lib/keeps.js).
-export function responseAction<T extends HTMLElement>(
-  control: T,
-  {
-    glyph = null,
-    action = null,
-    label,
-    behavior = "action",
-    collapse = false,
-  }: {
-    glyph?: string | null;
-    action?: string | null;
-    label: string;
-    behavior?: string;
-    collapse?: boolean;
-  },
-): T {
-  if (Boolean(String(glyph ?? "").trim()) === Boolean(action))
-    throw new TypeError("A response action needs exactly one glyph or action");
-  control.classList.toggle("lf-response-action", true);
-  keeps(control, "data-lf-behavior", behavior);
-  if (behavior !== "action" && !control.hasAttribute("aria-expanded"))
-    control.setAttribute("aria-expanded", "false");
-  if (behavior === "action") control.removeAttribute("aria-expanded");
-  keeps(control, "aria-label", label);
-  // No view draws this control, so one that shows its symbol alone says its label as the
-  // browser's own tooltip.
-  keeps(control, "title", collapse ? label : null);
-  // The control holds its face alone.
-  const part = (name: string, words: string, spoken = false) => {
-    const node =
-      [...control.children].find((child) => child.classList.contains(name)) ??
-      el("span", name);
-    keeps(node, "aria-hidden", spoken ? null : "true");
-    keepsText(node, words);
-    return node;
-  };
-  const face = action
-    ? showAction(control, action)
-    : part("lf-response-action-glyph", glyph ?? "");
-  setChildren(
-    control,
-    collapse
-      ? [face]
-      : [
-          face,
-          part("lf-response-action-space", " "),
-          part("lf-response-action-label", label, true),
-        ],
-  );
-  return control;
-}

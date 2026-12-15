@@ -28,8 +28,8 @@
    - `commit`: the one press on a surface that commits the user's work, framed in the
      accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
      tone.
-   - `mark`: a small symbol seated on the thing it acts on, at a corner or on a
-     block's border toolbar, where a larger face would cover the thing. One riding a
+   - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
+     block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone
      as its block's toolbar, as a code block's Copy and a thread's jumps to the start
      and end of its messages do, wears the toolbar's frame (`data-lf-bar`).
@@ -70,7 +70,7 @@
      (`aria-pressed="true"`), as a chosen answer is.
    - `response`: a choice of the response bar, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
-     (dom/widget-elements.js, `responseAction`); a reaction among them is a toggle
+     (annotations/composing/comment-bar.js, `responsePress`); a reaction among them is a toggle
      (`aria-pressed`) and wears a reaction's states. The comment box's face while the
      box rests (`data-lf-rest` on its bar) wears the corner of the card it becomes.
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its

@@ -15,9 +15,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
-  widgetProps,
 
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -149,15 +150,16 @@ function worktreeSummaryOf(
     : { known: false, files: 0, additions: 0, deletions: 0, binaryFiles: 0 };
 }
 
+// Tells the page, with an `error` event on the worktree's own element, once its markup
+// says it changed and gives neither counts nor an `<lf-diff>` to count.
 const ReportMissingCounts = Mount.make(
   "WorktreeMissingCounts",
   { args: { missing: Schema.Boolean } },
-  (node             , initial, changes) =>
+  (host             , initial, changes) =>
     Effect.gen(function* () {
-      const host = node.closest             ("lf-worktree");
       let reported = false;
       const sync = (missing         ) => {
-        if (!missing || reported || !host) return;
+        if (!missing || reported) return;
         reported = true;
         reportFailure(
           host,
@@ -214,62 +216,65 @@ export const Worktree = Html.component({
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
       status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
-    return h.details
-      .class("lf-worktree-disclosure")
-      .attr("data-lf-gen", "1")
-      .attr("open", open ? "" : undefined)
-      .attr("data-lf-open-key", "fold")
-      .onMount(ReportMissingCounts({ missing: missingCounts }))
-      .children(
-        h.summary
-          .class("lf-worktree-summary lf-disclosure-marker")
+    return drawRoot(h, (root) =>
+      root.onMount(ReportMissingCounts({ missing: missingCounts })).children(
+        h.details
+          .class("lf-worktree-disclosure")
           .attr("data-lf-gen", "1")
-          .attr("data-lf-said", "")
+          .attr("open", open ? "" : undefined)
+          .attr("data-lf-open-key", "fold")
           .children(
-            h.span
-              .class("lf-worktree-identity")
+            h.summary
+              .class("lf-worktree-summary lf-disclosure-marker")
+              .attr("data-lf-gen", "1")
+              .attr("data-lf-said", "")
               .children(
-                h.strong.class("lf-worktree-label").children(label),
-                " ",
-                h.span.class("lf-worktree-ref").children(identity),
+                h.span
+                  .class("lf-worktree-identity")
+                  .children(
+                    h.strong.class("lf-worktree-label").children(label),
+                    " ",
+                    h.span.class("lf-worktree-ref").children(identity),
+                  ),
+                word && h.span.class("lf-worktree-status").children(word),
+                h.span
+                  .class("lf-worktree-stats")
+                  .children(
+                    !known
+                      ? []
+                      : [
+                          h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
+                          h.span.class("lf-diff-additions").children(`+${additions}`),
+                          h.span.class("lf-diff-deletions").children(`−${deletions}`),
+                          binary
+                            ? h.span
+                                .class("lf-worktree-binary")
+                                .children(`${binary} binary`)
+                            : null,
+                        ],
+                  ),
               ),
-            word && h.span.class("lf-worktree-status").children(word),
-            h.span
-              .class("lf-worktree-stats")
+            h.div
+              .class("lf-worktree-path")
+              .attr("data-lf-gen", "1")
+              .attr("data-lf-said", "")
+              .children(h.span.children("Worktree"), " ", h.code.children(path)),
+            h.div
+              .class("lf-worktree-body")
+              .attr("data-lf-authored", "")
               .children(
-                !known
-                  ? []
-                  : [
-                      h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
-                      h.span.class("lf-worktree-additions").children(`+${additions}`),
-                      h.span.class("lf-worktree-deletions").children(`−${deletions}`),
-                      binary
-                        ? h.span
-                            .class("lf-worktree-binary")
-                            .children(`${binary} binary`)
-                        : null,
-                    ],
+                DiffSummaryScope(h, {
+                  key: "diffs",
+                  props: {},
+                  onEmit: {
+                    Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
+                  },
+                  view: () => contents(h, drawSource(h, h.props.children ?? [])),
+                }),
               ),
           ),
-        h.div
-          .class("lf-worktree-path")
-          .attr("data-lf-gen", "1")
-          .attr("data-lf-said", "")
-          .children(h.span.children("Worktree"), " ", h.code.children(path)),
-        h.div
-          .class("lf-worktree-body")
-          .attr("data-lf-authored", "")
-          .children(
-            DiffSummaryScope(h, {
-              key: "diffs",
-              props: {},
-              onEmit: {
-                Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
-              },
-              view: () => contents(h, drawSource(h, h.props.children ?? [])),
-            }),
-          ),
-      );
+      ),
+    );
   },
 });
 

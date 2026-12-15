@@ -28,11 +28,13 @@ table {
   --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
 }
 
-/* The editorial table is a block that scrolls its columns, and a breakout sizes that
- * block to at least the reading column. Kept here beside `display: block` so native
- * tables on unthemed and `ui` pages are never spread. */
-@container style(--lf-allocates-space: 1) {
-  table[data-lf-space] {
+/* The editorial table is a block that scrolls its columns. One standing in the column
+ * or a flow, whose box holds the prose's measure (`--lf-prose-measure`, layouts.css),
+ * is as wide as its columns need up to the wide room, and keeps at least the reading
+ * column, so its caption runs the column's width. Kept here beside `display: block` so
+ * native tables on unthemed and `ui` pages are never spread. */
+@container not style(--lf-prose-measure: 0px) {
+  table {
     min-inline-size: min(100%, var(--lf-col));
   }
 }
@@ -167,7 +169,7 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   &[data-lf-scroll-direction="rtl"] {
     --lf-names-clear-to: left;
   }
-  &[data-lf-focus-within] {
+  &:focus-within {
     --lf-names-focus: 1;
   }
   /* Pin the row-name column above positioned scrolling cells inside the table's own

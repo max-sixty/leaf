@@ -32,17 +32,22 @@
  * stays as the reader left it. The mount
  * reads no folds while search is open, whose matches open folders of their own.
  *
+ * A route to the navigator, such as a link to its id, lands focus on `<lf-file-tree>`,
+ * and the reader goes on to Trees' search: the root's focus asks `update`, which runs
+ * `FocusSearch` on the container Trees stages its search in.
+ *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
  * keeps the field's text and focus. Each row is a native button, so Enter or Space on
  * a row presses it as a click does: Trees folds a folder or selects a file, and the
- * mount opens the file Trees selected. The widget's keys name those presses and
- * Trees' arrow keys on `<lf-file-tree>` while focus stands on one of its rows, and run
- * nothing themselves: the press names the row in focus as its control, so a press
- * picked in Leaf's key reference presses that row. The mount runs `Contribute` for them
- * itself, so they read the row in focus from the stage it holds, as Leaf asks of them,
- * the reference's hand-back of focus included. */
+ * mount opens the file Trees selected. The widget's keys name those presses and Trees'
+ * arrow keys, and run nothing themselves: the browser and Trees answer them. They stand
+ * on Trees' tree, which the mount gives the widget's `keys.field`, so Leaf's key
+ * reference lists them for their keys alone and the tree says them while the user is on
+ * one of its rows. */
 import {
+  Command,
+  Component,
   Effect,
   Html,
   Mount,
@@ -63,14 +68,16 @@ import {
   shadowStage,
 } from "/runtime/widget-api.js";
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
-  Contribute,
   defineWidget,
+  type DrawnKeys,
+  drawRoot,
   InputReading,
   Kept,
   Navigate,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
@@ -101,6 +108,7 @@ export const FileTreeMessage = UiSchema.TaggedEnum({
   CountedRows: { rows: Schema.Number },
   // The folders of the file list Trees holds, and those of them closed.
   ChangedFolds: { listed: Folders, closed: Folders },
+  ReachedNavigator: {},
 });
 type FileTreeMessage = typeof FileTreeMessage.Type;
 const decodeFolders = Schema.decodeUnknownOption(Folders);
@@ -135,52 +143,33 @@ const DrawTreesArgs = Schema.Struct({
   current: Schema.optional(Schema.String),
   label: Schema.String,
   closed: Folders,
+  // The attributes of the widget's keys, which Trees' tree carries (`withKeys`' `field`).
+  keys: Schema.Record(Schema.String, Schema.String),
 });
+// The container Trees draws in, whose shadow stage holds Trees' search.
+const TreeBox = Html.ref("FileTree.box", "div");
+
+// Puts the reader in Trees' search, as a route to the navigator does.
+const FocusSearch = Command.make("FocusFileTreeSearch", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const box = Option.getOrNull(yield* refs.lookup(TreeBox));
+    const search = box?.shadowRoot?.querySelector("input");
+    if (search) focusDestination(search, "return");
+    return Component.noop;
+  }),
+);
+
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
 const DrawTrees = Mount.makeStream(
   "DrawTrees",
   { args: DrawTreesArgs },
   (node: HTMLElement, args, changes) =>
-    Stream.callback<FileTreeMessage, never, Renderer.Refs>((queue) =>
+    Stream.callback<FileTreeMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: FileTreeMessage) => Queue.offerUnsafe(queue, message);
-        const host = node.closest("lf-file-tree");
         const stage = shadowStage(node, []);
-        // The row the user stands on in this tree, which the keys read as they're asked.
-        const rowInFocus = () =>
-          isRow(stage.activeElement) ? stage.activeElement : null;
-        yield* Mount.run(Contribute, {
-          node,
-          args: {
-            keys: {
-              at: "host",
-              title: "In files",
-              when: () => rowInFocus() !== null,
-              rows: [
-                {
-                  id: "files.open",
-                  title: "Open file or toggle folder",
-                  keys: PRESS,
-                  control: rowInFocus,
-                },
-                {
-                  id: "files.walk",
-                  title: "Move among files and folders",
-                  keys: [
-                    "ArrowUp",
-                    "ArrowDown",
-                    "ArrowLeft",
-                    "ArrowRight",
-                    "Home",
-                    "End",
-                  ],
-                },
-              ],
-            },
-          },
-          send: () => Effect.void,
-        }).pipe(Effect.forkScoped);
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const made = new Trees({
@@ -252,11 +241,6 @@ const DrawTrees = Mount.makeStream(
             ),
           );
           if (next.current) selectOnly(tree, next.current);
-          keeps(
-            stage.querySelector('[role="tree"]'),
-            "aria-label",
-            next.label || "Files",
-          );
           const search = stage.querySelector("input");
           keeps(
             search,
@@ -265,14 +249,25 @@ const DrawTrees = Mount.makeStream(
           );
           keeps(search, "name", "files");
         };
+        // Trees' tree takes its name, and the widget's keys stand on it, saying those
+        // that run there now.
+        const show = (
+          last: typeof DrawTreesArgs.Type | undefined,
+          next: typeof DrawTreesArgs.Type,
+        ) => {
+          apply(last, next);
+          const named = stage.querySelector('[role="tree"]');
+          keeps(named, "aria-label", next.label || "Files");
+          keepsAttributes(named, last?.keys ?? {}, next.keys);
+        };
         // Trees starts from the args the mount started with, and `changes` starts with
         // the latest args, which may be newer.
-        apply(undefined, args);
+        show(undefined, args);
         yield* changes.pipe(
           Stream.zipWithPrevious,
           Stream.runForEach(([last, next]) =>
             Effect.sync(() =>
-              apply(
+              show(
                 Option.getOrElse(last, () => args),
                 next,
               ),
@@ -348,11 +343,6 @@ const DrawTrees = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             onCurrentLocation((place, cause) => {
-              // A route to this navigator lands on Trees' search.
-              if (host && place === host) {
-                const search = stage.querySelector("input");
-                if (search) focusDestination(search, "return");
-              }
               if (isRow(place) && stage.contains(place) && cause !== "press")
                 scrollIntoView(place, { block: "nearest" });
             }),
@@ -365,6 +355,24 @@ const DrawTrees = Mount.makeStream(
 
 const sameFolders = Schema.toEquivalence(Folders);
 
+// The presses a row answers and Trees' arrows over its rows, which the browser and Trees
+// run.
+const FILE_KEYS: DrawnKeys<never> = {
+  title: "In files",
+  rows: [
+    {
+      id: "files.open",
+      title: "Open file or toggle folder",
+      keys: PRESS,
+    },
+    {
+      id: "files.walk",
+      title: "Move among files and folders",
+      keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"],
+    },
+  ],
+};
+
 export const FileTree = Html.component({
   name: "FileTree",
   props: FileTreeProps,
@@ -373,6 +381,7 @@ export const FileTree = Html.component({
 }).make({
   init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: {
+    ReachedNavigator: ($) => $.run(FocusSearch.make()),
     CountedRows: ($, { rows }) => $.evolve({ rows }),
     // The folds of the listed folders replace the Model's for them, and the Model keeps
     // its own for every folder the list leaves out.
@@ -390,7 +399,6 @@ export const FileTree = Html.component({
               {
                 id: $.props.id,
                 name: "closed",
-                tag: "lf-file-tree",
                 scope: $.props.scope,
               },
               next,
@@ -427,23 +435,31 @@ export const FileTree = Html.component({
         : model.rows === 0
           ? "No matching files."
           : null;
-    return h.div.class("lf-file-tree lf-ui").children(
-      h.div
-        .class("lf-file-tree-rows")
-        .attr("hidden", files.length ? undefined : "")
-        .onMount(
-          DrawTrees({
-            files,
-            ...(value?.current ? { current: value.current } : {}),
-            label,
-            closed: model.closed,
-          }),
+    return drawRoot(h, (root) =>
+      root.on("focus", FileTreeMessage.ReachedNavigator()).children(
+        withKeys(h, FILE_KEYS, (keys) =>
+          h.div.class("lf-file-tree lf-ui").children(
+            h.div
+              .ref(TreeBox)
+              .class("lf-file-tree-rows")
+              .attr("hidden", files.length ? undefined : "")
+              .onMount(
+                DrawTrees({
+                  files,
+                  ...(value?.current ? { current: value.current } : {}),
+                  label,
+                  closed: model.closed,
+                  keys: keys.field,
+                }),
+              ),
+            // The tree's box is chrome, but its message that it holds no files is the
+            // page's words, so a comment can point at it.
+            empty
+              ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+              : null,
+          ),
         ),
-      // The tree's box is chrome, but its message that it holds no files is the page's
-      // words, so a comment can point at it.
-      empty
-        ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
-        : null,
+      ),
     );
   },
 });

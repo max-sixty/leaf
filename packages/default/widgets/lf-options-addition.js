@@ -33,7 +33,7 @@ const ANOTHER = "Another option";
 
 
 class OptionAddition {
-  host             ;
+  group        ;
   args              ;
   record                ;
   draft                          ;
@@ -42,15 +42,15 @@ class OptionAddition {
            close            ;
 
   constructor(
-    host             ,
+    group        ,
     form                 ,
     args              ,
     record                ,
   ) {
-    this.host = host;
+    this.group = group;
     this.args = args;
     this.record = record;
-    this.draft = draft(host.id, "add");
+    this.draft = draft(group, "add");
     const input = (this.input = offer("leaf-text"));
     input.name = "option";
     input.setAttribute("aria-label", ANOTHER);
@@ -58,14 +58,12 @@ class OptionAddition {
     input.setAttribute("data-lf-voice", "leaf");
     // An option's title is one line, so Return adds it from a phone's keyboard too.
     input.toggleAttribute("one-line", true);
-    const bindingBadge = offer("span", "lf-key-badge");
-    bindingBadge.setAttribute("aria-hidden", "true");
     input.value = this.draft.read()?.text ?? "";
     // Wire `input` while detached so `wireInput` places its seat in `box` and leaves
     // `input` out of the tree until `CompositionFrame` adopts it into `.lf-compose-field`,
     // avoiding a connected move per group on load.
     const box = document.createDocumentFragment();
-    box.append(bindingBadge, input);
+    box.append(input);
     const sync = (this.sync = wireInput(input, {
       hint: "Add another option…",
       sendClass: "lf-option-add",
@@ -132,7 +130,7 @@ class OptionAddition {
     const generation = this.draft.read();
     if (!generation || !this.args.canAdd || !this.args.canChoose) return;
     const { attempt, payload } = generation;
-    const option = `${this.host.id}-option-${attempt}`;
+    const option = `${this.group}-option-${attempt}`;
     const picked = new Set(this.args.multiple ? this.#draftChoice(payload) : []);
     picked.add(option);
     const add = Effect.runPromise(
@@ -165,6 +163,8 @@ export const AddField = Mount.make(
   "AddField",
   {
     args: {
+      // The group's id, which names its draft and the options the user adds.
+      group: Schema.String,
       picked: Schema.Array(Schema.String),
       chose: Schema.NullOr(Schema.Array(Schema.String)),
       added: Schema.Array(Schema.String),
@@ -174,11 +174,10 @@ export const AddField = Mount.make(
       canAdd: Schema.Boolean,
     },
   },
-  (form                 , args, changes) =>
+  (form                 , { group, ...args }, changes) =>
     Effect.gen(function* () {
       const record = (yield* RecordAction)                  ;
-      const host = form.closest("lf-options")               ;
-      const addition = new OptionAddition(host, form, args, record);
+      const addition = new OptionAddition(group, form, args, record);
       yield* Effect.addFinalizer(() => Effect.sync(() => addition.close()));
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => addition.show(next)),

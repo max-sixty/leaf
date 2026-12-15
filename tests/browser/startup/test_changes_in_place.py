@@ -273,8 +273,8 @@ def test_versions_controls_comparison_mode_navigation_and_latest_target(browser,
 
 
 def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serve):
-    """The page's field says "2 changes since v1" while a comparison stands, so a
-    change's place there is its place alone. As a page mode (`dom/page-modes.js`),
+    """The page's field says "2 changes since v1" while a comparison stands, and a
+    change's place there is its pips. As a page mode (`dom/page-modes.js`),
     entering another mode (Draw) or opening a reading/writing surface (Threads) cleanly
     exits Changes mode."""
     url = live_url(serve(PAGE))
@@ -300,8 +300,13 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     expect(press.locator("kbd")).to_have_text("esc")
     page.locator("body").focus()
     page.keyboard.press("h")
+    # The change's place is a pip per change, plain since a change has no standing,
+    # before the words that name the comparison.
+    pips = page.locator(".lf-fp-field .lf-stops")
+    expect(pips).to_have_attribute("aria-label", "Change 1 of 2 since v1")
+    expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).to_have_count(2)
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^2 changes since v1 · 1 of 2\b")
+        "placeholder", re.compile(r"^2 changes since v1 · ")
     )
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next change")
     expect(press.locator("kbd")).to_have_text("h")
@@ -608,6 +613,29 @@ def test_a_change_s_card_reads_it_in_order(browser, serve):
     expect(page.locator(".lf-change-bar")).not_to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-change-bar")).to_have_count(0)
+
+
+def test_a_change_entry_a_revision_keeps_opens_the_change_as_compared_now(
+    browser, serve
+):
+    """A revision elsewhere, as the agent's while the user compares, reads the
+    comparison again. An entry whose change it leaves as it was opens that change's
+    card as the comparison now holds it, so the entry says the card stands open."""
+    url = live_url(serve(PAGE))
+    revise(serve.page_dir, BETA)
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    entry = page.locator('[data-lf-margin-for="b"] [data-lf-kinds~="change"]')
+    expect(entry).to_have_attribute("aria-expanded", "false")
+
+    revise(serve.page_dir, DELTA)
+    wait_for_revision(page, 3)
+    expect(
+        page.locator('[data-lf-margin-for="d"] [data-lf-kinds~="change"]')
+    ).to_have_count(1)
+    entry.click()
+    expect(page.get_by_role("group", name="1 paragraph edited")).to_be_visible()
+    expect(entry).to_have_attribute("aria-expanded", "true")
 
 
 def _comment_on(d, section, words, revision=1, text="Say which way?"):

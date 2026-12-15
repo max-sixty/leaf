@@ -10,9 +10,11 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
+    PREVIEW,
     clocked,
     consume_browser_errors,
     displayed,
+    dwelt,
     holding,
     http_error_console,
     leaf_page,
@@ -58,7 +60,7 @@ QUERY_EDITOR_REGISTRY = {
 }
 QUERY_EDITOR_WIDGET = """
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -122,7 +124,7 @@ const QueryEditor = Html.component({
   },
   view: (h) => {
     const region = h.reads.playground?.values?.filters?.region ?? "eu-west-1";
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .children(
         h.label.attr("for", "region-filter").children("Region filter"),
@@ -132,7 +134,7 @@ const QueryEditor = Html.component({
           .value(region)
           .on("input", ({ value }) => Msg.Typed({ region: value })),
         drawAuthored(h, h.props.children ?? []),
-      );
+      )));
   },
 });
 
@@ -816,12 +818,16 @@ def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
     label = "Recommended: 6 pages, 1 false, none missed"
+    short_label = "Quiet"
     source = leaf_page(
         "Complete preset labels",
         f"""<h1>Tune alert policy</h1>
 <lf-group id="policy-q" label="Which alert policy?"><lf-playground id="policy">
   <lf-playground-preset id="policy-preset" label="{label}">
     <lf-playground-setting for="threshold" value="6"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-playground-preset id="policy-short" label="{short_label}">
+    <lf-playground-setting for="threshold" value="8"></lf-playground-setting>
   </lf-playground-preset>
   <p>Six minutes catches the incident with time to act.</p>
   <label id="threshold">Threshold <input type="range" name="threshold" min="1" max="10" value="5" /></label>
@@ -831,8 +837,10 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
     page = open_page(browser, serve(source))
     resized(page, 390, 844)
     preset = page.get_by_role("button", name=label, exact=True)
+    short_preset = page.get_by_role("button", name=short_label, exact=True)
     reset = page.get_by_role("button", name="Reset", exact=True)
-    for button in (preset, reset):
+    readings = {}
+    for name, button in (("long", preset), ("short", short_preset), ("reset", reset)):
         reading = button.evaluate("""button => {
           const range = document.createRange();
           range.selectNodeContents(button);
@@ -853,6 +861,14 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
                 <= line["bottom"]
                 <= reading["box"]["bottom"]
             )
+        readings[name] = reading
+    # A wrapped preset starts every line on the same edge as single-line siblings
+    # instead of taking the browser button's centered alignment.
+    assert len(readings["long"]["lines"]) >= 2
+    assert len(readings["short"]["lines"]) == 1
+    short_left = readings["short"]["lines"][0]["left"]
+    for line in readings["long"]["lines"]:
+        assert line["left"] == pytest.approx(short_left, abs=1)
     preset.click()
     expect(page.get_by_role("slider", name="Threshold")).to_have_value("6")
     reset.click()
@@ -1395,7 +1411,8 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
 
 def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     """The press draws its result at once and leaves the button as it was, neither
-    busy nor disabled, so the next press acts on what the button now says."""
+    busy nor disabled, so the next press acts on what the button now says. The button
+    says it by name, since it also wears its digit while the user is in the playground."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     choose = playground.locator(".lf-playground-submit")
@@ -1405,19 +1422,19 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     with page.expect_request("**/api/event"):
         choose.press("Enter")
     holding(page, held, 1, "the playground choice")
-    expect(choose).to_have_text("Undo choice")
+    expect(choose).to_have_accessible_name("Undo choice")
     expect(choose).to_be_enabled()
     expect(choose).not_to_have_attribute("aria-busy", "true")
     expect(choose).to_be_focused()
     choose.press("Space")
-    expect(choose).to_have_text("Use these settings")
+    expect(choose).to_have_accessible_name("Use these settings")
     expect(choose).to_be_enabled()
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    expect(choose).to_have_text("Use these settings")
+    expect(choose).to_have_accessible_name("Use these settings")
     expect(choose).to_be_focused()
     chosen = actions(serve.page_dir)
     assert len(chosen) == 1
@@ -1499,6 +1516,81 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     }
 
 
+# The labels whose control or segment wears the offer's wash, as the pointer would give it.
+WASHED = """playground => [...playground.querySelectorAll('aside label')]
+  .filter(label => [getComputedStyle(label), getComputedStyle(label, '::before')]
+    .some(style => style.boxShadow !== 'none'))
+  .map(label => label.textContent.trim())"""
+
+
+@pytest.mark.parametrize("controls", ["rail", "toolbar"])
+def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
+    browser, serve, controls
+):
+    """While the pointer rests on a preset, or Tab reaches it, each control it would
+    change wears the face the pointer gives an option, and what it would keep or drop
+    stays as it is. The marks go when the pointer or focus leaves, and a press still
+    applies the preset at once. Words the user selected beside a control stay selected
+    while a preset is aimed and after."""
+    toolbar = ' controls="toolbar"' if controls == "toolbar" else ""
+    source = leaf_page(
+        "Preset marks",
+        f'<lf-group id="tone-q" label="Which tone?"><lf-playground id="tone"{toolbar}>'
+        "<aside><fieldset><legend>Size</legend>"
+        '<label><input type="radio" name="size" value="small" checked> Small</label>'
+        '<label><input type="radio" name="size" value="large"> Large</label>'
+        "</fieldset><fieldset><legend>Weight</legend>"
+        '<label><input type="radio" name="weight" value="light" checked> Light</label>'
+        '<label><input type="radio" name="weight" value="bold"> Bold</label>'
+        '</fieldset><label><input type="checkbox" name="caps"> Capitals</label></aside>'
+        '<lf-playground-preset id="preset-loud" label="Loud">'
+        '<lf-playground-setting for="size" value="large"></lf-playground-setting>'
+        '<lf-playground-setting for="weight" value="light"></lf-playground-setting>'
+        '<lf-playground-setting for="caps" value="true"></lf-playground-setting>'
+        "</lf-playground-preset><p>Preview</p>"
+        '<lf-playground-output>Use <output for="size"></output>.</lf-playground-output>'
+        "</lf-playground></lf-group>",
+    )
+    page = open_page(browser, serve(source))
+    playground = page.locator("#tone")
+    preset = playground.get_by_role("button", name="Loud", exact=True)
+
+    def washed(labels, after):
+        wait_for(
+            lambda: playground.evaluate(WASHED),
+            lambda reading: reading == labels,
+            failure=lambda: (
+                f"{after}: washed {playground.evaluate(WASHED)}, not {labels}"
+            ),
+        )
+
+    washed([], "on arrival")
+    playground.evaluate(
+        """playground => {
+          const words = [...playground.querySelectorAll('aside label')]
+            .find(label => label.textContent.trim() === 'Large').lastChild;
+          getSelection().setBaseAndExtent(words, 1, words, 6);
+        }"""
+    )
+    preset.hover()
+    washed(["Large", "Capitals"], "with the pointer on Loud")
+    assert page.evaluate("getSelection().toString()") == "Large"
+    page.mouse.move(0, 0)
+    washed([], "once the pointer left")
+    assert page.evaluate("getSelection().toString()") == "Large"
+    preset.focus()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Tab")
+    expect(preset).to_be_focused()
+    washed(["Large", "Capitals"], "with Tab on Loud")
+    page.keyboard.press("Tab")
+    washed([], "once Tab moved on")
+    preset.click()
+    expect(playground.get_by_role("radio", name="Large")).to_be_checked()
+    expect(playground.get_by_role("checkbox", name="Capitals")).to_be_checked()
+    washed([], "once Loud applied, the pointer still on it")
+
+
 def test_a_playground_refuses_a_preset_its_field_cannot_hold(browser, serve):
     """A preset's setting must be a value its field can hold, as the browser
     sanitizes the field's values; a radius past the slider's max fails the playground
@@ -1569,7 +1661,7 @@ TILE_TOOL_REGISTRY = {
 }
 TILE_TOOL_WIDGET = """
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -1616,7 +1708,7 @@ const TileTool = Html.component({
   },
   view: (h) => {
     const size = h.reads.playground?.values?.tile?.size ?? 2;
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .attr("id", "tile-tools")
       .attr("data-lf-gen", "1")
       .attr("data-lf-said", "")
@@ -1624,7 +1716,7 @@ const TileTool = Html.component({
       .children(
         h.button.attr("type", "button").on("click", Msg.Grew()).children("Grow"),
         drawAuthored(h, h.props.children ?? []),
-      );
+      )));
   },
 });
 
@@ -1643,126 +1735,6 @@ PAGE_ACTIONS_PAGE = leaf_page(
 </lf-playground></lf-group>
 """,
 )
-
-
-def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
-    """A preview's contributor and instruction make a whole playground. With a
-    submit button of the page's own, which a script may move, Leaf draws no rail or
-    frame. The page's buttons, which its CSS styles, submit, undo and reset, by pointer
-    and by the playground's keys."""
-    page = open_page(
-        browser,
-        serve(
-            PAGE_ACTIONS_PAGE,
-            layer_registry=TILE_TOOL_REGISTRY,
-            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
-        ),
-    )
-    playground = page.locator("#tile-config")
-    tools = playground.locator("#tile-tools")
-    save = playground.locator(".tile-save")
-    expect(save).to_have_text("Keep this size")
-    expect(save).to_have_attribute("data-lf-room", "Keep this size\nUndo choice")
-    expect(
-        playground.locator(".lf-playground-rail, .lf-playground-actions")
-    ).to_have_count(0)
-    # The page owns the whole surface. It can draw up to either edge without
-    # knowing what elements Leaf generated around its controls.
-    assert tools.bounding_box()["width"] == pytest.approx(
-        playground.bounding_box()["width"], abs=0.5
-    )
-    assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
-    save_width = save.bounding_box()["width"]
-
-    playground.get_by_role("button", name="Grow").click()
-    with sending(page, "the tile size"):
-        save.click()
-    choice = events_model.read_events(serve.page_dir)[-1]
-    assert choice["detail"] == {
-        "values": {"tile": {"size": 3}},
-        "instruction": "Make tiles 3 units.",
-    }
-    expect(save).to_have_text("Undo choice")
-    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
-
-    # The playground's digit presses the page's button: here it withdraws the choice.
-    save.focus()
-    with sending(page, "the withdrawal"):
-        page.keyboard.press("1")
-    assert events_model.read_events(serve.page_dir)[-1]["undoes"] == choice["id"]
-    expect(save).to_have_text("Keep this size")
-    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
-    expect(tools).to_have_attribute("data-size", "3")
-
-    reset = playground.get_by_role("button", name="Reset", exact=True)
-    reset.evaluate(
-        "button => { button.setAttribute('aria-disabled', 'true'); button.click(); }"
-    )
-    expect(tools).to_have_attribute("data-size", "3")
-    reset.evaluate("button => button.removeAttribute('aria-disabled')")
-    reset.click()
-    expect(tools).to_have_attribute("data-size", "2")
-    playground.get_by_role("button", name="Grow").click()
-    page.keyboard.press("Alt+0")
-    expect(tools).to_have_attribute("data-size", "2")
-
-    # A page-authored submit button with inner markup preserves its nodes on mount,
-    # switches to Undo choice while chosen, and restores its authored markup on undo;
-    # Enter in either a playground text field or an enclosing page `<form>` does not
-    # submit the playground button (the outer form still submits normally).
-    rich_page = (
-        PAGE_ACTIONS_PAGE.replace(
-            '<lf-group id="tile-ask"',
-            '<form id="outer" onsubmit="event.preventDefault(); this.dataset.submitted = '
-            "new FormData(this).get('outer');\">"
-            '<input type="text" name="outer" value="x">'
-            '<lf-group id="tile-ask"',
-        )
-        .replace(
-            "</lf-playground></lf-group>",
-            "</lf-playground></lf-group></form>",
-        )
-        .replace(
-            '<button type="submit" class="tile-save">Keep this size</button>',
-            '<input type="text" name="note" value="check">'
-            '<button type="submit" class="tile-save">'
-            '<svg class="tile-icon" width="12" height="12" aria-hidden="true">'
-            '<circle cx="6" cy="6" r="5"></circle></svg>'
-            '<span class="tile-label">Keep this size</span></button>',
-        )
-    )
-    page = open_page(
-        browser,
-        serve(
-            rich_page,
-            layer_registry=TILE_TOOL_REGISTRY,
-            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
-        ),
-    )
-    rich_save = page.locator("#tile-config .tile-save")
-    expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
-    assert rich_save.evaluate("button => button.form") is None
-    outer_input = page.locator('#outer input[name="outer"]')
-    outer_input.focus()
-    outer_input.press("Enter")
-    round_trip(page)
-    expect(page.locator("#outer")).to_have_attribute("data-submitted", "x")
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
-    assert actions(serve.page_dir) == []
-    note = page.locator('#tile-config input[name="note"]')
-    note.focus()
-    note.press("Enter")
-    round_trip(page)
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
-    assert actions(serve.page_dir) == []
-    with sending(page, "the rich-button choice"):
-        rich_save.click()
-    expect(rich_save).to_have_text("Undo choice")
-    with sending(page, "the rich-button withdrawal"):
-        rich_save.click()
-    expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
 
 
 def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve):
@@ -1876,6 +1848,73 @@ def test_a_playground_rail_stays_in_view_beside_a_tall_stage(browser, serve):
     assert last_box["y"] >= controls_box["y"] + controls_box["height"]
     budget.press("ArrowRight")
     expect(budget).to_have_value("12")
+
+
+def test_a_preview_too_wide_beside_the_rail_takes_the_rail_above_it(browser, serve):
+    """A comparison drawn at a fixed size, four 280px columns, doesn't fit beside the
+    rail in a 1280px window, so the rail moves above it, laying its controls in a row,
+    and every column shows. A design the keys reach lands below the rail as it sticks.
+    In a window wide enough for both, and for a comparison whose columns narrow with the
+    window, the rail stays on the right."""
+
+    def comparison(columns):
+        cells = "".join(
+            '<label style="block-size: 360px">'
+            f'<input type="radio" name="design" value="d{n}"> Design {n}</label>'
+            for n in range(1, 17)
+        )
+        return (
+            '<lf-group id="sizes-q" label="Which design?">'
+            '<lf-playground id="sizes" data-width="available"><aside>'
+            '<fieldset id="walk"><legend>Walk</legend>'
+            '<label><input type="radio" name="walk" value="todos" checked> To-dos</label>'
+            '<label><input type="radio" name="walk" value="threads"> Threads</label>'
+            "</fieldset></aside>"
+            f'<div style="display: grid; grid-template-columns: {columns}; gap: 16px">'
+            f"{cells}</div>"
+            "<lf-playground-output>Build the design.</lf-playground-output>"
+            "</lf-playground></lf-group>"
+        )
+
+    def placement(page):
+        rail = page.locator(".lf-playground-rail").bounding_box()
+        preview = page.locator(".lf-playground-preview-region").bounding_box()
+        if rail["y"] + rail["height"] <= preview["y"]:
+            return "above"
+        assert rail["x"] >= preview["x"] + preview["width"]
+        return "beside"
+
+    page = open_page(browser, serve(leaf_page("Sizes", comparison("repeat(4, 280px)"))))
+    resized(page, 1280, 900)
+    assert placement(page) == "above"
+    preview = page.locator(".lf-playground-preview-region").bounding_box()
+    fourth = page.get_by_text("Design 4").bounding_box()
+    assert fourth["x"] + fourth["width"] <= preview["x"] + preview["width"]
+    todos = page.get_by_role("radio", name="To-dos").bounding_box()
+    threads = page.get_by_role("radio", name="Threads").bounding_box()
+    assert todos["y"] == pytest.approx(threads["y"], abs=1)
+
+    # In a short window, what the preview brings into view lands below the rail as it
+    # sticks: a design the keys reach, and one a link scrolls to the top.
+    resized(page, 1280, 600)
+    page.get_by_role("radio", name="Design 9").click()
+    page.keyboard.press("ArrowUp")
+    reached = page.get_by_role("radio", name="Design 8")
+    expect(reached).to_be_focused()
+    rail = page.locator(".lf-playground-rail").bounding_box()
+    assert reached.bounding_box()["y"] >= rail["y"] + rail["height"]
+    reached.evaluate("design => design.scrollIntoView({ block: 'start' })")
+    rail = page.locator(".lf-playground-rail").bounding_box()
+    assert reached.bounding_box()["y"] >= rail["y"] + rail["height"]
+
+    resized(page, 1728, 999)
+    assert placement(page) == "beside"
+
+    page = open_page(
+        browser, serve(leaf_page("Sizes", comparison("repeat(4, minmax(0, 1fr))")))
+    )
+    resized(page, 1280, 900)
+    assert placement(page) == "beside"
 
 
 def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(
@@ -2028,79 +2067,6 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
     expect(page.get_by_role("radio", name="Reply, Comment")).not_to_be_checked()
 
 
-def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
-    browser, serve
-):
-    source = leaf_page(
-        "Choose the notification",
-        """<lf-group id="candidates-q" label="Which notification?">
-<lf-playground id="candidates">
-  <aside><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label></aside>
-    <fieldset id="format"><legend>Notification</legend>
-      <div id="format-banner"><label><input type="radio" name="format" value="banner" checked /> Banner</label>
-        <p>Checkout deployed.</p>
-      </div>
-      <div id="format-strip"><label><input type="radio" name="format" value="strip" /> Status strip</label>
-        <p>Checkout · deployed · 18 checks passed</p>
-        <label>Preview title <input id="preview-title" value="Checkout"></label>
-        <details><summary>Open preview</summary><p>Preview details</p></details>
-      </div>
-    </fieldset>
-  <lf-playground-output>Build the <output for="format"></output>.</lf-playground-output>
-</lf-playground></lf-group>""",
-    )
-    page = open_page(browser, serve(source))
-    playground = page.locator("#candidates")
-    preview = page.locator("#preview-title")
-    before = len(events_model.read_events(serve.page_dir))
-    page.get_by_text("Open preview", exact=True).click()
-    expect(page.get_by_text("Preview details", exact=True)).to_be_visible()
-    preview.fill("Release complete")
-    assert _field_values(playground) == {
-        "radius": 10,
-        "format": "banner",
-    }
-    page.get_by_role("radio", name="Banner", exact=True).press("ArrowRight")
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
-    expect(preview).to_have_value("Release complete")
-    round_trip(page)
-    assert [
-        (event["action"], event["detail"]["values"])
-        for event in events_model.read_events(serve.page_dir)[before:]
-    ] == [("tune", {"radius": 10, "format": "strip"})]
-    page.reload()
-    wait_until_ready(page)
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
-    page.get_by_role("button", name="Reset", exact=True).click()
-    expect(page.get_by_role("radio", name="Banner", exact=True)).to_be_checked()
-    page.get_by_text("Checkout · deployed · 18 checks passed", exact=True).click()
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_focused()
-    page.keyboard.press("ArrowLeft")
-    expect(page.get_by_role("radio", name="Banner", exact=True)).to_be_checked()
-    page.keyboard.press("ArrowRight")
-    with sending(page, "the selected candidate"):
-        page.get_by_role("button", name="Use these settings").click()
-    choice = events_model.read_events(serve.page_dir)[-1]
-    assert choice["detail"] == {
-        "values": {"radius": 10, "format": "strip"},
-        "instruction": "Build the strip.",
-    }
-    quoted = source.replace(
-        '<lf-playground id="candidates">',
-        '<lf-sample id="quoted-candidates" label="Notification comparison">'
-        '<lf-playground id="candidates">',
-    ).replace("</lf-playground>", "</lf-playground></lf-sample>")
-    page = open_page(browser, serve(quoted))
-    expect(page.get_by_role("radio")).to_have_count(2)
-    expect(page.locator("#candidates input[name]:enabled")).to_have_count(0)
-    expect(page.get_by_text("Banner", exact=True)).to_be_visible()
-    expect(page.get_by_text("Status strip", exact=True)).to_be_visible()
-    expect(
-        page.get_by_text("Checkout · deployed · 18 checks passed", exact=True)
-    ).to_be_visible()
-
-
 def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     browser, serve
 ):
@@ -2141,9 +2107,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     # The folded panel's leaf may stand over the submit's inline end in a workspace;
     # a pointer press at the button's visible middle reaches it all the same.
     choose.click()
-    expect(choose).to_have_text("Undo choice")
+    expect(choose).to_have_accessible_name("Undo choice")
     round_trip(page)
-    expect(choose).to_have_text("Undo choice")
+    expect(choose).to_have_accessible_name("Undo choice")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == values
 
 
@@ -2324,6 +2290,26 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains
         neighbor_before, abs=0.5
     )
     select_el.select_option("long")
+    # On Chromium/Blink builds supporting `appearance: base-select`, controls.css still
+    # centers the label and hides `::picker-icon` when a host forces `base-select`.
+    base_select = select_el.evaluate(
+        """el => {
+          el.style.appearance = "base-select";
+          try {
+            const s = getComputedStyle(el);
+            return {
+              appearance: s.appearance,
+              alignItems: s.alignItems,
+              pickerIconDisplay: getComputedStyle(el, "::picker-icon").display,
+            };
+          } finally {
+            el.style.appearance = "";
+          }
+        }"""
+    )
+    if base_select["appearance"] == "base-select":
+        assert base_select["alignItems"] == "center", base_select
+        assert base_select["pickerIconDisplay"] == "none", base_select
     page.emulate_media(forced_colors="active")
     assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
     page.emulate_media(forced_colors="null")
@@ -2384,6 +2370,51 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains
     }
 
 
+def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
+    browser, serve
+):
+    """A toolbar option keeps the `<small>` after its name out of its segment, where a
+    listener still hears it in the option's name. A pointer resting on the option shows
+    those words in a tooltip under it, which the pointer can move onto, and the next
+    option's at once; a press on the name chooses the option and puts the tip away. A
+    Tab onto an option shows its tip, an arrow along the options shows the next one's,
+    and Escape puts it away."""
+    page = open_page(clocked(browser), serve(named_source("playground")))
+    resized(page, 1280, 720)
+    tip = page.locator(PREVIEW)
+    normal, high = page.locator("#priority-normal"), page.locator("#priority-high")
+    high_words = "Starts ahead of normal jobs, at twice the base rate."
+    expect(high.locator("small")).to_have_css("clip-path", "inset(50%)")
+    expect(page.get_by_role("radio", name=f"High {high_words}")).to_have_count(1)
+
+    high.hover()
+    dwelt(page)
+    expect(tip).to_have_text(high_words)
+    option = high.bounding_box()
+    assert tip.bounding_box()["y"] >= option["y"] + option["height"]
+    tip.hover()
+    dwelt(page)
+    expect(tip).to_have_text(high_words)
+    normal.hover()
+    expect(tip).to_have_text("Waits for free accelerators, at the base rate.")
+
+    high.click()
+    expect(high.locator("input")).to_be_checked()
+    expect(tip).to_have_count(0)
+
+    page.mouse.move(0, 0)
+    dwelt(page)
+    page.get_by_role("button", name="GPU batch").focus()
+    page.keyboard.press("Tab")
+    expect(high.locator("input")).to_be_focused()
+    expect(tip).to_have_text(high_words)
+    page.keyboard.press("ArrowLeft")
+    expect(normal.locator("input")).to_be_checked()
+    expect(tip).to_have_text("Waits for free accelerators, at the base rate.")
+    page.keyboard.press("Escape")
+    expect(tip).to_have_count(0)
+
+
 def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_output(
     browser, serve
 ):
@@ -2421,7 +2452,7 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
             "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
             "widgets/lf-lab-stage.js": """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const StageMsg = UiSchema.TaggedEnum({
@@ -2470,10 +2501,10 @@ const LabStage = Html.component({
     const tone = values.tone ?? "calm";
     const layout = values.layout ?? "grid";
     const text = `Use ${tone} tone with ${layout} layout.`;
-    return h.p
+    return drawRoot(h, (root) => root.children(h.p
       .attr("id", "stage")
       .onMount(SyncInstruction({ text }))
-      .children(`${tone} / ${layout}`);
+      .children(`${tone} / ${layout}`)));
   },
 });
 
@@ -2598,3 +2629,59 @@ def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
             )
             assert measured["floor"] == 44
             assert measured["short"] == [], f"at {width}px: {measured['short']}"
+
+
+def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
+    """A playground among another's controls keeps its fields: moving its slider
+    changes its own output and leaves the outer playground's field where it stood,
+    though both fields share a name."""
+    nested = leaf_page(
+        "Nested playgrounds",
+        """<h1>Nested playgrounds</h1>
+<lf-group id="outer-ask" label="How round is the outer card?">
+<h2 id="outer-ask-h">How round is the outer card?</h2>
+<lf-playground id="outer">
+  <aside><label>Outer radius <input type="range" name="radius" min="0" max="28"
+    value="12"></label>
+    <lf-group id="inner-ask" label="How round is the inner card?">
+    <h3 id="inner-ask-h">How round is the inner card?</h3>
+    <lf-playground id="inner">
+      <aside><label>Inner radius <input type="range" name="radius" min="0" max="28"
+        value="4"></label>
+        <label><input type="checkbox" name="compact"> Inner compact</label></aside>
+      <article id="inner-preview"><p>Inner preview.</p></article>
+      <lf-playground-output id="inner-out">Inner <output for="radius"></output>px
+      </lf-playground-output>
+    </lf-playground>
+    </lf-group>
+  </aside>
+  <article id="outer-preview"><p>Outer preview.</p>
+    <button id="outer-try" type="button">Try the card</button></article>
+  <lf-playground-output id="outer-out">Outer <output for="radius"></output>px
+  </lf-playground-output>
+</lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(nested))
+    expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
+    expect(page.locator("#inner-out")).to_contain_text("Inner 4px")
+    inner = page.get_by_role("slider", name="Inner radius")
+    inner.focus()
+    for _ in range(3):
+        inner.press("ArrowRight")
+    expect(page.locator("#inner-out")).to_contain_text("Inner 7px")
+    expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
+    # A press on the nested slider is the nested playground's: the outer playground,
+    # whose preview the user was in, doesn't hold its preview's place against it.
+    page.locator("#outer-try").focus()
+    box = inner.bounding_box()
+    page.mouse.click(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#inner-out")).to_contain_text("Inner 28px")
+    expect(page.locator("#outer-out")).to_contain_text("Outer 12px")
+    expect(inner).to_be_focused()
+    # So does a press on its checkbox, which takes the user and its check.
+    page.locator("#outer-try").focus()
+    compact = page.get_by_role("checkbox", name="Inner compact")
+    compact.click()
+    expect(compact).to_be_checked()
+    expect(compact).to_be_focused()

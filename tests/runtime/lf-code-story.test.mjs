@@ -3,12 +3,13 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { renderingState } from "/runtime/base/rendering.js";
-import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
+import { Busy, Kept } from "/runtime/effect-widget.js";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Code,
@@ -105,10 +106,13 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
   );
 });
 
-test("a block naming a language holds the page via HoldPresentation until its colored lines load", () => {
+test("a block naming a language holds the page via Busy until its colored lines load", () => {
   const pythonProps = { ...props, attrs: { class: "language-python" } };
   const s = Scene.start(Code, pythonProps);
-  assert.equal(Scene.children(s.view, HoldPresentation).length, 1);
+  s.shared(InKeyScope, false);
+  s.shared(ScopeBindings, {});
+  s.shared(AdvertisesKeys, true);
+  assert.equal(Scene.children(s.view, Busy).length, 1);
   s.expect(Locator.tag("pre")).toBeAbsent();
   s.loaded("colored", [
     [
@@ -119,12 +123,12 @@ test("a block naming a language holds the page via HoldPresentation until its co
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("def");
   s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
-  assert.deepEqual(Scene.children(s.view, HoldPresentation), []);
+  assert.deepEqual(Scene.children(s.view, Busy), []);
 
   // A new source draws plain in the same block, holding the page, until its own
   // coloring loads.
   s.props({ ...pythonProps, value: "x = 2" });
-  assert.equal(Scene.children(s.view, HoldPresentation).length, 1);
+  assert.equal(Scene.children(s.view, Busy).length, 1);
   s.expect(Locator.attr("data-lf-line", "1")).toHaveText("x = 2");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
@@ -134,7 +138,7 @@ test("a block naming a language holds the page via HoldPresentation until its co
     ],
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("x");
-  assert.deepEqual(Scene.children(s.view, HoldPresentation), []);
+  assert.deepEqual(Scene.children(s.view, Busy), []);
 });
 
 test("a block holds the page's wait from mount until its coloring lands, and a failed coloring lets go and fails the block", async () => {
@@ -152,11 +156,6 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     $modules: { "lf-code-held": true },
   });
   defineTestWidget("lf-code-held", Component.provide(Code, coloring));
-  const tick = async () => {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await afterDraw(() => {});
-  };
   for (const outcome of ["colored", "failed"]) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -164,7 +163,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     tpl.innerHTML = `<lf-code-held id="code-${outcome}" class="language-python"><pre>${outcome} = 1</pre></lf-code-held>`;
     const tree = mountTree(host, walkSource(tpl.content));
     try {
-      await tick();
+      await drawSettled();
       const block = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
       assert.equal(block.querySelector(".lf-code-source"), null);
       assert.equal(block.hasAttribute("data-lf-rendered"), false);
@@ -182,18 +181,23 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
             { text: " = 1", style: "" },
           ],
         ]);
-        await tick();
+        await drawSettled();
         assert.equal(block.querySelector("[data-lf-syn]")?.textContent, "colored");
         assert.equal(block.hasAttribute("data-lf-rendered"), true);
         assert.equal(renderingState().preparationsSettled, true);
       } else {
         loading.reject(new Error("no grammar"));
-        await tick();
-        assert.equal(block.querySelector("[data-lf-syn]"), null);
-        assert.equal(block.hasAttribute("data-lf-rendered"), false);
-        assert.equal(block.hasAttribute("data-lf-failed"), true);
+        await drawSettled();
+        // The failure view draws its own `<lf-code-held>`.
+        const failed = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
+        assert.equal(failed.querySelector("[data-lf-syn]"), null);
+        assert.equal(failed.hasAttribute("data-lf-rendered"), false);
+        assert.equal(failed.hasAttribute("data-lf-failed"), true);
         assert.equal(renderingState().preparationsSettled, true);
-        assert.match(block.querySelector(".lf-error")?.textContent ?? "", /no grammar/);
+        assert.match(
+          failed.querySelector(".lf-error")?.textContent ?? "",
+          /no grammar/,
+        );
       }
     } finally {
       tree.close();

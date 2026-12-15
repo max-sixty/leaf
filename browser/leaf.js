@@ -8,7 +8,7 @@
    behavior and contract, not this boot wiring; a simpler implementation that preserves
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
-import "./runtime/stage-integration.js";
+import { inSample } from "./runtime/base/sample-port.js";
 import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
   offlineInteractive,
@@ -25,7 +25,7 @@ import {
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { pageSourceAtom } from "./runtime/state/page-source.js";
+import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import {
@@ -65,11 +65,8 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { fabBar } from "./runtime/annotations/composing/selection.js";
-import { targetPickerHintLayer } from "./runtime/annotations/composing/target-picker.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
-import { aimLayer } from "./runtime/readings/target-paint.js";
 import {
   Atom,
   AtomRegistry,
@@ -86,27 +83,18 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { inspectEl, legendRoot } from "./runtime/annotations/design.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
-import { restoreUserView } from "./runtime/state/restore-state.js";
-import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
-import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
-import { declarePreviewDismissal } from "./runtime/annotations/previews.js";
 
-import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-// The page's own keyboard parts join the register as this module evaluates; every other
-// owner contributes its own as it is constructed in `mountApplication`.
-import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
-import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
+import { goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
+import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
-import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
   openDocumentLayout,
@@ -146,7 +134,6 @@ function reportBootFailure(error         , layerClient                     ) {
 // level (`topLevelAwaitRule` in eslint.config.mjs says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
-  await document.documentElement.lfSample?.ready;
   initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
@@ -256,7 +243,6 @@ async function boot() {
     const {
       version,
       aim,
-      anchorPaint,
       anchorControls,
       pageGeometry,
       designMode,
@@ -266,17 +252,12 @@ async function boot() {
     let chrome                                     ;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
-    // on screen. Declared beside the let-go that uses it, for the same reason: the owner
-    // stands by now and nothing has read the register yet.
+    // on screen: the owner stands by now and nothing has landed yet.
     declareReading(landingPlace);
-
-    // The let-go's external readings stand by now, so the scope is declared before anything
-    // reads the register.
-    declareCurrentLocation({ pageState: app.hasPageState });
 
     // The sample host binds to this child's owners, rather than importing another
     // window's runtime. This capability is ready before the child presents.
-    if (document.documentElement.lfSample) {
+    if (inSample) {
       let viewOperation                             ;
       onSampleNotice("cancel-view", () => viewOperation?.abort());
       registerSampleCommand("thread", async ({ id, surface }) => {
@@ -322,19 +303,19 @@ async function boot() {
       pageSourceAtom,
       buildPageSource(initialDocument.fragment),
     );
+    // A live sample's root draws what its host offered with the port, so it mounts once
+    // the host has (bootstrap.js).
+    const start = {
+      authored: deliveredRoot,
+      connection: await window.lfSampleConnection,
+    };
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(aimLayer, liveEl, inspectEl);
-      chromeRoot.append(
-        legendRoot,
-        marginBarLayer,
-        drawingPaint.layer,
-        fabBar,
-        chromeForeground,
-      );
+      chromeForeground.append(liveEl);
+      chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
-      await mountDocument(rootLayer, entryScope, memoMap);
+      await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
       const {
         floatingPanel,
@@ -355,7 +336,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
       items.mount();
@@ -364,12 +344,7 @@ async function boot() {
       app.overlay?.mount();
       // Margin rows insert before the permanent foreground home, so these chips are laid
       // out after every target they name.
-      chromeForeground.append(
-        goToJumps,
-        goToHintLayer,
-        commandHintLayer,
-        targetPickerHintLayer,
-      );
+      chromeForeground.append(goToJumps, commandHintLayer);
       app.mountRead();
       goToSequence.mountGoToSequence();
       declarePageMap();
@@ -382,31 +357,16 @@ async function boot() {
       mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-      await mountDocument(rootLayer, entryScope, memoMap);
+      await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
       // Exports retain image inspection, but no page controls. Their other current location is
       // what a widget's own box shows, such as an options group's addition field, and a
       // widget's controls name the keys that reach them there as on a live page.
       mountRepaint(chrome.offlineRepaintPainters);
     }
-    const {
-      floatingPanel,
-      responseSurface,
-      reactions,
-      items,
-      writingResume,
-      goToSequence,
-    } = chrome;
-    declarePreviewDismissal();
+    const { floatingPanel, responseSurface, reactions, items, writingResume } = chrome;
 
-    // Widget commands belong to interactive documents, including offline exports.
-    // The register admits page and chrome commands only in a live document.
-    mountKeyboard({
-      goToSequenceActive: goToSequence.goToSequenceActive,
-      setGoToSequence: goToSequence.setGoToSequence,
-      reactArmed: reactions.isReactArmed,
-      setReact: reactions.setReact,
-    });
+    mountCapturedKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past
@@ -421,11 +381,7 @@ async function boot() {
     const navigationKind = readNavigationKind();
     const arrivalUrl = new URL(location.href);
 
-    if (!offlineInteractive) {
-      restoreUserView({ setDesignMode: designMode.setActive });
-      restoreAnnotations();
-      restoreThreadsInPanel();
-    }
+    if (!offlineInteractive) designMode.restore();
     // The entry's `?thread=` (records/thread/address.js).
     // The thread view standing open: the panel's, else a margin card's.
     const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;
@@ -543,7 +499,6 @@ async function boot() {
         document.dispatchEvent(new Event(PRESENTATION));
         return;
       }
-      paintKeys();
       repaint();
       app.overlay?.flushLayout();
       landFragment();
@@ -623,7 +578,6 @@ async function boot() {
       }
       anchorControls.publishVisualActions();
       responseSurface.updateFab();
-      paintKeys();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }
 

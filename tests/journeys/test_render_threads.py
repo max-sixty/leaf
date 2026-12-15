@@ -347,7 +347,7 @@ def test_a_region_capture_draws_live_samples_and_survives_removed_links(browser,
     page.on("pageerror", lambda error: errors.append(str(error)))
     warnings = []
     page.on("console", lambda message: warnings.append(message.text))
-    expect(page.locator("#capture-sample > .lf-sample-shell")).to_have_attribute(
+    expect(page.locator("#capture-sample")).to_have_attribute(
         "data-lf-load-state", "ready"
     )
     # Another origin without CORS: visible to the reader, unreadable to SnapDOM.
@@ -405,7 +405,7 @@ def test_a_region_capture_draws_a_turned_sample_as_its_reader_sees_it(browser, s
     the left and the top corner on the right. The image draws that half, as the sample
     draws it (host/page-image.js)."""
     page = open_page(browser, serve(TURNED_SAMPLE_PAGE))
-    expect(page.locator("#turned-sample > .lf-sample-shell")).to_have_attribute(
+    expect(page.locator("#turned-sample")).to_have_attribute(
         "data-lf-load-state", "ready"
     )
     frame = page.locator("#turned-sample iframe").bounding_box()
@@ -720,17 +720,19 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
             open_panel_thread(page, "tv-decisioned")
             rendered(page)
         settled = page.evaluate(
-            """(wid) => {
+            """async (wid) => {
+                 const { readAtom, settledAway } = await window.__lfCheckApi();
                  const el = document.getElementById(wid);
                  return { state: el?.dataset.lfState,
                           retired: [...(el?.querySelectorAll('[data-lf-retired]') ?? [])].length,
-                          marked: Boolean(el?.hasAttribute('data-lf-marked')) };
+                          away: settledAway(readAtom, el) };
                }""",
             wid,
         )
         # The panel shows one thread at a time, so opening the anchored thread there
-        # to read its quote would take down the reply holding the change it is about:
-        # in a reply the outline (`marked`) is what says the anchor still resolves.
+        # to read its quote would take down the reply holding the change it is about.
+        # In a reply, at rest, nothing the user sees says the anchor still resolves, so
+        # the reading the anchor asks (`away`) is what is read.
         settled["detached"] = wid.startswith("tv-doc") and "tv-on-it" in (
             detached_threads(page, ["tv-on-it"])
         )
@@ -738,7 +740,7 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
             f"{where}: the change did not settle, so nothing here is being read "
             f"({settled})"
         )
-        assert not settled["detached"] and settled["marked"], (
+        assert not settled["detached"] and not settled["away"], (
             f"{where}: the accepted change took its own anchor off the page "
             f"({settled}) — its other half is still showing"
         )

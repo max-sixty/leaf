@@ -176,9 +176,13 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
         "Drag to move, or press Enter"
     )
     page.keyboard.press("Enter")
+    # Each move is a command of its own, said with its arrow.
     expect(page.locator(".lf-live")).to_have_text(
         "Squirrel baffle grabbed — Todo, position 2 of 2 — "
-        "arrows move, Enter or Space drop, Escape cancel the move"
+        "ArrowUp Move it up, ArrowDown Move it down, "
+        "ArrowLeft Move it to the previous column, "
+        "ArrowRight Move it to the next column, "
+        "Enter or Space drop, Escape cancel the move"
     )
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
@@ -247,12 +251,11 @@ def test_a_keyboard_move_keeps_the_card_in_view(
     page.emulate_media(reduced_motion=reduced_motion)
     resized(page, width, 500)
     board = page.locator("#crowd")
-    board_scroll = board.locator(".lf-board-scroll")
     card = page.locator("#sq-card-0")
     grip = card.locator(".lf-grip")
 
     if axis == "column":
-        assert board_scroll.evaluate("el => el.scrollWidth > el.clientWidth"), (
+        assert board.evaluate("el => el.scrollWidth > el.clientWidth"), (
             "the board fits, so the keyboard move has no hidden column to reveal"
         )
     elif axis == "row":
@@ -288,7 +291,7 @@ def test_a_keyboard_move_keeps_the_card_in_view(
         # A move along side-by-side columns travels the board's own scrollport; a move
         # down a column, or along stacked columns, travels the document.
         if axis == "column":
-            scroll_settled(page, scroller="#crowd .lf-board-scroll", axis="x")
+            scroll_settled(page, scroller="#crowd", axis="x")
         else:
             scroll_settled(page)
         page.wait_for_function(placement, arg=where)
@@ -355,9 +358,8 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
             const measure = box.width - parseFloat(style.paddingLeft)
                 - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth)
                 - parseFloat(style.borderRightWidth);
-            const scroller = board.querySelector('.lf-board-scroll') ?? board;
             return { broken,
-                     scrolls: scroller.scrollWidth - scroller.clientWidth,
+                     scrolls: board.scrollWidth - board.clientWidth,
                      widths: columns.map((c) => c.getBoundingClientRect().width),
                      measure,
                      titleMeasure: measure - parseFloat(getComputedStyle(card, '::before').width) };
@@ -383,13 +385,13 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         # The browser scrolls a sideways board only far enough to show the focused 30px
         # grip, which at a narrow width left the card's words cut off at the board's edge.
         resized(page, SIDEWAYS, 500)
-        assert page.locator("#crowd .lf-board-scroll").evaluate(
+        assert page.locator("#crowd").evaluate(
             "el => el.scrollWidth > el.clientWidth"
         ), "the board fits, so Tab has no hidden card to reveal"
         # A restored focus is not an arrival: it leaves the board where the user put it.
         assert page.evaluate(
             """() => {
-              const board = document.querySelector('#crowd .lf-board-scroll');
+              const board = document.querySelector('#crowd');
               const before = board.scrollLeft;
               document.querySelector('#sq-card-5 .lf-grip').focus({preventScroll: true});
               return board.scrollLeft === before;
@@ -421,7 +423,7 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         page.keyboard.press("Escape")
 
     with subtests.test("dragging a card to the edge auto-scrolls the sideways board"):
-        board = page.locator("#crowd .lf-board-scroll")
+        board = page.locator("#crowd")
         board.evaluate("el => { el.scrollLeft = 0; }")
         box = board.bounding_box()
         grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
@@ -430,9 +432,7 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         page.mouse.move(
             box["x"] + box["width"] - 8, grip["y"] + grip["height"] / 2, steps=5
         )
-        page.wait_for_function(
-            "() => document.querySelector('#crowd .lf-board-scroll').scrollLeft > 0"
-        )
+        page.wait_for_function("() => document.querySelector('#crowd').scrollLeft > 0")
         page.keyboard.press("Escape")
         page.mouse.up()
 
@@ -588,8 +588,12 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     browser, serve, cancel
 ):
     """Cancelling ends the drag, whether the user presses Escape or the browser takes
-    the press for something else; a later release cannot record its old placement."""
+    the press for something else; a later release cannot record its old placement. A
+    drag that rests long enough for a pointer to raise the grip's tooltip still cancels
+    on the first Escape, since a held grip offers no tooltip to close first."""
     page = open_page(browser, serve(BOARD_PAGE))
+    # The page keeps the browser's time; the test moves it past the tooltip's delay.
+    page.clock.install()
     posts = []
     page.on(
         "request",
@@ -608,12 +612,17 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
         dest["x"] + dest["width"] / 2, dest["y"] + dest["height"] / 2, steps=15
     )
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
+    # The pointer rests on the board, past the time a tooltip takes to open.
+    page.clock.run_for(3000)
+    expect(page.locator(PREVIEW)).to_have_count(0)
     if cancel == "Escape":
         page.keyboard.press("Escape")
     else:
+        # The browser cancels a captured press at the element holding it, the grip.
         page.evaluate(
-            """() => document.dispatchEvent(new PointerEvent('pointercancel',
-              {pointerId: window.__lfPointer, isPrimary: true, bubbles: true}))"""
+            """() => document.querySelector('#card-heater .lf-grip').dispatchEvent(
+              new PointerEvent('pointercancel',
+                {pointerId: window.__lfPointer, isPrimary: true, bubbles: true}))"""
         )
     expect(page.locator("#col-todo #card-heater")).to_have_count(1)
     expect(page.locator(".lf-ghost, .lf-lift, .lf-inhand")).to_have_count(0)
@@ -624,6 +633,53 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     page.reload()
     expect(page.locator("#col-todo #card-heater")).to_have_count(1)
     assert not posts
+
+
+def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
+    """A keyboard grab lasts while the user stays on the card's grip. Tabbing away lets
+    the card go where it was picked up, says so, and records nothing."""
+    page = open_page(browser, serve(BOARD_PAGE))
+    posts = []
+    page.on(
+        "request",
+        lambda request: posts.append(request) if "/api/event" in request.url else None,
+    )
+    page.locator("#card-heater .lf-grip").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+
+    page.keyboard.press("Tab")
+    expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
+    expect(page.locator(".lf-live")).to_have_text("Heated perch — move cancelled")
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    expect(page.locator(".lf-lift")).to_have_count(0)
+    assert not posts
+
+
+def test_a_scroll_under_a_still_pointer_moves_the_dragged_card(browser, serve):
+    """While a pointer drags a card, the slot under it follows the page as it scrolls,
+    though the pointer itself stays put."""
+    page = open_page(browser, serve(TALL_BOARD_PAGE))
+    resized(page, 390, 500)
+    grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    # Into the middle of the window, clear of the edges that scroll by themselves.
+    page.mouse.move(grip["x"] + grip["width"] / 2, 250, steps=8)
+    expect(page.locator(".lf-inhand")).to_have_count(1)
+    index = """() => {
+      const card = document.querySelector('#sq-card-0');
+      return [...card.parentElement.querySelectorAll(':scope > lf-card')].indexOf(card);
+    }"""
+    before = page.evaluate(index)
+
+    page.mouse.wheel(0, 400)
+    scroll_settled(page)
+    page.wait_for_function(f"() => ({index})() > {before}")
+    page.keyboard.press("Escape")
+    expect(page.locator("#sq-col-0 > lf-card").first).to_have_id("sq-card-0")
+    page.mouse.up()
 
 
 GRIPPED_CARD_PAGE = leaf_page(
@@ -779,9 +835,8 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
         const box = board.getBoundingClientRect();
         const columns = [...board.querySelectorAll('lf-column')]
           .map(column => column.getBoundingClientRect());
-        const scroller = board.querySelector('.lf-board-scroll') ?? board;
         return {board: box, columns,
-                scrolls: scroller.scrollWidth > scroller.clientWidth};
+                scrolls: board.scrollWidth > board.clientWidth};
     }"""
     measured = page.locator("#crowd").evaluate(columns_of)
     board = measured["board"]

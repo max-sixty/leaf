@@ -1,5 +1,5 @@
-/* User reading, editing, and reload-handoff continuity across live revisions,
- * layout shifts, region subjects, and document arrivals (`features/version.js`).
+/* User reading and editing continuity across live revisions, layout shifts, region
+ * subjects, and document arrivals (`features/version.js`).
  *
  * Retained nodes keep their mechanical state. Replaced nodes use `records/carry.js`'s
  * authored-id contract. Both installs restore authored values and disclosures; the
@@ -7,26 +7,17 @@
  * carry native editing under their existing replacement identity; module state cannot
  * cross documents. Drafts and chrome preferences use their own stores.
  *
- * A fresh-document install is a reload, so it returns the user to the entry's record as
- * every reload does (records/history.js, `beginArrival`): the page's place, the thread
- * view and where they were in it, which reader the margin's rule opens it in where its
- * passage is gone (records/thread/address.js, `claim`), the panel's list, focus, and
- * the selection. A reload Leaf asks for (transport/layer-client.js, `reloadDocument`),
- * as a fresh-document install does and as a delivery that moved on does, such as a
- * server restarted under another Leaf (`reloadNow`), also hands the document it loads a
- * page-scoped, one-use handoff (`captureHandoff`) of what the record doesn't hold: each
- * reading region's place, the values typed into authored controls, but for one the user
- * has changed since the document started, with focus and its caret where it was in one,
- * back in the replacement turn so typing goes on before the page presents, the words
- * being written with their native editing session, the comparison and the pointer. The
- * document that reload loads, at that revision or a newer one, puts back what it
- * carries; prepaint.js says which departures hand a handoff on, and what. Where the
- * user was belongs to the entry they left, so an arrival at another, as after Back
- * taken before Leaf starts, takes from the handoff only what it carries of the
- * document: the values, disclosures, comparison and pointer, which a Back within one
- * document keeps too. Since the handoff describes the moment the document went, a
- * reload that ends the document later, as after the user stays at a page's own leave
- * prompt, hands over the place they then left.
+ * A fresh-document install is a reload, and every reload, the user's own or one Leaf
+ * asks for (transport/layer-client.js, `reloadDocument`) for an update, a revision it
+ * can't patch in place or startup recovery, lands from the one checkpoint the entry
+ * keeps (records/history.js, `beginArrival`): the page's place, the thread view and
+ * where they were in it, which reader the margin's rule opens it in where its passage
+ * is gone (records/thread/address.js, `claim`), the panel's list, focus with its caret,
+ * the selection, and the values typed into authored controls and their disclosures,
+ * but for a control the user has changed since the document started. What the
+ * checkpoint doesn't hold, a reload loses whoever asked for it: a reading region's
+ * own place, an open popover, the comparison, the pointer's place and a resolved
+ * thread's reply session (the maintainer's pick).
  *
  * An in-place patch is no navigation, so it restores the page's
  * place, the margin's and the panel's thread location, focus, and the selected
@@ -36,18 +27,16 @@
  * reading region, and the decision landmark. `restoreView` returns the user to them.
  * `installArrival` resolves arrival precedence once (`records/document-arrival.js`) and
  * keeps a fresh navigation aimed at an element landed while the page arrives
- * (`landFragment`). `landArrival` runs after presentation: a valid handoff restores its
- * part; unexpected mechanical failures report without blocking proved state or deferred
- * arrivals. A fresh navigation aimed nowhere arrives at a new entry, which holds no
- * record, so where the page shows another revision since this tab last left it, the
- * view the tab saved as it left (`savedView`, written at `pagehide`) places it. Every
- * reload and full-document traversal returns to its entry's record instead.
- * Comparison is restored after activation because its base must be fetched again.
- * Reading position is restored even after a patch because content above it may have
- * changed height.
+ * (`landFragment`). `landArrival` runs after presentation; unexpected mechanical
+ * failures report without blocking proved state or deferred arrivals. A fresh
+ * navigation aimed nowhere arrives at a new entry, which holds no record, so where the
+ * page shows another revision since this tab last left it, the view the tab saved as it
+ * left (`savedView`, written at `pagehide`) places it. Every reload and full-document
+ * traversal returns to its entry's record instead. An in-place patch restores the
+ * comparison after activation because its base must be fetched again, and the reading
+ * position even so, because content above it may have changed height.
  */
-import { inputs } from "../base/inputs.js";
-import { pointerAt, restorePointer } from "../base/pointer.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import {
   afterSettling,
   observePreparations,
@@ -56,7 +45,7 @@ import {
 import type { PreparationPhase } from "../base/rendering.js";
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { inputCount, onUserInput } from "../dom/focus-targets.js";
+import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
   chosenSince,
@@ -122,15 +111,10 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import {
-  carriedAcross,
-  documentState,
-  keepTyped,
-  restoreCarry,
-} from "../records/carry.js";
+import { keepTyped, restoreCarry } from "../records/carry.js";
 import type { CarryRecord, TypedWords } from "../records/carry.js";
 import { keepOnPage } from "../records/draft-resume.js";
-import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
+import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
 import {
   captureDraftEditing,
@@ -138,21 +122,19 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
-import { pendingRestoration, retarget } from "../records/history.js";
+import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 import type { Restoration } from "../records/history.js";
 import { heldThread, replyDestination } from "../records/thread/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { restoreReplyEditing } from "../records/thread/replies.js";
+import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabValue } from "../state/storage.js";
 import { LayerClient } from "../transport/layer-client.js";
+import { EditorSessions } from "../records/editor-sessions.js";
 import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
-import type { ComparisonBase } from "./version-picker.js";
 
 // Semantic reading position preserved across authored-document replacement.
-const VIEW_KEY = "lf-view";
 
 type CapturedView = {
   page: ReadingPlace | null;
@@ -161,27 +143,27 @@ type CapturedView = {
   regions: Record<string, ReadingPlace>;
 };
 
+type Controls = readonly (CarryRecord | TypedWords)[];
+
 export function createVersionContinuity({
   openThread,
   refreshThread,
   captureObligationCurrentLocation,
   restoreObligationCurrentLocation,
-  getAuthoredSource,
-  getReloadRevision,
-  selectedBase,
-  setPendingComparison,
-  showComparison,
 }: {
   openThread: Parameters<typeof replyDestination>[1];
   refreshThread: () => unknown;
   captureObligationCurrentLocation: () => string | null;
   restoreObligationCurrentLocation: (currentLocation: string | null) => void;
-  getAuthoredSource: () => ParentNode;
-  getReloadRevision: () => number | null;
-  selectedBase: () => ComparisonBase | null;
-  setPendingComparison: (base: ComparisonBase) => void;
-  showComparison: (base: ComparisonBase) => void;
 }) {
+  // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
+  const savedViews = stateOf(tabValue("lf-view"));
+
+  // What a departure carries of the page's controls beside what the page holds
+  // (`installArrival`), which an arrival that still owes the page part of what it
+  // carried adds to.
+  let departing = (held: Controls): Controls => held;
+
   // Patch against the authored baselines. Retained nodes keep their live state;
   // replacement nodes recover eligible state through carry and obligation restoration.
   function captureEditingContinuity() {
@@ -211,21 +193,6 @@ export function createVersionContinuity({
     }
   }
 
-  // `work` with the session of the reply being written open, where one is, as a
-  // resolved thread's reply keeps its thread drawn while the user writes in it.
-  async function keepReplySession(
-    { draftEditing, replyThread }: ReturnType<typeof captureEditingContinuity>,
-    work: () => Promise<void>,
-  ) {
-    if (!replyThread || !draftEditing) return work();
-    await restoreReplyEditing(draftEditing, async () => {
-      // Mechanical recovery changes which settled discussion currently stands.
-      await refreshThread();
-      await work();
-      return null;
-    });
-  }
-
   async function restoreEditingContinuity(
     continuity: ReturnType<typeof captureEditingContinuity>,
     currentIntent: UserIntent,
@@ -243,9 +210,9 @@ export function createVersionContinuity({
     if (!mayRestore()) return;
     if (restoreDraftEditing(draftEditing, focused(readAtom))) return;
     const input = replyThread
-      ? await restoreReplyEditing(draftEditing, async () => {
+      ? await continueReply(draftEditing.context, async () => {
           // Mechanical recovery changes which settled discussion currently stands.
-          // Present that session before its route reads the annotation directory.
+          // Present that writing before its route reads the annotation directory.
           await refreshThread();
           return mayRestore()
             ? replyDestination(replyThread, openThread, mayRestore, {
@@ -259,32 +226,23 @@ export function createVersionContinuity({
     if (mayRestore()) restoreDraftEditing(draftEditing, input);
   }
 
-  // The continuity handoff to the fresh document a reload Leaf asked for loads, read as
-  // this document goes or goes hidden (prepaint.js; `installArrival`), so it holds the
-  // place the user left, keys typed while the reload loaded included. The reload lands
-  // at its `revision` or a newer one. The handoff holds only what the entry's record
-  // doesn't (the header). Where the page's words can't be anchored yet, the document
-  // has no place to read, so the handoff carries what the document holds alone: the
-  // values, ticks and disclosures, the comparison and the pointer.
-  function captureHandoff() {
-    const revision = getReloadRevision() ?? runtime.currentRevision;
-    if (revision === null) return null;
-    const records = carriedAcross(pageDocument(), getAuthoredSource());
-    const content = {
-      obligationCurrentLocation: null,
-      comparison: selectedBase(),
-      pointer: pointerAt(),
-      revision,
-    };
-    if (!anchoringIsReady()) return { ...content, carry: documentState(records) };
-    return {
-      ...content,
-      view: { ...captureView(), page: null },
-      ...captureEditingContinuity(),
-      carry: records,
-      // The entry the user left, where the handoff's place belongs (`installArrival`).
-      entry: window.navigation?.currentEntry?.key ?? null,
-    };
+  // A revision carries the reply the user was writing: their writing there stands
+  // through the route's awaited landing (records/editor-sessions.js, `engage`), then
+  // goes on where a box presents the reply, and ends where none does.
+  async function continueReply(context: string, land: () => Promise<Element | null>) {
+    const sessions = getService(EditorSessions);
+    const begunHere = !sessions.engaged(context);
+    if (begunHere) sessions.engage(context);
+    try {
+      return await land();
+    } finally {
+      if (
+        begunHere &&
+        sessions.engaged(context) &&
+        !sessions.field(context)?.isConnected
+      )
+        sessions.end(context);
+    }
   }
 
   // ---------- reading continuity across a replacement ----------
@@ -370,7 +328,7 @@ export function createVersionContinuity({
     }
   }
 
-  // The revision handoff restores the region the user works first, so that a box two
+  // A whole view's restore puts back the region the user works first, so that a box two
   // regions share lands where that one left it. Focus names a region only while it is
   // where the user is (readings/user-place.js, `focusPlace`): a pane the reader scrolled away
   // from, though it keeps their focus, would take them back to it.
@@ -1038,40 +996,21 @@ export function createVersionContinuity({
     wasDraftOpened?: () => boolean;
   }) {
     // Document-arrival precedence is decided once in `records/document-arrival.js`.
-    // A reload and Back or Forward from another document return to the entry's record
-    // (records/history.js); a reload Leaf asked for adds its handoff (`captureHandoff`). Two
-    // arrivals hold no record: a fresh URL aimed at a target a widget generates, hides,
+    // A reload, whoever asked for it, and Back or Forward from another document return
+    // to the entry's record (records/history.js). Two arrivals hold no record: a fresh URL aimed at a target a widget generates, hides,
     // or moves (`landFragment`), and a new navigation in this tab to a page that shows
     // another revision since the tab last left it, whose new entry the view saved at
     // `pagehide` places (`savedView`), a passage being a better landmark there than the
     // old document's pixels.
     const currentRevision = runtime.currentRevision;
-    // The handoff a departure at this document's entry handed it (prepaint.js), read at
-    // a revision no newer than this one.
-    type Handoff = Extract<
-      NonNullable<ReturnType<typeof captureHandoff>>,
-      { view: unknown }
-    >;
-    const handoff = offline
-      ? null
-      : acceptHandoff(window.lfStorage.handoff as Handoff | null, currentRevision);
-    // Unreadable saved JSON means no saved view; it must not prevent page startup.
+    // What the tab can't read is no saved view.
     const savedView = offline
       ? null
-      : (() => {
-          try {
-            return JSON.parse(tabStore.get(VIEW_KEY) || "null");
-          } catch {
-            return null;
-          }
-        })();
+      : ((savedViews.peek() ?? null) as CapturedView | null);
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
       hasEntryRecord: Boolean(restoration?.record),
-      hasHandoff: Boolean(handoff),
-      handoffPlacesUser: Boolean(handoff && window.lfStorage.placesUser()),
-      handoffHandedFocus: window.lfStorage.handedFocus,
       hasSavedView: Boolean(savedView),
       savedViewRevision: savedView?.revision,
       threadId,
@@ -1169,8 +1108,7 @@ export function createVersionContinuity({
 
     // A page nobody has used starts Tab at the first control, except a fresh
     // unaddressed page whose native `[autofocus]` already took focus before boot.
-    // Decide from the same `arrival.landsAutofocus` rule used at landing time, before
-    // `restoreCarry` places any handoff focus.
+    // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
       arrival.landsAutofocus(
         Boolean(fragmentTarget(url.hash)),
@@ -1180,43 +1118,20 @@ export function createVersionContinuity({
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
     installReadingContinuity();
-    // Where it puts the user back (prepaint.js, `placesUser`).
-    const placed = arrival.handoffScope === "placed" ? handoff : null;
     addEventListener("pagehide", () => {
       if (anchoringIsReady() && !pendingRestoration()?.owes())
-        tabStore.set(VIEW_KEY, JSON.stringify(captureView()));
+        savedViews.set(captureView());
     });
-    // The handoff is part of the document's arrival (records/history.js, `beginArrival`), whose
-    // one intent its every step runs under, the early focus of an authored control
-    // among them, so that focus doesn't end the record's return. Its place, the reading
-    // regions, focus, caret and the reply being written, belongs to the entry it was
-    // written on (`captureHandoff`), so an arrival at another, as after Back taken
-    // before Leaf started, leaves where the user is to that entry's record. What it
-    // carries of the document comes back wherever the document arrives, as a Back
-    // within one document keeps it: the values typed into the page's form, its
-    // disclosures and the comparison shown. A control the user has changed here since
-    // the document started, or one in an exclusive group they changed, keeps their
-    // change, which is newer than anything the records carry, and is owed nothing of
-    // where they were in it either, since their input ended the arrival's claim on the
-    // place (base/document-inputs.js, `edited`); so its record goes unrestored.
+    // The values typed into the page's form and its disclosures come back as the
+    // document arrives, under the arrival's one intent (records/history.js,
+    // `beginArrival`), from the checkpoint the entry kept. A control the user has
+    // changed here since the document started, or one in an exclusive group they
+    // changed, keeps their change, which is newer than anything the checkpoint carries,
+    // and is owed nothing of where they were in it either, since their input ended the
+    // arrival's claim on the place (dom/user-inputs.js, `UserInputs`); so its record
+    // goes unrestored.
     const currentIntent = restoration.intent;
-    // What the document hands on as it goes (prepaint.js): the handoff as it came,
-    // while it still owes this entry its place, until the arrival has put it back or
-    // the user has acted within the entry (records/history.js, `owes`). Its values went into
-    // the document as it arrived, so after then a reload Leaf asks for takes a fresh
-    // handoff of what the document holds, and any other departure hands on nothing.
-    window.lfStorage.handOnWith(() =>
-      placed && restoration.owes()
-        ? handoff
-        : getService(LayerClient).leafReloads()
-          ? captureHandoff()
-          : null,
-    );
-    const initialCarry = handoff
-      ? placed
-        ? handoff.carry
-        : documentState(handoff.carry)
-      : (restoration.record?.controls ?? null);
+    const initialCarry = arrivedControls(navigation);
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
     // script drew the control anew, so it goes back into neither.
@@ -1226,90 +1141,84 @@ export function createVersionContinuity({
         "id" in record ? elementById(record.id, pageDocument()) : null,
       ]),
     );
+    const { edited } = getService(UserInputs);
     const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
       records.filter(
         (record) =>
           !("id" in record) ||
           ![first.get(record), elementById(record.id, pageDocument())].some(
-            (node) => node && inputs.edited(node),
+            (node) => node && edited(node),
           ),
       );
-    const restoreCarryScroll =
-      initialCarry &&
-      restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
-    // The rest of what the handoff carries of the document comes back here too,
-    // whatever becomes of the arrival: the pointer, which is where the user's pointer
-    // stands, not where they were in the entry, and stands until it moves (base/pointer.js);
-    // and the comparison, chosen now, so a capture before the page draws it hands it on
-    // (`selectedBase`), and drawn once the page presents (`landArrival`).
-    if (handoff) {
-      restorePointer(handoff.pointer);
-      if (handoff.comparison) setPendingComparison(handoff.comparison);
-    }
+    const restoreArrived = () => {
+      if (initialCarry)
+        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+    };
+    restoreArrived();
+    // What the arrival still owes the page of what it carried: the words until they have
+    // joined a field or the page's draft (`landArrival`), and the values until the
+    // page's own scripts, where it has any, have drawn the controls they name
+    // (`reapplyCarry`). A departure before then carries them on beside what the page
+    // holds, but for a control the user has changed since (`departing`); once both are
+    // delivered, it carries what the page holds alone.
+    let owesWords = true;
+    let owesValues = true;
+    const delivered = () => {
+      if (!owesWords && !owesValues) departing = (held) => held;
+    };
+    departing = (held) => {
+      const ids = new Set(
+        held.flatMap((record) => ("words" in record ? [] : [record.id])),
+      );
+      const owed = unchanged(initialCarry ?? []).filter((record) =>
+        "words" in record ? owesWords : owesValues && !ids.has(record.id),
+      );
+      return [...held, ...owed];
+    };
     // The arrival in order, returning to the entry's record where it calls for it
     // (`returnToRecord`, records/history.js `arrive`).
-    const landArrival = (returnToRecord: (returnsFocus?: boolean) => Promise<void>) =>
+    const landArrival = (returnToRecord: () => Promise<void>) =>
       landContinuity(async () => {
         // Words the user typed that no control holds now, as where their field's id names
         // none that can hold them, join the page's own draft, unless the user has typed
         // there since (records/carry.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
         keepOnPage(
-          inputs.wordsOf(
-            unchanged(initialCarry ?? []).filter(
-              (record): record is TypedWords =>
-                "words" in record &&
-                !keepTyped(
-                  record.words,
-                  record.id === undefined
-                    ? null
-                    : elementById(record.id, pageDocument()),
-                ),
-            ),
+          unchanged(initialCarry ?? []).filter(
+            (record): record is TypedWords =>
+              "words" in record &&
+              !keepTyped(
+                record.words,
+                record.id === undefined ? null : elementById(record.id, pageDocument()),
+              ),
           ),
         );
-        if (currentIntent()) {
-          if (placed) {
-            restoreView(placed.view, currentIntent);
-            restoreCarryScroll?.();
-            // A reply being written keeps its session open across the record's return, so
-            // the record's claim opens its thread where the session stands, a resolved
-            // thread's card included; the words being written go back after that return,
-            // into the box it put the user in, as the reply of whichever view of the
-            // thread the claim opened.
-            // Focus on a control of the page's own, with its caret, is the handoff's to
-            // put back, which it did as the document arrived (`restoreCarry`), not the
-            // record's (records/history.js, `returnTo`).
-            await keepReplySession(placed, async () => {
-              await returnToRecord(arrival.returnsRecordFocus);
-              await restoreEditingContinuity(placed, currentIntent);
-            });
-          } else await returnToRecord(arrival.returnsRecordFocus);
-          // A URL aimed somewhere has already landed there (`landFragment`).
-          if (
-            savedView &&
-            arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
-          ) {
-            restoreView(savedView, currentIntent);
-          } else landDefaultFocus();
-        }
-        // The comparison the handoff carried, chosen as the document arrived, unless
-        // the user has chosen another since.
-        if (handoff?.comparison && selectedBase() === handoff.comparison)
-          showComparison(handoff.comparison);
+        owesWords = false;
+        delivered();
+        if (!currentIntent()) return;
+        await returnToRecord();
+        // A URL aimed somewhere has already landed there (`landFragment`).
+        if (
+          savedView &&
+          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
+        ) {
+          restoreView(savedView, currentIntent);
+        } else landDefaultFocus();
       });
     return {
       arrival,
       landFragment,
       landArrival,
       reapplyCarry: () => {
-        if (initialCarry)
-          restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+        restoreArrived();
+        owesValues = false;
+        delivered();
       },
     };
   }
 
   return {
+    departing: (held: Controls) => departing(held),
     captureView,
     restoreView,
     releaseHolds,

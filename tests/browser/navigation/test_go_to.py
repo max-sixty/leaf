@@ -31,6 +31,7 @@ from render_harness import (
     shown,
     tab_onto,
     told,
+    with_deck_keys,
 )
 
 from browser.navigation import expect_walk_position
@@ -571,6 +572,137 @@ def test_generated_hints_follow_the_page_while_it_moves(browser, serve):
     )
 
 
+DENSE_LINKS = leaf_page(
+    "dense links",
+    '<h1 id="top">Dense</h1>'
+    + "".join(
+        f'<p><a id="lk{i}" href="#top">Link number {i} on a dense page</a></p>'
+        for i in range(120)
+    ),
+)
+# For each chip that shows, how far its box stands from its target's: a chip reads as its
+# target's only within a chip's own height of it (readings/key-badges/hints.js, `readsAs`).
+CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
+    '.lf-go-to-hints .lf-go-to-hint[data-lf-hint-code][data-lf-go-to-target]')]
+  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+  .map((chip) => {
+    const c = chip.getBoundingClientRect();
+    const t = document.getElementById(chip.dataset.lfGoToTarget).getBoundingClientRect();
+    const off = Math.max(t.top - c.bottom, c.top - t.bottom, t.left - c.right,
+      c.left - t.right, 0);
+    return off <= c.height;
+  })"""
+
+
+def test_an_arrow_under_go_to_scrolls_the_page_and_go_to_stands(browser, serve):
+    """Go-to binds no arrow, so an arrow scrolls the page as it would without Go-to, and
+    Go-to stays: its chips ride with the links they name and stand on what the page
+    shows once it rests, and a code typed then takes its link. A printed key no chip
+    or row answers still puts Go-to away and runs nothing."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 900)
+    chips = page.locator(CHIPS)
+
+    def arrow_under_go_to():
+        page.keyboard.press("g")
+        expect(chips.first).to_be_visible()
+        rendered(page)
+        at = page.evaluate("scrollY")
+        page.keyboard.press("ArrowDown")
+        page.wait_for_function("(at) => scrollY > at", arg=at)
+        scroll_settled(page)
+
+    arrow_under_go_to()
+    page.keyboard.type(address_code(page, "Link", "lk8"))
+    page.wait_for_url(re.compile(r"#top$"))
+
+    arrow_under_go_to()
+    page.keyboard.press(";")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile(r"No g ; shortcut here")
+    )
+
+
+def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
+    """Go-to stands over the page and claims every key while focus stays on the page, so
+    its keys are Leaf's before any listener of the page's: a code typed under it takes
+    its link past a listener on `body` that prevents every letter but `g`, and a miss
+    puts it away, and neither reaches that listener or a slide deck's on the document,
+    which would act on a key whether or not Leaf had."""
+    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS, spares=("g",))))
+    resized(page, 1280, 900)
+    page.evaluate(
+        """() => {
+          window.bodyHeard = [];
+          document.body.addEventListener('keydown', (event) => {
+            window.bodyHeard.push(event.key);
+            if (event.key !== 'g') event.preventDefault();
+          });
+        }"""
+    )
+    chips = page.locator(CHIPS)
+    page.keyboard.press("g")
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    page.keyboard.type(address_code(page, "Link", "lk8"))
+    page.wait_for_url(re.compile(r"#top$"))
+    page.keyboard.press("g")
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    page.keyboard.press(";")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [
+        ["g", "g"],
+        ["g", "g"],
+    ]
+
+
+def test_a_window_resize_seats_go_to_s_chips_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves the targets Go-to's chips name, and the first
+    frame drawn at the new size shows each chip beside its own target."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 900)
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    rendered(page)
+    assert all(page.evaluate(CHIPS_ON_TARGETS))
+    # Read in the first frame the resize draws, after the frame's own callbacks and
+    # before it paints.
+    page.evaluate(
+        f"""() => {{
+          window.lfSeated = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfSeated = ({CHIPS_ON_TARGETS})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": 420, "height": 900})
+    page.wait_for_function("() => window.lfSeated !== undefined")
+    seated = page.evaluate("() => window.lfSeated")
+    assert seated and all(seated), seated
+
+
+def test_go_to_s_chips_stand_only_near_the_window(browser, serve):
+    """On a page far taller than the window, Go-to names only what the window shows: a
+    distant link has no chip, and once a scroll brings it in and settles, it has one and
+    a link left far behind has none."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 600)
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    near = page.locator('.lf-go-to-hint[data-lf-go-to-target="lk0"]')
+    far = page.locator('.lf-go-to-hint[data-lf-go-to-target="lk110"]')
+    expect(near).to_have_count(1)
+    expect(far).to_have_count(0)
+    page.mouse.move(640, 300)
+    page.evaluate("() => document.getElementById('lk110').scrollIntoView()")
+    scroll_settled(page)
+    expect(far).to_have_count(1)
+    expect(near).to_have_count(0)
+
+
 def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, serve):
     """`g` pressed while a `t` walk glides lands the glide and names what the page shows
     where the walk left it, as `g` pressed after the walk does. There the thread card the
@@ -826,22 +958,21 @@ SAID_AND_CONFIRMED = """() => {
 }"""
 
 
-def test_g_on_a_control_that_holds_escape_arms_nothing_and_says_nothing_ran(
-    browser, serve
-):
-    """A control holding Escape for a step of its own, as a grabbed card does, would
-    give one Escape two owners under an armed Go-to, so `g` there is no command: it
-    arms nothing, and nothing says Go-to opened."""
+def test_g_on_a_control_that_holds_escape_arms_go_to_over_it(browser, serve):
+    """A control holding Escape for a step of its own, as a grabbed card does, still lets
+    `g` arm Go-to, which stands over it: Escape closes Go-to first, and the next one is
+    the control's, which cancels the grab."""
     page = open_page(browser, serve(BOARD_PAGE))
     tab_onto(page.get_by_role("button", name="Move: Squirrel baffle — Todo"))
     page.keyboard.press("Enter")
     expect(page.locator(".lf-live")).to_contain_text("Squirrel baffle grabbed")
-    page.evaluate(SAID_AND_CONFIRMED)
     page.keyboard.press("g")
-    rendered(page)
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    assert page.evaluate("window.said") == []
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("Escape")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(page.locator(".lf-lift")).not_to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-lift")).to_have_count(0)
 
 
 def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
@@ -1324,11 +1455,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     # declared grammar so a new destination cannot stale a copied alphabet or count.
     reserved = page.evaluate(
         """async () => {
-          const {pageScopes, allBindings, readAtom} = await window.__lfCheckApi();
+          const {keyReading, readAtom} = await window.__lfCheckApi();
           const generated = 'navigation.target';
-          const scope = pageScopes().find(scope => scope.rows?.some(row => row.id === generated));
-          return [...new Set(scope.rows.filter(row => row.id !== generated)
-            .flatMap(row => allBindings(readAtom, row)).filter(key => /^[a-z]$/.test(key)))];
+          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go to');
+          return [...new Set(scope.rows.filter(row => row.command !== generated)
+            .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
         }"""
     )
     assert reserved
@@ -1872,7 +2003,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     page.keyboard.press("x")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile(r"No g h x shortcut")
+        "placeholder", re.compile(r"No g h x shortcut here")
     )
     expect(
         page.locator(
@@ -1881,7 +2012,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     ).to_have_text(["g", "h", "x"])
     page.keyboard.press("g")
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
-        "placeholder", re.compile(r"No g h x shortcut")
+        "placeholder", re.compile(r"No g h x shortcut here")
     )
     page.keyboard.press("Escape")
 
@@ -1904,7 +2035,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
         "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
     )
     scroll_settled(page)
-    watch_confirm(".lf-target-picker-hints .lf-key-chips")
+    watch_confirm(".lf-target-picker-hints")
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
     first_pick = page.locator(".lf-target-picker-hint:visible").first.get_attribute(

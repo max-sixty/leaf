@@ -19,7 +19,7 @@ import {
 } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { standsWithheld } from "./margin-layout.js";
-import { standsFolded } from "./pin-seating.js";
+import { foldedRowsAtom, standsFolded } from "./pin-seating.js";
 import { contributionEntryRecord } from "../../features/contribution-controls.js";
 import {
   canFold,
@@ -35,9 +35,13 @@ import {
 } from "../../dom/focus.js";
 import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
-import { cycledRow } from "../../dom/keyboard/bindings.js";
+import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
-import { keys } from "../../dom/keyboard/scopes.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
@@ -47,13 +51,16 @@ import {
   watchRoom,
 } from "../../dom/geometry.js";
 import { alreadyShown } from "../../readings/landing-scroll.js";
-import { rowArrows } from "../../lib/keys.js";
+import { capitalized } from "../../lib/words.js";
 
 
 
 
 
 
+// The key scopes the margin's elements carry (`createMarginRoving`).
+const MARGIN_SCOPE = "margin";
+const MARKER_SCOPE = "margin.marker";
 
 export function clusterMarginEntries(host                            ) {
   if (!host) return [];
@@ -69,13 +76,20 @@ export function clusterMarginEntries(host                            ) {
 export function createMarginRoving({
   nav,
   hosts,
-  openerKeys,
+  opener,
+  optionsOpen,
   expandedOptions,
   setOptionsOpen,
   inRetainedContext,
   onEnterCluster,
   onLeaveCluster,
 }
+
+
+
+
+
+
 
 
 
@@ -157,16 +171,14 @@ export function createMarginRoving({
   const visibleRows = () =>
     seenRows([...markerRows()].filter((row) => nearRows.has(row)));
 
-  function stepClusterMarginEntries(binding        ) {
+  // Left and Right step through the entries the cluster named `of` shows, as the user
+  // stands on one of them.
+  function stepClusterMarginEntries(host                        , binding        ) {
     const active = focused(readAtom);
-    const host = closestAcross(active, "[data-lf-margin-for]");
     const buttons = clusterMarginEntries(host);
-    const current = buttons.find((button) => button === active);
-    const [first, ...rest] = buttons;
-    if (!current || !first || !rest.length) return;
-    const direction = binding === rowArrows(current)[1] ? 1 : -1;
     // The cluster's entries stand side by side, so the step says no position.
-    focusDestination(cycledRow([first, ...rest], current, direction), "move");
+    if (buttons.length > 1 && buttons.some((button) => button === active))
+      stepFocus(buttons, binding);
   }
 
   // The rail holds one tab stop: the way in from the page, not the reading position,
@@ -378,59 +390,92 @@ export function createMarginRoving({
     }
   });
 
-  // Whether the margin holds entries, the scope's `when`, which it reads through `get`.
+  // Whether the margin holds entries, which its keys stand on.
   const marginKeysAvailable = createStateAtom(false);
-  // The margin's keys are one scope on the projection, which holds every cluster in every
-  // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
-  // nothing between the cluster and the projection declares keys of its own. Its
-  // reflection reads them again on every focus move (dom/keyboard/scopes.js), as the
-  // margin renders, since which entries a cluster offers changes then, and as rows come
-  // near the window or leave it (`drawnMargin`).
-  const marginKeys = [
-    {
-      id: "margin.controls",
-      keys: ["ArrowLeft", "ArrowRight"],
-      title: "move through margin entries",
-      repeat: true,
-      when: (get          ) => {
-        get(drawnMargin);
-        const active = focused(get);
-        return (
-          active !== null &&
-          active.matches(".lf-margin-entry") &&
-          clusterMarginEntries(closestAcross(active, "[data-lf-margin-for]")).length > 1
-        );
+  // The margin's keys, as the keyboard reads where the user is (key-location.ts): the
+  // projection carries the margin's scope, each cluster one of its own
+  // (margin-cluster-view.js, `keyScope`), and each marker the walk's.
+  nav.setAttribute(KEY_SCOPE, MARGIN_SCOPE);
+  // The cluster the user is in, by the name it carries.
+  const clusterHere = (get          ) => {
+    const { on, around } = get(keyLocation);
+    const names = new Set([
+      ...on,
+      ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
+    ]);
+    if (!names.has(MARGIN_SCOPE)) return null;
+    for (const host of hosts.values()) if (names.has(host.keyScope)) return host;
+    return null;
+  };
+  // The walk answers from a marker, not from the entries beside it, which Left and
+  // Right move between. It walks the markers in view as the key goes down, which stand
+  // whole on screen, so a step says no position.
+  const walk = rowWalk({
+    id: "margin",
+    noun: "Marker",
+    rows: visibleRows,
+    landed: holdTabStop,
+    scroll: false,
+  });
+  const WALK = [
+    ["ArrowUp", "previous"],
+    ["ArrowDown", "next"],
+    ["Home", "first"],
+    ["End", "last"],
+  ]         ;
+  const scopes = Atom.make((get)                      => {
+    if (!get(marginKeysAvailable.atom)) return [];
+    get(drawnMargin);
+    const host = clusterHere(get);
+    // A folded cluster shows its toggle alone until its options open.
+    const steps =
+      host !== null &&
+      !(get(foldedRowsAtom).has(host) && get(optionsOpen).key !== host.lfEntry.key);
+    return [
+      {
+        scope: MARGIN_SCOPE,
+        ...(host && { of: host.lfEntry.key }),
+        stands: "around",
+        title: "In the margin",
+        rows: [
+          {
+            command: "margin.controls",
+            keys: ["ArrowLeft", "ArrowRight"],
+            title: "move through margin entries",
+            repeat: true,
+            does: steps ? "runs" : "unavailable",
+          },
+          ...opener.rows(get),
+        ],
       },
-      runKey: stepClusterMarginEntries,
-    },
-    // The walk answers from a marker, not from the entries beside it, which Left and
-    // Right move between. It walks the markers in view, which stand whole on screen, so
-    // a step says no position.
-    ...rowWalk({
-      id: "margin",
-      noun: "Marker",
-      plural: "visible markers",
-      rows: visibleRows,
-      landed: holdTabStop,
-      scroll: false,
-    }).map((row) => ({
-      ...row,
-      when: (get          ) => {
-        get(drawnMargin);
-        return (
-          Boolean(focused(get)?.matches(".lf-margin-marker")) &&
-          visibleRows().length > 0
-        );
+      {
+        scope: MARKER_SCOPE,
+        stands: "around",
+        title: "In the margin",
+        rows: WALK.map(([key, step]) => ({
+          command: `margin.${step}`,
+          keys: [key],
+          title: `${capitalized(step)} marker`,
+          ...(key.startsWith("Arrow") && { repeat: true }),
+          does: "runs",
+        })),
       },
-    })),
-    // Tab from the entry a card hangs from enters the card (thread-preview.js).
-    ...openerKeys,
-  ];
-  keys(nav, "In the margin", marginKeys, (get) => get(marginKeysAvailable.atom));
+    ];
+  }).pipe(Atom.withEquality(Equal.equals));
+  declareKeys(scopes, (row, { scope, of }, binding) => {
+    if (row.does !== "runs") return;
+    const key = binding ?? row.keys[0] ?? "";
+    if (scope === MARKER_SCOPE) walk(key);
+    else if (row.command === "margin.controls")
+      stepClusterMarginEntries(of === undefined ? undefined : hosts.get(of), key);
+    else opener.press(row.command);
+    sayRan(row, binding);
+  });
 
   function observeMarker(marker             ) {
     // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
     marker.tabIndex = -1;
+    marker.setAttribute(KEY_SCOPE, MARKER_SCOPE);
     watchNear.observe(marker);
   }
 
@@ -462,8 +507,6 @@ export function createMarginRoving({
     }
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
-    // Repeating live geometry in the scope's `when` forced a layout per location when
-    // paintKeys reflected it.
     marginKeysAvailable.set(hasEntries);
   }
 

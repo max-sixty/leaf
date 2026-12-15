@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 from browser.test_widget_quality import (
+    DELETION,
     INITIAL_DRAWING_PAGE,
+    LEAVING,
     gallery_page_files_fixture,  # noqa: F401 (fixtures)
-    keyed,
 )
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
@@ -22,6 +23,46 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log
 from leaf.pages.render_gate.widget_quality import widget_findings
 from leaf.source.render_checks import wait_until_ready
+
+
+def keyed(tag: str, *, badged: bool) -> str:
+    """A widget module whose question has one answer by the context key 1, which it
+    draws a key face for where `badged` says so (`withKeys`' `badge`)."""
+    badge = "keys.badge(h.span, 'go')" if badged else "null"
+    return f"""\
+import {{ Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
+import {{ defineWidget, drawRoot, widgetProps, withKeys }} from "/runtime/effect-widget.js";
+
+const Message = UiSchema.TaggedEnum({{ Went: {{}} }});
+const Keyed = Html.component({{
+  name: "Keyed:{tag}",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Message,
+}}).make({{
+  init: () => null,
+  update: {{ Went: ($) => $.model }},
+  view: (h) =>
+    drawRoot(h, (root) => root.children(withKeys(
+      h,
+      {{
+        title: "Keyed",
+        rows: [
+          {{
+            id: "{tag[3:]}.go",
+            title: "Go",
+            decision: true,
+            contextKeys: ["1"],
+            message: Message.Went(),
+          }},
+        ],
+      }},
+      (keys) => h.span.children("Go", {badge.replace("'go'", f"'{tag[3:]}.go'")}),
+    ))),
+}});
+
+export default defineWidget("{tag}", Keyed);
+"""
 
 
 @pytest.mark.parametrize(
@@ -55,8 +96,8 @@ def test_package_check_render_reports_advice_and_saves_screens(
     ):
         add_test_widget(package, widget, upgrade=True)
     widgets = package / "widgets"
-    (widgets / "lf-keyed.js").write_text(keyed("lf-keyed", ""))
-    (widgets / "lf-badged.js").write_text(keyed("lf-badged", ", bindingBadge: null"))
+    (widgets / "lf-keyed.js").write_text(keyed("lf-keyed", badged=False))
+    (widgets / "lf-badged.js").write_text(keyed("lf-badged", badged=True))
     # An element the theme does not style is inline, whose box a padding would not
     # grow the way a block's grows.
     (package / "defaults.css").write_text(
@@ -210,3 +251,41 @@ def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
     )
     assert made.exit_code == 0, made.output
     assert widget_findings(browser.unwatched, package) == []
+
+
+def test_package_render_check_fails_a_control_that_throws_when_pressed(
+    tmp_path, browser
+):
+    """The check presses each control of each worked example, typing made-up words into
+    a field, and fails on what a press makes the runtime report, naming the widget and
+    the control. A starter whose press records its action reports nothing, and one
+    whose press calls a function that doesn't exist reports it. A press can draw the
+    next control to press: the deletion's reason field stands only once Delete is
+    pressed. A press that would take the page elsewhere, by a form or by history,
+    leaves it in place, so the deletion's finding before it stands and the starters'
+    presses after it run."""
+    package = tmp_path / "package"
+    made = CliRunner().invoke(
+        cli_model.cli,
+        ["package", "init", str(package)]
+        + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
+        + ["--widget", "lf-verdict", "--widget", "lf-sound"],
+    )
+    assert made.exit_code == 0, made.output
+    verdict = package / "widgets/lf-verdict.js"
+    verdict.write_text(
+        verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")
+    )
+    (package / "widgets/lf-deletion.js").write_text(DELETION)
+    (package / "widgets/lf-leaving.js").write_text(LEAVING)
+    findings = widget_findings(browser.unwatched, package)
+    assert {(f.code, f.at, f.values["control"]) for f in findings} == {
+        ("press-threw", "<lf-verdict id=verdict>", "Yes"),
+        ("press-threw", "<lf-deletion id=deletion>", "Reason"),
+    }, findings
+    reported = {f.at: f.values["text"] for f in findings}
+    assert (
+        "RecordAction.record is not a function" in reported["<lf-verdict id=verdict>"]
+    )
+    assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
+    assert all(f.refuses for f in findings), findings

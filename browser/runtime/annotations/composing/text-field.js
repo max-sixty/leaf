@@ -189,7 +189,6 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { loadFieldEditor } from "./field-editor.js";
 import { differing } from "./field-editor-reading.js";
-import { inputs } from "../../base/inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { keeps } from "../../lib/keeps.js";
@@ -198,7 +197,6 @@ import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
-
 
 
 
@@ -273,7 +271,7 @@ sheet.replaceSync(`
      rules stop at this root. A heading is bold, as the platform draws one, at the size
      of the words around it. A block is drawn line by line, so a code block's frame is
      each line's sides, closed above its first line and below its last, and each code
-     line hangs the rows it wraps onto from its indent behind the mark, as the sent
+     line hangs the rows it wraps onto from its indent, as the sent
      block's lines do (marks.css, \`[data-lf-pre-line]\`).
      Syntax that holds its room while the caret is away, as a rule's or a code fence's
      line does, is there unseen and unspoken. Its glyphs go unfilled while its colour
@@ -331,7 +329,7 @@ sheet.replaceSync(`
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
-    padding-inline: var(--lf-pre-inset); --lf-pre-line-inset: var(--lf-pre-inset); }
+    padding-inline: var(--lf-pre-inset); }
   .lf-md-code-first { border-block-start: 1px solid var(--lf-code-border);
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
@@ -412,13 +410,21 @@ sheet.replaceSync(`
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
-  .cm-line.lf-md-code-pad-start { --lf-pre-line-above: var(--lf-code-line); }
-  .cm-line.lf-md-code-pad-end { --lf-pre-line-below: var(--lf-code-line); }
-  /* A line's room above and below is a code block's padding, which a code line's wrap
-     marks stand past (marks.css, \`[data-lf-pre-line]\`). */
-  .cm-line {
-    padding-block: var(--lf-pre-line-above, 0px) var(--lf-pre-line-below, 0px); }
+  .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);
+
+
+
+/** The words, selection and undo history a field holds, as data another field takes up
+ *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
+ *  editor's state. */
+
+
+
+
+
+
 
 
 
@@ -436,6 +442,16 @@ afterPresentation(loadEditor);
 // builds.
 // `base` is the words the history starts from, which a `value` write sets and the
 // user's typing doesn't.
+// A draft's words, caret and steps in a draft of its own, which a field may go on
+// changing while another holds the first.
+const copyDraft = (draft       ) =>
+  Object.assign(new Draft(draft.text), {
+    base: draft.base,
+    anchor: draft.anchor,
+    head: draft.head,
+    steps: [...draft.steps],
+  });
+
 class Draft {
 
 
@@ -448,16 +464,6 @@ class Draft {
     this.anchor = this.head = text.length;
   }
 }
-
-// The last Return and whether it held Shift, which a field without its editor reads: a
-// textarea's Return and Shift+Return are both a line break to `beforeinput`
-// (`#typeAtRest`). Seen from the window as it goes down, a key typed in a field is the
-// field's host's; once dispatched, an event from a shadow tree names no target.
-let lastReturn                                                         = null;
-inputs.observe((event) => {
-  if (event instanceof KeyboardEvent && event.key === "Enter")
-    lastReturn = { field: event.target, shifted: event.shiftKey };
-});
 
 /** For its tag (`runtime-globals.d.ts`). */
 
@@ -492,6 +498,9 @@ class LeafText extends HTMLElement {
   // holds are unfinished until it ends, so they join the draft, and the editor builds,
   // only then.
   #composing = false;
+  // Whether the last Return typed in the empty line's place held Shift: a textarea's
+  // Return and Shift+Return are both a line break to `beforeinput` (`#typeAtRest`).
+  #shiftedReturn = false;
   #nativeInput = false;
   #root;
   // The field's custom states, held: WebKit lets the set go, and `states` then reads as
@@ -695,6 +704,9 @@ class LeafText extends HTMLElement {
     this.#rest.addEventListener("focusin", () => this.#build());
     for (const type of ["beforeinput", "input", "compositionstart", "compositionend"])
       this.#rest.addEventListener(type, (event) => this.#typeAtRest(event));
+    this.#rest.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
+    });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);
     this.#dressRest();
@@ -730,8 +742,8 @@ class LeafText extends HTMLElement {
     }
     if (event instanceof InputEvent && event.type === "beforeinput") {
       if (event.inputType !== "insertLineBreak") return;
-      const shifted = lastReturn?.field === this && lastReturn.shifted;
-      if ((!shifted && !this.#returned()) || this.#oneLine) event.preventDefault();
+      if ((!this.#shiftedReturn && !this.#returned()) || this.#oneLine)
+        event.preventDefault();
       return;
     }
     if (event.type === "compositionend") this.#composing = false;
@@ -1124,32 +1136,32 @@ class LeafText extends HTMLElement {
     this.#change((module) => module.startHistory());
   }
 
-  /** Adopt words, selection, and CodeMirror undo/redo history from another `<leaf-text>`,
-   *  rebinding editor hooks to this host without moving DOM nodes. */
-  restore(from            ) {
-    if (!(from instanceof LeafText) || from === this) return;
-    const content = from.#content;
+  /** The words, selection and undo history this field holds, as data (`FieldHeld`). */
+  get held()            {
+    const content = this.#content;
+    if (content.kind === "draft") {
+      if (this.#root.activeElement === this.#rest) this.#readRest(content.draft);
+      return {
+        kind: "draft",
+        text: content.draft.text,
+        draft: copyDraft(content.draft),
+      };
+    }
+    const state = content.kind === "view" ? content.view.state : content.state;
+    return { kind: "state", text: state.doc.toString(), state, module: content.module };
+  }
+
+  /** Take up the words, selection and undo history another field held (`held`),
+   *  rebinding its editor's hooks to this host. */
+  adopt(held           ) {
     const next =
-      content.kind === "draft"
-        ? (() => {
-            if (from.#root.activeElement === from.#rest) from.#readRest(content.draft);
-            return {
-              kind: "draft"         ,
-              draft: Object.assign(new Draft(content.draft.text), {
-                base: content.draft.base,
-                anchor: content.draft.anchor,
-                head: content.draft.head,
-                steps: [...content.draft.steps],
-              }),
-            };
-          })()
+      held.kind === "draft"
+        ? { kind: "draft"         , draft: copyDraft(held.draft) }
         : {
             kind: "state"         ,
-            state: (content.kind === "view"
-              ? content.view.state
-              : content.state
-            ).update(content.module.rebind(this.#hooks(content.module))).state,
-            module: content.module,
+            state: held.state.update(held.module.rebind(this.#hooks(held.module)))
+              .state,
+            module: held.module,
           };
     if (this.#content.kind === "view") {
       const { module, view } = this.#content;
@@ -1199,6 +1211,24 @@ class LeafText extends HTMLElement {
   set value(text                           ) {
     text = String(text ?? "").replace(/\r\n?/g, "\n");
     if (text === this.value) return;
+    this.#load(text, null);
+  }
+
+  /** Puts `words` ahead of the words the box holds, as a refusal gives back its words
+   * ahead of those the user wrote since (records/draft-delivery.js, `giveBackWords`).
+   * The change is known rather than inferred (`differing`), so the caret and a
+   * selection keep their place in the user's words even where both begin alike, and
+   * the history keeps its steps, mapped past the words, so ⌘Z still takes back what
+   * the user typed. */
+  putAhead(words        ) {
+    words = String(words).replace(/\r\n?/g, "\n");
+    if (words) this.#load(words + this.value, words);
+  }
+
+  // Loads `text` into the box: the words it held with `ahead` put before them, where
+  // that is the change, the history keeping its steps; else the one change `differing`
+  // tells, the history starting afresh.
+  #load(text        , ahead               ) {
     if (!this.#view && this.isConnected) this.#build();
     const storage = this.#content;
     if (storage.kind !== "view") {
@@ -1210,7 +1240,10 @@ class LeafText extends HTMLElement {
       return;
     }
     const { module, view } = storage;
-    const change = differing(view.state.doc.toString(), text);
+    const change =
+      ahead === null
+        ? differing(view.state.doc.toString(), text)
+        : { from: 0, to: 0, insert: ahead };
     const changes = view.state.changes(change);
     const { main } = view.state.selection;
     // A composition goes on through words added at the end of the draft past its caret;
@@ -1225,7 +1258,8 @@ class LeafText extends HTMLElement {
     if (composing) content.editContext = null;
     // Updating the live view keeps its native input context in sync with the words.
     // Remove and restore history in successive states so the loaded draft starts it
-    // empty, while both transactions paint together and announce no user edit.
+    // empty, while both transactions paint together and announce no user edit; words
+    // put ahead leave the history in place, outside it.
     const kept = main.map(changes, 1);
     const reset = view.state.update({
       changes,
@@ -1234,10 +1268,11 @@ class LeafText extends HTMLElement {
         : change.from < main.to && change.to > main.from
           ? { anchor: changes.mapPos(main.head, 1) }
           : { anchor: kept.anchor, head: kept.head },
-      ...module.forgetHistory,
+      ...(ahead === null ? module.forgetHistory : module.unrecorded),
     });
-    const fresh = reset.state.update(module.startHistory());
-    view.update([reset, fresh]);
+    view.update(
+      ahead === null ? [reset, reset.state.update(module.startHistory())] : [reset],
+    );
     fieldMoved(this);
     if (composing) content.editContext = composing;
     this.#paintEmpty();

@@ -22,8 +22,8 @@ export {
 export {
   USER_VIEW_RESTORE_CASES,
   THREADS_IN_PANEL_KEY,
+  tabEntryAt,
 } from "./state/restore-state.js";
-export { restoreThreadsInPanel } from "./records/thread/threads-in-panel.js";
 export {
   ADDRESSABLE,
   anchorForRange,
@@ -98,29 +98,18 @@ export {
   textNodesUnder,
 } from "./readings/passages.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-export {
-  commandDeclarationsWithin,
-  paintKeys,
-  setContributedCommands,
-} from "./dom/keyboard/scopes.js";
-export {
-  commandRoutes,
-  allBindings,
-  commandEntries,
-  commandPresentations,
-  live,
-} from "./dom/keyboard/bindings.js";
-export {
-  availableCommandRoutes,
-  stack,
-  executeCommand,
-} from "./dom/keyboard/dispatch.js";
+export { keyReading } from "./dom/keyboard/shown-keys.js";
+// What each drawing of a question offers as its answers.
+export { offered } from "./records/obligations/offered.js";
+// A press of the command at an address, as a finger asks for it from the page's controls,
+// and the door an owner outside Effect UI gives its commands through.
+export { askKey, declareKeys } from "./dom/keyboard/outside-keys.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
-export { ringBox } from "./dom/focus-paint.js";
+export { ringBox } from "./dom/focus-box.js";
 export {
   fieldCaret,
   fieldMoved,
@@ -143,7 +132,7 @@ export {
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
 export { walkOrigin, heldObligation, placeOf } from "./records/current-target.js";
-export { beginWalk, walkPosition } from "./records/walk-position.js";
+export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
@@ -155,15 +144,18 @@ export {
 } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
 export { holdScroll, scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
-export { pageScopes } from "./dom/keyboard/register.js";
 export {
   chromeSheet,
   chromeSharedClasses,
   marksSheet,
   annotationSheets,
 } from "./base/stylesheets.js";
-export { writingStore, userStore, PAGE_SCOPE } from "./state/storage.js";
-export { tabStore } from "./state/tab-store.js";
+export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
+// The user's preferences a test arranges as the user would have, and the registry
+// that sets them.
+export { agentLayout } from "./panel/queue-controller.js";
+export { chosenGrouping } from "./panel/queue-walk.js";
+export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,
   onFrameVisibility,
@@ -194,7 +186,8 @@ export { leavesOffered } from "./host/live-leaves.js";
 // The mounted application's Effect services, with every option they take: the render
 // gate opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export { CommandDispatch, PageNavigation, ThreadActions } from "./host/app-services.js";
+export { CommandDispatch, PageNavigation } from "./host/app-services.js";
+export { ThreadActions } from "./records/thread/actions.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { CommandDispatch } from "./host/app-services.js";

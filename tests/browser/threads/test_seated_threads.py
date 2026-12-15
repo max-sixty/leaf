@@ -2,11 +2,13 @@
 settlement and new patches do to their reply box and to the reading around them."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url, panel_comment
+from render_cases_layout import solid_png
 from render_cases_navigation import patch_value
 from render_harness import (
     EXAMPLE_PACKAGES,
@@ -14,8 +16,10 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     await_browser_errors,
+    command_reference_rows,
     consume_browser_errors,
     expect_preview_words,
+    http_error_console,
     is_problem,
     leaf_page,
     open_page,
@@ -41,7 +45,9 @@ from browser.threads import (
     append_agent_reply,
     append_user_reply,
     clear_of_the_panel,
+    dispatch_paste,
     long_diff_thread,
+    open_panel_thread,
     paste,
     seated_page,
     summarize_thread,
@@ -360,15 +366,36 @@ def test_a_reaction_list_closes_once_its_trigger_is_out_of_sight(browser, serve)
     trigger = message.locator(".lf-react-trigger")
     trigger.click()
     strip = message.locator(":scope > .lf-react-strip")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     trigger.evaluate(
         """trigger => scrollBy({top: trigger.getBoundingClientRect().bottom + 4,
           behavior: 'instant'})"""
     )
     box = trigger.bounding_box()
     assert box["y"] + box["height"] < 0, box
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
-    expect(page.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+    expect(page.locator(".lf-react-strip .lf-react-palette")).to_have_count(0)
+
+
+def watch_writes(page):
+    """The draft saves and the comments and replies the page sends from now on: what a
+    box that changes surface must not start, though Chromium blurs the field it leaves.
+    A failing widget's report of its fault is the page's, not the box's."""
+    writes = []
+
+    def heard(request):
+        path = urlsplit(request.url).path
+        if request.method != "POST":
+            return
+        if path.endswith("/api/draft"):
+            writes.append(path)
+        elif path.endswith("/api/event"):
+            kind = (request.post_data_json or {}).get("kind")
+            if kind in ("comment", "reply"):
+                writes.append(f"{path} {kind}")
+
+    page.on("request", heard)
+    return writes
 
 
 def watch_blurs(box):
@@ -381,6 +408,33 @@ def watch_blurs(box):
 
 def blurs(box):
     return box.evaluate("box => box.lfBlurs")
+
+
+def watch_handover(box):
+    """Whether the user, once the field `box` they write in goes, is in the comment box
+    drawn afresh before the task that took the field away ends, so no key they type
+    meanwhile lands anywhere else (`handed_over`). It hears the field go by the blur
+    Chromium fires as it removes a focused node, and reads where focus stands at each
+    turn of that task's microtasks."""
+    box.evaluate(
+        """field => {
+          window.lfHandover = null;
+          field.addEventListener("blur", () => {
+            let turns = 0;
+            const look = () => {
+              const now = document.activeElement;
+              if (now !== field && now?.matches(".lf-fab-input")) window.lfHandover = true;
+              else if (++turns < 100000) queueMicrotask(look);
+              else window.lfHandover = false;
+            };
+            look();
+          }, { once: true });
+        }"""
+    )
+
+
+def handed_over(page):
+    return page.evaluate("window.lfHandover")
 
 
 def seated_thread(
@@ -687,6 +741,31 @@ def test_r_settles_the_thread_seated_under_the_diff_line_the_user_stands_on(
     expect(line).to_be_focused()
 
 
+def test_the_reference_beside_a_seated_thread_lists_its_copy_keys_in_order(
+    browser, serve
+):
+    """On the diff line a thread is seated under, `?` lists the thread's copy keys as
+    its messages' controls stand: the latest message's Copy as Markdown, then the
+    opening one's Copy link."""
+    url, _root = seated_thread(serve, "diff", 2, line='["app.py","old",1]')
+    page = open_page(browser, url)
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("Tab")  # The file's comment control.
+    page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
+    expect(page.locator("lf-diff summary")).to_be_focused()
+    page.keyboard.press("]")
+    expect(
+        page.locator('lf-diff div[data-lf-line=\'["app.py","old",1]\']')
+    ).to_be_focused()
+    page.keyboard.press("?")
+    listed = (
+        command_reference_rows(page, "In a thread")
+        .locator("[data-lf-command]")
+        .evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
+    )
+    assert listed.index("message.copy") < listed.index("message.link"), listed
+
+
 @pytest.mark.parametrize("kind", ["diff", "bounded-short"])
 def test_a_turn_arriving_leaves_a_user_who_scrolled_away_from_their_box_reading(
     browser, serve, kind
@@ -852,6 +931,40 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(box).to_have_js_property("value", "Half a thought more")
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought")
+
+
+def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_back(
+    browser, serve
+):
+    """The user writes a thread's reply in the floating panel, the diff line its thread
+    is about drawing the thread too. A patch takes the line away and brings it back.
+    The diff line's box shows the words, and the user goes on in the panel's box with
+    their selection kept across Tab and their undo history whole."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    choose_threads_in_panel(page)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    reply.click()
+    page.keyboard.type("Half a thought")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    told(page)
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    expect(inline.locator("leaf-text")).to_have_js_property("value", "Half a thought")
+    expect(reply).to_be_focused()
+    page.keyboard.type(" more")
+    reply.evaluate("box => box.setSelectionRange(17, 19)")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(reply).to_be_focused()
+    assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [17, 19]
+    page.keyboard.press("ControlOrMeta+z")
+    expect(reply).not_to_have_js_property("value", "Half a thought more")
 
 
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
@@ -1235,6 +1348,42 @@ def test_an_agent_resolving_the_thread_the_user_is_on_waits_behind_its_notice(
     expect(thread).to_be_hidden()
 
 
+@pytest.mark.parametrize("kind", ["diff", "task"])
+def test_a_resolution_folding_the_thread_a_user_scrolled_away_from_leaves_them_reading(
+    browser, serve, kind
+):
+    """The user stands on a thread and scrolls away from it to read the page. A
+    resolution from elsewhere shows at once, since nothing they see moves, and folds
+    the thread into its seat's closed Resolved disclosure, putting focus on the
+    summary; the page stays where they read rather than bringing the summary back."""
+    url, root = seated_thread(serve, kind, 3)
+    page = open_page(browser, url)
+    thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
+    thread.scroll_into_view_if_needed()
+    thread.focus()
+    expect(thread).to_be_focused()
+    page.evaluate(
+        """node => document.scrollingElement.scrollBy({
+          top: node.getBoundingClientRect().top - innerHeight - 400,
+          behavior: 'instant'})""",
+        thread.element_handle(),
+    )
+    scroll_settled(page)
+    assert thread.bounding_box()["y"] > page.evaluate("innerHeight")
+    before = page.evaluate("() => document.scrollingElement.scrollTop")
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+    )
+    told(page)
+    expect(thread).to_be_hidden()
+    expect(page.locator(".lf-resolved-summary")).to_be_focused()
+    rendered(page)
+    scroll_settled(page)
+    after = page.evaluate("() => document.scrollingElement.scrollTop")
+    assert after == pytest.approx(before, abs=1), f"the page moved {after - before}px"
+
+
 def _seat_manifest(patch):
     return {
         "files": [
@@ -1290,15 +1439,17 @@ def _refused_patch(serve, page):
         "patch-refused",
     ],
 )
-def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch(
+def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_the_user(
     browser, serve, change
 ):
-    """The same drop one surface over: the comment box a diff seats on a line would go
-    with the rebuilt diff, leaving the user on the page. The draft stays about
-    the patch it was written on, so the composer returns beside the diff and the user
-    goes on typing in it at the same caret. That holds wherever the line goes: drawn
-    anew, dropped with its file, behind its file's or the whole patch's failure, or
-    with a source cleared."""
+    """The same drop one surface over: the comment box a diff seats on a line goes
+    with the rebuilt diff. The draft stays about the patch it was written on, so the
+    box beside the diff, drawn afresh, takes up its words and caret, and the user with
+    them in the task that took the line away, so they go on typing at the same caret. That holds wherever the line goes:
+    drawn anew, dropped with its file, behind its file's or the whole patch's failure,
+    or with a source cleared. The field the box leaves blurs in Chromium as it goes, which
+    changes nothing the user sees: the box stays open, and nothing is saved, sent or
+    closed."""
     url = serve(
         leaf_page(
             "diff",
@@ -1323,11 +1474,10 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     box = page.locator(".lf-fab-input")
     expect(page.locator("lf-diff .lf-diff-thread-outlet .lf-fab-input")).to_be_focused()
     write(box, "Half a thought")
-    box.evaluate("""box => {
-      box.setSelectionRange(4, 4);
-      window.blurs = 0;
-      box.addEventListener('blur', () => window.blurs++);
-    }""")
+    box.evaluate("box => box.setSelectionRange(4, 4)")
+    drafts = stored_drafts(page)
+    writes = watch_writes(page)
+    watch_handover(box)
     if callable(change):
         change(serve, page)
     else:
@@ -1335,11 +1485,13 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     told(page)
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(0)
     expect(box).to_be_focused()
+    assert handed_over(page)
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Half a thought")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
-    # The editor never leaves the document, so nothing has to put the user back.
-    assert page.evaluate("window.blurs") == 0
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    assert writes == []
+    assert stored_drafts(page) == drafts
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought")
     expect(box).to_be_focused()
@@ -1357,15 +1509,17 @@ def _files_manifest(*paths):
 @pytest.mark.parametrize(
     "change", ["files-reordered", "file-dropped", "source-cleared"]
 )
-def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_new_patch(
+def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_new_patch(
     browser, serve, change
 ):
     """The comment box chosen onto a file's row with `s` stands in that file's outlet.
     A diff's file is pinned to the patch it shows, as its lines are (it marks no
     `data-lf-identity`), so a new patch that moves the file keeps the box in its seat,
-    and one that drops the file or clears the source returns the box beside the diff.
-    It is the same editor throughout: it never blurs, keeps its words, selection and
-    focus, brings its undo history, and takes the user's next keys."""
+    the same editor, which never blurs; one that drops the file or clears the source
+    draws the box afresh beside the diff, which takes the user in the task that took
+    the file away. Either way the
+    user keeps their words, selection and focus, their undo history, and their next
+    keys land there."""
     url = serve(
         leaf_page(
             "diff",
@@ -1387,6 +1541,10 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
     page.keyboard.press("Shift+ArrowLeft")
     selection = box.evaluate("node => [node.selectionStart, node.selectionEnd]")
     watch_blurs(box)
+    watch_handover(box)
+    kept = box.element_handle()
+    drafts = stored_drafts(page)
+    writes = watch_writes(page)
     if change == "source-cleared":
         page_data_model.cmd_data_clear(serve.page_dir, "review-patch")
     else:
@@ -1406,9 +1564,17 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Keep this draft")
     assert box.evaluate("node => [node.selectionStart, node.selectionEnd]") == selection
-    assert blurs(box) == 0
+    if change == "files-reordered":
+        assert box.evaluate("(node, kept) => node === kept", kept)
+        assert blurs(box) == 0
+    else:
+        assert handed_over(page)
+    # The field a move leaves blurs in Chromium, which changes nothing the user sees.
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    assert writes == []
+    assert stored_drafts(page) == drafts
     # Nothing was typed after the patch, so an undo that changes the words reaches
-    # back past the move: the editor kept is the one typed into.
+    # back past the move: the history is the one typed into.
     page.keyboard.press("ControlOrMeta+z")
     expect(box).not_to_have_js_property("value", "Keep this draft")
     undone, start, end = box.evaluate(
@@ -1418,6 +1584,206 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
     expect(box).to_have_js_property(
         "value", f"{undone[:start]} a thought{undone[end:]}"
     )
+
+
+def test_a_comment_resumed_where_its_outlet_is_hidden_stands_at_its_home(
+    browser, serve
+):
+    """A comment kept on a diff's file comes back by Resume writing while the page hides
+    the file's outlet, as a folded or inactive part would. The outlet still offers the
+    box a place, but nobody would see it there, so the box stands at its home with the
+    user in it and their words."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    box = page.locator(".lf-fab-input")
+    expect(page.locator("lf-diff .lf-fab-input")).to_be_focused()
+    page.keyboard.type("Keep this draft")
+    page.keyboard.press("Escape")
+    page.add_style_tag(
+        content=".lf-diff-file-thread-outlet { display: none !important; }"
+    )
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Keep this draft")
+    expect(page.locator("lf-diff .lf-fab-input")).to_have_count(0)
+
+
+def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user_writes(
+    browser, serve
+):
+    """On a page that draws its own annotations, the comment box chosen onto a file's row
+    goes to the floating panel's row when a new patch drops the file, and the user goes
+    on writing there after scrolling the diff out of the window. The file coming back
+    offers its outlet again, off the window: the box stays where the user writes, and
+    the page holds still."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        ).replace("<body>", '<body data-annotations="page">', 1)
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    box = page.locator(".lf-fab-input")
+    seated = page.locator(
+        'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']'
+    )
+    expect(seated.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.type("Keep this draft")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py")
+    )
+    told(page)
+    expect(seated).to_have_count(0)
+    expect(page.locator(".lf-fp-response .lf-fab-input")).to_be_focused()
+    page.mouse.wheel(0, -100_000)
+    scroll_settled(page)
+    expect(page.locator("lf-diff")).not_to_be_in_viewport()
+    page.keyboard.type(" and more")
+    scrolled = page.evaluate("() => window.scrollY")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    told(page)
+    expect(seated).to_have_count(1)
+    expect(seated.locator(".lf-fab-input")).to_have_count(0)
+    expect(page.locator(".lf-fp-response .lf-fab-input")).to_be_focused()
+    expect(box).to_have_js_property("value", "Keep this draft and more")
+    assert page.evaluate("() => window.scrollY") == scrolled
+
+
+def test_a_comment_refused_in_a_file_s_outlet_comes_back_covered_by_its_refusal(
+    browser, serve
+):
+    """A comment the log refuses comes back to the box in the file's outlet it was sent
+    from, with the user in it and the refusal over its words. The first Enter there
+    only lifts the refusal, as a key in any covered box does, and sends nothing; the
+    next sends the words again."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    seated = page.locator(
+        'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']'
+    )
+    box = seated.locator(".lf-fab-input")
+    expect(box).to_be_focused()
+    page.keyboard.type("Send this twice")
+    comments = []
+
+    def refuse(route):
+        sent = route.request.post_data_json or {}
+        if sent.get("kind") != "comment":
+            return route.continue_()
+        comments.append(sent["attempt"])
+        route.fulfill(
+            status=400,
+            json={
+                "ok": False,
+                "attempt": sent["attempt"],
+                "error": "refused before append",
+                "final": True,
+            },
+        )
+
+    page.route("**/api/event", refuse)
+    page.keyboard.press("Enter")
+    expect(box).to_have_js_property("value", "Send this twice")
+    expect(box).to_be_focused()
+    expect(seated.locator(".lf-compose-error")).to_be_visible()
+    assert len(comments) == 1
+    page.keyboard.press("Enter")
+    expect(seated.locator(".lf-compose-error")).to_be_hidden()
+    expect(box).to_have_js_property("value", "Send this twice")
+    assert len(comments) == 1
+    page.unroute("**/api/event", refuse)
+    with page.expect_request(
+        lambda request: (
+            request.url.endswith("/api/event")
+            and (request.post_data_json or {}).get("kind") == "comment"
+        )
+    ):
+        page.keyboard.press("Enter")
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed_since(
+    browser, serve
+):
+    """An image the user pasted is still uploading when a new patch drops the file the
+    comment box stands on. The upload belongs to the comment, not to the box that went:
+    the box drawn afresh beside the diff holds it busy, as the first did, and the image
+    lands there beside the words, so the draft the server keeps holds both and the
+    user's next words join them."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    box = page.locator(".lf-fab-input")
+    seated = page.locator(
+        'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']'
+    )
+    expect(seated.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.type("Keep my draft")
+    uploads = []
+    page.route(
+        lambda url: url.endswith("/api/media"), lambda route: uploads.append(route)
+    )
+    with page.expect_request(lambda request: request.url.endswith("/api/media")):
+        dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    expect(box).to_have_attribute("aria-busy", "true")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py")
+    )
+    told(page)
+    expect(seated).to_have_count(0)
+    expect(box).to_be_focused()
+    # The box drawn afresh holds the upload, busy, and takes no words while it runs, as
+    # the box the image was pasted in did.
+    expect(box).to_have_attribute("aria-busy", "true")
+    page.keyboard.type(" and more")
+    expect(box).to_have_js_property("value", "Keep my draft")
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        uploads[0].continue_()
+    expect(box).not_to_have_attribute("aria-busy", "true")
+    expect(page.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(box).to_be_focused()
+    page.keyboard.type(" and more")
+    expect(box).to_have_js_property("value", "Keep my draft and more")
+    [kept] = [d["text"] for d in stored_drafts(page).values()]
+    assert kept.startswith("Keep my draft and more\n\n![Attached image](/media/"), kept
 
 
 def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reorders(
@@ -1743,3 +2109,34 @@ def test_a_box_written_in_a_widget_taken_off_the_page_keeps_its_words_and_the_us
     assert [draft["text"] for draft in stored_drafts(page).values()] == [
         "Half tr a thought"
     ]
+
+
+def test_a_comment_sent_from_a_diff_line_lands_the_user_on_the_thread_it_started(
+    browser, serve
+):
+    """A comment sent from the box a diff seats on a line leaves the user on the thread
+    their send started, which the line's outlet draws where the box stood."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    page = open_page(browser, url)
+    line = page.locator(
+        'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+    )
+    line.scroll_into_view_if_needed()
+    line.hover()
+    page.get_by_role(
+        "button", name="Comment on app.py · new line 1", exact=True
+    ).click()
+    box = page.locator("lf-diff .lf-diff-thread-outlet .lf-fab-input")
+    expect(box).to_be_focused()
+    write(box, "Rename this before it ships.")
+    box.press("Enter")
+    thread = page.locator("lf-diff .lf-diff-thread-outlet .lf-page-thread")
+    expect(thread).to_have_count(1)
+    expect(thread).to_be_focused()

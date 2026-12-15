@@ -17,6 +17,9 @@
 
 
 
+/** The port a sample's handshake connected and the settings its host offered with it
+ *  (bootstrap.js). */
+
 
 /** A block's height, or `null` while its document has no width to lay out at. */
 
@@ -92,6 +95,7 @@
 
 
 
+// What a sample shows: a declared template or a whole document, as a block or a window.
 
 
 

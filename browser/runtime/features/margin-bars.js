@@ -98,7 +98,9 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { keeps, layoutPx } from "../lib/keeps.js";
-import { pageRung } from "../dom/keyboard/register.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+
 
 
 
@@ -261,9 +263,7 @@ function cardFor(change        , comparing           ) {
   return card;
 }
 
-export function createMarginBars(
-  inventory                                              ,
-) {
+export function createMarginBars() {
   const bars = paintSet(marginBarLayer);
   const drawn                                          = {
     change: new Map(),
@@ -401,14 +401,16 @@ export function createMarginBars(
     if (changed) redraw();
   }
 
-  inventory.watch((entries) => {
+  // Where the agent is at work, as each paint of the margin's entries says
+  // (application.js).
+  function work({ entries, targets }           ) {
     const places = new Set         ();
     for (const entry of entries) {
-      const target = entry.atWork ? inventory.targetFor(entry) : null;
+      const target = entry.atWork ? targets.get(entry.key) : null;
       if (target?.isConnected) places.add(target);
     }
     show("work", places);
-  });
+  }
   documentRuntime.registry.subscribe(
     comparisonChangesAtom,
     (changes) => {
@@ -508,12 +510,35 @@ export function createMarginBars(
     },
     { immediate: true },
   );
-  // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape").
-  pageRung("change card", (get) =>
-    get(openedChangeAtom)
-      ? { title: "close change details", out: closeChangeCard }
-      : null,
+  // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape"), at its
+  // place in the keyboard's one order of what closes next.
+  declareKeys(
+    Atom.make((get)                      =>
+      get(openedChangeAtom)
+        ? [
+            {
+              scope: "change card",
+              stands: "page",
+              title: null,
+              rows: [
+                {
+                  command: "change.card.close",
+                  keys: ["Escape"],
+                  title: "close change details",
+                  does: "runs",
+                },
+              ],
+            },
+          ]
+        : [],
+    ),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      closeChangeCard();
+      sayRan(row, binding);
+    },
   );
   document.addEventListener(LAYOUT, schedule);
   addEventListener("resize", schedule, { passive: true });
+  return { work };
 }

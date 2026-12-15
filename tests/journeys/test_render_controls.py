@@ -255,7 +255,10 @@ CONTROL_ARCHETYPES = (
 
 # The layer's focus floor (surfaces.css), which rings every box holding visible focus
 # where no carrier wears the ring for it: the panel's own controls and rows among them.
-FLOOR_RING = "[data-lf-focus-visible]:not([data-lf-projected-mark], [data-lf-projected-location])"
+FLOOR_RING = (
+    ":is(:focus-visible, leaf-text:focus)"
+    ":not(body, [data-lf-projected-mark], [data-lf-projected-location])"
+)
 
 
 # The page the chrome's surfaces are sampled on: small, with a board's grips, and served
@@ -283,17 +286,20 @@ RING_CASES = (
                 # stays put (floating-panel.css).
                 (
                     ".lf-fp-field leaf-text",
-                    "[data-lf-control-focus-visible] > .lf-fp-field",
+                    ".lf-fp-row > .lf-fp-field:has(leaf-text:focus)",
                 ),
             ),
             "feature-gallery": (
                 (".lf-tab-btn", ".lf-tab-btn"),
-                ("lf-option .lf-pick", "lf-option[data-lf-control-focus-visible]"),
+                (
+                    "lf-option .lf-pick",
+                    'lf-option:has(> .lf-pick[role="checkbox"]:focus-visible)',
+                ),
                 (
                     any_owner_entry("suggestion", "accept") + ":visible",
                     FLOOR_RING,
                 ),
-                (".lf-draft-edit", "lf-draft[data-lf-control-focus-visible]"),
+                (".lf-draft-edit", "lf-draft:has(.lf-draft-edit:focus)"),
             ),
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
@@ -304,25 +310,25 @@ RING_CASES = (
             "notification-playground": tuple(
                 (
                     f"#{field} input[type=radio]",
-                    ":not([data-lf-offer]))[data-lf-control-focus-visible]",
+                    ':has(input:where([type="checkbox"], [type="radio"]):focus-visible)',
                 )
                 for field in ("tone", "format")
             ),
             "pr-walkthrough": (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),
-                ("#pr-flow-tab", "[data-lf-views][data-lf-control-focus-visible]"),
+                ("#pr-flow-tab", "[data-lf-views]:has(> lf-tab:focus-visible)"),
                 (
                     "lf-gloss:visible .lf-gloss-mark",
-                    "lf-gloss[data-lf-control-focus-visible]",
+                    "lf-gloss:has(.lf-gloss-mark:focus-visible)",
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
             "release-notes": (
-                ("main p[data-lf-marked]", "[data-lf-mark]"),
+                ('main p[tabindex="0"]', "[data-lf-mark]"),
                 (
                     "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    ".lf-shot-divider-handle[data-lf-control-focus-visible]",
+                    ".lf-shot-divider-handle:has(.lf-shot-divider-input:focus-visible)",
                 ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
@@ -361,11 +367,7 @@ RING_CASES = (
     (
         "an inline thread",
         ("t",),
-        {
-            "ship-review": (
-                (None, ".lf-margin-preview-card[data-lf-control-focus-visible]"),
-            )
-        },
+        {"ship-review": ((None, ".lf-margin-preview-card:has("),)},
     ),
     (
         "passage search",
@@ -424,11 +426,12 @@ RING_CASES = (
     # The reaction palette a message's strip opens. Its chips are the last boxes the
     # layer dresses in the chrome's chip face, and they are behind a press: the strip
     # shows a token nobody has pressed only while it is open, so a walk of the panel
-    # that never opens one stands on the trigger and nothing under it.
+    # that never opens one stands on the trigger and nothing under it. The press puts
+    # focus on the first chip without its ring, and an arrow there and back rings it.
     (
         "a reaction palette",
-        (),
-        {"ship-review": ((".lf-react-palette:popover-open .lf-react", FLOOR_RING),)},
+        ("ArrowRight", "ArrowLeft"),
+        {"ship-review": ((".lf-react-strip .lf-react-palette .lf-react", FLOOR_RING),)},
     ),
     # On Me opens on its view; the walk's first step lands on a card.
     ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
@@ -503,7 +506,7 @@ RING_EXAMPLE_FILES = {
 RING_REMOTE_CARRIER = {
     ".lf-key-hint.lf-current": ".lf-target-picker-hint.lf-current",
     # A pane draws its focused body's band inset over the body's cell (base.css).
-    "[data-lf-reading-role=pane]": '[data-lf-reading-role="pane"]:has(> [data-lf-focus])',
+    "[data-lf-reading-role=pane]": '[data-lf-reading-role="pane"]:has(> :focus)',
 }
 
 
@@ -529,7 +532,7 @@ RING_SCOPE_SURFACE = {
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
-    "a reaction palette": ".lf-react-strip:has(> .lf-react-palette:popover-open)",
+    "a reaction palette": ".lf-react-strip:has(.lf-react-palette)",
 }
 
 
@@ -665,7 +668,7 @@ AIM_BOXES = browser_function("aims.js", "offeredAims")
 # on a surface the walk has to open, and each was under the floor.
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-    '.lf-copyable-text:has(pre[aria-label="Preview diagnostics"]) button',
+    '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -703,10 +706,12 @@ def _each_aim_surface(page, page_dir):
     open_panel_thread(page, answered)
     page.locator(f"{PANEL_THREAD} .lf-msg-controls > .lf-react-trigger").first.click()
     expect(
-        page.locator(".lf-react-palette:popover-open .lf-react").first
+        page.locator(".lf-react-strip .lf-react-palette .lf-react").first
     ).to_be_visible()
     yield
+    # The list closes as the kit hands focus back to its trigger, a frame on.
     page.keyboard.press("Escape")
+    expect(page.locator(".lf-react-strip .lf-react-palette")).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -826,9 +831,7 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
 
     full.click()
     sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     expect(back).to_be_visible()
     expect(
         sample.frame_locator("iframe").locator("#child-a .lf-pick")
@@ -926,9 +929,7 @@ def test_sample_child_passage_and_reply_gestures_scroll_only_the_child(browser, 
     page = open_page(browser, serve(_sample_containment_page()))
     resized(page, 1000, 720)
     sample = page.locator("#practice")
-    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     page.locator("#show-panel").click()
     frame = sample.locator("iframe")
     page.evaluate(
@@ -1018,9 +1019,7 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
         ),
     )
     sample = page.locator("#practice")
-    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const editor = document.createElement('leaf-text');
@@ -1443,10 +1442,9 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
             page.locator("lf-shot").get_by_role(
                 "radio", name="Slider", exact=True
             ).click()
-            # Ordinary element marks need a focusable sample for their conditional ring.
-            page.locator("main p").first.evaluate(
-                "node => { node.setAttribute('data-lf-marked', ''); node.tabIndex = 0; }"
-            )
+            # An ordinary element's mark needs a focusable sample for its conditional
+            # ring.
+            page.locator("main p").first.evaluate("node => { node.tabIndex = 0; }")
         # Settled choices are user view state, so expose their focusable controls.
         for row in page.locator("lf-options[settled] .lf-settled").all():
             if row.is_visible():
@@ -1463,9 +1461,11 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
             posture = RING_SCOPE_WIDTH.get(scope)
             # Three rungs, because a scope can be three deep: a field or palette in a
             # view of the panel, then the view, then the page, so every scope starts
-            # from the same page.
+            # from the same page. Each rung is drawn before the next, as a palette
+            # hands focus back to its trigger as it closes.
             for _ in range(3):
                 page.keyboard.press("Escape")
+                rendered(page)
             panel_settled(page, open=False)
             # A scope that held a thread's view chose the panel for threads; the next
             # opens them beside their passages again.
@@ -1942,6 +1942,48 @@ def test_a_live_revision_mounts_and_resets_its_new_sample(browser, serve):
     wait_until_ready(page)
 
 
+def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
+    firefox_browser, serve
+):
+    """A sample under a hidden ancestor, as in a shut tab, still loads and opens the
+    thread its `thread-target` names in its panel. Its document has no rendering, and
+    Firefox computes no style there, so its motion tokens read empty; the panel's fade
+    would hand `Element.animate` a NaN duration, which Firefox throws on. Motion plays
+    only in a document that renders (`motionPlays`), so the console stays empty, as
+    `firefox_browser` requires."""
+    source = leaf_page(
+        "Hidden study",
+        """
+        <h1>Hidden study</h1><output id="arrivals">0</output>
+        <div hidden>
+          <lf-sample id="hidden-history" label="hidden treatment" thread-target="panel:question" window>
+            <template id="hidden-history-page" data-sample data-sample-events="history">
+              <h1>Weekend service</h1><p id="timetable">Trains run hourly.</p>
+            </template>
+          </lf-sample>
+        </div>
+        """,
+        head="""
+        <script id="history" type="application/json">
+          [{"id":"question","kind":"comment","anchor":{"section":"timetable"},
+            "text":"Does Sunday keep this timetable?"}]
+        </script>
+        <script type="module">
+          document.addEventListener('lf-sample-ready', () => {
+            const arrivals = document.querySelector('#arrivals');
+            arrivals.textContent = String(Number(arrivals.textContent) + 1);
+          });
+        </script>
+        """,
+    )
+    page = open_page(firefox_browser, serve(source))
+    start_near_work(page)
+    expect(page.locator("#arrivals")).to_have_text("1")
+    frame = page.frame_locator("#hidden-history iframe")
+    expect(frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_attached()
+    wait_until_ready(page)
+
+
 def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, serve):
     """Shared authored history starts independent windows before host controls run."""
     source = leaf_page(
@@ -2026,9 +2068,7 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
     # The child's window holds a rail, so its page surface is a margin card; a
     # narrower one opens every thread in its panel.
     sample.evaluate("sample => { sample.style.width = '1100px'; }")
-    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     frame = sample.locator("iframe")
     for position in ("offscreen", "partial"):
         page.evaluate(
@@ -2054,9 +2094,7 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
             button.scroll_into_view_if_needed()
             before = page.evaluate("scrollY")
             button.click()
-            expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-                "data-lf-load-state", "ready"
-            )
+            expect(sample).to_have_attribute("data-lf-load-state", "ready")
             child = frame.element_handle().content_frame()
             if panel_open:
                 expect(
@@ -2279,9 +2317,7 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
     )
     page = open_page(browser, serve(source))
     sample = page.locator("#window-sample")
-    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child_frame = sample.locator("iframe").element_handle().content_frame()
     child = child_frame.evaluate(
         """() => ({
@@ -2333,6 +2369,34 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
     expect(child_frame.get_by_role("tab", name="Long view")).to_have_attribute(
         "aria-selected", "true"
     )
+
+
+def test_a_sample_a_mount_shows_once_the_page_has_presented_fits_its_page(
+    browser, serve
+):
+    """A Mount that mounts a sample through `mountSampleEffect`, in view and after the
+    page has presented, gives the frame its page's height, as `mountSample` does: Leaf
+    announces the first fit of a frame the reader sees, so the host applies it at once
+    rather than holding it while the reader reads."""
+    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
+    wait_until_ready(page)
+    page.evaluate("""async () => {
+        const {mountSampleEffect} = await window.__lfWidgetApi();
+        const {Effect, Scope} = await import('/vendor/effect-ui.js');
+        window.effectFrame = document.createElement('iframe');
+        document.querySelector('main').prepend(effectFrame);
+        const host = await Effect.runPromise(
+          mountSampleEffect(effectFrame, {template: 'first-source'}).pipe(
+            Scope.provide(Scope.makeUnsafe())));
+        await host.ready;
+    }""")
+    wait_until_ready(page)
+    mounted = page.locator("main > iframe").first.content_frame
+    height = mounted.locator("body").evaluate(
+        "body => Math.ceil(body.getBoundingClientRect().height)"
+    )
+    assert height > 150
+    assert page.evaluate("effectFrame.clientHeight") == height
 
 
 def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve):

@@ -5,7 +5,7 @@
 // After presentation, a decided `lf-suggestion` slot folds away through `foldBlock`.
 //
 // Code that measures layout once a change has drawn—such as `holdUserPlace`
-// (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
+// (readings/user-place.js), `fit` (records/thread/answers.js), and
 // `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
 // inserts it. If an arrival animation starts `block-size` or `height` from zero before
 // those readers run, they measure the collapsed height, and the place they hold or the
@@ -56,10 +56,13 @@ preference.addEventListener("change", (event) => {
 // happens behind the presentation boundary. Its state should be the first frame the
 // user sees, not a motion from authored state they never saw; it collapses exactly as
 // reduced motion does. This one shared check reaches folds and FLIP alike without a
-// widget learning whether the page has been presented. A caller that must choose
-// before it animates, such as one keeping an old view drawn only while it fades, asks
-// this too.
-export const motionPlays = () => !reducedMotion() && pagePresented();
+// widget learning whether the page has been presented. A document with no rendering,
+// such as a live sample's in a shut tab, shows no motion either, and Firefox computes
+// no style there, so the motion tokens a caller reads would hand `animate` an empty
+// curve and a NaN duration. A caller that must choose before it animates, such as one
+// keeping an old view drawn only while it fades, asks this too.
+export const motionPlays = () =>
+  !reducedMotion() && pagePresented() && document.documentElement.checkVisibility();
 
 // Web-Animations motion goes through here, so a user who asked for stillness is
 // answered in one place rather than by each widget remembering the check: null under

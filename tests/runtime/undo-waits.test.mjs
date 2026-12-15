@@ -87,8 +87,6 @@ const { withdraw, offerUndo } = createUndo({
     posted.push(event.undoes);
     return Promise.resolve(null);
   },
-  stateApplying: () => false,
-  unaccountedGesture: () => false,
 });
 
 test("Undo waits for a newer action until a reading logs it", () => {

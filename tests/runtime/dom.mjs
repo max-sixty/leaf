@@ -75,14 +75,23 @@ window.HTMLSlotElement.prototype.assignedElements = function (options) {
 };
 // happy-dom shows a dialog modally but matches no `:modal`, which every engine matches
 // while the dialog stands open and modal in the page; the runtime reads a native
-// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`).
+// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`). Nor does it announce the
+// change with `beforetoggle`, which every engine fires as a dialog opens or closes and
+// the runtime hears a layer by (dom/layer-stack.js, `hearLayers`).
 const shownModally = new WeakSet();
 const { showModal, close } = window.HTMLDialogElement.prototype;
+const announce = (dialog, newState) => {
+  const event = new window.Event("beforetoggle");
+  Object.assign(event, { newState, oldState: newState === "open" ? "closed" : "open" });
+  dialog.dispatchEvent(event);
+};
 window.HTMLDialogElement.prototype.showModal = function () {
+  if (!this.open) announce(this, "open");
   showModal.call(this);
   shownModally.add(this);
 };
 window.HTMLDialogElement.prototype.close = function (...args) {
+  if (this.open) announce(this, "closed");
   shownModally.delete(this);
   return close.apply(this, args);
 };
@@ -132,7 +141,7 @@ window.Selection.prototype.getComposedRanges ??= function ({ shadowRoots = [] } 
   return [{ startContainer, startOffset, endContainer, endOffset }];
 };
 // Nor an element's `part`, the token list of its `part` attribute, which every engine
-// ships and dom/focus-paint.js marks a focused part with. As a DOMTokenList does, a change
+// ships and dom/css-anchors.js names an anchored part with. As a DOMTokenList does, a change
 // writes the attribute unless it is absent and stays empty, and tokens split at ASCII
 // whitespace alone.
 if (!("part" in Element.prototype))
@@ -155,7 +164,7 @@ if (!("part" in Element.prototype))
     },
   });
 // happy-dom has no StaticRange or Custom Highlight API either, which the runtime builds
-// for spans it reads (readings/passages.js) and paints (anchor-paint.js, syntax.js).
+// for spans it reads (readings/passages.js) and paints (comment-marks.js, syntax.js).
 // happy-dom also creates a fresh `CSS` object on each read unless pinned here.
 globalThis.StaticRange ??= class StaticRange {
   /** @param {{startContainer: Node, startOffset: number, endContainer: Node, endOffset: number}} init */
@@ -372,7 +381,6 @@ registerHooks({
 // What a delivered document's prepaint declares before any module runs
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
-await import("../../browser/runtime/base/document-inputs.js");
 await import("../../browser/runtime/prepaint.js");
 // And the runtime sheets every delivery carries (`delivery_sheets` in
 // revision_delivery.py), which `runtime/base/stylesheets.js` constructs as it evaluates.

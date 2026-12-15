@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -604,10 +605,10 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
     )
     (overlay / "widgets" / "lf-local-draft.js").write_text(
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         'const View = Html.component({ name: "lf-local-draft", props: Schema.Struct(widgetProps), '
         "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawAuthored(h, h.props.children ?? []) });\n"
+        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
         'export default defineWidget("lf-local-draft", View);\n'
     )
     assert (
@@ -1742,3 +1743,42 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
         assert fetch(second + "/api/state", token=None)[0] == 200
         assert fetch(second + "/api/release", data=b"{}", token=None)[0] == 200
         assert all(not samples.pages for samples in preview.httpd.samples.values())
+
+
+def test_detached_server_runs_in_state_home_not_callers_cwd(page_dir, tmp_path):
+    """A detached page server must not inherit its caller's working directory.
+
+    Plugin hooks run inside the replaceable install directory (such as
+    Antigravity's `~/.gemini/config/plugins/leaf`), which an in-place update
+    unlinks; a server that kept that directory as its cwd failed `uv run` on
+    `getcwd` when following the update.
+    """
+    import psutil
+
+    ephemeral = tmp_path / "ephemeral-plugin"
+    ephemeral.mkdir()
+    started = subprocess.run(
+        [*LEAF_COMMAND, "server", "start", str(page_dir)],
+        cwd=ephemeral,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert started.returncode == 0, started.stderr
+    try:
+        target = str(page_dir.resolve())
+        server_pid = next(
+            (
+                proc.pid
+                for proc in psutil.process_iter(["cmdline"])
+                if (cmd := proc.info["cmdline"]) and "_serve" in cmd and target in cmd
+            ),
+            None,
+        )
+        assert server_pid is not None, f"no serving process found for {target}"
+        assert Path(psutil.Process(server_pid).cwd()).resolve() == (
+            cleanup_model.state_home().resolve()
+        )
+    finally:
+        hosting_model.cmd_stop(page_dir)

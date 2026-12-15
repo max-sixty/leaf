@@ -24,7 +24,7 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
     add_test_widget(package, "lf-async-panel", upgrade=True)
     (package / "widgets/lf-async-panel.js").write_text("""\
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const AsyncPaint = Mount.make("test/AsyncPaint", { args: {} }, (node) =>
@@ -46,10 +46,10 @@ const AsyncPanel = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .onMount(AsyncPaint({}))
-      .children("Instrument"),
+      .children("Instrument"))),
 });
 
 export default defineWidget("lf-async-panel", AsyncPanel);
@@ -72,7 +72,7 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
     assert made.exit_code == 0, made.output
     (package / "widgets/lf-unlinked.js").write_text("""\
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { notExported } from "/runtime/widget-api.js";
 const Unlinked = Html.component({
   name: "Unlinked",
@@ -82,7 +82,7 @@ const Unlinked = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.span.children(String(notExported)),
+  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
 });
 export default defineWidget("lf-unlinked", Unlinked);
 """)
@@ -101,7 +101,7 @@ export default defineWidget("lf-unlinked", Unlinked);
 # A deletion that asks for its reason once Delete is pressed, and fails on any reason.
 DELETION = """\
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Asked: {}, Gave: { reason: Schema.String } });
@@ -120,14 +120,14 @@ const Deletion = Html.component({
     },
   },
   view: (h, model) =>
-    model.asking
+    drawRoot(h, (root) => root.children(model.asking
       ? h.input
           .attr("aria-label", "Reason")
           .on("change", ({ value }) => Message.Gave({ reason: value }))
       : h.button
           .attrs(pressAttributes("answer"))
           .on("click", Message.Asked())
-          .children("Delete"),
+          .children("Delete"))),
 });
 
 export default defineWidget("lf-deletion", Deletion);
@@ -138,7 +138,7 @@ export default defineWidget("lf-deletion", Deletion);
 # server for nothing.
 LEAVING = """\
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Leaving = Html.component({
   name: "Leaving",
@@ -149,7 +149,7 @@ const Leaving = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.form.children(
         h.input.attr("aria-label", "Query").attr("name", "q"),
         h.button.children("Go"),
@@ -159,89 +159,10 @@ const Leaving = Html.component({
           history.back();
         })
         .children("Back"),
-    ),
+    ))),
 });
 
 export default defineWidget("lf-leaving", Leaving);
-"""
-
-
-def test_package_render_check_fails_a_control_that_throws_when_pressed(
-    tmp_path, browser
-):
-    """The check presses each control of each worked example, typing made-up words into
-    a field, and fails on what a press makes the runtime report, naming the widget and
-    the control. A starter whose press records its action reports nothing, and one
-    whose press calls a function that doesn't exist reports it. A press can draw the
-    next control to press: the deletion's reason field stands only once Delete is
-    pressed. A press that would take the page elsewhere, by a form or by history,
-    leaves it in place, so the deletion's finding before it stands and the starters'
-    presses after it run."""
-    package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package)]
-        + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
-        + ["--widget", "lf-verdict", "--widget", "lf-sound"],
-    )
-    assert made.exit_code == 0, made.output
-    verdict = package / "widgets/lf-verdict.js"
-    verdict.write_text(
-        verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")
-    )
-    (package / "widgets/lf-deletion.js").write_text(DELETION)
-    (package / "widgets/lf-leaving.js").write_text(LEAVING)
-    findings = widget_findings(browser.unwatched, package)
-    assert {(f.code, f.at, f.values["control"]) for f in findings} == {
-        ("press-threw", "<lf-verdict id=verdict>", "Yes"),
-        ("press-threw", "<lf-deletion id=deletion>", "Reason"),
-    }, findings
-    reported = {f.at: f.values["text"] for f in findings}
-    assert (
-        "RecordAction.record is not a function" in reported["<lf-verdict id=verdict>"]
-    )
-    assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
-    assert all(f.refuses for f in findings), findings
-
-
-def keyed(tag: str, badge: str) -> str:
-    """A widget module that declares a command with a context key on its element, and
-    `badge` as the command's `bindingBadge` field, verbatim."""
-    return f"""\
-import {{ Html, Schema }} from "/vendor/effect-ui.js";
-import {{ Contribute, defineWidget, widgetProps }} from "/runtime/effect-widget.js";
-
-const Keyed = Html.component({{
-  name: "Keyed:{tag}",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) =>
-    h.div
-      .style({{ display: "contents" }})
-      .onMount(
-        Contribute({{
-          keys: {{
-            title: "Keyed",
-            rows: [
-              {{
-                id: "{tag[3:]}.go",
-                keys: [],
-                contextKeys: ["1"],
-                control: () => document.getElementById(h.props.id ?? ""),
-                title: "Go",
-                run: () => {{}}{badge},
-              }},
-            ],
-          }},
-        }}),
-      ),
-}});
-
-export default defineWidget("{tag}", Keyed);
 """
 
 

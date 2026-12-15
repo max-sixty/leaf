@@ -16,7 +16,12 @@
    An error about a text field stands at that field, wherever it is, covering the
    field's words and actions until the user comes back to them, by a key or an image
    there, a press on the cover or Resume writing (`g i`), or the field stops showing
-   them (`passErrorsAt`, `errorOver`; annotations/composing/input.js). The floating panel's field
+   them (`passErrorsAt`, `errorOver`; annotations/composing/input.js). An error about a
+   draft's words (`draft`), as a refused send's are once they come back, stands the same
+   way at whichever field holds that draft, so a box drawn afresh for it takes it up
+   (records/draft-editors.js, `draftIn`). While no box on screen holds that draft, the
+   panel's field says it as an error about nothing, with the words and press it adds
+   there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
    user's first edit there (panel/floating-panel.js). An error no field stands for, or one the user has
    passed, waits in the Errors list in the leaf's menu, with a dot on the leaf and on
@@ -54,6 +59,8 @@ export type RaisedError = Readonly<{
   id: number;
   message: string;
   subject: Element | null;
+  draft: string | null;
+  away: ErrorAway | null;
   press: NoticePress | null;
   at: number;
   revision: number | null;
@@ -62,9 +69,14 @@ export type RaisedError = Readonly<{
   seen: boolean;
 }>;
 
+/** What an error about a draft adds where no box on screen holds the draft: words after
+ *  its own, and a press that reaches the draft. */
+export type ErrorAway = Readonly<{ words: string | null; press: NoticePress | null }>;
 export type ErrorHandle = Readonly<{ id: number; clear: () => void }>;
 export type RaiseErrorOptions = {
   subject?: Element | null;
+  draft?: string | null;
+  away?: ErrorAway | null;
   announce?: boolean;
   press?: NoticePress | null;
 };
@@ -72,7 +84,7 @@ export type RaiseErrorOptions = {
 export type ErrorsService = Readonly<{
   raiseError: (message: string, options?: RaiseErrorOptions) => ErrorHandle;
   passErrors: (ids: readonly number[]) => void;
-  passErrorsAt: (subject: Element | null) => void;
+  passErrorsAt: (subject: Element | null, draft?: string | null) => void;
   seeErrors: () => void;
   dismissError: (id: number) => void;
   dismissErrors: () => void;
@@ -90,15 +102,34 @@ const publish = (next: readonly RaisedError[]) => {
 /** The standing errors, newest first. */
 export const errorsAtom = errors.atom;
 
-const errorOverIn = (
-  list: readonly RaisedError[],
+// Whether `error` is about the field `subject`, or about the draft `draft` it holds.
+const about = (
+  error: RaisedError,
   subject: Element | null | undefined,
-) => list.find((error) => error.subject === subject && !error.passed) ?? null;
+  draft: string | null | undefined,
+) => error.subject === subject || (draft != null && error.draft === draft);
 
-/** The newest error about a text field the user has not come back to, which covers its
- * words, read through `get`. */
-export const errorOver = (get: AtomRead, subject: Element | null | undefined) =>
-  errorOverIn(get(errors.atom), subject);
+/** What `error` says and offers: its own, or with what it adds where it is about a draft
+ *  no box on screen holds (`away`). */
+export const errorFace = (error: RaisedError, away: boolean) =>
+  away && error.away
+    ? {
+        message: error.away.words
+          ? `${error.message}. ${error.away.words}`
+          : error.message,
+        press: error.away.press,
+      }
+    : { message: error.message, press: error.press };
+
+/** The newest error about a text field the user has not come back to, or about the draft
+ * it holds, which covers its words, read through `get`. */
+export const errorOver = (
+  get: AtomRead,
+  subject: Element | null | undefined,
+  draft?: string | null,
+) =>
+  get(errors.atom).find((error) => about(error, subject, draft) && !error.passed) ??
+  null;
 
 function createErrorsService({
   speak,
@@ -120,6 +151,8 @@ function createErrorsService({
     say: boolean,
     replaced: number | null,
     press: NoticePress | null = null,
+    draft: string | null = null,
+    away: ErrorAway | null = null,
   ): ErrorHandle {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -138,6 +171,8 @@ function createErrorsService({
         id,
         message,
         subject,
+        draft,
+        away,
         press,
         at: Date.now(),
         revision: runtime.currentRevision ?? null,
@@ -148,15 +183,21 @@ function createErrorsService({
       ...errors.peek().filter((entry) => entry.id !== replaced),
     ]);
     // An error about no field is the panel's to say, and its leaf shakes at it.
-    if (!subject) beat("error");
+    if (!subject && !draft) beat("error");
     return Object.freeze({ id, clear: () => dismissErrorFn(id) });
   }
 
   function raiseErrorFn(
     message: string,
-    { subject = null, announce: speak = true, press = null }: RaiseErrorOptions = {},
+    {
+      subject = null,
+      draft = null,
+      away = null,
+      announce: speak = true,
+      press = null,
+    }: RaiseErrorOptions = {},
   ) {
-    return raise(message, subject, speak, null, press);
+    return raise(message, subject, speak, null, press, draft, away);
   }
 
   function passErrorsFn(ids: readonly number[]) {
@@ -172,11 +213,11 @@ function createErrorsService({
       );
   }
 
-  function passErrorsAtFn(subject: Element | null) {
+  function passErrorsAtFn(subject: Element | null, draft: string | null = null) {
     passErrorsFn(
       errors
         .peek()
-        .filter((entry) => entry.subject === subject)
+        .filter((entry) => about(entry, subject, draft))
         .map((entry) => entry.id),
     );
   }

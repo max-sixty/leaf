@@ -131,9 +131,10 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     find-in-page, which a test cannot press. Folded messages that were plain `hidden`
     would be skipped by the browser's search.
 
-    Each drawing of a thread holds its own copy of a reply's markup, so the panel's
-    view, which folds the reply under its summary, leaves the copy in the seat whose
-    fold the user opened in place."""
+    The fold the search opened is the thread's, not the seat's (records/thread/card.ts,
+    the header), so the panel's card shows it open too. Each drawing of a thread holds
+    its own copy of a reply's markup, so the panel's card leaves the seat's copy in
+    place."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(serve.page_dir, "Which job first?", {"section": "jobs"})
     asked = append_agent_reply(
@@ -182,9 +183,9 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     opened()
     assert page.evaluate("() => window.stayed")
 
-    with subtests.test("the panel leaves a folded reply's markup in the open seat"):
+    with subtests.test("the panel shows the opened fold and leaves the seat's copy"):
         view = open_panel_thread(page, root)
-        expect(view.locator(f'.lf-msg[data-lf-event="{asked["id"]}"]')).to_be_hidden()
+        expect(view.locator(f'.lf-msg[data-lf-event="{asked["id"]}"]')).to_be_visible()
         expect(note).to_be_attached()
 
 
@@ -732,6 +733,62 @@ def test_a_root_summary_keeps_thread_actions_outside_its_fold(
     with sending(page, "resolve after the root summary is replaced"):
         activate(resolve)
     expect(card).to_be_hidden()
+
+
+# A reply long enough that three of them run past a card's transcript.
+LONG_REPLY = " ".join(
+    ["The constraint holds for every store the page measures, and its cost grows."] * 6
+)
+
+
+def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, serve):
+    """News a card shows, a summary that now folds the message the user reads at the
+    card's end and an answer after it, leaves the transcript at its new end. The
+    summary opens around the message being read, and the transcript took the messages
+    its opening showed for ones the user had opened, and stayed short of the answer."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(
+        serve.page_dir, "Start with the measured constraint.", {"section": "how-store"}
+    )
+    first = thread_model.post_reply(
+        serve.page_dir,
+        {"responds": root},
+        LONG_REPLY,
+    )
+    second = append_user_reply(serve.page_dir, root, "The second constraint.")
+    third = append_agent_reply(
+        serve.page_dir,
+        root,
+        LONG_REPLY,
+    )
+    summarize_thread(
+        serve.page_dir, first["id"], second["id"], "Two constraints were established."
+    )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    card = open_margin_card(page, root)
+    transcript = card.locator(".lf-thread-transcript")
+    rendered(page)
+    summarize_thread(
+        serve.page_dir,
+        first["id"],
+        third["id"],
+        "All three constraints now form one decision.",
+    )
+    answer = append_agent_reply(
+        serve.page_dir,
+        root,
+        LONG_REPLY,
+    )
+    told(page)
+    show_held_news(card)
+    expect(card.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')).to_be_attached()
+    rendered(page)
+    short = transcript.evaluate(
+        "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+    )
+    assert short <= 1, f"the transcript stopped {short}px short of its end"
 
 
 def test_a_later_summary_replaces_its_overlap(browser, serve):

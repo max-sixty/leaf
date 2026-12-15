@@ -49,8 +49,8 @@ from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
-import { Atom, Component, Effect, Html, Mount, Schema, Stream, UiAtom } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { readThreads } from '/runtime/threads.js';
 import { nameOf } from '/runtime/widget-api.js';
 const ThreadsReading = UiAtom.share(
@@ -67,20 +67,6 @@ const ThreadsReading = UiAtom.share(
   }),
   { name: 'ThreadReader.reading' },
 );
-const MirrorReader = Mount.make(
-  'test/MirrorThreadReader',
-  { args: { reading: Schema.Any } },
-  (node, _initial, changes) =>
-    Stream.runForEach(changes, ({ reading }) =>
-      Effect.sync(() => {
-        const host = node.closest('lf-thread-reader');
-        if (!host) return;
-        host.collection = reading.collection;
-        host.sameReading = reading.sameReading;
-        host.topic = reading.topic;
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
 const ThreadReader = Html.component({
   name: 'ThreadReader',
   props: Schema.Struct(widgetProps),
@@ -90,10 +76,11 @@ const ThreadReader = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    h.pre
-      .onMount(MirrorReader({ reading: h.reads.reading }))
-      .children(h.reads.reading.text),
+  view: (h) => {
+    const { collection, sameReading, topic, text } = h.reads.reading;
+    return drawRoot(h, (root) =>
+      root.props({ collection, sameReading, topic }).children(h.pre.children(text)));
+  },
 });
 export default defineWidget('lf-thread-reader', ThreadReader);
 """
@@ -110,7 +97,7 @@ THREAD_READER_DECLARATION = {
 
 THREAD_FILTER = r"""
 import { Atom, Command, Component, Effect, Html, Mount, Schema, Stream, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { OpenThread, readThreads } from '/runtime/threads.js';
 import { nameOf } from '/runtime/widget-api.js';
 const Message = UiSchema.TaggedEnum({
@@ -131,11 +118,10 @@ const FilterReading = UiAtom.share(
 const MirrorFilter = Mount.make(
   'test/MirrorThreadFilter',
   { args: { reading: Schema.Any } },
-  (node, _initial, changes) =>
+  (host, _initial, changes) =>
     Stream.runForEach(changes, ({ reading }) =>
       Effect.sync(() => {
-        const host = node.closest('lf-thread-filter');
-        if (!host || !host.isConnected) return;
+        if (!host.isConnected) return;
         host.collection = reading.collection;
         host.sameReading = reading.sameReading;
         host.updates = (host.updates ?? 0) + 1;
@@ -159,7 +145,7 @@ const ThreadFilter = Html.component({
   view: (h, model) => {
     const shown = h.reads.reading.threads.filter(thread =>
       thread.name.toLowerCase().includes(model.query.toLowerCase()));
-    return h.div
+    return drawRoot(h, (root) => root
       .onMount(MirrorFilter({ reading: h.reads.reading }))
       .children(
         h.input
@@ -173,7 +159,7 @@ const ThreadFilter = Html.component({
             ),
           ),
         ),
-      );
+      ));
   },
 });
 export default defineWidget('lf-thread-filter', ThreadFilter);
@@ -384,16 +370,20 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
 
 
 def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
-    """The trace records typing in a password field, and none of what was typed."""
+    """The trace records typing in a password field, and none of what was typed, though
+    a show-password toggle made it a text field before the user first pressed in it."""
     url = serve(
         leaf_page(
             "Password trace",
             "<h1>Password trace</h1>"
             '<input id="trace-secret" type="password" aria-label="Secret">'
+            '<input id="trace-shown" type="password" aria-label="Shown">'
             '<input id="trace-entry" aria-label="Entry">',
         )
     )
     page = open_page(browser, url)
+    page.evaluate("document.querySelector('#trace-shown').type = 'text'")
+    page.locator("#trace-shown").press_sequentially("hunter3")
     page.locator("#trace-secret").press_sequentially("hunter2")
 
     def holds_entry(response):
@@ -424,8 +414,12 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
         row
         for row in rows
         if row.get("type") in ("keydown", "beforeinput", "input", "selectionchange")
-        and any("input#trace-secret" in part for part in row["target"])
+        and any(
+            "input#trace-secret" in part or "input#trace-shown" in part
+            for part in row["target"]
+        )
     ]
+    assert any("input#trace-shown" in part for row in typed for part in row["target"])
     assert {row["type"] for row in typed} == {
         "keydown",
         "beforeinput",
@@ -933,12 +927,11 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
         }
         modules["widgets/lf-controller-stage.js"] = """\
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
-const StageMount = Mount.make('test/ControllerStage', { args: {} }, (node) =>
+const StageMount = Mount.make('test/ControllerStage', { args: {} }, (host) =>
   Effect.sync(() => {
-    const host = node.closest('lf-controller-stage');
-    if (host && !host.shadowRoot) shadowStage(host, [...node.childNodes]);
+    if (!host.shadowRoot) shadowStage(host, [...host.childNodes]);
     return Component.noop;
   }),
 );
@@ -951,10 +944,8 @@ const ControllerStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(StageMount({}))
-      .children(drawSource(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root.onMount(StageMount({})).children(drawSource(h, h.props.children ?? []))),
 });
 export default defineWidget('lf-controller-stage', ControllerStage);
 """
@@ -1102,8 +1093,9 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     page.evaluate("window.__failLocalRender = true; true")
     page.locator("#page-local").get_by_role("button", name="Choose").click()
     holding(page, held_failure, 1, "the failing render's action")
-    expect(page.locator("#page-local .lf-error")).to_have_text(
-        "<lf-local> failed: deliberate render failure"
+    expect(page.locator("#page-local .lf-error-head")).to_have_text("<lf-local> failed")
+    expect(page.locator("#page-local .lf-error-reason")).to_have_text(
+        "deliberate render failure"
     )
     page.wait_for_function("readLeafPresentation().pending.length === 0")
     assert page.evaluate("window.__failedLocalRenders") == 1
@@ -1197,10 +1189,9 @@ def arrived(page, thread_id):
 
 
 THREAD_ACTIONS = r"""
-import { Atom, Command, Component, Effect, Html, Mount, Schema, Stream, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Atom, Command, Html, Schema, UiAtom, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { ThreadAction, readThreads } from '/runtime/threads.js';
-import { keeps } from '/runtime/lib/keeps.js';
 const Message = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Clicked: { action: Schema.Literals(['Reply', 'Resolve', 'Reopen', 'React']) },
@@ -1220,21 +1211,6 @@ const ActionsReading = UiAtom.share(
     };
   }),
   { name: 'ThreadActions.reading' },
-);
-const MirrorActions = Mount.make(
-  'test/MirrorThreadActions',
-  { args: { reading: Schema.Any, delivery: Schema.NullOr(Schema.String) } },
-  (node, _initial, changes) =>
-    Stream.runForEach(changes, ({ reading, delivery }) =>
-      Effect.sync(() => {
-        const host = node.closest('lf-thread-actions');
-        if (!host) return;
-        host.thread = reading.thread;
-        keeps(host, 'data-lf-resolved', reading.resolved);
-        keeps(host, 'data-reacted', reading.reacted);
-        keeps(host, 'data-delivery', delivery);
-      }),
-    ).pipe(Effect.as(Component.noop)),
 );
 const ThreadActions = Html.component({
   name: 'ThreadActions',
@@ -1273,8 +1249,11 @@ const ThreadActions = Html.component({
     },
     Delivered: ($, { delivery }) => $.evolve({ delivery }),
   },
-  view: (h, model) => h.div
-    .onMount(MirrorActions({ reading: h.reads.reading, delivery: model.delivery }))
+  view: (h, model) => drawRoot(h, (root) => root
+    .prop('thread', h.reads.reading.thread)
+    .attr('data-lf-resolved', String(h.reads.reading.resolved))
+    .attr('data-reacted', String(h.reads.reading.reacted))
+    .attr('data-delivery', model.delivery ?? undefined)
     .children(
       h.input
         .attr('aria-label', 'Package reply')
@@ -1284,7 +1263,7 @@ const ThreadActions = Html.component({
       h.button.on('click', Message.Clicked({ action: 'Resolve' })).children('Resolve'),
       h.button.on('click', Message.Clicked({ action: 'Reopen' })).children('Reopen'),
       h.button.on('click', Message.Clicked({ action: 'React' })).children('React'),
-    ),
+    )),
 });
 export default defineWidget('lf-thread-actions', ThreadActions);
 """
@@ -1350,7 +1329,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     """A message-only primary materializes the widget's turn, though it draws another."""
     module = """
     import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-    import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+    import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
     import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
     const Message = UiSchema.TaggedEnum({
       Threads: { token: Schema.Number, threads: Schema.Unknown },
@@ -1374,7 +1353,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
       view: (h, model) => {
         const thread = model.threads[0];
         const chosen = thread?.turns.find(turn => turn.key === (model.message ?? thread.root.key));
-        return h.div
+        return drawRoot(h, (root) => root.children(h.div
           .attr('data-message', model.message ?? '')
           .onMount(
             PrimaryReader({ ready: model.token }).pipe(
@@ -1387,11 +1366,12 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
           )
           .children(
             thread && chosen
-              ? h.section
-                  .key('outlet')
-                  .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: chosen.key }))
-              : h.section.key('outlet'),
-          );
+              ? ThreadPart(h, {
+                  key: 'outlet',
+                  props: { kind: 'message', thread: thread.key, message: chosen.key },
+                })
+              : h.section.key('empty'),
+          )));
       },
     });
     export default defineWidget('lf-message-reader', MessageReader);
@@ -1478,9 +1458,9 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     page = open_page(browser, package_workspace(serve, control_reader=True))
     expect(page.locator("#workspace lf-option#email")).to_be_visible()
     page.evaluate("""() => {
-      const render = packageReader.render;
-      packageReader.render = () => {
-        packageReader.render = render;
+      const held = packageReader.held;
+      packageReader.held = () => {
+        packageReader.held = held;
         throw new Error('Deliberate primary failure');
       };
       window.failedRender = packageReader.presentation.update().then(() => false, () => true);
@@ -1561,15 +1541,16 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
 
 def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
     """A newer Tab keeps its focus and history while a primary layout completes, and
-    superseding a navigation completes its promise even when a renderer is blocked."""
+    superseding a navigation completes its promise even when the reader's layout is
+    blocked."""
     page = open_page(browser, package_workspace(serve, control_reader=True))
     entries = page.evaluate("history.length")
     page.evaluate("""async () => {
-      const present = packageReader.render;
+      const present = packageReader.reveal;
       const reached = Promise.withResolvers();
       const blocked = Promise.withResolvers();
-      packageReader.render = (...args) => {
-        packageReader.render = present;
+      packageReader.reveal = (...args) => {
+        packageReader.reveal = present;
         reached.resolve();
         return blocked.promise.then(() => present(...args));
       };
@@ -1654,12 +1635,10 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
         layer_widgets={
             "lf-keyed-slot-list.js": """
             import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-            import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+            import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
             import { shadowStage } from '/runtime/widget-api.js';
-            const SlotListMount = Mount.make('test/KeyedSlotList', { args: {} }, (node) =>
+            const SlotListMount = Mount.make('test/KeyedSlotList', { args: {} }, (host) =>
               Effect.sync(() => {
-                const host = node.closest('lf-keyed-slot-list');
-                if (!host) return Component.noop;
                 const scope = document.createElement('section');
                 let row = document.createElement('div');
                 row.dataset.row = 'draft';
@@ -1697,7 +1676,7 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
             }).make({
               init: () => null,
               update: {},
-              view: (h) => h.div.style({ display: 'contents' }).onMount(SlotListMount({})),
+              view: (h) => drawRoot(h, (root) => root.onMount(SlotListMount({}))),
             });
             export default defineWidget('lf-keyed-slot-list', KeyedSlotList);
             """
@@ -2388,18 +2367,33 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
 def test_primary_reading_holds_remote_changes_before_package_layout(
     browser, serve, mode
 ):
-    """A primary reader keeps one shown thread reading until its native notice opens it."""
+    """A primary reader keeps one shown thread reading until its native notice opens it,
+    and tells its package that reading, whether its card or its parts draw it."""
     page = open_page(browser, package_workspace(serve, control_reader=True))
+    page.evaluate("""() => {
+      const held = packageReader.held;
+      packageReader.held = (collection) => {
+        window.toldTurns = collection.threads
+          .find((thread) => thread.id === 'opening')
+          ?.msgs.map((message) => message.id);
+        return held(collection);
+      };
+    }""")
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
     if mode == "Reply only":
         workspace.evaluate("""async workspace => {
           const reader = workspace.querySelector('.reader');
           const outlet = document.createElement('div');
+          outlet.id = 'reply-only-outlet';
           reader.replaceChildren(outlet);
-          packageReader.render = (collection, parts) => {
-            parts.reply(collection.threads.find(thread => thread.id === 'opening').key, outlet);
-          };
+          const { readAtom } = await window.__lfCheckApi();
+          const { readThreads } = await import('/runtime/threads.js');
+          const key = readThreads(readAtom).threads
+            .find(thread => thread.id === 'opening').key;
+          packageReader.parts = () => [
+            { outlet: outlet.id, part: 'reply', thread: key, message: null },
+          ];
           await packageReader.presentation.update({release: true});
         }""")
     else:
@@ -2458,6 +2452,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
     ) == [2, 8, "backward"]
     assert editor.bounding_box() == before
+    assert "later-answer" not in page.evaluate("window.toldTurns")
     workspace.evaluate("() => packageReader.presentation.update()")
     if mode != "Reply only":
         expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
@@ -2479,6 +2474,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
             "document.querySelector('#workspace [data-lf-event=answer]') === heldMessage"
         )
     expect(notice).to_have_count(0)
+    page.wait_for_function("() => window.toldTurns.includes('later-answer')")
     expect(editor).to_have_js_property("value", "Keep this draft while updates wait.")
     rendered(page)
 
@@ -2548,26 +2544,28 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     ] == ["opening"]
 
 
-def test_primary_parts_keep_identity_and_nomination_order_through_admission(
-    browser, serve
-):
-    """A shared outlet follows nomination order without remounting admitted turns."""
+def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, serve):
+    """A shared outlet follows the order its parts are offered in without remounting
+    admitted turns."""
     page = open_page(browser, package_workspace(serve, control_reader=True))
     page.evaluate("""async () => {
       const check = await window.__lfCheckApi();
       const workspace = document.querySelector('#workspace');
       const reader = workspace.querySelector('.reader');
+      reader.id = 'shared-outlet';
+      const { readThreads } = await import('/runtime/threads.js');
       let reversed = false;
-      const present = (collection, parts) => {
-        const messages = collection.threads.flatMap(thread =>
+      const present = (get) => {
+        const messages = readThreads(get).threads.flatMap(thread =>
           thread.turns.map(message => [thread, message]));
         if (reversed) messages.reverse();
-        for (const [thread, message] of messages)
-          parts.message(thread.key, message.key, reader);
+        return messages.map(([thread, message]) => ({
+          outlet: reader.id, part: 'message', thread: thread.key, message: message.key,
+        }));
       };
       document.addEventListener('keydown', async event => {
         if (event.key === 'F8') {
-          packageReader.render = present;
+          packageReader.parts = present;
           reader.replaceChildren();
           await packageReader.presentation.update();
           window.firstPart = workspace.querySelector('[data-lf-event="answer"]');

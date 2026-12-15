@@ -11,6 +11,11 @@ A generated page is measured at each of `--sizes`. Root `AGENTS.md`, "Responsive
 sets the rule the sizes check: no cost grows faster than the page, and an input's
 should hardly grow at all.
 With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`.
+A page's table prints once every size and arm of it is read. At the default sizes,
+which the daily `bench` job reads for every page over several hours, one page beside a
+base can take half an hour or more, most of it at the largest size. To check one
+change, name the pages it touches and start from three smaller `--sizes`, the fewest an
+exponent is fitted from (`FIT_SIZES`).
 
 Each page is served from each arm: a copy of this working tree taken as the run starts,
 so an edit made after it doesn't reach the Leaf the run measures, and with `--base` the

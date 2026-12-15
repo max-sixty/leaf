@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
+  Busy,
   drawAuthored,
+  drawRoot,
   drawSource,
-  HoldPresentation,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -40,7 +41,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
 import { readingRegionOfBody } from "/runtime/readings/reading-regions.js";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 const parseNodes = (html, options = {}) => {
   const doc = document.implementation.createHTMLDocument("");
@@ -62,7 +63,11 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     },
     update: {},
     view: (h) =>
-      h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+        ),
+      ),
   });
   adoptRegistry({
     "lf-nest": {},
@@ -98,9 +103,13 @@ test("a widget holding bare words is named by them as drawn and in its Source", 
     init: () => null,
     update: {},
     view: (h) =>
-      h.div
-        .attr("data-lf-authored", "")
-        .children(drawSource(h, h.props.children ?? [])),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div
+            .attr("data-lf-authored", "")
+            .children(drawSource(h, h.props.children ?? [])),
+        ),
+      ),
   });
   adoptRegistry({ "lf-said": {}, $modules: { "lf-said": "widgets/lf-said.js" } });
   defineTestWidget("lf-said", Said);
@@ -133,7 +142,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
       throw new Error("widget exploded");
     },
     update: {},
-    view: (h) => h.div,
+    view: (h) => drawRoot(h, (root) => root.children(h.div)),
   });
   adoptRegistry({
     "lf-boom": {},
@@ -173,9 +182,13 @@ test("drawAuthored marks authored content and distinguishes it from widget-drawn
     init: () => null,
     update: {},
     view: (h) =>
-      h.div.children(
-        h.pre.class("drawn").children(h.code.children("drawn")),
-        drawAuthored(h, h.props.children ?? []),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.pre.class("drawn").children(h.code.children("drawn")),
+            drawAuthored(h, h.props.children ?? []),
+          ),
+        ),
       ),
   });
   adoptRegistry({
@@ -421,14 +434,8 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
     Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "msg:t1:m1" }),
     false,
   );
-  assert.equal(
-    readKeptMembers(readAtom, "lf-options", "same", ["open"], "page").open,
-    true,
-  );
-  assert.equal(
-    readKeptMembers(readAtom, "lf-options", "same", ["open"], "msg:t1:m1").open,
-    false,
-  );
+  assert.equal(readKeptMembers(readAtom, "same", ["open"], "page").open, true);
+  assert.equal(readKeptMembers(readAtom, "same", ["open"], "msg:t1:m1").open, false);
 
   // Page producer published under #ed; message also authors #ed which has not published yet.
   const standing = Scope.makeUnsafe();
@@ -471,10 +478,17 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       Settle: ($) => $.evolve({ waiting: false }),
     },
     view: (h, model) =>
-      h.div.children(
-        model.waiting ? HoldPresentation(h, { key: "anon-hold" }) : null,
-        h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
-        h.button.class("settle").on("click", Msg.Settle()).children("Done"),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            model.waiting ? Busy(h, { key: "anon-hold" }) : null,
+            h.button
+              .class("bump")
+              .on("click", Msg.Bump())
+              .children(String(model.count)),
+            h.button.class("settle").on("click", Msg.Settle()).children("Done"),
+          ),
+        ),
       ),
   });
   adoptRegistry({
@@ -493,7 +507,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     const [first, second] = [...body.querySelectorAll("lf-anon-pair")];
     assert.ok(first && second);
-    // Second instance settled immediately; first holds presentation via HoldPresentation.
+    // Second instance settled immediately; first holds presentation via Busy.
     assert.equal(second.hasAttribute("data-lf-rendered"), true);
     assert.equal(first.hasAttribute("data-lf-rendered"), false);
     assert.ok(
@@ -506,7 +520,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     assert.equal(first.querySelector(".bump").textContent, "1");
     assert.equal(second.querySelector(".bump").textContent, "0");
-    // Releasing first's HoldPresentation settles its Seat and clears pending presentation.
+    // Releasing first's Busy settles its Seat and clears pending presentation.
     first.querySelector(".settle").click();
     await whenApplicationPresented();
     await settled();
@@ -755,7 +769,10 @@ test("code a widget draws holds that widget's drawing until it is dressed", asyn
     }).make({
       init: () => null,
       update: {},
-      view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+      view: (h) =>
+        drawRoot(h, (root) =>
+          root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+        ),
     }),
   );
   const host = document.createElement("div");
@@ -881,16 +898,18 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     assert.ok(splitTokens.some(([, text]) => text.includes("a")));
     assert.ok(splitTokens.some(([, text]) => text.includes("b")));
 
-    // Text rewrites replace stale ranges even when data-lf-syntax stays set.
+    // Text rewrites replace stale ranges even when data-lf-syntax stays set. The
+    // rewrite detaches the previous nodes, so their stale ranges are sought on them.
+    const previous = [...code.childNodes];
     code.textContent = '{"c": 3}';
     await highlightBlocks(host);
-    const rewritten = tokenRangesIn(code);
     assert.ok(
-      rewritten.some(([, text]) => text.includes("c")),
+      tokenRangesIn(code).some(([, text]) => text.includes("c")),
       "rewritten text re-colours even when data-lf-syntax stayed set",
     );
-    assert.ok(
-      !rewritten.some(([, text]) => text.includes("a")),
+    assert.deepEqual(
+      previous.flatMap((node) => tokenRangesIn(node)),
+      [],
       "stale ranges from the previous text are removed",
     );
 

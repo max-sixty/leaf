@@ -2,8 +2,9 @@
  * share the frame scale and crop translation; neither package consumers nor the
  * pixel/outline renderers reinterpret that geometry. Shared Leaf controls own
  * button faces, targets, focus, disabled and pressed states. */
-/* The screen's height, which bounds a shot in flow, registered so that the module's fit
-   (`measureRoom`, shot-component.ts) reads the length the room below is held by. */
+/* The screen's height, which bounds a shot in flow, registered as an inheriting length
+   so that the stage's measure (`ShotSurface`, shot-component.ts) reads, from its own
+   computed style, the length the room below is held by. */
 @property --lf-shot-screen {
   syntax: "<length>";
   inherits: true;
@@ -22,15 +23,6 @@ lf-shot {
   --lf-shot-toolbar-pad: max(var(--lf-sp-1), var(--lf-reach-room));
   /* Keep the shared image frame's shadow inside the stage's scrollport. */
   --lf-shot-frame-room: calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur));
-}
-/* Real flex container so `.lf-shotview` hosts `data-lf-scroll-host="capture"` with a
-   measurable box while preserving the shot's full-height and flow allocations. */
-.lf-shotview {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 0;
 }
 .lf-shot-toolbar {
   display: grid;
@@ -119,16 +111,15 @@ lf-shot {
 .lf-shot-open[href] {
   cursor: zoom-in;
 }
-.lf-shot-open[data-lf-focus-visible] {
+.lf-shot-open:focus-visible {
   outline: none;
 }
 .lf-shotviewport .lf-shot-open {
   --lf-focus-box: .lf-shotviewport;
 }
-.lf-shotviewport[data-lf-control-focus-visible] {
+.lf-shotviewport:has(.lf-shot-open:focus-visible) {
   /* The source can scroll beyond its frame; focus stays on the visible image, at a
      region's gap (base.css). */
-  --lf-wears-ring: 1;
   outline: var(--lf-focus-ring);
   --lf-ring-at: var(--lf-focus-region-gap);
 }
@@ -442,7 +433,7 @@ lf-shot {
 .lf-shot-divider-input {
   --lf-focus-box: .lf-shot-divider-handle;
 }
-.lf-shot-divider-input[data-lf-focus-visible] {
+.lf-shot-divider-input:focus-visible {
   outline: none;
 }
 .lf-shotcomparison:where([data-lf-position="0"]) .lf-shot-divider-handle,
@@ -459,8 +450,7 @@ lf-shot {
     opacity: 1;
   }
 }
-.lf-shotcomparison .lf-shot-divider-handle[data-lf-control-focus-visible] {
-  --lf-wears-ring: 1;
+.lf-shotcomparison .lf-shot-divider-handle:has(.lf-shot-divider-input:focus-visible) {
   outline: var(--lf-focus-ring);
   opacity: 1;
 }
@@ -570,7 +560,6 @@ lf-shot {
   /* Paper drops the toolbar and the outlines, which are offers (state.css), and prints
      the drawing: both complete sources, one above the
      other at the sheet's width, whichever view the screen shows. */
-  .lf-shotview,
   .lf-shotstage,
   .lf-shotcanvas,
   .lf-shotcomparison,

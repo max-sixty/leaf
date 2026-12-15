@@ -330,10 +330,11 @@ def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, optio
 
 
 def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
-    """An option card lends its key the seat of its own mark (options.css), which a pin
-    keeps clear of as a control, so the keys showing as focus enters the options leave
-    every pin where it stood and under none of them. Read as cover, a shown key would
-    move each pin beside the options a few pixels whenever focus entered or left them."""
+    """An option card draws its key in the seat of its own mark (options-drawn.css),
+    which a pin keeps clear of as a control, so the keys showing as focus enters the
+    options leave every pin where it stood and under none of them. Read as cover, a
+    shown key would move each pin beside the options a few pixels whenever focus
+    entered or left them."""
     options = "".join(
         f'<lf-option id="c-{n}" label="Option {n}"><strong>Option {n}</strong> what choosing it does.</lf-option>'
         for n in range(1, 5)
@@ -355,7 +356,7 @@ def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
         expect(row).to_have_attribute("data-lf-place", "pin")
     before = [pin_reading(page, target)["entries"] for target in targets]
     page.locator("#c-1 .lf-pick").focus()
-    keys = page.locator("#c .lf-key-badge[data-lf-binding-badge]")
+    keys = page.locator("#c .lf-key-badge:not(:empty)")
     expect(keys.first).to_be_visible()
     margins_laid_out(page)
     after = [pin_reading(page, target)["entries"] for target in targets]
@@ -464,12 +465,10 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     )
     reactor = (
         "import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';\n"
-        "import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';\n"
-        "const WatchTraced = Mount.make('test/ReactorWatch', { args: {} }, (node) =>\n"
+        "import { defineWidget, drawAuthored, drawRoot, widgetProps } from '/runtime/effect-widget.js';\n"
+        "const WatchTraced = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
         "  Effect.acquireRelease(\n"
         "    Effect.sync(() => {\n"
-        "      const host = node.closest('lf-test-reactor');\n"
-        "      if (!host) return null;\n"
         "      const observer = new MutationObserver(() => {\n"
         "        if (!host.hasAttribute('data-lf-traced')) return;\n"
         "        const act = document.getElementById('act');\n"
@@ -478,7 +477,7 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-traced'] });\n"
         "      return observer;\n"
         "    }),\n"
-        "    (observer) => Effect.sync(() => observer?.disconnect()),\n"
+        "    (observer) => Effect.sync(() => observer.disconnect()),\n"
         "  ).pipe(Effect.as(Component.noop)),\n"
         ");\n"
         "const Reactor = Html.component({\n"
@@ -489,7 +488,7 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         "}).make({\n"
         "  init: () => null,\n"
         "  update: {},\n"
-        "  view: (h) => h.div.style({ display: 'contents' }).onMount(WatchTraced({})).children(drawAuthored(h, h.props.children ?? [])),\n"
+        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchTraced({})).children(drawAuthored(h, h.props.children ?? []))),\n"
         "});\n"
         "export default defineWidget('lf-test-reactor', Reactor);\n"
     )
@@ -682,15 +681,14 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
 # A widget that draws in a shadow root of its own, its words shown through the root's slot.
 SHADOWED = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const AttachSlot = Mount.make(
   'test/ShadowedSlot',
   { args: {} },
-  (node) =>
+  (host) =>
     Effect.sync(() => {
-      const host = node.closest('lf-test-shadowed');
-      if (host && !host.shadowRoot)
+      if (!host.shadowRoot)
         host.attachShadow({ mode: 'open' }).append(document.createElement('slot'));
       return Component.noop;
     }),
@@ -705,10 +703,8 @@ const Shadowed = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(AttachSlot({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root.onMount(AttachSlot({})).children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget('lf-test-shadowed', Shadowed);

@@ -7,7 +7,6 @@
    (`tests/browser/controls/test_previews.py`); which heading's part a conversation
    counts in is the outline's, held here. */
 
-import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -27,7 +26,7 @@ import { addressableLabel } from "/runtime/readings/addressable-names.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 import { pageText } from "/runtime/readings/passages.js";
 import { servedState, servedThread } from "../served.mjs";
 
@@ -615,6 +614,31 @@ test("a figure shows its picture under its caption, and a drawing its title", ()
     [
       ["name", "The queue"],
       ["text", "Three batches"],
+    ],
+  );
+});
+
+test("a datum projected from bound data previews its words, as the page says them", () => {
+  // A link to the part of a widget its key names lands on a datum, whose words are the
+  // page's (`says`), though no author wrote them; words a widget drew in it still say
+  // nothing.
+  const datum = (attributes) =>
+    previewed(`<h2>Slow queries</h2><div id="it" ${attributes}>
+      <span data-lf-gen="1">Drawn by a widget</span>
+      <span>09:13:31</span><span>s5 replica</span><span>31.0 s</span></div>`).parts;
+  assert.deepEqual(datum(`data-lf-projection="" data-lf-datum="q-1990"`), [
+    ["name", "Slow queries"],
+    ["text", "09:13:31"],
+    ["text", "s5 replica"],
+  ]);
+  // A section holding a datum reads it among its parts.
+  assert.deepEqual(
+    previewed(`<section id="it"><h2>Log</h2>
+      <div data-lf-projection="" data-lf-datum="q"><p>The slowest query.</p></div>
+      </section>`).parts,
+    [
+      ["name", "Log"],
+      ["text", "The slowest query."],
     ],
   );
 });

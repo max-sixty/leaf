@@ -11,13 +11,12 @@
      widget or its unique projected `datum`.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
-   - `ThreadCards`: declarative child component seating Leaf's inline thread cards and
-     comment box inside a widget's view for this widget or its `datum`, rescuing active
-     editors synchronously on unmount.
+   - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
+     widget or its `datum` and the comment box written on them, and draws them.
    - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
-   - `ThreadPart`: declarative Mount seating a `"thread"`, `"message"`, or `"reply"` part
-     inside a `PrimaryReader`.
+   - `ThreadPart`: an outlet in the widget's view for a `"thread"`, `"message"`, or
+     `"reply"` part its `PrimaryReader` draws.
 
    Leaf's margin stays in core. These names stay public as the package interface
    shrinks, so that another package can draw its own markers beside threads and
@@ -29,9 +28,11 @@
    thread's words as live Ranges or a key that puts a package widget on every page,
    until someone builds a package that draws a fuller margin. */
 import {
+  AtomRegistry,
   Component,
   Effect,
   Html,
+  Layer,
   Mount,
   Queue,
   Renderer,
@@ -47,9 +48,13 @@ import {
   ThreadActions,
 
 
-} from "./host/app-services.js";
+} from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
-import { byRenderedOrder } from "./lib/shadow-tree.js";
+import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
+import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
+import { contents } from "./lib/effect-helpers.js";
+import { documentRuntime } from "./base/effect-runtime.js";
 
 
 
@@ -62,7 +67,7 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
- *  `get`. A region's follow the threads' placement and the page as it is presented.
+ *  `get`. A region's follow the threads, their placement and the page's Source.
  *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
@@ -79,45 +84,17 @@ export function readThreads(
     : threads.readThreads(get, region);
 }
 
-// Internal Mount backing `ThreadCards`.
-const ThreadSeat = Mount.make(
-  "ThreadSeat",
-  {
-    args: {
-      datum: Schema.optional(Schema.String),
-      hold: Schema.optional(Schema.String),
-    },
-  },
-  (outlet         , args, changes) =>
-    Effect.gen(function* () {
-      const owner = drawingWidget(outlet);
-      if (!owner) return Component.noop;
-      const threads = getService(ThreadActions, owner.ownerDocument);
-      const seat = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          threads.registerThreadSeat(owner, {
-            outlet,
-            datum: args.datum ?? null,
-            hold: args.hold ?? null,
-          }),
-        ),
-        (handle) => Effect.sync(() => handle.unregister()),
-      );
-      yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => {
-          seat.update({
-            datum: next.datum ?? null,
-            hold: next.hold ?? null,
-          });
-        }),
-      );
-      return Component.noop;
-    }),
-);
+const NO_THREADS                   = Object.freeze([]);
 
-/** Declarative child component seating Leaf's inline thread cards and comment box inside
- *  a widget's view: `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. */
-export const ThreadCards = Html.component({
+/** An outlet in a widget's view where Leaf draws the threads about the widget, or about
+ *  its `datum`, and the comment box being written on it:
+ *  `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. Drawing it offers the
+ *  outlet (records/thread/outlets.js), so a widget draws one where it shows a datum's
+ *  threads now, and one for each datum. `hold` labels the second send a comment box
+ *  standing in it offers, which holds the widget while the thread is open. It draws
+ *  the threads seated in it (records/thread/inline.js, `SeatThreads`), then the row the
+ *  comment box stands in. */
+const ThreadCardsNoDeps = Html.component({
   name: "leaf/ThreadCards",
   props: Schema.Struct({
     datum: Schema.optional(Schema.String),
@@ -126,95 +103,86 @@ export const ThreadCards = Html.component({
   }),
   model: Schema.Null,
   message: Schema.Never,
+  reads: {
+    outlets: {
+      provider: ThreadOutlets,
+      optional: true,
+      report: (_model, { datum, hold }, id) => ({
+        outlet: id("outlet"),
+        datum: datum ?? null,
+        hold: hold ?? null,
+      }),
+    },
+    seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
+    comment: CommentSeat,
+  },
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
-    let el = h.div.onMount(
-      ThreadSeat({
-        ...(h.props.datum !== undefined && { datum: h.props.datum }),
-        ...(h.props.hold !== undefined && { hold: h.props.hold }),
+    const id = h.id("outlet");
+    const seat = h.reads.seats.get(id);
+    return contents(h, [
+      SeatThreads(h, {
+        key: "outlet",
+        props: {
+          outlet: id,
+          class: h.props.class,
+          threads: seat?.threads ?? NO_THREADS,
+          editing: seat?.editing ?? NO_THREADS,
+        },
+        // The comment box being written on the outlet's target stands in its row
+        // (annotations/composing/comment-bar.js).
+        slots: {
+          composer:
+            h.reads.comment === id
+              ? CommentBar(h, { key: "comment", props: { surface: "inline" } })
+              : null,
+        },
       }),
-    );
-    if (h.props.class) el = el.class(h.props.class);
-    return el;
+    ]);
   },
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Mounted `ThreadPart` outlets per widget host, shared with `PrimaryReader` regardless of
-// whether the reader or its part children mount first.
-const primaryHosts = new WeakMap                           ();
-const primaryHostFor = (owner         )                   => {
-  let state = primaryHosts.get(owner);
-  if (!state) {
-    state = { parts: new Set(), scheduleUpdate: null };
-    primaryHosts.set(owner, state);
-  }
-  return state;
-};
-
-/** Seat one conversation part inside a widget's `PrimaryReader`:
- *  `h.div.onMount(ThreadPart({ kind: "thread" | "message" | "reply", thread, message? }))`.
- *  `message` is required when `kind` is `"message"` and names the turn's `key`. */
-export const ThreadPart = Mount.make(
-  "ThreadPart",
-  {
-    args: {
-      kind: Schema.Literals(["thread", "message", "reply"]),
-      thread: Schema.String,
-      message: Schema.optional(Schema.String),
-    },
-  },
-  (node         , args, changes) =>
-    Effect.suspend(() => {
-      const owner = drawingWidget(node);
-      if (!owner) return Effect.succeed(Component.noop);
-      const state = primaryHostFor(owner);
-      const entry            = {
-        node,
-        kind: args.kind,
-        thread: args.thread,
-        message: args.message ?? null,
-      };
-      state.parts.add(entry);
-      state.scheduleUpdate?.();
-      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => {
-          const message = next.message ?? null;
-          if (
-            entry.kind === next.kind &&
-            entry.thread === next.thread &&
-            entry.message === message
-          )
-            return;
-          entry.kind = next.kind;
-          entry.thread = next.thread;
-          entry.message = message;
-          state.scheduleUpdate?.();
-        }),
-      ).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            state.parts.delete(entry);
-            state.scheduleUpdate?.();
-          }),
-        ),
-        Effect.as(Component.noop),
-      );
-    }),
+// The document's registry, which the root already provides, so the outlet asks a widget
+// drawing it for nothing. Only the registry: the document runtime's async Scheduler
+// would carry the cards' Mounts and messages into later tasks, past the frame their
+// reading draws in, where the root runs them on its own (readings/effect-root.ts).
+export const ThreadCards = Component.provide(
+  ThreadCardsNoDeps,
+  Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
 );
+
+/** An outlet in a primary reader's view where Leaf draws one part of a thread:
+ *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
+ *  message?, class? } })`. Drawing it offers the outlet (records/thread/outlets.js), so a
+ *  reader draws one where it shows the part now: a whole thread as the thread's card
+ *  (records/thread/card.js), a message or the thread's reply box as a part of its own.
+ *  `message` names the turn's `key` where `kind` is `"message"`. */
+export const ThreadPart = Html.component({
+  name: "leaf/ThreadPart",
+  props: Schema.Struct({
+    kind: Schema.Literals(["thread", "message", "reply"]),
+    thread: Schema.String,
+    message: Schema.optional(Schema.String),
+    class: Schema.optional(Schema.String),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { kind, thread, message } = h.props;
+    const outlet = h.id("outlet");
+    return contents(h, [
+      h.div.key("outlet").attr("id", outlet).attr("class", h.props.class),
+      OutletReport(h, {
+        key: "report",
+        props: { outlet, part: kind, thread, message: message ?? null },
+      }),
+    ]);
+  },
+});
 
 
 
@@ -261,13 +229,7 @@ const PrimaryReaderMount = Mount.makeStream(
         const owner = drawingWidget(node);
         if (!owner) return;
         const threads = getService(ThreadActions, owner.ownerDocument);
-        const hostState = primaryHostFor(owner);
         let presentation                                      ;
-        let inRender = false;
-        let revealing = 0;
-        let partsDirtyDuringReveal = false;
-        let updateQueued = false;
-        let pendingRelease = false;
         let emittedCollection                           = null;
         let lastRelease = args.release;
         let latestReady = args.ready;
@@ -280,7 +242,7 @@ const PrimaryReaderMount = Mount.makeStream(
           }
         };
 
-        // Run after the flush commits and starts newly drawn child `ThreadPart` Mounts.
+        // Run after the flush commits and starts newly drawn child `ThreadPart`s.
         yield* Renderer.onFlush({ after: settleReadyWaiters });
 
         const awaitCommit = (token        , signal              )                => {
@@ -299,34 +261,17 @@ const PrimaryReaderMount = Mount.makeStream(
             signal?.addEventListener("abort", done, { once: true });
           });
         };
-
-        const scheduleUpdate = ({ release = false } = {}) => {
-          if (release) pendingRelease = true;
-          if (revealing > 0 && !release) {
-            partsDirtyDuringReveal = true;
-            return;
-          }
-          if (inRender || updateQueued || !presentation) return;
-          updateQueued = true;
-          queueMicrotask(() => {
-            updateQueued = false;
-            if (inRender || (revealing > 0 && !pendingRelease) || !presentation) return;
-            const releaseNow = pendingRelease;
-            pendingRelease = false;
-            void presentation.update(releaseNow ? { release: true } : undefined);
-          });
-        };
-        hostState.scheduleUpdate = scheduleUpdate;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            if (hostState.scheduleUpdate === scheduleUpdate)
-              hostState.scheduleUpdate = null;
             for (const waiter of [...commitWaiters]) waiter.resolve();
             commitWaiters.clear();
           }),
         );
 
         const spec = {
+          // The parts the widget's view draws (`ThreadPart`), which its seat holds under
+          // its id (records/thread/outlets.js).
+          parts: (get          ) => partsOf(get, owner.id),
           reveal(
             key        ,
             request
@@ -337,7 +282,6 @@ const PrimaryReaderMount = Mount.makeStream(
              ,
           ) {
             if (request.page) return false;
-            revealing += 1;
             const token = ++nextToken;
             Queue.offerUnsafe(queue, {
               _tag: "Open",
@@ -346,90 +290,18 @@ const PrimaryReaderMount = Mount.makeStream(
               part: request.part,
               message: request.message,
             });
-            return awaitCommit(token, request.signal).finally(() => {
-              revealing -= 1;
-              if (revealing === 0 && partsDirtyDuringReveal) {
-                partsDirtyDuringReveal = false;
-                if (request.signal.aborted) scheduleUpdate();
-              }
-            });
+            return awaitCommit(token, request.signal);
           },
-          async render(
-            collection                   ,
-            parts
-
-
-
-
-             ,
-          ) {
-            if (parts.signal.aborted) return;
-            inRender = true;
-            try {
-              if (!sameCollection(emittedCollection, collection)) {
-                emittedCollection = collection;
-                const token = ++nextToken;
-                Queue.offerUnsafe(queue, {
-                  _tag: "Threads",
-                  token,
-                  phase: collection.phase,
-                  threads: collection.threads,
-                });
-                await awaitCommit(token, parts.signal);
-              }
-              if (parts.signal.aborted) return;
-              const byKey = new Map(
-                collection.threads.map((thread) => [thread.key, thread]),
-              );
-              const ordered = byRenderedOrder(
-                [...hostState.parts].filter((entry) => entry.node.isConnected),
-                (entry) => entry.node,
-              );
-              const wholeThreads = new Set        ();
-              const fragmentThreads = new Set        ();
-              const claimedMessages = new Map                     ();
-              const claimedReplies = new Set        ();
-              for (const entry of ordered) {
-                const thread = byKey.get(entry.thread);
-                if (!thread) continue;
-                if (entry.kind === "thread") {
-                  if (
-                    wholeThreads.has(entry.thread) ||
-                    fragmentThreads.has(entry.thread)
-                  )
-                    continue;
-                  wholeThreads.add(entry.thread);
-                  parts.thread(entry.thread, entry.node);
-                } else if (entry.kind === "message") {
-                  if (
-                    entry.message === null ||
-                    wholeThreads.has(entry.thread) ||
-                    !thread.turns.some((turn) => turn.key === entry.message)
-                  )
-                    continue;
-                  let messages = claimedMessages.get(entry.thread);
-                  if (messages?.has(entry.message)) continue;
-                  if (!messages) {
-                    messages = new Set();
-                    claimedMessages.set(entry.thread, messages);
-                  }
-                  messages.add(entry.message);
-                  fragmentThreads.add(entry.thread);
-                  parts.message(entry.thread, entry.message, entry.node);
-                } else {
-                  if (
-                    wholeThreads.has(entry.thread) ||
-                    claimedReplies.has(entry.thread)
-                  )
-                    continue;
-                  claimedReplies.add(entry.thread);
-                  fragmentThreads.add(entry.thread);
-                  parts.reply(entry.thread, entry.node);
-                }
-              }
-            } finally {
-              inRender = false;
-            }
+          // The threads the reader holds, which the widget's view draws parts of.
+          held(collection                   ) {
+            if (sameCollection(emittedCollection, collection)) return;
+            emittedCollection = collection;
+            Queue.offerUnsafe(queue, {
+              _tag: "Threads",
+              token: ++nextToken,
+              phase: collection.phase,
+              threads: collection.threads,
+            });
           },
         };
 
@@ -455,7 +327,7 @@ const PrimaryReaderMount = Mount.makeStream(
             if (ready > latestReady) latestReady = ready;
             if (release !== lastRelease) {
               lastRelease = release;
-              scheduleUpdate({ release: true });
+              void presentation?.update({ release: true });
             }
           }),
         );
@@ -466,7 +338,8 @@ const PrimaryReaderMount = Mount.makeStream(
 /** Register this widget as the page's primary conversation reader:
  *  `h.section.onMount(PrimaryReader({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
  *  Emits `Open` when Leaf asks to reveal a thread and `Threads` when the held collection
- *  updates. Echoing `token` in `ready` acknowledges the exact committed layout (even
- *  across deferred view transitions or empty/unchanged layouts). Advancing `release`
- *  explicitly releases held thread news. */
+ *  updates; Leaf draws each part in the `ThreadPart` the widget's view draws for it.
+ *  Echoing `token` in `ready` acknowledges the exact committed layout (even across
+ *  deferred view transitions or empty/unchanged layouts). Advancing `release` explicitly
+ *  releases held thread news. */
 export const PrimaryReader = PrimaryReaderMount;

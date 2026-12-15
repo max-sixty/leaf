@@ -740,6 +740,31 @@ def test_a_click_draws_nothing_and_escape_leaves_the_mode(browser, serve):
     assert target.get_attribute("data-activated") is None
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_z_in_draw_mode_takes_back_the_last_stroke_though_its_box_is_away(
+    request, serve, engine
+):
+    """In Draw mode `z` takes back the stroke drawn last, though its box is put away,
+    and Escape then leaves the mode. Escape in the box closes the box first, keeping its
+    ink and the mode."""
+    page = open_page(request.getfixturevalue(engine), serve(TARGETS_PAGE))
+    mode = page.locator("html")
+    ink = page.locator(".lf-drawing-pending, .lf-drawing-parked")
+    draw_over(page, page.locator("#prose"))
+    expect(ink).to_have_count(1)
+    expect(page.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(mode).to_have_attribute("data-lf-draw-mode", "")
+    expect(ink).to_have_count(1)
+    page.keyboard.press("z")
+    expect(ink).to_have_count(0)
+    expect(page.locator(".lf-live")).to_contain_text("Last stroke undone")
+    page.keyboard.press("Escape")
+    expect(mode).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(".lf-live")).to_contain_text("Draw mode off")
+
+
 def test_two_fingers_pan_and_zoom_in_draw_mode_while_one_draws(browser, serve):
     """Draw mode lasts while the user moves about the page, so on a phone two fingers
     still scroll and zoom it, and one finger draws. A mode that set `touch-action:
@@ -1072,7 +1097,8 @@ def test_a_drawing_can_be_sent_without_words(browser, serve):
     thread = page.get_by_role("dialog", name=re.compile("Thread for"))
     expect(thread).to_be_visible()
     expect(thread.locator(".lf-drawing-reference")).to_have_text("Drawing comment")
-    expect(page.locator("#prose")).not_to_have_attribute("data-lf-marked")
+    # The thread the user is in draws, so its target wears no contour.
+    expect(page.locator("#prose")).not_to_have_attribute("data-lf-mark")
 
 
 def test_an_inline_thread_keeps_drawing_context_on_the_page(browser, serve):
@@ -1099,7 +1125,7 @@ def test_an_inline_thread_keeps_drawing_context_on_the_page(browser, serve):
     page = open_page(browser, live_url(url))
     expect(page.locator("#cd-q .lf-drawing-reference")).to_have_text("Drawing comment")
     expect(page.locator(".lf-drawing-posted")).to_have_count(1)
-    expect(page.locator("#cd-q")).not_to_have_attribute("data-lf-marked")
+    expect(page.locator("#cd-q")).not_to_have_attribute("data-lf-mark")
 
 
 def test_an_unsent_drawing_stays_where_it_was_when_its_data_revision_changes(

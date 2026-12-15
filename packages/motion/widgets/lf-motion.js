@@ -434,7 +434,7 @@ const DriveStudy = Mount.makeStream(
               send(MotionMessage.ReadVideos({ time, ended: false }));
             }
           }
-          if (!args.playing && (moved || revised)) seek(args.time);
+          if (!args.playing && moved) seek(args.time);
           if (started) {
             seek(args.time);
             play();

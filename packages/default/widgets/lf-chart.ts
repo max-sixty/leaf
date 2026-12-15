@@ -12,7 +12,7 @@
  * while the pointer is on what Plot drew for it, a dot or an area, filled or not, or
  * within its reach: a circle round its ring and a band along its line, as wide as
  * `--lf-aim-floor` (chart.css). A pointer on an axis, a legend entry or a text the
- * the chart draws names that part (chart-drawing.js). Anywhere else in the chart the
+ * chart draws names that part (chart-drawing.js). Anywhere else in the chart the
  * pointer names the whole chart, and so does `c` after a click there. The tooltip
  * reaches farther, by Plot's pointer rule, so the reader can read a value from
  * anywhere in its column. A comment target with that reach would name a point almost

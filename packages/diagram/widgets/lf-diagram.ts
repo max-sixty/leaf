@@ -35,6 +35,10 @@ import {
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
+// Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
+// track consume this same padding, retaining 1px around the marks (`defaults.css`).
+const drawingPadding = 16;
+
 // Every diagram awaits the one promise the first load made, since in Chromium and Firefox
 // an `import()` call resumes its caller a task later even once the bundle has loaded.
 let rendererReady: Promise<typeof import("/vendor/pele.esm.js")> | undefined;
@@ -193,6 +197,7 @@ function installDrawing(
   nameWithoutTooltip(svg);
 
   node.style.setProperty("--lf-diagram-height", `${height}px`);
+  node.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
 
   // A class or an entity says its members too, so its name is its label.
   const named = type === "class" || type === "er";
@@ -267,7 +272,7 @@ const Paint = Mount.makeStream(
           fontFamily: style.getPropertyValue("--lf-sans").trim(),
           fontFamilyMono: style.getPropertyValue("--lf-mono").trim(),
           fontSize: 14,
-          padding: parseFloat(style.getPropertyValue("--lf-diagram-padding")) || 0,
+          padding: drawingPadding,
           responsive: false,
           links: false,
           images: false,

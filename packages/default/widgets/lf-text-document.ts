@@ -1702,9 +1702,7 @@ export const TextDocument = Html.component({
       });
     },
     LoadedFrame: ($, { source }) =>
-      $.model.drawn === undefined || source === $.model.loadedFrame
-        ? $
-        : $.evolve({ loadedFrame: source }),
+      source === $.model.loadedFrame ? $ : $.evolve({ loadedFrame: source }),
     MeasuredLines: ($, { columns, tab }) =>
       $.model.lineLength?.columns === columns && $.model.lineLength.tab === tab
         ? $
@@ -1975,7 +1973,7 @@ export const TextDocument = Html.component({
                         .attr("sandbox", "allow-scripts")
                         // Named by the same label, the file's name included.
                         .attr("title", named ? `${named} preview` : "Preview")
-                        .attr("srcdoc", drawn === undefined ? undefined : source)
+                        .attr("srcdoc", source)
                         .on("load", TextDocumentMessage.LoadedFrame({ source }))
                     : reference !== null && drawn !== undefined
                       ? markdownPreview.onMount(PreviewEditMount({ value: drawn }))

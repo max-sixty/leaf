@@ -94,7 +94,7 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { offerAction, offerAttributes } from "/runtime/lib/controls.js";
+import { offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -242,11 +242,14 @@ export const ChooseShown = Command.make(
           ? root.getElementById(shows)
           : null;
       if (target) {
-        const source = offerAction("word");
-        source.value = value;
-        source.textContent = words;
         target.dispatchEvent(
-          new CommandEvent("command", { command: "--choose", source }),
+          new CommandEvent("command", {
+            command: "--choose",
+            source: Object.assign(document.createElement("button"), {
+              value,
+              textContent: words,
+            }),
+          }),
         );
       }
       return Component.noop;

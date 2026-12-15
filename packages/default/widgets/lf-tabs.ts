@@ -788,12 +788,14 @@ export const WatchDrawerBar = Mount.makeStream(
       // Observe the enclosing `<lf-tabs>` container (shallower than sibling
       // `.lf-tabstrip`) so `HideDrawer` closes the popover in the same frame without
       // triggering a ResizeObserver loop error on `.lf-tabstrip`.
+      const host = bar.parentElement;
+      if (!host) return () => {};
       const sizes = sizeObserver(() => {
         if (bar.checkVisibility()) return;
         sizes.disconnect();
         send(TabsMessage.DrawerWidened());
       });
-      sizes.observe(bar.parentElement ?? bar);
+      sizes.observe(host);
       return () => sizes.disconnect();
     }),
 );

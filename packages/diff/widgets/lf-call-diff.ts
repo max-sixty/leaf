@@ -328,31 +328,6 @@ const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, ()
   }),
 );
 
-type CallDiffUpdate = Component.Update<
-  typeof CallDiffModel.Type,
-  CallDiffMessage,
-  never,
-  CallDiffProps
->;
-
-function applyCapture(
-  $: CallDiffUpdate,
-  capture: Capture | null,
-  focused: string | null,
-) {
-  let closed = $.model.closed;
-  if (capture && focused !== null) {
-    const owner = capture.groups.find(
-      ({ root, children }) =>
-        closed.includes(root.key) && children.some((record) => record.key === focused),
-    );
-    if (owner) closed = closed.filter((key) => key !== owner.root.key);
-  }
-  const next = $.evolve({ capture: () => capture, closed });
-  const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
-  return write ? next.run(write) : next;
-}
-
 const sourceOf = ({ value }: CallDiffProps) => value?.origin?.source ?? null;
 const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs?.diff ?? ""}`;
 
@@ -390,20 +365,25 @@ export const CallDiff = Html.component({
   onPropsChange: (props, previous) =>
     props.value === previous.value ? undefined : CallDiffMessage.Captured(),
   update: {
-    Captured: ($) => {
+    Captured: ($) =>
+      $.model.capture === null
+        ? $.evolve({ capture: () => captured($.props) })
+        : $.run(ReadFocusedRow.make()),
+    AppliedCapture: ($, { focused }) => {
       const capture = captured($.props);
-      const needsFocusCheck =
-        $.model.capture !== null &&
-        capture !== null &&
-        capture.groups.some(
+      let closed = $.model.closed;
+      if (capture && focused !== null) {
+        const owner = capture.groups.find(
           ({ root, children }) =>
-            children.length > 0 && $.model.closed.includes(root.key),
+            closed.includes(root.key) &&
+            children.some((record) => record.key === focused),
         );
-      return needsFocusCheck
-        ? $.run(ReadFocusedRow.make())
-        : applyCapture($, capture, null);
+        if (owner) closed = closed.filter((key) => key !== owner.root.key);
+      }
+      const next = $.evolve({ capture: () => capture, closed });
+      const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
+      return write ? next.run(write) : next;
     },
-    AppliedCapture: ($, { focused }) => applyCapture($, captured($.props), focused),
     ClickedToggleAll: ($) => {
       const roots = $.model.capture?.groups.map(({ root }) => root.key) ?? [];
       const open = roots.some((key) => $.model.closed.includes(key));

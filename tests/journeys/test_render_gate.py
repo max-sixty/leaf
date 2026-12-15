@@ -1484,7 +1484,7 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     declared.close()
     assert len(restore_cases) > 1, "the runtime declares nothing to arrive in"
     assert suggestion_state == "accept"
-    assert fold_transition == "padding"
+    assert fold_transition == "padding, margin"
 
     arrived = [f for f in arrival_findings(primed(browser.unwatched, prepare), url)]
     assert [f.split("]")[0].lstrip("[") for f in arrived] == [

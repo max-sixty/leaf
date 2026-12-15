@@ -81,6 +81,39 @@ def test_a_draft_s_image_closes_back_to_the_draft(browser, serve, editor):
         expect(box).to_have_js_property("value", "See the fault")
 
 
+def test_undo_takes_back_a_reply_s_picture_or_its_removal_and_keeps_its_words(
+    browser, serve
+):
+    """A picture pasted into a reply, and a press that takes it off, are each a step of
+    the box's history beside its words, so ⌘Z takes back the last of them: the picture
+    goes and the caption stays, or the removed picture comes back with the words typed
+    before it."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Can you show me the fault?")
+    page = open_page(browser, url)
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    box = panel_field(page)
+    pictures = page.locator(".lf-fp-field .lf-composer-media img")
+    write(box, "Explain this")
+    paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    expect(pictures).to_have_count(1)
+    box.focus()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(pictures).to_have_count(0)
+    expect(box).to_have_js_property("value", "Explain this")
+
+    paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    expect(pictures).to_have_count(1)
+    page.get_by_role("button", name="Remove image", exact=True).click()
+    expect(pictures).to_have_count(0)
+    box.focus()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(pictures).to_have_count(1)
+    expect(box).to_have_js_property("value", "Explain this")
+
+
 def test_original_image_link_has_a_standalone_target(browser, serve):
     # Under a finger the link takes the touch floor, the larger of the two.
     context = browser.new_context(

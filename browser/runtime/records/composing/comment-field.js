@@ -76,7 +76,14 @@ import { KeyRow,               } from "../../dom/keyboard/key-reading.js";
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "../media.js";
 import { draftIn, rememberWriting, shownIn, watchDraft } from "../draft-editors.js";
-import { draftHasContent, draftsAtom, loadDraft, widgetDraft } from "../drafts.js";
+import {
+  draftHasContent,
+  draftsAtom,
+  loadDraft,
+  saveDraft,
+  tellDraft,
+  widgetDraft,
+} from "../drafts.js";
 import { INPUT_DRAFT,                } from "../composition-input.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
@@ -404,6 +411,32 @@ class Announce extends Command.Service          ()("CommentField.announce", {
 class RefuseMedia extends Command.Service             ()("CommentField.refuseMedia", {
   args: { draft: Schema.String, words: Schema.String },
 }) {}
+
+// A picture landing in the box or taken off it is a step of the box's history, beside its
+// words' (#1928), so ⌘Z takes back the last of either: taking the step back writes the
+// draft with the pictures it had, and redoing it with the pictures it got, which every
+// view of the draft hears as it does a draft from elsewhere, keeping that out of the
+// history (`LoadedDraft`).
+const RecordShelf = Command.make(
+  "CommentField.recordShelf",
+  {
+    args: {
+      draft: Schema.String,
+      before: Schema.Array(Schema.String),
+      media: Schema.Array(Schema.String),
+    },
+  },
+  ({ draft, before, media }) =>
+    Effect.gen(function* () {
+      const shelve = (pictures                   ) => (host             ) => {
+        const value = writeAttachedMedia((host          ).value, pictures);
+        saveDraft(draft, value);
+        tellDraft(draft, value);
+      };
+      yield* withEditor((editor) => editor.record(shelve(before), shelve(media)));
+      return Component.noop;
+    }),
+);
 
 // Removing a picture is the user's own change, which keeps their place in the box.
 const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
@@ -754,11 +787,13 @@ const CommentFieldNoDeps = Html.component({
           ),
         );
     },
-    LandedImages: ($, { paths }) =>
-      edited($.evolve({ uploading: false }), $.props, {
+    LandedImages: ($, { paths }) => {
+      const media = [...$.model.media, ...paths];
+      return edited($.evolve({ uploading: false }), $.props, {
         text: $.model.text,
-        media: [...$.model.media, ...paths],
-      }),
+        media,
+      }).run(RecordShelf.make({ draft: $.props.draft, before: $.model.media, media }));
+    },
     EndedUpload: ($) => $.evolve({ uploading: false }),
     CameBack: ($) =>
       $.reads.error === null
@@ -770,11 +805,12 @@ const CommentFieldNoDeps = Html.component({
       $.run(PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop)).run(
         ToWordsEnd.make(),
       ),
-    PressedRemoveMedia: ($, { index }) =>
-      edited($, $.props, {
-        text: $.model.text,
-        media: $.model.media.filter((_, at) => at !== index),
-      }).run(KeepPlace.make()),
+    PressedRemoveMedia: ($, { index }) => {
+      const media = $.model.media.filter((_, at) => at !== index);
+      return edited($, $.props, { text: $.model.text, media })
+        .run(RecordShelf.make({ draft: $.props.draft, before: $.model.media, media }))
+        .run(KeepPlace.make());
+    },
     PressedKey: ($, { command }) =>
       command === "text.send"
         ? sending($, $.props, $.reads.error, false)

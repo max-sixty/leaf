@@ -114,7 +114,6 @@ const sameShadowConfig = (
   if (before === after) return true;
   if (!before || !after) return false;
   return (
-    before.mode === after.mode &&
     before.delegatesFocus === after.delegatesFocus &&
     before.clonable === after.clonable &&
     before.serializable === after.serializable

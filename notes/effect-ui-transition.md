@@ -210,7 +210,7 @@ zoomed-out review below; work continues unless it finds drift.
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
 - **2c. Replace `records/views.ts`'s regex CSS selector matcher with native
-  `Element.matches`: done (#PRNUM).** The authored tree matches each holder's declared
+  `Element.matches`: done (#9755).** The authored tree matches each holder's declared
   `views.members` on the authored element as it walks it and carries the answer on
   each child's `Source` (`view`, `readings/authored-tree.ts`), which the seat's
   `activeViewId` and loading view read and a revision compares; the drawn page keeps

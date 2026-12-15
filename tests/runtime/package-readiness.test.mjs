@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
-import { hearKey } from "../../browser/runtime/dom/keyboard/key-events.js";
+import { handKey } from "../../browser/runtime/base/field-keys.js";
 import { Views } from "../../browser/runtime/base/views.js";
 import { getService } from "../../browser/runtime/base/document-context.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
@@ -46,7 +46,7 @@ for (const phase of ["waiting", "offline"])
         key: "ArrowRight",
         cancelable: true,
       });
-      assert.equal(hearKey(press), true);
+      assert.equal(handKey(press), true);
       assert.equal(press.defaultPrevented, true);
       await drawn();
       assert.equal(tabs[1].getAttribute("aria-selected"), "true");

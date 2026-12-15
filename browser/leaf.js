@@ -92,7 +92,7 @@ import { AgeElement } from "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
 import { goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
+import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
@@ -364,23 +364,9 @@ async function boot() {
       // widget's controls name the keys that reach them there as on a live page.
       mountRepaint(chrome.offlineRepaintPainters);
     }
-    const {
-      floatingPanel,
-      responseSurface,
-      reactions,
-      items,
-      writingResume,
-      goToSequence,
-    } = chrome;
+    const { floatingPanel, responseSurface, reactions, items, writingResume } = chrome;
 
-    // Widget commands belong to interactive documents, including offline exports; the
-    // keyboard keeps page and chrome commands to a live document (keyboard.ts).
-    mountKeyboard({
-      goToSequenceActive: goToSequence.goToSequenceActive,
-      setGoToSequence: goToSequence.setGoToSequence,
-      reactArmed: reactions.isReactArmed,
-      setReact: reactions.setReact,
-    });
+    mountCapturedKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past

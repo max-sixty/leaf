@@ -709,8 +709,6 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
 
 const PlaygroundRoot = Renderer.ref             ("Playground.root");
 
-let nextFormId = 0;
-
 export const Refuse = Command.make(
   "PlaygroundRefusal",
   { args: { words: Schema.String } },
@@ -1154,6 +1152,9 @@ const ShowArgs = Schema.Struct({
   settled: Schema.Boolean,
   editors: Schema.Array(Schema.String),
   focusedSample: Schema.Boolean,
+  // The id of the playground's own form, which its fields join (`form=`), or null where
+  // the view draws none, as in a quoted playground.
+  form: Schema.NullOr(Schema.String),
 });
 
 
@@ -1368,7 +1369,6 @@ const showing = (host             , args          , changes                     
   Stream.callback     ((queue) =>
     Effect.gen(function* () {
       let latest = args;
-      let formId                = null;
       let wiredSubmit                           = null;
       let wiredReset                           = null;
       let authoredSubmit                = null;
@@ -1432,7 +1432,7 @@ const showing = (host             , args          , changes                     
           const value = next.values[field.name] ?? null;
           const held = controls.get(field.name) ?? [];
           for (const control of held) {
-            if (formId) keeps(control, "form", formId);
+            if (next.form) keeps(control, "form", next.form);
             // The playground keeps this field's words, so a redraw or a reload needn't
             // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
             if (!control.id && held.length === 1)
@@ -1462,12 +1462,6 @@ const showing = (host             , args          , changes                     
         Effect.sync(() => {
           const controller = new AbortController();
           const { signal } = controller;
-
-          const ownForm = ownFormOf(host);
-          if (ownForm) {
-            formId = ownForm.id || `lf-playground-form-${++nextFormId}`;
-            keeps(ownForm, "id", formId);
-          }
 
           // Delegated click for page-authored submit/reset buttons (survives lazy child
           // swaps).
@@ -1948,6 +1942,10 @@ export const Playground = Html.component({
       appearance: { attributes, properties },
       restoreSampleFocus: model.restoreSampleFocus,
     };
+    // The playground's own form, named by an id no other playground gives its own. The
+    // `lf-` prefix keeps that id out of the page's addressable ids (anchor-resolution.js,
+    // `ADDRESSABLE`), since the form wears no `.lf-ui`.
+    const form = `lf-${h.id("form")}`;
     const show = Show({
       interactive,
       choosable,
@@ -1962,6 +1960,7 @@ export const Playground = Html.component({
       settled: model.settled,
       editors: Object.values(model.editors).filter((id)               => id !== null),
       focusedSample: model.focusedSample,
+      form: interactive ? form : null,
     });
     return drawRoot(h, (root) =>
       root
@@ -2260,6 +2259,7 @@ export const Playground = Html.component({
                     // `<form>`.
                     h.form
                       .class("lf-playground-form")
+                      .attr("id", form)
                       .attr("hidden", "")
                       .on("submit", () => undefined, { preventDefault: "always" }),
                     toolbar

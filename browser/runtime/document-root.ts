@@ -59,6 +59,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
+import { KeepChromeKeys } from "./base/field-keys.js";
 import type { SampleAppearance, SampleConnection } from "./base/sample-protocol.js";
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
@@ -296,6 +297,8 @@ export const ChromeRoot = Html.component({
     h.div
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
+      // A key pressed in the chrome is Leaf's before any listener of the page's.
+      .onMount(KeepChromeKeys())
       .children(
         // The comment box floats over the page beside its target while no widget's
         // outlet draws it (annotations/composing/comment-bar.js); a page that draws its

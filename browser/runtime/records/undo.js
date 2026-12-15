@@ -197,8 +197,8 @@ import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
+  draftAtom,
   PAGE_DRAFT,
-  readActiveDraft,
   replyContext,
   rewriteContext,
   threadDraft,
@@ -588,7 +588,9 @@ function withdrawable(get          , event           ) {
 // back.
 const reopenedBoxes = (get          )                             => {
   const held = newestDiscard(get);
-  if (!held || readActiveDraft(get, held.ctx)) return [];
+  if (!held) return [];
+  const reading = get(draftAtom(held.ctx));
+  if (reading && !reading.sending) return [];
   return readEditorsForContext(get, held.ctx).flatMap(({ input }) => {
     const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
     return scope ? [{ scope, of: held.attempt }] : [];

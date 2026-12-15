@@ -33,8 +33,8 @@ Effect UI anti-idioms:
 
 `effect_census.mjs` scans the TypeScript AST using the repository's Babel TypeScript
 parser and ESLint scope analysis. Without `--check`, the command prints the current
-table; `--check` compares each class's total against `EFFECT_CENSUS_BASE` on the fly,
-with no committed inventory file. CI sets it to the pull request's base commit; by
+table; `--check` compares each class's total against `EFFECT_CENSUS_BASE` on the fly
+(and prints any added declarations offset by removals), with no committed inventory file. CI sets it to the pull request's base commit; by
 default it is where the branch left `origin/main`, so a local check covers every commit
 on the branch rather than only uncommitted changes.
 """
@@ -92,6 +92,15 @@ def census_at(revision: str) -> Counter[Entry]:
         return census(Path(tree))
 
 
+def additions(baseline: Counter[Entry], current: Counter[Entry]) -> str:
+    """Return formatted lines for every declaration whose site count increased."""
+    return "".join(
+        f"  {kind}\t{file}\t{declaration}\t+{count - baseline[kind, file, declaration]}\n"
+        for (kind, file, declaration), count in sorted(current.items())
+        if count > baseline[kind, file, declaration]
+    )
+
+
 def growth(baseline: Counter[Entry], current: Counter[Entry]) -> str:
     """Return formatted growth lines for every tracked class whose total increased."""
     classes: Counter[str] = Counter()
@@ -133,7 +142,8 @@ def effect_census(check: bool) -> None:
             check=True,
         ).stdout.strip()
     )
-    grown = growth(census_at(base), current)
+    baseline = census_at(base)
+    grown = growth(baseline, current)
     if grown:
         raise click.ClickException(
             "Imperative bridges and Effect UI anti-idioms cannot grow, and this "
@@ -142,4 +152,10 @@ def effect_census(check: bool) -> None:
             + "\nFix an unported surface in its existing owner without adding a new "
             "bridge, or place the work in an Effect UI view or a `Layer.effect` host "
             'service (`browser/AGENTS.md`, "Renderers").'
+        )
+    added = additions(baseline, current)
+    if added:
+        click.echo(
+            "Added declarations (offset by removals in the same class):\n" + added,
+            nl=False,
         )

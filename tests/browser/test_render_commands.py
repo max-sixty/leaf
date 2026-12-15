@@ -651,6 +651,30 @@ def test_a_shot_compares_pixels_inside_an_opaque_live_sample(browser, serve):
     expect(shot.locator(".lf-shotdiff > span").first).to_be_visible()
 
 
+def test_two_shots_each_open_their_own_options(browser, serve):
+    """Each shot's Image options press opens that shot's options, and only those: the
+    press names its popover by an id no other shot on the page gives its own."""
+    source = SHOT_PAGE.replace(
+        "</main>",
+        f"""<lf-shot id="shot-second" alt="the second capture"
+         before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
+</main>""",
+    )
+    page = open_page(
+        browser, serve(source, media={SHOT_SRC[n]: d for n, d in SHOTS.items()})
+    )
+    for opened, other in (("#shot-nav", "#shot-second"), ("#shot-second", "#shot-nav")):
+        shot = page.locator(opened)
+        shot.locator(".lf-shotstage[aria-description]").wait_for()
+        shot.get_by_role("button", name="Image options").click()
+        expect(shot.get_by_role("group", name="Image options")).to_be_visible()
+        expect(
+            page.locator(other).get_by_role("group", name="Image options")
+        ).to_be_hidden()
+        page.keyboard.press("Escape")
+        expect(shot.get_by_role("group", name="Image options")).to_be_hidden()
+
+
 def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser, serve):
     """Dragging a tall comparison stays under the pointer on a desk and phone."""
     before = solid_png(390, 700, (232, 226, 213))

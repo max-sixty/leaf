@@ -129,6 +129,56 @@ test("words written into a target rename its entry", async () => {
   }
 });
 
+test("words a script writes under a target's name leave its entry alone", async () => {
+  // A section is named by its heading, so a counter a script rewrites further down it,
+  // as a widget redrawing one does each frame, names nothing and collects nothing
+  // again; a change to the heading renames the entry.
+  const heard = async () => {
+    drainReading();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  document.body.innerHTML =
+    '<main><section id="asked"><h2>A question</h2><p id="count">1 event</p></section></main>';
+  await heard();
+  const inventory = inventoryOf({ still: true });
+  try {
+    inventory.collect(readingWith([obligation("first")]));
+    const collected = readAtom(inventory.atom);
+    assert.match(collected.entries[0].title, /A question$/);
+    /** @type {Text} */ (document.getElementById("count").firstChild).data = "2 events";
+    await heard();
+    assert.equal(readAtom(inventory.atom), collected);
+    /** @type {Text} */ (document.querySelector("#asked h2").firstChild).data =
+      "Another question";
+    await heard();
+    assert.match(readAtom(inventory.atom).entries[0].title, /Another question$/);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+test("words a script gives a target its holder names rename its entry", async () => {
+  // A result its section names until a script fills it: the words it then holds of
+  // its own name it, as they would on a fresh reading.
+  const heard = async () => {
+    drainReading();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  document.body.innerHTML =
+    '<main><section><h2>A question</h2><div id="asked"><span></span></div></section></main>';
+  await heard();
+  const inventory = inventoryOf({ still: true });
+  try {
+    const [entry] = inventory.collect(readingWith([obligation("first")]));
+    assert.match(entry.title, /A question$/);
+    document.getElementById("asked").append("Result is 42");
+    await heard();
+    assert.match(readAtom(inventory.atom).entries[0].title, /Result is 42$/);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
 // A press on a package's reading runs the reading of the contribution its entry holds,
 // so two targets whose contributions share a key each run their own.
 test("a press on a package's reading runs its own target's reading", () => {

@@ -380,7 +380,6 @@ test("a region of the Source holds a message's widget where the widget seating i
   placeThreads({
     threads: readAtom(threadsAtom).collection.threads,
     draft: { open: false, anchor: null },
-    actionAnchor: null,
     saved: [],
   });
   const held = (region) =>
@@ -893,7 +892,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       threads = liveThreads,
       saved = [],
       draft = { open: false, anchor: null, about: null, drawing: null },
-    } = {}) => placeThreads({ threads, saved, draft, actionAnchor: null });
+    } = {}) => placeThreads({ threads, saved, draft });
     const readArgs = {
       saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
       draft: {
@@ -1011,7 +1010,6 @@ test("readThreads(region) and readObligations(region).places share canonical res
       threads: [],
       saved: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
     });
     setAnchoringReady(false);
     document.body.replaceChildren();

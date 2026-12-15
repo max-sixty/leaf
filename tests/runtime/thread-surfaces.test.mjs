@@ -110,7 +110,7 @@ function offeredOutlet(owner, { datum = null, hold = null } = {}) {
 // Place `threads` and the comment box on `draft` as the page stands.
 const placeOnPage = (threads, draft = { open: false, anchor: null }) => {
   setAnchoringReady(true);
-  placeThreads({ threads, draft, actionAnchor: null, saved: [] });
+  placeThreads({ threads, draft, saved: [] });
 };
 
 test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {

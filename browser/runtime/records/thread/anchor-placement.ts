@@ -119,8 +119,6 @@ export type ThreadDraft = {
 };
 export type PlacementReading = {
   readings: { thread: Thread; placement: Placement }[];
-  draft: ThreadDraft & { resolved: PendingPlacement };
-  action: PendingPlacement;
 };
 export type ThreadPlacements = {
   placedAt: (get: AtomRead, id: string | null | undefined) => Placement | undefined;
@@ -161,9 +159,9 @@ function heldIn(anchor: Anchor, threads: readonly Thread[]) {
     : null;
 }
 
-// A range over each of a passage's segments, which the anchor paint paints: the last
+// A range over each of a passage's segments, which the comment marks paint: the last
 // reading's own where they still stand where this reading resolved the passage, so a
-// reading that moves nothing keeps the ranges the anchor paint painted and indexed. A
+// reading that moves nothing keeps the ranges the comment marks painted and indexed. A
 // node of a segment taken out of the page, even to stand elsewhere, collapses every
 // range over it to the parent it left (the DOM's removal steps), so a passage whose
 // element moved, as into another section, takes new ranges and is placed again, which
@@ -256,7 +254,7 @@ function createAnchorPlacement(
   }
 
   // The draft's anchor as it resolves now, a passage over the ranges `was` had where
-  // they still stand, as a thread's is (`place`), so the anchor paint marks the draft's
+  // they still stand, as a thread's is (`place`), so the comment marks mark the draft's
   // words from ranges a reading that moves nothing keeps, as it marks a thread's.
   function placePending(was: ReturnType<typeof resolveAnchor>, pass: ReadingPass) {
     const resolved = pendingAnchor ? resolveAnchor(pendingAnchor, pass) : null;
@@ -271,12 +269,10 @@ function createAnchorPlacement(
   function read({
     threads: all,
     draft,
-    actionAnchor,
     saved,
   }: {
     threads: readonly Thread[];
     draft: ThreadDraft;
-    actionAnchor: Anchor | null;
     saved: readonly { context: string; anchor: Anchor }[];
   }): PlacementReading | null {
     if (!anchoringIsReady()) return null;
@@ -339,8 +335,6 @@ function createAnchorPlacement(
       resolvedDraft ?? undefined,
     );
     pendingPlaced = resolvedDraft;
-    const active = draft.open ? null : actionAnchor;
-    const action = active && !active.quote ? resolveAnchor(active, pass) : null;
     // This reading placed every anchor, those a change placed again before it included,
     // and the thread pass paints from it: what placement had yet to tell, those reading
     // through `get` hear with the rest.
@@ -350,7 +344,7 @@ function createAnchorPlacement(
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
     if (pendingChanged) again.add(DRAFT);
     moved(again);
-    return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
+    return { readings };
   }
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came

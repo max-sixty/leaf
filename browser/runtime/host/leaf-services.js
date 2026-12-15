@@ -22,6 +22,7 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
+import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 
 import { exceptionError } from "../lib/exception.js";
@@ -363,7 +364,13 @@ export const leafServicesLayer = (
             if (!identity.id) return "unrecorded"         ;
             const ctx = widgetDraft(identity.id, action.verb);
             const holds = () => loadDraft(ctx)?.attempt === attempt;
-            if (await sendDraft(ctx, holds, dispatch)) return "admitted"         ;
+            // A verb that adds a child takes words the user composes apart from the
+            // next ones (draft-delivery.js, `sendDraft`).
+            const apart = Boolean(
+              registry[identity.tag]?.verbs?.[action.verb]?.creates,
+            );
+            if (await sendDraft(ctx, holds, dispatch, apart))
+              return "admitted"         ;
             return holds() ? ("refused"         ) : ("unrecorded"         );
           });
         };

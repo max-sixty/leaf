@@ -8,6 +8,7 @@ import shutil
 import pytest
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -27,7 +28,9 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    let_window_focus_go,
     moved_glyphs,
+    open_latest,
     open_page,
     panel_says,
     press_draft_control,
@@ -35,7 +38,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     undo,
+    wait_for_revision,
     word_point,
     write,
 )
@@ -1483,50 +1488,37 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
 
 
 def test_switching_tabs_while_typing_leaves_the_toolbar_away(
-    _playwright, request, serve
+    window_focus_browser, serve
 ):
     """The window losing focus, as a switch to another tab does, isn't the user leaving
     the editor: the toolbar typing put away stays away when they come back, so a press
-    where it stands still lands in the words. Playwright's headless shell keeps every
-    page focused, so this runs full Chromium with focus emulation off, where a second
-    page takes the window's focus."""
-    from render_harness import WatchedBrowser, clean_browser
-
+    where it stands still lands in the words."""
     url = serve(
         leaf_page(
             "Draft toolbar",
             '<h1>Release note</h1><lf-draft id="note"><pre>Keep this source editable.</pre></lf-draft>',
         )
     )
-    chromium = _playwright.chromium.launch(channel="chromium")
-    try:
-        with clean_browser(request.node):
-            context = WatchedBrowser(chromium).new_context()
-            page = context.new_page()
-            page.goto(url)
-            wait_until_ready(page)
-            # Navigation turns the emulation back on, so it goes off once the page stands.
-            context.new_cdp_session(page).send(
-                "Emulation.setFocusEmulationEnabled", {"enabled": False}
-            )
-            page.bring_to_front()
-            tools = page.locator("#note .lf-draft-tools")
-            editor = page.locator("#note leaf-text")
-            draft_control(page, "edit", "note").click()
-            expect(editor).to_be_focused()
-            page.keyboard.type(" Now")
-            expect(tools).to_have_css("opacity", "0")
-            other = context.new_page()
-            other.bring_to_front()
-            page.wait_for_function("() => !document.hasFocus()")
-            page.bring_to_front()
-            page.wait_for_function("() => document.hasFocus()")
-            expect(editor).to_be_focused()
-            rendered(page)
-            assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
-            assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
-    finally:
-        chromium.close()
+    context = window_focus_browser.new_context()
+    page = context.new_page()
+    page.goto(url)
+    wait_until_ready(page)
+    let_window_focus_go(page)
+    tools = page.locator("#note .lf-draft-tools")
+    editor = page.locator("#note leaf-text")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    page.keyboard.type(" Now")
+    expect(tools).to_have_css("opacity", "0")
+    other = context.new_page()
+    other.bring_to_front()
+    page.wait_for_function("() => !document.hasFocus()", polling=50)
+    page.bring_to_front()
+    page.wait_for_function("() => document.hasFocus()")
+    expect(editor).to_be_focused()
+    rendered(page)
+    assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
 
 
 def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, serve):
@@ -2107,6 +2099,72 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
     assert "history.undo" not in available_commands(page)
+
+
+def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, serve):
+    """The user saves an edit, the agent revises the page around the draft, and the
+    user goes back into the draft: ⌘Z there walks back the typing that made the saved
+    words, as one editor's history would. Words the agent restates the draft with
+    start the history afresh, so neither ⌘Z nor ⇧⌘Z walks into words the agent
+    replaced."""
+    body = (
+        "<h1>{}</h1>"
+        '<lf-draft id="note"{}><pre>{}</pre></lf-draft>'
+        "<p>Something else on the page.</p>"
+    )
+    first = leaf_page("Undo across openings", body.format("Notes", "", "First words."))
+    page = open_page(browser, live_url(serve(first)))
+    editor = page.locator("#note leaf-text")
+    shown = page.locator("#note .lf-draft-body")
+    draft_control(page, "edit", "note").click()
+    write(editor, "Second words.")
+    press_draft_control(page, "save", "note")
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Undo across openings", body.format("Revised notes", "", "First words.")
+        ),
+        "Revise the heading",
+    )
+    open_latest(page)
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Second words.")
+
+    # ⌘-click at the words' start: the caret goes where the press put it, not where
+    # the typing left it, and the history comes along.
+    box = shown.bounding_box()
+    _mod_click(page, box["x"] + 1, box["y"] + box["height"] / 2)
+    expect(editor).to_be_focused()
+    assert editor.evaluate("el => el.selectionStart") == 0
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "First words.")
+    press_draft_control(page, "save", "note")
+    round_trip(page)
+    expect(shown).to_have_text("First words.")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("action") == "edit"
+    ] == ["Second words.", "First words."]
+
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Undo across openings",
+            body.format("Revised notes", " restated", "Words the agent wrote."),
+        ),
+        "Restate the note",
+    )
+    open_latest(page)
+    wait_for_revision(page, 3)
+    expect(shown).to_have_text("Words the agent wrote.")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    for chord in ("ControlOrMeta+z", "ControlOrMeta+Shift+z"):
+        page.keyboard.press(chord)
+        expect(editor).to_have_js_property("value", "Words the agent wrote.")
 
 
 def test_an_open_edit_back_to_the_authored_text_survives_reload(browser, serve):

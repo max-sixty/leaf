@@ -288,16 +288,18 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     A numbered widget and both ordinary block shapes share the same gesture.
     The retained widget's Copy returns after a hidden widget is detached and
-    reconnected. The control stays reachable beside code that keeps its lines and
-    scrolls them sideways, and a revision updates its source or removes it without
-    duplicating controls.
+    reconnected. A document block's Copy is drawn only while it shows. The control
+    stays reachable beside code that keeps its lines and scrolls them sideways, and a
+    revision updates its source, removes it, or leaves its block without code.
     """
     colored = '\n  print("' + "long source " * 30 + '")\t\n'
     suffix = "VISIBLE_END"
     plain = "dense_source_" * 30 + suffix
     widget = 'def greet():\n    return "hello"'
 
-    def document(colored_source=colored, plain_source=plain, *, keep_colored=True):
+    def document(
+        colored_source=colored, plain_source=plain, *, keep_colored=True, coded=True
+    ):
         return leaf_page(
             "copy source",
             '<h1 id="title">Copy source</h1>'
@@ -310,9 +312,13 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 if keep_colored
                 else ""
             )
-            + '<pre id="plain" tabindex="0"><code>'
-            + escape(plain_source)
-            + '</code></pre><a id="after-copy" href="#title">After code</a>'
+            + '<pre id="plain" tabindex="0">'
+            + (
+                f"<code>{escape(plain_source)}</code>"
+                if coded
+                else escape(plain_source)
+            )
+            + '</pre><a id="after-copy" href="#title">After code</a>'
             + '<lf-code id="numbered" hi="2"><pre><code class="language-python">'
             + escape(widget)
             + "</code></pre></lf-code>"
@@ -329,10 +335,10 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         page.locator("#draft .lf-draft-tools > :last-child")
     ).to_have_accessible_name("Copy Markdown")
     widget_copy = page.locator("#numbered .lf-code-bar > :last-child")
-    controls = page.locator(".lf-code-copy").or_(widget_copy)
-    expect(controls).to_have_count(3)
+    expect(widget_copy).to_have_count(1)
+    # A document block's Copy is drawn only while it shows.
     document_controls = page.locator(".lf-chrome .lf-code-copy")
-    expect(document_controls).to_have_count(2)
+    expect(document_controls).to_have_count(0)
     expect(page.locator("#colored")).to_have_attribute("tabindex", "0")
     # The block names its Copy key while the user is on it, where Enter copies.
     page.locator("#colored").focus()
@@ -342,11 +348,13 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # A document block's Copy anchors to its block beside the names the author gave it;
     # the widget's stands in its own toolbar and leaves the author's names alone.
     anchors = {}
-    for block, control in (
-        ("colored", document_controls.nth(0)),
-        ("plain", document_controls.nth(1)),
-    ):
-        anchors[block] = control.evaluate(
+    for block in ("colored", "plain"):
+        page.locator(f"#{block}").hover()
+        hovered = page.locator(
+            f'.lf-chrome .lf-code-copy[data-lf-control-for="{page.locator(f"#{block}").get_attribute("data-lf-block")}"]'
+        )
+        expect(hovered).to_have_count(1)
+        anchors[block] = hovered.evaluate(
             """(copy, selector) => {
               const pre = document.querySelector(selector);
               return {
@@ -373,16 +381,17 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     def copy(pre_selector, control, expected, *, keyboard=False):
         button = control
         pre = page.locator(pre_selector)
-        expect(button).to_have_attribute("aria-label", "Copy code")
+        drawn_by_widget = pre_selector.startswith("#numbered")
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
         page.evaluate(RELEASE_FOCUS)
-        face = (
-            control.locator("..") if pre_selector.startswith("#numbered") else control
-        )
-        expect(face).to_have_css("opacity", "0")
+        face = control.locator("..") if drawn_by_widget else control
+        if drawn_by_widget:
+            expect(face).to_have_css("opacity", "0")
+        else:
+            expect(control).to_have_count(0)
 
-        def geometry():
+        def geometry(copy=None):
             return pre.evaluate(
                 """(pre, copy) => {
                   const source = pre.querySelector('code') ?? pre.querySelector('.lf-code-line');
@@ -393,21 +402,17 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                     padding: getComputedStyle(pre).paddingTop,
                     frame: rect(pre.getBoundingClientRect()),
                     source: rect(range.getClientRects()[0]),
-                    copy: rect(copy.getBoundingClientRect()),
+                    copy: copy && rect(copy.getBoundingClientRect()),
                   };
                 }""",
-                control.element_handle(),
+                copy,
             )
 
         before = geometry()
         # Copy reserves no room: a page block keeps its code line above the code, and
         # the numbered widget its own inset.
-        padding = "12px" if pre_selector.startswith("#numbered") else "20px"
+        padding = "12px" if drawn_by_widget else "20px"
         assert before["padding"] == padding, before
-        # Copy's toolbar stands just inside the block's top-right corner.
-        frame, overlay = before["frame"], before["copy"]
-        assert 0 <= overlay[1] - frame[1] <= 8, before
-        assert 0 <= frame[0] + frame[2] - overlay[0] - overlay[2] <= 8, before
         if keyboard:
             # Enter on the source copies it, though the control stands outside
             # authored markup and the Tab sequence. Leaf names that press wherever it
@@ -427,9 +432,14 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
             expect(face).to_have_css("opacity", "1")
             button.hover()
         expect(face).to_have_css("opacity", "1")
-        after = geometry()
-        for box in ("frame", "source", "copy"):
+        expect(button).to_have_attribute("aria-label", "Copy code")
+        after = geometry(control.element_handle())
+        for box in ("frame", "source"):
             assert after[box] == pytest.approx(before[box], abs=0.5), (before, after)
+        # Copy's toolbar stands just inside the block's top-right corner.
+        frame, overlay = after["frame"], after["copy"]
+        assert 0 <= overlay[1] - frame[1] <= 8, after
+        assert 0 <= frame[0] + frame[2] - overlay[0] - overlay[2] <= 8, after
         if keyboard:
             page.keyboard.press("Enter")
             expect(pre).to_be_focused()
@@ -439,10 +449,10 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         expect_panel_says(page, "Code copied")
         assert page.evaluate("navigator.clipboard.readText()") == expected
 
-    copy("#colored", document_controls.nth(0), colored)
+    copy("#colored", document_controls, colored)
     # Make this block itself scrollable, so Tab has a known native starting stop.
     resized(page, 360, 900)
-    copy("#plain", document_controls.nth(1), plain, keyboard=True)
+    copy("#plain", document_controls, plain, keyboard=True)
     page.keyboard.press("Tab")
     expect(page.locator("#after-copy")).to_be_focused()
     page.evaluate("document.querySelector('#numbered').style.display = 'none'")
@@ -462,10 +472,11 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     pre = page.locator("#colored")
     pre.scroll_into_view_if_needed()
     assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
-    control = document_controls.nth(0)
+    pre.focus()
+    control = document_controls
+    expect(control).to_have_count(1)
     before = control.bounding_box()
     assert before
-    pre.focus()
     page.keyboard.press("ArrowRight")
     page.wait_for_function("document.querySelector('#colored').scrollLeft > 0")
     scroll_settled(page, "#colored", axis="x")
@@ -479,36 +490,32 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     revised = colored.replace("print", "display")
     _publish(serve.page_dir, 2, document(revised), "Revise copied source")
     wait_for_revision(page, 2)
-    expect(controls).to_have_count(3)
-    copy("#colored", document_controls.nth(0), revised)
+    copy("#colored", document_controls, revised)
     _publish(serve.page_dir, 3, document(keep_colored=False), "Remove copied block")
     wait_for_revision(page, 3)
-    expect(controls).to_have_count(2)
-    copy("#plain", document_controls.first, plain)
+    expect(page.locator("#colored")).to_have_count(0)
+    copy("#plain", document_controls, plain)
 
-    # A renderer can keep the pre while changing what it holds. Leaving the code
-    # shape must retire its generated control just as removing the pre does, and with
-    # it the Copy key the block names while the user is on it.
+    # A revision can keep the pre while changing what it holds. Leaving the code
+    # shape takes its Copy away, and with it the Copy key the block names while the
+    # user is on it.
     page.locator("#plain").focus()
     expect(page.locator("#plain")).to_have_attribute("aria-keyshortcuts", "Enter")
-    page.locator("#plain").evaluate("pre => pre.replaceChildren('ordinary text')")
+    _publish(
+        serve.page_dir,
+        4,
+        document(keep_colored=False, coded=False),
+        "Take the code out of the block",
+    )
+    wait_for_revision(page, 4)
     expect(page.locator("#plain > code")).to_have_count(0)
+    page.locator("#plain").hover()
     expect(document_controls).to_have_count(0)
     expect(page.locator("#plain")).not_to_have_attribute("aria-keyshortcuts")
-    expect(controls).to_have_count(1)
 
-    restored = "\n  restored_source()\t\n"
-    page.locator("#plain").evaluate(
-        """(pre, source) => {
-          const code = document.createElement('code');
-          code.textContent = source;
-          pre.replaceChildren(code);
-        }""",
-        restored,
-    )
-    expect(document_controls).to_have_count(1)
-    expect(controls).to_have_count(2)
-    copy("#plain", document_controls.first, restored)
+    _publish(serve.page_dir, 5, document(keep_colored=False), "Restore the code")
+    wait_for_revision(page, 5)
+    copy("#plain", document_controls, plain)
 
     touch_context = browser.new_context(
         viewport={"width": 390, "height": 844},
@@ -522,9 +529,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # hover.
     touch_control = touch.locator(".lf-chrome .lf-code-copy")
     touch_button = touch_control
-    expect(touch_control).to_have_count(1)
-    expect(touch_control).to_have_css("opacity", "0")
-    expect(touch_control).to_have_css("pointer-events", "none")
+    rendered(touch)
+    expect(touch_control).to_have_count(0)
     expect(touch.locator("#plain")).to_have_css("padding-top", "20px")
 
     def copied(expected):
@@ -539,16 +545,20 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # The tap that reveals the control does not also press it, though its click is
     # aimed once the control shows.
     touch.evaluate("navigator.clipboard.writeText('cleared')")
-    corner = touch_control.bounding_box()
+    inset, size = touch.evaluate(
+        """() => ['--lf-block-control-inset', '--lf-code-copy-box'].map((name) =>
+          parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)))"""
+    )
+    assert frame
     touch.touchscreen.tap(
-        corner["x"] + corner["width"] / 2, corner["y"] + corner["height"] / 2
+        frame["x"] + frame["width"] - inset - size / 2, frame["y"] + inset + size / 2
     )
     expect(touch_control).to_have_css("opacity", "1")
     rendered(touch)
     expect(touch_button).to_have_accessible_name("Copy code")
     assert touch.evaluate("navigator.clipboard.readText()") == "cleared"
     touch.locator("#title").tap()
-    expect(touch_control).to_have_css("opacity", "0")
+    expect(touch_control).to_have_count(0)
 
     touch_pre.tap(position={"x": 20, "y": 20})
     expect(touch_pre).to_be_focused()
@@ -568,7 +578,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     copied(plain)
     assert touch_pre.bounding_box() == frame
     touch.locator("#title").tap()
-    expect(touch_control).to_have_css("opacity", "0")
+    expect(touch_control).to_have_count(0)
 
     # The source owns a finger's horizontal swipe. Focus must not cancel the native
     # scroll.
@@ -601,7 +611,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
           const rect = range.getBoundingClientRect();
           const copy = document.querySelector('.lf-chrome .lf-code-copy');
           const hit = document.elementFromPoint(rect.right - 2, rect.top + rect.height / 2);
-          return {covered: hit === copy || copy.contains(hit),
+          return {covered: !!copy && (hit === copy || copy.contains(hit)),
                   suffix: range.toString(),
                   start: [rect.left, rect.top + rect.height / 2],
                   end: [rect.right, rect.top + rect.height / 2],

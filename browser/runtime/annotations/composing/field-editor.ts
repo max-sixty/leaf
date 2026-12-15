@@ -72,6 +72,7 @@ function fieldEditor(
     historyKeymap,
     isolateHistory,
     invertedEffects,
+    Transaction,
   } = cm;
 
   // A step an owner recorded in the words' history (`record`): `run` makes it happen when
@@ -361,6 +362,9 @@ function fieldEditor(
   // transactions.
   const forgetHistory = { effects: histories.reconfigure([]) };
   const startHistory = () => ({ effects: histories.reconfigure(history()) });
+  // A change the history maps its steps through without taking it as a step of its
+  // own, as words a refusal gives back ahead of the user's are (text-field.js, `putAhead`).
+  const unrecorded = { annotations: Transaction.addToHistory.of(false) };
 
   /** Run the owner's steps an undo or redo reached on `host`. */
   function runOwnerSteps(transactions: readonly Transaction[], host: HTMLElement) {
@@ -379,6 +383,7 @@ function fieldEditor(
     record,
     forgetHistory,
     startHistory,
+    unrecorded,
     runOwnerSteps,
   };
 }

@@ -641,6 +641,32 @@ def test_a_refused_reply_comes_back_ahead_of_the_words_typed_since(
     consume_browser_errors(page, http_error_console(400))
 
 
+def test_a_picture_pasted_over_a_refused_reply_s_cover_attaches(held_events, serve):
+    """A picture pasted into a reply box whose refused words came back under the
+    refusal's cover is the user coming back to the box: the cover lifts and the picture
+    attaches, as it would to an uncovered box."""
+    from browser.threads import paste_image
+    from render_harness import example_media
+
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "First draft")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the reply")
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "First draft")
+    cover = page.locator(".lf-fp-field .lf-compose-error")
+    expect(cover).to_be_visible()
+    paste_image(reply, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    expect(cover).to_be_hidden()
+    expect(page.locator(".lf-fp-field .lf-composer-media img")).to_have_count(1)
+    consume_browser_errors(page, http_error_console(400))
+
+
 def test_undo_after_a_refused_reply_comes_back_takes_back_what_was_typed_since(
     held_events, serve
 ):

@@ -742,7 +742,9 @@ const CommentFieldNoDeps = Html.component({
       const passed = $.run(
         PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop),
       );
-      if ($.props.busy || $.model.uploading || $.reads.error !== null) return passed;
+      // A picture attached is the user coming back to the box: it passes what covers
+      // the box and goes on, as one pasted into an uncovered box does.
+      if ($.props.busy || $.model.uploading) return passed;
       const refused = $.props.refusesMedia ?? null;
       if (refused !== null)
         return passed.run(

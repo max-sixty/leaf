@@ -1028,14 +1028,13 @@
       inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
-  /* The pointer's fold: a corner mark (controls.css) riding the box's top-left corner,
-     standing out past it as every corner mark does (tokens.css, `--lf-mark-overhang`),
-     shown while the pointer is near that corner (panel/floating-panel.js, `data-lf-corner`).
-     It fades rather than moves, so nothing shifts under the pointer. An open view's
-     head line holds that corner, so the mark waits for the view to go rather than
-     stand over its first words. */
+  /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
+     corner on both the row and open views, standing out past it as every corner mark
+     does (tokens.css, `--lf-mark-overhang`), shown while the pointer is near that
+     corner (panel/floating-panel.ts, `data-lf-corner`). It fades rather than moves, so
+     nothing shifts under the pointer. */
   .lf-fp-minimize {
-    top: calc(-1 * var(--lf-mark-overhang));
+    bottom: calc(-1 * var(--lf-mark-overhang));
     left: calc(-1 * var(--lf-mark-overhang));
     opacity: 0;
     visibility: hidden;
@@ -1044,8 +1043,7 @@
       visibility 0s var(--lf-motion-disclosure);
   }
   @media (hover: hover) {
-    .lf-floating-panel[data-lf-rest="row"][data-lf-corner]:not([data-lf-open])
-      .lf-fp-minimize {
+    .lf-floating-panel[data-lf-rest="row"][data-lf-corner] .lf-fp-minimize {
       opacity: 1;
       visibility: visible;
       transition: opacity var(--lf-motion-disclosure);

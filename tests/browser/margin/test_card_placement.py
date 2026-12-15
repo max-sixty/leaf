@@ -1443,13 +1443,11 @@ def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, se
         '<lf-tabs id="queue" list="side">'
         '<lf-tab id="item-a" label="Canary check">'
         '<div style="height: 220px"></div>'
-        '<lf-group id="pick-q" label="How should the canary probe page?">'
-        '<lf-options id="pick" across>'
-        '<lf-option id="opt-a" label="Three probes"><strong>Three probes</strong></lf-option>'
-        '<lf-option id="opt-b" label="Mute after deploy"><strong>Mute after deploy</strong></lf-option>'
-        '<lf-option id="opt-c" label="Keep paging"><strong>Keep paging</strong></lf-option>'
-        "</lf-options>"
-        "</lf-group>"
+        '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px">'
+        '<p id="col-a">Three consecutive probes.</p>'
+        '<p id="col-b">Mute for five minutes after each deploy.</p>'
+        '<p id="col-c">Keep paging on one failed probe.</p>'
+        "</div>"
         "</lf-tab>"
         '<lf-tab id="item-b" label="Checkout latency"><p>Second item.</p></lf-tab>'
         "</lf-tabs>",
@@ -1468,12 +1466,12 @@ def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, se
                 ]
                 * 6
             ),
-            "anchor": {"section": "opt-b"},
+            "anchor": {"section": "col-b"},
         }
     ]
     page = open_page(browser, serve(source, events=events))
     resized(page, 1000, 700)
-    page.locator('[data-lf-margin-for="opt-b"] .lf-margin-marker').click()
+    page.locator('[data-lf-margin-for="col-b"] .lf-margin-marker').click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
     rendered(page)

@@ -295,21 +295,20 @@ export class EditorSessions extends Context.Service
       // held, where it shows the same words, as a draft saved meanwhile from another tab
       // would not; a field another draft came to (`arrive`) holds a history started
       // afresh. Words a dictation wrote in the draft while no field showed them become
-      // a step of that history, and a dictation whose words the field doesn't show stops
-      // there, as another writer changed them meanwhile. The steps the owner recorded
-      // for the field's draft meanwhile go into its history.
+      // a step of that history, written in the field that went, whose edits no longer
+      // reach the dictation as the user's own; and a dictation whose words the coming
+      // field doesn't show stops there, as another writer changed them meanwhile. The
+      // steps the owner recorded for the field's draft meanwhile go into its history.
       const carry = (session         , from                     , to              ) => {
         const { dictation } = session;
         const words = to.field.value;
         const before = dictation.unshown;
         dictation.unshown = null;
         if (from && from !== to) {
+          if (from.field.value === before && words === dictation.words)
+            from.field.edit(words);
           const held = from.field.held;
-          const dictated = held?.text === before && words === dictation.words;
-          if (held && (held.text === words || dictated)) {
-            to.field.adopt?.(held);
-            if (held.text !== words) to.field.edit(words);
-          }
+          if (held && held.text === words) to.field.adopt?.(held);
         }
         if (phase(session) !== "idle" && words !== dictation.words)
           cancelDictation(session);
@@ -535,15 +534,16 @@ export class EditorSessions extends Context.Service
               // where none stands, as once a card holding the box has closed, they go
               // on the draft the last box wrote, beside what it holds there.
               const field = presenting(session);
-              const held = session.last && drafted(session.last);
               if (field) field.land(paths, mayReveal);
-              else if (held)
+              else {
+                const held = session.last && drafted(session.last);
+                if (!held) return false;
                 saveDraft(
                   held.draft,
                   writeAttachedMedia(held.text, [...held.paths, ...paths]),
                   held.record?.payload,
                 );
-              else return false;
+              }
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );

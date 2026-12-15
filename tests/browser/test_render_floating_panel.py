@@ -6441,14 +6441,20 @@ def dictating_under_a_thread(browser, serve):
 
 def test_words_dictated_under_a_thread_come_back_as_one_undo_step(browser, serve):
     """Words the dictation hears while a thread holds the panel's field go into the
-    page's draft, and stand in the page's box as it comes back; Undo there takes back
-    those words alone, as it would had the box shown them as they came."""
+    page's draft, and stand in the page's box as it comes back, where the dictation
+    goes on writing; Undo there takes back each of its words in turn, those it heard
+    under the thread as one step, as it would had the box shown them as they came."""
     _url, page = dictating_under_a_thread(browser, serve)
     page.evaluate(HEARD, "Keep the reaper")
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("thread"))).to_be_hidden()
     expect(field(page)).to_have_js_property("value", "Keep the reaper")
+    page.evaluate(HEARD, "Keep the reaper running")
+    expect(field(page)).to_have_js_property("value", "Keep the reaper running")
+    assert page.evaluate("() => window.lfRecognizers.map(r => r.aborted)") == [False]
     field(page).click()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field(page)).to_have_js_property("value", "Keep the reaper")
     page.keyboard.press("ControlOrMeta+z")
     expect(field(page)).to_have_js_property("value", "Keep the")
 

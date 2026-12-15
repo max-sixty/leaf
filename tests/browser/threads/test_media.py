@@ -3,6 +3,7 @@ report, and the screenshot tool that attaches a region of the page."""
 
 import io
 import re
+import shutil
 from itertools import combinations
 
 import pytest
@@ -27,8 +28,10 @@ from render_harness import (
     resized,
     sending,
     stamp_page,
+    stored_draft_text,
     told,
     write,
+    write_draft_elsewhere,
 )
 
 from browser.test_render_drawing import NATIVE_FRAME_PAGE, draw_over
@@ -111,6 +114,44 @@ def test_undo_takes_back_a_reply_s_picture_or_its_removal_and_keeps_its_words(
     box.focus()
     page.keyboard.press("ControlOrMeta+z")
     expect(pictures).to_have_count(1)
+    expect(box).to_have_js_property("value", "Explain this")
+
+
+def test_undo_of_a_reply_s_picture_keeps_one_another_tab_added(browser, serve):
+    """⌘Z takes back the picture the user pasted into a reply and only that: a picture
+    another tab added to the same draft meanwhile, its words left as they were, stays.
+    A step that put the pictures back as they stood before the paste would take theirs
+    too."""
+    url = serve(LONG_PAGE)
+    thread = panel_comment(serve.page_dir, "Can you show me the fault?")
+    theirs = "006a318b091c6d1d.png"
+    (serve.page_dir / "media").mkdir(exist_ok=True)
+    shutil.copy(example_media() / theirs, serve.page_dir / "media" / theirs)
+    page = open_page(browser, url)
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    box = panel_field(page)
+    pictures = page.locator(".lf-fp-field .lf-composer-media img")
+    write(box, "Explain this")
+    paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    expect(pictures).to_have_count(1)
+    draft = f"reply:{thread}"
+    mine = wait_for(
+        lambda: stored_draft_text(page, draft),
+        lambda text: bool(text) and "051bee487bfb5d13" in text,
+        failure="the server never took the reply's picture",
+    )
+    write_draft_elsewhere(
+        page,
+        draft,
+        mine + "\n\n" + mine.split("\n\n")[-1].replace("051bee487bfb5d13.png", theirs),
+    )
+    expect(pictures).to_have_count(2)
+    box.focus()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(pictures).to_have_count(1)
+    expect(pictures).to_have_attribute("src", re.compile(re.escape(theirs)))
     expect(box).to_have_js_property("value", "Explain this")
 
 

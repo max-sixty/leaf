@@ -612,7 +612,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
-  MeasuredControls: { height: Schema.Number },
+  MeasuredControls: { height: Schema.Number, railAbove: Schema.Boolean },
   RestoreSampleFocus: {},
   SettledSetup: {},
 });
@@ -693,6 +693,7 @@ const Model = Schema.Struct({
   authoredInstruction: Schema.String,
   submitLabel: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
+  railAbove: Schema.Boolean,
   instruction: Schema.NullOr(Schema.String),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
@@ -1018,19 +1019,42 @@ function previewLocation(
 
 // ---------- Mounts ----------
 
+/* What the preview brings into view lands below what sticks above it (defaults.css): the
+ * controls pane where the panes stack, or the whole rail where it takes a row of its own
+ * above a preview too wide to stand beside it. CSS can't tell a wrapped row from one that
+ * fits, so this reads where the rail stands whenever it or the controls change size, as
+ * wrapping changes the rail's width. */
 const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) =>
   Stream.callback     ((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
-        const observer = sizeObserver((entries) => {
-          const box = entries[0]?.borderBoxSize[0];
-          if (box)
-            Queue.offerUnsafe(
-              queue,
-              Message.MeasuredControls({ height: Math.round(box.blockSize * 64) / 64 }),
-            );
+        const rail = pane.parentElement;
+        const observer = sizeObserver(() => {
+          const preview = rail?.parentElement?.querySelector(
+            ":scope > .lf-playground-preview-region",
+          );
+          // A rail drawn as a box (wide) stands above when it shares the preview's
+          // columns rather than standing to one side; a narrow playground's rail is no
+          // box.
+          const railBox = rail?.getBoundingClientRect();
+          const previewBox = preview?.getBoundingClientRect();
+          const railAbove =
+            !!railBox &&
+            !!previewBox &&
+            railBox.width > 0 &&
+            railBox.left < previewBox.right &&
+            railBox.right > previewBox.left;
+          const height = (railAbove ? railBox : pane.getBoundingClientRect()).height;
+          Queue.offerUnsafe(
+            queue,
+            Message.MeasuredControls({
+              height: Math.round(height * 64) / 64,
+              railAbove,
+            }),
+          );
         });
         observer.observe(pane);
+        if (rail) observer.observe(rail);
         return observer;
       }),
       (observer) => Effect.sync(() => observer.disconnect()),
@@ -1694,6 +1718,7 @@ export const Playground = Html.component({
         authoredInstruction: parsed.initialInstruction,
         submitLabel: parsed.initialSubmitLabel,
         controlsHeight: null,
+        railAbove: false,
         instruction: null,
         focusedSample: false,
         restoreSampleFocus: 0,
@@ -1831,7 +1856,8 @@ export const Playground = Html.component({
     },
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
-    MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
+    MeasuredControls: ($, { height, railAbove }) =>
+      $.evolve({ controlsHeight: height, railAbove }),
     // Child widgets can supply slices and an instruction during setup.
     SettledSetup: ($) => {
       const { props, model } = $;
@@ -2222,6 +2248,10 @@ export const Playground = Html.component({
                     model.controlsHeight === null
                       ? undefined
                       : `--lf-playground-controls-height: ${model.controlsHeight}px`,
+                  )
+                  .attr(
+                    "data-lf-playground-rail",
+                    model.railAbove ? "above" : undefined,
                   )
                   .children(
                     // Empty hidden sibling form scopes owned radios across playgrounds and

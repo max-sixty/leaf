@@ -108,8 +108,6 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      instead of adding +1,400 net TS lines and three more sub-ports.
    - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
      sequence under Milestone `1b` once the serial proofs land.
-   - `#9679` (`item15-ids`, draft): changes render identity (`lf-diff.ts:299,3213`) in
-     addition to dead-code cleanup; evaluate on its own merits outside transition scope.
 
 ## Milestones, failure modes, and gates
 

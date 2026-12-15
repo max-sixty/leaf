@@ -135,6 +135,9 @@ const Message = UiSchema.TaggedEnum({
 });
 
 
+// Every drawing awaits the one promise the first load made. In Chromium and Firefox an
+// `import()` call resumes its caller a task later even once the bundle has loaded, so a
+// redraw would paint a frame after the resize that asked for it.
 let plotReady                                 ;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
@@ -420,10 +423,9 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled                                                ;
-        let bundle                        ;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
-            bundle ??= yield* Effect.promise(loadPlot);
+            const bundle = yield* Effect.promise(loadPlot);
             const { source } = shown;
             if (compiled?.source !== source) {
               compiled = { source, body: compile(source) };

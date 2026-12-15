@@ -130,8 +130,6 @@ const TabsModel = Schema.Struct({
   // The open panel, and the tab focus was last on, by their panels' ids.
   open: Schema.NullOr(Schema.String),
   focused: Schema.NullOr(Schema.String),
-  // Stable DOM id for the popover drawer target, preserved across live revisions.
-  stripId: Schema.String,
   // Whether the selection underline travels to the open tab.
   travel: Schema.Boolean,
   // What the strip's last measure found: whether its names run down a column, whether
@@ -184,8 +182,6 @@ const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
 // The active reveal highlight for each tab set, so a later switch cancels only it.
 const revealFlash = new WeakMap<Element, Animation>();
-
-let nextStripId = 0;
 
 // ---------------------------------------------------------------------------
 // Pure Source helpers (panels, initial open selection, page navigation status)
@@ -928,12 +924,10 @@ export const TabSet = Html.component({
     const { props } = $;
     const members = memberNodesOf(props.children);
     const initialOpen = resolveEffectiveOpen(null, props.activeView, members);
-    const stripId = `lf-tabstrip-${++nextStripId}`;
     const rtl = props.attrs?.dir === "rtl";
     return $.set({
       open: initialOpen,
       focused: null,
-      stripId,
       travel: false,
       vertical: false,
       holds: false,
@@ -1081,7 +1075,8 @@ export const TabSet = Html.component({
       openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
     const activePanel = activeIndex >= 0 ? panels[activeIndex] : panels[0];
     const activeFacts = activePanel ? rowFacts(activePanel, { side, agent }) : null;
-    const stripId = side ? model.stripId : undefined;
+    // The drawer a side list's bar opens, named by an id no other instance gives its own.
+    const stripId = side ? h.id("strip") : undefined;
 
     const bar = side
       ? h.div

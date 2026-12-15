@@ -11,10 +11,9 @@
    composing as a field is replaced aren't held: the next field shows them as typed, and
    the user converts them again.
 
-   A session is keyed by what it edits (`SessionKey`): a thread's reply by its draft
-   (`reply:<key>`), the comment box by the composer's key whatever passage it stands on,
-   and a field that names no session by the field itself, so only that field presents
-   it. A field names its session on the box its wiring stands in, and its Send on itself
+   A session is keyed by what it edits (`SessionKey`): a box's draft, as a thread's
+   reply's (`reply:<key>`), or the comment box's own key whatever passage it stands on.
+   A field names its session on the box it stands in, and its Send on itself
    (`data-lf-session`, `sessionAt`), so a listener finds the session a node belongs to
    from the node, even a Send a draw has taken out of the page.
 
@@ -54,7 +53,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
-import {                followKeys, invalidateKeys } from "../base/state-atom.js";
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { onPressAway } from "../dom/press.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -85,8 +83,7 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 
 
 
-/** What a session is keyed by: a draft's or the comment box's name, or the field that
- *  names none. */
+/** What a session is keyed by: a draft's or the comment box's name. */
 
 /** A field presenting a session: the field, the draft it writes, which an error about
  *  an upload into it is about (transport/errors.js), and how it puts on its draft the
@@ -211,10 +208,6 @@ export const engagedAtom                                 = engagements;
 
 
 
-
-
-
-
 export class EditorSessions extends Context.Service
 
 
@@ -249,7 +242,6 @@ export class EditorSessions extends Context.Service
                   failure: "",
                   generation: 0,
                   words: "",
-                  unwritten: false,
                   stopRevision: null,
                 },
               };
@@ -260,9 +252,7 @@ export class EditorSessions extends Context.Service
               Effect.sync(() => {
                 cancelDictation(session);
                 live.delete(session.key);
-                invalidateKeys([session.key]);
-                if (typeof session.key === "string")
-                  registry.set(sessionAtom(session.key), IDLE_SESSION);
+                registry.set(sessionAtom(session.key), IDLE_SESSION);
               }),
           ),
       });
@@ -298,18 +288,12 @@ export class EditorSessions extends Context.Service
       // A field coming to present the session takes up what the field that presented it
       // held, where it shows the same words, as a draft saved meanwhile from another tab
       // would not; a field another draft came to (`arrive`) holds a history started
-      // afresh. Words a dictation heard while no field showed the session go into the
-      // field that comes, as the field's own edit, which its owner saves, and so do the
-      // steps its owner recorded for its draft meanwhile.
+      // afresh. The steps the owner recorded for the field's draft meanwhile go into
+      // its history.
       const carry = (session         , from                     , to              ) => {
         if (from && from !== to) {
           const held = from.field.held;
           if (held && held.text === to.field.value) to.field.adopt?.(held);
-        }
-        const { dictation } = session;
-        if (dictation.unwritten) {
-          dictation.unwritten = false;
-          to.field.edit(dictation.words);
         }
         for (const { draft, undo, redo } of session.steps.splice(0))
           if (draft === to.draft) to.field.record(undo, redo);
@@ -323,11 +307,8 @@ export class EditorSessions extends Context.Service
         session.last = field;
         session.released = false;
       };
-      const publish = (session         ) => {
-        invalidateKeys([session.key]);
-        if (typeof session.key === "string")
-          registry.set(sessionAtom(session.key), readingOf(session));
-      };
+      const publish = (session         ) =>
+        registry.set(sessionAtom(session.key), readingOf(session));
 
       const attach = (key            , field              ) => {
         const holder = `field:${++holds}`;
@@ -571,6 +552,22 @@ export class EditorSessions extends Context.Service
       // next to show at its next reading. It stops as the last field goes with nothing
       // carrying the session on, as a box put away does, and as a revision the page
       // shows meanwhile, a send, or the box closing would change the draft under it.
+      // Words heard while no field shows the session, as its thread moves between
+      // surfaces or the panel shows another view over its page box, go into the draft
+      // the last field wrote, beside the pictures it holds, so the next field shows them
+      // and a reload keeps them. Words another writer put in the draft meanwhile stop
+      // the dictation rather than go under its words. Says whether the words went in.
+      const writeUnshown = (session         , words        ) => {
+        const draft = session.last?.draft;
+        const kept = draft ? activeDraftRecord(draft) : null;
+        const { text, paths } = readAttachedMedia(kept?.text ?? "");
+        if (!draft || text !== session.dictation.words) {
+          cancelDictation(session);
+          return false;
+        }
+        saveDraft(draft, writeAttachedMedia(words, paths), kept?.payload);
+        return true;
+      };
       const stopUnshown = (session         ) => {
         if (!session.fields.length && !session.keeps && !session.released)
           cancelDictation(session);
@@ -616,7 +613,7 @@ export class EditorSessions extends Context.Service
         if (dictation.recognizer && dictation.recognizer.phase !== "idle")
           return dictation.recognizer.stop();
         focusDestination(field, "return");
-        if (typeof key === "string") engage(key);
+        engage(key);
         const revision = applicationState.peek().document.revision;
         dictation.stopRevision ??= applicationState
           .select((root) => root.document.revision)
@@ -646,11 +643,10 @@ export class EditorSessions extends Context.Service
             language: document.documentElement.lang || navigator.language,
             read: () => shown(session)?.value ?? dictation.words,
             write: (words) => {
-              dictation.words = words;
               const into = shown(session);
-              dictation.unwritten = !into;
-              if (!into) return;
-              into.edit(words);
+              if (into) into.edit(words);
+              else if (!writeUnshown(session, words)) return;
+              dictation.words = words;
             },
             changed: () => changed(session),
             announce: (news) => notifications.announce(news),
@@ -697,11 +693,6 @@ export class EditorSessions extends Context.Service
           },
         };
       }
-      const reading = (get          , key            )                 => {
-        followKeys(get, [key]);
-        const session = live.get(key);
-        return session ? readingOf(session) : IDLE_SESSION;
-      };
 
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -719,7 +710,6 @@ export class EditorSessions extends Context.Service
             ? ((presenting(session) ?? session.last)?.field ?? null)
             : null;
         },
-        reading,
         userIn: (key) => Boolean(live.get(key)?.in),
         leave: (key) => {
           const session = live.get(key);

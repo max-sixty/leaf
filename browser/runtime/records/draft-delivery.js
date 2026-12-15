@@ -43,7 +43,7 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import {
-  editorsForContext,
+  hasEditorsForContext,
   firstEditorForContext,
   watchDraft,
 } from "./draft-editors.js";
@@ -376,17 +376,11 @@ export function keepRefusedWords(attempts                   ) {
 // on screen shows that draft (`away`), and the press it offers where it is about none.
 // The draft the error is about is a Resume writing destination too, since its box may
 // be one the user can't see, as a reply's whose view they closed while it sent.
-// A box holds the words where an editor is registered for their draft: an ordinary
-// editor stands only while its box does, though a view may draw that box a moment
-// later; one that outlives its box (`retained`) holds them only while it shows; and a
-// place Resume writing opens a box at, with no box standing, holds them as its owner
-// opens one for words that come back, as a draft at rest reopens its editor.
-const boxed = (ctx        ) =>
-  [...editorsForContext(ctx)].some(({ input, retained, resume }) =>
-    input
-      ? !retained || (input.isConnected && input.checkVisibility())
-      : resume !== null,
-  );
+// A box holds the words where an editor is registered for their draft: a box that
+// stands, though a view may draw it a moment later, or a place Resume writing opens a
+// box at, whose owner opens one for words that come back, as a draft at rest reopens
+// its editor.
+const boxed = hasEditorsForContext;
 function whereRefusedWordsStand(returned                   , held        ) {
   const hidden = returned.filter((ctx) => !boxed(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at

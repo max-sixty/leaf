@@ -198,10 +198,7 @@ const ReplyBoxNoDeps = Html.component({
 }).make({
   init: () => null,
   update: {
-    Edited: ($, { value }) =>
-      $.run(SaveReply.make({ thread: $.props.thread, value })).emit(
-        ReplyBoxEvents.Changed(),
-      ),
+    Edited: ($, { value }) => $.run(SaveReply.make({ thread: $.props.thread, value })),
     Sending: ($, { raw }) =>
       $.run(
         SendReply.make({

@@ -110,7 +110,7 @@ async function discard(id, text, said = "Original words") {
  *  message's view draws it (transcript.js), until the test ends or it goes. */
 const rewriteBox = (t, id) => {
   const said = "Original words";
-  const field = mountField(t, editing.rewriteField(id, said, said));
+  const field = mountField(t, editing.rewriteField(id, said, said, true));
   return { ...field, input: field.editor() };
 };
 

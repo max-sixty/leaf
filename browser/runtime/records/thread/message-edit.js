@@ -326,6 +326,8 @@ export function threadRewrites({
       },
       // A save lands on the thread, as every send does.
       saved: (message         ) => landSent(home(message)),
+      // Whether the user has words before message `id` that ↑ from its rewrite opens.
+      hasPrevious: (id        ) => lastEditable(id) !== null,
       previous: (id        ) => {
         const before = lastEditable(id);
         return before ? messageNode(before.id) : null;
@@ -358,7 +360,12 @@ export function closeRewrite(id        , { discard }                      ) {
  *  field's own ↑ (`startRows`); words the user changed hold ↑ for the caret, as a reply
  *  box holding words does. Escape closes the editor, keeping an edit, ahead of the way
  *  back to the thread every box in one offers. */
-export function rewriteField(id        , said        , words        ) {
+export function rewriteField(
+  id        ,
+  said        ,
+  words        ,
+  hasPrevious         ,
+) {
   const unchanged = !words.trim() || words === said;
   const deletes = !words.trim();
   return {
@@ -382,7 +389,7 @@ export function rewriteField(id        , said        , words        ) {
         title: "edit previous message",
         description: "When the box is unchanged and the caret is at its start",
         keys: ["ArrowUp"],
-        does: unchanged ? ("runs"         ) : ("unavailable"         ),
+        does: unchanged && hasPrevious ? ("runs"         ) : ("unavailable"         ),
       },
     ],
     rows: [

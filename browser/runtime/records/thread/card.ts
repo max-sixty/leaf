@@ -267,8 +267,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   },
   // Whether this opening offers Next unread, read once its first placement stands.
   UnreadSeat: { offered: Schema.Boolean },
-  // The words in its reply box changed, which moves a floating card's frame.
-  ReplyChanged: {},
   // The surface asked the card to take the user (`focus`).
   FocusAsked: {},
   // The view's first draw of the thread has committed.
@@ -960,7 +958,6 @@ const ThreadCardNoDeps = Html.component({
         : $.evolve({ unreadSeat: () => offered }).emit(
             ThreadCardEvents.OfferedUnread(),
           ),
-    ReplyChanged: ($) => $.emit(ThreadCardEvents.ReplyChanged()),
     FocusAsked: ($) => $.run(HtmlCommand.focus(CardRef, noop)),
     Heard: ($, { event }) => {
       const thread = $.reads.source.reading;

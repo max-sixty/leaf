@@ -443,3 +443,41 @@ test("a dictation listens on while an owner carries its session from one box to 
   fourth.remove();
   sessions.end(session);
 });
+
+test("words a refusal gives back ahead of a dictating box's own stop its dictation, which writes nothing over them", async (t) => {
+  const recognizers = [];
+  offerDictation(
+    t,
+    class {
+      aborted = false;
+      start() {
+        recognizers.push(this);
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+        this.onend?.();
+      }
+    },
+  );
+  const draft = "reply:refused-under-dictation";
+  const field = box(t, draft, "", { hint: "Reply" });
+  await drawn();
+  field.box.querySelector(".lf-compose-dictate").click();
+  await drawn();
+  recognizers[0].onresult({ results: [[{ transcript: "next" }]] });
+  await drawn();
+  assert.equal(field.editor().value, "next");
+
+  // The refused message's words come back ahead of the box's own.
+  saveDraft(draft, "Refused message. next", undefined, { ahead: "Refused message. " });
+  await drawn();
+  assert.equal(field.editor().value, "Refused message. next");
+  assert.equal(recognizers[0].aborted, true);
+  // The recognizer's late words go nowhere.
+  recognizers[0].onresult({ results: [[{ transcript: "next sentence" }]] });
+  assert.equal(field.editor().value, "Refused message. next");
+});

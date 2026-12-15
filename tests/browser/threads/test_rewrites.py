@@ -1916,6 +1916,38 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     assert transcript.evaluate(past_end) <= 1
 
 
+def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, serve):
+    """Save in the message's head is the rewrite's send key pressed from its box, so it
+    holds while a picture the rewrite took is still uploading, as Enter there does: the
+    rewrite stays open and nothing is sent, and once the picture stands, Save sends the
+    words with it."""
+    page, _thread, message = _rewrite_surface(browser, serve, "panel")
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    write(editor, "Fit the south bracket instead.")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    holding(page, held, 1, "the picture's upload")
+    edits = len(events_model.read_events(serve.page_dir))
+    save = message.locator(".lf-msg-edit-save")
+    save.click()
+    # The upload holds the page's settling, so the press's frame is what is read.
+    one_frame(page)
+    expect(editor).to_have_count(1)
+    assert len(events_model.read_events(serve.page_dir)) == edits
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    with sending(page, "the rewrite saved with its picture"):
+        save.click()
+    expect(editor).to_have_count(0)
+    edit = events_model.read_events(serve.page_dir)[-1]
+    assert edit["text"].startswith("Fit the south bracket instead."), edit
+    assert "![" in edit["text"], edit
+
+
 def test_mod_s_saves_a_message_edit(browser, serve):
     """Mod+s saves and closes an open thread message edit and advertises the shortcut
     through ARIA on the editor, among the keys that run the box's commands there, its

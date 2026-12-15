@@ -82,9 +82,6 @@ type DraftHost = {
 export type DraftEditor = {
   ctx: string;
   input: DraftField | null;
-  // Whether the editor outlives its box being shown, as the panel keeps the page's
-  // box while it shows another view; an ordinary editor retires as its box leaves.
-  retained: boolean;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
   closed: (get: AtomRead) => boolean;
@@ -96,7 +93,7 @@ export type DraftEditor = {
 // submission payload and any words put ahead of the box's own, or null and no payload
 // where the draft is settled or this document is sending it, at each change of the
 // reading, its own box's saves included. Editor membership is mechanical: connected
-// root editors recover by context, and retained reply mirrors land through their
+// root editors recover by context, and reply mirrors land through their
 // current thread owner. Unsubscribing retires that membership alongside the listener. A subscription also
 // says whether its box takes words now (`closed`) and which box its words are written
 // in (`box`), which a comment box answers as it registers (`registerDraftEditor`), so
@@ -422,7 +419,6 @@ export function restoreDraftEditing(editing: DraftEditing, input: Element | null
 
 type EditorOptions = {
   input?: DraftField | null;
-  retained?: boolean;
   mirrored?: boolean;
   resume?: (() => EditorDestination | null) | null;
   closed?: (get: AtomRead) => boolean;
@@ -438,14 +434,13 @@ export function registerDraftEditor(
   ctx: string,
   {
     input = null,
-    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
   }: EditorOptions,
 ) {
-  const editor = { ctx, input, retained, mirrored, resume, closed, box };
+  const editor = { ctx, input, mirrored, resume, closed, box };
   addEditor(editor);
   return () => removeEditor(editor);
 }

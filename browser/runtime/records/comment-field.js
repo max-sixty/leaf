@@ -86,9 +86,15 @@ import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 
 import { draftAtom,                    widgetDraft } from "./drafts.js";
-import { registerDraftEditor, rememberWriting, shownIn } from "./draft-editors.js";
+import {
+  editorsForContext,
+  registerDraftEditor,
+  rememberWriting,
+  shownIn,
+} from "./draft-editors.js";
 import {
   EditorSessions,
+  sessionAt,
   sessionAtom,
   SESSION,
 
@@ -187,8 +193,6 @@ const CaretsAtStart = UiAtom.family(caretAtStart, { name: "CommentField.atStart"
 export const writesIn = (get          , session        ) =>
   sessionAt(focused(get)) === session ||
   get(sessionAtom(session)).dictation.phase !== "idle";
-const sessionAt = (node                ) =>
-  closestAcross(node, `[${SESSION}]`)?.getAttribute(SESSION) ?? null;
 
 // Whether a draft holds words, its own reading, so a reader of it, such as the floating
 // panel's props, moves as the draft fills or empties, not at every keystroke.
@@ -230,23 +234,23 @@ export const coveredBox = (get          , field                            ) => 
 export const draftAt = (node                            ) =>
   node?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft") ?? null;
 
-// The drafts whose boxes take no words now (`closed`), as each box says while it stands.
-const closedDrafts = createStateAtom                     (new Set());
-const closeDraft = (draft        , closed         ) => {
-  const now = closedDrafts.peek();
-  if (now.has(draft) === closed) return;
+// The editors of the boxes that take no words now (`closed`), as each box says while it
+// stands: each box its own, since two boxes can show one draft, as a seated thread's
+// reply and the panel's do.
+const closedBoxes = createStateAtom                      (new Set());
+const closeBox = (editor         , closed         ) => {
+  const now = closedBoxes.peek();
+  if (now.has(editor) === closed) return;
   const next = new Set(now);
-  if (closed) next.add(draft);
-  else next.delete(draft);
-  closedDrafts.set(next);
+  if (closed) next.add(editor);
+  else next.delete(editor);
+  closedBoxes.set(next);
 };
 /** Whether the box `field` takes no words now, read through `get`, as the panel's field
  *  while a stance stands: it asks `closed` rather than `readOnly`, which an upload in
  *  flight also sets on a box that `c` may still move to another passage. */
-export const takesNoWords = (get          , field                            ) => {
-  const draft = draftAt(field);
-  return draft !== null && get(closedDrafts.atom).has(draft);
-};
+export const takesNoWords = (get          , field                            ) =>
+  Boolean(field && get(closedBoxes.atom).has(field));
 
 // ---------------------------------------------------------------------------
 // What the box is
@@ -335,6 +339,9 @@ export const CommentFieldProps = Schema.Struct({
   // (`over`); a surface around it, as the floating panel's field and an option group
   // (`surface`); or the editor itself, as an outlet's comment box rings (`self`).
   ring: Schema.optional(Schema.Literals(["box", "over", "surface", "self"])),
+  // How many sends the owner asked for by a press outside the box, as a rewrite's Save in
+  // its message's head: each is the box's send press, with its checks (`sending`).
+  asked: Schema.optional(Schema.Number),
 });
 
 
@@ -519,7 +526,12 @@ const fieldServices = Layer.mergeAll(
       const sessions = yield* EditorSessions;
       return ({ act, draft, session, words }) =>
         act === "dictate"
-          ? Effect.promise(() => sessions.dictate(session))
+          ? // The box pressed presents the dictation, where two show one draft.
+            Effect.gen(function* () {
+              const refs = yield* Renderer.Refs;
+              const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
+              yield* Effect.promise(() => sessions.dictate(session, editor));
+            })
           : Effect.sync(() => {
               if (act === "pass") errors.passErrorsAt(draft);
               else if (act === "refuse") errors.raiseError(words, { subject: draft });
@@ -653,7 +665,7 @@ const AttachEditor = Mount.makeStream(
             if (args.cuts) titleWhereCut(editor, signal);
             (editor             )[PUT_MEDIA] = (paths) =>
               send(FieldMessage.PutMedia({ paths: [...paths] }));
-            closeDraft(args.draft, args.closed);
+            closeBox(editor, args.closed);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
               mirrored: args.mirrored,
@@ -672,30 +684,31 @@ const AttachEditor = Mount.makeStream(
                 listening.abort();
                 delete (editor             )[PUT_MEDIA];
                 if (current.releases) sessions.release(current.session, editor);
-                closeDraft(current.draft, false);
+                closeBox(editor, false);
                 detach();
                 unregister();
-                // The errors about this box itself go with it.
-                errors.passErrors(
-                  readAtom(errorsAtom)
-                    .filter((error) => error.subject === current.draft)
-                    .map((error) => error.id),
-                );
+                // The errors about this box itself go with the last box on its draft,
+                // as a seated thread's reply and the panel's both show one.
+                if (![...editorsForContext(current.draft)].some(({ input }) => input))
+                  errors.passErrors(
+                    readAtom(errorsAtom)
+                      .filter((error) => error.subject === current.draft)
+                      .map((error) => error.id),
+                  );
               }),
             );
             // Words put ahead of the box's own go in ahead of them; any other words replace
             // them, and the history starts there. Words that differ from those in the field
-            // presenting the session came from elsewhere, as another tab, and stop a
-            // dictation there; a second box on the draft only follows them.
+            // presenting the session came from elsewhere, as another tab or a refusal
+            // giving words back, and stop a dictation there, which would write its words
+            // over them; a second box on the draft only follows them.
             const follow = (now                     ) => {
               const { text, ahead } = shownDraft(current, now);
               if (text === editor.value) return;
+              if (sessions.field(current.session) === editor)
+                sessions.cancelDictation(current.session);
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
-              else {
-                if (sessions.field(current.session) === editor)
-                  sessions.cancelDictation(current.session);
-                editor.value = text;
-              }
+              else editor.value = text;
             };
             yield* Effect.acquireRelease(
               Effect.sync(() => registry.subscribe(reading, follow)),
@@ -715,7 +728,7 @@ const AttachEditor = Mount.makeStream(
               Effect.sync(() => {
                 const was = current;
                 current = next;
-                closeDraft(next.draft, next.closed);
+                closeBox(editor, next.closed);
                 if (next.blank !== was.blank) follow(registry.get(reading));
               }),
             ).pipe(Effect.forkScoped);
@@ -832,6 +845,10 @@ const CommentFieldNoDeps = Html.component({
     scope: "",
     dictates: false,
   }),
+  onPropsChange: (props, previous) =>
+    (props.asked ?? 0) === (previous.asked ?? 0)
+      ? undefined
+      : FieldMessage.PressedSend({ alternate: false }),
   update: {
     Typed: ($, { text }) =>
       edited(

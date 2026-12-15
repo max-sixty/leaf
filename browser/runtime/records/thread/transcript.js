@@ -123,10 +123,7 @@ import {
   sendRewrite,
 } from "./message-edit.js";
 import { CommentField } from "../comment-field.js";
-import { draftAtom, loadDraft, rewriteContext } from "../drafts.js";
-import { errorOver, Errors } from "../../transport/errors.js";
-import { getService } from "../../base/document-context.js";
-import { readAtom } from "../../base/state-atom.js";
+import { draftAtom, rewriteContext } from "../drafts.js";
 import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
@@ -483,14 +480,7 @@ const ThreadMessagePropsSchema = Schema.Struct({
 
 const EnteringEditSchema = Schema.Struct({ walked: Schema.Boolean });
 
-const RewriteAct = Schema.Literals([
-  "edit",
-  "send",
-  "save",
-  "keep",
-  "discard",
-  "previous",
-]);
+const RewriteAct = Schema.Literals(["edit", "send", "keep", "discard", "previous"]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: { walked: Schema.Boolean },
   EnteredEdit: {},
@@ -498,9 +488,11 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClaimedCoveredRewrite: { summary: Schema.String },
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
-  // send of them, Save pressed in the message's head, Escape keeping it, Discard, or ↑
-  // to the message before (message-edit.js).
+  // send of them, Escape keeping it, Discard, or ↑ to the message before
+  // (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
+  // Save pressed in the message's head, which the box sends as its send key would.
+  PressedSave: {},
   ClickedTodo: { todo: Schema.String },
   ClickedReaction: { emoji: Schema.String },
   // The kit asking to open or close the reply's reactions, or their trigger leaving
@@ -842,21 +834,7 @@ const Rewriting = Command.make(
         );
       if (act === "edit") saveRewrite(id, value, base);
       else if (act === "send") send(value);
-      else if (act === "save") {
-        // Save on covered words lifts the cover and puts the caret at the words' end,
-        // as a send key there does (records/comment-field.js).
-        const ctx = rewriteContext(id);
-        if (errorOver(readAtom, ctx)) {
-          getService(Errors).passErrorsAt(ctx);
-          const input = node?.querySelector                                 (
-            ".lf-msg-editor leaf-text",
-          );
-          if (input) {
-            const end = input.value.length;
-            focusDestination(input, "move", { caret: [end, end] });
-          }
-        } else send(loadDraft(ctx)?.text ?? said);
-      } else if (act === "keep") keepRewrite(ending);
+      else if (act === "keep") keepRewrite(ending);
       else if (act === "discard") discardRewrite(ending);
       else openWalkedRewrite(commands.edit.previous(id));
       const closed                                                     = closing;
@@ -894,9 +872,8 @@ function rewriteControls(
   words        ,
   editScope        ,
 ) {
-  const field = rewriteField(message.id, message.body.text, words);
+  const field = rewriteField(message.id, message.body.text, words, false);
   const label = field.sends === "delete" ? "Delete" : "Save";
-  const unchanged = field.rows[0]?.title === "close";
   return [
     KeyScopeHere(h, {
       key: "keys:edit",
@@ -905,14 +882,7 @@ function rewriteControls(
           scope: editScope,
           title: "Editing a message",
           stands: "around",
-          rows: [
-            {
-              command: "message.edit.close",
-              title: unchanged ? "close" : "close — edit kept",
-              keys: ["Escape"],
-              does: "runs",
-            },
-          ],
+          rows: field.rows,
         },
       },
       onEmit: {
@@ -944,7 +914,7 @@ function rewriteControls(
           .attr("data-lf-tone", "accent")
           .attr("aria-keyshortcuts", ariaKeys(["Enter", "Mod+Enter", "Mod+s"]) ?? "")
           .attr("data-lf-session", field.draft)
-          .on("click", ThreadMessageMessage.Rewrote({ act: "save", value: "" })),
+          .on("click", ThreadMessageMessage.PressedSave()),
     ),
   ];
 }
@@ -1190,6 +1160,9 @@ export const ThreadMessage = Html.component({
     entering: Schema.NullOr(EnteringEditSchema),
     // Whether ↑ opened the open rewrite, a rung below the thread's reply box.
     walked: Schema.Boolean,
+    // How many times Save in the message's head asked the rewrite's box to send
+    // (records/comment-field.js, `asked`).
+    saves: Schema.Number,
     // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
     reacting: Schema.Boolean,
   }),
@@ -1212,6 +1185,7 @@ export const ThreadMessage = Html.component({
     entering: null,
     walked: false,
     reacting: false,
+    saves: 0,
   }),
   update: {
     PressedKey: ($, { command }) => {
@@ -1266,6 +1240,7 @@ export const ThreadMessage = Html.component({
           land: $.props.commands.edit.land,
         }),
       ),
+    PressedSave: ($) => $.evolve({ saves: $.model.saves + 1 }),
     Rewrote: ($, { act, value }) => {
       const { message, commands } = $.props;
       return $.run(
@@ -1423,7 +1398,15 @@ export const ThreadMessage = Html.component({
                 .children(
                   CommentField(h, {
                     key: rewriteContext(message.id),
-                    props: rewriteField(message.id, message.body.text, rewriteWords),
+                    props: {
+                      ...rewriteField(
+                        message.id,
+                        message.body.text,
+                        rewriteWords,
+                        commands.edit.hasPrevious(message.id),
+                      ),
+                      asked: model.saves,
+                    },
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),

@@ -88,15 +88,12 @@ import { sameFields } from "../base/snapshot.js";
 
 
 
-
-
-
 // Existing draft subscriptions own current editor identity and lifetime. A subscription
 // follows the draft's reading (`draftAtom`): it hears active words, an optional
 // submission payload and any words put ahead of the box's own, or null and no payload
 // where the draft is settled or this document is sending it, at each change of the
 // reading, its own box's saves included. Editor membership is mechanical: connected
-// root editors recover by context, and retained reply mirrors land through their
+// root editors recover by context, and reply mirrors land through their
 // current thread owner. Unsubscribing retires that membership alongside the listener. A subscription also
 // says whether its box takes words now (`closed`) and which box its words are written
 // in (`box`), which a comment box answers as it registers (`registerDraftEditor`), so
@@ -427,7 +424,6 @@ export function restoreDraftEditing(editing              , input                
 
 
 
-
 /** Stand the box `input`, or the place Resume writing can open one (`resume`), as an
  *  editor of the draft `ctx` until the function given back is called: the editors are
  *  what Resume writing, revision continuity, history and the drafts the user put away
@@ -438,14 +434,13 @@ export function registerDraftEditor(
   ctx        ,
   {
     input = null,
-    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
   }               ,
 ) {
-  const editor = { ctx, input, retained, mirrored, resume, closed, box };
+  const editor = { ctx, input, mirrored, resume, closed, box };
   addEditor(editor);
   return () => removeEditor(editor);
 }

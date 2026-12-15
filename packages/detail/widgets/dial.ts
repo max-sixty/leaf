@@ -25,9 +25,9 @@
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Replacing the hanging miniature wireframe sheets with plain buttons, or dropping the
- *   FLIP `glide()`, was rejected: both are deliberate parts of the dial's UX (sheets now
- *   align via CSS Anchor Positioning rather than JS measurement). Revisit `glide()` if
- *   CSS view-transitions or layout animations handle multi-block folds cleanly. */
+ *   FLIP `glide()`, was rejected: both are deliberate parts of the dial's UX (sheets
+ *   align via CSS Anchor Positioning). Revisit `glide()` if CSS view-transitions or
+ *   layout animations handle multi-block folds cleanly. */
 import {
   Atom,
   Command,

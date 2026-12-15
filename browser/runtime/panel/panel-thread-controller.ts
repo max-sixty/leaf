@@ -35,7 +35,7 @@ import {
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import type { OpenPrimary } from "../records/thread/destination.js";
 import { openingPart } from "../records/thread/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { releaseReplyIn } from "../records/thread/replies.js";
 import { chromeParts } from "../records/thread/outlets.js";
@@ -591,6 +591,11 @@ export function createPanelThreadController({
     return shown;
   }
 
+  // The threads this panel takes by its own choice: one about the whole page, and every
+  // thread once the user has chosen the panel for threads.
+  const takes = (get: AtomRead, key: string) =>
+    !threadByKey(key, get(threadStateAtom))?.anchor || threadsInPanel(get);
+
   function mount() {
     presentation = registerChromeThreadPresentation(host, {
       parts: chromeParts,
@@ -611,23 +616,25 @@ export function createPanelThreadController({
         return () => openInPackage(key, { focus, message, travel: false });
       },
       // A thread about the whole page opens here, and so does one about a passage once
-      // the user has chosen the panel for threads (records/thread/threads-in-panel.js; the rule
-      // is records/thread/destination.js's), even where a widget's seat draws it on the page
-      // too. Under the cards choice one about a passage opens beside it, where the page draws it, widgets in its messages included, and here
-      // only where nothing on the page shows it, as on a page drawing no margin or a
-      // phone-width window, the destination's last resort
-      // (`request.last`), or for one of its messages
-      // while the view already shows it, so a walk to an ask in it leaves the user
-      // where they read. Declining (`request.page` false) leaves any open view standing
-      // so a last-resort fallback transitions directly or stays put on the same thread.
-      // Once the page commits to showing a thread, Leaf calls again with `request.page`
-      // set; the panel then closes its thread view so only one thread stands open, and
-      // where the page took the thread shown here, releases its reply and keeps the
-      // session alive (`handedOn`), so the user goes on writing in the page's reply box,
-      // with its words, caret and undo history (records/thread/replies.js, `release`).
-      // Where the user lands in it is the route's (`request.part`), which Leaf's
-      // destinations take them to once it is drawn: the reply, a message, or the thread
-      // itself, the view, where the `t` walk goes on from.
+      // the user has chosen the panel for threads (records/thread/threads-in-panel.js;
+      // the rule is records/thread/destination.js's), even where a widget's seat draws
+      // it on the page too: the threads this panel takes by its own choice (`takes`).
+      // Under the cards choice one about a passage opens beside it, where the page
+      // draws it, widgets in its messages included, and here only where nothing on the
+      // page shows it, as on a page drawing no margin or a phone-width window, the
+      // destination's last resort (`request.last`), or for one of its messages while
+      // the view already shows it, so a walk to an ask in it leaves the user where they
+      // read. Declining (`request.page` false) leaves any open view standing so a last-
+      // resort fallback transitions directly or stays put on the same thread. Once the
+      // page commits to showing a thread, Leaf calls again with `request.page` set; the
+      // panel then closes its thread view so only one thread stands open, and where the
+      // page took the thread shown here, releases its reply and keeps the session alive
+      // (`handedOn`), so the user goes on writing in the page's reply box, with its
+      // words, caret and undo history (records/thread/replies.js, `release`). Where the
+      // user lands in it is the route's (`request.part`), which Leaf's destinations
+      // take them to once it is drawn: the reply, a message, or the thread itself, the
+      // view, where the `t` walk goes on from.
+      takes,
       reveal: ((key, { part, last, page }) => {
         const thread = threadByKey(key, readAtom(threadStateAtom));
         if (!thread) return false;
@@ -641,12 +648,7 @@ export function createPanelThreadController({
           }
           return false;
         }
-        if (
-          thread.anchor &&
-          !threadsInPanel(readAtom) &&
-          !(part === "message" && shown) &&
-          !last
-        )
+        if (!takes(readAtom, thread.key) && !(part === "message" && shown) && !last)
           return false;
         open(
           { view: "thread", thread: thread.key },

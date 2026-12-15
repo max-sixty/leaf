@@ -45,3 +45,12 @@
 .lf-chrome * {
   all: revert-layer;
 }
+/* Chromium 152, which Antigravity Desktop embeds, crashes its renderer when it
+   evaluates `revert-layer` on `overflow` or `overflow-clip-margin` of a `<select>`
+   drawn with `appearance: base-select`, as Antigravity forces (`browser-support.md`,
+   "Select crash under Antigravity"). This rule gives those properties values of their
+   own at the guard's weight, so it leaves unchanged which page rules reach the chrome. */
+.lf-chrome :where(select) {
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}

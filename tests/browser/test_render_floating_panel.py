@@ -4489,7 +4489,7 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     for route, action in ROUTES:
         if action == ".lf-fp-minimize":
             card = page.locator(".lf-fp-card").bounding_box()
-            page.mouse.move(card["x"] + 20, card["y"] + 6)
+            page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
         if route == "keyboard" and action == ".":
             field(page).click()
             # Past the field's control in its corner, to the row's end.
@@ -4549,10 +4549,10 @@ def test_a_new_line_past_the_field_s_height_scrolls_into_view(browser, serve):
 
 
 def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
-    """A round button on the box's top-left corner folds the panel, shown only while
-    the pointer is near that corner, so the resting row, and the row under a pointer
-    passing over the field, is the row alone; it takes no Tab stop, since the menu's
-    row and `.` fold from the keyboard."""
+    """A round button on the box's bottom-left corner folds the panel on both the row
+    and open views, shown only while the pointer is near that corner, so the resting
+    panel and the row under a pointer passing over the field carry no extra control; it
+    takes no Tab stop, since the menu's row and `.` fold from the keyboard."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     minimize = page.locator(".lf-fp-minimize")
     page.mouse.move(5, 5)
@@ -4561,38 +4561,45 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     card = page.locator(".lf-fp-card").bounding_box()
     page.mouse.move(card["x"] + card["width"] / 2, card["y"] + card["height"] / 2)
     expect(minimize).to_be_hidden()
-    # Nor on the leaf, whose count badge holds the box's other top corner.
+    # Neither on the leaf nor at top-left.
     page.locator(".lf-fp-leaf").hover()
     expect(minimize).to_be_hidden()
     page.mouse.move(card["x"] + 20, card["y"] + 6)
+    expect(minimize).to_be_hidden()
+    page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
     expect(page.get_by_role("button", name="Fold to the leaf")).to_be_visible()
     button = minimize.bounding_box()
-    # It rides the corner, standing out past it as every corner mark does.
+    # It rides the bottom-left corner, standing out past it as every corner mark does.
     overhang = page.evaluate(
         "parseFloat(getComputedStyle(document.documentElement)"
         ".getPropertyValue('--lf-mark-overhang'))"
     )
     assert button["x"] == pytest.approx(card["x"] - overhang, abs=1)
-    assert button["y"] == pytest.approx(card["y"] - overhang, abs=1)
-    # A view opening carries the corner up, away from the still pointer, and the
-    # button with it goes; putting the view away brings the corner back to it.
+    assert button["y"] + button["height"] == pytest.approx(
+        card["y"] + card["height"] + overhang, abs=1
+    )
+    # Opening a view grows upward from the same bottom edge, so the mark stays under the
+    # still pointer and stays clear of the open view's top-left head controls.
     page.locator("body").focus()
     for keys in ("g", "Shift+t"):
         page.keyboard.press(keys)
     expect(page.locator(".lf-fp-view")).to_have_attribute("data-lf-route", "threads")
-    expect(minimize).to_be_hidden()
-    for keys in ("g", "Shift+t"):
-        page.keyboard.press(keys)
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
     expect(minimize).to_be_visible()
-    # It presses the fold command, as the menu's row does, so the press is announced
-    # and logged like any other.
+    assert minimize.bounding_box() == button
+    open_card = page.locator(".lf-fp-card").bounding_box()
+    page.mouse.move(open_card["x"] + 20, open_card["y"] + 6)
+    expect(minimize).to_be_hidden()
+    page.mouse.move(open_card["x"] + 20, open_card["y"] + open_card["height"] - 6)
+    expect(minimize).to_be_visible()
+    # Clicking it from an open view folds straight to the leaf and runs the fold command,
+    # as the menu's row does, so the press is announced and logged like any other.
     page.evaluate(
         """() => document.addEventListener('lf-command-invoked',
             ({detail}) => { window.invoked = detail.id }, {once: true})"""
     )
     minimize.click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    expect(page.locator(".lf-fp-view")).to_have_count(0)
     expect(minimize).to_be_hidden()
     assert page.evaluate("window.invoked") == "panel.floating.fold"
 
@@ -6903,9 +6910,7 @@ def test_looking_at_an_attached_image_keeps_the_draft_where_it_stands(browser, s
     Escape hands the user back to the attachment: they never left what they were
     writing, so the page's field keeps Send in its corner and the counts aside, behind
     the viewer, after it and as they press back into the words, and a rewrite keeps
-    its thread view's height. The draft's picture stands above the box's top-left
-    corner, so the panel's fold, which a pointer at that corner shows, stands clear of
-    the picture, and a pointer on the picture shows no fold."""
+    its thread view's height."""
     page = floating(browser, serve(LONG_PAGE))
     viewer = page.locator("dialog.lf-media-viewer")
 
@@ -6923,17 +6928,6 @@ def test_looking_at_an_attached_image_keeps_the_draft_where_it_stands(browser, s
     expect(send).to_be_visible()
     words = field(page).bounding_box()
     picture = page.locator(".lf-fp-box .lf-composer-media-open")
-    fold = page.locator(".lf-fp-minimize")
-    card = page.locator(".lf-fp-card").bounding_box()
-    page.mouse.move(card["x"] + 20, card["y"] + 6)
-    expect(fold).to_be_visible()
-    foot = picture.bounding_box()
-    assert picture.evaluate(
-        "(picture, [x, y]) => picture.contains(document.elementFromPoint(x, y))",
-        [foot["x"] + 3, foot["y"] + foot["height"] - 1],
-    )
-    page.mouse.move(foot["x"] + 3, foot["y"] + foot["height"] - 3)
-    expect(fold).to_be_hidden()
     look_at(picture)
     expect(send).to_be_visible()
     assert field(page).bounding_box() == words

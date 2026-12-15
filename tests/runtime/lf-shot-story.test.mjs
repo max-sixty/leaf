@@ -67,7 +67,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       reading: loaded(reading),
       mask: loaded(mask),
     }),
-    { capture: first, reading, mask, outlinable: true, error: null },
+    { capture: first, reading, mask, error: null },
   );
   // While the replacement's frames load, the first pair's frames, reading and mask
   // stand, since the reading and the mask still read the frames drawn.
@@ -77,17 +77,17 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       reading: loaded(reading),
       mask: loaded(mask),
     }),
-    { capture: first, reading, mask, outlinable: true, error: null },
+    { capture: first, reading, mask, error: null },
   );
-  // Once they load, its reading and mask wait for their own, and Outline changes stays
-  // as the last reading left it, so it keeps focus.
+  // Once they load, its reading and mask wait for their own, so none stands over
+  // another pair's frames.
   assert.deepEqual(
     evidenceOf({
       capture: loaded(revised),
       reading: loading(reading),
       mask: loading(mask),
     }),
-    { capture: revised, reading: null, mask: null, outlinable: true, error: null },
+    { capture: revised, reading: null, mask: null, error: null },
   );
   // A refused pair draws no frames beside its refusal.
   assert.deepEqual(
@@ -100,50 +100,92 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       capture: null,
       reading: null,
       mask: null,
-      outlinable: false,
       error: "before is 600px wide and after is 1200px",
     },
   );
 });
 
-test("a pair's reading and mask read the frames its capture query holds, and a refused pair is reported", () =>
+test("a pair's reading and mask run lazily on the frames its capture query holds, and a refused pair is reported", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
     // The sources each query reads, or none where it is off.
     const reads = (name) =>
       story.queryInfo.find((query) => query.name === name)?.args?.sources?.after ??
       null;
+    // Neither outlines nor the pixel mask run on initial load when off.
     story.loaded("capture", captureOf(attrs()));
-    assert.equal(reads("reading"), "/after.png");
+    assert.equal(reads("reading"), null);
     assert.equal(reads("mask"), null);
-    story.loaded("reading", reading);
+
+    // Switching to Pixels runs only the pixel mask, never outline analysis.
     story.send({ _tag: "ViewChosen", view: "pixels" });
     settleKept(story, { view: "pixels" });
+    assert.equal(reads("reading"), null);
     assert.equal(reads("mask"), "/after.png");
     const mask = { url: "data:image/png;base64,bmV3", paper: null };
     story.loaded("mask", mask);
 
-    // While a replacement's frames load, the reading and the mask still read the frames
+    // Turning on outlines while in Slider starts reading; switching to Pixels pauses it
+    // and runs the mask; returning to Pair resumes it on the drawn pair.
+    story.send({ _tag: "ViewChosen", view: "slider" });
+    settleKept(story, {});
+    assert.equal(reads("reading"), null);
+    assert.equal(reads("mask"), null);
+    story.send({ _tag: "OutlinesChanged", outlines: true });
+    settleKept(story, { outlines: true });
+    assert.equal(reads("reading"), "/after.png");
+    assert.equal(reads("mask"), null);
+    story.loaded("reading", reading);
+
+    // While a replacement's frames load, an active reading still reads the frames
     // drawn, and once they load, the replacement's.
     const revised = attrs("/revised.png");
     story.props(props(undefined, "slider", revised));
     assert.equal(reads("capture"), "/revised.png");
     assert.equal(reads("reading"), "/after.png");
-    assert.equal(reads("mask"), "/after.png");
     story.loaded("capture", captureOf(revised));
     assert.equal(reads("reading"), "/revised.png");
+    story.loaded("reading", reading);
+
+    // Switching to Pixels suspends outline analysis even while outlines remain checked,
+    // and replacing the pair in Pixels updates only the mask.
+    story.send({ _tag: "ViewChosen", view: "pixels" });
+    settleKept(story, { view: "pixels", outlines: true });
+    assert.equal(reads("reading"), null);
     assert.equal(reads("mask"), "/revised.png");
-    story.loaded("reading", reading).loaded("mask", mask);
+    story.loaded("mask", mask);
+    const second = attrs("/second.png");
+    story.props(props(undefined, "slider", second));
+    assert.equal(reads("reading"), null);
+    assert.equal(reads("mask"), "/revised.png");
+    story.loaded("capture", captureOf(second));
+    assert.equal(reads("reading"), null);
+    assert.equal(reads("mask"), "/second.png");
+    story.loaded("mask", mask);
+
+    // Returning to Slider runs reading for the replacement; turning outlines off stops it.
+    story.send({ _tag: "ViewChosen", view: "slider" });
+    settleKept(story, { outlines: true });
+    assert.equal(reads("reading"), "/second.png");
+    assert.equal(reads("mask"), null);
+    story.loaded("reading", reading);
+    story.send({ _tag: "OutlinesChanged", outlines: false });
+    settleKept(story, {});
+    assert.equal(reads("reading"), null);
+    story.send({ _tag: "OutlinesChanged", outlines: true });
+    settleKept(story, { outlines: true });
+    assert.equal(reads("reading"), "/second.png");
+    story.loaded("reading", reading);
 
     // A refused pair draws no frames and nothing reads it.
     story.props(props(undefined, "slider", attrs("/wide.png")));
     story.loadFailed("capture", "before is 600px wide and after is 1200px");
     assert.equal(reads("reading"), null);
-    story.send({ _tag: "ViewChosen", view: "slider" });
+    story.send({ _tag: "OutlinesChanged", outlines: false });
     settleKept(story, {});
 
-    // In Scene, Busy stays in view while capture or active mask is waiting, and a
-    // refused pair reports through ShowFailure.
+    // In Scene, Busy stays in view while capture, active reading, or active mask is
+    // waiting, and a refused pair reports through ShowFailure.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
@@ -151,13 +193,13 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(attrs()));
     assert.equal(Scene.children(scene.view, Busy).length, 1);
-    scene.loaded("reading", reading).loaded("mask", mask);
+    scene.loaded("mask", mask);
     assert.deepEqual(Scene.children(scene.view, Busy), []);
     scene.props(props(undefined, "pixels", revised));
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(revised));
     assert.equal(Scene.children(scene.view, Busy).length, 1);
-    scene.loaded("reading", reading).loaded("mask", mask);
+    scene.loaded("mask", mask);
     assert.deepEqual(Scene.children(scene.view, Busy), []);
     scene.expectMount(ReadingRegion({ name: "before" }));
     scene.expectMount(ReadingRegion({ name: "after" }));
@@ -167,6 +209,16 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
       Scene.children(scene.view, ShowFailure).map(({ props }) => props),
       [{ reason: "before is 600px wide and after is 1200px" }],
     );
+
+    const outlined = Scene.start(Shot, props({ outlines: true }));
+    outlined.shared(InKeyScope, false);
+    outlined.shared(ScopeBindings, {});
+    outlined.shared(AdvertisesKeys, true);
+    assert.equal(Scene.children(outlined.view, Busy).length, 1);
+    outlined.loaded("capture", captureOf(attrs()));
+    assert.equal(Scene.children(outlined.view, Busy).length, 1);
+    outlined.loaded("reading", reading);
+    assert.deepEqual(Scene.children(outlined.view, Busy), []);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>

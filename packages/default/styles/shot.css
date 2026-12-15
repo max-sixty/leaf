@@ -465,9 +465,6 @@ lf-shot {
 .lf-shotdiff > span[data-lf-shot-mark="moved"] {
   border-color: var(--lf-accent);
 }
-.lf-shotview:not([data-lf-shot-outlines="true"]) .lf-shotdiff {
-  display: none;
-}
 .lf-shotview[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
   .lf-shotframe
   .lf-shotplane::after {

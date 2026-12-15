@@ -2328,13 +2328,13 @@ def screenshot_slider_before(page: Page) -> None:
     """One source fills the slider while change outlines locate its evidence."""
     screenshot_comparison(page)
     shot = page.locator("#bg-shot")
-    shot.locator(".lf-shotstage[aria-description]").wait_for()
     shot.locator(".lf-shot-views").get_by_text("Slider", exact=True).click()
     divider = shot.get_by_role("slider")
     divider.focus()
     page.keyboard.press("End")
     shot.get_by_role("button", name="Image options").click()
     shot.get_by_role("checkbox", name="Outline changes", exact=True).check()
+    shot.locator(".lf-shotdiff > span").first.wait_for()
     page.keyboard.press("Escape")
     shot.scroll_into_view_if_needed()
 

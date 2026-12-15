@@ -1128,8 +1128,9 @@ const ShowArgs = Schema.Struct({
   settled: Schema.Boolean,
   editors: Schema.Array(Schema.String),
   focusedSample: Schema.Boolean,
-  // The id of the playground's own form, which its fields join (`form=`).
-  form: Schema.String,
+  // The id of the playground's own form, which its fields join (`form=`), or null where
+  // the view draws none, as in a quoted playground.
+  form: Schema.NullOr(Schema.String),
 });
 
 
@@ -1407,7 +1408,7 @@ const showing = (host             , args          , changes                     
           const value = next.values[field.name] ?? null;
           const held = controls.get(field.name) ?? [];
           for (const control of held) {
-            keeps(control, "form", next.form);
+            if (next.form) keeps(control, "form", next.form);
             // The playground keeps this field's words, so a redraw or a reload needn't
             // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
             if (!control.id && held.length === 1)
@@ -1933,7 +1934,7 @@ export const Playground = Html.component({
       settled: model.settled,
       editors: Object.values(model.editors).filter((id)               => id !== null),
       focusedSample: model.focusedSample,
-      form,
+      form: interactive ? form : null,
     });
     return drawRoot(h, (root) =>
       root

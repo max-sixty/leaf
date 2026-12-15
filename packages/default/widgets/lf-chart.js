@@ -135,8 +135,11 @@ const Message = UiSchema.TaggedEnum({
 });
 
 
-// The browser's module map loads the bundle once and hands every later import the same.
-const loadPlot = ()                      => import("/vendor/plot.esm.js");
+// Every drawing awaits the one promise the first load made. In Chromium and Firefox an
+// `import()` call resumes its caller a task later even once the bundle has loaded, so a
+// redraw would paint a frame after the resize that asked for it.
+let plotReady                                 ;
+const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
 // Focus landing on the chart's own element, as Leaf's reading of where the user is
 // tells it.

@@ -39,7 +39,10 @@ import { labelWords } from "/runtime/lib/words.js";
 // classic track consume this same padding, retaining 1px around the marks.
 const drawingPadding = 16;
 
-const loadRenderer = () => import("/vendor/pele.esm.js");
+// Every diagram awaits the one promise the first load made, since in Chromium and Firefox
+// an `import()` call resumes its caller a task later even once the bundle has loaded.
+let rendererReady                                                           ;
+const loadRenderer = () => (rendererReady ??= import("/vendor/pele.esm.js"));
 
 // For `maxWidth`, Pele turns a left-to-right flowchart and tightens its spacing, but
 // keeps Mermaid's 120px wrapping width for its labels, so a top-down flowchart with a

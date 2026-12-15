@@ -673,3 +673,41 @@ test("a preset's word is the same drawn and read from its Source", async () => {
     pg.close();
   }
 });
+
+test("a quoted playground's fields join no form, so a value its share sets reaches them", async () => {
+  // A quoted playground draws no form of its own. A field naming one that isn't there
+  // would fall out of the fields the playground reads and writes after its first sync.
+  adoptRegistry({
+    "lf-playground": {},
+    "lf-playground-output": {},
+    "lf-pg-probe": {},
+    "lf-sample": { exhibit: { when: { interactive: [false] } } },
+    $modules: { "lf-playground": true, "lf-pg-probe": true },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<lf-sample><lf-playground id="quoted-share">
+    <input name="tone" value="quiet">
+    <lf-playground-output><output for="tone"></output></lf-playground-output>
+    <lf-pg-probe id="quoted-share-probe"></lf-pg-probe>
+  </lf-playground></lf-sample>`;
+  const tree = mountTree(container, walkSource(tpl.content));
+  try {
+    await settled();
+    const field = /** @type {HTMLInputElement} */ (
+      container.querySelector('input[name="tone"]')
+    );
+    assert.equal(field.disabled, true);
+    assert.equal(field.getAttribute("form"), null);
+    const probe = probes.get("quoted-share-probe");
+    assert.ok(probe, "the quoted playground's probe mounted");
+    probe.send(ProbeMsg.SetValues({ values: { tone: "loud" } }));
+    await settled();
+    assert.equal(container.querySelector("output")?.textContent, "loud");
+    assert.equal(field.value, "loud");
+  } finally {
+    tree.close();
+    container.remove();
+  }
+});

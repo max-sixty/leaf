@@ -19,14 +19,15 @@
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
-   or its right edge where their text's `direction` is right-to-left (`direction`);
-   without a passage, its place starts at `clear`'s left edge. Under or over, a card's
-   place keeps room for the measure (`--lf-thread-card`), or the boundary's width where
-   that is narrower, running from `column` the way the words read, so where it would
-   carry the card past the boundary's edge it stands further in rather than narrowing
-   (`place-under-or-over`). A slim box or card stands at the end of that place nearer
-   the quoted words' first character, or nearer the element's left edge on a whole
-   element, and widens toward the other end, so the comment box stands where its card
+   or its right edge where their text's `direction` is right-to-left (`direction`).
+   Under or over, a card's place keeps room for the measure (`--lf-thread-card`), or the
+   boundary's width where that is narrower, running from `column` the way the words
+   read, so where it would carry the card past the boundary's edge it stands further in
+   rather than narrowing (`place-under-or-over`). Without a passage, it starts at
+   `clear`'s left edge, or ends at the boundary's right edge where the element is
+   `cramped` (below). A slim box or card stands at the end of that place nearer the
+   quoted words' first character, or on a whole element at whichever edge its place is
+   set from, and widens toward the other end, so the comment box stands where its card
    will. `margin` is where across the page the margin row for it stands, or would stand
    in the rail once its thread is sent (margin-layout.js, `marginSpot`), or nothing
    where no row stands and its rows would be pins. A caller requesting window placement
@@ -86,9 +87,15 @@
    with `clear` under or over; held in beside an element, or a whole block's words,
    whose top has scrolled away, it stands in the window's plane. Arrival and departure use this same attachment
    limit, including the first placement: an offscreen target carries its surface into
-   view as scrolling approaches it. A surface that outgrows the room on its side slides
-   inside the boundary, over its passage or element if it must, and once it fills the
-   boundary scrolls its own content. Only `makeRoom` scrolls, for a card opening under
+   view as scrolling approaches it. Under or over, where the boundary is at least
+   `LEAST_CAPPED_HEIGHT` taller than `extent` and the gap (`clearHeight`), `fit` is
+   offered no more than that difference at every placement. So a scroll that shows more
+   room never grows the card, and `makeRoom` can always scroll a card that tall clear of
+   its subject. The comment box takes its whole room either way
+   (composing/floating-response.js). Where the boundary holds less (`cramped`), a
+   surface that outgrows the room on its side slides inside the boundary, over its
+   passage or element if it must, and once it fills the boundary scrolls its own
+   content. Only `makeRoom` scrolls, for a card opening under
    or over its target (`size-page-still`). A surface is opening until it first
    stands. The first move Leaf then starts, before any later input, in its scroller or
    a box inside it that carries its subject (dom/scrolling.js, `scrollStarts`) opens it
@@ -146,14 +153,25 @@
    window had kept it as it shrank, which a press holding its foot undid; and a floor
    in the rewrite for that one cause of shrinking.
 
-   The comment box's frame reserves its card's head and reply rows around the editor,
-   unpainted, and the boundary holds all of it, as it holds the card, so the card Send
-   grows out of the field (annotation-chrome.css) stands where the frame stood and no
-   word moves. Near the window's foot the field therefore rises while room still shows
-   below it. Rejected: letting the reserved row the box grows toward stand past the
-   window's edge, which kept the words still while typing but moved them at
-   Send by that row; and painting the frame as the card while it is written,
-   which left Send nothing to grow.
+   The comment box's frame reserves its card's header and reply rows around the field
+   as transparent padding (`--lf-comment-frame-top` and `--lf-comment-frame-bottom` in
+   `chrome.css`, applied in `annotation-chrome.css`). Placement clamps the whole frame
+   inside the boundary just as it clamps the card, so the card that Send opens stands
+   in the same rectangle and the typed words stay stationary. Near the bottom of the
+   window (including above the floating panel), clamping the full frame pins its bottom
+   edge to the boundary. Adding lines then shifts the field upward while the unpainted
+   reply row still looks empty below it, and clamping can pull the field up onto the
+   target's bottom edge. The maintainer chose to keep this unpainted frame despite
+   those downsides so typed words do not move at Send. Rejected alternatives:
+   - Dropping the transparent padding (and gliding the card into bounds during Send's
+     `cardMotion` in `thread-preview.js`), which uses the empty edge space while typing
+     and clamps onto nearby targets less often, but moves the typed words at Send near
+     viewport edges or when placed above or below a target.
+   - Letting the reserved row on the growing edge overhang the boundary, which lets the
+     field grow into that space while typing, but adds overhang bookkeeping and still
+     moves the typed words at Send by that row.
+   - Painting the frame as the card while writing, which removes the unexplained empty
+     space, but adds visual weight before Send and leaves Send nothing to expand.
 
    Send hands the editor's frame to the card (`adopt`). Its next choice keeps the
    frame's side, the inline edge it held and where that edge stood, where the boundary
@@ -170,11 +188,13 @@
    belongs to the preview's lifetime (`thread-preview.js`).
 
    The maintainer approved the user-visible placement behavior this module shares with
-   `thread-preview.js`: typing-width growth and slim-to-wide card widening (`size-width`),
-   split growth around the reply box (`under`, `stood`, `rises`), and inner `data-bound`
-   block clipping (`room-block`). That approval covers the user-visible outcome, not the
-   implementation; a simpler design that preserves the same behavior can replace this
-   code.
+   `thread-preview.js`: the comment box's unpainted card-sized frame, typing-width growth
+   and slim-to-wide card widening (`size-width`), split growth around the reply box
+   (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
+   under/over height capping when at least `LEAST_CAPPED_HEIGHT` clears the subject with
+   right-edge alignment otherwise (`place-under-or-over`, `size-grows-away`). That approval
+   covers the user-visible outcome, not the implementation; a simpler design that
+   preserves the same behavior can replace this code.
 
    Every box here is a client rectangle. Floating UI works in the surface's positioning
    space, which a transformed ancestor scales, so each length crosses by the reference's
@@ -430,6 +450,10 @@ const NO_ROOM: MarkRoom = { left: 0, top: 0, right: 0, bottom: 0 };
 // and its controls over a few lines, which the room under the words must reach for a
 // touch screen to prefer it, and a reading region must show for a surface to stand in it.
 export const LEAST_HEIGHT = 96;
+// The least clear height under or over a subject that a thread card caps to rather than
+// taking the room's full height (and aligning a whole-element surface to the room's
+// right edge): enough to show a card header, message content, and the reply box.
+export const LEAST_CAPPED_HEIGHT = 320;
 const AXES: readonly ("x" | "y")[] = ["x", "y"];
 
 // The room both surfaces stand in: the part of the window the page shows, within the
@@ -806,9 +830,10 @@ export const attachedEdge = (side: Side): "top" | "foot" =>
    A surface narrower than the measure, as the box and a slim card are, widens with its
    words away from the inline edge the placement holds (`holds`, `size-width`), in the
    same way wherever it stands: beside its subject, the edge facing it; under or over,
-   the end of its place nearer the quoted words or the element's left edge, a place
-   that reserves the measure's width (`place-under-or-over`); carried, its left edge
-   where the user dropped it; with nothing to stand by, the room's left edge. So a
+   the end of its place nearer the quoted words, or on a whole element its left edge or
+   the room's right edge where the element is `cramped`, a place that reserves the
+   measure's width (`place-under-or-over`); carried, its left edge where the user
+   dropped it; with nothing to stand by, the room's left edge. So a
    change of its room moves its far edge and never carries it across the words it
    comments on. Held by the edge its words end at, its words move as it widens. A first
    line typed into the box then slides the words before the caret toward its start,
@@ -933,10 +958,18 @@ export function commentPlacement() {
     // measure, or the boundary's width where that is narrower.
     const span = (scale: { x: number }) =>
       Math.min(cardMeasure() * scale.x, boundary.width);
-    const start = column ?? box.left;
+    const clearHeight =
+      across && !unanchored
+        ? boundary.height - (extent ?? clear).height - gap
+        : Infinity;
+    const cramped = clearHeight < LEAST_CAPPED_HEIGHT;
+    const rightEdge = column === null && cramped;
+    const start = column ?? (rightEdge ? boundary.right : box.left);
     const inlineStart = (scale: { x: number }) =>
       clamp(
-        column !== null && direction === "rtl" ? column - span(scale) : start,
+        (column !== null && direction === "rtl") || rightEdge
+          ? start - span(scale)
+          : start,
         boundary.left,
         boundary.right - span(scale),
       );
@@ -1135,7 +1168,11 @@ export function commentPlacement() {
             Math.min(minimumWidth, boundary.width) / scale.x,
             lane(scale) / scale.x,
           ),
-          height: rises ? shown.height / scale.y : state.availableHeight,
+          height: rises
+            ? shown.height / scale.y
+            : cramped
+              ? state.availableHeight
+              : Math.min(state.availableHeight, clearHeight / scale.y),
           room: shown,
           stationary,
           stood,

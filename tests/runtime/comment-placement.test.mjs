@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  LEAST_CAPPED_HEIGHT,
   LEAST_HEIGHT,
   commentBoundary,
   commentPlacement,
@@ -710,10 +711,86 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   // Starting 200px from the room's left edge, they are nearer the start of a place
   // the room holds there.
   assert.deepEqual(await stands(wide, 208, "rtl"), ["bottom", "left", 8]);
-  // On the whole paragraph it starts at the paragraph's left edge.
+  // On the whole paragraph it starts at the paragraph's left edge when at least
+  // LEAST_CAPPED_HEIGHT clears it, and ends at the room's right edge when cramped.
   assert.deepEqual(await stands(wide), ["bottom", "left", 40]);
+  const cramped = block(40, 1240, 180, 700);
+  assert.deepEqual(await stands(cramped), ["bottom", "right", 972]);
+  // A quoted passage on a cramped block still aligns to its words.
+  assert.deepEqual(await stands(cramped, 100), ["bottom", "left", 100]);
   // With nothing to stand by, it starts at the room's edge.
   assert.deepEqual(await stands(null), ["bottom", "left", 8]);
+});
+
+test("under or over caps height to clear room when at least LEAST_CAPPED_HEIGHT fits, even after scroll", async () => {
+  const ui = await import("/vendor/floating-ui.esm.js");
+  const held = { name: "held", fn: ({ rects }) => ({ data: rects.floating }) };
+  const placeAt = async (card, room, clear, floatingHeight) => {
+    let offeredHeight = 0;
+    const seat = card.choose({
+      clear,
+      room: paragraph,
+      boundary: room,
+      element: subject,
+      scroller: scroller(1000),
+      coarse: false,
+    });
+    const { reference, placement, middleware } = seat.options(ui, {
+      clear,
+      room: paragraph,
+      row: clear.top,
+      boundary: room,
+      fit({ height }) {
+        offeredHeight = Math.round(height);
+      },
+    });
+    const answer = await ui.computePosition(
+      { getBoundingClientRect: () => reference },
+      document.body,
+      {
+        placement,
+        middleware: [...middleware, held],
+        platform: windowPlatform(() => ({ width: 592, height: floatingHeight })),
+        strategy: "fixed",
+      },
+    );
+    card.landed(answer);
+    return { side: seat.side, x: Math.round(answer.x), offeredHeight };
+  };
+
+  // 960x1000-like room (height 926) over a 409px block: clearHeight = 501 >= 320.
+  const tallRoom = windowBoundary(8, 8, 944, 926);
+  const card = commentPlacement();
+  const opened = await placeAt(card, tallRoom, block(120, 720, 525, 934), 501);
+  assert.equal(opened.side, "top");
+  assert.equal(opened.x, 120);
+  assert.equal(opened.offeredHeight, 501);
+  // Once the page scrolls the block 250px down, 750px shows above it, and the card is
+  // still offered 501px.
+  const scrolledUp = await placeAt(card, tallRoom, block(120, 720, 775, 1184), 501);
+  assert.equal(scrolledUp.offeredHeight, 501);
+
+  // Right at LEAST_CAPPED_HEIGHT (clearHeight = 320), the card caps; 1px tighter, it is
+  // offered the full room height uncapped and aligns to the room's right edge.
+  const atFloorHeight = 409 + 16 + LEAST_CAPPED_HEIGHT;
+  const atFloor = await placeAt(
+    commentPlacement(),
+    windowBoundary(8, 8, 1264, atFloorHeight),
+    block(280, 720, 196, 605),
+    LEAST_CAPPED_HEIGHT,
+  );
+  assert.equal(atFloor.offeredHeight, LEAST_CAPPED_HEIGHT);
+  assert.equal(atFloor.x, 280);
+
+  const tightHeight = atFloorHeight - 1;
+  const tight = await placeAt(
+    commentPlacement(),
+    windowBoundary(8, 8, 1264, tightHeight),
+    block(280, 720, 196, 605),
+    tightHeight,
+  );
+  assert.equal(tight.offeredHeight, tightHeight);
+  assert.equal(tight.x, 1272 - 592);
 });
 
 test("a surface under words near a line's end crosses a sideways scroll with them", async () => {

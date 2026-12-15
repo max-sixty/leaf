@@ -122,11 +122,7 @@ import {
 } from "../records/projection/authored.js";
 import { getService } from "../base/document-context.js";
 import { draftAtom, widgetDraft } from "../records/drafts.js";
-import {
-  activeViewId,
-  matchesSourceSelector,
-  sourceViewMemberId,
-} from "../records/views.js";
+import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
   decisionFor,
@@ -390,9 +386,7 @@ const seatExternalAtom = Atom.family(
         get(replaysAtom) > 0 && rawState
           ? Equal.byReferenceUnsafe({ ...rawState })
           : rawState;
-      const activeView = decl?.views
-        ? activeViewId(get, id, node.children, decl.views.members)
-        : undefined;
+      const activeView = decl?.views ? activeViewId(get, id, node.children) : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps                          = {};
@@ -930,15 +924,9 @@ const drawLoadingAuthored =      (
   authoredChildren                       ,
   activeView                           ,
 ) => {
-  const memberSelector = registry[root.source.tag]?.views?.members;
   let first = true;
   const children = standInSource(authoredChildren, unloaded).map((child) => {
-    if (
-      typeof child === "string" ||
-      !memberSelector ||
-      !matchesSourceSelector(child, memberSelector)
-    )
-      return drawSource(h, child);
+    if (typeof child === "string" || !child.view) return drawSource(h, child);
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {

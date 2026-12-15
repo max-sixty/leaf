@@ -411,8 +411,8 @@ export function createSelectionComposer({
   // (comment-bar.ts): they stay open while the user is in the bar, back in its field, and
   // close as focus leaves the bar. The close is the kit's focus-out, so it leaves the user
   // where focus went rather than handing them back to the field.
-  const leaveResponseOptions = () => {
-    if (!currentLocationIn(readAtom, commentBox()?.bar ?? null)) closeResponseOptions();
+  const leaveResponseOptions = (get: AtomRead) => {
+    if (!currentLocationIn(get, commentBox(get)?.bar ?? null)) closeResponseOptions();
   };
 
   const toggleOptions = (method: OptionsOpen["method"] = "keyboard") =>

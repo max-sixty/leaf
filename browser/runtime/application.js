@@ -194,7 +194,7 @@ function createApplication({
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
     closeOptions: () => responseSurface.bar.closeOptions(),
-    leaveOptions: () => responseSurface.bar.leaveOptions(),
+    leaveOptions: (get) => responseSurface.bar.leaveOptions(get),
     react: (emoji) => reactions.reactOnBar(emoji),
   });
   let targets                                       ;

@@ -28,6 +28,7 @@
    They stay open while the user goes back to the field, and close on a press outside
    them, on Escape from anywhere in the bar, and as focus leaves the bar. */
 import {
+  AtomRegistry,
   Command,
   Component,
   Context,
@@ -360,7 +361,7 @@ export class CommentBox extends Context.Service<
     pressRest: () => unknown;
     pressSuggest: () => unknown;
     closeOptions: () => unknown;
-    leaveOptions: () => unknown;
+    leaveOptions: (get: AtomRead) => unknown;
     react: (emoji: string) => unknown;
   }>
 >()("leaf/CommentBox") {}
@@ -379,13 +380,15 @@ class PressBar extends Command.Service<PressBar>()("CommentBar.press", {
 const pressLayer = PressBar.toLayer(
   Effect.gen(function* () {
     const box = yield* CommentBox;
+    const registry = yield* AtomRegistry.AtomRegistry;
     return ({ press, emoji }) =>
       Effect.sync(() => {
         if (press === "comment") box.pressComment();
         else if (press === "rest") box.pressRest();
         else if (press === "suggest") box.pressSuggest();
         else if (press === "close-options") box.closeOptions();
-        else if (press === "leave-options") box.leaveOptions();
+        else if (press === "leave-options")
+          box.leaveOptions((atom) => registry.get(atom));
         else box.react(emoji);
       });
   }),

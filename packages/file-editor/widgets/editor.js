@@ -4,7 +4,7 @@
 
 
 
-import { leafEditorView } from "/runtime/widget-api.js";
+import { focusDestination, leafEditorView } from "/runtime/widget-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { hangColumns, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 import * as codemirror from "/vendor/file-editor.esm.js";
@@ -359,6 +359,47 @@ export function mergeFileText(base        , ours        , theirs        ) {
     .toString();
 }
 
+// Where `goToLine` put the caret, until the caret moves or the view scrolls. A reveal
+// of the caret meanwhile keeps it in the middle of the view: CodeMirror scrolls once a
+// frame, to the last request, and a link's landing asks to reveal the caret just after
+// the line is placed, which at the nearest edge left the line at the editor's foot.
+// Once the view has scrolled, by the centring or the reader, a reveal, as on a resize,
+// takes the nearest edge and keeps the reader's place.
+const centre = StateEffect.define        ();
+const centred = StateField.define        ({
+  create: () => -1,
+  update: (at, transaction) => {
+    for (const effect of transaction.effects)
+      if (effect.is(centre)) return effect.value;
+    return transaction.selection && transaction.state.selection.main.head !== at
+      ? -1
+      : at;
+  },
+});
+const scrolledFromCentre = EditorView.domEventHandlers({
+  scroll(_event, view) {
+    if (view.state.field(centred) !== -1) view.dispatch({ effects: centre.of(-1) });
+  },
+});
+// Bring the caret into the editor's view: its room may have shrunk under the caret
+// while the reader stood elsewhere.
+const revealCaret = (view            ) => {
+  const head = view.state.selection.main.head;
+  view.dispatch({
+    effects: EditorView.scrollIntoView(head, {
+      y: head === view.state.field(centred, false) ? "center" : "nearest",
+    }),
+  });
+};
+/** Put the reader back in the text of the editor `box` holds, with its caret in view,
+ *  as a landing on the file editor does. */
+export function returnToEditor(box             ) {
+  const view = EditorView.findFromDOM(box);
+  if (!view) return;
+  focusDestination(view.contentDOM, "return");
+  revealCaret(view);
+}
+
 /** Create a file editor. External text changes use CodeMirror transactions,
  * mapping selection through the dependency's diff. Taking in text written elsewhere,
  * followed or merged, starts a new undo history (`writeFromElsewhere`). */
@@ -396,25 +437,21 @@ export function createEditor(
   let shownHint = "";
   let readonly = readOnly,
     conflict = original,
-    replacing = false,
-    // Where `goToLine` put the caret, until the caret moves or the view scrolls. A
-    // reveal of the caret meanwhile keeps it in the middle of the view: CodeMirror
-    // scrolls once a frame, to the last request, and a link's landing asks to reveal
-    // the caret just after the line is placed, which at the nearest edge left the line
-    // at the editor's foot. Once the view has scrolled, by the centring or the reader,
-    // a reveal, as on a resize, takes the nearest edge and keeps the reader's place.
-    centred = -1;
+    replacing = false;
   const readonlyExtension = () => [
     EditorState.readOnly.of(readonly),
     EditorView.editable.of(!readonly),
     EditorView.contentAttributes.of({
       "aria-readonly": String(readonly),
-      ...(readonly ? { tabindex: "0" } : {}),
+      // Focusable read-only or not, so a reader put in the text stays there as it
+      // starts taking their typing.
+      tabindex: "0",
     }),
   ];
-  const state = (value        ) =>
-    EditorState.create({
-      doc: value,
+  const view = new LeafEditorView({
+    parent,
+    state: EditorState.create({
+      doc: text,
       extensions: [
         undoHistory.of(history()),
         written,
@@ -461,18 +498,14 @@ export function createEditor(
               allowInlineDiffs: true,
               gutter: false,
             }),
-        EditorView.domEventHandlers({
-          scroll() {
-            centred = -1;
-          },
-        }),
+        centred,
+        scrolledFromCentre,
         EditorView.updateListener.of((update) => {
-          if (update.selectionSet && update.state.selection.main.head !== centred)
-            centred = -1;
           if (update.docChanged && !replacing) onChange?.(update.state.doc.toString());
         }),
       ],
-    });
+    }),
+  });
   // Take the text through `changes`, written elsewhere (`writeFromElsewhere`).
   const write = (changes           , mark          ) => {
     replacing = true;
@@ -489,19 +522,10 @@ export function createEditor(
     if (value === view.state.doc.toString()) return;
     write(changesBetween(view.state.doc.toString(), value), mark);
   };
-  const view = new LeafEditorView({ state: state(text), parent });
-  const revealCaret = () => {
-    const head = view.state.selection.main.head;
-    view.dispatch({
-      effects: EditorView.scrollIntoView(head, {
-        y: head === centred ? "center" : "nearest",
-      }),
-    });
-  };
   const resize =
     original === null
       ? sizeObserver(() => {
-          if (view.hasFocus) revealCaret();
+          if (view.hasFocus) revealCaret(view);
         })
       : null;
   resize?.observe(view.scrollDOM);
@@ -538,9 +562,6 @@ export function createEditor(
       readonly = value;
       view.dispatch({ effects: editable.reconfigure(readonlyExtension()) });
     },
-    get contentDOM() {
-      return view.contentDOM;
-    },
     set language(value                  ) {
       if (shownLanguage === value) return;
       shownLanguage = value;
@@ -561,15 +582,11 @@ export function createEditor(
     goToLine(number        ) {
       const doc = view.state.doc;
       const { from } = doc.line(Math.min(Math.max(1, number), doc.lines));
-      centred = from;
       view.dispatch({
         selection: { anchor: from },
-        effects: EditorView.scrollIntoView(from, { y: "center" }),
+        effects: [centre.of(from), EditorView.scrollIntoView(from, { y: "center" })],
       });
     },
-    // Bring the caret into the editor's view, as a landing on the editor does: its room
-    // may have shrunk under the caret while the reader stood elsewhere.
-    revealCaret,
     destroy() {
       resize?.disconnect();
       view.destroy();

@@ -162,7 +162,7 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
     min-height: 0;
   }
   /* Each file's editor fills the editing room; only the open file's shows. */
-  :scope .lf-file-editor-text {
+  :scope :is(.lf-file-editor-text, .lf-file-editor-host) {
     height: 100%;
   }
   /* The comparison opens only on the reader's Compare, below the editor, and the view's

@@ -127,7 +127,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { colouredAs, createEditor, mergeFileText } from "./editor.js";
+import { colouredAs, createEditor, mergeFileText, returnToEditor } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -172,10 +172,11 @@ const OpenFile = Schema.Struct({
   comparing: Schema.Boolean,
   recovering: Schema.Boolean,
   generation: Schema.Number,
-});
-const Adoption = Schema.Struct({
-  text: Schema.String,
-  kind: Schema.Literals(["replace", "follow"]),
+  // Where the file's words came from, which says how its editor takes them: the
+  // reader's own typing, which the editor holds already; a version written elsewhere,
+  // which it follows, marking the lines that changed; or a first reading or the file
+  // version the reader chose, which it takes in place, marking none.
+  taken: Schema.Literals(["typed", "follow", "replace"]),
 });
 type OpenFile = typeof OpenFile.Type;
 type Snapshot = typeof Snapshot.Type;
@@ -198,13 +199,11 @@ const Model = Schema.Struct({
   closed: Schema.Record(Schema.String, OpenFile),
   opening: Schema.Boolean,
   initialRead: Schema.Literals(["waiting", "loading", "done"]),
-  adoptions: Schema.Record(Schema.String, Adoption),
   jump: Schema.NullOr(Jump),
   shown: Schema.NullOr(Shown),
   sequence: Schema.Number,
   typing: Schema.Boolean,
   heldText: Schema.NullOr(Schema.String),
-  returned: Schema.NullOr(Schema.Number),
   // The status control focus stands on, as its own focus events tell.
   on: ReturnFrom,
   visible: Schema.NullOr(Schema.Boolean),
@@ -224,6 +223,7 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   VisibilityChanged: { visible: Schema.Boolean },
   Asked: { id: Schema.Number, key: Schema.String },
   Jumped: { id: Schema.Number },
+  Landed: {},
   Read: { binding: Schema.String, current: Snapshot },
   Saved: { binding: Schema.String, saved: SaveResult },
   RequestFailed: { binding: Schema.String, message: Schema.String },
@@ -293,6 +293,7 @@ function initialFile(binding: string, draft: typeof Draft.Type | undefined): Ope
     comparing: false,
     recovering: Boolean(draft),
     generation: 0,
+    taken: "replace",
   };
 }
 
@@ -488,23 +489,25 @@ function retry($: Update, returnFrom: ReturnFrom) {
   );
 }
 
-function adopt(file: OpenFile, base: Snapshot, text: string): OpenFile {
-  return { ...file, base, latest: null, text };
+function adopt(
+  file: OpenFile,
+  base: Snapshot,
+  text: string,
+  taken: "follow" | "replace",
+): OpenFile {
+  return { ...file, base, latest: null, text, taken };
 }
 
 function merge(file: OpenFile, current: Snapshot): OpenFile {
   const text = file.base && mergeFileText(file.base.text, file.text, current.text);
-  return text === null ? { ...file, latest: current } : adopt(file, current, text);
+  return text === null
+    ? { ...file, latest: current }
+    : adopt(file, current, text, "follow");
 }
 
 // Arrange the next request only after settling the old one. The revision of a
 // receipt is the submitted snapshot's, even if the reader has typed newer words.
-function ended(
-  $: Update,
-  file: OpenFile,
-  next: OpenFile,
-  adoption?: typeof Adoption.Type,
-) {
+function ended($: Update, file: OpenFile, next: OpenFile) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
   const slow = next.slow && dirty(next) && !next.failure && !next.latest;
@@ -515,9 +518,11 @@ function ended(
     request: null,
     comparing: Boolean(next.latest && next.comparing),
   };
-  const commands: (FileCommand | Command.Interrupt)[] = [
-    Command.interrupt(WaitForFile, { binding: file.binding }),
-  ];
+  const commands: (
+    | FileCommand
+    | Command.Interrupt
+    | ReturnType<typeof ReturnToEditor.make>
+  )[] = [Command.interrupt(WaitForFile, { binding: file.binding })];
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
     commands.push(announce("Changes saved."));
   // Each failed request is news. A disk version already announced is still the
@@ -544,29 +549,24 @@ function ended(
     );
   }
   let updated = withFile(model, settled);
-  if (adoption)
-    updated = {
-      ...updated,
-      adoptions: { ...updated.adoptions, [file.binding]: adoption },
-    };
   if (file.binding === props.bindings[0]) updated = { ...updated, initialRead: "done" };
   if (open) {
     updated = {
       ...updated,
       opening: false,
       heldText: model.typing ? model.heldText : published(settled),
-      // Where focus still stands on the status control the request came from, as the
-      // reply arrives and before its draw can hide the control, the user goes back to
-      // the editor.
-      returned:
-        file.request?.returnFrom &&
-        file.request.returnFrom === model.on &&
-        (file.request.returnFrom === "retry"
-          ? !settled.failure || Boolean(settled.latest)
-          : !settled.latest)
-          ? file.request.id
-          : model.returned,
     };
+    // Where focus still stands on the status control the request came from, as the
+    // reply arrives and before its draw can hide the control, the user goes back to the
+    // editor.
+    if (
+      file.request?.returnFrom &&
+      file.request.returnFrom === model.on &&
+      (file.request.returnFrom === "retry"
+        ? !settled.failure || Boolean(settled.latest)
+        : !settled.latest)
+    )
+      commands.push(ReturnToEditor.make());
   }
   // An owed read has priority over another save, provided the draft isn't held by
   // a conflict or failure. The delay for later typing is still independent.
@@ -702,13 +702,6 @@ export const FileEditor = Html.component({
       sequence: 0,
       typing: false,
       heldText: drafts[binding]?.text ?? null,
-      adoptions: Object.fromEntries(
-        Object.entries(drafts).map(([key, { text }]) => [
-          key,
-          { kind: "replace", text },
-        ]),
-      ),
-      returned: null,
       on: null,
       visible: null,
       menuOpen: false,
@@ -748,7 +741,12 @@ export const FileEditor = Html.component({
     Typed: ($, { binding, text }) => {
       const file = fileFor($.model, binding);
       if (!file || file.text === text) return $;
-      const next = { ...file, text, generation: file.generation + 1 };
+      const next = {
+        ...file,
+        text,
+        taken: "typed" as const,
+        generation: file.generation + 1,
+      };
       const model = withFile($.model, next);
       const updated = {
         ...model,
@@ -800,8 +798,10 @@ export const FileEditor = Html.component({
     },
     Jumped: ($, { id }) =>
       $.model.jump?.id === id
-        ? $.evolve({ shown: () => ({ id, at: $.model.open.binding }) })
+        ? $.evolve({ jump: null, shown: () => ({ id, at: $.model.open.binding }) })
         : $,
+    // The reader landed on the file editor, which puts them in the open file's text.
+    Landed: ($) => $.run(ReturnToEditor.make()),
     Asked: ($, { id, key }) => {
       const { model, props } = $;
       const [binding = "", line] = key.split(":");
@@ -818,7 +818,6 @@ export const FileEditor = Html.component({
         heldText: published(file),
         jump,
         opening: true,
-        returned: null,
         menuOpen: false,
         choice: 0,
       };
@@ -839,15 +838,13 @@ export const FileEditor = Html.component({
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       let next: OpenFile;
-      let adoption: typeof Adoption.Type | undefined;
       if (
         !file.base ||
         (!file.recovering &&
           !unsettled(file) &&
           file.request.generation === file.generation)
       ) {
-        next = adopt(file, current, current.text);
-        adoption = { text: current.text, kind: file.base ? "follow" : "replace" };
+        next = adopt(file, current, current.text, file.base ? "follow" : "replace");
       } else if (
         current.text === file.text ||
         current.revision === file.base.revision ||
@@ -856,21 +853,14 @@ export const FileEditor = Html.component({
         next = { ...file, base: current, latest: null };
       } else {
         next = merge(file, current);
-        if (!next.latest) adoption = { text: next.text, kind: "follow" };
       }
-      return ended(
-        $,
-        file,
-        { ...next, recovering: false, sent: null, failure: null },
-        adoption,
-      );
+      return ended($, file, { ...next, recovering: false, sent: null, failure: null });
     },
     Saved: ($, { binding, saved }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       const { replace, lost, owedBefore } = file.request;
       let next: OpenFile = { ...file, sent: null, failure: null };
-      let adoption: typeof Adoption.Type | undefined;
       if (!("refused" in saved)) {
         next = { ...next, base: saved, latest: null };
       } else if (saved.current) {
@@ -878,10 +868,7 @@ export const FileEditor = Html.component({
         if (current.text === file.sent || current.text === lost)
           next = { ...next, base: current, latest: null };
         else if (replace) next = { ...next, latest: current };
-        else {
-          next = merge(next, current);
-          if (!next.latest) adoption = { text: next.text, kind: "follow" };
-        }
+        else next = merge(next, current);
       } else {
         next = {
           ...next,
@@ -889,7 +876,7 @@ export const FileEditor = Html.component({
           failure: { kind: "save", message: saved.refused, replace },
         };
       }
-      return ended($, file, next, adoption);
+      return ended($, file, next);
     },
     RequestFailed: ($, { binding, message }) => {
       const file = fileFor($.model, binding);
@@ -952,11 +939,11 @@ export const FileEditor = Html.component({
       );
     },
     UseFile: ($) => {
-      const { open, sequence } = $.model;
+      const { open } = $.model;
       if (!open.latest || open.request)
         return $.run(CloseChoices.make({ restore: true }));
       const taken = {
-        ...adopt(open, open.latest, open.latest.text),
+        ...adopt(open, open.latest, open.latest.text, "replace"),
         failure: null,
         recovering: false,
         comparing: false,
@@ -967,12 +954,6 @@ export const FileEditor = Html.component({
         open: taken,
         heldText: published(taken),
         typing: false,
-        adoptions: {
-          ...$.model.adoptions,
-          [open.binding]: { kind: "replace", text: taken.text },
-        },
-        returned: sequence + 1,
-        sequence: sequence + 1,
         menuOpen: false,
       } satisfies Model;
       const next = taken.owed
@@ -980,6 +961,7 @@ export const FileEditor = Html.component({
         : { model, commands: [] };
       return $.set(next.model).run(
         CloseChoices.make({ restore: false }),
+        ReturnToEditor.make(),
         ...next.commands,
         ...keepDrafts($.model, next.model, $.props),
       );
@@ -998,17 +980,17 @@ const FileTextArgs = {
   keys: Schema.Record(Schema.String, Schema.String),
   readOnly: Schema.Boolean,
   placeholder: Schema.String,
-  // The text the file editor last took in for the file (`adopt`).
-  adoption: Schema.NullOr(Adoption),
-  shown: Schema.Boolean,
+  // The file's words as the file editor holds them, and how the editor takes them
+  // where it holds others.
+  text: Schema.String,
+  taken: OpenFile.fields.taken,
   jump: Schema.NullOr(Jump),
   ready: Schema.Boolean,
-  returned: Model.fields.returned,
 };
 
 /** One file's text: its own CodeMirror editor, which holds the file's text, selection,
- *  undo history and scroll for as long as the file editor stands, shown while the file
- *  is the open one, in the language its path names (`EditorLanguage`). */
+ *  undo history and scroll for as long as the file editor stands, in the language its
+ *  path names (`EditorLanguage`). The file editor shows the open file's. */
 const FileText = Html.component({
   name: "FileText",
   props: Schema.Struct({ ...FileTextArgs, name: Schema.String }),
@@ -1030,16 +1012,14 @@ const FileText = Html.component({
   view: (h) => {
     const { name: _name, ...args } = h.props;
     return h.div
-      .class("lf-file-editor-text")
-      .attr("hidden", args.shown ? undefined : "")
+      .class("lf-file-editor-host")
       .onMount(BindEditor({ ...args, language: loadedLanguage(h.queries.language) }));
   },
 });
 
-// The editor of one file, on the box its FileText draws. Each setting the args name is
-// one the editor compares against its own; text the file editor takes in, a return to
-// the editor and a trip to a line act as each arrives. While the file is the open one,
-// the reader landing on the file editor lands in its text.
+// The editor of one file, on the box its FileText draws. The args are values the
+// editor compares against its own: words it holds already, as the echo of the reader's
+// typing, change nothing. A trip to a line acts as it arrives.
 const BindEditor = Mount.makeStream(
   "BindFileEditor",
   { args: { ...FileTextArgs, language: Schema.NullOr(LanguageExtension) } },
@@ -1048,35 +1028,13 @@ const BindEditor = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message: FileTextMsg) => Queue.offerUnsafe(queue, message);
         const editor = createEditor(node, {
-          text: args.adoption?.text ?? "",
+          text: args.text,
           language: args.language,
           keys: args.keys,
           readOnly: args.readOnly,
           onChange: (text) => send(FileTextMessage.Typed({ text })),
         });
         yield* Effect.addFinalizer(() => Effect.sync(() => editor.destroy()));
-        const view = node.closest("[data-lf-address]");
-        const returnToEditor = () => {
-          focusDestination(editor.contentDOM, "return");
-          editor.revealCaret();
-        };
-        // The args each time `read` of them changes, from the first.
-        const whenChanged = <A>(read: (next: typeof args) => A) =>
-          Stream.changesWith(changes, (a, b) => read(a) === read(b));
-        // The reader landing on the file editor, heard while `shown`.
-        const landings = (shown: boolean) =>
-          shown
-            ? Stream.callback<void>((landed) =>
-                Effect.acquireRelease(
-                  Effect.sync(() =>
-                    onCurrentLocation((at) => {
-                      if (at && at === view) Queue.offerUnsafe(landed, undefined);
-                    }),
-                  ),
-                  (stop) => Effect.sync(stop),
-                ),
-              )
-            : Stream.empty;
         yield* Effect.all(
           [
             Stream.runForEach(changes, (next) =>
@@ -1087,30 +1045,25 @@ const BindEditor = Mount.makeStream(
                 editor.language = next.language;
               }),
             ),
+            // The file's words as they change. Words the reader typed the editor holds
+            // already, so a draw that carries them leaves it alone, even one that
+            // reaches it after their next keystroke.
             Stream.runForEach(
               Stream.drop(
-                whenChanged((next) => next.adoption),
+                Stream.changesWith(
+                  changes,
+                  (a, b) => a.text === b.text && a.taken === b.taken,
+                ),
                 1,
               ),
-              (next) =>
+              ({ text, taken }) =>
                 Effect.sync(() => {
-                  const adoption = next.adoption;
-                  if (adoption?.kind === "follow") editor.follow(adoption.text);
-                  else if (adoption) editor.value = adoption.text;
+                  if (taken === "follow") editor.follow(text);
+                  else if (taken === "replace") editor.value = text;
                 }),
             ),
             Stream.runForEach(
-              Stream.drop(
-                whenChanged((next) => next.returned),
-                1,
-              ),
-              (next) =>
-                Effect.sync(() => {
-                  if (next.shown && next.returned !== null) returnToEditor();
-                }),
-            ),
-            Stream.runForEach(
-              whenChanged((next) => next.jump),
+              Stream.changesWith(changes, (a, b) => a.jump === b.jump),
               ({ jump, ready }) =>
                 Effect.sync(() => {
                   if (!jump) return;
@@ -1118,18 +1071,34 @@ const BindEditor = Mount.makeStream(
                   send(FileTextMessage.Jumped({ id: jump.id }));
                 }),
             ),
-            Stream.runForEach(
-              Stream.switchMap(
-                whenChanged((next) => next.shown),
-                ({ shown }) => landings(shown),
-              ),
-              () => Effect.sync(returnToEditor),
-            ),
           ],
           { concurrency: "unbounded", discard: true },
         );
       }),
     ),
+);
+
+// The open file's box, which a return to the editor puts the reader in.
+const ShownText = Html.ref("FileEditor.shown-text", "div");
+// Put the reader back in the open file's text, with its caret in view.
+const ReturnToEditor = Command.make("ReturnToFileEditor", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const box = Option.getOrNull(yield* refs.lookup(ShownText));
+    if (box instanceof HTMLElement) returnToEditor(box);
+    return Component.noop;
+  }),
+);
+// The reader landing on the file editor, on the node the landing names.
+const HearLanding = Mount.makeStream("HearFileEditorLanding", {}, (node: HTMLElement) =>
+  listenEvents<Msg>((send) => {
+    const stop = onCurrentLocation((at) => {
+      if (at === node) send(Msg.Landed());
+    });
+    return () => {
+      stop();
+    };
+  }),
 );
 
 const CompareVersions = Mount.make(
@@ -1248,6 +1217,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props, language: Extension | 
       .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
       .attr("data-lf-gen", "1")
       .attr("data-lf-address", open.binding)
+      .onMount(HearLanding({}))
       .children(
         model.initialRead === "waiting" && Busy(h, {}),
         h.div.class("lf-file-editor-head").children(
@@ -1344,32 +1314,41 @@ function draw(h: Html.H<Msg>, model: Model, props: Props, language: Extension | 
           .class("lf-file-editor-edit")
           .attr("data-lf-said", "")
           .children(
-            props.bindings.flatMap((binding) => {
+            // The open file stands even where a revision took its binding away.
+            (props.bindings.includes(open.binding)
+              ? props.bindings
+              : [open.binding, ...props.bindings]
+            ).flatMap((binding) => {
               const file = fileFor(model, binding);
-              if (!file || (file !== open && !(binding in model.adoptions))) return [];
               const shown = file === open;
+              if (!file || (!shown && !file.base && !file.text)) return [];
+              const box = h.div
+                .key(binding)
+                .class("lf-file-editor-text")
+                .attr("hidden", shown ? undefined : "");
               return [
-                FileText(h, {
-                  key: binding,
-                  props: {
-                    keys: keys.field,
-                    name: label(props, file),
-                    readOnly: !file.base || !writable,
-                    placeholder: file.base
-                      ? ""
-                      : (file.failure?.message ??
-                        (file.loading ? "Loading file…" : "")),
-                    adoption: model.adoptions[binding] ?? null,
-                    shown,
-                    jump: shown && !model.opening ? model.jump : null,
-                    ready: file.base !== null,
-                    returned: model.returned,
-                  },
-                  onEmit: {
-                    Typed: ({ text }) => Msg.Typed({ binding, text }),
-                    Jumped: ({ id }) => Msg.Jumped({ id }),
-                  },
-                }),
+                (shown ? box.ref(ShownText) : box).children(
+                  FileText(h, {
+                    key: binding,
+                    props: {
+                      keys: keys.field,
+                      name: label(props, file),
+                      readOnly: !file.base || !writable,
+                      placeholder: file.base
+                        ? ""
+                        : (file.failure?.message ??
+                          (file.loading ? "Loading file…" : "")),
+                      text: file.text,
+                      taken: file.taken,
+                      jump: shown && !model.opening ? model.jump : null,
+                      ready: file.base !== null,
+                    },
+                    onEmit: {
+                      Typed: ({ text }) => Msg.Typed({ binding, text }),
+                      Jumped: ({ id }) => Msg.Jumped({ id }),
+                    },
+                  }),
+                ),
               ];
             }),
           ),

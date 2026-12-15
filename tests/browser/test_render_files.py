@@ -454,6 +454,66 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
     consume_browser_errors(page, http_error_console(409))
 
 
+def test_words_typed_after_the_tab_returns_twice_reach_the_file(
+    browser, serve, tmp_path
+):
+    """The reader, writing in a file, leaves the tab and returns twice, which reads the
+    unchanged file each time, then types and clicks the heading: the words they typed
+    stay in the editor, and the next save keeps them."""
+    file = tmp_path / "notes.md"
+    file.write_text("Notes.\n")
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(browser, live_url(url))
+    page.evaluate("""() => {
+      window.lfShown = "visible";
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true, get: () => window.lfShown });
+      Object.defineProperty(document, "hidden", {
+        configurable: true, get: () => window.lfShown === "hidden" });
+    }""")
+    widget = page.locator("lf-file-editor")
+    editor = widget.get_by_role("textbox", name="File contents", exact=True)
+    expect(editor).to_contain_text("Notes.")
+    editor.click()
+    for _ in range(2):
+        page.evaluate("""() => { window.lfShown = "hidden";
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("blur")); }""")
+        rendered(page)
+        # The return draws before its read answers, so the answer lands alone.
+        with hold_routes(
+            page, "**/api/files/notes", when=lambda route: route.request.method == "GET"
+        ) as held:
+            page.evaluate("""() => { window.lfShown = "visible";
+              document.dispatchEvent(new Event("visibilitychange"));
+              window.dispatchEvent(new Event("focus")); }""")
+            holding(page, held, 1, "the read the return sends")
+            rendered(page)
+        wait_until_ready(page)
+    page.keyboard.type("Draft")
+    page.locator("h1").click()
+    rendered(page)
+    expect(editor).to_contain_text("Draft")
+    editor.click()
+    page.keyboard.press("ControlOrMeta+End")
+    with page.expect_response(
+        lambda response: (
+            "/api/files/notes" in response.url
+            and response.request.method == "POST"
+            and "!" in (response.request.post_data or "")
+        )
+    ):
+        page.keyboard.type("!")
+    assert "Draft" in file.read_text()
+
+
 def test_each_file_keeps_its_caret_scroll_and_history_while_another_is_open(
     browser, serve, tmp_path
 ):
@@ -492,12 +552,13 @@ def test_each_file_keeps_its_caret_scroll_and_history_while_another_is_open(
         left, abs=1
     )
     editor.focus()
-    page.keyboard.insert_text(" second")
-    expect(editor.locator(".cm-line").last).to_have_text("first second")
-    page.keyboard.press("ControlOrMeta+z")
-    expect(editor.locator(".cm-line").last).to_have_text("first")
+    # The words typed before the other file opened are still the last to undo.
     page.keyboard.press("ControlOrMeta+z")
     expect(editor.locator(".cm-line").last).to_have_text("")
+    page.keyboard.press("ControlOrMeta+Shift+z")
+    expect(editor.locator(".cm-line").last).to_have_text("first")
+    page.keyboard.insert_text(" second")
+    expect(editor.locator(".cm-line").last).to_have_text("first second")
 
 
 def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_path):
@@ -542,7 +603,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         return [word, null];
       }));
       return [
-        face(document.querySelector("lf-file-editor :not([hidden]) > .cm-editor .cm-content")),
+        face(document.querySelector("lf-file-editor .lf-file-editor-text:not([hidden]) .cm-content")),
         face(document.querySelector(`#code-${lang} pre`)),
       ];
     }"""
@@ -555,7 +616,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         expect(editor).to_contain_text(shown)
         page.wait_for_function(
             """() => document.querySelector(
-              "lf-file-editor :not([hidden]) > .cm-editor .cm-content span[class]")"""
+              "lf-file-editor .lf-file-editor-text:not([hidden]) .cm-content span[class]")"""
         )
         in_editor, in_block = page.evaluate(faces, [words, lang])
         assert all(in_block.values()), in_block

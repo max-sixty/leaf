@@ -1508,9 +1508,8 @@ const pagePlaneRect = (box     , item         , clips           ) =>
 // a screen of the window, and within 600px of being scrolled into each scroller around
 // it, so ordinary scrolling brings the box into layout before it carries the target on
 // screen. A box out of layout costs no layout pass, where boxes hidden beside the shown
-// ones made every pass revisit them all. `nearObserver` maintains the reading for the
-// anchored controls (css-anchors.js, `anchorView`) and paint sets (readings/target-paint-geometry.js,
-// `paintSet`), and starts work a widget holds until the reader nears it
+// ones made every pass revisit them all. `nearObserver` maintains the reading for paint
+// sets (readings/target-paint-geometry.js, `paintSet`), and starts work a widget holds until the reader nears it
 // (readings/presentation.js, `whenNear`); `nearWindow` reads it at once for a first
 // presentation, which cannot wait for the observer's first task. It clips at each
 // scroller exactly, so it calls near only what the observer will, and the observer's

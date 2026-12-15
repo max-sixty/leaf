@@ -705,12 +705,14 @@ function hearTargetChanges(root: Document | ShadowRoot) {
   // Child-list changes in the measured layout can move a target without resizing it,
   // including when native scroll anchoring preserves its viewport position.
   // Hear those changes and target moves at their mutation checkpoint, before paint;
-  // a remove-and-reinsert in one batch is a move, not a departure (`heardPage`).
+  // a remove-and-reinsert in one batch is a move, not a departure (`heardPage`). A
+  // widget that draws its `part` again takes away the part that names a row's anchor in
+  // its tree (dom/css-anchors.js, `namePart`), and the pass that hears it names it again.
   pageChanges.observe(root, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["style", "class", "hidden", "open"],
+    attributeFilter: ["style", "class", "hidden", "open", "part"],
   });
   if (root instanceof ShadowRoot) hearScrollsIn(root);
   // A transition or animation can show a target to the reader, or take it away, with

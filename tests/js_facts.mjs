@@ -312,7 +312,6 @@ const DRESSERS = {
   actionClass: [0, 1],
   selectableOffer: [3, 1],
   selectableAttributes: [2, 1],
-  copyControl: ["role", 0],
   // Presses as an Effect UI view builds them (lib/controls.js): worded (`pressAttributes`)
   // and symbol or mark (`actionPress`).
   pressAttributes: [0, 1],

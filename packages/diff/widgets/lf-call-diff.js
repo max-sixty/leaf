@@ -224,15 +224,6 @@ function locationLink     (
     .children(location.text);
 }
 
-function statusMarker     (h             , record            ) {
-  return h.span
-    .class("lf-call-marker")
-    .attr("aria-hidden", "true")
-    .children(
-      record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
-    );
-}
-
 const RecordRef = strictRef(
   (value         )                      => typeof value === "object" && value !== null,
 );
@@ -265,7 +256,12 @@ const CallRow = Html.component({
       .style({ "--lf-call-rail": `${record.rail.length}ch` })
       .attrs(marks(record, source))
       .children(
-        statusMarker(h, record),
+        h.span
+          .class("lf-call-marker")
+          .attr("aria-hidden", "true")
+          .children(
+            record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
+          ),
         h.span
           .class("lf-call-content")
           .children(
@@ -532,7 +528,6 @@ export const CallDiff = Html.component({
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
                 .attrs(marks(root, source))
                 .children(
-                  statusMarker(h, root),
                   h.span.class("lf-call-body").children(root.label),
                   groupStat(h, [root, ...children]),
                 ),

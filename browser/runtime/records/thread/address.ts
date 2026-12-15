@@ -55,7 +55,7 @@
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
    the message, with no fragment, since a fragment left from an earlier step in the page
    would land the reader there and open the thread beside it. Like a section's link
-   (records/heading-links.js), it keeps the address's other parameters, so it reaches
+   (records/block-controls.js), it keeps the address's other parameters, so it reaches
    the page wherever the address it was copied from does. Rejected: the share address
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */

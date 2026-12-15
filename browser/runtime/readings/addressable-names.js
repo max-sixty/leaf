@@ -155,7 +155,7 @@ function firstIn(node          )                           {
   return null;
 }
 const tagsIn = (selector        )                      => new Set(selector.split(", "));
-const HEADING_TAGS = tagsIn(HEADING);
+export const HEADING_TAGS = tagsIn(HEADING);
 const SUMMARY_TAGS = tagsIn(SUMMARY);
 const CAPTION_TAGS = tagsIn(CAPTIONS);
 const SECTION_TAGS = tagsIn("section, article");

@@ -26,6 +26,7 @@ from render_harness import (
     LONG_PAGE,
     consume_browser_errors,
     draft_control,
+    example_media,
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
@@ -50,7 +51,12 @@ from render_harness import (
     write,
 )
 
-from browser.threads import PANEL_REPLY, open_panel_thread, seed_panel_threads
+from browser.threads import (
+    PANEL_REPLY,
+    open_panel_thread,
+    paste_image,
+    seed_panel_threads,
+)
 from leaf.log import event_log as events_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
@@ -645,8 +651,6 @@ def test_a_picture_pasted_over_a_refused_reply_s_cover_attaches(held_events, ser
     """A picture pasted into a reply box whose refused words came back under the
     refusal's cover is the user coming back to the box: the cover lifts and the picture
     attaches, as it would to an uncovered box."""
-    from browser.threads import paste_image
-    from render_harness import example_media
 
     browser, held = held_events
     url = serve(LONG_PAGE)

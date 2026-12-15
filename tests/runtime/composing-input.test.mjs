@@ -262,7 +262,7 @@ test("a send settling after the field leaves does not resubscribe the detached v
   t.after(() => publishInputHint(null));
   let busy = false;
   let reads = 0;
-  const { row, input, sync } = composer(t, {
+  const { row, input } = composer(t, {
     busy: () => {
       reads++;
       return busy;

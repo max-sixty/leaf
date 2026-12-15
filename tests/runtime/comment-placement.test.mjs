@@ -1086,7 +1086,7 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
   blockEl.checkVisibility = () => true;
   childEl.checkVisibility = () => true;
 
-  // Hold the block as the view that draws it does, so boundedBlockOf(blockEl) knows it.
+  // Hold the block as the view that draws it does, so reading-regions knows it.
   const letGo = holdBound(blockEl, "start", (box) =>
     registerReadingRegion({
       id: "lf-region:bounded-unit-test:bound",
@@ -1400,4 +1400,191 @@ test("commentAttachment falls back contextNode to target when a passage has no d
   });
   assert.equal(place?.contextNode, host);
   assert.equal(place?.column, null);
+});
+
+test("commentBoundary unwraps in-flow and sticky widget scrollers while keeping panes and full-height workspace regions bounded", async (t) => {
+  const { registerReadingRegion } =
+    await import("/runtime/readings/reading-regions.js");
+  const { flowOf } =
+    await import("/runtime/annotations/annotation-overlay/margin-layout.js");
+
+  const origDocWidth = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientWidth",
+  );
+  const origDocHeight = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientHeight",
+  );
+  const origBodyRect = document.body.getBoundingClientRect;
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    get: () => 1440,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    get: () => 900,
+  });
+  document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1440, 900);
+
+  const stops = [];
+  const makeBox = (
+    id,
+    rect,
+    { host, attrs = {}, hostAttrs = {}, style = {}, hostStyle = {} } = {},
+  ) => {
+    const el = document.createElement("div");
+    el.id = id;
+    el.style.overflowY = "auto";
+    for (const [k, v] of Object.entries(style)) el.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    el.getBoundingClientRect = () => new DOMRect(...rect);
+    el.checkVisibility = () => true;
+    const regionHost = host ?? el;
+    if (host) {
+      for (const [k, v] of Object.entries(hostAttrs)) host.setAttribute(k, v);
+      for (const [k, v] of Object.entries(hostStyle)) host.style.setProperty(k, v);
+      host.getBoundingClientRect = () => new DOMRect(...rect);
+      host.checkVisibility = () => true;
+      host.append(el);
+      document.body.append(host);
+    } else {
+      document.body.append(el);
+    }
+    stops.push(
+      registerReadingRegion({ id: `lf-region:${id}:r`, host: regionHost, body: el }),
+    );
+    return { el, host: regionHost };
+  };
+
+  // Sticky toolbar in a full-height split (still unwraps because it is sticky).
+  const workspaceSplit = document.createElement("div");
+  workspaceSplit.style.setProperty("--lf-full-height", "1");
+  document.body.append(workspaceSplit);
+  const toolbarEl = document.createElement("div");
+  toolbarEl.id = "widget-toolbar";
+  toolbarEl.style.overflowY = "auto";
+  toolbarEl.style.position = "sticky";
+  toolbarEl.getBoundingClientRect = () => new DOMRect(24, 490, 900, 210);
+  toolbarEl.checkVisibility = () => true;
+  workspaceSplit.append(toolbarEl);
+  stops.push(
+    registerReadingRegion({
+      id: "lf-region:widget-toolbar:r",
+      host: toolbarEl,
+      body: toolbarEl,
+    }),
+  );
+
+  // In-flow widget-generated pane (e.g. stacked controls bar in a column playground:
+  // no `--lf-full-height: 1`, so it unwraps into the page flow).
+  const inFlowGenPane = makeBox("in-flow-gen-body", [24, 260, 600, 115], {
+    host: document.createElement("div"),
+    hostAttrs: { "data-lf-reading-role": "pane", "data-lf-generated": "" },
+  });
+
+  // Full-height widget-generated pane (e.g. workspace playground preview pane).
+  const fullHeightGenPane = makeBox("workspace-gen-body", [24, 60, 900, 700], {
+    host: document.createElement("div"),
+    hostAttrs: { "data-lf-reading-role": "pane", "data-lf-generated": "" },
+    hostStyle: { "--lf-full-height": "1" },
+  });
+
+  // Full-height side-list tab panel (no `reading-role="pane"`, parent has `--lf-full-height: 1`).
+  const sideTabs = document.createElement("div");
+  sideTabs.style.setProperty("--lf-full-height", "1");
+  document.body.append(sideTabs);
+  const tabPanel = document.createElement("div");
+  tabPanel.id = "side-tab-panel";
+  tabPanel.style.overflowY = "auto";
+  tabPanel.getBoundingClientRect = () => new DOMRect(300, 40, 1100, 820);
+  tabPanel.checkVisibility = () => true;
+  sideTabs.append(tabPanel);
+  stops.push(
+    registerReadingRegion({
+      id: "lf-region:side-tab-panel:panel",
+      host: tabPanel,
+      body: tabPanel,
+    }),
+  );
+
+  // Authored pane (data-lf-reading-role="pane", even without `--lf-full-height: 1`).
+  const authoredPane = makeBox("authored-pane-body", [24, 60, 600, 700], {
+    host: document.createElement("div"),
+    hostAttrs: { "data-lf-reading-role": "pane" },
+  });
+
+  // Workspace body (parent `<main class="layout-workspace">` carries `--lf-full-height: 1`).
+  const workspaceMain = document.createElement("main");
+  workspaceMain.style.setProperty("--lf-full-height", "1");
+  document.body.append(workspaceMain);
+  const workspaceBody = document.createElement("div");
+  workspaceBody.id = "workspace-body";
+  workspaceBody.style.overflowY = "auto";
+  workspaceBody.setAttribute("data-lf-scroll", "layout");
+  workspaceBody.getBoundingClientRect = () => new DOMRect(12, 48, 1416, 840);
+  workspaceBody.checkVisibility = () => true;
+  workspaceMain.append(workspaceBody);
+  stops.push(
+    registerReadingRegion({
+      id: "lf-region:workspace-body:layout",
+      host: workspaceBody,
+      body: workspaceBody,
+    }),
+  );
+
+  t.after(() => {
+    for (const stop of stops) stop();
+    for (const node of [
+      workspaceSplit,
+      sideTabs,
+      workspaceMain,
+      inFlowGenPane.host,
+      fullHeightGenPane.host,
+      authoredPane.host,
+    ])
+      node.remove();
+    if (origDocWidth)
+      Object.defineProperty(document.documentElement, "clientWidth", origDocWidth);
+    if (origDocHeight)
+      Object.defineProperty(document.documentElement, "clientHeight", origDocHeight);
+    document.body.getBoundingClientRect = origBodyRect;
+  });
+
+  // Sticky widget toolbar and in-flow generated controls bar unwrap to page flow, take
+  // window height, and cut only once `at` crosses their edges.
+  for (const [label, el, insideAt, outsideAt, expectedTop] of [
+    ["sticky toolbar", toolbarEl, { x: 100, y: 510 }, { x: 100, y: 480 }, 490],
+    [
+      "in-flow generated pane",
+      inFlowGenPane.el,
+      { x: 100, y: 290 },
+      { x: 100, y: 250 },
+      260,
+    ],
+  ]) {
+    assert.deepEqual(
+      flowOf(el),
+      { blocks: [el], flow: document.scrollingElement },
+      label,
+    );
+    const room = commentBoundary({ scroller: el, at: insideAt });
+    assert.equal(room.height, 900 - 16, label);
+    assert.equal(room.cut, null, label);
+    const cut = commentBoundary({ scroller: el, at: outsideAt });
+    assert.equal(cut.cut?.top, expectedTop, label);
+  }
+
+  // Full-height workspace regions, authored panes, and workspace bodies keep their own room.
+  for (const [label, box, expectedHeight] of [
+    ["full-height generated pane", fullHeightGenPane.el, 700 - 16],
+    ["full-height side-tab panel", tabPanel, 820 - 16],
+    ["authored pane", authoredPane.el, 700 - 16],
+    ["workspace body", workspaceBody, 840 - 16],
+  ]) {
+    assert.deepEqual(flowOf(box), { blocks: [], flow: box }, label);
+    const room = commentBoundary({ scroller: box, at: { x: 400, y: 200 } });
+    assert.equal(room.height, expectedHeight, label);
+    assert.notEqual(room.cut, null, label);
+  }
 });

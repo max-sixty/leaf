@@ -911,7 +911,12 @@ export function createThreadDestinations({
     !thread.resolved &&
     (surfaceFocusTarget(get, thread.id, { part: "thread" }) !== null ||
       Boolean(preview?.stands(get, thread.key)));
-  type Placement = { readonly key: string; readonly to: "page" | "primary" };
+  // The thread, by its key and its logged id, and where it goes.
+  type Placement = {
+    readonly key: string;
+    readonly id: string;
+    readonly to: "page" | "primary";
+  };
   // Where Leaf moves an open thread it placed (the header): the thread the card holds
   // goes to the primary where the card can't stand it, unless a seat takes it, which the
   // thread pass carries the user to (focus.js, `holdThreadPlace`); the thread Leaf placed
@@ -924,14 +929,14 @@ export function createThreadDestinations({
       return thread &&
         !preview?.stands(get, thread.key) &&
         !get(seatedThreadsAtom).has(thread.id)
-        ? { key: thread.key, to: "primary" }
+        ? { key: thread.key, id: thread.id, to: "primary" }
         : null;
     }
     const asked = get(opening.atom);
     const thread = asked && threadNamed(asked.key, get(threadStateAtom));
     if (!thread || get(activeOpen.atom)?.key === thread.key) return null;
     return placedByLeaf(get, thread.key) && pageDraws(get, thread)
-      ? { key: thread.key, to: "page" }
+      ? { key: thread.key, id: thread.id, to: "page" }
       : null;
   };
   // A move goes by the route to where the placement says, carrying the user from where
@@ -944,39 +949,36 @@ export function createThreadDestinations({
   // once the page can draw it. To the page, only a view the primary still draws moves,
   // since one the user put away holds nothing to give back; the route records nothing,
   // so a return the page can't complete leaves the placement Leaf's.
-  async function move({ key, to }: Placement) {
-    const thread = threadNamed(key, readAtom(threadStateAtom));
-    if (!thread) return;
+  async function move({ key, id, to }: Placement) {
     const at = holdCurrentLocation()?.node ?? null;
-    const inReply = replyThreadKey(at) === thread.key;
+    const inReply = replyThreadKey(at) === key;
     const options = {
       part: inReply ? ("reply" as const) : ("thread" as const),
-      focus: inReply || drawnThreadId(threadIn(at)) === thread.id,
+      focus: inReply || drawnThreadId(threadIn(at)) === id,
       travel: false,
       scroll: false,
     };
     if (to === "primary") {
       preview?.close(() => {});
-      opening.set({ key: thread.key, reader: null });
-      await route(thread.id, { ...options, reader: "primary" });
-    } else if (primaryHolds(thread.key))
-      await route(thread.id, { ...options, reader: "page" });
+      opening.set({ key, reader: null });
+      await route(id, { ...options, reader: "primary" });
+    } else if (primaryHolds(key)) await route(id, { ...options, reader: "page" });
   }
   // The one host service that turns a change of where an open thread Leaf placed goes
-  // into that move. It reads the placement again in a microtask, once the draw that
-  // changed it has finished and before the frame paints, and moves one thread at a
-  // time, each read waiting for the move in flight.
+  // into that move. It moves in a microtask, once the draw that changed the placement
+  // has finished and before the frame paints, one thread at a time: each step waits for
+  // the move in flight and takes the placement as it last changed.
   const placementAtom = Atom.make(placement).pipe(Atom.withEquality(sameFields));
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      // The placement as it last changed, which the queued step reads.
+      let latest: Placement | null = null;
       let moving = Promise.resolve();
-      const follow = () => {
+      const follow = (now: Placement | null) => {
+        latest = now;
         moving = moving
-          .then(() => {
-            const now = registry.get(placementAtom);
-            return now ? move(now) : undefined;
-          })
+          .then(() => (latest ? move(latest) : undefined))
           .catch((error) =>
             getService(LayerClient).reportPageError(error, "Moving a thread failed"),
           );

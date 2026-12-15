@@ -203,7 +203,11 @@ export function registeredVisualPartAt(
       .filter(admits)
       .map((part) => [part.element, part]),
   );
-  for (let current = target; current && current !== source; current = upFrom(current)) {
+  for (
+    let current: Element | null = target;
+    current && current !== source;
+    current = upFrom(current)
+  ) {
     const part = byElement.get(current);
     if (part) return part;
   }

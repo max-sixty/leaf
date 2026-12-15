@@ -276,7 +276,7 @@ export const PanelAge =      (
     spoken = false,
   }                                                           = {},
 ) => {
-  const className = face ?? undefined;
+  const className = spoken || !face ? undefined : face;
   const node =
     key === undefined
       ? h.time.class(className).attr("datetime", age.datetime).children(age.text)

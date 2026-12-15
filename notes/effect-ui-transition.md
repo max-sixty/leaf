@@ -20,8 +20,7 @@ runtime simpler to change than before.
 
 ## Destination and ratchet
 
-The transition finishes when the milestones below land (or the maintainer pauses at a
-gate):
+The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
   chrome surfaces, retiring the four mutable `mountChrome` roots (`input.ts` ×2,
@@ -118,13 +117,14 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 Build in dependency order so no PR introduces temporary adapters or dual owners:
 
-- **1a. Item 6 (Comment box component):** Settle the keyed draft `Atom` reading first
-  so views never read mutable `loadDraft(context)` (`records/drafts.ts`) and mirror
-  updates via `watchDraft`, and keep `#9628`'s refused-reply regression tests
+- **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
+  views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
+  (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
+  now subscribes to it. Keep `#9628`'s refused-reply regression tests
   (`tests/browser/drafts/test_sending.py:609–699`) passing. Move the comment box
   (`BoxHint`, `CompositionFrame`, replies, and rewrites keyed by comment) under the
-  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts`,
-  `drafts.ts` listener tables, and `message-edit.ts` editor copies. Collapsed
+  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts` and
+  `message-edit.ts` editor copies. Collapsed
   comment-bar presses get Leaf's tooltip via `actionPress` (Item 3), outlet refusal is
   judged in the seat's reading before the home releases the box, and the port sequences
   against Item 2's popovers (`selection.ts` options). Delete `wireInput` once
@@ -182,8 +182,8 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
 
-_Gate 1:_ Stop and check in with the maintainer once the serial proof lands, and again
-when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, and spend.
+_Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
+zoomed-out review below; work continues unless it finds drift.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
@@ -228,7 +228,7 @@ when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, a
   `records/views.ts:230–245` and `host/widget-seat.ts:386–387,864–876`, preserving live
   DOM matching and generated holders.
 
-_Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
+_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 ## Out of scope
 

@@ -39,13 +39,7 @@
    was writing in it. A surface put away, as a
    closed margin card's is, waits for the next surface on its thread instead. */
 import { REPLY_HINT } from "../../base/voice.js";
-import {
-  draftHasContent,
-  loadDraft,
-  replyContext,
-  saveDraft,
-  tellDraft,
-} from "../drafts.js";
+import { draftHasContent, loadDraft, replyContext, saveDraft } from "../drafts.js";
 import {
   captureDraftEditing,
   draftEditingStands,
@@ -516,11 +510,10 @@ export function createReplyView(
     sends: "send",
     sendClass: "lf-thread-send",
     dictationKey: draftCtx,
-    // localStorage notifies other tabs but skips this document. Page, margin, and panel
-    // reply boxes are views of one draft here, so they take the same bus directly.
+    // Page, margin, and panel reply boxes are views of one draft, and each follows its
+    // reading (`mirrorDraft`).
     save: (v) => {
       saveDraft(draftCtx, v);
-      tellDraft(draftCtx, v);
       if (!surface || surface.disposed) return;
       if (!isSessionOpen(draftCtx)) {
         adopt(draftCtx, surface);

@@ -972,6 +972,92 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
     expect(page_comment(again)).to_have_js_property("value", typed)
 
 
+def _open_box(page, box):
+    """Open the `box` the user writes in on the obligation page's one thread and its
+    page, with the caret in it, and return its field: the comment bar on a passage,
+    the thread's reply, or a rewrite of the user's own message."""
+    if box == "comment":
+        compose(page, "#mounts-p")
+        return page.locator(".lf-fab-input")
+    page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
+    card = page.locator(".lf-margin-preview")
+    if box == "reply":
+        field = card.locator(".lf-comment-box leaf-text")
+    else:
+        card.locator(".lf-msg-text").dblclick()
+        field = card.locator(".lf-msg-editor leaf-text")
+        page.keyboard.press("ControlOrMeta+a")
+    expect(field).to_be_focused()
+    return field
+
+
+def _close_box(page, box, field):
+    """Close the box as the user puts it away with its words: Escape out of the bar or
+    the rewrite, and out of the reply and then its card."""
+    page.keyboard.press("Escape")
+    if box == "reply":
+        page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    expect(field).to_be_hidden()
+
+
+@pytest.mark.parametrize("box", ["comment", "reply", "rewrite"])
+def test_a_save_no_write_carries_outlives_the_box_it_was_typed_in(
+    browser, serve, one_user, box
+):
+    """The page, not the box, owes the server the words: once the box closes, leaving
+    still asks first, the page still resends them as it goes, and a look that reaches
+    the server still takes them."""
+    page = open_page(
+        browser,
+        serve(
+            OBLIGATION_PAGE,
+            events=[
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "anchor": {"section": "bracket"},
+                    "text": "Fit the north bracket.",
+                }
+            ],
+        ),
+        context=one_user,
+    )
+    field = _open_box(page, box)
+    words = "Fit the south bracket instead."
+    tries, resends = [], []
+
+    def refused(route):
+        body = route.request.post_data_json
+        if body["record"].get("text") == words:
+            # A resend as the page goes names the words' own generation among those it
+            # sent unanswered; a write from the page that stays names only the server's.
+            (resends if body["record"]["attempt"] in body["expect"] else tries).append(
+                body["context"]
+            )
+        refuse(route)
+
+    page.route("**/api/draft", refused)
+    page.keyboard.type(words)
+    holding(page, tries, 1, "a save of the words")
+    _close_box(page, box, field)
+    holding(page, tries, len(tries) + 1, "a save of the words after the box closed")
+    leaving_asks = "() => !dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    page.wait_for_function(leaving_asks)
+
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
+    holding(page, resends, 1, "the resend as the page goes")
+
+    page.unroute("**/api/draft")
+    wait_for(
+        lambda: stored_draft_text(page, tries[0]),
+        lambda text: text == words,
+        failure=lambda: f"the server never took the words of {tries[0]}",
+    )
+    page.wait_for_function(f"() => !({leaving_asks})()")
+
+
 def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     browser, serve, one_user
 ):

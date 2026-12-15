@@ -17,6 +17,7 @@
    mechanical handoff, and a newer edit is never overwritten by it. */
 
 import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import {
@@ -36,10 +37,10 @@ import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
   currentWritingPlace,
+  draftAtom,
   draftsAtom,
   dropWritingPlace,
   keepWritingPlace,
-  listenToDraft,
 } from "./drafts.js";
 import type { Caret } from "../base/held-place.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
@@ -51,7 +52,7 @@ import { sameFields } from "../base/snapshot.js";
 export type DraftField = HTMLElement & { value: string };
 
 type InputSync = {
-  load: (value: string, prepended?: string) => void;
+  load: (value: string, ahead?: string) => void;
   closed: (get: AtomRead) => boolean;
   composition: () => { frame: Element };
 };
@@ -95,11 +96,13 @@ export type DraftEditor = {
   box: () => Element | null;
 };
 
-// Existing draft subscriptions own current editor identity and lifetime. The store
-// supplies active words and an optional submission payload, or null and no payload
-// for settlement. Editor membership is mechanical: connected root editors recover
-// by context, and retained reply mirrors land through their current thread owner.
-// Unsubscribing retires that membership alongside the listener. A subscription also
+// Existing draft subscriptions own current editor identity and lifetime. A subscription
+// follows the draft's reading (`draftAtom`): it hears active words, an optional
+// submission payload and any words put ahead of the box's own, or null and no payload
+// where the draft is settled or this document is sending it, at each change of the
+// reading, its own box's saves included. Editor membership is mechanical: connected
+// root editors recover by context, and retained reply mirrors land through their
+// current thread owner. Unsubscribing retires that membership alongside the listener. A subscription also
 // says whether its box takes words now (`closed`) and which box its words are written
 // in (`box`), which a wired box's wiring answers (`mirrorDraft`), so Resume writing and
 // history ask the editor they reach.
@@ -407,7 +410,7 @@ export function restoreDraftEditing(editing: DraftEditing, input: Element | null
 
 export function watchDraft(
   ctx: string,
-  callback: (value: string | null, payload?: DraftPayload, prepended?: string) => void,
+  callback: (value: string | null, payload?: DraftPayload, ahead?: string) => void,
   {
     input = null,
     retained = false,
@@ -435,7 +438,15 @@ export function watchDraft(
     box,
   };
   if (editor) addEditor(editor);
-  const stop = listenToDraft(ctx, callback);
+  // A view that throws is reported, and the code that changed the draft goes on.
+  const stop = documentRuntime.registry.subscribe(draftAtom(ctx), (reading) => {
+    const shown = reading?.sending ? null : reading;
+    try {
+      callback(shown?.text ?? null, shown?.payload, shown?.ahead);
+    } catch (error) {
+      reportError(error);
+    }
+  });
   return () => {
     stop();
     if (editor) removeEditor(editor);
@@ -474,9 +485,9 @@ export function mirrorDraft(
 ) {
   const off = watchDraft(
     ctx,
-    (value, _payload, prepended) => {
+    (value, _payload, ahead) => {
       if (!retained && !ta.isConnected) return off();
-      sync.load(value ?? blank(), prepended);
+      sync.load(value ?? blank(), ahead);
       onChange(value);
     },
     {

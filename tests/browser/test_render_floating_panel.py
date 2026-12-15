@@ -1339,10 +1339,9 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_an_arrow_under_go_to_leaves_it_standing_over_threads(engine, request, serve):
-    """Go-to stands over the keyboard and binds no arrow, so ↓ on a row of Threads
-    leaves Go-to standing and walks no row; once Escape puts Go-to away, ↓ walks to
-    the next row."""
+def test_a_key_go_to_has_no_use_for_takes_it_down_over_threads(engine, request, serve):
+    """Every key is Go-to's while it stands, so ↓ on a row of Threads, which Go-to has
+    no use for, takes Go-to down and walks no row; the next ↓ walks to the next row."""
     page = floating(request.getfixturevalue(engine), serve(LONG_PAGE, comments=3))
     open_threads(page)
     rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
@@ -1352,11 +1351,9 @@ def test_an_arrow_under_go_to_leaves_it_standing_over_threads(engine, request, s
     page.keyboard.press("g")
     expect(body).to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("ArrowDown")
-    rendered(page)
-    expect(body).to_have_attribute("data-lf-go-to-active", "")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("Escape")
     expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    rendered(page)
+    expect(rows.first).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_be_focused()
 

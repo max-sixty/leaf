@@ -64,7 +64,7 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import { currentLocationIn } from "../../dom/focus.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
@@ -432,6 +432,13 @@ export function createSelectionComposer({
     return next;
   }
   const closeResponseOptions = () => setResponseOptions(false);
+  // Focus going somewhere outside Other responses, as the kit's popover reports it
+  // (comment-bar.ts): they stay open while the user is in the bar, back in its field, and
+  // close as focus leaves the bar. The close is the kit's focus-out, so it leaves the user
+  // where focus went rather than handing them back to the field.
+  const leaveResponseOptions = (get          ) => {
+    if (!currentLocationIn(get, commentBox(get)?.bar ?? null)) closeResponseOptions();
+  };
 
   const toggleOptions = (method                        = "keyboard") =>
     setResponseOptions(!responseOptionsAreOpen(), { method });
@@ -891,13 +898,6 @@ export function createSelectionComposer({
     setSuggestionMode(!suggesting.peek());
   };
 
-  function mount() {
-    onCurrentLocation((node                ) => {
-      if (node && responseOptionsAreOpen() && !commentBox()?.bar.contains(node))
-        setResponseOptions(false);
-    });
-  }
-
   // An outlet that turned the box away (surface.js, `admits`), which keeps it at its home
   // for as long as the box stays open on its target.
   const refuseSeat = (outlet        ) =>
@@ -923,6 +923,7 @@ export function createSelectionComposer({
     setResponseOptions,
     syncResponseOptions,
     closeResponseOptions,
+    leaveResponseOptions,
     openComposer,
     openComposerWithMedia,
     hideComposer,
@@ -930,6 +931,5 @@ export function createSelectionComposer({
     openDraft,
     pressComment,
     pressSuggest,
-    mount,
   };
 }

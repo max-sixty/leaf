@@ -7,7 +7,8 @@
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
-   its `scope` (`page` vs `message`), and whether it sits inside an `exhibit`.
+   its `scope` (`page` vs `message`), whether it sits inside an `exhibit`, and whether the
+   browser matches its parent's declared `views.members` selector on it (`view`).
 
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
@@ -193,7 +194,6 @@ const extractShadow = (
     const root = element.shadowRoot;
     return {
       shadow: sealed({
-        mode: root.mode,
         delegatesFocus: root.delegatesFocus,
         clonable: root.clonable,
         serializable: root.serializable,
@@ -204,11 +204,10 @@ const extractShadow = (
   }
   for (const child of element.children) {
     if (child.localName !== "template") continue;
-    const mode = child.getAttribute("shadowrootmode");
+    const mode = child.getAttribute("shadowrootmode")?.toLowerCase();
     if (mode !== "open" && mode !== "closed") continue;
     return {
       shadow: sealed({
-        mode,
         delegatesFocus: child.hasAttribute("shadowrootdelegatesfocus"),
         clonable: child.hasAttribute("shadowrootclonable"),
         serializable: child.hasAttribute("shadowrootserializable"),
@@ -237,6 +236,7 @@ type MutableSource = {
   opaque?: boolean | undefined;
   ns?: string | undefined;
   code?: true | undefined;
+  view?: true | undefined;
 };
 
 // A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
@@ -318,6 +318,7 @@ export function walkSource(
         ...(extractedShadow && { shadow: extractedShadow.shadow }),
       };
     }
+    const members = declarations[element.localName]?.views?.members;
     const children: (MutableSource | string)[] = [];
     for (const child of element.childNodes) {
       if (child === extractedShadow?.consumedTemplate) continue;
@@ -325,7 +326,9 @@ export function walkSource(
         children.push((child as Text).data);
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const mapped = walkElement(child as Element);
-        if (mapped) children.push(mapped);
+        if (!mapped) continue;
+        if (members && (child as Element).matches(members)) mapped.view = true;
+        children.push(mapped);
       }
     }
     return {
@@ -403,6 +406,7 @@ export function walkSource(
       ...(node.opaque && { opaque: true }),
       ...(node.ns && { ns: node.ns }),
       ...(node.code && { code: true }),
+      ...(node.view && { view: true }),
       scope,
       inExhibit,
     });
@@ -504,12 +508,14 @@ const CodeBlock = Mount.make(
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
  *  element and updates it on revision changes without leaving a stray `<template>` in
- *  the light tree. */
+ *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
+ *  and typed words inside it as it does elsewhere on the page. Delivery opens the page's
+ *  declared roots before the browser parses them (src/leaf/serving/revision_delivery.py,
+ *  `rebase_document`); a thread message's roots are opened only here. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
   {
     args: {
-      mode: Schema.Literals(["open", "closed"]),
       delegatesFocus: Schema.Boolean,
       clonable: Schema.Boolean,
       serializable: Schema.Boolean,
@@ -521,7 +527,7 @@ const DeclaredShadow = Mount.make(
     if (!root) {
       try {
         root = host.attachShadow({
-          mode: args.mode,
+          mode: "open",
           delegatesFocus: args.delegatesFocus,
           clonable: args.clonable,
           serializable: args.serializable,

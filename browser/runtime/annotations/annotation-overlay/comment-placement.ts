@@ -153,14 +153,25 @@
    window had kept it as it shrank, which a press holding its foot undid; and a floor
    in the rewrite for that one cause of shrinking.
 
-   The comment box's frame reserves its card's head and reply rows around the editor,
-   unpainted, and the boundary holds all of it, as it holds the card, so the card Send
-   grows out of the field (annotation-chrome.css) stands where the frame stood and no
-   word moves. Near the window's foot the field therefore rises while room still shows
-   below it. Rejected: letting the reserved row the box grows toward stand past the
-   window's edge, which kept the words still while typing but moved them at
-   Send by that row; and painting the frame as the card while it is written,
-   which left Send nothing to grow.
+   The comment box's frame reserves its card's header and reply rows around the field
+   as transparent padding (`--lf-comment-frame-top` and `--lf-comment-frame-bottom` in
+   `chrome.css`, applied in `annotation-chrome.css`). Placement clamps the whole frame
+   inside the boundary just as it clamps the card, so the card that Send opens stands
+   in the same rectangle and the typed words stay stationary. Near the bottom of the
+   window (including above the floating panel), clamping the full frame pins its bottom
+   edge to the boundary. Adding lines then shifts the field upward while the unpainted
+   reply row still looks empty below it, and clamping can pull the field up onto the
+   target's bottom edge. The maintainer chose to keep this unpainted frame despite
+   those downsides so typed words do not move at Send. Rejected alternatives:
+   - Dropping the transparent padding (and gliding the card into bounds during Send's
+     `cardMotion` in `thread-preview.js`), which uses the empty edge space while typing
+     and clamps onto nearby targets less often, but moves the typed words at Send near
+     viewport edges or when placed above or below a target.
+   - Letting the reserved row on the growing edge overhang the boundary, which lets the
+     field grow into that space while typing, but adds overhang bookkeeping and still
+     moves the typed words at Send by that row.
+   - Painting the frame as the card while writing, which removes the unexplained empty
+     space, but adds visual weight before Send and leaves Send nothing to expand.
 
    Send hands the editor's frame to the card (`adopt`). Its next choice keeps the
    frame's side, the inline edge it held and where that edge stood, where the boundary
@@ -177,13 +188,13 @@
    belongs to the preview's lifetime (`thread-preview.js`).
 
    The maintainer approved the user-visible placement behavior this module shares with
-   `thread-preview.js`: typing-width growth and slim-to-wide card widening (`size-width`),
-   split growth around the reply box (`under`, `stood`, `rises`), inner `data-bound`
-   block clipping (`room-block`), and under/over height capping when at least
-   `--lf-thread-card-min` clears the subject with right-edge alignment otherwise
-   (`place-under-or-over`, `size-grows-away`). That approval covers the user-visible
-   outcome, not the implementation; a simpler design that preserves the same behavior
-   can replace this code.
+   `thread-preview.js`: the comment box's unpainted card-sized frame, typing-width growth
+   and slim-to-wide card widening (`size-width`), split growth around the reply box
+   (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
+   under/over height capping when at least `--lf-thread-card-min` clears the subject with
+   right-edge alignment otherwise (`place-under-or-over`, `size-grows-away`). That approval
+   covers the user-visible outcome, not the implementation; a simpler design that
+   preserves the same behavior can replace this code.
 
    Every box here is a client rectangle. Floating UI works in the surface's positioning
    space, which a transformed ancestor scales, so each length crosses by the reference's

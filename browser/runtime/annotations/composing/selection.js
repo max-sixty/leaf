@@ -97,6 +97,7 @@ import { holdsDraft } from "../../records/comment-field.js";
 import {
   COMMENT_SESSION,
   composerOpen,
+  composerOpened,
   optionsOpen,
   pendingAbout,
   pendingAnchor,
@@ -467,6 +468,8 @@ export function createSelectionComposer({
     // An explicit Comment gesture focuses the field and drops the native selection, so
     // the threads' mark then becomes the durable pointer to the quoted passage. Automatic
     // passage selection leaves both readings in place until the user enters the field.
+    // The field draws before the box stands open on it (comment-bar.js, `StandBox`).
+    if (open) composerOpened.set(true);
     composerOpen.set(open);
     // A box put away is one the user writes in no more, so the next box that stands
     // takes no one with it, and the next opening judges each outlet afresh.

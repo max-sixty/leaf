@@ -56,7 +56,7 @@ import { PRESS } from "../../lib/keys.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { annotationMode, offlineInteractive } from "../../state/context.js";
 import { actionSvg } from "../../lib/icon-paths.js";
-import { TitleWhereCut, tooltip } from "../../lib/tooltip.js";
+import { TitleWhereCut } from "../../lib/tooltip.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
@@ -115,6 +115,11 @@ const COMPOSER_QUOTE = "lf-composer-quote";
 // another tab's write is, holds new objects for the same anchor and drawing, so those
 // two compare by content (`alike`), and words alone change none of them.
 export const composerOpen = createStateAtom(false);
+// Whether the comment box has opened on this page, which draws its field from then on:
+// a field on the page builds its editor, which a page nobody comments on is spared, and
+// once drawn the field stays, unshown while the box is put away, so the box the user
+// comes back to is the one they left. The composer alone sets it (selection.js).
+export const composerOpened = createStateAtom(false);
 export const pendingAnchor = createStateAtom               (null, { equals: alike });
 export const pendingAbout = createStateAtom                 (null);
 export const pendingDrawing = createStateAtom                     (null, {
@@ -260,6 +265,8 @@ const BarReading = Schema.Struct({
   ),
   // Whether the margin raised its reactions for the target (reactions.js).
   raised: Schema.Boolean,
+  // Whether the field is drawn (`composerOpened`).
+  drawn: Schema.Boolean,
   // The comment's field (records/comment-field.js): the draft it writes, the passage's, and
   // what it says and sends, which the draft's mode decides; why it takes no picture,
   // as a suggestion takes none; and the second send an outlet's hold offers, which a
@@ -335,6 +342,7 @@ const readBar = (get          )             => {
         }
       : null,
     raised: get(marginRaise.atom) !== null,
+    drawn: get(composerOpened.atom),
     field: {
       draft: composerCtx(draft.anchor),
       label: named ? `Comment on ${named}` : "Comment",
@@ -643,15 +651,13 @@ const keepsFocus = { preventDefault: "always" }         ;
 // Comment, Suggest and the reactions change vocabulary without each inventing a button
 // shape (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own
 // actions their symbol (icon-paths.js, `ACTIONS`), followed by the label unless the
-// action is collapsed, whose label is only its accessible name and the name Leaf's
-// tooltip says (`collapsed`). A reaction says no more than its emoji, which the
-// maintainer chose to leave to the user and the agent to read (browser/AGENTS.md,
-// "Controls are few and quiet").
+// action is collapsed, whose label is only its accessible name and its tooltip.
 const responsePress = (h   , cls        , face      ) =>
   h.button
     .attrs(pressAttributes("response", `${cls} lf-response-action`))
     .attr("data-lf-behavior", face.behavior ?? "action")
     .attr("aria-label", face.label)
+    .attr("title", face.collapse ? face.label : undefined)
     .children(
       face.action
         ? actionSvg(h, face.action, "lf-action-icon")
@@ -868,9 +874,9 @@ const CommentBarNoDeps = Html.component({
             .attr("id", COMPOSER_QUOTE)
             .attr("hidden", "")
             .children(bar.quote.words),
-          // The box stays drawn, unshown, while the composer is put away, so the draft
-          // the user comes back to is the box they left.
-          field(h, bar, h.reads.drawing, surface === "floating" ? "over" : "self"),
+          bar.drawn
+            ? field(h, bar, h.reads.drawing, surface === "floating" ? "over" : "self")
+            : null,
         ),
       responsePress(h, "lf-fab", {
         action: "comment",
@@ -945,20 +951,14 @@ const CommentBarNoDeps = Html.component({
                 )
                 .children(
                   optionKeys(h, reactions),
-                  tooltip(
-                    h,
-                    responsePress(h, "lf-fab-suggest", {
-                      action: bar.suggest.suggesting ? "comment" : "suggest",
-                      label: bar.suggest.suggesting ? "Comment" : "Suggest",
-                      collapse: true,
-                    })
-                      .attr("hidden", bar.suggest.offered ? undefined : "")
-                      .on("click", BarMessage.PressedSuggest()),
-                    {
-                      key: "suggest",
-                      name: bar.suggest.suggesting ? "Comment" : "Suggest",
-                    },
-                  ),
+                  responsePress(h, "lf-fab-suggest", {
+                    action: bar.suggest.suggesting ? "comment" : "suggest",
+                    label: bar.suggest.suggesting ? "Comment" : "Suggest",
+                    collapse: true,
+                  })
+                    .key("suggest")
+                    .attr("hidden", bar.suggest.offered ? undefined : "")
+                    .on("click", BarMessage.PressedSuggest()),
                   reactions
                     ? h.span
                         .key("reactions")

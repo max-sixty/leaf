@@ -429,10 +429,12 @@ const rewriteBase = (id        , base        ) => {
  *  message has changed since they were written, the user is told what it says now,
  *  and the kept words go over it, the revision they are written over now. Words kept
  *  over the user's own edit still sending name it by its pending id, which is no
- *  change of anyone else's. */
+ *  change of anyone else's. An emptied rewrite keeps no words, so it opens on the
+ *  message's own rather than an empty box in its place. */
 export function openedRewrite(id        , said        , base        ) {
   const ctx = rewriteContext(id);
   const kept = loadDraft(ctx);
+  if (kept && !draftHasContent(ctx)) return clearDraft(ctx);
   const over = rewriteBase(id, base);
   if (!kept || over === base) return;
   if (!over.startsWith(PENDING))

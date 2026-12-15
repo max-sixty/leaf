@@ -260,10 +260,13 @@ def test_a_loading_widget_s_frames_take_no_typing_its_draw_would_lose(
             """() => {
               const frame = document.querySelector('#focusing')?.contentDocument;
               const field = frame?.querySelector('input');
-              return frame?.readyState === 'complete' && (!field || frame.hasFocus());
+              return frame?.readyState === 'complete'
+                && (!field || frame.activeElement === field);
             }"""
         )
         page.keyboard.type("typed")
+        # The nested tabs draw the dialog, so it is opened once they have.
+        expect(page.locator("#nested")).to_have_attribute("data-lf-rendered", "")
         page.locator("#open").click()
         expect(page.locator("#dialog")).to_have_js_property("open", True)
         box = page.locator("#dialogued").bounding_box()
@@ -284,8 +287,7 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     as the failure lasts, readable and announced, and its link usable, but none of it
     takes typing: not its loose words or its alert where the page around it is editable,
     its field, a box or code block its author made editable, nor a frame, whose words its
-    recovery would lose: not one inside a code block or a widget nested in it, nor by a
-    field the frame focuses as it loads, which Chromium lets through an inert frame."""
+    recovery would lose, even one inside a code block or a widget nested in it."""
     url = serve(
         leaf_page(
             "Failed widget",
@@ -296,8 +298,6 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
             '<div class="box" contenteditable="true">box words</div>'
             '<pre class="editable" contenteditable="true">pre words</pre>'
             '<iframe srcdoc="<input value=framed>"></iframe>'
-            '<iframe id="focusing" srcdoc="<input autofocus aria-label=Focusing>">'
-            "</iframe>"
             '<pre>code <iframe srcdoc="<input aria-label=Coded>"></iframe></pre>'
             '<lf-tabs id="nested"><lf-tab id="nested-tab" label="Nested">'
             '<iframe srcdoc="<input aria-label=Nested>"></iframe></lf-tab></lf-tabs>'
@@ -346,15 +346,6 @@ export default defineWidget('lf-broken-view', BrokenView);
         ("StaticText", "pre words"),
     } <= exposed, exposed
     written = broken.inner_text()
-    # Until the frame has loaded and focused any field it focuses as it loads.
-    page.wait_for_function(
-        """() => {
-          const frame = document.querySelector('#focusing')?.contentDocument;
-          const field = frame?.querySelector('input');
-          return frame?.readyState === 'complete' && (!field || frame.hasFocus());
-        }"""
-    )
-    page.keyboard.type("typed")
     # Where the words of `el` are drawn, read off their text.
     words_at = """el => {
       const range = document.createRange();

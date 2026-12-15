@@ -98,8 +98,8 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
    history, and dictation in the session (`records/thread/replies.ts:139–168,226–306`),
    and keep save-refusal and `pagehide` resend on the document (`records/drafts.ts:604–668`).
    Retire `wireInput` only when its last caller leaves (`selection.ts:731`,
-   `field-controller.ts:683`, `message-edit.ts:524`, `card.ts:461–488`, and
-   `primary-reader.ts:589–614`).
+   `field-controller.ts:667`, `message-edit.ts:514`, `replies.ts:507` — whose reply node
+   `card.ts:461–488` and `primary-reader.ts:589–614` seat — and `widget-api.ts:104`).
 4. **In-flight PR disposition (reconcile deleted `notes/effect-ui-census.tsv` on every
    open branch against `main`):**
    - `#9659` (`item6-box`, draft) and `#9692` (`item6-reply`, draft): **paused** pending
@@ -167,7 +167,11 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   moving the panel under `<body>` flips capture order. Prove capture order and
   `claimReleaseClick` (`field-controller.ts:857–874`, `dom/press.ts` — a click
   continuing a run must press no control drawn since the run began) against
-  `test_render_floating_panel.py:2473,2552,5265–5284` before porting the rest of
+  `test_render_floating_panel.py` (`test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press`
+  at `:2473`, `test_closing_a_fold_keeps_its_press_and_the_head_in_place` at `:2552`,
+  `test_a_double_click_on_the_way_back_goes_back_once` at `:5287`, and
+  `test_the_field_s_ring_stands_over_what_covers_its_words` at `:7060`) before porting
+  the rest of
   `floating-panel.ts`, `page-status.ts`, menu rows (`base/page-controls.ts`), and
   `host/sample-child.ts` commands. Share one settlement operation between the panel head
   line's Resolve/Reopen and `ThreadCard`'s `SettleThread`, preserving held height,

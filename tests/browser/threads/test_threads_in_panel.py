@@ -694,7 +694,8 @@ def test_a_summary_the_user_opened_stays_open_across_moves(browser, serve):
 
 def test_show_on_page_while_writing_carries_the_reply_back_whole(browser, serve):
     """Show on page while the user writes the panel's reply carries the reply back to
-    the thread's card with its words, selection and undo history."""
+    the thread's card with its words, selection and undo history, and the user with
+    it."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -713,7 +714,7 @@ def test_show_on_page_while_writing_carries_the_reply_back_whole(browser, serve)
     reply = card.locator(".lf-thread-reply leaf-text")
     expect(reply).to_have_js_property("value", "Written in the panel")
     assert reply.evaluate("f => [f.selectionStart, f.selectionEnd]") == [15, 20]
-    reply.focus()
+    expect(reply).to_be_focused()
     page.keyboard.press("ControlOrMeta+z")
     assert reply.evaluate("f => f.value") != "Written in the panel"
 

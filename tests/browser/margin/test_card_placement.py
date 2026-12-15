@@ -37,7 +37,7 @@ from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
 from leaf.log import event_log
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL, PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -438,13 +438,15 @@ def test_a_card_s_head_line_holds_a_whole_notice_and_its_presses(
     assert name.evaluate("node => node.scrollWidth <= node.clientWidth")
 
 
+@pytest.mark.parametrize("opened", ["marker", "show on page"])
 def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
-    browser, serve
+    browser, serve, opened
 ):
     """The rail falling takes the card's room, not its thread: the marker becomes a pin,
     and the thread goes on in the floating panel, the reply being written in the card
     with it, keeping focus, words, caret and undo history. The rail returning gives the
-    thread back to a card the same way."""
+    thread back to a card the same way, whether the card was opened from its marker or
+    by the panel's Show on page, which asked for the page alone."""
     page = open_page(
         browser,
         serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
@@ -454,6 +456,11 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     marker.click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
+    if opened == "show on page":
+        card.get_by_role("button", name="Open in panel", exact=True).click()
+        expect(card).to_be_hidden()
+        page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+        expect(card).to_be_visible()
     reply = text_field(card, name="Reply", exact=True)
     reply.click()
     page.keyboard.type("Keep the reaper")
@@ -480,6 +487,30 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     # The history came along both ways: undo takes back what was typed in the card.
     page.keyboard.press("ControlOrMeta+z")
     assert typed.evaluate("el => el.value") != "Keep the reaper"
+
+
+def test_a_caret_an_opening_left_in_the_reply_crosses_to_the_small_screen(
+    browser, serve
+):
+    """A press on a marker leaves the caret in the card's empty reply, which begins no
+    writing; the rail falling carries that caret to the floating panel's reply, so the
+    next letter the user types goes into it rather than running a thread command."""
+    page = open_page(
+        browser,
+        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+    )
+    resized(page, 1440, 900)
+    page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
+    card = page.locator(".lf-margin-preview")
+    expect(text_field(card, name="Reply", exact=True)).to_be_focused()
+
+    resized(page, 390, 760)
+    margins_laid_out(page)
+    expect(card).to_be_hidden()
+    field = page.locator(".lf-fp-field leaf-text")
+    expect(field).to_be_focused()
+    page.keyboard.type("r")
+    expect(field).to_have_js_property("value", "r")
 
 
 def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):

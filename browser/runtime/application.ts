@@ -591,7 +591,6 @@ function createApplication({
     act: actOn,
     renderAnnotations,
     openPageThread,
-    returnToPage: () => threadDestinations.returnToPage(),
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || regionCapture.active(),
@@ -629,7 +628,6 @@ function createApplication({
         scroll: false,
         intent,
       }),
-    returnToPage: threadDestinations.returnToPage,
     // The thread a margin entry stands for, which a user on it goes on with when the
     // thread leaves the margin.
     threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
@@ -1015,6 +1013,7 @@ function createApplication({
     Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
       Layer.provideMerge(AnchorPlacement.layer),
     ),
+    threadDestinations.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,

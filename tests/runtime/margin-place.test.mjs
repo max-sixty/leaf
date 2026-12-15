@@ -234,7 +234,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.deepEqual(yieldedNarrow, { kind: "yield", threadId: "t1" });
+  assert.deepEqual(yieldedNarrow, { kind: "yield" });
 });
 
 test("decideCardTransition yields a detached thread while the user is in the card or editing a reply", () => {
@@ -255,7 +255,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
       posture: "in-card",
       standing: { id: "t1", resolved: false },
     }),
-    { kind: "yield", threadId: "t1" },
+    { kind: "yield" },
   );
   assert.deepEqual(
     decideCardTransition({
@@ -264,7 +264,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
       standing: { id: "t1", resolved: false },
       editing: true,
     }),
-    { kind: "yield", threadId: "t1" },
+    { kind: "yield" },
   );
   assert.deepEqual(
     decideCardTransition({
@@ -273,7 +273,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
       standing: { id: "t1", resolved: true },
       editing: true,
     }),
-    { kind: "yield", threadId: "t1" },
+    { kind: "yield" },
   );
   assert.deepEqual(
     decideCardTransition({

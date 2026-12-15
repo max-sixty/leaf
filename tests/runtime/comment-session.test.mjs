@@ -45,7 +45,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
   const first = bar();
   const a = composer.standBox(first.drawn, first.place);
   // The user comes into the field, which this world can't build an editor for.
-  a.box.input.dispatchEvent(new FocusEvent("focus"));
+  a.box.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   assert.equal(composer.writing(), true, "the user writes in the box");
   a.go();
   first.drawn.remove();

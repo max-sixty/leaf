@@ -489,8 +489,8 @@ export function createFieldController({
     if (key && !thread) return ABSENT;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
-    // The walk's pips lead the page's field for as long as a walk whose stops have marks
-    // stands (records/walk-position.js, `walkStops`), before whatever the field says, so
+    // The walk's pips lead the page's field for as long as a walk stands
+    // (records/walk-position.js, `walkStops`), before whatever the field says, so
     // they keep their place at the field's start while the user steps and while a notice
     // or selected words pass. They stand in for the walk's position in words, which the
     // user found they made redundant, so the field goes on saying what it would without
@@ -521,7 +521,7 @@ export function createFieldController({
         news: notice.news,
       },
       goTo,
-      step: pips ? null : step,
+      step: page ? null : step,
       still: stanceStands(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
@@ -535,13 +535,8 @@ export function createFieldController({
   }
 
   // What stands before an open thread's reply while the field says it, beside the leaf
-  // (annotations/composing/input.js, `hintLead`): a walk's pips where it has them
-  // (`fieldReading`), which stand in for its position's words, the thread's word, as
-  // Threads says it, then a walk's position where it has no pips. The thread walk
-  // standing on this thread says only its place, "11 of 11", since the view names the
-  // thread; any other walk says what the screen lacks with no words standing before it
-  // (records/walk-position.js, `walkWords`), so a comparison's changes are named here,
-  // "Change 1 of 5 since v2".
+  // (annotations/composing/input.js, `hintLead`): a walk's pips (`fieldReading`), which
+  // stand in for its position's words, then the thread's word, as Threads says it.
   // The agent's own line, a to-do's title or a start's, stays in the thread, where the
   // working message says it. A notice or the Go-to word, which pass in a moment, take
   // its place. The thread's word is the one its view draws (`drawn`), held news
@@ -574,11 +569,8 @@ export function createFieldController({
         ? settled
         : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
     const pips = walk && position ? walkStops(walk) : null;
-    const said = pips ? "" : position;
-    const lead = !word
-      ? said && leafSays(said)
-      : [...runOf(word), ...(said ? [leafSays(` · ${said}`)] : [])];
-    return lead || pips ? hint(leadNodes, { pips, lead: lead || [] }) : null;
+    const lead = word ? runOf(word) : null;
+    return lead || pips ? hint(leadNodes, { pips, lead: lead ?? [] }) : null;
   }
 
   // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,

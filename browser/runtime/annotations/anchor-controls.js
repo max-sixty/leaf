@@ -24,8 +24,8 @@ import {
   sectionOf,
   unclaimedVisualGesture,
   visualAt,
+  visualCandidates,
   visualParts,
-  visualTags,
 } from "../readings/anchor-resolution.js";
 import {
   authoredScope,
@@ -105,7 +105,7 @@ export function createAnchorControls({
   function visualActionPlan() {
     const groups = new Map                         ();
     const claimed = new Set();
-    for (const candidate of readingElements(visualTags())) {
+    for (const candidate of readingElements(visualCandidates())) {
       const found = visualAt(candidate);
       if (!found || found.element !== candidate) continue;
       const parts = visualParts(candidate);
@@ -203,8 +203,6 @@ export function createAnchorControls({
   // The plan is a reading of the page's own pictures, their labels and the parts their
   // widgets register, none of which a thread changes, read as each thread pass draws.
   // Publishing it again keeps each proxy whose target stands (`reconcileVisualActions`).
-  // The pictures are found among the elements the page's reading keeps until the page
-  // changes (readings/passages.js, `readingElements`).
   function prepareVisualActions() {
     pendingVisualActions = visualActionPlan();
     if (pageUpgraded()) publishVisualActions();

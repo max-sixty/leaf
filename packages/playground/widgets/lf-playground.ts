@@ -1017,47 +1017,51 @@ function previewLocation(
 
 // ---------- Mounts ----------
 
-/* What the preview brings into view lands below what sticks above it (defaults.css): the
- * controls pane where the panes stack, or the whole rail where it takes a row of its own
- * above a preview too wide to stand beside it. CSS can't tell a wrapped row from one that
- * fits, so this reads where the rail stands whenever it or the controls change size, as
- * wrapping changes the rail's width. */
-const Controls = Mount.makeStream("PlaygroundControls", {}, (pane: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const rail = pane.parentElement;
-        const observer = sizeObserver(() => {
-          const preview = rail?.parentElement?.querySelector(
-            ":scope > .lf-playground-preview-region",
-          );
-          // A rail drawn as a box (wide) stands above when it shares the preview's
-          // columns rather than standing to one side; a narrow playground's rail is no
-          // box.
-          const railBox = rail?.getBoundingClientRect();
-          const previewBox = preview?.getBoundingClientRect();
-          const railAbove =
-            !!railBox &&
-            !!previewBox &&
-            railBox.width > 0 &&
-            railBox.left < previewBox.right &&
-            railBox.right > previewBox.left;
-          const height = (railAbove ? railBox : pane.getBoundingClientRect()).height;
-          Queue.offerUnsafe(
-            queue,
-            Message.MeasuredControls({
-              height: Math.round(height * 64) / 64,
-              railAbove,
-            }),
-          );
-        });
-        observer.observe(pane);
-        if (rail) observer.observe(rail);
-        return observer;
-      }),
-      (observer) => Effect.sync(() => observer.disconnect()),
+/* What the preview brings into view lands below what sticks above it (defaults.css): a
+ * toolbar, the controls pane where the panes stack, or the whole rail where it takes a
+ * row of its own above a preview too wide to stand beside it. A toolbar's mount sits on
+ * the toolbar, which always stands above. A rail's sits on its controls pane, and CSS
+ * can't tell a wrapped row from one that fits, so this reads where the rail stands
+ * whenever it or the controls change size, as wrapping changes the rail's width. */
+const Controls = Mount.makeStream(
+  "PlaygroundControls",
+  { args: { inRail: Schema.Boolean } },
+  (pane: HTMLElement, { inRail }) =>
+    Stream.callback<Msg>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const rail = inRail ? pane.parentElement : null;
+          const observer = sizeObserver(() => {
+            const preview = rail?.parentElement?.querySelector(
+              ":scope > .lf-playground-preview-region",
+            );
+            // A rail drawn as a box (wide) stands above when it shares the preview's
+            // columns rather than standing to one side; a narrow playground's rail is no
+            // box.
+            const railBox = rail?.getBoundingClientRect();
+            const previewBox = preview?.getBoundingClientRect();
+            const railAbove =
+              !!railBox &&
+              !!previewBox &&
+              railBox.width > 0 &&
+              railBox.left < previewBox.right &&
+              railBox.right > previewBox.left;
+            const height = (railAbove ? railBox : pane.getBoundingClientRect()).height;
+            Queue.offerUnsafe(
+              queue,
+              Message.MeasuredControls({
+                height: Math.round(height * 64) / 64,
+                railAbove,
+              }),
+            );
+          });
+          observer.observe(pane);
+          if (rail) observer.observe(rail);
+          return observer;
+        }),
+        (observer) => Effect.sync(() => observer.disconnect()),
+      ),
     ),
-  ),
 );
 
 // ---------- option tips ----------
@@ -2051,7 +2055,7 @@ export const Playground = Html.component({
               );
             const controlsPane = toolbar
               ? controlsRegion
-              : controlsRegion.onMount(Controls());
+              : controlsRegion.onMount(Controls({ inRail: true }));
 
             const instructionId = `${id}-instruction`;
             const unavailable =
@@ -2230,7 +2234,7 @@ export const Playground = Html.component({
             const rail = (regions: PlaygroundRegions) => {
               if (!railBase) return null;
               const scrolled = regions.region(railBase, { name: "rail" });
-              return toolbar ? scrolled.onMount(Controls()) : scrolled;
+              return toolbar ? scrolled.onMount(Controls({ inRail: false })) : scrolled;
             };
 
             return wrapPlaygroundScope(

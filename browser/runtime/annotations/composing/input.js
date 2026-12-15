@@ -11,7 +11,10 @@
 // Dictation uses the same draft and send contract in every surface:
 // empty-field status stays in the placeholder, words keep their place, and the mic's
 // face carries listening. Sending and explicit closing retire capture before the
-// draft can change; Escape keeps its existing close-and-keep-draft meaning.
+// draft can change; Escape keeps its existing close-and-keep-draft meaning. The box
+// presents an editing session (records/editor-sessions.js) while it stands in the page,
+// which holds its dictation and an upload, so both go on in the box that next presents
+// the session, as a thread's reply moves from surface to surface.
 // Shift+Enter inserts a line, the field's own binding; on touch keyboards Enter does too,
 // except in a one-line field (`one-line`), where Return sends everywhere.
 // Mod+Enter remains another route to submit. The field grows with its words, within the
@@ -73,7 +76,6 @@
 // mounted into the editor's placeholder slot, while the box's press at rest is a
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
-import { describeFailure } from "../../lib/exception.js";
 import { draftIn, rememberWriting, shownIn } from "../../records/draft-editors.js";
 import { alike } from "../../records/drafts.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
@@ -99,7 +101,6 @@ import {
   writeAttachedMedia,
 } from "../../records/media.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
-import { LayerClient } from "../../transport/layer-client.js";
 import { getService } from "../../base/document-context.js";
 import { randomId } from "../../base/ids.js";
 import { drawingThumbnail } from "./drawing-context.js";
@@ -129,19 +130,15 @@ import {
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
-import { beginReplyAt } from "../../records/thread/replies.js";
 import { leaveBox } from "../../records/thread/landing.js";
 import { threadIn } from "../../records/thread/focus.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
 import { documentHoldsKeysAtom } from "../../dom/focus-targets.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
 
 import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { standsFor } from "../../dom/press.js";
-import { applicationState } from "../../state/semantic-state.js";
 import { errorOver, Errors } from "../../transport/errors.js";
-import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
 
@@ -151,8 +148,13 @@ import {
 
 
 
-
 } from "../../records/composition-input.js";
+import {
+  EditorSessions,
+
+  IDLE_SESSION,
+  SESSION,
+} from "../../records/editor-sessions.js";
 
 
 
@@ -160,139 +162,6 @@ import {
 
 
 
-
-
-
-function makeDictationAtom() {
-  return Atom.make((get) => {
-    const fields = new Set            ();
-    let target                    = null;
-    let dictation                                            = null;
-    let loading = false;
-    let generation = 0;
-    let loadingFailure = "";
-    let stopRevision                      = null;
-    let writingNow = false;
-    let lastWords = "";
-
-    const phase = ()                 =>
-      loading ? "starting" : (dictation?.phase ?? "idle");
-    const activeField = ()                    => {
-      if (target?.isConnected) return target;
-      const current = focused(readAtom);
-      for (const field of fields)
-        if (field === current && field.isConnected) return field;
-      for (const field of fields) if (field.isConnected) return field;
-      return null;
-    };
-    const notify = () => {
-      if (phase() === "idle") {
-        stopRevision?.();
-        stopRevision = null;
-      }
-      Atom.batch(() => get.setSelf(snapshot()));
-    };
-    const cancel = () => {
-      stopRevision?.();
-      stopRevision = null;
-      generation += 1;
-      const dirty = loading || Boolean(loadingFailure);
-      loading = false;
-      loadingFailure = "";
-      dictation?.cancel();
-      if (dirty) notify();
-    };
-    const activate = async (field            ) => {
-      const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-      if (!Recognition) return;
-      target = field;
-      lastWords = field.value;
-      if (loading) return cancel();
-      if (dictation && dictation.phase !== "idle") return dictation.stop();
-      focusDestination(field, "return");
-      beginReplyAt(field);
-      const revision = applicationState.peek().document.revision;
-      stopRevision ??= applicationState
-        .select((root) => root.document.revision)
-        .subscribe((next) => {
-          if (next !== revision) cancel();
-        });
-      if (!dictation) {
-        const currentGeneration = ++generation;
-        loading = true;
-        loadingFailure = "";
-        notify();
-        let createDictation;
-        try {
-          ({ createDictation } = await import("./dictation.js"));
-        } catch (error) {
-          if (currentGeneration !== generation) return;
-          loading = false;
-          loadingFailure = "Dictation couldn’t start";
-          notify();
-          getService(Notifications).announce(loadingFailure);
-          throw error;
-        }
-        if (currentGeneration !== generation) return;
-        loading = false;
-        dictation = createDictation({
-          Recognition,
-          language: document.documentElement.lang || navigator.language,
-          read: () => activeField()?.value ?? lastWords,
-          write: (words) => {
-            lastWords = words;
-            const live = activeField();
-            if (!live) return;
-            writingNow = true;
-            try {
-              live.edit(words);
-            } finally {
-              writingNow = false;
-            }
-          },
-          changed: notify,
-          announce: (news) => getService(Notifications).announce(news),
-        });
-      }
-      dictation.start();
-    };
-    const edited = () => {
-      if (loadingFailure) {
-        loadingFailure = "";
-        notify();
-      }
-      dictation?.edited();
-      if (loading) cancel();
-    };
-    const slot = {
-      writing: () => writingNow,
-      activate,
-      edited,
-      cancel,
-      attach: (field            ) => fields.add(field),
-      release: (field            ) => {
-        fields.delete(field);
-        if (target === field) target = null;
-      },
-    };
-    const snapshot = () => ({
-      phase: phase(),
-      status: loading
-        ? "Starting microphone…"
-        : loadingFailure || dictation?.status || "",
-      failure: loadingFailure ? "start" : (dictation?.failure?.error ?? null),
-      slot,
-    });
-    get.addFinalizer(cancel);
-    return snapshot();
-  });
-}
-
-// Shared dictation atoms keyed by `dictationKey`, so a thread reply keeps listening when
-// its editor remounts on another surface (records/thread/replies.js). The atom's
-// finalizer cancels recognition automatically once no surface or presentation pass holds
-// a subscription.
-const sharedDictationAtom = Atom.family((_key        ) => makeDictationAtom());
 
 const INPUT_MEDIA = Symbol("composition media");
 // Moves whenever a box is wired, so reactive readers that checked an unwired box
@@ -453,7 +322,7 @@ export function wireInput(
     // panel's own field are, keeps its views while it stands out of the page; any
     // other box lets them go as it leaves and draws them again as it comes back.
     lasting = false,
-    dictationKey,
+    session,
   }              ,
 ) {
   // The seat the frame draws in, where the editor stood, which takes no box of its
@@ -463,6 +332,17 @@ export function wireInput(
   // beside the seat so any focus or selection in it survives wiring.
   const seat = document.createElement("div");
   seat.className = "lf-compose-seat";
+  // The editing session the box presents: the one it names, which its seat names to the
+  // listeners that find a box's session from a node (records/editor-sessions.js), or its
+  // own.
+  const sessionKey = session ?? ta;
+  if (session !== undefined) seat.setAttribute(SESSION, session);
+  const sessions = () => getService(EditorSessions);
+  // The document's sessions, taken as the box first stands in the page: a box its owner
+  // wires before the document's services stand, as the panel's field is, shows its
+  // session idle until then.
+  let presented                               = null;
+  const presentedMoved = invalidation();
   if (ta.isConnected) ta.before(seat);
   else ta.replaceWith(seat);
   // Changes elsewhere in the page reach a field only when its own reading changes.
@@ -499,11 +379,13 @@ export function wireInput(
   const actionWord = () =>
     typeof submitAction === "function" ? submitAction(readAtom) : submitAction;
   const offersDictation = Boolean(Recognition && actionWord() === "send" && !submitIn);
-  const dictationAtom =
-    offersDictation && dictationKey
-      ? sharedDictationAtom(dictationKey)
-      : makeDictationAtom();
-  const dictationPhase = () => readAtom(dictationAtom).phase;
+  // What the box shows of its session: an upload running, and its dictation.
+  const sessionAtom = Atom.make((get) => {
+    get(presentedMoved);
+    return presented?.reading(get, sessionKey) ?? IDLE_SESSION;
+  });
+  const uploading = () => readAtom(sessionAtom).uploading;
+  const dictationPhase = () => readAtom(sessionAtom).dictation.phase;
   // The name of the scope the box's words stand in, which the frame reports (`boxKeys`).
   const boxScope = `text-box:${randomId()}`;
   ta.setAttribute(KEY_SCOPE, boxScope);
@@ -516,7 +398,7 @@ export function wireInput(
   })).pipe(Atom.withEquality(Equal.equals));
   const boxInputsAtom = Atom.make((get) => {
     get(documentHoldsKeysAtom);
-    get(dictationAtom);
+    get(sessionAtom);
     return {
       focusedHere: get(focusedHereAtom),
       focusInBox: get(focusInBoxAtom),
@@ -530,13 +412,11 @@ export function wireInput(
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
   // `writingAtom` derives from the boolean focus atoms so unrelated focus moves elsewhere
-  // on the page do not invalidate callers reading `writesInWith`, and reads `boxPhase`
-  // first so mounting it (as `holdReplyCompositions` does across thread surface handoffs)
-  // keeps the shared dictation atom subscribed through Effect's dependency graph.
+  // on the page do not invalidate callers reading `writesInWith`.
   const writingAtom                     = Atom.make(
     (get) => boxPhase(get) !== "idle" || get(focusedHereAtom) || get(focusInBoxAtom),
   );
-  const dictationStatus = () => readAtom(dictationAtom).status;
+  const dictationStatus = () => readAtom(sessionAtom).dictation.status;
   // A send key on covered words lifts the cover and sends nothing.
   const uncover = () => {
     passHere();
@@ -622,7 +502,7 @@ export function wireInput(
     shelfSeen = null;
   };
   const hydrate = (value        , ahead         ) => {
-    if (!readAtom(dictationAtom).slot.writing()) cancelDictation();
+    if (!presented?.dictationWriting(sessionKey)) cancelDictation();
     seed(value, ahead);
   };
   seed(ta.value);
@@ -642,10 +522,8 @@ export function wireInput(
   const sendWord = () => (typeof sends === "function" ? sends(readAtom) : sends);
   const sendLabel = () => capitalized(sendWord());
   let sending = false;
-  // The image upload this box holds until it lands (`addMedia`, `takeOver`).
-  let upload                       = null;
   const canSend = () =>
-    !sending && !upload && !held(readAtom) && hasContent(draftValue());
+    !sending && !uploading() && !held(readAtom) && hasContent(draftValue());
   // These are values of native editor state, rather than generated DOM. The
   // placeholder's rich words are `BoxHint`'s, and every control's attributes the
   // frame's.
@@ -832,7 +710,7 @@ export function wireInput(
   };
   const boxPhase = (get          ) => {
     get(boxMoved);
-    return get(dictationAtom).phase;
+    return get(sessionAtom).dictation.phase;
   };
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
@@ -884,10 +762,13 @@ export function wireInput(
             .join(" · ")
         : word;
     ta.placeholder = placeholder;
-    // The paint is the one writer of `readOnly`: a box that takes no words, and one
-    // whose image is still uploading (`addMedia`), which keeps its Send and microphone.
+    // The paint is the one writer of `readOnly` and the editor's `aria-busy`: a box that
+    // takes no words, and one whose image is still uploading (`addMedia`), which keeps
+    // its Send and microphone.
     const shut = closed(readAtom);
-    ta.readOnly = shut || upload !== null;
+    const upload = uploading();
+    ta.readOnly = shut || upload;
+    keeps(ta, "aria-busy", upload ? "true" : null);
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
     keeps(
@@ -938,6 +819,7 @@ export function wireInput(
       binding: sendBindings()[0] ?? null,
       line: advertising ? lineKeyOf(sendKey()) : "",
       composing,
+      session: session ?? null,
     };
     const drawn = drawing?.read() ?? null;
     const altWord = typeof altLabel === "function" ? altLabel(readAtom) : altLabel;
@@ -949,7 +831,7 @@ export function wireInput(
       dictation: offersDictation
         ? {
             phase,
-            failure: readAtom(dictationAtom).failure,
+            failure: readAtom(sessionAtom).dictation.failure,
             status,
             hidden: !micShown,
             disabled: dictationHeld(readAtom),
@@ -1039,8 +921,7 @@ export function wireInput(
   // it, and shows any change made to it since as a step of that history.
   sync.arrive = () => {
     getService(Errors).passErrorsAt(ta);
-    cancelDictation();
-    if (upload) upload.moved = true;
+    sessions().arrive(sessionKey);
     ta.restartHistory();
     shelfSeen = { drawing: drawing?.read() ?? null, media: [...attachedMedia] };
   };
@@ -1130,13 +1011,13 @@ export function wireInput(
   // While a dictation finishes, a send or an upload runs or the box is held, a press
   // of the microphone does nothing, which it says (`aria-disabled`) and its key reads.
   const dictationHeld = (get          ) =>
-    dictationPhase() === "stopping" || sending || upload !== null || held(get);
+    dictationPhase() === "stopping" || sending || uploading() || held(get);
   const activateDictation = () => {
     if (!offersDictation || dictationHeld(readAtom)) return Promise.resolve();
-    return readAtom(dictationAtom).slot.activate(ta);
+    return presented?.dictate(sessionKey, ta) ?? Promise.resolve();
   };
   const submit = async (alternate = false) => {
-    if (sending || upload || held(readAtom)) return;
+    if (sending || uploading() || held(readAtom)) return;
     cancelDictation();
     // A send key on an empty box answered with silence reads as a send that
     // happened — the blind drive believed exactly that. Say the nothing out loud; the
@@ -1157,7 +1038,7 @@ export function wireInput(
     }
   };
   ta.addEventListener("input", () => {
-    readAtom(dictationAtom).slot.edited();
+    presented?.dictationEdited(sessionKey);
     draftChanged();
     // A box a thread or seat holds keeps its controls in view as it grows
     // (`followBoxGrowth`). On the user's own keystrokes and nothing else: a send settling
@@ -1187,28 +1068,14 @@ export function wireInput(
   // sent unseen and the next press sends. A modifier alone, Tab and Escape neither
   // edit nor move the caret, so none of them lifts it.
   ta.addEventListener("lf-caret-move", passHere);
-  if (offersDictation) {
-    whileConnected(ta, (signal) => {
-      const unmount = documentRuntime.registry.mount(dictationAtom);
-      readAtom(dictationAtom).slot.attach(ta);
-      window.addEventListener("pagehide", cancelDictation, { signal });
-      return () => {
-        readAtom(dictationAtom).slot.release(ta);
-        unmount();
-      };
-    });
-  }
-  // Paste and page capture enter through the same command. It owns delivery and the
-  // whole draft's history, and refuses a second upload while the first owns the field.
-  // The arrival generation prevents an image reaching another draft when the floating
-  // composer moves to another passage before its bytes reach the server.
-  // Attaching is the user coming back to the box, as an edit is. The upload and the
-  // thumbnail it ends in belong to the rendering of the gesture that attached them
-  // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
-  // user's own change rather than for news.
+  // Paste and page capture enter through the same command. Its session lands the
+  // pictures (records/editor-sessions.js, `upload`), in whichever box presents the
+  // session once their bytes are there, and puts them on the whole draft's history; the
+  // box refuses a second upload while the first runs. Attaching is the user coming back
+  // to the box, as an edit is.
   sync.addMedia = (images                 ) => {
     if (images.length) passHere();
-    if (!images.length || sending || upload || held(readAtom))
+    if (!images.length || sending || uploading() || held(readAtom))
       return Promise.resolve(false);
     cancelDictation();
     const allowed = allowsMedia();
@@ -1222,83 +1089,15 @@ export function wireInput(
     getService(Notifications).announce(
       images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
     );
-    const { uploadMedia } = getService(LayerClient);
-    const release = holdRendering();
-    const { promise, resolve } = Promise.withResolvers         ();
-    const started                = {
-      paths: Promise.all(images.map((image) => uploadMedia(image))),
-      mayReveal: retainUserIntent(),
-      landed: promise.finally(release),
-      settle: resolve,
-      moved: false,
-    };
-    void land(started);
-    return started.landed;
+    return sessions().upload(sessionKey, images);
   };
-  // A box lands the upload it holds once the bytes are there, unless it has handed the
-  // upload on, as a box that goes does, or another draft has come to it since. Each
-  // picture is decoded first, since one decoding after its tile draws grows the tile from
-  // its empty size and moves the shelf without input.
-  const land = async (pending               ) => {
-    upload = pending;
-    ta.setAttribute("aria-busy", "true");
-    refresh();
-    const holds = () => upload === pending;
-    let attached = false;
-    try {
-      const paths = await pending.paths;
-      if (!holds()) return;
-      if (!paths.every((path)                 => path !== null)) return;
-      await Promise.all(
-        paths.map((path) => {
-          const picture = document.createElement("img");
-          picture.src = scopedMediaUrl(path);
-          return picture.decode().catch(() => {});
-        }),
-      );
-      if (!holds()) return;
-      if (pending.moved) {
-        getService(Errors).raiseError(
-          "Image not added — the comment moved before it finished uploading",
-          { subject: ta },
-        );
-        return;
-      }
-      attachedMedia.push(...paths);
-      revealing = { index: attachedMedia.length - 1, mayReveal: pending.mayReveal };
-      draftChanged();
-      getService(Notifications).announce(
-        paths.length === 1 ? "Image added" : `${paths.length} images added`,
-      );
-      attached = true;
-    } catch (error) {
-      if (holds())
-        getService(Errors).raiseError(
-          `Could not add image — ${describeFailure(error)}`,
-          {
-            subject: ta,
-          },
-        );
-    } finally {
-      if (holds()) {
-        upload = null;
-        ta.removeAttribute("aria-busy");
-        refresh();
-        pending.settle(attached);
-      }
-    }
+  // Pictures an upload brought, on the draft as the box's latest change, the newest
+  // brought into view while the user's word on seeing it stands.
+  const landMedia = (paths                   , mayReveal               ) => {
+    attachedMedia.push(...paths);
+    revealing = { index: attachedMedia.length - 1, mayReveal };
+    draftChanged();
   };
-  // The box going lets go of its upload, which neither it lands nor shows from here;
-  // the next box takes it up (annotations/composing/selection.js, `standBox`).
-  sync.handOver = () => {
-    const pending = upload;
-    if (!pending) return null;
-    upload = null;
-    ta.removeAttribute("aria-busy");
-    refresh();
-    return pending;
-  };
-  sync.takeOver = (pending               ) => void land(pending);
   // The composer owns picture admission. Capture declines the field's ordinary text
   // paste before CodeMirror handles it; a direct editor without this owner keeps the
   // clipboard's text even when the payload also contains a picture.
@@ -1359,6 +1158,13 @@ export function wireInput(
   // wherever it stands, since its owner reads its controls before placing it.
   recordMedia();
   whileConnected(seat, (signal) => {
+    // The box presents its session while it stands in the page, taking up what the
+    // field that last presented it held.
+    if (!presented) {
+      presented = sessions();
+      invalidate(presentedMoved);
+    }
+    const detach = presented.attach(sessionKey, { field: ta, land: landMedia });
     coarsePointer.addEventListener("change", refresh, { signal });
     connected = true;
     following?.();
@@ -1387,12 +1193,13 @@ export function wireInput(
       watchedError = false;
       getService(Errors).passErrorsAt(ta);
       invalidate(boxMoved);
+      detach();
     };
   });
   if (!frame && lasting) paint();
   return sync;
 
   function cancelDictation() {
-    readAtom(dictationAtom).slot.cancel();
+    presented?.cancelDictation(sessionKey);
   }
 }

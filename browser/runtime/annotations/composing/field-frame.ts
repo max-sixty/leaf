@@ -76,6 +76,10 @@ const SendProps = Schema.Struct({
   // Whether an input method holds unfinished words, which a press on Send finishes by
   // taking the focus.
   composing: Schema.Boolean,
+  // The editing session the box names, which Send names too, so it is found from Send
+  // even once a draw has taken it out of the box (records/editor-sessions.js,
+  // `sessionAt`).
+  session: Schema.NullOr(Schema.String),
 });
 export type SendProps = typeof SendProps.Type;
 
@@ -89,7 +93,7 @@ const FrameProps = Schema.Struct({
   // A rewrite's pictures stand in the frame under its words, as its message draws
   // them; a new draft's in a shelf over the frame.
   sentMedia: Schema.Boolean,
-  // The microphone: where a dictation stands (dictation.js), and the error it last
+  // The microphone: where a dictation stands (records/dictation.js), and the error it last
   // failed with, if any, `no-speech` where it heard nothing, which the microphone says
   // no more of than Retry; the words it says meanwhile; and whether it stands, and
   // whether a press of it would do nothing now, which its key says too.
@@ -225,6 +229,7 @@ export const submitAttributes = (send: SendProps) =>
     "data-lf-empty": send.empty ? "" : undefined,
     hidden: send.hidden ? "" : undefined,
     "aria-keyshortcuts": send.keys,
+    "data-lf-session": send.session ?? undefined,
   }) as const;
 
 // A box's Send says the box's own send key, which the field answers, and, where Return

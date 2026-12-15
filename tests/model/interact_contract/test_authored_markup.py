@@ -513,8 +513,9 @@ def test_a_url_of_two_values_is_advice_beside_the_sheets_drops(page_dir):
         "{}",
         "<template>{}</template>",
         '<div><template shadowrootmode="open">{}</template></div>',
+        '<div><template shadowrootmode="closed">{}</template></div>',
     ],
-    ids=["document", "template", "shadow-root"],
+    ids=["document", "template", "shadow-root", "closed-shadow-root"],
 )
 @pytest.mark.parametrize("door", ["page", "message"])
 def test_what_delivery_cannot_read_is_refused_at_each_door(

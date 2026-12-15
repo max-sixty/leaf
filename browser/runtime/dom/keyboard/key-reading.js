@@ -63,8 +63,11 @@ export const KeyRow = Schema.Struct({
   everywhere: Schema.optional(Schema.Boolean),
   // `?` lists it for its keys alone, and doesn't run it, or leaves it out.
   listed: Schema.optional(Schema.Literals(["keys", "never"])),
-  // In a scope that claims every key, it runs for a printed key no row of the scope
-  // binds, as Go-to says that no target answers the letter.
+  // In a scope that claims every key, it runs for any key no row of the scope binds,
+  // other than a modifier alone or a key the focused control answers itself (keyboard.ts,
+  // `KeyListener`). A printed key runs nothing else, and its press names the key, as Go-to
+  // says that no target answers the letter. Any other key keeps the browser's answer, as
+  // ⌘C copies, and its press names no binding.
   misses: Schema.optional(Schema.Boolean),
   // The words of its row among the page's controls, which the menu lists for a finger
   // that no key reaches (panel/page-keys/touch-controls.ts), and the part of the menu it
@@ -282,7 +285,7 @@ export const KeyReading = Schema.Struct({
   commands: Schema.Array(KeyCommand),
   // What Escape and a close request do next, or null where they are the browser's.
   closes: Schema.NullOr(KeyAddress),
-  // What a printed key no binding runs asks for, where a scope claims every key.
+  // What a key no binding runs asks for, where a scope claims every key (`KeyRow`).
   misses: Schema.NullOr(KeyAddress),
   // The innermost mode standing, in the order of `PLACES`: its words, its way out with
   // that row's title, and whether that runs now.

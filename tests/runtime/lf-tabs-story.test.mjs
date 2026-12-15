@@ -25,8 +25,8 @@ import {
   TabSet,
   TabsMessage,
   FollowReveals,
-  MeasureBar,
-  MeasureStrip,
+  WatchDrawerBar,
+  WatchStripWidth,
   TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
@@ -207,30 +207,16 @@ test("a vertical side list never enables underline travel on pointer selection",
     { side: true },
   ));
 
-test("a resized strip draws its measure, ends the travel and keeps its open tab in it", () =>
+test("a resized horizontal strip ends underline travel and keeps its open tab in it", () =>
   tell((s) => {
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
       OpenPanel,
       Component.noop,
     );
-    s.send(
-      TabsMessage.ResizedStrip({
-        vertical: true,
-        holds: true,
-        thin: false,
-        rtl: false,
-      }),
-    )
+    s.send(TabsMessage.ResizedStrip())
       .expectExact(ShowTab.make({ id: "two" }))
       .resolve(ShowTab, Component.noop);
-    assert.deepEqual(
-      {
-        travel: s.model.travel,
-        vertical: s.model.vertical,
-        holds: s.model.holds,
-      },
-      { travel: false, vertical: true, holds: true },
-    );
+    assert.equal(s.model.travel, false);
   }));
 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
@@ -259,14 +245,7 @@ test("a thin side list's popover drawer opens, steps, and closes on Tab or widen
         FocusDrawer,
         Component.noop,
       );
-      s.send(
-        TabsMessage.ResizedStrip({
-          vertical: true,
-          holds: true,
-          thin: false,
-          rtl: false,
-        }),
-      );
+      s.send(TabsMessage.DrawerWidened());
       s.expectExact(HideDrawer.make(), ShowTab.make({ id: "two" }))
         .resolve(HideDrawer, Component.noop)
         .resolve(ShowTab, Component.noop);
@@ -280,14 +259,7 @@ test("a root side list closes its thin drawer when widened back to a side rail",
       s.send(TabsMessage.DrawerChanged({ open: true }))
         .expectExact(FocusDrawer.make({ id: "one" }))
         .resolve(FocusDrawer, Component.noop);
-      s.send(
-        TabsMessage.ResizedStrip({
-          vertical: true,
-          holds: true,
-          thin: false,
-          rtl: false,
-        }),
-      );
+      s.send(TabsMessage.DrawerWidened());
       s.expectExact(HideDrawer.make(), ShowTab.make({ id: "one" }))
         .resolve(HideDrawer, Component.noop)
         .resolve(ShowTab, Component.noop);
@@ -401,7 +373,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     const { widgetProps, facts } = buildStoryInputs({
       side: true,
       panels: [
-        panel("one", { group: "Alpha" }),
+        panel("one", { group: "Alpha", asked: asked({ words: "Alpha" }) }),
         panel("two", { group: "Alpha" }),
         panel("three", { group: "Beta" }),
       ],
@@ -413,36 +385,36 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene
-      .expectMount(FollowReveals)
-      .expectMount(MeasureStrip)
-      .expectMount(MeasureBar)
-      .expectMount(TrackTravel);
-    for (const id of ["one", "two", "three"])
-      scene.expectMount(Locator.attr("aria-controls", id), TitleWhereCut({}));
-    // In a side list each panel is a reading region, and so is the list once it holds
-    // more tabs than it shows.
+    scene.expectMount(FollowReveals);
+    // Side lists omit horizontal-only edges, selection underline, and idle observers.
+    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
+    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 0);
+    // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
+    scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
+    // In a side list each panel and the list itself are reading regions immediately.
     for (const id of ["one", "two", "three"])
       scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "panel" }));
-    const list = () =>
-      scene.all(Locator.attr("role", "tablist"))[0].attrs["data-lf-scroll"];
-    assert.equal(list(), "");
-    scene
-      .mounted(
-        MeasureStrip,
-        TabsMessage.ResizedStrip({ vertical: true, holds: true, rtl: false }),
-      )
-      .resolve(ShowTab, Component.noop)
-      .resolve(HideDrawer, Component.noop);
-    assert.equal(list(), "list");
+    const [strip] = scene.all(Locator.className("lf-tabstrip"));
+    assert.equal(strip.attrs["data-lf-scroll"], "list");
+    assert.equal(strip.attrs["aria-orientation"], "vertical");
 
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
     assert.equal(toggle.attrs["aria-expanded"], "false");
     // The toggle opens this set's own strip, by the id the strip wears.
-    const [strip] = scene.all(Locator.className("lf-tabstrip"));
     assert.ok(toggle.attrs.popovertarget);
     assert.equal(toggle.attrs.popovertarget, strip.attrs.id);
+    // Opening the thin drawer mounts the bar width watcher (`layer-stack.js` keeps
+    // `aria-expanded` current on `beforetoggle`).
+    scene
+      .fire(Locator.className("lf-tabstrip"), "toggle", { open: true })
+      .resolve(FocusDrawer, Component.noop);
+    scene.expectMount(WatchDrawerBar);
+    scene
+      .mounted(WatchDrawerBar, TabsMessage.DrawerWidened())
+      .resolve(HideDrawer, Component.noop)
+      .resolve(ShowTab, Component.noop);
+    scene.fire(Locator.className("lf-tabstrip"), "toggle", { open: false });
     assert.equal(
       scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
       "Alpha",
@@ -508,7 +480,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       { hidden: "true", count: "1", tone: "ok", match: "active", children: [] },
     ]);
     assert.deepEqual(descriptions(), [
-      "Alpha group. 2 matches",
+      "Alpha group. 2 matches. Answered",
       "Alpha group",
       "Beta group. 1 match",
     ]);
@@ -537,7 +509,37 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
         children: [],
       },
     ]);
-    assert.deepEqual(descriptions(), ["Alpha group", "Alpha group", "Beta group"]);
+    assert.deepEqual(descriptions(), [
+      "Alpha group. Answered",
+      "Alpha group",
+      "Beta group",
+    ]);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("horizontal TabSet mounts WatchStripWidth and only mounts TrackTravel while travelling", () =>
+  Effect.gen(function* () {
+    const { widgetProps, facts } = buildStoryInputs({ side: false });
+    const scene = yield* HtmlScene.make(TabSet, widgetProps);
+    scene.shared(TabFacts, facts);
+    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.shared(InKeyScope, false);
+    scene.shared(ScopeBindings, {});
+    scene.shared(AdvertisesKeys, true);
+    scene.resolve(OpenPanel, Component.noop);
+    scene.expectMount(FollowReveals).expectMount(WatchStripWidth);
+    for (const id of ["one", "two", "three"])
+      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "" }));
+    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
+    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 1);
+    scene
+      .click(Locator.attr("aria-controls", "two"))
+      .resolve(OpenPanel, Component.noop);
+    scene.expectMount(TrackTravel);
+    scene.mounted(TrackTravel, TabsMessage.EndedTravel());
+    assert.equal(
+      scene.all(Locator.className("lf-tabstrip"))[0].attrs["data-lf-selection-travel"],
+      undefined,
+    );
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {

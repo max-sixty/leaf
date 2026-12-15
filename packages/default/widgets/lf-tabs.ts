@@ -17,9 +17,10 @@
  *   over `Source` without mutating host attributes or classes.
  * - `OpenPanel`, `ShowTab`, `FocusDrawer`, `HideDrawer`, and `PageStrip` handle runtime
  *   focus, scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
- *   committed DOM. Mounts on the nodes they hear follow `viewsOf(host).reveals` (the
- *   set's own element), measure the strip and whether a side list's bar shows, and hear
- *   the selection underline's travel end.
+ *   committed DOM. Mounts on the nodes they hear follow `viewsOf(host).reveals` and
+ *   inherited `:dir(rtl)` (on `<lf-tabs>`), watch horizontal strip width changes, watch a
+ *   side list's bar while its thin-width drawer is open, and hear the selection
+ *   underline's travel end while it travels.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
@@ -47,6 +48,7 @@ import {
   readObligations,
   readPageSource,
   scrollIntoView,
+  sourceById,
 } from "/runtime/widget-api.js";
 import {
   defineWidget,
@@ -68,7 +70,7 @@ import {
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
@@ -132,14 +134,8 @@ const TabsModel = Schema.Struct({
   focused: Schema.NullOr(Schema.String),
   // Whether the selection underline travels to the open tab.
   travel: Schema.Boolean,
-  // What the strip's last measure found: whether its names run down a column, whether
-  // a side list's list scrolls on its own (`--lf-holds-height`), and text direction.
-  vertical: Schema.Boolean,
-  holds: Schema.Boolean,
+  // Whether the set reads right-to-left (`dir="rtl"` or an ancestor `:dir(rtl)`).
   rtl: Schema.Boolean,
-  // Whether the set is thin, so a side list shows its bar (tabs.css), as the bar last
-  // measured.
-  thin: Schema.Boolean,
   // Whether a thin side list or page-of-parts vertical overlay popover drawer is open.
   drawerOpen: Schema.Boolean,
   // The panel a key's step last opened, while the reader stands on its tab, and the
@@ -159,12 +155,9 @@ export const TabsMessage = UiSchema.TaggedEnum({
   ScrolledStrip: {},
   EndedTravel: {},
   Revised: {},
-  ResizedStrip: {
-    vertical: Schema.Boolean,
-    holds: Schema.Boolean,
-    rtl: Schema.Boolean,
-  },
-  MeasuredBar: { thin: Schema.Boolean },
+  DirectionRead: { rtl: Schema.Boolean },
+  ResizedStrip: {},
+  DrawerWidened: {},
 });
 type TabsMessage = typeof TabsMessage.Type;
 
@@ -205,22 +198,23 @@ function resolveEffectiveOpen(
   return members[0]?.attrs.id ?? null;
 }
 
-// The set's own Source in the page: by its id, else by the children it draws, since the
-// page keeps their identity where a set has no id.
+const isTabsElement = (node: unknown): node is SourceElement =>
+  typeof node === "object" &&
+  node !== null &&
+  "tag" in node &&
+  (node as SourceElement).tag === "lf-tabs";
+
+// The set's own Source in the page when it has no id, matched by the children it draws,
+// since the page keeps their identity.
 const findInSource = (
   nodes: readonly SourceNode[],
-  id: string,
   children: readonly SourceNode[],
 ): SourceElement | null => {
   for (const item of nodes) {
     if (typeof item === "string") continue;
-    if (
-      item.tag === "lf-tabs" &&
-      (id ? item.attrs.id === id : item.children === children)
-    )
-      return item;
+    if (item.tag === "lf-tabs" && item.children === children) return item;
     if (item.tag === "template" || item.opaque) continue;
-    const found = findInSource(item.children, id, children);
+    const found = findInSource(item.children, children);
     if (found) return found;
   }
   return null;
@@ -296,7 +290,12 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const set = findInSource(pageNodes, key.id, key.children);
+      const byId = key.id ? sourceById(get, key.id) : undefined;
+      const set = isTabsElement(byId)
+        ? byId
+        : key.id
+          ? null
+          : findInSource(pageNodes, key.children);
       const label =
         (set ? nameOf(get, set) : key.ariaLabel.trim() || key.labelAttr.trim()) ||
         (root && typeof document !== "undefined" ? nameOf(get, document) : "");
@@ -444,7 +443,7 @@ export const PageStrip = Command.make(
       const refs = yield* Renderer.Refs;
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       if (strip) {
-        const ahead = getComputedStyle(strip).direction === "rtl" ? -1 : 1;
+        const ahead = strip.matches(":dir(rtl)") ? -1 : 1;
         strip.scrollBy({
           left: ahead * (to === "start" ? -0.8 : 0.8) * strip.clientWidth,
           behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -671,22 +670,6 @@ const Edge = (h: Html.H<TabsMessage>, to: "start" | "end") =>
         ),
     );
 
-// A tab says its cut words from a mount of its own (`TitleWhereCut`), so the walk stop
-// a key's step stands on joins it from a part's layer beside it.
-const TabStops = Html.component({
-  name: "TabStops",
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  parts: (p) => ({
-    stop: p.part(["span"], (tab, place: Mount.Args<typeof WalkStop>) =>
-      tab.onMount(WalkStop(place)),
-    ),
-  }),
-});
-
 const Tab = (
   h: Html.H<TabsMessage>,
   panel: TabsPanel,
@@ -718,7 +701,6 @@ const Tab = (
       TabsMessage.PressedTab({ id: panel.id, pointer: pointerType !== "" }),
     )
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
-    .onMount(TitleWhereCut({}))
     .children(
       h.span
         .ref(TabNameRef.at(panel.id))
@@ -738,7 +720,9 @@ const Tab = (
             .attr("data-lf-said", "")
             .children(panel.summary ?? "")
         : null,
-      panel.asked?.total === 1 ? h.span.class("lf-tab-answer").children(answer) : null,
+      panel.asked?.total === 1
+        ? h.span.class("lf-tab-answer").onMount(TitleWhereCut({})).children(answer)
+        : null,
       h.span
         .class("lf-tabdiff lf-chip")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
@@ -771,47 +755,73 @@ const Tab = (
 // What the set hears: Leaf's reveals and the strip's size
 // ---------------------------------------------------------------------------
 
-// Each on the node it hears: the set's own element hears Leaf reveal a panel; the strip
-// measures its size and the direction its names run; a side list's bar measures whether
-// it shows, which says the set is thin; and the selection underline hears its travel
-// end.
+// Each on the node it hears: `<lf-tabs>` hears Leaf reveal a panel and reads inherited
+// `:dir(rtl)` once on mount; a horizontal strip watches inline width changes so the open
+// tab stays in view and underline travel ends; a side list's bar is watched only while
+// its thin-width drawer is open so widening past 41.5rem closes it; and the selection
+// underline hears its travel end while travelling.
 export const FollowReveals = Mount.makeStream(
   "FollowTabReveals",
   {},
-  (host: HTMLElement) =>
-    Stream.map(viewsOf(host).reveals, (panel) =>
+  (host: HTMLElement) => {
+    const reveals = Stream.map(viewsOf(host).reveals, (panel) =>
       TabsMessage.RevealedPanel({ id: panel.id }),
-    ),
+    );
+    const rtl = host.matches(":dir(rtl)");
+    return rtl !== (host.getAttribute("dir") === "rtl")
+      ? Stream.concat(Stream.succeed(TabsMessage.DirectionRead({ rtl })), reveals)
+      : reveals;
+  },
 );
 
-export const MeasureStrip = Mount.makeStream(
-  "MeasureTabStrip",
+export const WatchStripWidth = Mount.makeStream(
+  "WatchTabStripWidth",
   {},
   (strip: HTMLElement) =>
     listenEvents<TabsMessage>((send) => {
-      const sizes = sizeObserver(() => {
-        const style = getComputedStyle(strip);
-        send(
-          TabsMessage.ResizedStrip({
-            vertical: style.flexDirection === "column",
-            holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
-            rtl: style.direction === "rtl",
-          }),
-        );
+      let lastWidth: number | null = null;
+      const sizes = sizeObserver((entries) => {
+        const width =
+          entries.at(-1)?.borderBoxSize?.[0]?.inlineSize ?? strip.clientWidth;
+        if (lastWidth === null) {
+          lastWidth = width;
+          return;
+        }
+        if (width === lastWidth) return;
+        lastWidth = width;
+        send(TabsMessage.ResizedStrip());
       });
       sizes.observe(strip);
       return () => sizes.disconnect();
     }),
 );
 
-export const MeasureBar = Mount.makeStream("MeasureTabBar", {}, (bar: HTMLElement) =>
-  listenEvents<TabsMessage>((send) => {
-    const sizes = sizeObserver(() =>
-      send(TabsMessage.MeasuredBar({ thin: getComputedStyle(bar).display !== "none" })),
-    );
-    sizes.observe(bar);
-    return () => sizes.disconnect();
-  }),
+export const WatchDrawerBar = Mount.makeStream(
+  "WatchTabDrawerBar",
+  {},
+  (bar: HTMLElement) =>
+    listenEvents<TabsMessage>((send) => {
+      // Defer closing the popover to the next frame's pass so `strip.hidePopover()` does
+      // not resize sibling `.lf-tabstrip` synchronously inside `bar`'s ResizeObserver
+      // delivery (same DOM depth), which triggers a browser ResizeObserver loop error.
+      let scheduled: number | null = null;
+      const sizes = sizeObserver((entries) => {
+        const inline = entries.at(-1)?.borderBoxSize?.[0]?.inlineSize;
+        if (
+          (inline !== undefined ? inline : bar.offsetWidth) === 0 &&
+          scheduled === null
+        )
+          scheduled = nextRender(() => {
+            scheduled = null;
+            if (bar.offsetWidth === 0) send(TabsMessage.DrawerWidened());
+          });
+      });
+      sizes.observe(bar);
+      return () => {
+        cancelRender(scheduled);
+        sizes.disconnect();
+      };
+    }),
 );
 
 export const TrackTravel = Mount.makeStream(
@@ -892,22 +902,6 @@ export const TabSearch = createSearchCountsFamily({
 // The component (`TabSet` for `lf-tabs`)
 // ---------------------------------------------------------------------------
 
-// What a measure of the strip or the bar brings: a thin set's drawer stays open, a
-// wide one's closes, and the open tab comes into the strip's view.
-const measured = (
-  $: Component.Update<TabsModel, TabsMessage, never, TabsProps>,
-  fields: Partial<TabsModel>,
-  thin: boolean,
-) => {
-  const next = $.evolve({ travel: false, ...fields });
-  const side = $.props.attrs?.list === "side";
-  const commands = [
-    ...(!thin && side ? [HideDrawer.make()] : []),
-    ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
-  ];
-  return commands.length ? next.run(...commands) : next;
-};
-
 export const TabSet = Html.component({
   name: "TabSet",
   props: TabsProps,
@@ -933,10 +927,7 @@ export const TabSet = Html.component({
       open: initialOpen,
       focused: null,
       travel: false,
-      vertical: false,
-      holds: false,
       rtl,
-      thin: false,
       drawerOpen: false,
       walked: null,
     }).run(
@@ -1009,12 +1000,20 @@ export const TabSet = Html.component({
     PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
     ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
-    ResizedStrip: ($, { vertical, holds, rtl }) =>
-      measured($, { vertical, holds, rtl }, $.model.thin),
-    // A measure of the bar that leaves the set as thin as it was changes nothing, so a
-    // bar's resize alone doesn't end the underline's travel.
-    MeasuredBar: ($, { thin }) =>
-      thin === $.model.thin ? $.model : measured($, { thin }, thin),
+    DirectionRead: ($, { rtl }) => (rtl === $.model.rtl ? $.model : $.evolve({ rtl })),
+    ResizedStrip: ($) => {
+      const next = $.model.travel ? $.evolve({ travel: false }) : $;
+      return $.model.open !== null
+        ? next.run(ShowTab.make({ id: $.model.open }))
+        : next;
+    },
+    DrawerWidened: ($) =>
+      $.model.drawerOpen
+        ? $.run(
+            HideDrawer.make(),
+            ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
+          )
+        : $.model,
   },
   view: (h, model) => {
     const props = h.props;
@@ -1028,34 +1027,32 @@ export const TabSet = Html.component({
     // first and last tab bound.
     const { walked } = model;
     const ends = [panels[0], panels.at(-1)].map((end) => end && tabId(end.id));
-    const tab = (
-      keys: ScopeKeysParts,
-      stops: Component.Headless.Parts<typeof TabStops>,
-      panel: TabsPanel,
-      index: number,
-    ) => {
+    const tab = (keys: ScopeKeysParts, panel: TabsPanel, index: number) => {
       const matches = search.open ? (search.counts[index] ?? 0) : 0;
       const activeMatch = search.open && search.active === index;
-      const drawn = keys.control(
-        Tab(h, panel, panel.id === openId, { side, agent, matches, activeMatch }),
-        "tab.activate",
-      );
       const [first, last] = ends;
-      return walked?.id === panel.id && first && last
-        ? stops.stop(drawn, {
-            noun: "Tab",
-            position: index + 1,
-            total: panels.length,
-            step: walked.step,
-            list: [first, last],
-          })
-        : drawn;
+      const base = Tab(h, panel, panel.id === openId, {
+        side,
+        agent,
+        matches,
+        activeMatch,
+      });
+      const withWalk =
+        walked?.id === panel.id && first && last
+          ? base.onMount(
+              WalkStop({
+                noun: "Tab",
+                position: index + 1,
+                total: panels.length,
+                step: walked.step,
+                list: [first, last],
+              }),
+            )
+          : base;
+      return keys.control(withWalk, "tab.activate");
     };
 
-    const tabsWith = (
-      keys: ScopeKeysParts,
-      stops: Component.Headless.Parts<typeof TabStops>,
-    ) =>
+    const tabsWith = (keys: ScopeKeysParts) =>
       side
         ? runsOf(panels).map((run) =>
             h.div
@@ -1072,24 +1069,29 @@ export const TabSet = Html.component({
                       .attr("data-lf-said", "")
                       .children(run.group)
                   : null,
-                run.panels.map(({ panel, index }) => tab(keys, stops, panel, index)),
+                run.panels.map(({ panel, index }) => tab(keys, panel, index)),
               ),
           )
-        : panels.map((panel, index) => tab(keys, stops, panel, index));
+        : panels.map((panel, index) => tab(keys, panel, index));
 
     const activeIndex =
-      openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
-    const activePanel = activeIndex >= 0 ? panels[activeIndex] : panels[0];
-    const activeFacts = activePanel ? rowFacts(activePanel, { side, agent }) : null;
+      side && openId !== null ? panels.findIndex((panel) => panel.id === openId) : -1;
+    const activePanel = side
+      ? activeIndex >= 0
+        ? panels[activeIndex]
+        : panels[0]
+      : undefined;
+    const activeFacts = activePanel
+      ? rowFacts(activePanel, { side: true, agent })
+      : null;
     // The drawer a side list's bar opens, named by an id no other instance gives its own.
     const stripId = side ? h.id("strip") : undefined;
 
-    const bar = side
+    const baseBar = side
       ? h.div
           .key("bar")
           .ref(BarRef)
           .attrs(offerAttributes("div", "lf-tabbar"))
-          .onMount(MeasureBar())
           .attr("data-lf-root-header", flow ? "" : undefined)
           .children(
             actionPress(
@@ -1101,17 +1103,20 @@ export const TabSet = Html.component({
               (press) =>
                 press
                   .attr("popovertarget", stripId)
+                  // `dom/layer-stack.js` (`hearLayers`) owns `aria-expanded` on
+                  // `popovertarget` triggers via `beforetoggle`; writing it from the
+                  // view on `toggle` restates the already-updated attribute.
                   .attr("aria-expanded", "false")
                   .attr("aria-description", activeFacts?.description || undefined)
                   .children(
                     iconSvg(h, "sidebar", "lf-tabbar-icon"),
-                    side && activePanel?.group
+                    activePanel?.group
                       ? h.span
                           .key("group")
                           .class("lf-tabbar-group")
                           .children(activePanel.group)
                       : null,
-                    side && activePanel?.group
+                    activePanel?.group
                       ? h.span
                           .key("sep")
                           .class("lf-tabbar-sep")
@@ -1172,48 +1177,47 @@ export const TabSet = Html.component({
               : null,
           )
       : null;
+    const bar =
+      baseBar && model.drawerOpen ? baseBar.onMount(WatchDrawerBar()) : baseBar;
 
-    // The keys work on the strip, which says which they are. A drawer that holds more tabs
-    // than it shows scrolls its list as a reading region, from a part's layer beside it.
+    // The keys work on the strip, which says which they are. A side list scrolls its
+    // column or open drawer as a reading region, from a part's layer beside it.
     const strip = (
       regions: Component.Headless.Parts<typeof ReadingRegions>,
       keys: ScopeKeysParts,
-      stops: Component.Headless.Parts<typeof TabStops>,
     ) => {
+      const selection = () => {
+        const el = h.span
+          .key("selection")
+          .class("lf-tab-selection")
+          .attr("aria-hidden", "true");
+        return model.travel ? el.onMount(TrackTravel()) : el;
+      };
       const baseStrip = keys
-        .control(
-          keys.scope(
-            regions.region(h.div, { name: side && model.holds ? "list" : "" }),
-          ),
-        )
+        .control(keys.scope(regions.region(h.div, { name: side ? "list" : "" })))
         .ref(StripRef)
-        .onMount(MeasureStrip())
         .attrs(offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
         .attr("id", stripId)
         .attr("popover", side ? "auto" : undefined)
         .attr("role", "tablist")
         .attr("aria-label", label || undefined)
-        .attr("aria-orientation", model.vertical ? "vertical" : undefined)
+        .attr("aria-orientation", side ? "vertical" : undefined)
         .attr("data-lf-page-views", root ? "" : undefined)
         .attr("data-lf-root-header", flow && !side ? "" : undefined)
         .attr("data-lf-selection-travel", model.travel ? "" : undefined)
         .children(
-          Edge(h, "start"),
-          tabsWith(keys, stops),
-          Edge(h, "end"),
-          h.span
-            .key("selection")
-            .class("lf-tab-selection")
-            .attr("aria-hidden", "true")
-            .onMount(TrackTravel()),
+          side ? null : Edge(h, "start"),
+          tabsWith(keys),
+          side ? null : Edge(h, "end"),
+          side ? null : selection(),
         );
 
-      const stripWithToggle = side
+      const stripWithBehavior = side
         ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
-        : baseStrip;
+        : baseStrip.onMount(WatchStripWidth());
       return model.travel
-        ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
-        : stripWithToggle;
+        ? stripWithBehavior.on("scroll", () => TabsMessage.ScrolledStrip())
+        : stripWithBehavior;
     };
 
     // The panel `activeView` names stays drawn until `OpenPanel`'s
@@ -1259,11 +1263,7 @@ export const TabSet = Html.component({
           withKeys(h, tabKeys(panels, openId, side, model), (keys) =>
             ReadingRegions(h, {
               key: "strip",
-              view: (regions) =>
-                TabStops(h, {
-                  key: "stops",
-                  view: (stops) => strip(regions, keys, stops),
-                }),
+              view: (regions) => strip(regions, keys),
             }),
           ),
           authoredPanels,

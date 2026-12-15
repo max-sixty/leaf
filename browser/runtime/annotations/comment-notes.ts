@@ -91,8 +91,9 @@ const notesAtom = Atom.make((get): Notes => {
   const kept = new Map(
     before.notes.filter(stays).map((note) => [note.block, note.key] as const),
   );
+  // Reversed, so each queue gives up its first in page order from its end.
   const waiting = Map.groupBy(
-    before.notes.filter((note) => !stays(note)),
+    before.notes.filter((note) => !stays(note)).reverse(),
     (note) => note.first,
   );
   let minted = before.minted;
@@ -100,8 +101,7 @@ const notesAtom = Atom.make((get): Notes => {
     const count = counted(threads, "comment");
     const anchor = captured(aimTargetAt(block))?.anchor;
     return {
-      key:
-        kept.get(block) ?? waiting.get(first)?.shift()?.key ?? `note:${(minted += 1)}`,
+      key: kept.get(block) ?? waiting.get(first)?.pop()?.key ?? `note:${(minted += 1)}`,
       block,
       first,
       count,
@@ -118,12 +118,9 @@ const NotesShare = UiAtom.share(notesAtom, { name: "CommentNotes" });
 const blocksByKey = Atom.make(
   (get) => new Map(get(notesAtom).notes.map((note) => [note.key, note.block])),
 );
-const noteBlock = Atom.family((key: string) =>
-  Atom.make((get) => get(blocksByKey).get(key) ?? null),
-);
 /** The block a note stands for names it as its details, for as long as the note
  *  stands. */
-const NameNote = relatedNote("CommentNotes.name", noteBlock);
+const NameNote = relatedNote("CommentNotes.name", blocksByKey);
 
 const NotesMessage = UiSchema.TaggedEnum({ Pressed: { thread: Schema.String } });
 

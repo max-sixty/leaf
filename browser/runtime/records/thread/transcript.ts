@@ -150,7 +150,6 @@ import type { ThreadCommands, ThreadReading, WorkingMessage } from "./thread-car
 import type { MessageCommands, MessageReading } from "./messages.js";
 import {
   MissingLinks,
-  linksKey,
   missingReference,
   pageLink,
   withMissingLinks,
@@ -1114,7 +1113,7 @@ const ThreadMessageNoDeps = Html.component({
     // Which of its links name places the shown version lacks (message-links.js).
     missing: {
       provider: MissingLinks,
-      select: (_model, { message }) => linksKey(messageLinks(message)),
+      select: (_model, { message }) => messageLinks(message),
     },
   },
 }).make({

@@ -1655,6 +1655,31 @@ def test_a_visual_proxy_resolves_a_rebuilt_part_and_reveals_it_on_focus(browser,
     assert_drawn_in(ring, token_colour(page, "--lf-ok"), 2)
 
 
+def test_a_focused_proxy_s_ring_follows_its_part_as_the_drawing_redraws(browser, serve):
+    """A drawing that redraws while the user stands on one of its parts' proxies draws
+    the part anew; the ring goes with the user to the part as drawn now, rather than
+    staying on the one the drawing replaced."""
+    page = open_page(browser, serve(PART_DIAGRAM_PAGE))
+    control = page.locator(".lf-visual-action").filter(
+        has_text=re.compile(r"^Respond to Start request$")
+    )
+    control.evaluate("control => control.focus({ preventScroll: true })")
+    part = page.locator('#flow g[data-id="S"]')
+    expect(part.locator("[data-lf-proxied]")).to_have_count(1)
+    page.locator("#flow").evaluate(
+        """flow => {
+          window.oldPart = flow.querySelector('g[data-id="S"]');
+          flow.style.width = '200px';
+        }"""
+    )
+    page.wait_for_function(
+        """() => document.querySelector('#flow g[data-id="S"]') !== window.oldPart"""
+    )
+    expect(control).to_be_focused()
+    expect(part.locator("[data-lf-proxied]")).to_have_count(1)
+    expect(page.locator("[data-lf-proxied]")).to_have_count(1)
+
+
 def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     browser, serve
 ):

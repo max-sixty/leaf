@@ -640,15 +640,19 @@ export const authoredMessage = (message
     throw new Error("authored message presentation preceded semantic preparation");
   return prepared;
 };
+// One list for a message whose words name no place, so its reading of them stays one.
+const NO_LINKS                    = Object.freeze([]);
 /** The places on the page a message's links name, as its words or its authored markup
- *  hold them: none for an authored wording not yet prepared. */
+ *  hold them, one list for each rendering: none for an authored wording not yet
+ *  prepared. */
 export const messageLinks = (message
 
 
 
  ) =>
   message.body.authored
-    ? (authoredMessages.get(message.key)?.get(message.markdown ?? "")?.links ?? [])
+    ? (authoredMessages.get(message.key)?.get(message.markdown ?? "")?.links ??
+      NO_LINKS)
     : message.body.links;
 // What the message said before its last rewrite, as its mark's title says it, and when
 // it was rewritten.
@@ -730,7 +734,7 @@ export function messageReading(
       kind,
       text: message.text ?? "",
       html: prose?.html ?? "",
-      links: prose?.links ?? [],
+      links: prose?.links ?? NO_LINKS,
       codeBlocks: prose?.codeBlocks ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored

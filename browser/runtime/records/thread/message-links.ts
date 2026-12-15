@@ -37,25 +37,21 @@ export const collectingLinks = (links: string[]): MarkdownLinks => ({
   },
 });
 
-// Which of a message's links (`messageLinks`, one key for all of them) name a place
-// the shown version doesn't hold, as a fragment's arrival reads it (`fragmentAddress`):
-// an element by the whole id first, else a widget and a key, each looked up through
-// `get` as the walk files ids and settles content away.
-const missingLinks = Atom.family((links: string) =>
+// Which of a message's links (`messageLinks`, which keeps one list for each rendering)
+// name a place the shown version doesn't hold, as a fragment's arrival reads it
+// (`fragmentAddress`): an element by the whole id first, else a widget and a key, each
+// looked up through `get` as the walk files ids and settles content away.
+const missingLinks = Atom.family((links: readonly string[]) =>
   Atom.make((get) => {
     const named = (id: string) => {
       const element = elementByIdWith(get, id);
       return element && !settledAway(get, element) ? element : null;
     };
-    return links
-      .split("\n")
-      .filter((href) => href && !fragmentAddress(href, { named, shown: null }));
+    return links.filter((href) => !fragmentAddress(href, { named, shown: null }));
   }),
 );
-/** The links among a message's (`linksKey`) to places the shown version lacks. */
+/** The links among a message's (`messageLinks`) to places the shown version lacks. */
 export const MissingLinks = UiAtom.family(missingLinks, { name: "MissingLinks" });
-/** The key `MissingLinks` reads a message's links by. */
-export const linksKey = (links: readonly string[]) => links.join("\n");
 
 /** What a link to a missing place wears: muted ink and a dashed underline
  *  (`data-lf-detached`), its press refused, and its title saying why to a resting

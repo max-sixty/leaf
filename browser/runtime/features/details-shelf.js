@@ -42,7 +42,7 @@
  * (chrome.css).
  */
 import {
-
+  Atom,
   AtomRegistry,
   Component,
   Effect,
@@ -65,6 +65,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { offer } from "../lib/controls.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { pageSourceAtom } from "../state/page-source.js";
+import { followLayout } from "../readings/passages.js";
 
 
 
@@ -200,21 +201,27 @@ function unrelateNote(note         ) {
 }
 
 /** Has the element a view's note stands for name it, for as long as the note stands
- *  (`relateNote`): the element `elementAt` reads for the note's key, anew as that reading
+ *  (`relateNote`): the element `elements` holds under the note's key, anew as that
  *  changes. `standsFor` reads what a node in the note stands for where that is not the
  *  element itself. */
 export const relatedNote = (
   name        ,
-  elementAt                                            ,
+  elements                                         ,
   standsFor            ,
 ) =>
   Mount.make(name, { args: { key: Schema.String } }, (note         , { key }) =>
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      let related                     ;
       const stop = registry.subscribe(
-        elementAt(key),
-        (element) =>
-          element ? relateNote(element, note, standsFor) : unrelateNote(note),
+        elements,
+        (held) => {
+          const element = held.get(key);
+          if (element === related) return;
+          related = element;
+          if (element) relateNote(element, note, standsFor);
+          else unrelateNote(note);
+        },
         { immediate: true },
       );
       yield* Effect.addFinalizer(() =>
@@ -227,12 +234,24 @@ export const relatedNote = (
     }),
   );
 
+// What the focused note on the shelf stands for, read again while one holds focus as a
+// widget says what it holds moved: a drawing that draws its parts anew says so, and
+// draws nothing the walk or a flush hears.
+const focusedStandsFor = Atom.make((get) => {
+  const node = focused(get);
+  if (!node || !noteOf(node)?.presents) return null;
+  followLayout(get, document);
+  return standsFor(node);
+});
+
 /** Each element names its notes again once a revision of the page's source has drawn,
- *  since a revision writing the element's `aria-details` takes the relation off. */
+ *  since a revision writing the element's `aria-details` takes the relation off; and the
+ *  ring follows what the focused note stands for (`focusedStandsFor`). */
 export const ShelfRelations = flushSubscription(
   "leaf/DetailsShelf",
-  () => {
+  (registry) => {
     let revised = false;
+    const stop = registry.subscribe(focusedStandsFor, () => ring());
     return {
       before: (revising) => {
         revised = revising;
@@ -240,6 +259,7 @@ export const ShelfRelations = flushSubscription(
       after: () => {
         if (revised) for (const [element, record] of records) name(element, record);
       },
+      dispose: stop,
     };
   },
   pageSourceAtom,

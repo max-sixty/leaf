@@ -6,13 +6,15 @@
  * `relatedNote`). A keyboard reaches the drawing and each declared part through the
  * target picker (`s`); a proxy's press comments on the part it stands for.
  *
- * What the groups hold is a reading through `get`: the pictures the page's reading
- * finds and what names each, read again as the page's filings change (`picturesAtom`),
- * and each picture's parts, read again as what the picture draws changes
- * (`partsAtom`). `VisualActions`, which the chrome draws (document-root.js), draws them,
- * each group keyed by its disclosure's id, or else by the target it opens with, and
- * each proxy by the target it stands for (`anchorKey`), so a target whose label
- * changes, or whose seat a widget draws anew, keeps its button, and a user on it.
+ * What the groups hold is a reading through `get`, each picture's on its own: the seats
+ * the pictures the page's reading finds stand at, read again as the page finds other
+ * pictures (`seatsAtom`), and each picture's targets, read again as that picture draws
+ * (`pictureAt`), so a picture that draws costs a reading of that picture and a draw of
+ * its group alone. `VisualActions`, which the chrome draws (document-root.js), draws a
+ * `VisualGroup` per seat, keyed by its disclosure's id, or else by the target it opens
+ * with, and each proxy keyed by the target it stands for (`anchorKey`), so a target
+ * whose label changes, or whose seat a widget draws anew, keeps its button, and a user
+ * on it.
  */
 import {
   Atom,
@@ -46,19 +48,18 @@ import { targetElement, targetParts } from "../readings/resolved-target.js";
 import { pressAttributes } from "../lib/controls.js";
 import type { Anchor } from "../../types/domain.js";
 
-type Target = Readonly<{
-  key: string;
-  section: string;
-  visual: string | null;
-  anchor: Anchor;
-  label: string;
-}>;
-type Group = Readonly<{
-  key: string;
-  seat: Element;
-  label: string;
-  targets: readonly Target[];
-}>;
+// What a proxy stands for: the anchor its button carries, its press sends and its
+// command comments on.
+const TargetAnchor = Schema.Struct({
+  section: Schema.String,
+  visual: Schema.optionalKey(Schema.String),
+});
+type TargetAnchor = typeof TargetAnchor.Type;
+type Target = Readonly<{ key: string; anchor: TargetAnchor; label: string }>;
+const targetFor = (section: string, visual: string | null, label: string): Target => {
+  const anchor = visual === null ? { section } : { section, visual };
+  return { key: anchorKey(anchor), anchor, label };
+};
 
 // A group stands at the outer disclosure that controls its drawing's visibility, so a
 // screen reader meets it while the drawing is folded away. Shadow renderers share their
@@ -69,84 +70,77 @@ function seatOf(candidate: Element) {
     if (isElement(at) && at.matches("details")) seat = at;
   return seat;
 }
+const isPicture = (candidate: Element) => visualAt(candidate)?.element === candidate;
 
-// The pictures the page's reading finds, each with the id it is addressed by, where its
-// group stands and what names it, as the page's filings stand and as a widget says what
-// it holds moved (`followLayout`), as one that stages pictures in its shadow tree does.
-// A proxy mints an anchor, so they are read once anchoring is ready (`anchoringIsReady`).
-const picturesAtom = Atom.make((get) => {
-  if (!anchoringIsReady(get)) return [];
+// The elements the page's reading finds that may be pictures, as its filings stand and
+// as a widget says what it holds moved (`followLayout`), as one that stages pictures in
+// its shadow tree does. A proxy mints an anchor, so they are read once anchoring is
+// ready (`anchoringIsReady`).
+const NONE: readonly Element[] = [];
+const candidatesAtom = Atom.make((get) => {
+  if (!anchoringIsReady(get)) return NONE;
   followFiling(get);
   followLayout(get, document);
-  return readingElements(visualTags()).flatMap((candidate) => {
-    const found = visualAt(candidate);
-    if (!found || found.element !== candidate) return [];
-    return [
-      {
-        element: candidate,
-        id: found.id,
-        seat: seatOf(candidate),
-        label: sectionLabelWith(get, elementByIdWith(get, found.id)) || found.id,
-      },
-    ];
-  });
+  return readingElements(visualTags());
 });
 
-// A picture's parts that take a comment, read again as what the picture draws changes,
-// and as its widget says the parts it holds moved, as one that keeps its parts' labels
-// in properties does.
-const partsAtom = Atom.family((picture: Element) =>
-  Atom.make((get) => {
+type Seat = Readonly<{ seat: Element; pictures: readonly Element[] }>;
+// The seats the pictures stand at, in page order, by the key each group takes: its
+// disclosure's id where it has one, else the target it opens with, the first picture's
+// own, so a seat a widget draws anew keeps its group, and the user on one of its proxies.
+const seatsAtom = Atom.make((get): ReadonlyMap<string, Seat> => {
+  const bySeat = Map.groupBy(get(candidatesAtom).filter(isPicture), seatOf);
+  return new Map(
+    [...bySeat].map(([seat, pictures]) => {
+      const first = visualAt(pictures[0] as Element)?.id ?? "";
+      const key = seat.id ? `seat:${seat.id}` : targetFor(first, null, "").key;
+      return [key, { seat, pictures }];
+    }),
+  );
+});
+const SeatsShare = UiAtom.share(
+  Atom.make((get) => [...get(seatsAtom).keys()]),
+  { name: "VisualActions" },
+);
+// The element each group's seat is, by the group's key.
+const seatElements = Atom.make(
+  (get) => new Map([...get(seatsAtom)].map(([key, { seat }]) => [key, seat])),
+);
+
+// A picture's targets: the picture's own, named as the page names its section, then each
+// of its parts that takes a comment. Read again as what the picture draws changes, and
+// as its widget says the parts it holds moved, as one that keeps its parts' labels in
+// properties does.
+const pictureAt = Atom.family((picture: Element) =>
+  Atom.make((get): readonly Target[] => {
     followDrawn(get, picture);
     followLayout(get, picture);
-    return visualParts(picture)
-      .filter((part) => unclaimedVisualGesture(part.element))
-      .map((part) => ({ id: part.id, label: part.label }));
+    const found = visualAt(picture);
+    if (!found || found.element !== picture) return [];
+    const label = sectionLabelWith(get, elementByIdWith(get, found.id)) || found.id;
+    return [
+      targetFor(found.id, null, label),
+      ...visualParts(picture)
+        .filter((part) => unclaimedVisualGesture(part.element))
+        .map((part) => targetFor(found.id, part.id, part.label)),
+    ];
   }),
 );
 
-// The anchor a proxy stands for, which its button carries and its press comments on.
-const anchorFor = (section: string, visual: string | null): Anchor =>
-  visual === null ? { section } : { section, visual };
-
-// Each seat's group: the picture's own target, then each of its parts, each target once.
-const groupsAtom = Atom.make((get): readonly Group[] => {
-  const bySeat = new Map<Element, Target[]>();
-  const claimed = new Set<string>();
-  for (const picture of get(picturesAtom)) {
-    const targets = bySeat.get(picture.seat) ?? [];
-    bySeat.set(picture.seat, targets);
-    for (const { visual, label } of [
-      { visual: null, label: picture.label },
-      ...get(partsAtom(picture.element)).map((part) => ({
-        visual: part.id,
-        label: part.label,
-      })),
-    ]) {
-      const anchor = anchorFor(picture.id, visual);
-      const key = anchorKey(anchor);
-      if (claimed.has(key)) continue;
-      claimed.add(key);
-      targets.push({ key, section: picture.id, visual, anchor, label });
-    }
-  }
-  // A group is keyed by its disclosure's id where it has one, else by the target it
-  // opens with, so a seat a widget draws anew keeps its group, and the user on one of its
-  // proxies.
-  return [...bySeat].flatMap(([seat, targets]) => {
-    const first = targets[0];
-    if (!first) return [];
-    return [
-      {
-        key: seat.id ? `seat:${seat.id}` : first.key,
-        seat,
-        label: first.label,
-        targets,
-      },
-    ];
-  });
-});
-const GroupsShare = UiAtom.share(groupsAtom, { name: "VisualActions" });
+// A seat's group: its pictures' targets in turn, each target once.
+const groupAt = Atom.family((key: string) =>
+  Atom.make((get): readonly Target[] => {
+    const claimed = new Set<string>();
+    return (get(seatsAtom).get(key)?.pictures ?? []).flatMap((picture) =>
+      get(pictureAt(picture)).filter((target) => {
+        if (claimed.has(target.key)) return false;
+        claimed.add(target.key);
+        return true;
+      }),
+    );
+  }),
+);
+const GroupShare = UiAtom.family(groupAt, { name: "VisualGroup" });
 
 // A proxy carries the target it stands for (`lfAnchor`), as the view draws it.
 type Proxy = Element & { lfAnchor?: Anchor };
@@ -168,30 +162,51 @@ export const visualActionAnchor = (anchor: Anchor | null | undefined) =>
     sameAnchor(anchorOf(control), anchor),
   ) ?? null;
 
-// The seat each group stands at, by the group's key.
-const seatsByKey = Atom.make(
-  (get) => new Map(get(groupsAtom).map((group) => [group.key, group.seat])),
-);
-const groupSeat = Atom.family((key: string) =>
-  Atom.make((get) => get(seatsByKey).get(key) ?? null),
-);
 /** The seat names its group as its details, for as long as the group stands. */
-const NameGroup = relatedNote("VisualActions.name", groupSeat, standsFor);
+const NameGroup = relatedNote("VisualActions.name", seatElements, standsFor);
 
 /** Comment on what a proxy stands for, which the application provides
  *  (`visualActionsLayer`). */
 export class RespondTo extends Command.Service<RespondTo>()("VisualActions.respond", {
-  args: { section: Schema.String, visual: Schema.NullOr(Schema.String) },
+  args: { anchor: TargetAnchor },
 }) {}
 export const visualActionsLayer = (
   commentOnTarget: (target: { anchor: Anchor }) => void,
-) =>
-  RespondTo.toLayer(({ section, visual }) =>
-    Effect.sync(() => commentOnTarget({ anchor: anchorFor(section, visual) })),
-  );
+) => RespondTo.toLayer(({ anchor }) => Effect.sync(() => commentOnTarget({ anchor })));
 
-const ActionsMessage = UiSchema.TaggedEnum({
-  Pressed: { section: Schema.String, visual: Schema.NullOr(Schema.String) },
+const GroupMessage = UiSchema.TaggedEnum({ Pressed: { anchor: TargetAnchor } });
+
+/** One seat's group of proxies, which `VisualActions` draws for as long as the seat
+ *  stands. */
+const VisualGroup = Html.component({
+  name: "leaf/VisualGroup",
+  props: Schema.Struct({ seat: Schema.String }),
+  model: Schema.Null,
+  message: GroupMessage,
+  reads: { targets: { provider: GroupShare, select: (_model, { seat }) => seat } },
+}).make({
+  init: () => null,
+  update: {
+    Pressed: ($, { anchor }) => $.run(RespondTo.make({ anchor })),
+  },
+  view: (h) =>
+    h.div
+      .attrs({
+        class: "lf-visual-actions",
+        role: "group",
+        "aria-label": `Responses to ${h.reads.targets[0]?.label ?? ""}`,
+      })
+      .onMount(NameGroup({ key: h.props.seat }))
+      .children(
+        h.reads.targets.map((target) =>
+          h.button
+            .key(target.key)
+            .attrs({ ...pressAttributes("proxy", "lf-visual-action"), tabindex: "-1" })
+            .prop("lfAnchor", target.anchor)
+            .on("click", GroupMessage.Pressed({ anchor: target.anchor }))
+            .children(`Respond to ${target.label}`),
+        ),
+      ),
 });
 
 /** The page's picture proxies, which the chrome draws for as long as it stands
@@ -199,43 +214,15 @@ const ActionsMessage = UiSchema.TaggedEnum({
 export const VisualActions = Html.component({
   name: "leaf/VisualActions",
   model: Schema.Null,
-  message: ActionsMessage,
-  reads: { groups: GroupsShare },
+  message: Schema.Never,
+  reads: { seats: SeatsShare },
 }).make({
   init: () => null,
-  update: {
-    Pressed: ($, { section, visual }) => $.run(RespondTo.make({ section, visual })),
-  },
+  update: {},
   view: (h) =>
-    h.div.attrs({ class: "lf-details-shelf" }).children(
-      h.reads.groups.map((group) =>
-        h.div
-          .key(group.key)
-          .attrs({
-            class: "lf-visual-actions",
-            role: "group",
-            "aria-label": `Responses to ${group.label}`,
-          })
-          .onMount(NameGroup({ key: group.key }))
-          .children(
-            group.targets.map((target) =>
-              h.button
-                .key(target.key)
-                .attrs({
-                  ...pressAttributes("proxy", "lf-visual-action"),
-                  tabindex: "-1",
-                })
-                .prop("lfAnchor", target.anchor)
-                .on(
-                  "click",
-                  ActionsMessage.Pressed({
-                    section: target.section,
-                    visual: target.visual,
-                  }),
-                )
-                .children(`Respond to ${target.label}`),
-            ),
-          ),
+    h.div
+      .attrs({ class: "lf-details-shelf" })
+      .children(
+        h.reads.seats.map((seat) => VisualGroup(h, { key: seat, props: { seat } })),
       ),
-    ),
 });

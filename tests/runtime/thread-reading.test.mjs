@@ -762,13 +762,18 @@ test("a primary that throws as it opens a thread leaves it to return to the page
 });
 
 // A thread the user asked the primary for stays there, and so does one the primary took
-// by its own choice, as a package's reader takes every thread, and one the primary draws
-// only a part of, as On Me draws a message. A route to a thread the primary already
-// holds, as Resume writing or a walk to a question in it is, leaves the reason it holds
-// it: one the user asked for stays, and one Leaf placed is still owed back to the page.
+// by its own choice, as a package's reader takes every thread, a card's among them, and
+// one the primary draws only a part of, as On Me draws a message. So does a thread Leaf
+// placed there once the user's choice has the primary take it, as choosing the panel
+// for threads does. A route to a thread the primary already holds, as Resume writing or
+// a walk to a question in it is, leaves the reason it holds it: one the user asked for
+// stays, and one Leaf placed is still owed back to the page.
 test("only a thread Leaf placed in the primary goes back to the page", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
+  // Whether the user has chosen the primary for threads, as the panel's choice says.
+  const chosen = createStateAtom(false);
+  const byChoice = (get) => get(chosen.atom);
   const cases = [
     ["asked of the primary", {}, [{ reader: "primary" }], []],
     [
@@ -778,14 +783,18 @@ test("only a thread Leaf placed in the primary goes back to the page", async () 
       [],
     ],
     ["taken by the primary's choice", { takes: null }, [{}], []],
+    ["a card taken by the primary's choice", { takes: null }, [{ reader: "card" }], []],
+    ["placed by Leaf, then chosen", { takes: byChoice }, [{}], [], true],
     ["drawn as a part", { whole: false }, [{}], []],
     ["continued in the primary", {}, [{}, { reader: "primary" }], [true]],
   ];
-  for (const [name, primary, routes, expected] of cases) {
+  for (const [name, primary, routes, expected, choose = false] of cases) {
     const { router, pageRequests, stands, end } = placingRouter(primary);
     try {
+      chosen.set(false);
       for (const options of routes)
         await router.openPageThread(thread.id, { focus: false, ...options });
+      chosen.set(choose);
       stands.set(true);
       await afterTask();
       assert.deepEqual(

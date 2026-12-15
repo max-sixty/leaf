@@ -26,14 +26,13 @@
 import type { PlotOptions } from "@observablehq/plot";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
+  areaOf,
   boxPoint,
   datumOf,
   datumPoint,
   drawnOf,
-  linesOf,
   nearest,
   readPoints,
-  runOf,
   sayPoint,
   shapeOf,
   written,
@@ -70,18 +69,32 @@ const said = (text: Element) => {
 const PAD = 2;
 const EDGE = 1;
 
-export type PointKey = { readonly series: number; readonly n: number };
-
-// Whether `x`, `y` in the window falls in `shape`'s fill, or its stroke.
-function within(shape: SVGGeometryElement, x: number, y: number, stroke: boolean) {
+// Whether `x`, `y` in the window falls in `shape`'s fill.
+function inFill(shape: SVGGeometryElement, x: number, y: number) {
   const screen = shape.getScreenCTM();
   if (!screen) return false;
-  const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
-  return stroke ? shape.isPointInStroke(at) : shape.isPointInFill(at);
+  return shape.isPointInFill(new DOMPoint(x, y).matrixTransform(screen.inverse()));
 }
 
-export const pointKey = (point: Point | null): PointKey | null =>
-  point && { series: point.series, n: point.n };
+// Squared distance from (px, py) to segment (ax, ay)–(bx, by) in SVG coordinates.
+function segmentDistanceSq(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq
+    ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq))
+    : 0;
+  const ex = px - (ax + t * dx);
+  const ey = py - (ay + t * dy);
+  return ex * ex + ey * ey;
+}
 
 export const pointWords = (point: Point) => {
   const { name, detail } = sayPoint(point);
@@ -223,28 +236,7 @@ function drawPlot(bundle: PlotBundle, body: Function, width: number, height: num
   ring.append(rule, dot);
   drawing.append(marks, ring);
   const reading = points.done();
-  // The reach of the reading's point, round its ring and along each line, as wide as
-  // the smallest box a user aims at (chart.css): shapes that draw nothing and take no
-  // pointer, which the browser asks whether the pointer is within. A line's copy
-  // stands in the line's own transforms.
-  const reach = document.createElementNS(SVG, "g");
-  reach.setAttribute("class", "lf-chart-reach");
-  const around = document.createElementNS(SVG, "circle");
-  around.setAttribute("display", "none");
-  reach.append(around);
-  const copies = new WeakMap<Element, SVGPathElement>();
-  for (const line of linesOf(reading)) {
-    const copy = document.createElementNS(SVG, "path");
-    copy.setAttribute("d", line.getAttribute("d") ?? "");
-    const moves = [];
-    for (let at: Element | null = line; at && at !== drawing; at = at.parentElement)
-      moves.unshift(at.getAttribute("transform") ?? "");
-    copy.setAttribute("transform", moves.join(" ").trim());
-    copies.set(line, copy);
-    reach.append(copy);
-  }
-  drawing.append(reach);
-  return { built, svg: drawing, reading, marks, aim, ring, dot, rule, around, copies };
+  return { built, svg: drawing, reading, marks, aim, ring, dot, rule };
 }
 
 type Furniture = {
@@ -252,8 +244,6 @@ type Furniture = {
   listed: Part[];
   texts: Part[];
   axes: Map<string, Part>;
-  // Each box beneath an axis's tick labels, with the group of labels it lies in.
-  boxes: Array<{ box: SVGRectElement; around: Element }>;
 };
 
 // The parts whose names occur once among `parts`.
@@ -278,10 +268,6 @@ export class ChartDrawing {
     return this.nodes.reading;
   }
 
-  point(key: PointKey | null) {
-    return key ? (this.reading.series[key.series]?.[key.n] ?? null) : null;
-  }
-
   datum(id: string) {
     return id.startsWith(POINT)
       ? datumPoint(this.reading, id.slice(POINT.length))
@@ -297,19 +283,36 @@ export class ChartDrawing {
 
   // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
   // box Plot drew as the node, or else `near`, the reading's point, where the pointer
-  // is within what Plot drew for it, a dot filled or not or an area through it, or
-  // within its reach round its ring or along its line.
+  // is within its reach (`--lf-aim-floor / 2`) round its ring or along its line, or
+  // within what Plot drew for it (a dot filled or not, or an area through it).
   pointAt(node: Element, x: number, y: number, near: Point | null) {
     const boxed = boxPoint(this.reading, node);
     if (boxed || !near) return boxed;
+    const screen = this.nodes.svg.getScreenCTM();
+    if (!screen) return null;
+    const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
+    const radius =
+      (parseFloat(
+        getComputedStyle(this.nodes.svg).getPropertyValue("--lf-aim-floor"),
+      ) || 24) / 2;
+    const reachSq = radius * radius;
+    if ((at.x - near.x) ** 2 + (at.y - near.y) ** 2 <= reachSq) return near;
+    const kind = this.reading.rendered[near.order]?.get(near.drawn.fi)?.kind;
+    if (kind === "line") {
+      const series = this.reading.series[near.series] ?? [];
+      for (let i = 1; i < series.length; i++) {
+        const a = series[i - 1]!;
+        const b = series[i]!;
+        if (segmentDistanceSq(at.x, at.y, a.x, a.y, b.x, b.y) <= reachSq) return near;
+      }
+    }
     const shape = drawnOf(this.reading, near);
-    const run = runOf(this.reading, near);
-    const area = run?.kind === "area" ? run.path : null;
-    const copy = run?.kind === "line" ? this.nodes.copies.get(run.path) : null;
-    const on = [shape, area, this.nodes.around].some(
-      (drawn) => drawn instanceof SVGGeometryElement && within(drawn, x, y, false),
-    );
-    return on || (copy && within(copy, x, y, true)) ? near : null;
+    const area = kind === "area" ? areaOf(this.reading, near) : null;
+    return [shape, area].some(
+      (drawn) => drawn instanceof SVGGeometryElement && inFill(drawn, x, y),
+    )
+      ? near
+      : null;
   }
 
   // Find only the marks a comment or a series' endpoints need. Plot may have
@@ -348,14 +351,12 @@ export class ChartDrawing {
   // The parts a reader picks from a list, each axis's box framing its tick labels as
   // they stand.
   parts() {
-    const { listed, boxes } = this.#furnish();
-    this.#frame(boxes);
-    return listed;
+    return this.#furnish().listed;
   }
 
   named(id: string) {
-    const { texts } = this.#furnish();
-    return [...this.parts(), ...texts].find((part) => part.id === id) ?? null;
+    const { listed, texts } = this.#furnish();
+    return [...listed, ...texts].find((part) => part.id === id) ?? null;
   }
 
   // The part a pointer at `at` in the window, over `node`, is on, where it is in no
@@ -409,17 +410,30 @@ export class ChartDrawing {
       (text) => axisGroup(text)?.kind === "label",
     );
     const axes = new Map<string, Part>();
-    const boxes: Furniture["boxes"] = [];
+    const viewWidth = svg.viewBox.baseVal.width || svg.clientWidth;
+    const viewHeight = svg.viewBox.baseVal.height || svg.clientHeight;
     for (const group of svg.querySelectorAll("g[data-lf-plot]")) {
       const axis = axisGroup(group);
       if (axis?.group !== group || axis.kind !== "tick label") continue;
-      // Plot draws a faceted chart's tick labels in a group for each facet.
+      // Plot draws a faceted chart's tick labels in a group for each facet. Measure the
+      // tick labels' bbox in the group's own coordinates before inserting the hit rect.
       const facets = group.querySelectorAll(":scope > g");
       for (const around of facets.length ? facets : [group]) {
+        const bbox = around instanceof SVGGraphicsElement ? around.getBBox() : null;
+        const ctm = around instanceof SVGGraphicsElement ? around.getCTM() : null;
         const box = document.createElementNS(SVG, "rect");
         box.setAttribute("class", "lf-chart-axis");
+        if (bbox && ctm && (bbox.width || bbox.height)) {
+          const x1 = Math.max(EDGE - ctm.e, bbox.x - PAD);
+          const y1 = Math.max(EDGE - ctm.f, bbox.y - PAD);
+          const x2 = Math.min(viewWidth - EDGE - ctm.e, bbox.x + bbox.width + PAD);
+          const y2 = Math.min(viewHeight - EDGE - ctm.f, bbox.y + bbox.height + PAD);
+          box.setAttribute("x", String(x1));
+          box.setAttribute("y", String(y1));
+          box.setAttribute("width", String(Math.max(0, x2 - x1)));
+          box.setAttribute("height", String(Math.max(0, y2 - y1)));
+        }
         around.prepend(box);
-        boxes.push({ box, around });
         if (axes.has(axis.scale)) continue;
         const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
         const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
@@ -432,43 +446,7 @@ export class ChartDrawing {
       if (words) texts.push({ id: TEXT + written(words), element: text, label: words });
     }
     const listed = [...once(entries), ...axes.values()];
-    return (this.#furniture = { listed, texts: once(texts), axes, boxes });
-  }
-
-  // Each axis's box round its tick labels as they stand in the window, inside the
-  // drawing's edge, in the units of the group it lies in.
-  #frame(boxes: Furniture["boxes"]) {
-    const edge = this.nodes.svg.getBoundingClientRect();
-    for (const { box, around } of boxes) {
-      const screen = box.getScreenCTM();
-      const labels = [...around.querySelectorAll(":scope > text")]
-        .map((text) => text.getBoundingClientRect())
-        .filter((rect) => rect.width || rect.height);
-      if (!screen || !labels.length) continue;
-      const left = Math.max(
-        edge.left + EDGE,
-        Math.min(...labels.map((r) => r.left)) - PAD,
-      );
-      const top = Math.max(
-        edge.top + EDGE,
-        Math.min(...labels.map((r) => r.top)) - PAD,
-      );
-      const right = Math.min(
-        edge.right - EDGE,
-        Math.max(...labels.map((r) => r.right)) + PAD,
-      );
-      const bottom = Math.min(
-        edge.bottom - EDGE,
-        Math.max(...labels.map((r) => r.bottom)) + PAD,
-      );
-      const into = screen.inverse();
-      const from = new DOMPoint(left, top).matrixTransform(into);
-      const to = new DOMPoint(right, bottom).matrixTransform(into);
-      keeps(box, "x", String(from.x));
-      keeps(box, "y", String(from.y));
-      keeps(box, "width", String(Math.max(0, to.x - from.x)));
-      keeps(box, "height", String(Math.max(0, to.y - from.y)));
-    }
+    return (this.#furniture = { listed, texts: once(texts), axes });
   }
 
   #mark(point: Point) {
@@ -480,7 +458,7 @@ export class ChartDrawing {
   }
 
   present(at: Point | null, away: Point | null) {
-    const { ring, rule, aim, around } = this.nodes;
+    const { ring, rule, aim } = this.nodes;
     keeps(ring, "display", at ? null : "none");
     if (at) {
       keeps(ring, "transform", `translate(${at.x} ${at.y})`);
@@ -489,8 +467,6 @@ export class ChartDrawing {
       keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
     const point = at ?? away;
-    keeps(around, "display", point ? null : "none");
-    if (point) ringRound(around, point);
     const ringed = point && !shapeOf(this.reading, point) ? point : null;
     keeps(aim, "display", ringed ? null : "none");
     if (ringed) ringRound(aim, ringed);

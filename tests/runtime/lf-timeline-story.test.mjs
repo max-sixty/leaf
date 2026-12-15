@@ -4,9 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Kept } from "/runtime/effect-widget.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
   Timeline,
@@ -39,24 +38,41 @@ const tell = (story, given = props) =>
   }).pipe(Effect.scoped, Effect.runSync);
 
 // The tab keeps the time `timeOf` gives via `Kept.set`.
-test("Next keeps the step it reached for the tab and says it aloud", () => {
+test("Next keeps the step it reached for the tab, says it aloud, and follows step-list focus", () => {
   tell((s) => {
     const keepSecond = keepTime(1000);
-    s.send(TimelineMessage.PressedStepControl({ step: 1 }))
-      .expectExact(keepSecond, Announce.make({ words: "Step 2 of 3. Job B: Reads" }))
+    const first = s.send(TimelineMessage.PressedStepControl({ step: 1 }));
+    assert.equal(first.pending.length, 3);
+    const followFirst = first.pending[2].command;
+    assert.equal(followFirst.name, "TimelineFollowStepFocus");
+    assert.equal(followFirst.args.ref.key, "Timeline.step[1]");
+    first
+      .expectExact(
+        keepSecond,
+        Announce.make({ words: "Step 2 of 3. Job B: Reads" }),
+        followFirst,
+      )
       .resolve(keepSecond, Component.noop)
-      .resolve(Announce, Component.noop);
+      .resolve(Announce, Component.noop)
+      .resolve(followFirst, Component.noop);
     assert.equal(s.model.current, 1);
     assert.equal(timeOf(s.model, props), 1000);
     // Every event of the step is said, in lane order.
     const keepLast = keepTime(4200);
-    s.send(TimelineMessage.PressedStepControl({ step: 9 }))
+    const second = s.send(TimelineMessage.PressedStepControl({ step: 9 }));
+    assert.equal(second.pending.length, 3);
+    const followLast = second.pending[2].command;
+    assert.equal(followLast.name, "TimelineFollowStepFocus");
+    assert.equal(followLast.args.ref.key, "Timeline.step[2]");
+    second
       .expectExact(
         keepLast,
         Announce.make({ words: "Step 3 of 3. Job A: Writes; Job B: Writes too" }),
+        followLast,
       )
       .resolve(keepLast, Component.noop)
-      .resolve(Announce, Component.noop);
+      .resolve(Announce, Component.noop)
+      .resolve(followLast, Component.noop);
     assert.equal(s.model.current, 2, "a step past the end clamps to the last");
     assert.equal(timeOf(s.model, props), 4200);
   });
@@ -105,28 +121,6 @@ test("The timeline opens at the step the tab kept, by its time", () => {
 test("A timeline with no step keeps the time the tab holds", () => {
   const empty = { ...props, children: [] };
   tell((s) => assert.equal(timeOf(s.model, empty), undefined), empty);
-});
-
-test("Stepping while focused on a step row focuses the destination row via HtmlCommand.focus", () => {
-  tell((s) => {
-    s.send(TimelineMessage.FocusedStep({ step: 0 })).expectNone();
-    const keepLast = keepTime(4200);
-    const step = s.send(TimelineMessage.PressedStepControl({ step: 2 }));
-    assert.equal(step.pending.length, 3);
-    assert.equal(step.pending[0].command.name, "leaf/Kept.set");
-    assert.equal(step.pending[1].command.name, "leaf/Announce");
-    assert.equal(step.pending[2].command.name, "HtmlCommand.focus");
-    assert.equal(step.pending[2].command.args.ref.key, "Timeline.step[2]");
-    step.resolve(keepLast, Component.noop);
-    step.resolve(Announce, Component.noop);
-    step.resolve(HtmlCommand.Focus, noop);
-    s.send(TimelineMessage.BlurredStep({ step: 0 })).expectNone();
-    const keepFirst = keepTime(0);
-    s.send(TimelineMessage.PressedStepControl({ step: 0 }))
-      .expectExact(keepFirst, Announce.make({ words: "Step 1 of 3. Job A: Reads" }))
-      .resolve(keepFirst, Component.noop)
-      .resolve(Announce, Component.noop);
-  });
 });
 
 test("The ruler's measure lays the labels out once per width and font", () => {

@@ -7,12 +7,6 @@ lf-motion {
   --lf-motion-toolbar-height: calc(var(--lf-motion-control-height) + 16px);
 }
 
-@container (width <= 30rem) {
-  :where(lf-motion) > :where(:not([data-lf-gen])) {
-    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
-  }
-}
-
 /* What sticks among the previews sticks beneath the transport, and each preview owns its
  * stacking context so authored z-indexes and nested sticky headers stay below the
  * transport. The previews stay direct children of `<lf-motion>` before and after it draws. */
@@ -63,22 +57,25 @@ lf-motion {
   :scope [part~="play"] {
     --lf-icon-action-face: var(--lf-motion-control-height);
   }
-  @container (width <= 30rem) {
-    :scope > [part~="controls"] {
-      --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
-      grid-template-columns: auto 1fr auto;
-    }
-    :scope [part~="speed"] {
-      grid-column: 3;
-      grid-row: 1;
-    }
-    :scope [part~="time"] {
-      grid-column: 1 / 3;
-      grid-row: 2;
-    }
-    :scope [part~="clock"] {
-      grid-column: 3;
-      grid-row: 2;
-    }
+}
+
+@container (width <= 30rem) {
+  :where(lf-motion) > :where(:not([data-lf-gen]), [part~="controls"]) {
+    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
+  }
+  lf-motion > [part~="controls"] {
+    grid-template-columns: auto 1fr auto;
+  }
+  lf-motion > [part~="controls"] > [part~="speed"] {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  lf-motion > [part~="controls"] > [part~="time"] {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  lf-motion > [part~="controls"] > [part~="clock"] {
+    grid-column: 3;
+    grid-row: 2;
   }
 }

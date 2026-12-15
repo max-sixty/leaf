@@ -8,10 +8,12 @@
  * any recording or subscribed drawing widget stands in the study, a failed playback or
  * frame). Descendant drawing widgets subscribe to `MotionClock` (`reads` + optional
  * `report` + `$.send(MotionClock, ...)`) to draw pure frames from `{ time, rate,
- * playing, duration, reduced }` and report readiness or draw failures. Recordings are
- * DOM work after each commit, done by one mount on `<lf-motion>` (`DriveStudy`): it
- * normalizes child `<video>` elements, seeks, plays and pauses them, and reports what
- * the page tells it back as messages.
+ * playing, duration, reduced }` and report readiness or draw failures. Child `<video>`
+ * attributes (`muted`, `playsinline`, omitting `autoplay`, `loop`, `controls`) are
+ * normalized declaratively through `drawSource` overrides. Recordings are driven after
+ * commit by one mount on `<lf-motion>` (`DriveStudy`), which caches the video list per
+ * `children` revision, seeks, plays and pauses them, and reports what the page tells it
+ * back as messages.
  *
  * Descendant videos play on their native media clocks. The study normalizes child
  * `<video>` elements for the shared transport (muted, inline, and without native
@@ -59,6 +61,7 @@ import {
   drawSource,
   Kept,
 
+  SourceNodes,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -66,7 +69,6 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
-import { keeps } from "/runtime/lib/keeps.js";
 
 const RATES = [1, 0.5, 0.25];
 // The input that pauses playback is the user's own, inside the previews. Scrolling
@@ -96,13 +98,14 @@ const MotionReport = Schema.Struct({
 });
 
 
-export const MotionClockMessage = UiSchema.TaggedEnum({
+const CLOCK_MESSAGES = {
   Play: {},
   Pause: {},
   Seek: { time: Schema.Number },
   FailedDraw: { message: Schema.String },
   Drew: {},
-});
+};
+export const MotionClockMessage = UiSchema.TaggedEnum(CLOCK_MESSAGES);
 
 
 /** Shared clock key exposed by `<lf-motion>` to descendant drawing widgets:
@@ -118,11 +121,7 @@ export const MotionClock = Component.sharedKey({
 });
 
 const ScopeMessage = UiSchema.TaggedEnum({
-  Play: {},
-  Pause: {},
-  Seek: { time: Schema.Number },
-  FailedDraw: { message: Schema.String },
-  Drew: {},
+  ...CLOCK_MESSAGES,
   Collected: { reports: Schema.Array(MotionReport) },
 });
 
@@ -135,13 +134,7 @@ const MotionClockScope = Html.component({
   shares: {
     key: MotionClock,
     schema: MotionClockState,
-    value: ({ props }) => ({
-      time: props.time,
-      rate: props.rate,
-      playing: props.playing,
-      duration: props.duration,
-      reduced: props.reduced,
-    }),
+    value: ({ props }) => props,
     receives: ["Play", "Pause", "Seek", "FailedDraw", "Drew"],
     collects: {
       schema: MotionReport,
@@ -150,14 +143,7 @@ const MotionClockScope = Html.component({
   },
 }).make({
   init: () => null,
-  update: {
-    Play: ($) => $.emit(ScopeMessage.Play()),
-    Pause: ($) => $.emit(ScopeMessage.Pause()),
-    Seek: ($, { time }) => $.emit(ScopeMessage.Seek({ time })),
-    FailedDraw: ($, { message }) => $.emit(ScopeMessage.FailedDraw({ message })),
-    Drew: ($) => $.emit(ScopeMessage.Drew()),
-    Collected: ($, { reports }) => $.emit(ScopeMessage.Collected({ reports })),
-  },
+  update: ($, message) => $.emit(message),
   parts: () => ({}),
 });
 
@@ -289,31 +275,49 @@ const motionKeys = (word        , canPlay         )                           =>
   ],
 });
 
+// Child recordings stay under the shared transport declaratively: muted and inline,
+// with native autoplay, looping and controls omitted so they cannot fight the clock.
+const VIDEO_OVERRIDES = {
+  attrs: {
+    muted: "",
+    playsinline: "",
+    autoplay: false,
+    loop: false,
+    controls: false,
+  },
+}         ;
 
+const NO_CHILDREN                        = [];
 
-
-
-
-
-
-/** Put a child recording under the study's shared transport: muted and inline, with
- *  native autoplay, looping and controls off so they cannot fight the clock. */
-export function normalizeVideo(video                  ) {
-  if (!video.muted) video.muted = true;
-  if (!video.playsInline) video.playsInline = true;
-  keeps(video, "playsinline", "");
-  if (video.autoplay) video.autoplay = false;
-  if (video.hasAttribute("autoplay")) video.removeAttribute("autoplay");
-  if (video.loop) video.loop = false;
-  if (video.hasAttribute("loop")) video.removeAttribute("loop");
-  if (video.controls) video.controls = false;
-  if (video.hasAttribute("controls")) video.removeAttribute("controls");
+function drawPreview     (h             , node            , nested = false)          {
+  if (typeof node === "string") return nested ? node : drawSource(h, node);
+  if (node.tag === "video") return drawSource(h, node, VIDEO_OVERRIDES);
+  if (
+    node.opaque ||
+    node.markup !== undefined ||
+    node.tag === "lf-motion" ||
+    node.tag === "template" ||
+    node.tag.includes("-") ||
+    !node.children.some((child) => typeof child !== "string")
+  )
+    return drawSource(h, node);
+  return drawSource(h, node, {
+    children: node.children.map((child) => drawPreview(h, child, true)),
+  });
 }
 
-// What the previews show, after each commit: child recordings, which it normalizes,
-// seeks while the clock stands, plays while it runs and reads on every animation frame
-// meanwhile. It reports what it read and what failed, and pauses playback on user input
-// inside the previews or on `lf-inspect`.
+
+
+
+
+
+
+
+
+// What the previews show, after each commit: child recordings, which it caches per
+// `children` revision, seeks while the clock stands, plays while it runs and reads on
+// every animation frame meanwhile. It reports what it read and what failed, and pauses
+// playback on user input inside the previews or on `lf-inspect`.
 const DriveStudy = Mount.makeStream(
   "DriveStudy",
   {
@@ -322,11 +326,13 @@ const DriveStudy = Mount.makeStream(
       duration: Schema.Number,
       rate: Schema.Number,
       playing: Schema.Boolean,
+      children: SourceNodes,
     },
   },
   (host             , _args, changes) =>
     Stream.callback               ((queue) =>
       Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
         const send = (message               ) => Queue.offerUnsafe(queue, message);
         // The study's own controls, which the view draws as the host's child: input
         // there runs the clock rather than interrupting it. They are told apart by
@@ -335,12 +341,9 @@ const DriveStudy = Mount.makeStream(
         const inControls = (target                    ) =>
           target instanceof Element &&
           target.closest(`.${CONTROLS}`)?.parentElement === host;
-        // The recordings the previews hold as drawn; the observer below hears any that
-        // arrive later.
-        const videos = ()                     =>
-          [...host.querySelectorAll("video")].filter(
-            (video) => video.closest("lf-motion") === host,
-          );
+        // Cached recordings owned by this study, refreshed only on mount and `children`
+        // revisions rather than scanned every animation frame.
+        let list                     = [];
         let last                       ;
         let frame                = null;
         let found                     ;
@@ -348,11 +351,12 @@ const DriveStudy = Mount.makeStream(
         let lastComplete                     ;
 
         const report = () => {
-          const list = videos();
           let maxDuration = 0;
           let complete = true;
           for (const video of list) {
-            normalizeVideo(video);
+            // Keep the live `muted` property synced across browsers whose `defaultMuted`
+            // attribute alone does not re-mute a reused `<video>`.
+            if (!video.muted) video.muted = true;
             if (!last?.playing && !video.paused) video.pause();
             if (Number.isFinite(video.duration) && video.duration > 0)
               maxDuration = Math.max(
@@ -372,36 +376,41 @@ const DriveStudy = Mount.makeStream(
           lastDuration = maxDuration;
           lastComplete = complete;
         };
+        const rescan = () => {
+          list = [...host.querySelectorAll("video")].filter(
+            (video) => video.closest("lf-motion") === host,
+          );
+          report();
+        };
         // Every video is sought once any is off the time: a seek lands on the media's
         // own precision (Chromium truncates to whole microseconds), so a video left
         // unsought could stand a microsecond from the ones moved to the same time.
         const seek = (time        ) => {
-          const seeks = videos().map((video) => ({
+          const seeks = list.map((video) => ({
             video,
             at: Math.min(time / 1000, video.duration || Infinity),
           }));
           if (seeks.every(({ video, at }) => video.currentTime === at)) return;
           for (const { video, at } of seeks) video.currentTime = at;
         };
-        const read = (list                    ) => ({
-          time: Math.max(...list.map((video) => video.currentTime * 1000)),
-          ended: list.every((video) => video.ended),
+        const read = (videos                    ) => ({
+          time: Math.max(...videos.map((video) => video.currentTime * 1000)),
+          ended: videos.every((video) => video.ended),
         });
         const stop = () => {
           if (frame !== null) cancelAnimation(frame);
           frame = null;
-          for (const video of videos()) video.pause();
+          for (const video of list) video.pause();
         };
         const tick = () => {
           frame = nextAnimation(tick);
           // A study detached from the document stops, as the browser pauses its
           // recordings there.
           if (!host.isConnected) return interrupt();
-          const list = videos();
           if (list.length) send(MotionMessage.ReadVideos(read(list)));
         };
         const play = () => {
-          for (const video of videos())
+          for (const video of list)
             video.play().catch((error       ) => {
               // A pause or seek may interrupt the browser's pending play request.
               if (error.name === "AbortError") return;
@@ -414,44 +423,39 @@ const DriveStudy = Mount.makeStream(
         const apply = (args           ) => {
           const before = last;
           last = args;
+          const revised = before !== undefined && args.children !== before.children;
+          if (revised) rescan();
           const moved = args.time !== before?.time;
           const started = args.playing && !before?.playing;
-          for (const video of videos())
-            if (video.playbackRate !== args.rate) video.playbackRate = args.rate;
-          if (!args.playing && before?.playing) {
+          const stopped = !args.playing && Boolean(before?.playing);
+          const rateChanged = args.rate !== before?.rate;
+          // During steady playback, echoed `time` frames need no DOM work.
+          if (args.playing && !started && !rateChanged && !revised) return;
+          if (rateChanged || started || revised) {
+            for (const video of list)
+              if (video.playbackRate !== args.rate) video.playbackRate = args.rate;
+          }
+          if (stopped) {
             stop();
             // Paused where the recordings stand rather than at the last frame read.
-            const list = videos();
             if (!moved && list.length) {
               const { time } = read(list);
               seek(time);
               send(MotionMessage.ReadVideos({ time, ended: false }));
             }
           }
-          if (!args.playing && moved) seek(args.time);
+          if (!args.playing && (moved || revised)) seek(args.time);
           if (started) {
             seek(args.time);
             play();
           }
         };
 
-        const listen = (
-          target             ,
-          type        ,
-          listener                        ,
-          options                          = {},
-        ) =>
-          Effect.acquireRelease(
-            Effect.sync(() => target.addEventListener(type, listener, options)),
-            () =>
-              Effect.sync(() => target.removeEventListener(type, listener, options)),
-          );
         const interrupt = () => {
           if (last?.playing) send(MotionMessage.Interrupted());
         };
         const interruptPreview = (event       ) => {
-          if (inControls(event.target)) return;
-          interrupt();
+          if (!inControls(event.target)) interrupt();
         };
         const interruptPointer = (event       ) => {
           if (
@@ -461,46 +465,57 @@ const DriveStudy = Mount.makeStream(
             return;
           interrupt();
         };
-        yield* listen(host, "pointerdown", interruptPointer, {
+        host.addEventListener("pointerdown", interruptPointer, {
           capture: true,
           passive: true,
+          signal,
         });
         for (const type of INPUTS)
-          yield* listen(host, type, interruptPreview, {
+          host.addEventListener(type, interruptPreview, {
             capture: true,
             passive: true,
+            signal,
           });
-        yield* listen(host, "lf-inspect", interrupt);
-        // A revision that adds or removes a preview says whether any recording stands.
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const changed = new MutationObserver((records) => {
-              if (records.some((record) => !inControls(record.target))) report();
-            });
-            changed.observe(host, { childList: true, subtree: true });
-            return changed;
-          }),
-          (changed) => Effect.sync(() => changed.disconnect()),
-        );
+        host.addEventListener("lf-inspect", interrupt, { signal });
         // Media events don't bubble but do pass the host on capture, so a recording
         // a revision adds joins the clock, and gives Play something to play.
-        yield* listen(
-          host,
+        host.addEventListener(
           "loadedmetadata",
-          () => {
-            if (last) seek(last.time);
+          ({ target }) => {
+            if (
+              !(target instanceof HTMLVideoElement) ||
+              target.closest("lf-motion") !== host
+            )
+              return;
+            if (last && !last.playing) seek(last.time);
             report();
           },
-          { capture: true },
+          { capture: true, signal },
         );
         yield* Effect.addFinalizer(() => Effect.sync(stop));
-        report();
+        rescan();
         yield* Stream.runForEach(changes, (args) =>
           Effect.sync(() => apply(args)),
         ).pipe(Effect.forkScoped);
       }),
     ),
 );
+
+
+
+const startPlayback = ($              ) => {
+  const { model, props } = $;
+  const duration = durationOf(props, model);
+  if (model.reduced) {
+    const next = { ...model, time: duration, failure: null };
+    return $.set(next).run(...persistClock(props, next));
+  }
+  return $.evolve({
+    playing: true,
+    failure: null,
+    time: duration > 0 && model.time >= duration ? 0 : model.time,
+  });
+};
 
 export const Motion = Html.component({
   name: "Motion",
@@ -526,38 +541,15 @@ export const Motion = Html.component({
   },
   update: {
     ClickedPlay: ($) => {
-      const { model, props } = $;
-      const duration = durationOf(props, model);
-      if (!playable(model) && !hasVideoInSource(props.children)) return $;
-      if (model.playing) {
-        const next = { ...model, playing: false };
-        return $.set(next).run(...persistClock(props, next));
+      if (!playable($.model)) return $;
+      if ($.model.playing) {
+        const next = { ...$.model, playing: false };
+        return $.set(next).run(...persistClock($.props, next));
       }
-      if (model.reduced) {
-        const next = { ...model, time: duration, failure: null };
-        return $.set(next).run(...persistClock(props, next));
-      }
-      return $.evolve({
-        playing: true,
-        failure: null,
-        time: duration > 0 && model.time >= duration ? 0 : model.time,
-      });
+      return startPlayback($);
     },
-    RequestedPlay: ($) => {
-      const { model, props } = $;
-      const duration = durationOf(props, model);
-      if ((!playable(model) && !hasVideoInSource(props.children)) || model.playing)
-        return $;
-      if (model.reduced) {
-        const next = { ...model, time: duration, failure: null };
-        return $.set(next).run(...persistClock(props, next));
-      }
-      return $.evolve({
-        playing: true,
-        failure: null,
-        time: duration > 0 && model.time >= duration ? 0 : model.time,
-      });
-    },
+    RequestedPlay: ($) =>
+      !playable($.model) || $.model.playing ? $ : startPlayback($),
     Sought: ($, { time }) => {
       const duration = durationOf($.props, $.model);
       const next = {
@@ -615,10 +607,7 @@ export const Motion = Html.component({
       const subscribers = reports.some((report) => report.ready !== false);
       const reportedError =
         reports.find((report) => Boolean(report.error))?.error ??
-        (subscribers &&
-        !$.model.videos &&
-        !hasVideoInSource($.props.children) &&
-        durationOf($.props, $.model) <= 0
+        (subscribers && !$.model.videos && durationOf($.props, $.model) <= 0
           ? "Give duration in milliseconds for illustrations"
           : null);
       if (reportedError && reportedError !== $.model.broken) {
@@ -673,7 +662,8 @@ export const Motion = Html.component({
     const label = labelOf(h.props);
     const shownTime = duration > 0 ? Math.min(model.time, duration) : 0;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
-    const canPlay = playable(model) || hasVideoInSource(h.props.children);
+    const canPlay = playable(model);
+    const children = h.props.children ?? NO_CHILDREN;
     return drawRoot(h, (root) =>
       root
         .ref(MotionRoot)
@@ -683,6 +673,7 @@ export const Motion = Html.component({
             duration,
             rate: model.rate,
             playing: model.playing,
+            children,
           }),
         )
         .children(
@@ -766,7 +757,11 @@ export const Motion = Html.component({
               Drew: () => MotionMessage.Drew(),
               Collected: ({ reports }) => MotionMessage.CollectedReports({ reports }),
             },
-            view: () => contents(h, drawSource(h, h.props.children ?? [])),
+            view: () =>
+              contents(
+                h,
+                children.map((node) => drawPreview(h, node)),
+              ),
           }),
         ),
     );

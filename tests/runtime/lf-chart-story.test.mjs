@@ -2,65 +2,75 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Chart } from "../../packages/default/widgets/lf-chart.js";
+import { Chart, stepPoint } from "../../packages/default/widgets/lf-chart.js";
 
 const setup = Effect.gen(function* () {
-  const story = yield* Story.make(Chart, { source: "" });
+  const story = yield* Story.make(Chart, { value: "" });
   story.send({
     _tag: "Drawn",
     info: { axis: "x", lengths: [4, 2], height: 220 },
-    points: { at: null, place: null, away: null },
+    said: null,
   });
   return story;
 });
 
-test("dismissing a chart's tooltip keeps the keyboard's place and quiets the pointer on that datum", () =>
+test("stepping and dismissing sequence surface actions and announce reached points in one pass", () =>
   Effect.gen(function* () {
     const story = yield* setup;
-    const before = { series: 0, n: 1 };
-    const after = { series: 0, n: 2 };
-    story.send({ _tag: "Pointed", point: before });
-    story.send({ _tag: "Focused", step: true });
+    const said = { name: "week 2", detail: ["24 reviews"] };
+    story.send({ _tag: "TipChanged", said });
+    assert.deepEqual(story.model.said, said);
+
     story.send({ _tag: "Dismissed" });
-    assert.equal(story.model.at, null);
-    story.send({ _tag: "Pointed", point: before });
-    assert.equal(story.model.at, null);
+    assert.equal(story.model.said, null);
+    assert.deepEqual(story.model.action, { seq: 1, kind: "dismiss" });
 
     story.send({ _tag: "Stepped", key: "ArrowRight" });
-    assert.deepEqual(story.model.at, after);
-    assert.equal(story.model.crossing, null);
-    const walk = story.model.walk;
-    assert.deepEqual(walk, { point: after, position: 3, total: 4 });
-    story.send({ _tag: "Walked", walk, words: "24 reviews, Point 3 of 4" });
-    assert.equal(story.model.walk, null);
+    assert.deepEqual(story.model.action, { seq: 2, kind: "step", key: "ArrowRight" });
+    story.send({
+      _tag: "SteppedTo",
+      said,
+      words: "week 2, 24 reviews, Point 3 of 4",
+    });
+    assert.deepEqual(story.model.said, said);
     const announce = story.pending[0].command;
-    assert.deepEqual(announce.args, { words: "24 reviews, Point 3 of 4" });
+    assert.deepEqual(announce.args, { words: "week 2, 24 reviews, Point 3 of 4" });
     story.resolve(announce, Component.noop);
-  }).pipe(Effect.scoped, Effect.runSync));
 
-test("crossing series uses the surface's landing unless a newer move takes its place", () =>
-  Effect.gen(function* () {
-    const story = yield* setup;
-    const from = { series: 0, n: 1 };
-    const point = { series: 1, n: 0 };
-    story.send({ _tag: "Pointed", point: from });
-    story.send({ _tag: "Stepped", key: "ArrowDown" });
-    const crossing = story.model.crossing;
-    assert.deepEqual(crossing, { from, series: 1 });
-    assert.deepEqual(story.model.at, from);
-    story.send({ _tag: "Stepped", key: "End" });
-    story.send({ _tag: "Landed", crossing, point });
-    assert.deepEqual(story.model.at, { series: 0, n: 3 });
-    story.send({ _tag: "Stepped", key: "ArrowDown" });
-    story.send({ _tag: "Landed", crossing: story.model.crossing, point });
-    assert.deepEqual(story.model.at, point);
-    assert.equal(story.model.crossing, null);
-    assert.deepEqual(story.model.walk, { point, position: 1, total: 2 });
-
-    story.send({ _tag: "Stepped", key: "ArrowDown" });
-    assert.equal(story.model.crossing, null);
-    assert.deepEqual(story.model.at, point);
-    story.send({ _tag: "Stepped", key: "End" });
+    // Repeating an identical key still advances the sequence so the surface re-walks it.
     story.send({ _tag: "Stepped", key: "ArrowRight" });
-    assert.deepEqual(story.model.at, { series: 1, n: 1 });
+    assert.deepEqual(story.model.action, { seq: 3, kind: "step", key: "ArrowRight" });
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("stepPoint navigates along a series, enters at the ends, and crosses to the nearest point", () => {
+  const point = (series, n, px) => /** @type {any} */ ({ series, n, px, py: 0 });
+  const reading = {
+    axis: /** @type {const} */ ("x"),
+    series: [
+      [point(0, 0, 10), point(0, 1, 30), point(0, 2, 60), point(0, 3, 90)],
+      [point(1, 0, 25), point(1, 1, 80)],
+    ],
+  };
+  assert.equal(stepPoint(reading, null, "ArrowLeft"), reading.series[0][0]);
+  assert.equal(stepPoint(reading, null, "End"), reading.series[0][3]);
+  assert.equal(
+    stepPoint(reading, reading.series[0][1], "ArrowRight"),
+    reading.series[0][2],
+  );
+  assert.equal(
+    stepPoint(reading, reading.series[0][1], "ArrowDown"),
+    reading.series[1][0],
+  );
+  assert.equal(
+    stepPoint(reading, reading.series[0][3], "ArrowDown"),
+    reading.series[1][1],
+  );
+  assert.equal(
+    stepPoint(reading, reading.series[1][1], "ArrowDown"),
+    reading.series[1][1],
+  );
+  assert.equal(
+    stepPoint(reading, reading.series[1][1], "ArrowRight"),
+    reading.series[1][1],
+  );
+});

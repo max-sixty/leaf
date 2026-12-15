@@ -197,7 +197,6 @@ function installDrawing(
   nameWithoutTooltip(svg);
 
   node.style.setProperty("--lf-diagram-height", `${height}px`);
-  node.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
 
   // A class or an entity says its members too, so its name is its label.
   const named = type === "class" || type === "er";
@@ -333,8 +332,8 @@ export const Diagram = Html.component({
     Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
     ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
-  // A drawing too wide for its box scrolls there (defaults.css), so once drawn its box is
-  // a scroll surface whose cut edges fade, held from a part beside the Mount that paints.
+  // A drawing too wide for its box scrolls there (defaults.css), so its box is a scroll
+  // surface whose cut edges fade, held from a part beside the Mount that paints.
   view: (h, model) =>
     drawRoot(h, (root) =>
       root.ref(DiagramRoot).children(
@@ -342,7 +341,8 @@ export const Diagram = Html.component({
         ReadingRegions(h, {
           key: "drawing",
           view: (regions) =>
-            (model.drawn ? regions.region(h.div, { name: "" }) : h.div)
+            regions
+              .region(h.div, { name: "" })
               .class("lf-diagram-drawing")
               .attr("data-lf-gen", "1")
               .onMount(

@@ -386,8 +386,8 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
                 ".stack-grid { display: grid; grid-template-columns: minmax(0, 1fr); }"
                 ".stack-grid > * { grid-area: 1 / 1; }"
                 ".hidden-panel { visibility: hidden; }"
-                ".bold-pill { font-weight: 500; }"
-                '.bold-pill[aria-pressed="true"] { font-weight: 600; }'
+                ".bold-pill { padding-inline: 8px; }"
+                '.bold-pill[aria-pressed="true"] { padding-inline: 9px; }'
                 "</style>",
             ),
             layer_registry={

@@ -98,7 +98,8 @@ const reported = createStateAtom<readonly Reported[]>([]);
 const settle = () => {
   const open: Reported[] = [];
   for (const entry of reported.peek())
-    if (isNativeLayer(entry.root)) open.push(entry);
+    if (isNativeLayer(entry.root))
+      open.push(entry.opening ? { ...entry, opening: undefined } : entry);
     else entry.unwatch();
   reported.set(open);
 };

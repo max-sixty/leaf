@@ -128,6 +128,7 @@ import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 // name to the server.
 const CANONICAL_MEDIA_ROOT = "/media/";
 export const ATTACHED_IMAGE_ALT = "Attached image";
+const DEFAULT_IMAGE_ALT = "Image";
 const ATTACHED_IMAGE = String.raw`!\[${ATTACHED_IMAGE_ALT}\]\((${CANONICAL_MEDIA_ROOT}[^\s)]+)\)`;
 const ATTACHED_MEDIA = new RegExp(ATTACHED_IMAGE, "g");
 const MEDIA_SUFFIX = new RegExp(
@@ -286,7 +287,9 @@ const openingOf = (
     return {
       source,
       alt:
-        el.getAttribute("data-lf-media-alt") || el.querySelector("img")?.alt || "Image",
+        el.getAttribute("data-lf-media-alt") ||
+        el.querySelector("img")?.alt ||
+        DEFAULT_IMAGE_ALT,
     };
   }
   if (el instanceof HTMLAnchorElement) {
@@ -295,11 +298,11 @@ const openingOf = (
     return image &&
       !el.hasAttribute("download") &&
       (el.href === image.src || el.href === image.currentSrc)
-      ? { source: el.href, alt: image.alt || "Image" }
+      ? { source: el.href, alt: image.alt || DEFAULT_IMAGE_ALT }
       : null;
   }
   return isZoomableImage(el)
-    ? { source: el.currentSrc || el.src, alt: el.alt || "Image" }
+    ? { source: el.currentSrc || el.src, alt: el.alt || DEFAULT_IMAGE_ALT }
     : null;
 };
 
@@ -822,7 +825,12 @@ const detailsFacts = (
   const scale = scaleText(shown, zoom);
   if (scale) facts.push({ label: "Scale", value: scale });
   const alt = shown.image.alt.trim();
-  if (alt && alt !== "Image" && alt !== ATTACHED_IMAGE_ALT && alt !== captionText)
+  if (
+    alt &&
+    alt !== DEFAULT_IMAGE_ALT &&
+    alt !== ATTACHED_IMAGE_ALT &&
+    alt !== captionText
+  )
     facts.push({ label: "Alt text", value: alt });
   return facts;
 };

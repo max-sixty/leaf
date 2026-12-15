@@ -11,7 +11,7 @@
  * The thumbnail is its canvas, which says how far it has got with the page behind the
  * ink on itself (`data-lf-drawing-context`) and passes its status and any warning or
  * failure reason to its maker (`settled`); what the press holding it says of that is its
- * maker's to draw (field-frame.js).
+ * maker's to draw (records/field-frame.js).
  */
 import { describeFailure } from "../../lib/exception.js";
 import { canvas2D } from "../../lib/canvas.js";

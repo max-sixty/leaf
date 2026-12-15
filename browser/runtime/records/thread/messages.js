@@ -101,7 +101,6 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
-
 // A message's words, drawn into `element`, the box the view draws them in, and
 // reconciled as a revision reconciles authored markup (dom/dom-children.js,
 // `setRenderedChildren`): an edit keeps every node it leaves alone and rewrites a changed
@@ -715,7 +714,6 @@ export function messageReading(
     reactions: message.reactions,
   });
 }
-
 
 
 

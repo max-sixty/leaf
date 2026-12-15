@@ -1019,7 +1019,8 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     window narrows and the panel takes the thread. The upload belongs to the reply, not
     to the card's box: the panel's box shows it busy, the picture lands there beside
     the words, and the page settles only once it stands in the shelf. Back in the card
-    as the window widens, Undo takes the picture back and leaves the words."""
+    as the window widens, Undo takes the picture back and leaves the words, and Redo
+    puts it back."""
     page, card, reply = card_reply(browser, serve)
     reply.click()
     page.keyboard.type("Keep the reaper")
@@ -1050,6 +1051,11 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     expect(card.locator(".lf-composer-media-item")).to_have_count(1)
     page.keyboard.press("ControlOrMeta+z")
     expect(card.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(typed).to_have_js_property("value", "Keep the reaper")
+    # Redo is pressed as a keyboard sends it, Shift making the key "Z": a "Shift+z"
+    # press sends "z", which CodeMirror on Linux reads as Ctrl+Z, undo.
+    page.keyboard.press("ControlOrMeta+Shift+Z")
+    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
     expect(typed).to_have_js_property("value", "Keep the reaper")
 
 

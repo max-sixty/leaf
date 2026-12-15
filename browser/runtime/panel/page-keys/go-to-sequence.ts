@@ -139,7 +139,7 @@ import {
   TEXT_BOX,
 } from "../../dom/control-selectors.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
-import { syncInput, takesNoWords } from "../../records/composition-input.js";
+import { takesNoWords } from "../../records/comment-field.js";
 import { labelText } from "../../dom/control-labels.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -738,7 +738,6 @@ export function createGoToSequence({
       reach(destination.command, null);
       return;
     }
-    syncInput(field);
     scrollToElement(field, undefined, "nearest");
     focusDestination(field, "press");
     beginReplyAt(field);

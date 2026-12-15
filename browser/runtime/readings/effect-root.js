@@ -152,7 +152,7 @@ export const mountRoot =                               (
       },
     ).pipe(
       Effect.provideContext(
-        Context.merge(documentContextFor(container.ownerDocument), outer).pipe(
+        Context.merge(documentContextFor   (container.ownerDocument), outer).pipe(
           Context.add(Scheduler.Scheduler, syncScheduler),
         ),
       ),
@@ -244,13 +244,15 @@ let chromeMounts = 0;
 
 
 
+
 /** Mounts a chrome view whose runtime requirements live in the shared document context
- *  (`AtomRegistry` plus entry layers) into `container`, an empty node the caller owns,
+ *  (`AtomRegistry` plus entry layers, the services `R` its views read among them, as
+ *  `documentContextFor` names them) into `container`, an empty node the caller owns,
  *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
  *  value, keeps focus across each update where `keep` says how (`keepAcross`), runs `latest` once
  *  the latest draw commits, and exposes `send`, `committed`, and `close`. */
-export function mountChrome                           (
-  component                                            ,
+export function mountChrome                                      (
+  component                                               ,
   container         ,
   props                  ,
   { onFailure, keep, latest, onEmit }                             = {},

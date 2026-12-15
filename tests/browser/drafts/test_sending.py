@@ -26,6 +26,7 @@ from render_harness import (
     LONG_PAGE,
     consume_browser_errors,
     draft_control,
+    example_media,
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
@@ -50,7 +51,12 @@ from render_harness import (
     write,
 )
 
-from browser.threads import PANEL_REPLY, open_panel_thread, seed_panel_threads
+from browser.threads import (
+    PANEL_REPLY,
+    open_panel_thread,
+    paste_image,
+    seed_panel_threads,
+)
 from leaf.log import event_log as events_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
@@ -641,6 +647,30 @@ def test_a_refused_reply_comes_back_ahead_of_the_words_typed_since(
     consume_browser_errors(page, http_error_console(400))
 
 
+def test_a_picture_pasted_over_a_refused_reply_s_cover_attaches(held_events, serve):
+    """A picture pasted into a reply box whose refused words came back under the
+    refusal's cover is the user coming back to the box: the cover lifts and the picture
+    attaches, as it would to an uncovered box."""
+
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "First draft")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the reply")
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "First draft")
+    cover = page.locator(".lf-fp-field .lf-compose-error")
+    expect(cover).to_be_visible()
+    paste_image(reply, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    expect(cover).to_be_hidden()
+    expect(page.locator(".lf-fp-field .lf-composer-media img")).to_have_count(1)
+    consume_browser_errors(page, http_error_console(400))
+
+
 def test_undo_after_a_refused_reply_comes_back_takes_back_what_was_typed_since(
     held_events, serve
 ):
@@ -745,6 +775,42 @@ def test_an_option_refused_while_another_is_written_comes_back_to_the_field(
         arg=field.element_handle(),
     )
     expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(0)
+    consume_browser_errors(page, http_error_console(400))
+
+
+@pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
+def test_a_refused_option_keeps_the_place_the_user_has_in_the_next_one(
+    held_events, serve, select
+):
+    """An option the log refuses comes back to the add field ahead of the option the
+    user has begun since, and leaves the caret or selection in their own words though
+    both begin alike, so the next key lands where they were and the draft holds both
+    (skills/leaf/SOUL.md, "Leaf drops words the user typed only when it knows they no
+    longer want them")."""
+    browser, held = held_events
+    page = open_page(browser, serve(OBLIGATION_PAGE))
+    form = page.locator("#jobs .lf-another")
+    field = text_field(form, name="Another option", exact=True)
+    add = form.get_by_role("button", name="Add and select option", exact=True)
+    write(field, "Move the heater")
+    add.click(no_wait_after=True)
+    holding(page, held, 1, "the first option")
+    expect(field).to_have_js_property("value", "")
+    write(field, "Move the chairs")
+    # A selection of the option's first word, or a caret inside it.
+    field.evaluate(
+        f"box => box.setSelectionRange({0 if select else 2}, {4 if select else 2})"
+    )
+
+    refuse(page, held)
+    # The field holds one line, so it shows the two options' words on it, first to last.
+    expect(field).to_have_js_property("value", "Move the heater  Move the chairs")
+    page.keyboard.type("X")
+    typed = "X the chairs" if select else "MoXve the chairs"
+    expect(field).to_have_js_property("value", f"Move the heater  {typed}")
+    assert [draft["text"] for draft in stored_drafts(page).values()] == [
+        f"Move the heater  {typed}"
+    ]
     consume_browser_errors(page, http_error_console(400))
 
 

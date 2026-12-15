@@ -1147,6 +1147,19 @@ def test_a_cards_message_controls_cover_its_head(browser, serve):
     expect(resolve).to_be_visible()
 
 
+def test_a_card_s_edit_tapped_in_firefox_opens_its_rewrite(firefox_browser, serve):
+    """Firefox focuses an Edit the user taps, and leaves it focused without a word as
+    the rewrite takes its place: the card stays open, and the rewrite's box takes the
+    user, as it does in Chromium, which blurs the button it takes away."""
+    context = firefox_browser.new_context(has_touch=True)
+    _page, card, message = _rewrite_surface(
+        firefox_browser, serve, "card", size=(1440, 844), context=context
+    )
+    message.locator(".lf-msg-edit").tap()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    expect(card).to_be_visible()
+
+
 @pytest.mark.parametrize("previous", ["reply-after-empty-composer", "drawing"])
 def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous):
     """Resume writing must not return to a rewrite Discard has thrown away, reopening
@@ -1914,6 +1927,62 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     expect(root.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
+
+
+def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, serve):
+    """Save in the message's head is the rewrite's send key pressed from its box, so it
+    holds while a picture the rewrite took is still uploading, as Enter there does: the
+    rewrite stays open and nothing is sent, and once the picture stands, Save sends the
+    words with it."""
+    page, _thread, message = _rewrite_surface(browser, serve, "panel")
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    write(editor, "Fit the south bracket instead.")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    holding(page, held, 1, "the picture's upload")
+    edits = len(events_model.read_events(serve.page_dir))
+    save = message.locator(".lf-msg-edit-save")
+    save.click()
+    # The upload holds the page's settling, so the press's frame is what is read.
+    one_frame(page)
+    expect(editor).to_have_count(1)
+    assert len(events_model.read_events(serve.page_dir)) == edits
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    with sending(page, "the rewrite saved with its picture"):
+        save.click()
+    expect(editor).to_have_count(0)
+    edit = events_model.read_events(serve.page_dir)[-1]
+    assert edit["text"].startswith("Fit the south bracket instead."), edit
+    assert "![" in edit["text"], edit
+
+
+def test_a_picture_landing_after_its_rewrite_closed_keeps_the_message_s_words(
+    browser, serve
+):
+    """A picture pasted into a rewrite whose words the user left as they were lands on
+    the rewrite's draft though the user pressed Escape while it uploaded: the rewrite
+    opened again shows the message's words with the picture after them."""
+    page, _thread, message = _rewrite_surface(browser, serve, "panel")
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    holding(page, held, 1, "the picture's upload")
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    rendered(page)
+    message.locator(".lf-msg-text").dblclick()
+    expect(editor).to_have_js_property("value", "Fit the north bracket.")
+    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
 
 
 def test_mod_s_saves_a_message_edit(browser, serve):

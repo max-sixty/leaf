@@ -66,7 +66,7 @@ function goBack({ target }             ) {
 
 /** Leave `box`, the box the user types in, for the thread it belongs to, keeping its
  *  words: Escape's way out of every box that stands in a thread (annotations/composing/
- *  field-frame.js, `frameScope`), after any nearer step, such as a rewrite's close. */
+ *  records/field-frame.js, `frameScope`), after any nearer step, such as a rewrite's close. */
 export function leaveBox(box                 = focused(readAtom)) {
   const back = backFrom(box);
   dismissReplyAt(box);

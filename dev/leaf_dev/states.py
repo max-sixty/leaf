@@ -3781,7 +3781,7 @@ def playground_explanation(page: Page) -> None:
 def playground_option_tip(page: Page) -> None:
     """A playground option's tip: the pointer at rest on an explained option shows what it
     means and costs, under it."""
-    page.locator("#focus-model-brackets").hover()
+    page.locator("#focus-model-brackets, #priority-high").first.hover()
     rest_past_dwell(page)
 
 

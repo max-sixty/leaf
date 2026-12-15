@@ -120,8 +120,20 @@ lf-playground:not([controls="rail"]) {
   }
 
   &:has(> aside) > header.lf-playground-presets {
-    padding-block-end: 4px;
+    padding-block: 10px;
     border-block-end: 0;
+    background-image: linear-gradient(
+      to right,
+      transparent var(--lf-playground-pad, 12px),
+      color-mix(in srgb, var(--lf-accent) 18%, transparent)
+        var(--lf-playground-pad, 12px),
+      color-mix(in srgb, var(--lf-accent) 18%, transparent)
+        calc(100% - var(--lf-playground-pad, 12px)),
+      transparent calc(100% - var(--lf-playground-pad, 12px))
+    );
+    background-size: 100% 1px;
+    background-position: bottom;
+    background-repeat: no-repeat;
   }
 
   &:not(:has(> aside)):not(:has(> form[method="dialog" i]))
@@ -145,10 +157,6 @@ lf-playground:not([controls="rail"]) {
     background: var(--lf-ground);
     border-block-end: 1px solid var(--lf-playground-choice-border);
     --lf-holds-edge: 1;
-  }
-
-  &:has(> header.lf-playground-presets) > aside {
-    padding-block-start: 4px;
   }
 
   &:not(:has(> header.lf-playground-presets)) > aside {
@@ -282,10 +290,6 @@ lf-playground:not([controls="rail"]) {
       --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
       background: var(--lf-ground);
       border-block-end: 1px solid var(--lf-border);
-    }
-
-    &:has(> aside):has(> header.lf-playground-presets) > footer.lf-playground-actions {
-      padding-block-start: 4px;
     }
 
     &:has(> aside):not(:has(> header.lf-playground-presets))
@@ -957,11 +961,25 @@ lf-playground[controls="rail"] {
     }
   }
   :where(:scope fieldset > label:has(> [data-lf-playground-aimed])) {
-    color: var(--lf-ink);
+    color: var(--lf-accent);
   }
-  :where(:scope fieldset > label:has(> [data-lf-playground-aimed]))::before,
-  :where(:scope label:has(> [data-lf-playground-aimed]:not([type="radio"]))) {
+  :where(:scope fieldset > label:has(> [data-lf-playground-aimed]))::before {
+    border: 1px dashed var(--lf-accent);
+    background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
+  }
+  :where(:scope label:has(> input[type="checkbox"][data-lf-playground-aimed])) {
     box-shadow: var(--lf-offer-hover-shadow);
+  }
+  :where(
+    :scope
+      :is(
+        select,
+        textarea,
+        input:not([type="radio"], [type="checkbox"])
+      )[data-lf-playground-aimed]
+  ) {
+    border-color: var(--lf-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lf-accent) 22%, transparent);
   }
 }
 

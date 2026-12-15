@@ -2816,6 +2816,14 @@ def test_option_small_gloss_underlines_and_tips_in_both_modes(browser, serve, co
         aside_box,
     )
     bold = page.locator("#style-b")
+    page.locator("#preset-bold button").hover()
+    expect(bold.locator("input")).to_have_attribute("data-lf-playground-aimed", "")
+    assert (
+        bold.evaluate("el => getComputedStyle(el, '::before').borderTopStyle")
+        == "dashed"
+    )
+    page.mouse.move(0, 0)
+    expect(bold.locator("input")).not_to_have_attribute("data-lf-playground-aimed", "")
     tip = page.locator(PREVIEW)
     expect(bold.locator("small")).to_have_css("clip-path", "inset(50%)")
     expect(bold).to_have_css("text-decoration-line", "underline")

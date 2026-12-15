@@ -594,7 +594,8 @@ into the document's Effect UI tree one whole subsystem at a time
 `ChromeRoot`, with its state in its `Model` or in atoms, and the imperative owner that
 drove it is deleted in the same change. Do not add a site of any class
 `uv run leaf-dev effect-census` counts (`effect_census.py`'s header defines each); its
-`--check` refuses a change that adds one. The check does not catch a wait for a whole
+`--check` refuses net growth in any class and prints added declarations offset by
+removals so reviewers see swaps. The check does not catch a wait for a whole
 widget to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`),
 which travel uses to focus a place in a widget still loading; review catches new ones.
 Fix an unported surface in its existing owner, or move that surface into its parent

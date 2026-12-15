@@ -320,6 +320,7 @@ export const DeckMessage = UiSchema.TaggedEnum({
   Jump: { card: Index },
   HeldFloor: { floor: Schema.NullOr(Schema.Number) },
   Cooled: { id: Schema.Number },
+  EndedMoving: { id: Schema.Number },
   EndedSettling: { id: Schema.Number },
   FocusReady: { id: Schema.Number },
 });
@@ -445,6 +446,20 @@ const WatchDeck = Mount.makeStream(
               active.card.style.removeProperty("rotate");
               active.release?.();
             };
+            const slideRunning = () =>
+              [...host.children].some(
+                (child) =>
+                  (child.hasAttribute("data-lf-view") ||
+                    child.classList.contains("lf-deck-end")) &&
+                  (child
+                    .getAnimations?.()
+                    .some(
+                      (animation) =>
+                        animation.playState === "running" ||
+                        animation.playState === "paused",
+                    ) ??
+                    false),
+              );
             send(Msg.MeasuredDirection({ rtl: host.matches(":dir(rtl)") }));
             yield* Stream.runForEach(views.reveals, (target) =>
               Effect.sync(() => {
@@ -501,18 +516,19 @@ const WatchDeck = Mount.makeStream(
                   },
                   { signal, capture: true },
                 );
-                host.addEventListener(
-                  "transitionend",
-                  (event) => {
-                    if (
-                      event.target instanceof Element &&
-                      event.target.parentElement === host &&
-                      event.propertyName === "translate"
-                    )
-                      layoutChanged(host);
-                  },
-                  { signal },
-                );
+                const endSlide = (event                 ) => {
+                  if (
+                    !(event.target instanceof Element) ||
+                    event.target.parentElement !== host ||
+                    event.propertyName !== "translate"
+                  )
+                    return;
+                  if (event.type === "transitionend") layoutChanged(host);
+                  if (current.move && !slideRunning())
+                    send(Msg.EndedMoving({ id: current.move.id }));
+                };
+                host.addEventListener("transitionend", endSlide, { signal });
+                host.addEventListener("transitioncancel", endSlide, { signal });
                 // A key or edit the user makes while on the deck, heard rather than answered
                 // (dom/user-inputs.js), captures intent synchronously before the reading updates.
                 const stopKeys = onUserInput((event) => {
@@ -712,7 +728,11 @@ const WatchDeck = Mount.makeStream(
                       [
                         Effect.sleep(RAPID_MS).pipe(
                           Effect.tap(() =>
-                            Effect.sync(() => send(Msg.Cooled({ id: move.id }))),
+                            Effect.sync(() => {
+                              send(Msg.Cooled({ id: move.id }));
+                              if (!slideRunning())
+                                send(Msg.EndedMoving({ id: move.id }));
+                            }),
                           ),
                         ),
                         answered && nextCard
@@ -751,6 +771,7 @@ const DeckModel = Schema.Struct({
   floor: Schema.NullOr(Schema.Number),
   settling: Schema.Boolean,
   cooling: Schema.Boolean,
+  moving: Schema.Boolean,
   serial: Schema.Number,
 });
 
@@ -785,6 +806,7 @@ function showCard(
     move: null,
     settling: false,
     cooling: false,
+    moving: false,
   }).run(ShowCards.make({ next: open, route }));
 }
 
@@ -814,6 +836,7 @@ function requestMove(
     },
     settling: reason === "answer" && next !== null,
     cooling: true,
+    moving: !rapid,
     serial: id,
   });
 }
@@ -874,7 +897,9 @@ function revise($          , keys                   , before                   )
   const kept = $.evolve({
     open: shown,
     ...(shown !== open && { waitedIds: [], answers: "" }),
-    ...(moved || ended ? { move: null, settling: false, cooling: false } : {}),
+    ...(moved || ended
+      ? { move: null, settling: false, cooling: false, moving: false }
+      : {}),
   });
   const at = shown === null ? -1 : keys.indexOf(shown);
   return moved && at >= 0
@@ -915,6 +940,7 @@ export const Deck = Html.component({
       floor: null,
       settling: false,
       cooling: false,
+      moving: false,
       serial: 0,
     }).run(ShowCards.make({ next: open, route: "opening" }));
   },
@@ -959,6 +985,8 @@ export const Deck = Html.component({
     },
     HeldFloor: ($, { floor }) => $.evolve({ floor }),
     Cooled: ($, { id }) => ($.model.move?.id === id ? $.evolve({ cooling: false }) : $),
+    EndedMoving: ($, { id }) =>
+      $.model.move?.id === id && $.model.moving ? $.evolve({ moving: false }) : $,
     EndedSettling: ($, { id }) =>
       $.model.move?.id === id ? $.evolve({ settling: false }) : $,
     FocusReady: ($, { id }) => {
@@ -1198,7 +1226,7 @@ export const Deck = Html.component({
         .ref(DeckRoot)
         .attr("data-lf-deck-behind", String(Math.min(behind, 2)))
         .attr("data-lf-deck-dir", dir !== null ? String(dir) : undefined)
-        .attr("data-lf-deck-moving", dir !== null && model.cooling ? "" : undefined)
+        .attr("data-lf-deck-moving", dir !== null && model.moving ? "" : undefined)
         .attr("data-lf-deck-swipe", dir !== null && move?.swipe ? "" : undefined)
         .style(floor === null ? {} : { minBlockSize: `${floor}px` })
         .onMount(

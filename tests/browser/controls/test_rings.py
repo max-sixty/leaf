@@ -220,13 +220,16 @@ def test_a_ring_frame_rings_its_scroller_and_copy_beside_it_rings_itself(
     page.keyboard.press("Tab")
     expect(page.locator("#doc .lf-text-document-listing > pre")).to_be_focused()
     framed = rings_drawn(page)
-    assert [".lf-ring-frame" in ring["rule"] for ring in framed] == [True], framed
+    assert [
+        ring["pseudo"] == "after" and '[data-lf-focus-face="over"]' in ring["rule"]
+        for ring in framed
+    ] == [True], framed
     assert not ring_faults(framed, "on the listing")
 
     page.keyboard.press("Tab")
     expect(page.get_by_role("button", name="Copy code")).to_be_focused()
     own = rings_drawn(page)
-    assert [".lf-ring-frame" in ring["rule"] for ring in own] == [False], own
+    assert [ring["pseudo"] is None for ring in own] == [True], own
     assert not ring_faults(own, "on Copy")
 
 
@@ -501,8 +504,8 @@ def test_a_choice_rings_for_its_radios_keyboard_focus_and_not_for_a_click(
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, engine):
-    """A choice whose radio holds keyboard focus wears its ring whole while the Alt aim
-    stands on it: the aim draws as the ring rather than cutting it to brackets."""
+    """A choice whose radio holds keyboard focus wears its 2px Tier 1 ring while the Alt
+    aim stands on it: Tier 1 focus outranks the 1px Tier 2 aim contour."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -531,11 +534,10 @@ def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, e
 
 
 def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
-    """A press on an option of a choice still open stands the user in its decision,
-    whose location ring says so while the option shows no focus. The first key after
-    it, Shift alone, makes Chromium show the option's focus, and the decision's ring
-    stands down for it then, with no move of focus. Firefox doesn't start matching
-    `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
+    """Clicking an option inside a decision keeps focus visually quiet while recording
+    the decision (`data-lf-obligation`). The first key after it, Shift alone, makes
+    Chromium show the delegated row's focus ring with no move of focus. Firefox doesn't
+    start matching `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
     page = open_page(
         browser,
         serve(
@@ -554,11 +556,14 @@ def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
         ),
     )
     page.locator("#left .lf-pick").click()
-    ring = page.locator("[data-lf-projected-location]")
-    expect(ring.first).to_be_attached()
+    expect(page.locator("#decision")).to_have_attribute("data-lf-obligation", "1")
     rendered(page)
+    assert page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    assert page.locator("#left").evaluate("el => getComputedStyle(el).outlineStyle") == "none"
     page.keyboard.press("Shift")
-    expect(ring).to_have_count(0)
+    rendered(page)
+    assert page.locator("#left").evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
+    assert page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle") == "none"
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -652,11 +657,10 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
 def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
     request, serve, engine
 ):
-    """A joined option group clips its cells to its frame, so the brackets of the thread
-    the user is in, drawn flush outside a cell, would lose their sides and leave stubs
-    across the neighbouring cells. A cell states its marks one band inside its edge
-    (options.css), and the brackets stand there; a paragraph with room around it is the
-    control that keeps them outside."""
+    """A joined option group clips its cells to its frame, so the contour of the thread
+    the user is in, drawn flush outside a cell, would lose its sides and clip across
+    neighbouring cells. A cell states its marks one band inside its edge (options.css),
+    and the 1px contour stands there; a paragraph with room around it keeps it outside."""
     url = serve(
         leaf_page(
             "Contours",
@@ -692,7 +696,7 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
         marked = page.locator(f"#{ident}")
         expect(marked).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
         mark = marked.evaluate(MARK)
-        assert mark and mark["brackets"], (ident, mark)
+        assert mark and mark["style"] == "solid" and mark["width"] == 1 and not mark["clipped"], (ident, mark)
         room = mark["offset"] + mark["width"]
         assert (room <= 0) is inside, (ident, mark)
 
@@ -766,7 +770,7 @@ def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
 
 
 def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serve):
-    """Shared outline ink identifies a target; only its full focus state is a ring."""
+    """Subordinate 1px Tier 2 reference marks are excluded; only the 2px Tier 1 focus state is a ring."""
     page = open_page(
         browser,
         serve(
@@ -781,7 +785,7 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     page.keyboard.down("Alt")
     expect(target).to_have_attribute("data-lf-aimed", "")
     aim = target.evaluate(MARK)
-    assert aim and aim["style"] == "solid" and aim["brackets"], aim
+    assert aim and aim["style"] == "solid" and aim["width"] == 1 and not aim["clipped"], aim
     aimed = target.evaluate(NAMED)
     assert not any(seen["who"] == aimed for seen in rings_drawn(page))
     page.keyboard.up("Alt")
@@ -792,7 +796,8 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     assert ring and ring["here"] and ring["pseudo"] is None, ring
     assert ring["who"].startswith("button") and "[data-lf-mark]" in ring["rule"], ring
     expect(target).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
-    assert not target.evaluate(MARK)["brackets"]
+    mark = target.evaluate(MARK)
+    assert mark and mark["width"] == 2 and not mark["clipped"], mark
     assert ring["cuts"] == ring["covers"] == [], ring
     assert seen_stop(page) is None
     target.evaluate("node => node.style.setProperty('outline', 'none', 'important')")
@@ -1403,9 +1408,13 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
     else:
         pytest.fail("Tab did not reach the obligation's margin marker")
     rendered(page)
-    expect(decision).to_have_attribute("data-lf-projected-location", "")
+    # The focused margin marker wears the single Tier 1 ring, while the decision wears
+    # the subordinate 1px Tier 2 trace.
+    expect(decision).to_have_attribute("data-lf-traced", "")
+    trace = decision.evaluate(MARK)
+    assert trace and trace["width"] == 1 and not trace["clipped"], trace
     drawn = rings_drawn(page)
-    assert any(ring["who"] == decision.evaluate(NAMED) for ring in drawn), drawn
+    assert any(ring["who"] == marker.evaluate(NAMED) for ring in drawn), drawn
     assert not ring_faults(drawn, "on the obligation's margin marker")
 
 
@@ -1413,7 +1422,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     """A scroller's edge fade uses `mask-image`, which clips outlines outside its
     border box. Aiming at or commenting on an overflowing scroller — where focus
     moves into the floating composer outside it — lifts its own fade so its
-    brackets paint whole without stripping a nested scroller's fade."""
+    contour paints whole without stripping a nested scroller's fade."""
     long_line = "x" * 240
     paragraphs = "".join(
         f"<p>Paragraph {i} carrying enough prose to overflow the deck.</p>"
@@ -1444,6 +1453,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
 
+    aim_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-mark-ink")))
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     room = deck.evaluate(
         "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'))"
@@ -1456,7 +1466,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(deck).to_have_attribute("data-lf-aimed", "")
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
-    aimed_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
+    aimed_edges = mark_edges(page, "deck", aim_ink, {"left": room, "right": room})
     assert min(aimed_edges["left"]) >= 1 and min(aimed_edges["right"]) >= 1, aimed_edges
 
     page.mouse.click(*at)

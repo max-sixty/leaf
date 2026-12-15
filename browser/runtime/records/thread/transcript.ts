@@ -464,6 +464,7 @@ const ThreadMessagePropsSchema = Schema.Struct({
     }),
   ),
   commands: MessageCommandsSchema,
+  delegatedFocus: Schema.optional(Schema.Boolean),
 });
 export type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
 
@@ -1301,6 +1302,7 @@ export const ThreadMessage = Html.component({
         "data-lf-author": message.author,
       })
       .attr("data-lf-message", message.key)
+      .attr("data-lf-focus-face", h.props.delegatedFocus ? "control" : undefined)
       .attr("data-lf-event", message.id)
       .attr("data-lf-attempt", message.attempt || undefined)
       .attr("aria-busy", message.pending || message.withdrawing ? "true" : undefined)
@@ -1624,6 +1626,7 @@ export const ThreadMessages = Html.component({
             },
             keys: null,
             commands,
+            delegatedFocus: surface === "margin",
           },
           onEmit: {
             MatchedFold: ({ id }) => ThreadMessagesMessage.MatchedFold({ id }),

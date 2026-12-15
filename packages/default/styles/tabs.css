@@ -279,10 +279,10 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-top-start: calc(-1 * var(--lf-sp-4));
       --lf-block-frame: 1;
     }
-    /* The set itself is its open panel's ring frame (surfaces.css, `.lf-ring-frame`),
-     * drawing the ring on the panel's border box by anchor. An outline on the panel
-     * paints below positioned reading content; an absolute overlay inside it scrolls
-     * with that content. Keeping the frame outside the reader handles both without
+    /* The set itself is its open panel's overlay focus face (`data-lf-focus-face="over"`,
+     * surfaces.css), drawing the ring on the panel's border box by anchor. An outline on
+     * the panel paints below positioned reading content; an absolute overlay inside it
+     * scrolls with that content. Keeping the face outside the reader handles both without
      * reserving space or clipping wide page exhibits. Each set scopes its anchor so
      * nested sets keep independent frames. */
     lf-tabs[data-lf-views] {
@@ -292,19 +292,10 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[data-lf-views] > lf-tab:not([hidden]) {
       position: relative;
       anchor-name: --lf-tab-panel;
-      --lf-focus-box: lf-tabs;
     }
-    lf-tabs[data-lf-views] > lf-tab:focus-visible {
-      outline: none;
-    }
-    lf-tabs[data-lf-views]:has(> lf-tab:focus-visible)::after {
-      content: "";
-      position: absolute;
+    lf-tabs[data-lf-views]::after {
       position-anchor: --lf-tab-panel;
       inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
-      pointer-events: none;
-      outline: var(--lf-focus-ring);
-      outline-offset: var(--lf-focus-ring-inset);
       z-index: 1;
     }
 

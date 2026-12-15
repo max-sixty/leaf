@@ -904,7 +904,7 @@ html[data-lf-draw-mode] {
   }
   /* Single-value copyable fields (share link, session reference) wear a quiet recessed
      frame with Copy seated inside its trailing edge, delegating the text's focus ring
-     onto the frame as `.lf-search-field` does (controls.css). */
+     onto the frame via `data-lf-focus-face` (element-marks.css). */
   .lf-inspection-field {
     display: flex;
     align-items: center;
@@ -914,10 +914,6 @@ html[data-lf-draw-mode] {
     border-radius: var(--lf-r);
     background: var(--lf-field);
     --lf-ring-at: var(--lf-focus-ring-inset);
-  }
-  .lf-inspection-field:has(> pre:focus-visible) {
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-inspection-field > pre {
     flex: 1;
@@ -930,10 +926,6 @@ html[data-lf-draw-mode] {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font: var(--lf-font-code);
-    --lf-focus-box: .lf-inspection-field;
-  }
-  .lf-inspection-field > pre:focus-visible {
-    outline: none;
   }
   .lf-inspection-field > pre::after,
   .lf-inspection-json::after {
@@ -1344,10 +1336,9 @@ html[data-lf-draw-mode] {
     background: transparent;
   }
   /* The change a Change entry points at, a box over the marks round all its blocks
-     that wears, inside its edge, the trace a margin control draws round what it
-     concerns (`[data-lf-traced]`, element-marks.css), so the brackets stand where each
-     block's own would. A gap's trace stands on the gap's edge, clear of the words on
-     either side. */
+     that wears, inside its edge, the 1px solid trace a margin control draws round what
+     it concerns (`[data-lf-traced]`, element-marks.css). A gap's trace stands on the
+     gap's edge, clear of the words on either side. */
   .lf-change-outline {
     position: absolute;
     pointer-events: none;

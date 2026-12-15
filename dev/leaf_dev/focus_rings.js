@@ -119,22 +119,18 @@
   // two cast it as a shadow instead, and a reading that knew only the outline would report
   // the response bar and the browsed target hint as boxes with no ring on them at all.
   // A box drawing the ring for the focused element as its own mark (element-marks.css,
-  // "Every mark on a box is drawn by the box itself"): the target painter's focus state,
-  // the proxy ring round what a focused stop stands for, or the location ring on a
-  // decision that holds focus itself, as an arrival leaves it, and on each box it shows
-  // through.
-  const carriesFocus = (el, focused) =>
-    el.matches('[data-lf-mark~="focus"], [data-lf-proxied]') ||
-    (el.matches("[data-lf-projected-location]") &&
-      Boolean(focused?.matches?.("[data-lf-projected-location]")));
+  // "Every runtime mark on a box is drawn by the box itself"): the target painter's focus
+  // state or the proxy ring round what a focused stop stands for.
+  const carriesFocus = (el) => el.matches('[data-lf-mark~="focus"], [data-lf-proxied]');
 
-  // A gesture's mark on a box: the aim, the margin trace or a comment's mark, which the
-  // box draws as its outline cut to brackets (surfaces.css, "A gesture's mark is
-  // brackets"). It shares the ring's ink and token, but its cut runs say which object
-  // is referenced, not where keyboard input goes.
-  const bracketed = (el) =>
+  // A subordinate Tier 2 reference mark (1px solid) on an unfocused box: the aim, the
+  // margin trace or an element comment mark. When the same box also carries Tier 1 focus,
+  // element-marks.css upgrades its outline width to `--lf-focus-ring-w` (2px) and ink to
+  // `--lf-ok`, so comparing outline width cleanly separates Tier 2 marks from Tier 1 rings.
+  const isReferenceMark = (el, cs = getComputedStyle(el)) =>
     el.matches("[data-lf-aimed], [data-lf-traced], [data-lf-mark]") &&
-    getComputedStyle(el).clipPath !== "none";
+    !carriesFocus(el) &&
+    cs.outlineWidth !== cs.getPropertyValue("--lf-focus-ring-w").trim();
 
   function ringCandidates() {
     const { ringInk, mixed } = ringSwatch();
@@ -162,7 +158,7 @@
     //
     // An annotated source can also carry an authored contour in the same ink.
     // The rule reading keeps that contour out unless a ring rule or actual focus
-    // claims it. A gesture's mark is excluded by its brackets below (`bracketed`).
+    // claims it. A subordinate 1px reference mark is excluded below (`isReferenceMark`).
     //
     // The focused element joins them whatever paints its outline, since a visible ring
     // cut in half is a fault whoever drew it.
@@ -175,9 +171,8 @@
     for (const root of roots)
       for (const el of root.querySelectorAll("*")) {
         if (el.shadowRoot) roots.push(el.shadowRoot);
-        if (bracketed(el)) continue;
         const cs = getComputedStyle(el);
-        if (isFocusRing(cs)) claimed.push({ el, cs });
+        if (!isReferenceMark(el, cs) && isFocusRing(cs)) claimed.push({ el, cs });
         const after = getComputedStyle(el, "::after");
         if (after.content !== "none" && isFocusRing(after))
           claimed.push({ el, cs: after, pseudo: true });
@@ -186,7 +181,7 @@
       focused &&
       focused !== document.body &&
       focused !== document.documentElement &&
-      !bracketed(focused) &&
+      !isReferenceMark(focused) &&
       !claimed.some((claim) => claim.el === focused)
     )
       claimed.push({ el: focused, cs: getComputedStyle(focused) });
@@ -876,15 +871,14 @@
     if (shadowBand(cs, ringInk, mixed) > 0) return null;
     overlaid(e);
     // The target painter's focus state names the current keyboard carrier even
-    // when its source has no id, and so does a focused stop's ring round what it
-    // stands for, and the location ring on a decision the stop is, on each box it
-    // shows through (`carriesFocus`). Each box draws it as its own outline. The
-    // painter's other states are reference brackets.
+    // when its source has no id, and so does a focused stop's proxy ring round what it
+    // stands for (`carriesFocus`). Each box draws it as its own outline. The painter's
+    // other states are 1px Tier 2 reference marks.
     for (const box of e.ownerDocument.querySelectorAll(
-      '[data-lf-mark~="focus"], [data-lf-proxied], [data-lf-projected-location]',
+      '[data-lf-mark~="focus"], [data-lf-proxied]',
     ))
       if (
-        carriesFocus(box, e) &&
+        carriesFocus(box) &&
         box.checkVisibility({ visibilityProperty: true }) &&
         ringed(getComputedStyle(box))
       )

@@ -363,8 +363,7 @@ lf-trace {
   color: var(--lf-accent);
 }
 .lf-trace-bar[data-lf-active] {
-  outline: 1px solid var(--lf-accent);
-  outline-offset: 0px;
+  box-shadow: inset 0 0 0 1px var(--lf-accent);
 }
 .lf-trace-moment-pin[data-lf-current] {
   border-inline-start-color: var(--lf-accent);
@@ -819,10 +818,10 @@ lf-trace-bookmark {
   font-variant-numeric: tabular-nums;
 }
 /* The capture, its viewer and the marks over it are positioned boxes on the paper,
- * which paint over an outline on the image viewport, so the viewport is a ring overlay
- * (surfaces.css, `.lf-ring-overlay`), whose ring stands above the highest of them, the
- * input's badge and point; the viewport's own layer keeps them all, ring included,
- * under the sticky heading the image scrolls beneath. */
+ * which paint over an outline on the image viewport, so the viewport is an overlay focus
+ * face (surfaces.css, `data-lf-focus-face="over"`), whose ring stands above the highest
+ * of them, the input's badge and point; the viewport's own layer keeps them all, ring
+ * included, under the sticky heading the image scrolls beneath. */
 .lf-trace-image-viewport::after {
   z-index: 3;
 }

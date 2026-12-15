@@ -163,13 +163,21 @@
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. On Me's cards stand
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
-     "Where it stands"), and the card the `m` walk stands on wears it too, though
-     focus is at its ask on the page (panel/queue-controller.ts, `walkedStop`). */
+     "Where it stands"). While the page stop is in sight, the walked card shows a calm
+     interior wash rather than competing with the stop's Tier 1 ring; when the panel
+     obscures the stop, `queue-controller.ts` stamps `[data-lf-proxied]` so the card
+     carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   .lf-fp-on-item[data-lf-walked] {
-    outline: var(--lf-focus-ring);
+    border-radius: var(--lf-r);
+    background: var(--lf-ok-wash);
+  }
+  @media (forced-colors: active) {
+    .lf-fp-on-item[data-lf-walked]:not([data-lf-proxied]) {
+      outline: 1px solid Highlight;
+    }
   }
 
   /* ---------- the row ---------- */
@@ -473,9 +481,6 @@
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
-  .lf-fp-field .lf-compose-field > leaf-text {
-    --lf-focus-box: .lf-fp-field;
-  }
   .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
@@ -488,22 +493,15 @@
     background: var(--lf-card);
   }
   /* As high as Send and the error (response.css) and after them, so over them. */
-  .lf-fp-row > .lf-fp-field:has(leaf-text:focus)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  .lf-fp-row > .lf-fp-field::after {
     z-index: 1;
     border-radius: inherit;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
-    outline: none;
   }
   .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
@@ -1279,12 +1277,6 @@
     opacity: 0;
     cursor: pointer;
   }
-  .lf-fp-chooser > select {
-    --lf-focus-box: .lf-fp-chooser;
-  }
-  .lf-fp-chooser:has(> select:focus-visible) {
-    outline: var(--lf-focus-ring);
-  }
   .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
   }
@@ -1340,20 +1332,12 @@
     outline: none;
     box-shadow: none;
   }
-  .lf-fp-stage
-    > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
-    --lf-focus-box: .lf-fp-stage;
-  }
-  .lf-fp-stage:not(:has(.lf-rows-group > .lf-rows-head)):has(
-      > .lf-fp-view:not([data-lf-route="thread"]):focus-visible
-    )::after {
-    content: "";
-    position: absolute;
+  .lf-fp-stage::after {
     inset: 4px;
-    pointer-events: none;
     border-radius: var(--lf-r);
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
+  }
+  .lf-fp-stage:has(.lf-rows-group > .lf-rows-head)::after {
+    content: none;
   }
   /* A thread that continues past either edge of its view fades out there rather than
      cutting a line in half. The top fade lies over the view's padding; the lower fade

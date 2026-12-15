@@ -90,6 +90,27 @@ export function obligationPlaceNames(
  * (records/obligations/place.js, `readObligations`). */
 export const live = (item: ServedObligation) => item.outcome !== "dropped";
 
+/** Open widget obligations asked by a thread's latest agent message, in message order. */
+export function threadAskedObligations<T extends ServedObligation>(
+  thread:
+    | {
+        readonly msgs: readonly { readonly id: string; readonly author: string }[];
+        readonly obligations: readonly T[];
+      }
+    | null
+    | undefined,
+): readonly T[] {
+  const latest = thread?.msgs.findLast((message) => message.author === "agent");
+  if (!latest || !thread) return [];
+  return thread.obligations.filter(
+    (item) =>
+      item.message === latest.id &&
+      item.source.kind === "widget" &&
+      live(item) &&
+      item.state !== "done",
+  );
+}
+
 /** The live widget obligations of a list, those of the page's markup (`onPage`) and
  * those of a message's (`inMessages`), each in the list's order. The page's inventory
  * publishes its own (`liveWidgets`). */

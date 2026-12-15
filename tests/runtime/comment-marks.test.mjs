@@ -1,6 +1,7 @@
 /* What the comment marks read of the user's focus (annotations/comment-marks.js,
-   `located`): the box that wears its ring only where the marks can draw that focus,
-   since reading it styles the page. */
+   `located`): a page control's own ring is drawn when it is not delegated to an
+   enclosing `data-lf-focus-face`, and `ringBox` resolves that from the DOM without
+   reading computed styles. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -11,35 +12,15 @@ import {
   commentMarksLayer,
 } from "/runtime/annotations/comment-marks.js";
 import { focusDestination } from "/runtime/dom/focus.js";
+import { ringBox } from "/runtime/dom/focus-box.js";
 
-const ringReads = (t) => {
-  const read = window.getComputedStyle;
-  const reads = { count: 0 };
-  window.getComputedStyle = (element, pseudo) => {
-    const style = read(element, pseudo);
-    return new Proxy(style, {
-      get(target, name) {
-        const value = target[name];
-        if (name !== "getPropertyValue")
-          return value?.bind ? value.bind(target) : value;
-        return (property) => {
-          if (property === "--lf-focus-box") reads.count += 1;
-          return target.getPropertyValue(property);
-        };
-      },
-    });
-  };
-  t.after(() => {
-    window.getComputedStyle = read;
-  });
-  return reads;
-};
-
-test("the marks read which box wears the ring only for focus they can draw", async (t) => {
-  // A comment box in the runtime's own chrome, and a control among the page's words.
+test("the marks emit ring only for non-delegated page focus and resolve faces without computed styles", async (t) => {
   document.body.innerHTML = `
     <div class="lf-chrome"><input id="box" /></div>
-    <main><article><p>Words <button id="control">Pick</button></p></article></main>`;
+    <main><article>
+      <p>Words <button id="control">Pick</button></p>
+      <div id="face" data-lf-focus-face=""><button id="delegated" data-lf-focus-face="control">Row</button></div>
+    </article></main>`;
   const close = provideDocumentLayer(
     document,
     commentMarksLayer({
@@ -48,22 +29,42 @@ test("the marks read which box wears the ring only for focus they can draw", asy
       marginThread: () => null,
     }),
   );
+  const read = window.getComputedStyle;
+  let styleReads = 0;
+  window.getComputedStyle = (element, pseudo) => {
+    styleReads += 1;
+    return read(element, pseudo);
+  };
   t.after(() => {
+    window.getComputedStyle = read;
     close();
     document.body.innerHTML = "";
   });
   const marks = getService(CommentMarkSurface);
-  const reads = ringReads(t);
   const located = () => Effect.runPromise(Stream.runHead(marks.located));
 
-  // Typing in the comment box: the box is no page control and wears no draft's
-  // outline, so the marks draw no focus there and read no ring.
+  // Chrome focus holds no page focus ring.
   focusDestination(document.getElementById("box"), "move");
-  await located();
-  assert.equal(reads.count, 0);
+  const chromeLoc = await located();
+  assert.equal(chromeLoc._tag === "Some" ? chromeLoc.value.ring : undefined, null);
 
-  // A page control's focus is the marks' to draw, ringed where it wears its own ring.
-  focusDestination(document.getElementById("control"), "move");
-  await located();
-  assert.ok(reads.count > 0);
+  // Delegated focus resolves to its enclosing face with zero getComputedStyle reads,
+  // so comment marks leave the ring to the face.
+  const delegated = document.getElementById("delegated");
+  const face = document.getElementById("face");
+  focusDestination(delegated, "move");
+  styleReads = 0;
+  assert.equal(ringBox(delegated), face);
+  assert.equal(styleReads, 0);
+  const delegatedLoc = await located();
+  assert.equal(delegatedLoc._tag === "Some" ? delegatedLoc.value.ring : undefined, null);
+
+  // A standalone page control wears its own focus ring.
+  const control = document.getElementById("control");
+  focusDestination(control, "move");
+  styleReads = 0;
+  assert.equal(ringBox(control), control);
+  assert.equal(styleReads, 0);
+  const pageLoc = await located();
+  assert.equal(pageLoc._tag === "Some" ? pageLoc.value.ring : undefined, control);
 });

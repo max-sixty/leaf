@@ -14,7 +14,6 @@ from render_cases_interaction import (
     LIVE_KEYS_V1,
     LIVE_KEYS_V2,
     LIVE_KEYS_V3,
-    LOCATION_RING,
     OBLIGATIONS_IN_ORDER,
     OBLIGATIONS_PAGE,
     RING,
@@ -586,9 +585,9 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     browser, serve
 ):
     """A choosing lf-options that stands at its own source, as each does in a named
-    group holding two questions (`records/obligations/place.js`), gives its location ring up to
+    group holding two questions (`records/obligations/place.js`), hands the focus ring to
     the row as a group's question does. If the choice kept its ring, a Tab in would
-    draw the choice's ring on its frame and the row's just inside it, two accent lines
+    draw the choice's ring on its frame and the row's just inside it, two rings
     for one fact. The options are bare labels, the form that joins its rows in one
     frame for the ring to stand on; titled cards draw no group frame, so the ring
     stands outside them."""
@@ -614,9 +613,10 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     )
     choice = page.locator("#ship")
     page.keyboard.press("m")
+    expect(choice).to_be_focused()
     expect(choice).to_have_attribute("data-lf-obligation", "1")
     expect(page.locator("#release")).not_to_have_attribute("data-lf-obligation", "1")
-    assert choice.evaluate(LOCATION_RING)[0] == "solid"
+    assert choice.evaluate(RING)[0] == "solid"
     # An arrival rings the choice on its frame.
     assert choice.evaluate("el => getComputedStyle(el).outlineOffset") == "0px"
 
@@ -624,18 +624,17 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     expect(page.locator("#ship-monday .lf-pick")).to_be_focused()
     # The ring is painted in the frame the focus move asks for (dom/repaint.js).
     rendered(page)
-    assert choice.evaluate(LOCATION_RING)[0] == "none", (
+    assert choice.evaluate(RING)[0] == "none", (
         "the choice kept its ring round the row"
     )
     assert page.locator("#ship-monday").evaluate(RING)[0] == "solid"
 
 
 def test_focus_shown_inside_a_decision_carries_the_band_alone(browser, serve):
-    """Whatever Leaf rings for the user's focus inside a decision, the decision's
-    location ring stands down, so one band says where the user is. A draft's editor
-    rings the draft's frame just inside the question's ring, so keeping both drew two
-    boxes round the words being typed; a link in the premise, and a comment's note on
-    the details shelf, which rings the heading it is about, are the same fact."""
+    """Whatever Leaf rings for the user's focus inside a decision, the decision itself
+    wears no enclosing ring, so one band says where the user is. A draft's editor
+    rings the draft's frame, a link in the premise rings itself, and a comment's note on
+    the details shelf rings the heading it is about — never alongside a second outer ring."""
     page = open_page(
         browser,
         serve(
@@ -669,7 +668,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
     expect(link).to_be_focused()
     rendered(page)
     expect(question).to_have_attribute("data-lf-obligation", "1")
-    assert question.evaluate(LOCATION_RING)[0] == "none", (
+    assert question.evaluate(RING)[0] == "none", (
         "the question kept its ring round the focused link"
     )
 
@@ -679,7 +678,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
     rendered(page)
     expect(question).to_have_attribute("data-lf-obligation", "1")
     assert draft.evaluate(RING)[0] == "solid", "the draft's frame shows no focus"
-    assert question.evaluate(LOCATION_RING)[0] == "none", (
+    assert question.evaluate(RING)[0] == "none", (
         "the question kept its ring round the draft being edited"
     )
 
@@ -688,7 +687,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
     expect(page.locator("#opening-h")).to_have_attribute("data-lf-proxied", "")
     rendered(page)
     expect(question).to_have_attribute("data-lf-obligation", "1")
-    assert question.evaluate(LOCATION_RING)[0] == "none", (
+    assert question.evaluate(RING)[0] == "none", (
         "the question kept its ring round the heading the note rings"
     )
 
@@ -718,8 +717,9 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     page = open_page(browser, serve_obligations(serve))
     question = page.locator("#live-question-decision")
     page.keyboard.press("m")
+    expect(question).to_be_focused()
     expect(question).to_have_attribute("data-lf-obligation", "1")
-    arrival_ring = question.evaluate(LOCATION_RING)
+    arrival_ring = question.evaluate(RING)
     assert arrival_ring == [
         "solid",
         "2px",
@@ -730,7 +730,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     # control, and a ring around it as well would come and go with the question.
     page.keyboard.press("Tab")
     rendered(page)
-    question_overlay_ring = question.evaluate(LOCATION_RING)[0]
+    question_overlay_ring = question.evaluate(RING)[0]
     assert question_overlay_ring == "none", (
         "the decision drew its own ring around a control that is already a frame: "
         f"{question_overlay_ring}"
@@ -742,50 +742,37 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
         token_colour(page, "--lf-ok"),
     ], f"the row the user is on is not ringed in the page's own band: {row_ring}"
 
-    # A suggestion hangs its ✓ Accept out in the page margin, so a user working one has
-    # two marks for one fact — the ring on the change, the focus band on the margin entry deciding
-    # it — and they had better be one band. The margin entry's comes from the runtime's own
-    # shared rule, which every press in that margin wears: the suggestion family spelled
-    # its own once, which is a family stating a fact about a shape the runtime owns.
-    #
-    # Real presses verify the keyboard route as well as its focus treatment.
+    # A suggestion hangs its ✓ Accept out in the page margin. When focus moves into the
+    # margin controls, the focused control wears the single Tier 1 2px focus ring while
+    # the suggestion on the page wears the subordinate 1px Tier 2 trace.
     page.keyboard.press("m")
     suggestion = page.locator("#sug-refill")
+    expect(suggestion).to_be_focused()
     expect(suggestion).to_have_attribute("data-lf-obligation", "1")
+    assert suggestion.evaluate(RING) == row_ring, (
+        "the suggestion arrival does not wear the same Tier 1 ring as an options row"
+    )
     accept = suggestion_control(page, "sug-refill", "accept")
     accept.focus()
-    # Tab inside the margin reaches the same suggestion's ✗ Reject, rendered from the
-    # same contribution in the options group. The user is still deciding this change,
-    # so the ring stays on it. Were the secondary control to stand nowhere, the band
-    # would come off the suggestion for as long as the user held that control, and
-    # returning to ✓ Accept would bring it back a frame later.
-    #
-    # Read after the frame the focus move's repaint is coalesced into, so this states the
-    # band the page settles on rather than whichever side of that frame the read lands on.
     page.keyboard.press("Tab")
     rendered(page)
-    decision_ring = suggestion.evaluate(LOCATION_RING)
-    assert decision_ring == row_ring, (
-        "the decision lost its ring while the user held one of its own margin "
-        f"controls: {decision_ring} against {row_ring}"
+    trace_ring = ["solid", "1px", token_colour(page, "--lf-target-trace-ink")]
+    expect(suggestion).to_have_attribute("data-lf-traced", "")
+    assert suggestion.evaluate(RING) == trace_ring, (
+        f"the suggestion did not wear the Tier 2 trace while its margin control held focus: {suggestion.evaluate(RING)}"
     )
-    # Stable identity is the contribution owner plus entry key, independent of which
-    # projection surface currently presents it.
     assert accept.count() == 1, (
         "the suggestion has more than one presented Accept control"
     )
     page.keyboard.press("Shift+Tab")
     expect(accept).to_be_focused()
-    # A decision that is not a joined control wears the ring itself, and it is the band
-    # the row above wore: the two shapes say one thing about the user.
-    decision_ring = suggestion.evaluate(LOCATION_RING)
-    assert decision_ring == row_ring, (
-        "a decision and an options row are drawn in two different bands for the one "
-        f"fact: {decision_ring} against {row_ring}"
+    rendered(page)
+    assert accept.evaluate(RING) == row_ring, (
+        "the control in the margin is drawn in some other band than the focus ring: "
+        f"{accept.evaluate(RING)} against {row_ring}"
     )
-    assert accept.evaluate(RING) == decision_ring, (
-        "the control in the margin is drawn in some other band than the decision it decides: "
-        f"{accept.evaluate(RING)} against {decision_ring}"
+    assert suggestion.evaluate(RING) == trace_ring, (
+        f"the suggestion lost its Tier 2 trace when returning to Accept: {suggestion.evaluate(RING)}"
     )
 
     # Located somewhere that asks nothing takes it off, rather than leaving it behind.
@@ -814,9 +801,9 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(toggle).to_be_focused()
-    assert toggle.evaluate(RING) == decision_ring, (
+    assert toggle.evaluate(RING) == row_ring, (
         "the user located in the chrome is drawn in some other band than the "
-        f"one a decision uses: {toggle.evaluate(RING)} against {decision_ring}"
+        f"one a decision uses: {toggle.evaluate(RING)} against {row_ring}"
     )
 
 

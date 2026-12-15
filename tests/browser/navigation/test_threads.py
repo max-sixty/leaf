@@ -1030,7 +1030,7 @@ def test_an_inline_thread_rings_its_card_for_keyboard_focus(browser, serve):
     pointer = face.evaluate(paint)
     assert pointer["outline"] == "none"
     drawn = rings_drawn(page)
-    assert [".lf-compose-field" in ring["rule"] for ring in drawn] == [True], drawn
+    assert ["lf-compose-field" in ring["who"] for ring in drawn] == [True], drawn
     assert not ring_faults(drawn, "the thread opened by pointer")
 
     page.keyboard.press("Escape")

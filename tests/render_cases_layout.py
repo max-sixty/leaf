@@ -834,11 +834,10 @@ AIMED = (
     """() => document.querySelector("[data-lf-aimed]")?.closest("[id]")?.id ?? null"""
 )
 # A mark round a box, read off the box that draws it as its own outline (element-marks.css,
-# "Every mark on a box is drawn by the box itself"): the outline's style, width, colour
-# and offset, whether the box cuts it to a gesture's brackets (`brackets`, its
-# `clip-path`), the box's border box (`box`) and `ring`, the rectangle the outline's
-# outer edge stands on: the box grown by its offset and width. Null where the box draws
-# no outline.
+# "Every runtime mark on a box is drawn by the box itself"): the outline's style, width,
+# colour and offset, whether any `clip-path` cuts the box (`clipped`), the box's border box
+# (`box`) and `ring`, the rectangle the outline's outer edge stands on: the box grown by
+# its offset and width. Null where the box draws no outline.
 MARK = """(box) => {
   const s = getComputedStyle(box);
   if (s.outlineStyle === "none") return null;
@@ -848,7 +847,7 @@ MARK = """(box) => {
   const grow = offset + width;
   return {
     style: s.outlineStyle, width, offset, color: s.outlineColor,
-    brackets: s.clipPath !== "none",
+    clipped: s.clipPath !== "none",
     box: {left: r.left, top: r.top, right: r.right, bottom: r.bottom},
     ring: {left: r.left - grow, top: r.top - grow, right: r.right + grow,
            bottom: r.bottom + grow},

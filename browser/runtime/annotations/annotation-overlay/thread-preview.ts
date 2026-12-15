@@ -636,6 +636,7 @@ const MarginCard = Html.component({
         h.div
           .key("face")
           .class("lf-margin-preview-card")
+          .attr("data-lf-focus-face", "over")
           .onMount(
             ObserveFaceMount().pipe(Mount.map(() => MarginCardMessage.FaceResized())),
           )

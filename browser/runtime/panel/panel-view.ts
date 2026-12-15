@@ -1231,6 +1231,7 @@ const stageView = (
     .region(h.div.key(stage.openingKey), { name: "panel-view" })
     .class("lf-fp-view")
     .attr("tabindex", "-1")
+    .attr("data-lf-focus-face", stage.route === "thread" ? undefined : "control")
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
@@ -1360,11 +1361,13 @@ const controlsView = (h: H, controls: PanelControlsProps) => {
                 return h.span
                   .key("chooser")
                   .class("lf-fp-chooser")
+                  .attr("data-lf-focus-face", "")
                   .attr("title", `${chooser.label}: ${chooser.currentName}`)
                   .children(
                     actionSvg(h, "arrange", "lf-action-icon"),
                     h.select
                       .attr("aria-label", chooser.label)
+                      .attr("data-lf-focus-face", "control")
                       .value(chooser.current)
                       .on("change", ({ value }) =>
                         emit(FloatingPanelEvents.SelectedArrangement({ value })),
@@ -1673,7 +1676,10 @@ export const FloatingPanelView = Html.component({
       view: (keys) => keys.control(pageSearching ? field : field.value(query)),
     });
 
-    const stageEl = h.div.class("lf-fp-stage").children(
+    const stageEl = h.div
+      .class("lf-fp-stage")
+      .attr("data-lf-focus-face", "over")
+      .children(
       stage
         ? ReadingRegions(h, {
             key: stage.openingKey,
@@ -1865,6 +1871,7 @@ export const FloatingPanelView = Html.component({
                 h.div
                   .key("field")
                   .class("lf-fp-field")
+                  .attr("data-lf-focus-face", "over")
                   .children(
                     // The field's editors name its Escape while it would leave the
                     // field (`aria-keyshortcuts`).

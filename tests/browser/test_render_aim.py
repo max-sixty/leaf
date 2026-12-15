@@ -3941,8 +3941,8 @@ journey
 
 def test_target_brackets_and_focus_share_the_visible_boundary(browser, serve, subtests):
     """Leaving Comment changes the mark, not which box draws it: the target draws the
-    aim, a draft's mark and focus as its own outline, on the region's perimeter at the
-    gap the location ring takes, the gestures as brackets and focus whole.
+    aim, a draft's mark and focus as its own outline on the region's perimeter —
+    subordinate 1px contours for references and a 2px ring for focus.
 
     A table and a card with authored corners draw them alike. A mark stands over an
     outline the page gave the target while it lasts. Focus alone is the box's focus
@@ -3975,13 +3975,13 @@ def test_target_brackets_and_focus_share_the_visible_boundary(browser, serve, su
         ".getPropertyValue('--lf-focus-region-gap'))"
     )
 
-    def boundary(node, brackets):
+    def boundary(node, width):
         mark = node.evaluate(MARK)
         assert mark and mark["style"] == "solid", mark
-        assert (mark["width"], mark["offset"], mark["brackets"]) == (
-            2,
+        assert (mark["width"], mark["offset"], mark["clipped"]) == (
+            width,
             region,
-            brackets,
+            False,
         ), mark
 
     for target in ("square", "rounded"):
@@ -3990,20 +3990,20 @@ def test_target_brackets_and_focus_share_the_visible_boundary(browser, serve, su
             node.hover(position={"x": 10, "y": 10})
             page.keyboard.down("Alt")
             expect(page.locator("[data-lf-aimed]")).to_have_id(target)
-            boundary(node, brackets=True)
+            boundary(node, width=1)
             page.mouse.down()
             page.mouse.up()
             page.keyboard.up("Alt")
             open_compact_comment(page)
             expect(node).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
-            boundary(node, brackets=True)
+            boundary(node, width=1)
             page.keyboard.press("Escape")
             expect(node).to_be_focused()
             expect(node).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
             if target == "rounded":
                 expect(node).to_have_css("outline-style", "dashed")
             else:
-                boundary(node, brackets=False)
+                boundary(node, width=2)
             page.evaluate(RELEASE_FOCUS)
             expect(node).not_to_have_attribute("data-lf-mark", re.compile(".*"))
             if target == "rounded":
@@ -4111,7 +4111,7 @@ def test_focus_projection_follows_modality_and_leaves_private_controls_their_rin
             expect(page.locator(FOCUS_MARK)).to_have_count(1)
             expect(control).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
             ring = control.evaluate(MARK)
-            assert ring and ring["style"] == "solid" and not ring["brackets"], ring
+            assert ring and ring["style"] == "solid" and ring["width"] == 2 and not ring["clipped"], ring
 
     page.keyboard.press("Tab")
     private = page.get_by_role("button", name="Private control", exact=True)

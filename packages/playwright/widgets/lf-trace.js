@@ -2951,7 +2951,8 @@ function draw(
                       .scope(
                         h.div
                           .ref(ImageViewportRef)
-                          .class(`${IMAGE_VIEWPORT} lf-ring-overlay`)
+                          .class(IMAGE_VIEWPORT)
+                          .attr("data-lf-focus-face", "over")
                           .attrs({
                             style: extent
                               ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`

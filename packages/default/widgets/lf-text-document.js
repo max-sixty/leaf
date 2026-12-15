@@ -1929,7 +1929,8 @@ export const TextDocument = Html.component({
       (keys) =>
         h.div
           .ref(ListingRef)
-          .class("lf-text-document-listing lf-ring-frame")
+          .class("lf-text-document-listing")
+          .attr("data-lf-focus-face", "over")
           .children(
             keys
               .control(keys.scope(h.pre), COPY_KEY)
@@ -1937,6 +1938,7 @@ export const TextDocument = Html.component({
               .style({ "--lf-number-digits": digits(count) })
               .attrs({
                 tabindex: "0",
+                "data-lf-focus-face": "control",
                 ...(preview
                   ? marks("source", file, origin)
                   : { "data-lf-bound-box": "" }),

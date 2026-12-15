@@ -440,8 +440,12 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply; a face's
-ring rule also sets `clip-path: none; --lf-band-ink: initial`, so marks keep its ring.
+(`--lf-block-frame`, `--lf-holds-edge`) where they apply. To delegate a focus ring from
+an inner control to an enclosing widget frame, stamp `data-lf-focus-face=""` (outline
+face) or `data-lf-focus-face="over"` (inset `::after` overlay over positioned or scrolled
+content) on the frame and `data-lf-focus-face="control"` on the inner control; core
+paints the ring and outranks Tier 2 reference marks automatically so light-DOM package
+stylesheets do not write `outline` rules.
 `--lf-block-frame` trims the box's first and last children and follows a bare wrapper or
 a `drawAuthored(h, ...)` outlet there. A widget drawing a part beside authored blocks
 trims the block next to it in its own sheet, as

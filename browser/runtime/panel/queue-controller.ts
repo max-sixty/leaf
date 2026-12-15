@@ -9,13 +9,14 @@ import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js"
 import { agentSays, runOf } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
-import { seenRect } from "../dom/geometry.js";
+import { seenRect, whenChanges } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
 import { obligationEndingWith } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -404,13 +405,47 @@ export function createQueueController({
   };
 
   let walkedLanded: unknown = null;
+  let proxiedWalked: Element | null = null;
+  let unwatchWalked: (() => void) | null = null;
+  let watchedNode: Element | null = null;
+  const walkedCardFor = (node: Element, obscured: boolean) =>
+    obscured && node === focused(readAtom) && showingQueue() && walkedStop()
+      ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
+      : null;
+  function setWalkedProxy(card: Element | null) {
+    if (card === proxiedWalked && (!card || card.isConnected)) return;
+    proxiedWalked = card;
+    paintProxyRing("queue", card);
+  }
+  function syncWalkedProxy() {
+    const node = focused(readAtom);
+    if (!node || !showingQueue() || !walkedStop()) {
+      unwatchWalked?.();
+      unwatchWalked = null;
+      watchedNode = null;
+      setWalkedProxy(null);
+      return;
+    }
+    if (node !== watchedNode) {
+      unwatchWalked?.();
+      watchedNode = node;
+      unwatchWalked = whenChanges(
+        (clips) => !seenRect(node, clips),
+        (obscured) => setWalkedProxy(walkedCardFor(node, obscured)),
+        [node],
+      );
+    }
+    setWalkedProxy(walkedCardFor(node, !seenRect(node, new Map())));
+  }
   function landWalked() {
     const key = showingQueue() ? walkedStop() : null;
-    if (key === walkedLanded) return;
-    walkedLanded = key;
-    const view = shownView();
-    const card = key ? view?.querySelector(".lf-fp-on-item[data-lf-walked]") : null;
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
+    if (key !== walkedLanded) {
+      walkedLanded = key;
+      const view = shownView();
+      const card = key ? view?.querySelector(".lf-fp-on-item[data-lf-walked]") : null;
+      if (card) scrollIntoView(card, { block: "nearest", within: view });
+    }
+    syncWalkedProxy();
   }
 
   // The stop the walk reached stands at its ringed card while the panel hides it: On Me
@@ -419,14 +454,7 @@ export function createQueueController({
   // key pressed there acts at the stop rather than letting it go
   // (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
   // reading keeps still (readings/user-place.js, `holdUserPlace`).
-  standsAt("*", (node) =>
-    node === focused(readAtom) &&
-    showingQueue() &&
-    walkedStop() &&
-    !seenRect(node, new Map())
-      ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
-      : null,
-  );
+  standsAt("*", (node) => walkedCardFor(node, !seenRect(node, new Map())));
 
   // A press on a line opens its card, or folds it; the view keeps its height where the
   // list allows (`fitOpened`). The press's intent goes with the card: a fit, as one its
@@ -1138,6 +1166,7 @@ export function createQueueController({
     prevTrail: readonly PanelRoute[],
     nextTrail: readonly PanelRoute[],
   ) {
+    if (after?.view !== "queue") syncWalkedProxy();
     const keep =
       getQueueTab() === "you" &&
       (after?.view === "queue" ||

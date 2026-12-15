@@ -325,7 +325,7 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
  * names. A held pane
  * stands flush with the scrollport of the workspace body holding it, so that ring lost
  * its right and bottom sides to the scrollport's edge and ran over the header's rule.
- * The pane is the body's ring frame instead (surfaces.css, `.lf-ring-frame`), drawing
+ * The pane is the body's overlay focus face (surfaces.css), drawing
  * the ring inset on a later box sharing the body's grid cell: an outline on the body
  * itself paints under whatever positioned content scrolls across its edges. */
 [data-lf-reading-role="pane"]::after {

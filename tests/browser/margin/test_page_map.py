@@ -13,7 +13,7 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    LOCATION_RING,
+    RING,
     OBLIGATION_PAGE,
     PANEL_PAGE,
     REPORT_PAGE,
@@ -179,7 +179,7 @@ def test_the_current_obligation_marks_its_selected_margin_reading(browser, serve
     )
     expect(first).to_have_attribute("data-lf-obligation", "1")
     expect(first_marker).to_have_attribute("data-lf-target-selected", "")
-    ring_style, _, ring_color = first.evaluate(LOCATION_RING)
+    ring_style, _, ring_color = first.evaluate(RING)
     assert ring_style == "solid"
     assert (
         first_marker.evaluate("marker => getComputedStyle(marker).borderTopColor")

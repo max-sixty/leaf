@@ -19,7 +19,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     CHIP_PAGE,
     INLINE_CASE_PAGE,
-    LOCATION_RING,
+    RING,
     NESTED_OBLIGATION_PAGE,
     OBLIGATION_PAGE,
     OBLIGATION_SHAPES_PAGE,
@@ -936,19 +936,20 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
             )
 
     with subtests.test(
-        "picked card rings every side; multiple bare rows show checkbox only"
+        "picked card keeps interior wash and neutral border; multiple bare rows show checkbox only"
     ):
-        # Titled cards and single-pick rows stand on `--lf-ok-wash` and ring their cell
-        # in `--lf-ok` inside every edge; multiple-choice bare-label rows show selection
-        # in their filled green check on neutral `--lf-card` ground and still take the
-        # hover wash.
+        # Tier 3 (Chosen) stays strictly interior so chosen state never competes with
+        # the Tier 1 focus ring: titled cards stand on `--lf-ok-wash` with a filled green
+        # mark and neutral border (no `--lf-ok` perimeter); multiple-choice bare-label
+        # rows show selection in their filled green check on neutral `--lf-card` ground
+        # and still take the hover wash.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
-        # Keep hover labels clear of the pixels whose ring thickness is measured.
+        # Keep hover labels clear of the pixels whose edge ink is measured.
         page.locator("h1").click()
         rendered(page)
-        # The ring's colour and the picked cell's ground, painted on a canvas, since they
+        # The focus ink and the picked cell's ground, painted on a canvas, since they
         # compute in the oklab their steps are written in, not as rgb().
         ok, ground = page.evaluate(
             """() => {
@@ -974,16 +975,10 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
 
         def ok_run(clip):
             shot = Image.open(BytesIO(page.screenshot(clip=clip))).convert("RGB")
-            # A pixel is the ring's where it stands nearer the ring than half the way to
-            # the cell's ground, so the edge pixel the ring mostly covers counts.
             inked = [
                 distance(px, ok) < distance(ground, ok) / 2 for px in rgb_pixels(shot)
             ]
 
-            # The ring's two edges along this line: from each of the cell's edges, which
-            # stand 4px in from the clip's ends, inward, allowing the pixel an edge falls
-            # in. So a picked neighbour's ring past the hairline stays its own, and the
-            # cell's words, which the ring's colour now matches, stay inside the count.
             def edge_run(line):
                 inward = line[3:]
                 start = next((i for i, ink in enumerate(inward[:3]) if ink), None)
@@ -996,7 +991,6 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
         def measure_edges(option):
             box = page.locator(option).bounding_box()
             mid_x = round(box["x"] + box["width"] / 2)
-            # Above the cell's words and its mark, which a row hangs at its start.
             clear_y = round(box["y"] + 4)
             top, bottom = ok_run(
                 {"x": mid_x, "y": box["y"] - 4, "width": 1, "height": box["height"] + 8}
@@ -1012,10 +1006,16 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
             return top, bottom, left, right
 
         top, bottom, left, right = measure_edges("#c-redis")
-        assert top == bottom == left == right > 0, (
-            f"#c-redis's ring is {top}px at the top, {bottom}px at the bottom, "
-            f"{left}px on the left and {right}px on the right"
+        assert top == bottom == left == right == 0, (
+            f"picked card #c-redis drew a green perimeter: {(top, bottom, left, right)}"
         )
+        assert (
+            page.locator("#c-redis").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            == token_colour(page, "--lf-ok-wash")
+        )
+        assert_selected_mark(page.locator("#c-redis .lf-pick"))
         card_ground = token_colour(page, "--lf-card")
         for option in ("#r-drill", "#r-rotate"):
             top, bottom, left, right = measure_edges(option)
@@ -1518,9 +1518,9 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
 def test_one_band_says_where_the_user_is_located(browser, serve):
     """The user's band is drawn once, on the exact option being worked.
 
-    The obligation retains its semantic location marker, but its location ring would
-    look like a frame around the options and vanish as state changes. The active option
-    carries keyboard location instead; each card's permanent frame does not change."""
+    The obligation retains its semantic `data-lf-obligation` stamp without drawing an
+    enclosing frame around the options. The active option carries keyboard focus instead;
+    each card's permanent frame does not change."""
     page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
     mark = page.locator("#storage-evict .lf-pick")
     mark.focus()
@@ -1530,7 +1530,7 @@ def test_one_band_says_where_the_user_is_located(browser, serve):
     drawn = """el => { const s = getComputedStyle(el);
                        return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); }"""
     rendered(page)
-    assert page.locator("#storage-decision").evaluate(LOCATION_RING) == ["none"]
+    assert page.locator("#storage-decision").evaluate(RING)[0] == "none"
     group = page.locator("#storage-options")
     assert group.evaluate(
         "el => Boolean(el.querySelector('lf-option .lf-pick:focus-visible'))"
@@ -2352,17 +2352,22 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
-def test_a_single_pick_bare_row_rings_every_side_alike(browser, serve):
-    """A single-pick joined bare-label row keeps its 1.5px `--lf-ok` contour on every
-    side, unlike `multiple` bare rows which stay ringless so adjacent ticks don't double."""
+def test_a_single_pick_bare_row_marks_selection_inside_only(browser, serve):
+    """A single-pick joined bare-label row marks selection with its `--lf-ok-wash` fill
+    and filled green mark alone — no `--lf-ok` perimeter that competes with focus."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     page.locator("#wh-day .lf-pick").click()
     expect(page.locator("#wh-day")).to_have_attribute("selected", "")
     page.locator("h1").click()
     rendered(page)
+    assert (
+        page.locator("#wh-day").evaluate("el => getComputedStyle(el).backgroundColor")
+        == token_colour(page, "--lf-ok-wash")
+    )
+    assert_selected_mark(page.locator("#wh-day .lf-pick"))
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)
-    assert all(min(widths) >= 1 for widths in edges.values()), edges
+    assert all(max(widths) == 0 for widths in edges.values()), edges
 
 
 def test_a_rows_block_reference_never_costs_its_words_a_line(browser, serve, subtests):

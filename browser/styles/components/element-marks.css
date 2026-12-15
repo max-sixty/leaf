@@ -61,52 +61,65 @@
 :where(svg) :where(:not(foreignObject *)) {
   --lf-band-room: var(--lf-focus-ring-w);
 }
-/* A visible focus destination wears the layer's band unless its own rule supplies
-   a carrier, or another mark on it carries it: a comment's mark
-   (`[data-lf-projected-mark]`, annotations/visual-mark-paint.js), or the location ring round the decision
-   the user stands in (`[data-lf-projected-location]`, readings/target-paint.js). Each stands where the
-   box says, as this band does. Controls and reading destinations follow the browser's
+/* A control whose focus is drawn by an enclosing face (`data-lf-focus-face`) hides its own ring,
+   and an overlay face (`data-lf-focus-face="over"`) draws its ring on `::after` (surfaces.css).
+   Unwrapped from `:where()` so it outranks `:where([data-lf-mark])` when a focus mark is stamped. */
+[data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
+[data-lf-focus-face="over"]:focus-visible {
+  outline: none;
+}
+/* Tier 1 — Here: a visible focus destination wears the layer's 2px band unless its own
+   rule supplies a carrier or a projected comment mark carries it (`[data-lf-projected-mark]`,
+   annotations/visual-mark-paint.js). Controls and reading destinations follow the browser's
    `:focus-visible`, so pointer focus can reveal controls without drawing a ring, and a
    shadow host, which holds focus only for a control inside it, gets no band. Leaf's
    text field (`leaf-text`) rings from its own `:focus`, as a field shows its focus
    however the user arrived, since its host never matches `:focus-visible`. The page
    itself, `body`, holding focus is the user standing nowhere, and wears none.
-   A box that says nothing stands its band at a control's gap. At no weight, so a
-   carrier's band wins. */
+   At no weight, so a carrier's band wins. */
 :where(
   :is(:focus-visible, leaf-text:focus):not(
     body,
     [data-lf-projected-mark],
-    [data-lf-projected-location]
+    [data-lf-focus-face="control"],
+    [data-lf-focus-face="over"]
   )
 ) {
   outline: var(--lf-focus-ring);
-  outline-offset: var(--lf-ring-at, var(--lf-focus-ring-gap));
+  outline-offset: var(--lf-band-gap);
 }
-/* Every mark on a box is drawn by the box itself, as its outline, or as its border
-   image beside a list marker (below), so it moves with the box through every scroll, transform and layout change in every engine, and passes
-   under what the page stacks over the box as the box's own words do. The Alt aim
-   (`[data-lf-aimed]`), the margin trace (`[data-lf-traced]`), a comment's mark (`data-lf-mark`,
-   annotations/visual-mark-paint.js), the location ring round the decision the user stands in
-   (`[data-lf-projected-location]`) and the proxy ring (`[data-lf-proxied]`) each stand where the
-   box says (`--lf-ring-at`), or where a region's or a control's marks stand when it
-   says nothing. The outline is important, so a rule of the page's or a widget's that
-   sets the box's outline, as one turning off a focus ring does, leaves the mark
-   standing while it shows. Focus alone (`data-lf-mark="focus"`) is the box's focus
-   ring rather than a mark, so it stands at no weight, as the focus floor above does:
-   the box's own focus treatment wins, an author's outline or a carrier's such as a
-   ring overlay. The user chose this: a page's `:focus { outline: none }` or decorative
-   outline leaves a focused commentable box without Leaf's ring, as an author's outline
-   replaces the browser's own focus ring on any control. Focus alone at `!important`
-   fails: it overrides the author's focus outline and a ring overlay's `outline: none`,
-   which draws a second ring outside the overlay's clipping box. */
+/* A boxless obligation wrapper (`display: contents`, such as an inline `lf-suggestion`)
+   draws no outline of its own when focused; `paintLocation` stamps `data-lf-obligation`
+   onto each shown part (`lf-old`, `lf-new`), which carries the focus ring while the
+   wrapper itself holds visible focus. */
+:where([data-lf-obligation]:focus-visible) > :where([data-lf-obligation]) {
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-band-gap);
+}
+/* Every runtime mark on a box is drawn by the box itself, as its outline, or as its
+   border image beside a list marker (below), so it moves with the box through every
+   scroll, transform and layout change in every engine and passes under what the page
+   stacks over the box as the box's own words do.
+
+   Tier 2 — About this (subordinate reference marks): a whole 1px solid contour with no
+   `clip-path` polygon, so referencing an authored box never turns it into a stacking
+   context or drops pointer hits.
+   - Margin trace (`[data-lf-traced]`) and action targets (`[data-lf-mark="action"]`):
+     quiet warm-grey (`--lf-target-trace-ink`, 1px).
+   - Posted, active, and hovered element comments (`[data-lf-mark~="here"|"hover"]`) and
+     Alt-aim (`[data-lf-aimed]`): comment violet (`--lf-mark-ink`, 1px), matching inline
+     passage highlights.
+   - Pending element comment drafts (`[data-lf-mark~="pending"]`): user green (`--lf-ok`, 1px).
+
+   Tier 1 — Here (`[data-lf-proxied]`, `[data-lf-mark~="focus"]`, `:focus-visible`, or a
+   focused `[data-lf-focus-face=""]`): always outranks Tier 2 on a shared box at 2px solid
+   `--lf-ok`. Focus alone (`data-lf-mark="focus"`) stands at no `!important` weight so an
+   author's own focus outline or a ring overlay keeps precedence. */
 :where([data-lf-aimed]),
 :where([data-lf-traced]),
 :where([data-lf-proxied]),
-:where([data-lf-mark]),
-:where([data-lf-projected-location]) {
-  outline: var(--lf-band-w, var(--lf-focus-ring-w)) solid
-    var(--lf-band-ink, var(--lf-ok));
+:where([data-lf-mark]) {
+  outline: var(--lf-band-w, 1px) solid var(--lf-band-ink, var(--lf-mark-ink));
   outline-offset: var(--lf-band-gap);
   /* A scroller's continuation fade mask (controls.css) clips marks outside its border box. */
   --lf-more-mask: none;
@@ -114,10 +127,9 @@
 :where([data-lf-aimed]),
 :where([data-lf-traced]),
 :where([data-lf-proxied]),
-:where([data-lf-mark]:not([data-lf-mark="focus"])),
-:where([data-lf-projected-location]) {
-  outline: var(--lf-band-w, var(--lf-focus-ring-w)) solid
-    var(--lf-band-ink, var(--lf-ok)) !important;
+:where([data-lf-mark]:not([data-lf-mark="focus"])) {
+  outline: var(--lf-band-w, 1px) solid
+    var(--lf-band-ink, var(--lf-mark-ink)) !important;
   outline-offset: var(--lf-band-gap) !important;
 }
 /* A box beside a list marker (`[data-lf-beside-marker]`, dom/geometry.js, `markerReach`)
@@ -139,19 +151,15 @@
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
-  [data-lf-mark]:not([data-lf-mark="focus"]),
-  [data-lf-projected-location]
+  [data-lf-mark]:not([data-lf-mark="focus"])
 ) {
-  --lf-band-room: max(
-    0px,
-    var(--lf-band-gap) + var(--lf-band-w, var(--lf-focus-ring-w))
-  );
+  --lf-band-room: max(0px, var(--lf-band-gap) + var(--lf-band-w, 1px));
   outline-style: none !important;
   border-image: linear-gradient(
-      var(--lf-band-ink, var(--lf-ok)),
-      var(--lf-band-ink, var(--lf-ok))
+      var(--lf-band-ink, var(--lf-mark-ink)),
+      var(--lf-band-ink, var(--lf-mark-ink))
     )
-    1 / var(--lf-band-w, var(--lf-focus-ring-w)) / var(--lf-band-room)
+    1 / var(--lf-band-w, 1px) / var(--lf-band-room)
     calc(var(--lf-band-room) + var(--lf-band-reach-right)) var(--lf-band-room)
     calc(var(--lf-band-room) + var(--lf-band-reach-left)) !important;
 }
@@ -165,170 +173,74 @@
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
-  [data-lf-mark],
-  [data-lf-projected-location]
+  [data-lf-mark]
 ) {
   --lf-flush-at: var(--lf-focus-ring-inset);
   --lf-band-reach-left: 0px;
   --lf-band-reach-right: 0px;
 }
-/* The margin trace takes its own ink, and an action's target alone a quieter line. */
-:where([data-lf-traced]) {
+/* Tier 2 inks, ordered lowest to highest precedence:
+   traces and action targets < posted/hovered/aimed comments < pending comment drafts. */
+:where([data-lf-traced]),
+:where([data-lf-mark="action"]) {
   --lf-band-ink: var(--lf-target-trace-ink);
 }
-:where([data-lf-mark="action"]:not([data-lf-traced])) {
-  --lf-band-ink: var(--lf-action-target-ink);
-  --lf-band-w: 1px;
+:where([data-lf-aimed]),
+:where([data-lf-mark~="here"]),
+:where([data-lf-mark~="hover"]) {
+  --lf-band-ink: var(--lf-mark-ink);
 }
-/* Any other mark on the box keeps the user's ink (`--lf-ok`) over those two: the
-   aim, a comment's mark, the proxy or location ring, or the box's own focus ring. */
+:where([data-lf-mark~="pending"]) {
+  --lf-band-ink: var(--lf-ok);
+}
+/* Tier 1 — Here outranks every Tier 2 mark on a shared box: 2px solid `--lf-ok`. */
+:where([data-lf-proxied]),
+:where([data-lf-mark~="focus"]),
+:where([data-lf-aimed]:is(:focus-visible, leaf-text:focus)),
+:where([data-lf-traced]:is(:focus-visible, leaf-text:focus)),
+:where([data-lf-mark]:is(:focus-visible, leaf-text:focus)) {
+  --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: var(--lf-ok);
+}
+/* A declarative light-DOM face (`data-lf-focus-face=""`) carries Tier 1 focus for a
+   delegated inner control (`data-lf-focus-face="control"`) at any depth, stopping at any
+   nested face so inner focus never leaks outward, and outranking Tier 2 marks on the face. */
 :where(
-  [data-lf-traced]:is(
-    [data-lf-aimed],
-    [data-lf-proxied],
-    [data-lf-projected-location],
-    [data-lf-mark]:not([data-lf-mark="action"]),
-    :focus-visible
-  )
-),
-:where(
-  [data-lf-mark="action"]:is(
-    [data-lf-aimed],
-    [data-lf-proxied],
-    [data-lf-projected-location],
-    [data-lf-mark]:not([data-lf-mark="action"]),
-    :focus-visible
+  [data-lf-focus-face=""]:has(
+    [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+  ):not(
+    :has(
+      :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+        [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+    )
   )
 ) {
-  --lf-band-ink: var(--lf-ok);
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-band-gap);
   --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: var(--lf-ok);
 }
-/* A forced palette draws marks in its highlight, as it does the focus ring
-   (tokens.css). */
+/* A forced palette draws marks in its highlight, keeping Tier 1 (2px) distinct from
+   Tier 2 (1px) by stroke width. */
 @media (forced-colors: active) {
   :where([data-lf-aimed]),
   :where([data-lf-traced]),
   :where([data-lf-proxied]),
-  :where([data-lf-mark]),
-  :where([data-lf-projected-location]) {
+  :where([data-lf-mark]) {
     --lf-band-ink: Highlight;
   }
 }
-/* The aim's veil fills the box and the gap round it, so it and its brackets read as
-   one box. Where the brackets reach over a list marker, the veil reaches with them:
-   one shadow can't stand further out on one side, so it stands half the reach toward
-   the marker and spreads half the reach wider, and the brackets' clip cuts what the
-   wider spread adds above and below (`--lf-band-over`). */
+/* The aim's veil fills the box and the gap round it in a subtle violet tint, so it and
+   its contour read as one aimed box. */
 :where([data-lf-aimed]) {
-  --lf-aim-veil: color-mix(in srgb, var(--lf-ok) 4%, transparent);
+  --lf-aim-veil: color-mix(in srgb, var(--lf-mark-ink) 5%, transparent);
   box-shadow:
     inset 0 0 0 100vmax var(--lf-aim-veil),
-    var(--lf-aim-veil-shift) 0 0
-      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-aim-veil);
-}
-:where(
-  [data-lf-aimed][data-lf-beside-marker]:not(
-      [data-lf-projected-location],
-      [data-lf-proxied],
-      [data-lf-mark~="focus"],
-      :focus-visible
-    )
-) {
-  --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
-  --lf-aim-veil-shift: calc(
-    (var(--lf-band-reach-right) - var(--lf-band-reach-left)) / 2
-  );
-}
-/* A gesture's mark is brackets: the box clips the middle of its outline's top and
-   bottom runs, leaving 8px at each end. The clip cuts only the band the mark takes, so
-   outside the box it cuts nothing but what overflows into the band, and inside it, as
-   round a row, it shows what stands behind the box's own edge there. A focused or
-   arrived-at box draws its ring whole. While
-   the brackets show, the box is a stacking
-   context, so a descendant it lifts stacks inside it, and what overflows into the
-   band's cut neither paints nor takes a press. A box that clips itself keeps its own
-   clip, which cuts the mark as it cuts the box. */
-:where(
-  [data-lf-aimed]:not(
-    [data-lf-projected-location],
-    [data-lf-proxied],
-    [data-lf-mark~="focus"],
-    :focus-visible
-  )
-),
-:where(
-  [data-lf-traced]:not(
-    [data-lf-projected-location],
-    [data-lf-proxied],
-    [data-lf-mark~="focus"],
-    :focus-visible
-  )
-),
-:where(
-  [data-lf-mark]:not(
-    [data-lf-projected-location],
-    [data-lf-proxied],
-    [data-lf-mark~="focus"],
-    :focus-visible
-  )
-) {
-  /* The band's start and end, past any reach over a list marker. The clip's last two
-     cuts take what the aim's veil spreads above and below the band where it reaches
-     over one (`--lf-band-over`), and are empty elsewhere. */
-  --lf-band-from: calc(-1 * var(--lf-band-room) - var(--lf-band-reach-left));
-  --lf-band-to: calc(100% + var(--lf-band-room) + var(--lf-band-reach-right));
-  clip-path: polygon(
-    evenodd,
-    -9999px -9999px,
-    calc(100% + 9999px) -9999px,
-    calc(100% + 9999px) calc(100% + 9999px),
-    -9999px calc(100% + 9999px),
-    -9999px -9999px,
-    calc(var(--lf-band-from) + 8px) calc(-0.5px - var(--lf-band-room)),
-    calc(var(--lf-band-to) - 8px) calc(-0.5px - var(--lf-band-room)),
-    calc(var(--lf-band-to) - 8px)
-      calc(0.5px + var(--lf-band-w, var(--lf-focus-ring-w)) - var(--lf-band-room)),
-    calc(var(--lf-band-from) + 8px)
-      calc(0.5px + var(--lf-band-w, var(--lf-focus-ring-w)) - var(--lf-band-room)),
-    calc(var(--lf-band-from) + 8px) calc(-0.5px - var(--lf-band-room)),
-    -9999px -9999px,
-    calc(var(--lf-band-from) + 8px)
-      calc(
-        100% + var(--lf-band-room) - var(--lf-band-w, var(--lf-focus-ring-w)) - 0.5px
-      ),
-    calc(var(--lf-band-to) - 8px)
-      calc(
-        100% + var(--lf-band-room) - var(--lf-band-w, var(--lf-focus-ring-w)) - 0.5px
-      ),
-    calc(var(--lf-band-to) - 8px) calc(100% + var(--lf-band-room) + 0.5px),
-    calc(var(--lf-band-from) + 8px) calc(100% + var(--lf-band-room) + 0.5px),
-    calc(var(--lf-band-from) + 8px)
-      calc(
-        100% + var(--lf-band-room) - var(--lf-band-w, var(--lf-focus-ring-w)) - 0.5px
-      ),
-    -9999px -9999px,
-    calc(var(--lf-band-from) - 1px)
-      calc(-0.5px - var(--lf-band-room) - var(--lf-band-over)),
-    calc(var(--lf-band-to) + 1px)
-      calc(-0.5px - var(--lf-band-room) - var(--lf-band-over)),
-    calc(var(--lf-band-to) + 1px) calc(-0.5px - var(--lf-band-room)),
-    calc(var(--lf-band-from) - 1px) calc(-0.5px - var(--lf-band-room)),
-    calc(var(--lf-band-from) - 1px)
-      calc(-0.5px - var(--lf-band-room) - var(--lf-band-over)),
-    -9999px -9999px,
-    calc(var(--lf-band-from) - 1px) calc(100% + var(--lf-band-room) + 0.5px),
-    calc(var(--lf-band-to) + 1px) calc(100% + var(--lf-band-room) + 0.5px),
-    calc(var(--lf-band-to) + 1px)
-      calc(100% + var(--lf-band-room) + var(--lf-band-over) + 0.5px),
-    calc(var(--lf-band-from) - 1px)
-      calc(100% + var(--lf-band-room) + var(--lf-band-over) + 0.5px),
-    calc(var(--lf-band-from) - 1px) calc(100% + var(--lf-band-room) + 0.5px),
-    -9999px -9999px
-  );
+    0 0 0 max(0px, var(--lf-band-gap)) var(--lf-aim-veil);
 }
 /* A drawing's part, a shape or a group of them, takes the mark whole along the
    contour of each shape it draws, as that shape's stroke, so a diamond's mark follows
-   its sides: no outline, brackets, veil or gap. A part drawn in a frame takes it on
+   its sides: no outline, veil or gap. A part drawn in a frame takes it on
    the frame alone (dom/geometry.js, `drawnFrame`). The stroke is important, as the
    outline is, so a drawing's own stroke rules leave the mark standing while it shows;
    its words keep their own.
@@ -339,13 +251,11 @@
     [data-lf-aimed],
     [data-lf-traced],
     [data-lf-proxied],
-    [data-lf-mark],
-    [data-lf-projected-location]
+    [data-lf-mark]
   ) {
-  --lf-shape-ink: var(--lf-band-ink, var(--lf-ok));
-  --lf-shape-w: var(--lf-band-w, var(--lf-focus-ring-w));
+  --lf-shape-ink: var(--lf-band-ink, var(--lf-mark-ink));
+  --lf-shape-w: var(--lf-band-w, 1px);
   outline-style: none !important;
-  clip-path: revert-layer;
   box-shadow: none;
 }
 :where(svg)
@@ -353,16 +263,14 @@
     [data-lf-aimed],
     [data-lf-traced],
     [data-lf-proxied],
-    [data-lf-mark],
-    [data-lf-projected-location]
+    [data-lf-mark]
   ):where(path, rect, circle, ellipse, line, polyline, polygon),
 :where(svg)
   :where(:not(foreignObject *)):where(
     [data-lf-aimed],
     [data-lf-traced],
     [data-lf-proxied],
-    [data-lf-mark],
-    [data-lf-projected-location]
+    [data-lf-mark]
   )
   :where(path, rect, circle, ellipse, line, polyline, polygon) {
   stroke: var(--lf-shape-ink) !important;
@@ -381,8 +289,7 @@
     [data-lf-aimed],
     [data-lf-traced],
     [data-lf-proxied],
-    [data-lf-mark],
-    [data-lf-projected-location]
+    [data-lf-mark]
   ):not(path, rect, circle, ellipse, line, polyline, polygon):not(
     :has(:is(path, rect, circle, ellipse, line, polyline, polygon):not(defs *))
   ) {
@@ -435,9 +342,8 @@
       var(--lf-landing-room, 0px)
   );
 }
-/* The unanswered decision the user is in (markHere) wears the location ring
-   (`[data-lf-projected-location]`, above). The ring stands outside the decision, so a
-   landing keeps its room at the scroller's edge, as a margin entry's does (controls.css): an obligation
+/* The unanswered decision the user is in (`data-lf-obligation`, `paintLocation`) keeps
+   focus-ring room at its scroller's edge, as a margin entry's does (controls.css): an obligation
    landed at the top of a scrolling pane stood flush with it, the top of its ring cut
    off under the pane's header rule. At no weight, in the theme's tier, so a widget
    whose box wears the mark keeps a margin of its own, as a deck's card keeps its

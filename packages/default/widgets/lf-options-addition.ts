@@ -54,6 +54,7 @@ class OptionAddition {
     const input = (this.input = offer("leaf-text"));
     input.name = "option";
     input.setAttribute("aria-label", ANOTHER);
+    input.setAttribute("data-lf-focus-face", "control");
     // Its hint is Leaf's words, as every empty box's is (base/voice.js).
     input.setAttribute("data-lf-voice", "leaf");
     // An option's title is one line, so Return adds it from a phone's keyboard too.

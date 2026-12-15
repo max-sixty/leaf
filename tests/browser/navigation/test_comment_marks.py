@@ -963,7 +963,8 @@ def _ring_round(page, selector):
     return (
         mark is not None
         and mark["style"] == "solid"
-        and not mark["brackets"]
+        and mark["width"] == 2
+        and not mark["clipped"]
         and mark["offset"] > 0
         and mark["color"] == token_colour(page, "--lf-ok")
     )

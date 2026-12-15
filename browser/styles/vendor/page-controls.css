@@ -300,18 +300,14 @@
   }
 }
 
-:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
-  --lf-focus-box: label;
-}
-
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):focus-visible) {
   outline: none;
 }
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])):has(input:where([type="checkbox"], [type="radio"]):focus-visible)) {
   outline: var(--lf-focus-ring);
-  clip-path: none;
-  --lf-band-ink: initial;
+  --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: var(--lf-ok);
 }
 
 /* Region "Face: Toggle" */

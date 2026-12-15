@@ -1141,7 +1141,7 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
 
 def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
     """A pin on an answered `lf-options` in a workspace pane keeps off every `lf-option`
-    tile's full clickable face (`--lf-focus-box`), rather than sliding past the tiny
+    tile's full clickable face (`data-lf-focus-face`), rather than sliding past the tiny
     checkbox mark and landing inside an option tile."""
     source = leaf_page(
         "Workspace choice pin",

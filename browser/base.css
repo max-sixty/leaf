@@ -168,21 +168,6 @@
   inherits: false;
   initial-value: 0;
 }
-/* The face a control is shown by, where that is a box around it, as a choice's radio
- * and words are one face: the control names the box with a selector, and the face's
- * own rule rings it while the control shows focus, as
- * `.face:has(> .control:focus-visible)` does. A face on the page, where a gesture's
- * mark can stand on it, draws the ring as its outline, and its ring rule also sets
- * `clip-path: none` and `--lf-band-ink: initial`, so a mark on it draws whole in the
- * user's ink rather than cutting or recolouring the ring
- * (components/element-marks.css). The name says nothing
- * to the browser: geometry reads it (dom/focus-box.js), so pins keep off the whole
- * face and a landing shows the whole ring. It does not inherit, so only the control
- * that names a box has one. */
-@property --lf-focus-box {
-  syntax: "*";
-  inherits: false;
-}
 /* Where a box's marks stand (:root, "Where it stands"). It has no initial value, so a
  * box that states none reads as stating none, which `outline-offset`'s initial 0 could
  * not say: a field's edge would read as nothing stated, and a mark would stand out
@@ -192,18 +177,12 @@
   syntax: "*";
   inherits: false;
 }
-/* What a mark drawn on a box is drawn with (surfaces.css): its gap, band, ink, the
+/* What a mark drawn on a box is drawn with (element-marks.css): its gap, band, ink, the
  * room it reaches past the box, its reach over a list marker and the aim's veil. None
- * inherits, so a box inside a
- * marked one is marked only as it is itself, and marking a box restyles that box
- * alone: an inherited veil would restyle every element of a long text document each
- * time ⌥ aimed at it. The gap is a length, so a box's edge stated as `0` reaches the
- * brackets' `calc` as `0px`: untyped, a unitless 0 there is a number, the clip is
- * invalid and the mark draws whole. The room is a length too, so a script reads it in
- * pixels (dom/geometry.js, `markedBox`). The ink is the one a package may set: a box
- * that rings for a control inside it sets it to `initial` in its ring rule, so a mark
- * on the box draws in the user's ink (`--lf-focus-box`, below). An action target's
- * mark keeps its own 1px width there, a ring as thin as the mark while it shows. */
+ * inherits, so a box inside a marked one is marked only as it is itself, and marking a
+ * box restyles that box alone: an inherited veil would restyle every element of a long
+ * text document each time ⌥ aimed at it. The room is a length so scripts read it in
+ * pixels (dom/geometry.js, `markedBox`). */
 @property --lf-band-gap {
   syntax: "<length>";
   inherits: false;
@@ -230,14 +209,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --lf-band-from {
-  syntax: "*";
-  inherits: false;
-}
-@property --lf-band-to {
-  syntax: "*";
-  inherits: false;
-}
 @property --lf-band-reach-left {
   syntax: "<length>";
   inherits: false;
@@ -248,19 +219,9 @@
   inherits: false;
   initial-value: 0px;
 }
-@property --lf-band-over {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @property --lf-aim-veil {
   syntax: "*";
   inherits: false;
-}
-@property --lf-aim-veil-shift {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
 }
 /* A page Layout's body is a size container (layouts.css), which keeps its background off
  * the canvas, so there the root paints the page's ground itself. The rule stands here, in

@@ -16,7 +16,11 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
-import { ThreadCard, type ThreadCardEvents } from "../records/thread/card.js";
+import {
+  PanelThread,
+  ThreadCard,
+  type ThreadCardEvents,
+} from "../records/thread/card.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
@@ -28,7 +32,6 @@ import {
   AtomRegistry,
   Command,
   Component,
-  Context,
   Effect,
   Equal,
   Html,
@@ -460,13 +463,9 @@ const emit = (event: FloatingPanelEvents) => FloatingPanelMessage.Emit({ event }
 /** Where the panel's controller hears the open thread's reply box stand in the field,
  *  which it declares as a drawing of the thread, as the view and its head are
  *  (panel-thread-controller.ts, `declareView`). */
-export class PanelReplyOutlet extends Context.Service<
-  PanelReplyOutlet,
-  Readonly<{ declare: (outlet: Element) => unknown }>
->()("leaf/PanelReplyOutlet") {}
 const DeclaredReply = Mount.make("FloatingPanel.reply", {}, (outlet: HTMLElement) =>
   Effect.gen(function* () {
-    (yield* PanelReplyOutlet).declare(outlet);
+    (yield* PanelThread).declareReply(outlet);
     return Component.noop;
   }),
 );

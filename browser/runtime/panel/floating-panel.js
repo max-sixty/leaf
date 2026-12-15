@@ -203,7 +203,6 @@ import { mountChrome } from "../readings/effect-root.js";
 import {
 
   FloatingPanelView,
-  PanelReplyOutlet,
 
   isInPanelList,
 
@@ -261,7 +260,6 @@ import {
   SAY_ROW,
   THREAD,
 } from "../records/thread/selectors.js";
-import { PANEL, placesAtom, shownIn } from "../records/thread/held-news.js";
 import { lastEditableIn, openWalkedRewrite } from "../records/thread/message-edit.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
@@ -446,6 +444,18 @@ export function createFloatingPanel({
     const key = get(store.trailAtom).at(-1)?.thread;
     return key ? (threadNamed(key, get(threadStateAtom))?.id ?? null) : null;
   });
+  // The open thread's reply box, read from the thread as its view's card draws it
+  // (`panelDrawnAtom`, card.ts), as the heading reads it, held news included.
+  const replyProps = (key        , get          ) => {
+    const drawn = get(panelDrawnAtom(key));
+    return {
+      ...replyFace(key, drawn, get),
+      heading: get(shownThreadAtom),
+      last:
+        lastEditableIn((drawn?.messages ?? []).filter((message) => !message.progress))
+          ?.id ?? null,
+    };
+  };
   const panelCallbacks                 = {
     mountView: (view) => mountView(view),
   };
@@ -479,10 +489,7 @@ export function createFloatingPanel({
         replySent(event.thread);
         return;
       case "PressedReplyRest":
-        pressReplyRest(
-          event.thread,
-          shownIn(readAtom(placesAtom(event.thread)), PANEL),
-        );
+        pressReplyRest(event.thread, readAtom(panelDrawnAtom(event.thread)));
         return;
       case "PressedReplyEditLast": {
         const node = openView()?.querySelector(messageWithId(event.id));
@@ -636,18 +643,7 @@ export function createFloatingPanel({
       activeEditor: top?.thread ? null : pageEditor().box,
       // The open thread's reply box, which the view draws in the field, its words read
       // from the thread as its card in the view draws it, held news included.
-      reply: top?.thread
-        ? {
-            ...replyFace(top.thread, shownIn(get(placesAtom(top.thread)), PANEL), get),
-            heading: get(shownThreadAtom),
-            last:
-              lastEditableIn(
-                (shownIn(get(placesAtom(top.thread)), PANEL)?.messages ?? []).filter(
-                  (message) => !message.progress,
-                ),
-              )?.id ?? null,
-          }
-        : null,
+      reply: top?.thread ? replyProps(top.thread, get) : null,
       searchMode: search,
       searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
@@ -757,6 +753,7 @@ export function createFloatingPanel({
   const panelThread = Layer.succeed(PanelThread, {
     reply: () => replyOutlet()?.querySelector             (SAY_ROW) ?? null,
     drawn: (key) => threadDrawn(key),
+    declareReply: (outlet) => declareReply(outlet),
   });
   const chrome = mountChrome(
     Component.provide(
@@ -764,7 +761,6 @@ export function createFloatingPanel({
       Layer.mergeAll(
         panelThread,
         commentBox,
-        Layer.succeed(PanelReplyOutlet, { declare: (outlet) => declareReply(outlet) }),
         // The reply box's field saves, sends and refuses through the page's own
         // services, and its reply through the thread acts.
         threadActs,

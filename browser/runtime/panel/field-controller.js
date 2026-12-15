@@ -546,11 +546,11 @@ export function createFieldController({
   // turn, draws nothing.
   function turnLead(
     key               ,
-    input                ,
+    reading              ,
     drawn             ,
     get           = readAtom,
   )              {
-    if (fieldReading(key, input, null, get).says !== "turn") return null;
+    if (reading.says !== "turn") return null;
     const thread = threadByKey(key, get(threadStateAtom));
     const { walk } = get(statusContextAtom);
     const position = !walk
@@ -606,19 +606,13 @@ export function createFieldController({
     input                ,
     drawn                     = null,
   ) {
-    const { text, attrs } = sayingFace(key, input, drawn);
+    const { text, attrs } = sayingFace(fieldReading(key, input, drawn));
     if (input)
       for (const [name, value] of Object.entries(attrs)) keeps(input, name, value);
     return text;
   }
   // What `saying` writes on the editor, as attributes a view draws on it.
-  function sayingFace(
-    key               ,
-    input                ,
-    drawn                     = null,
-    get           = readAtom,
-  ) {
-    const { says, words, offers } = fieldReading(key, input, drawn, get);
+  function sayingFace({ says, words, offers }              ) {
     return {
       text: wordsText(words),
       attrs: {
@@ -636,13 +630,7 @@ export function createFieldController({
   // with where the user stands drawn apart before it, so the ink a status that asks
   // wears stays the status's (floating-panel.css). The editor draws them from their
   // data (`standingNodes`). Null, for no words, leaves the native placeholder.
-  function fieldHint(
-    key               ,
-    input                ,
-    drawn                     = null,
-    get           = readAtom,
-  )              {
-    const { says, words, lead, pips } = fieldReading(key, input, drawn, get);
+  function fieldHint({ says, words, lead, pips }              )              {
     if (!wordsText(words) && !pips) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
@@ -676,7 +664,7 @@ export function createFieldController({
       // The page's own field stands for the panel's life.
       lasting: true,
       hint: () => saying(null, input),
-      hintParts: () => fieldHint(null, input),
+      hintParts: () => fieldHint(fieldReading(null, input)),
       // The one press the moment offers at the field's end (field-readings.js, `end`).
       enters: () => fieldReading(null, input).end,
       // While a stance stands the field takes no words (field-readings.js, `still`).
@@ -790,14 +778,14 @@ export function createFieldController({
   const replyFace = (key        , drawn                    , get          ) => {
     const input = replyInput();
     const reading = fieldReading(key, input, drawn, get);
-    const { text, attrs } = sayingFace(key, input, drawn, get);
+    const { text, attrs } = sayingFace(reading);
     const end = reading.end;
     return {
       thread: key,
       // The thread's view hands its words the thread as it draws it (`drawn`).
       hint: text,
-      hintParts: fieldHint(key, input, drawn, get),
-      hintLead: drawn ? turnLead(key, input, drawn, get) : null,
+      hintParts: fieldHint(reading),
+      hintLead: drawn ? turnLead(key, reading, drawn, get) : null,
       // A notice passing over the thread's field offers its press at the field's end,
       // as over the page's (field-readings.js, `end`).
       enters:

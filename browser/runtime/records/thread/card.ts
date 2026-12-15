@@ -204,6 +204,9 @@ export class PanelThread extends Context.Service<
   Readonly<{
     reply: () => HTMLElement | null;
     drawn: (key: string) => void;
+    // The outlet the panel's field draws the open thread's reply box in, which the
+    // panel's thread controller reads as the thread's reply part.
+    declareReply: (outlet: Element) => unknown;
   }>
 >()("leaf/PanelThread") {}
 

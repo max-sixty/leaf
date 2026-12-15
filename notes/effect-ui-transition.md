@@ -120,7 +120,7 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
 - **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
   views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
   (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
-  now subscribes to it. Editing sessions are settled (#PR): one `EditorSessions`
+  now subscribes to it. Editing sessions are settled (#9709): one `EditorSessions`
   Layer (`records/editor-sessions.ts`, the contract's home) holds each draft's session
   in an `RcMap`, keyed by the draft (`reply:<t>`), the composer's key, or a field
   naming none: the field presenting it, the caret and history the next field takes
@@ -342,7 +342,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
 - **6 (Partial — comment bar, refused reply, draft atom & editing sessions):** fresh
   comment bar (#9567), refused reply returning words ahead of subsequent typing
-  (#9628), keyed draft atom (#9702), editing sessions (#PR).
+  (#9628), keyed draft atom (#9702), editing sessions (#9709).
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675).

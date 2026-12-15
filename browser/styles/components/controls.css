@@ -2166,7 +2166,7 @@ input[data-lf-voice="leaf"]::placeholder {
    so a list's own tint shows through it; a listbox's selected option is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
-   beside a hovered tab. In forced colours the tint disappears, so the stripe
+   beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
    marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
@@ -2228,6 +2228,9 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
     background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
+       stronger fill, so what qualifies the open tab, such as its summary, steps up. */
+    --lf-muted: var(--lf-ink-2);
     @media (forced-colors: active) {
       border-inline-start-color: CanvasText;
     }

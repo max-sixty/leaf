@@ -520,7 +520,7 @@ const HostDraft = Mount.makeStream(
 );
 
 // The toolbar takes presses once the pointer has rested on it, as the composer's Send
-// does (composing/field-frame.js, `ArmSend`), so a press aimed at the words under it
+// does (records/field-frame.js, `ArmSend`), so a press aimed at the words under it
 // reaches them. It hears the pointer over the draft it stands in, which typing hides it
 // over (draft.css), and the words typed there, which put it away until the pointer
 // comes back.

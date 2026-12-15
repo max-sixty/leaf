@@ -143,8 +143,8 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox } from "./input.js";
-import { takesNoWords } from "../../records/composition-input.js";
+import { coveredBox } from "../../records/comment-field.js";
+import { takesNoWords } from "../../records/comment-field.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
@@ -169,7 +169,6 @@ import { livePoint } from "../../readings/pointed-place.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -373,13 +372,9 @@ export function createResponseSurface({
   // A bar's box stands (comment-bar.js): once its field stands in its composer, one in
   // flow, as an outlet or the floating panel's row draws it, stands for those waiting on
   // where the box is (`placed`); a floating one stands once its placement places it.
-  function standBox(
-    bar             ,
-    composerNode                    ,
-    inline         ,
-  ) {
+  function standBox(box             , inline         ) {
     return {
-      ...composer.standBox(bar, composerNode),
+      go: composer.standBox(box),
       placed: () => {
         if (inline || !createPlacement) answerFabPosition(true);
       },
@@ -530,7 +525,6 @@ export function createResponseSurface({
   // target is chosen and what it is called from the same state (comment-bar.js).
   function paintFab() {
     composer.syncResponseOptions(fabAnchor.peek());
-    commentBox()?.sync();
   }
   // The bar taken down: no anchor, no placement, no open responses or composer. Both
   // ways it goes, put away and refused room on opening, end here.
@@ -1128,7 +1122,6 @@ export function createResponseSurface({
     openPageThread,
     anchorTravelAt,
     fabAnchorAt,
-    fabHoldAt,
     fabPointAt,
     fabFrameAt,
     fabPositioned,
@@ -1200,7 +1193,6 @@ export function createResponseSurface({
     composerStands.set(true);
     onPageModeEnter(standDown);
     onPageModesLeave(standDown);
-    composer.mount();
     coarsePointer.addEventListener("change", observeSelection);
     document.addEventListener(
       "pointerdown",
@@ -1612,7 +1604,7 @@ export function createResponseSurface({
     return { box, label: commentKeys(readAtom).join(" ") };
   };
   /** The box `c` enters from where the user is, and while its words cover its
-   *  placeholder, the corner its key is worn in (input.js, `coveredBox`), for the hints
+   *  placeholder, the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
    *  that show the key on the box. */
   const commentBadge = (get          ) => {
     const { box, onWords } = commentDestination(get);
@@ -1813,6 +1805,12 @@ export function createResponseSurface({
       pressRest,
       pressSuggest: composer.pressSuggest,
       closeOptions: composer.closeResponseOptions,
+      leaveOptions: composer.leaveResponseOptions,
+      toggleOptions: composer.toggleOptions,
+      save: composer.saveComment,
+      send: composer.sendComment,
+      undoStroke: composer.undoStroke,
+      removeDrawing: composer.removeDrawing,
     },
     mount,
   };

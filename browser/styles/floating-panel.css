@@ -428,7 +428,7 @@
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
-     thread draws in the panel's place for it there (panel/field-controller.ts, `replyOutlet`).
+     thread draws in the panel's place for it there (panel/panel-view.ts, `fieldBoxes`).
      Both stand alike: the frame, the inset and the focus wash a card gives its reply box
      are the card's, so the panel leaves them out, matching the card's own selectors. */
   .lf-fp-editors,
@@ -673,14 +673,14 @@
      Every reading keeps its words, the words selected on the page included, and ends
      in the press the moment offers, else in Comment, or an open thread's Reply, and
      its key while c enters the field (annotations/composing/surface.js, `commentHint`;
-     annotations/composing/input.js, `enters`), so the row says that c goes here and, by losing
+     records/comment-field.js, `enters`), so the row says that c goes here and, by losing
      them, that it goes elsewhere. The user chose the word, so every key in a box
      stands with its word, over the key alone, which a reader took for the shortcut of
      the mark beside it. Reply is dim, as every comment box's word is: the user chose
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The word naming what entering the field does, after the agent's or Leaf's words
-     (annotations/composing/input.js, `enters`), or the press the field's end offers in its place,
+     (records/comment-field.js, `enters`), or the press the field's end offers in its place,
      such as a Resolve's Next thread, keeps that face whatever ink the words before it
      wear, in Leaf's italic whatever voice theirs is. */
   .lf-fp-field :is(.lf-compose-placeholder-enters, .lf-compose-press-word) {
@@ -941,7 +941,7 @@
   }
   /* The field keeps the corner's room exactly while a press shows there, which the
      composer decides: Dictate while the user writes in the empty field, Send while it
-     holds words (annotations/composing/input.js, `cornerAtRest`). The empty field's end press,
+     holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
      such as Reply or Next On Me and its key, stands only while neither shows, so it
      stands as far from the leaf in a thread as on the page. */
   .lf-fp-field

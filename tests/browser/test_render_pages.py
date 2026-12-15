@@ -89,7 +89,7 @@ from leaf.source.render_checks import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
-from leaf_dev.rings import current_location_ring
+from leaf_dev.rings import current_location_ring, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1285,10 +1285,10 @@ def test_a_diagram_taken_out_while_its_renderer_loads_draws_when_put_back(
 
 
 def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve):
-    """A focused visual draws one whole ring. Its drawing takes focus, and the host
-    holding the section's comment stands on the same perimeter, so the comment's trace
-    there must not clip the drawing's ring to its sides. Entering its thread marks the
-    host, one outline, rather than adding a second."""
+    """A focused visual draws one whole ring. Its drawing takes focus and the host,
+    which holds the section's comment, shows it as the drawing's face, so the
+    comment's trace there must not clip the ring to its sides. Entering its thread
+    marks the host, one outline, rather than adding a second."""
     url = serve(SCROLLING_DIAGRAM_PAGE)
     append_carried_log_record(
         serve.page_dir,
@@ -1311,10 +1311,10 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
     expect(drawing).to_be_focused()
     assert drawing.evaluate("element => element.matches(':focus-visible')")
     rendered(page)
-    ring = current_location_ring(page)
-    assert ring and ring["cuts"] == ring["covers"] == [], ring
-    expect(drawing).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
-    expect(page.locator("[data-lf-mark]")).to_have_count(1)
+    drawn = rings_drawn(page)
+    assert [(ring["focused"], ring["cuts"], ring["covers"]) for ring in drawn] == [
+        (True, [], [])
+    ], drawn
 
     resized(page, 1200, 900)
     stand_on_thread(page, "diagram-comment")

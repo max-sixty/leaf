@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import expect
-from render_cases_interaction import HOLD_MOTION, live_url
+from render_cases_interaction import live_url
 from render_harness import (
     clocked,
     holding,
@@ -48,14 +48,36 @@ DECK_PAGE = leaf_page(
 )
 
 # The card the deck shows: a card stands directly inside `<lf-deck>`.
-SHOWN = "lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
+SHOWN = "lf-deck > [data-lf-view]:not([hidden])"
 OPEN = f"() => document.querySelector('{SHOWN}')?.id ?? null"
 # The deck's own element, which the deck draws its layout marks on.
 DRAWING = "lf-deck"
-# Whether a card is in flight, and whether none is, so the deck stands where its last
-# change left it.
-FLYING = f"() => document.querySelector('{DRAWING}[data-lf-deck-flying]')"
+# Whether any card or the end frame still runs a CSS transition, and whether all landed.
+FLYING = (
+    "() => [...document.querySelectorAll('lf-deck > [data-lf-view], lf-deck > .lf-deck-end')]"
+    ".some((el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'paused'))"
+)
 LANDED = f"() => !({FLYING})()"
+HOLD_DECK_TRANSITIONS = """() => {
+  const deck = document.querySelector('lf-deck');
+  const held = (window.__lfHeldTransitions = []);
+  deck.addEventListener('transitionrun', (event) => {
+    if (event.target.parentElement !== deck) return;
+    for (const anim of event.target.getAnimations()) {
+      if (anim instanceof CSSTransition && !held.includes(anim)) {
+        anim.pause();
+        anim.currentTime = 0;
+        held.push(anim);
+      }
+    }
+  });
+}"""
+FINISH_DECK_TRANSITIONS = """() => {
+  const deck = document.querySelector('lf-deck');
+  for (const el of deck.querySelectorAll(':scope > [data-lf-view], :scope > .lf-deck-end'))
+    for (const anim of el.getAnimations()) anim.finish();
+  window.__lfHeldTransitions = [];
+}"""
 
 
 def open_card(page, name):
@@ -506,7 +528,7 @@ def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
-    page.evaluate("() => {" + HOLD_MOTION + "}")
+    page.evaluate(HOLD_DECK_TRANSITIONS)
     page.evaluate(
         "() => { window.__wheeled = new Promise((read) =>"
         " addEventListener('wheel', read, { once: true, passive: true })); }"
@@ -515,9 +537,7 @@ def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     page.keyboard.press("1")
     page.mouse.wheel(0, -3000)
     page.evaluate("() => window.__wheeled.then(() => {})")
-    page.evaluate(
-        "() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => a.finish())"
-    )
+    page.evaluate(FINISH_DECK_TRANSITIONS)
     page.clock.resume()
     open_card(page, "tall-ask")
     page.wait_for_function(LANDED)
@@ -758,26 +778,29 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
-    page.evaluate("() => {" + HOLD_MOTION + "}")
+    page.evaluate(HOLD_DECK_TRANSITIONS)
 
     def frame(incoming, direction):
         page.wait_for_function(FLYING)
         x, tilt, arriving, exit_x, exit_tilt, departing = incoming.evaluate("""card => {
           const deck = card.closest('lf-deck');
-          const leaving = deck.querySelector('[data-lf-deck-leaving]');
-          for (const animation of [...card.getAnimations(), ...leaving.getAnimations()])
+          const leaving = [...deck.querySelectorAll(':scope > [data-lf-view][hidden], :scope > .lf-deck-end[hidden]')]
+            .find(el => el.getAnimations().some(a => a.playState === 'running' || a.playState === 'paused'));
+          for (const animation of [...card.getAnimations(), ...leaving.getAnimations()]) {
+            animation.pause();
             animation.currentTime = 45;
+          }
           const style = getComputedStyle(card);
-          const transform = new DOMMatrixReadOnly(style.transform);
           const exit = getComputedStyle(leaving);
-          const exitTransform = new DOMMatrixReadOnly(exit.transform);
           return [
-            transform.m41 / card.offsetWidth, transform.b, Number(style.opacity),
-            exitTransform.m41 / leaving.offsetWidth, exitTransform.b, Number(exit.opacity)
+            parseFloat(style.translate), parseFloat(style.rotate), Number(style.opacity),
+            parseFloat(exit.translate), parseFloat(exit.rotate), Number(exit.opacity),
           ];
         }""")
         assert direction * x > 0
+        assert direction * tilt > 0
         assert direction * exit_x < 0
+        assert direction * exit_tilt < 0
         assert 0 < arriving < 1 and 0 < departing < 1
         return [
             direction * x,
@@ -789,7 +812,7 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
         ]
 
     def settle():
-        page.evaluate("() => __lfHeld.slice().forEach(animation => animation.finish())")
+        page.evaluate(FINISH_DECK_TRANSITIONS)
         page.wait_for_function(LANDED)
         # Start another deliberate step; rapid repeated navigation skips its motion.
         page.clock.fast_forward(1000)
@@ -810,7 +833,7 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     expect(page.locator("lf-deck .lf-deck-forward")).to_be_focused()
     settle()
     expect(store).to_be_hidden()
-    expect(store).not_to_have_attribute("inert", "")
+    expect(store).to_have_attribute("inert", "")
 
     # The recap occupies the same place as a card at the end of a pass.
     page.keyboard.press("ArrowRight")
@@ -838,9 +861,11 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, ser
     expect(card_b).to_be_hidden()
     expect(card_c).to_be_hidden()
 
-    page.evaluate("() => {" + HOLD_MOTION + "}")
+    page.evaluate(HOLD_DECK_TRANSITIONS)
     page.locator("lf-deck .lf-deck-forward").click()
-    expect(card_a).to_have_attribute("data-lf-deck-leaving", "")
+    page.wait_for_function(FLYING)
+    expect(card_a).to_have_attribute("hidden", "")
+    expect(card_a).to_have_attribute("inert", "")
     expect(card_a).to_be_visible()
     expect(card_b).to_be_visible()
 
@@ -855,16 +880,10 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, ser
     expect(card_c).to_be_visible()
     expect(card_a).to_be_hidden()
     expect(card_b).to_be_hidden()
-    expect(card_a).not_to_have_attribute("data-lf-deck-leaving", "")
-    expect(card_a).not_to_have_attribute("inert", "")
-
-    # Finishing any held exit animations must not reselect B or hide C.
-    page.evaluate(
-        "() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => a.finish())"
-    )
-    expect(card_c).to_be_visible()
-    expect(card_a).to_be_hidden()
-    expect(card_b).to_be_hidden()
+    expect(card_a).to_have_attribute("inert", "")
+    expect(card_b).to_have_attribute("inert", "")
+    expect(card_c).not_to_have_attribute("inert", "")
+    page.wait_for_function(LANDED)
     open_card(page, "notes-ask")
 
 
@@ -980,7 +999,7 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
     )
     page = open_page(browser, serve(nested), context=context)
     shown = """(deck) => document.querySelector(
-      `#${deck} > [data-lf-view]:not([hidden], [data-lf-deck-leaving])`)?.id ?? null"""
+      `#${deck} > [data-lf-view]:not([hidden])`)?.id ?? null"""
     page.wait_for_function(f"() => ({shown})('inner') === 'in-store-ask'")
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
     cdp = context.new_cdp_session(page)
@@ -1036,29 +1055,15 @@ def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
 
-# The height each motion of the deck's own box ends at, recorded as it starts.
-RECORD_RESIZES = """() => {
-  window.lfDeckResizes = [];
-  const animate = Element.prototype.animate;
-  Element.prototype.animate = function (frames, options) {
-    if (this.localName === 'lf-deck' && Array.isArray(frames) && frames.at(-1)?.height)
-      window.lfDeckResizes.push(parseFloat(frames.at(-1).height));
-    return animate.call(this, frames, options);
-  };
-}"""
-
-
 def test_the_deck_grows_to_the_end_frame_it_lands_on(browser, serve):
-    """The last answer brings up the end frame with its record of the pass, and the
-    deck's height glides to the frame's whole height, where the frame is taller than the
-    card it follows, rather than to an empty frame's and then jumps."""
+    """The last answer brings up the end frame with its record of the pass on its first
+    draw, and the deck holds its floor at the frame's whole height rather than stopping
+    at an empty frame's height."""
     page = open_page(browser, serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
-    page.evaluate(RECORD_RESIZES)
     height = (
         "() => parseFloat(getComputedStyle(document.querySelector('lf-deck')).height)"
     )
-    held = None
     for name, option in [
         ("store", "store-yes"),
         ("beta", "beta-no"),
@@ -1066,14 +1071,14 @@ def test_the_deck_grows_to_the_end_frame_it_lands_on(browser, serve):
     ]:
         open_card(page, f"{name}-ask")
         page.wait_for_function(LANDED)
-        held = page.evaluate(height)
-        page.evaluate("() => { window.lfDeckResizes.length = 0; }")
         answer(page, option)
     expect(page.locator("lf-deck .lf-deck-recap > li")).to_have_count(3)
     page.wait_for_function(LANDED)
     landed = page.evaluate(height)
-    resizes = page.evaluate("() => window.lfDeckResizes")
-    assert abs((resizes[-1] if resizes else held) - landed) <= 1, (resizes, landed)
+    floor = page.evaluate(
+        "() => parseFloat(getComputedStyle(document.querySelector('lf-deck')).minBlockSize)"
+    )
+    assert abs(floor - landed) <= 1, (floor, landed)
     frame = page.locator("lf-deck .lf-deck-end").bounding_box()
     deck = page.locator("lf-deck").bounding_box()
     assert frame["y"] + frame["height"] <= deck["y"] + deck["height"] + 1
@@ -1181,7 +1186,7 @@ def test_rapid_repeated_steps_land_without_trailing_motion(browser, serve):
     """A deliberate step plays the deck's card animation, while another step within
     the card's arrival time lands in one frame without starting new animations."""
     page = open_page(
-        browser,
+        clocked(browser),
         serve(
             leaf_page(
                 "Rapid deck steps",
@@ -1198,32 +1203,35 @@ def test_rapid_repeated_steps_land_without_trailing_motion(browser, serve):
     open_card(page, "one-ask")
     page.wait_for_function(LANDED)
     page.evaluate("""() => {
-      window.__lfClock = 1000;
-      performance.now = () => window.__lfClock;
       window.__lfDeckAnimStarts = 0;
-      const own = Element.prototype.animate;
-      Element.prototype.animate = function (...args) {
-        if (this.closest?.('lf-deck')) window.__lfDeckAnimStarts += 1;
-        return own.apply(this, args);
-      };
+      const deck = document.querySelector('lf-deck');
+      deck.addEventListener('transitionrun', (event) => {
+        if (event.target.parentElement === deck) window.__lfDeckAnimStarts += 1;
+      });
     }""")
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.locator(".lf-deck-forward").click()
     open_card(page, "two-ask")
+    page.wait_for_function("() => window.__lfDeckAnimStarts > 0")
     page.wait_for_function(LANDED)
     after_first = page.evaluate("() => window.__lfDeckAnimStarts")
     assert after_first > 0
-    # Step within ARRIVE_MS (280 ms) on the controlled clock: lands without motion.
-    page.evaluate("() => { window.__lfClock += 100; }")
+    # Step within RAPID_MS (220 ms) on the controlled clock: lands without motion.
+    page.clock.run_for(100)
     page.keyboard.press("Enter")
     open_card(page, "three-ask")
     page.wait_for_function(LANDED)
     assert page.evaluate("() => window.__lfDeckAnimStarts") == after_first
-    # Past ARRIVE_MS, a deliberate step animates again.
-    page.evaluate("() => { window.__lfClock += 450; }")
+    # Past RAPID_MS, a deliberate step animates again.
+    page.clock.run_for(450)
     page.keyboard.press("Enter")
     open_card(page, "four-ask")
+    page.wait_for_function(
+        "(before) => window.__lfDeckAnimStarts > before", arg=after_first
+    )
     page.wait_for_function(LANDED)
     assert page.evaluate("() => window.__lfDeckAnimStarts") > after_first
+    page.clock.resume()
 
 
 def test_answering_never_flickers_focus_onto_the_outer_deck(browser, serve):
@@ -1339,11 +1347,11 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     before = page.evaluate("""() => ({
       fabX: Math.round(document.querySelector(".lf-fab-bar").getBoundingClientRect().left),
     })""")
-    page.evaluate("() => {" + HOLD_MOTION + "}")
+    page.evaluate(HOLD_DECK_TRANSITIONS)
     page.keyboard.press("ArrowRight")
     open_card(page, "beta-ask")
     page.wait_for_function(FLYING)
-    page.evaluate("() => __lfHeld.slice().forEach(a => a.finish())")
+    page.evaluate(FINISH_DECK_TRANSITIONS)
     page.wait_for_function(LANDED)
     # The box first seats against the arriving card's start-of-slide transform, and
     # the `lf-layout` the landing sends seats it again a frame later, at the same

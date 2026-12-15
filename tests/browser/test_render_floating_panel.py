@@ -3918,26 +3918,28 @@ SAY_PLACE = """async ([stop, position, ends]) => {
 
 
 def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, serve):
-    """The field says the place a widget's walk stop says for the step's moment, as it
-    says a walk of Leaf's own, and none stands after the moment. A next step that says
-    none, its stops all standing in view, takes the last step's place with it rather
-    than leaving it over a stop the user has left."""
+    """The field's pips show the place a widget's walk stop says for the step's moment,
+    plain since a widget's stops have no standing, and none stand after the moment. A
+    next step that says none, its stops all standing in view, takes the last step's
+    place with it rather than leaving it over a stop the user has left."""
     page = floating(clocked(browser), serve(LONG_PAGE))
     walk = "async () => (await window.__lfCheckApi()).walkPosition()?.text ?? null"
+    pips = page.locator(".lf-fp-field .lf-stops")
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Stop 1 of 3"))
+    expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
+    expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).to_have_count(3)
     page.evaluate(SAY_PLACE, ["p1", 2, ["p0", "p1"]])
     # Read at once: the first step's moment, which would also end its place, runs on.
     assert page.evaluate(walk) is None
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(pips).to_have_count(0)
 
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Stop 1 of 3"))
+    expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
     rendered(page)
     page.clock.run_for(
         page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
     )
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(pips).to_have_count(0)
     assert page.evaluate(walk) is None
 
 

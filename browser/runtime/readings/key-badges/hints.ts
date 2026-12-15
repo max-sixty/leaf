@@ -51,8 +51,6 @@ import {
   QuickShortcuts,
   bindingEnabled,
   bindingEnabledFor,
-  cycledRow,
-  hasRows,
   quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
@@ -64,6 +62,7 @@ import {
   Component,
   Effect,
   Html,
+  ListNavigation,
   Mount,
   Schema,
   Stream,
@@ -1366,12 +1365,13 @@ export function createHintSession<C extends { code: string }>(
   function walk(direction: Step, say: Say) {
     ready();
     const targets = hinted();
-    if (!hasRows(targets)) return;
+    if (!targets.length) return;
     clearMiss();
     // Nothing heard yet, the walk starts at whichever end it walks from. Every hint
     // stands on screen, so the step says no position.
-    const target = cycledRow(targets, targets[walkAt.peek()], direction);
-    walkAt.set(targets.indexOf(target));
+    const at = ListNavigation.step(walkAt.peek(), targets.length - 1, direction);
+    walkAt.set(at);
+    const target = targets[at]!;
     const said = words.describe(target);
     const stop = /[.!?]$/.test(said) ? "" : ".";
     const heard = `${enabled(target) ? `Hint ${target.code}: ` : ""}${said}${stop}`;

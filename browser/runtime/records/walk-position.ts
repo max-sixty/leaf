@@ -21,9 +21,12 @@
    the walk stands where it landed after its step's moment, as On Me's ring and the
    place before an open thread's Reply show.
 
-   A walk whose stops have marks draws them as pips at the start of the panel's fields
-   for as long as it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and
-   `turnLead`), in place of its position's words, which name the pips for a listener.
+   Every walk draws its stops as pips at the start of the panel's fields for as long as
+   it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and `turnLead`), in
+   place of its position's words, which name the pips for a listener: each stop marked
+   by its standing where the walk's stops have one, as the thread walk's and On Me's do,
+   and plain where they don't, as a comparison's changes, a search's matches and a
+   widget's stops are. The user asked that every walk show its place this one way.
    After them the field says what it would without the walk, so the pips lead the
    field, still, while the user steps, and leave it to the status once the user leaves
    the stop. The folded leaf's peek still says the position for its step's moment. The
@@ -56,11 +59,18 @@
    the place standing while focus stays on the stop. A chart keeps focus while its
    reading moves, so such a place could stand wrong for as long as the user stayed.
    The moment bounds it. */
-import { Atom, Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  ListNavigation,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { clampedRow } from "../dom/keyboard/bindings.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 import type { KeyRow } from "../dom/keyboard/key-reading.js";
 import {
@@ -81,11 +91,11 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
  *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
- *  the agent's or no one's, a draft the user hasn't sent, or a settled thread a draft
- *  keeps on the walk; whether it holds news the user hasn't read; and whether the agent
- *  works on it now. */
+ *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
+ *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
+ *  whether it holds news the user hasn't read; and whether the agent works on it now. */
 export type StopMark = {
-  readonly mark: "user" | "thread" | "draft" | "settled";
+  readonly mark: "user" | "thread" | "draft" | "settled" | "plain";
   readonly unread: boolean;
   readonly working: boolean;
 };
@@ -153,15 +163,20 @@ export function listWalkPosition<T>(
   return { target, position: index + 1, total: items.length, qualifier };
 }
 
-/** The walk's stops as pips, where they have marks (header). */
+const PLAIN: StopMark = Object.freeze({ mark: "plain", unread: false, working: false });
+/** The walk's stops as pips, each marked by its standing where the walk's stops have
+ *  one, else plain (header). */
 export const walkStops = (walk: {
   readonly marks: readonly StopMark[] | null;
   readonly position: number;
+  readonly total: number;
   readonly text: string;
-}): WalkStops | null =>
-  walk.marks
-    ? Object.freeze({ stops: walk.marks, at: walk.position - 1, label: walk.text })
-    : null;
+}): WalkStops =>
+  Object.freeze({
+    stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
+    at: walk.position - 1,
+    label: walk.text,
+  });
 
 export function walkPosition() {
   if (!walking) return null;
@@ -391,15 +406,19 @@ const STEPS = [
   ["Home", "first"],
   ["End", "last"],
 ] as const;
-// The row a walk's key lands on from `current`: the row beside it for ArrowUp and
-// ArrowDown, entering at the first where `current` is none of them, and the ends for
-// Home and End.
-export const walkTarget = <T>(rows: readonly T[], current: unknown, binding: string) =>
-  binding === "Home"
-    ? rows[0]
-    : binding === "End"
-      ? rows.at(-1)
-      : clampedRow(rows, current, binding === "ArrowDown" ? 1 : -1, 0);
+// The row a key of `walkKeys` lands on from `current`, staying put at the ends
+// (`ListNavigation.target`). Every list with these keys starts at its first row, so from
+// none of the rows ArrowUp enters there rather than at ListNavigation's last.
+export const walkTarget = <T>(
+  rows: readonly T[],
+  current: unknown,
+  binding: string,
+) => {
+  const at = rows.indexOf(current as T);
+  if (at < 0 && binding === "ArrowUp") return rows[0];
+  const last = rows.length - 1;
+  return rows[ListNavigation.target(binding, { at, last, loop: "none" }) ?? -1];
+};
 
 // Put the user on `row`, a landing of the walk `id`, and say where it stands among the
 // rows `position` reads, as `rowWalk` describes.
@@ -462,8 +481,8 @@ export const walkKeys = ({ id, noun }: { id: string; noun: string }): KeyRow[] =
 // `landed(row)` runs after a press that moved focus to another row. `scroll: false`
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
-// is over. A walk that comes round at its ends steps with `cycledRow`
-// (dom/keyboard/bindings.js); the page's queue walk steps by document position.
+// is over. A walk that comes round at its ends steps with `ListNavigation.step` and
+// `"wrap"`; the page's queue walk steps by document position.
 export function rowWalk({
   id,
   noun,

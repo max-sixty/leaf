@@ -36,8 +36,8 @@ import {
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { readAtom } from "../base/state-atom.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import { cycledRow, type Step } from "../dom/keyboard/bindings.js";
+import { Atom, Equal, ListNavigation } from "/vendor/effect-ui.js";
+import type { Step } from "../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -103,7 +103,7 @@ function step(dir: Step) {
     resolveSettled: (origin) => {
       const current = currentChange(list, origin);
       const next = current
-        ? cycledRow(list, current, dir)
+        ? list[ListNavigation.step(list.indexOf(current), list.length - 1, dir)]
         : stepFrom(list, origin, dir, start);
       return { current, next };
     },

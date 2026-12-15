@@ -5,6 +5,7 @@
    from it without a separate manual index write. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 
+import { labelWords } from "../lib/words.js";
 
 
 
@@ -115,21 +116,35 @@ export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
-/** The `lang` and `dir` the author wrote on `<html>`, as written; null where absent. */
+/** The `lang` and `dir` the author wrote on `<html>`, as written, null where absent,
+ *  and the title the author wrote in its document's `<title>`. */
 
 
-/** What `root`, an authored `<html>`, says of its `lang` and `dir`. */
+
+
+
+
+/** What `root`, an authored `<html>`, says of its `lang` and `dir`, and its document of
+ *  its title. */
 export const authoredRootOf = (root         )               => ({
   lang: root.getAttribute("lang"),
   dir: root.getAttribute("dir"),
+  title: labelWords(root.ownerDocument.title),
 });
 
-/** The `<html>` `lang` and `dir` of the version a revision drew, which the document
- *  root's head writes (document-root.js); null until a revision replaces the version
- *  delivery wrote, whose values the root takes at mount. */
-export const authoredRootAtom = Atom.make                     (null).pipe(
+/** What the document delivery wrote says of its `lang`, `dir` and title, read as this
+ *  module loads, before the root draws anything into them (document-root.js). */
+export const deliveredRoot = authoredRootOf(document.documentElement);
+/** The `<html>` `lang` and `dir` and the title of the version shown, which the document
+ *  root's head writes (document-root.js): as delivery wrote them, as a revision since
+ *  said them, or with the title a page's own script wrote into `document.title`
+ *  (document-root.js, `TitleWrites`). */
+export const authoredRootAtom = Atom.make              (deliveredRoot).pipe(
   Atom.keepAlive,
 );
+/** The page's title as its author last set it (`authoredRootAtom`): what every reader of
+ *  "this page's title" reads, whatever the tab shows in front of it. */
+export const authoredTitleAtom = Atom.map(authoredRootAtom, ({ title }) => title);
 
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom                                                =

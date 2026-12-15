@@ -95,6 +95,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
+import { authoredTitleAtom } from "../../state/page-source.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import {
   anchorPlaceWith,
@@ -115,7 +116,6 @@ import {
 } from "./workflow.js";
 import { leafSays } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
-import { authoredTitle } from "../../base/tab-title.js";
 import type { SettlementProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
@@ -231,7 +231,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
         ? partTrail(get, placement.place)
             .map((part) => addressableLabelWith(get, part))
             .filter(Boolean)
-            .join(" › ") || authoredTitle()
+            .join(" › ") || get(authoredTitleAtom)
         : "",
   });
 }

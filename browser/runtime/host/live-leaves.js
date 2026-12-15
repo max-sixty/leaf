@@ -19,8 +19,8 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
+import { authoredTitleAtom } from "../state/page-source.js";
 import { executeHttp } from "../transport/http.js";
-import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
 import { activityFacts, leafRow } from "../state/activity-words.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
@@ -147,7 +147,7 @@ const listedPages = (get          ) => {
   return state === null
     ? []
     : [
-        { key: "self", href: null, title: authoredTitle(), entry: state },
+        { key: "self", href: null, title: get(authoredTitleAtom), entry: state },
         ...get(neighbours.atom).map((entry) => ({
           key: entry.page_key,
           href: entry.url,

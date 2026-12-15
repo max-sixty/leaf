@@ -458,6 +458,11 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     cover = form.locator(".lf-compose-error")
     expect(cover).to_have_text("Images can be added to comments, not options")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
+    # A second paste while the refusal stands is answered too, rather than only lifting
+    # the cover.
+    field.evaluate(PASTE_IMAGE, base64.b64encode(pixels).decode())
+    expect(cover).to_be_visible()
+    expect(cover).to_have_text("Images can be added to comments, not options")
     cover.click()
     expect(cover).to_be_hidden()
     expect(field).to_be_focused()

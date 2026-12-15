@@ -15,14 +15,13 @@
    history. Words a refusal gives back ahead of the box's own go in ahead of them, so
    the caret and a selection stay in what the user has begun since.
 
-   Enter on a physical keyboard sends, and a press on Send is that Enter pressed from
-   the box, which puts the user back in it wherever the send didn't hand them on;
-   Shift+Enter makes a line, and on a touch keyboard so does Enter, except in a one-line
-   field (`oneLine`), where Return sends everywhere. Mod+Enter is another route to send.
-   An empty box keeps Send, grey and unavailable (`aria-disabled`).
+   The box holds one line. Return sends from every keyboard, and Mod+Enter is another
+   route to send; a press on Send is that Return pressed from the box, which puts the
+   user back in it wherever the send didn't hand them on. A box with no words beyond
+   space keeps Send, grey and unavailable (`aria-disabled`), and its send key says so.
 
-   The box takes no pictures: a paste of one says why over its words (`refusesMedia`),
-   and a paste of words alone is the editor's.
+   The box takes no pictures: every paste of one says why over its words
+   (`refusesMedia`), and a paste of words alone is the editor's.
 
    An error about the box's draft (transport/errors.js), such as a refused send's whose
    words came back to it or an image it would not take, stands over the words and
@@ -32,8 +31,7 @@
    nothing, so words the user has not seen again are never sent.
 
    The placeholder says the box's hint, and while the user writes in it, the send key,
-   and where Return sends a box that holds lines, the key for a new line, which it draws
-   in `BoxHint` in the editor's placeholder slot. */
+   which it draws in `BoxHint` in the editor's placeholder slot. */
 import {
   Command,
   Component,
@@ -50,7 +48,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
 import { listenEvents } from "../../lib/effect-helpers.js";
-import { ariaKeys, spell, submitBindings } from "../../dom/keyboard/bindings.js";
+import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
@@ -64,7 +62,6 @@ import { Announce } from "../../host/leaf-services.js";
 import {
   BoxHint,
   CompositionFrame,
-  NEW_LINE,
 
 
 } from "./field-frame.js";
@@ -101,9 +98,6 @@ const CommentFieldProps = Schema.Struct({
   sendClass: Schema.optional(Schema.String),
   // Why the box takes no picture, which it says over its words when one is pasted.
   refusesMedia: Schema.String,
-  // What the box sends: any draft (`some`), or one with words beyond space (`words`).
-  sendable: Schema.optional(Schema.Literals(["some", "words"])),
-  oneLine: Schema.optional(Schema.Boolean),
 });
 
 
@@ -126,7 +120,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   EndedComposing: {},
   PastedPicture: {},
   CameBack: {},
-  PressedSend: { alternate: Schema.Boolean },
+  PressedSend: {},
   PressedCover: {},
   PressedKey: { command: Schema.String },
   PressedEnter: {},
@@ -138,14 +132,8 @@ const FieldMessage = UiSchema.TaggedEnum({
 const CommentFieldEvent = UiSchema.TaggedEnum({
   // The draft as it now stands: its words with its pictures' Markdown.
   Edited: { value: Schema.String },
-  // A send of the draft (`raw`, its words trimmed as `text`, the words alone `typed`),
-  // by its second send where `alternate`.
-  RequestedSend: {
-    text: Schema.String,
-    raw: Schema.String,
-    typed: Schema.String,
-    alternate: Schema.Boolean,
-  },
+  // A send of the draft's words, trimmed.
+  RequestedSend: { text: Schema.String },
 });
 
 // The error over the box's words: the newest one about its draft not yet passed.
@@ -166,14 +154,9 @@ export const standsAtItsBox = (get          , error             ) => {
 // The name of the scope the box's words stand in, which the frame reports.
 const scopeOf = (draft        ) => `text-box:${draft}`;
 
-const hasContent = (props       , raw        ) =>
-  props.sendable === "words" ? Boolean(raw.trim()) : Boolean(raw);
-const sendBindings = (props       ) =>
-  props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings();
-const sendKey = (props       ) => sendBindings(props).slice(0, 1).map(spell).join("");
-// Where Return sends a box that holds lines, Shift+Return makes one.
-const lineKeyOf = (props       , sendKeys        ) =>
-  sendKeys === spell("Enter") && !props.oneLine ? spell("Shift+Enter") : "";
+const hasWords = (text        ) => Boolean(text.trim());
+const SEND_BINDINGS = ["Enter", "Mod+Enter"];
+const SEND_KEY = spell("Enter");
 
 // ---------------------------------------------------------------------------
 // What the field does beyond its view
@@ -303,32 +286,20 @@ const edited = ($           , text        ) =>
 
 // A send: one the box can make now goes to its owner, and a send key on an empty box
 // says the nothing out loud, since silence reads as a send that happened.
-const sending = (
-  $           ,
-  props       ,
-  error               ,
-  alternate         ,
-) => {
-  const raw = $.model.text;
+const sending = ($           , props       , error               ) => {
+  const text = $.model.text.trim();
   if (error !== null)
     return $.run(PassErrors.make({ draft: props.draft }).pipe(Command.asNoop)).run(
       ToWordsEnd.make(),
     );
   if (props.busy) return $;
-  if (!hasContent(props, raw))
+  if (!text)
     return $.run(
       Announce.make({ words: `Nothing to ${props.sends} — the box is empty` }).pipe(
         Command.asNoop,
       ),
     );
-  return $.emit(
-    CommentFieldEvent.RequestedSend({
-      text: raw.trim(),
-      raw,
-      typed: $.model.text,
-      alternate,
-    }),
-  );
+  return $.emit(CommentFieldEvent.RequestedSend({ text }));
 };
 
 const CommentFieldNoDeps = Html.component({
@@ -357,68 +328,53 @@ const CommentFieldNoDeps = Html.component({
     LeftEditor: ($) => $.evolve({ focused: false }),
     StartedComposing: ($) => $.evolve({ composing: true }),
     EndedComposing: ($) => $.evolve({ composing: false }),
-    // A pasted picture passes what covers the box, and where nothing did, the box says
-    // why it takes none.
-    PastedPicture: ($) => {
-      const passed = $.run(
-        PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop),
-      );
-      return $.props.busy || $.reads.error !== null
-        ? passed
-        : passed.run(
-            RefuseMedia.make({
-              draft: $.props.draft,
-              words: $.props.refusesMedia,
-            }).pipe(Command.asNoop),
-          );
-    },
+    // A pasted picture passes what covers the box, and the box says why it takes none,
+    // over an earlier refusal too, so every paste is answered.
+    PastedPicture: ($) =>
+      $.run(PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop)).run(
+        RefuseMedia.make({ draft: $.props.draft, words: $.props.refusesMedia }).pipe(
+          Command.asNoop,
+        ),
+      ),
     CameBack: ($) =>
       $.reads.error === null
         ? $
         : $.run(PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop)),
-    PressedSend: ($, { alternate }) =>
-      sending($, $.props, $.reads.error, alternate).run(BackToWords.make()),
+    PressedSend: ($) => sending($, $.props, $.reads.error).run(BackToWords.make()),
     PressedCover: ($) =>
       $.run(PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop)).run(
         ToWordsEnd.make(),
       ),
     PressedKey: ($, { command }) =>
-      command === "text.send" ? sending($, $.props, $.reads.error, false) : $,
+      command === "text.send" ? sending($, $.props, $.reads.error) : $,
     PressedEnter: ($) => $.run(ToWordsEnd.make()),
     Ignored: ($) => $,
   },
   view: (h, model) => {
     const props = h.props;
     const { error, shortcuts, advertises } = h.reads;
-    const raw = model.text;
-    const hasWords = hasContent(props, raw);
-    const sendKeys = advertises && model.focused ? sendKey(props) : "";
-    const lineHint = sendKeys && lineKeyOf(props, sendKeys);
-    const placeholder = sendKeys
-      ? [`${props.hint} ${sendKeys}`, lineHint && `${NEW_LINE} ${lineHint}`]
-          .filter(Boolean)
-          .join(" · ")
-      : props.hint;
+    const words = hasWords(model.text);
+    const sendKeys = advertises && model.focused ? SEND_KEY : "";
+    const placeholder = sendKeys ? `${props.hint} ${sendKeys}` : props.hint;
     const hint            = {
       rich: Boolean(sendKeys),
       lead: "",
       words: props.hint,
       entering: "",
       key: sendKeys,
-      line: lineHint,
+      line: "",
     };
-    const canSend = !props.busy && error === null && hasContent(props, raw);
-    const bindings = sendBindings(props);
+    const canSend = !props.busy && error === null && words;
     const send            = {
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
       disabled: !canSend,
       hidden: false,
-      empty: !hasWords,
-      keys: ariaKeys(bindings) ?? "",
-      binding: bindings[0] ?? null,
-      line: advertises ? lineKeyOf(props, sendKey(props)) : "",
+      empty: !words,
+      keys: ariaKeys(SEND_BINDINGS) ?? "",
+      binding: SEND_BINDINGS[0] ?? null,
+      line: "",
       composing: model.composing,
     };
     const scope = scopeOf(props.draft);
@@ -430,20 +386,19 @@ const CommentFieldNoDeps = Html.component({
         {
           command: "text.send",
           title: props.sends,
-          keys: bindings,
-          label: sendKey(props),
+          keys: SEND_BINDINGS,
+          label: SEND_KEY,
           does: "runs",
         },
       ],
     };
-    const returnSends = bindings.includes("Enter");
     return h.div.class("lf-compose-seat").children(
       CompositionFrame(h, {
         key: "frame",
         props: {
           nodes: [],
           send,
-          words: hasWords,
+          words,
           sentMedia: false,
           dictation: null,
           error,
@@ -453,7 +408,7 @@ const CommentFieldNoDeps = Html.component({
           keys: { box, leaves: false },
         },
         onEmit: {
-          RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
+          RequestedSend: () => FieldMessage.PressedSend(),
           RequestedUncover: () => FieldMessage.PressedCover(),
           RequestedRemoveMedia: () => FieldMessage.Ignored(),
           RequestedUndoStroke: () => FieldMessage.Ignored(),
@@ -471,7 +426,7 @@ const CommentFieldNoDeps = Html.component({
               .attr("name", props.name)
               .attr("data-lf-voice", "leaf")
               .attr(KEY_SCOPE, scope)
-              .attr("one-line", props.oneLine ? "" : undefined)
+              .attr("one-line", "")
               .attr("placeholder", placeholder)
               .attr("aria-label", props.label ?? undefined)
               .attr(
@@ -486,7 +441,7 @@ const CommentFieldNoDeps = Html.component({
               .on("lf-caret-move", FieldMessage.CameBack())
               // The field owns text editing; this box reserves Return for its send.
               .on("lf-edit-return", FieldMessage.Ignored(), {
-                preventDefault: returnSends ? "always" : false,
+                preventDefault: "always",
               })
               // A pasted picture is the box's to refuse, ahead of the editor reading the
               // paste as text; a paste of words alone is the editor's.

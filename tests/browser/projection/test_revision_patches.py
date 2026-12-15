@@ -1432,14 +1432,10 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
         )
     else:
         expect(editor).to_be_focused()
-        # The open box is the one the user stood in; a selection's box, not yet
-        # opened, is drawn for its passage's draft as the revision names it.
-        assert editor.evaluate("node => node === window.heldComposer")
     expect(editor).to_be_in_viewport()
+    assert editor.evaluate("node => node === window.heldComposer")
 
     write(editor, "Keep this comment while questions change.")
-    if subject == "selection":
-        editor.evaluate("node => { window.heldComposer = node; }")
     editor.evaluate("node => node.setSelectionRange(5, 9)")
     (serve.page_dir / "index.html").write_text(first)
     expect(page.locator("lf-options")).to_have_count(0)

@@ -228,10 +228,6 @@ export function wireInput(
     // A structured visual hint can mark the exact words its owner observes. It
     // shares the existing placeholder slot and send key; null keeps the plain hint.
     hintParts = null,
-    // Words that stand before the hint while it does, such as whose turn it is, which
-    // send the hint and its key to the empty box's far end and move none of its
-    // controls as they come and go.
-    hintLead = () => "",
     // What entering the box does, said with the key that enters it, where the box's
     // own words at rest say something else, as the panel's status does. Those words
     // stay first, and this word and its key stand after them, in a part of its own,
@@ -733,11 +729,10 @@ export function wireInput(
       ariaKeys(Object.values(inputs.shortcuts).flat()) ?? null,
     );
     const parts = status ? null : hintParts?.();
-    const lead = status ? "" : hintLead();
-    const richHint = ((suffix || shown) && !status) || parts != null || lead;
+    const richHint = ((suffix || shown) && !status) || parts != null;
     const hintProps            = {
       rich: Boolean(richHint),
-      lead: lead ?? "",
+      lead: "",
       words: parts ?? word,
       entering,
       key: suffix,
@@ -905,10 +900,6 @@ export function wireInput(
     const key = field?.querySelector             (":scope > .lf-compose-key");
     return field && key ? { frame: field, key } : null;
   };
-  sync.button = () =>
-    seatedSend?.button ??
-    drawnField()?.querySelector                   ("button.lf-compose-submit") ??
-    null;
   ta[INPUT_DRAFT] = sync;
   ta[INPUT_MEDIA] = putMedia;
   invalidate(inputWired);

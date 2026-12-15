@@ -535,7 +535,7 @@ export function createFieldController({
   }
 
   // What stands before an open thread's reply while the field says it, beside the leaf
-  // (annotations/composing/input.js, `hintLead`): a walk's pips (`fieldReading`), which
+  // (records/composing/comment-field.js, `hintLead`): a walk's pips (`fieldReading`), which
   // stand in for its position's words, then the thread's word, as Threads says it.
   // The agent's own line, a to-do's title or a start's, stays in the thread, where the
   // working message says it. A notice or the Go-to word, which pass in a moment, take

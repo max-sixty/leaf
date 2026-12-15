@@ -54,7 +54,6 @@ export type HintWords = string | Hint;
 export type InputOptions = {
   hint: Cell<string>;
   hintParts?: (() => HintWords | null) | null;
-  hintLead?: () => HintWords | null;
   enters?: () => string | BoxPress | null;
   accessibleName?: Cell<string> | null;
   closed?: (get: AtomRead) => boolean;
@@ -112,7 +111,6 @@ export type InputSync = {
   hasMedia: () => boolean;
   arrive: () => void;
   load: (value: string, prepended?: string) => void;
-  button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
   // The upload this box holds, which it lets go of as it goes, and one it takes up from

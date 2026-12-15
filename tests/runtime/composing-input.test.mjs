@@ -25,6 +25,8 @@ import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
+// The send a box drew, in its frame or in the row its owner seats Send in.
+const sendIn = (node) => node.querySelector("button.lf-compose-submit");
 
 // The keyboard the document's root hosts, which a box's frame reports its keys to from
 // its own root (dom/keyboard/outside-keys.js, `relayedKeyboard`), and the keys that run
@@ -54,7 +56,7 @@ function composer(t, options = {}) {
   });
   const field = row.querySelector("leaf-composition-field");
   t.after(() => row.remove());
-  return { row, input, sync, field, button: sync.button() };
+  return { row, input, sync, field, button: sendIn(options.submitIn ?? row) };
 }
 
 test("composer chrome reacts to errors and availability while preserving the editor and controls", async (t) => {
@@ -277,7 +279,7 @@ test("a send settling after the field leaves does not resubscribe the detached v
   assert.equal(reads, before);
   document.body.append(row);
   await drawn();
-  assert.equal(sync.button()?.getAttribute("aria-disabled"), "true");
+  assert.equal(sendIn(row)?.getAttribute("aria-disabled"), "true");
   assert.equal(input.placeholder, "Comment c");
 });
 
@@ -338,7 +340,7 @@ test("a frame that fails its first draw leaves the box wired and its words kept"
   });
   assert.equal(input.isConnected, true);
   assert.equal(sync.composition().field, null);
-  assert.equal(sync.button(), null);
+  assert.equal(sendIn(document), null);
   input.value = "Words typed after";
   input.dispatchEvent(new Event("input"));
   assert.deepEqual(saved, ["Words typed after"]);
@@ -352,7 +354,7 @@ test("a box that comes back draws its frame again, holding its editor and its ow
   const field = sync.composition().field;
   assert.equal(input.parentElement, field);
   assert.equal(own.parentElement, field);
-  const send = sync.button();
+  const send = sendIn(row);
   assert.ok(send);
   row.remove();
   await drawn();
@@ -366,7 +368,8 @@ test("a box that comes back draws its frame again, holding its editor and its ow
   assert.ok(again && again !== field && again.isConnected);
   assert.equal(input.parentElement, again);
   assert.equal(own.parentElement, again);
-  assert.ok(sync.button() && sync.button() !== send && sync.button()?.isConnected);
+  const sendAgain = sendIn(row);
+  assert.ok(sendAgain && sendAgain !== send && sendAgain.isConnected);
   assert.equal(input.value, "Kept words");
 });
 

@@ -96,6 +96,8 @@ lf-playground:not([controls="rail"]) {
     background: var(--lf-ground);
   }
 
+  /* Presets are bundles of Choices, so they share the accent-tinted Choice surface
+   * directly above `<aside>` with no hard band divider between them. */
   & > header.lf-playground-presets {
     order: 1;
     flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
@@ -105,12 +107,21 @@ lf-playground:not([controls="rail"]) {
     align-items: center;
     gap: var(--lf-sp-2) var(--lf-sp-3);
     padding: 9px var(--lf-playground-pad, 12px);
-    --lf-ground: var(--lf-card);
+    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
     background: var(--lf-ground);
     border-start-start-radius: var(--lf-r-in);
     border-start-end-radius: var(--lf-r-in);
-    border-block-end: 1px solid var(--lf-rule);
+    border-block-end: 1px solid var(--lf-playground-choice-border);
     --lf-holds-edge: 1;
+  }
+
+  & > header.lf-playground-presets > .lf-playground-presets-label {
+    color: var(--lf-accent);
+  }
+
+  &:has(> aside) > header.lf-playground-presets {
+    padding-block-end: 4px;
+    border-block-end: 0;
   }
 
   &:not(:has(> aside)):not(:has(> form[method="dialog" i]))
@@ -134,6 +145,10 @@ lf-playground:not([controls="rail"]) {
     background: var(--lf-ground);
     border-block-end: 1px solid var(--lf-playground-choice-border);
     --lf-holds-edge: 1;
+  }
+
+  &:has(> header.lf-playground-presets) > aside {
+    padding-block-start: 4px;
   }
 
   &:not(:has(> header.lf-playground-presets)) > aside {
@@ -267,6 +282,10 @@ lf-playground:not([controls="rail"]) {
       --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
       background: var(--lf-ground);
       border-block-end: 1px solid var(--lf-border);
+    }
+
+    &:has(> aside):has(> header.lf-playground-presets) > footer.lf-playground-actions {
+      padding-block-start: 4px;
     }
 
     &:has(> aside):not(:has(> header.lf-playground-presets))
@@ -994,7 +1013,7 @@ lf-playground-preset > .lf-playground-preset {
   padding: 3px 10px;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r-s);
-  background: var(--lf-field);
+  background: var(--lf-card);
   color: var(--lf-ink-2);
   font: var(--lf-font-choice);
 }

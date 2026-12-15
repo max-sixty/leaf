@@ -269,20 +269,21 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("readAttributes parses space-separated focus and ignores invalid values", () => {
-  const host = document.createElement("lf-shot");
-  host.setAttribute("alt", "Comparison");
-  host.setAttribute("before", "/media/a.png");
-  host.setAttribute("after", "/media/b.png");
-  host.setAttribute("density", "2");
-  host.setAttribute("focus", "10 20.5 300 150");
-  assert.deepEqual(readAttributes(host).metadata, {
+  const attrs = {
+    alt: "Comparison",
+    before: "/media/a.png",
+    after: "/media/b.png",
+    density: "2",
+  };
+  assert.deepEqual(readAttributes({ ...attrs, focus: "10 20.5 300 150" }).metadata, {
     pixelRatio: 2,
     focus: { x: 10, y: 20.5, width: 300, height: 150 },
   });
-  for (const invalid of ["10 20 300", "-1 20 300 150", "10 20 0 150", "a b c d"]) {
-    host.setAttribute("focus", invalid);
-    assert.equal(readAttributes(host).metadata.focus, undefined, invalid);
-  }
-  host.removeAttribute("focus");
-  assert.equal(readAttributes(host).metadata.focus, undefined);
+  for (const invalid of ["10 20 300", "-1 20 300 150", "10 20 0 150", "a b c d"])
+    assert.equal(
+      readAttributes({ ...attrs, focus: invalid }).metadata.focus,
+      undefined,
+      invalid,
+    );
+  assert.equal(readAttributes(attrs).metadata.focus, undefined);
 });

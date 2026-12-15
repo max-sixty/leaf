@@ -25,6 +25,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Renderer,
@@ -41,7 +42,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { arrowsFor, PRESS } from "/runtime/lib/keys.js";
+import { PRESS } from "/runtime/lib/keys.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 export const Choice = Schema.Struct({
@@ -173,9 +174,9 @@ const ResolveArrow = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const card = Option.getOrNull(yield* refs.lookup(CardRoot));
-      const [back, ahead] = arrowsFor(rtl);
+      const arrows = ListNavigation.arrowKeys("horizontal", rtl);
       const row = binding === "ArrowUp" ? -1 : binding === "ArrowDown" ? 1 : 0;
-      const column = binding === back ? -1 : binding === ahead ? 1 : 0;
+      const column = binding === arrows.previous ? -1 : binding === arrows.next ? 1 : 0;
       const stacked =
         card !== null &&
         getComputedStyle(card).getPropertyValue("--lf-board-stacked").trim() === "1";
@@ -193,7 +194,7 @@ const returning = HtmlCommand.focus(Grip, () => Component.noop, {
 });
 
 const gripRows = (face: CardFace, rtl: boolean): readonly DrawnRow<CardMsg>[] => {
-  const [back] = arrowsFor(rtl);
+  const back = ListNavigation.arrowKeys("horizontal", rtl).previous;
   const columnTitle = (binding: string) =>
     `Move it to the ${binding === back ? "previous" : "next"} column`;
   // A card showing a choice only changes column, so it has no up or down.

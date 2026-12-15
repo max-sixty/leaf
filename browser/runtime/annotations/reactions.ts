@@ -60,11 +60,11 @@ import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
-import { focused } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import { drawn } from "../dom/focus-targets.js";
+import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
 import {
@@ -404,8 +404,8 @@ export function createReactionController({
         repeat: true,
         does: live(true),
       },
-      // Leaf's own press, since a key the list doesn't take while it stands puts it away
-      // (panel/page-keys/controller.ts).
+      // Leaf's own press, since a printed key the list doesn't take puts it away, Space
+      // among them (`reaction.cancel`).
       {
         command: "response.activate",
         listed: "keys",
@@ -413,11 +413,14 @@ export function createReactionController({
         title: "choose",
         does: live(onChoice),
       },
+      // A printed key no row binds puts the list away too, and runs nothing else, as in
+      // Go-to and a reply's reactions.
       {
         command: "reaction.cancel",
         keys: ["Escape"],
         title: "cancel",
         does: live(true),
+        misses: true,
       },
     ];
     return [
@@ -459,6 +462,14 @@ export function createReactionController({
   function mount() {
     document.addEventListener("lf-margin-entry-options-closed", () => {
       if (reactArmed.peek()) setReact(false);
+    });
+    // The mode rests as focus enters a box, whose typing its digits would otherwise
+    // take, as Go-to does (go-to-sequence.ts, `mountGoToSequence`). A control with an
+    // Escape step of its own leaves it standing: the list stands over it, so Escape
+    // cancels the list first and takes the control's step next (dom/keyboard/
+    // key-reading.ts, `PLACES`).
+    onCurrentLocation(() => {
+      if (reactArmed.peek() && takesLetters(focused(readAtom))) setReact(false);
     });
     // A reaction put on or taken back, in this tab or another, changes the threads,
     // which say which of the bar's chips and of the margin's offer stand pressed.

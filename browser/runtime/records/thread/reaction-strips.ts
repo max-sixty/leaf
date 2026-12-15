@@ -132,14 +132,13 @@ export const reactionKeys = (palette: string, choices: number): KeyScope => {
       repeat: true,
       does: "runs",
     },
-    { command: "reaction.cancel", keys: ["Escape"], title: "cancel", does: "runs" },
+    // A printed key no row binds puts the list away too, and runs nothing else.
     {
-      command: "reaction.dismiss",
-      title: "put the reactions away",
-      keys: [],
+      command: "reaction.cancel",
+      keys: ["Escape"],
+      title: "cancel",
       does: "runs",
       misses: true,
-      listed: "never",
     },
   ];
   return {

@@ -5,8 +5,6 @@ import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import {
   bindingEnabledFor,
-  cycledRow,
-  hasRows,
   quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
@@ -19,6 +17,7 @@ import {
   Effect,
   Equal,
   Html,
+  ListNavigation,
   Schema,
   UiAtom,
   UiSchema,
@@ -879,7 +878,7 @@ export function createTargetPicker({
   function moveMatch(direction      ) {
     settle((found) => direction < 0 || active + 1 < found.length);
     const found = matches.peek();
-    if (!hasRows(found)) {
+    if (!found.length) {
       publishSearch();
       return;
     }
@@ -887,8 +886,8 @@ export function createTargetPicker({
       publishSearch();
       return getService(Notifications).notice("Searching");
     }
-    const selected = cycledRow(found, found[active], direction);
-    active = found.indexOf(selected);
+    active = ListNavigation.step(active, found.length - 1, direction);
+    const selected = found[active] ;
     publishSearch();
     showMatch();
     const query = matchesFor;
@@ -970,7 +969,7 @@ export function createTargetPicker({
       find(repetition.query, null);
     settle((found) => found.length > index + (direction > 0 ? 1 : 0));
     const found = matches.peek();
-    if (!hasRows(found)) {
+    if (!found.length) {
       repeatedSearch = null;
       active = -1;
       getService(Notifications).notice(`No matches left for “${repetition.query}”`);
@@ -979,8 +978,8 @@ export function createTargetPicker({
     const from = Math.min(index, found.length - 1);
     if (stillFinding(from, direction))
       return getService(Notifications).notice("Searching");
-    const selected = cycledRow(found, found[from], direction);
-    active = found.indexOf(selected);
+    active = ListNavigation.step(from, found.length - 1, direction);
+    const selected = found[active] ;
     repetition.index = active;
     showMatch();
     const said = landOnMatch(selected, repetition.query);

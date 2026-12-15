@@ -538,6 +538,7 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer-zoom {
     min-width: 4em;
+    text-align: center;
   }
   /* The details popover wears Leaf's popover face (controls.css, `.lf-popover`) and
      hangs below the head bar in the top layer so Escape closes it before the viewer. */

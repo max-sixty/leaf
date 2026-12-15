@@ -907,6 +907,11 @@ class Reading {
     };
     main.addEventListener("toggle", observe, { capture: true, signal });
     main.addEventListener("lf-layout", observe, { signal });
+    // The observer reports a heading only when a frame finds it has crossed an edge of
+    // the window's top half, so a jump that carries it from below the window to above it
+    // in one frame reports nothing and leaves its place stale. Observing afresh once a
+    // scroll ends reads every heading's place.
+    root.addEventListener("scrollend", observe, { signal });
     signal.addEventListener("abort", () => this.#observer?.disconnect());
     observe();
   }

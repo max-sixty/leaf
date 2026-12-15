@@ -507,26 +507,43 @@ computed layout, composed trees, module writes, focus and replay idempotence.
 
 ## Renderers
 
-Leaf draws every view with Effect UI, so every view is written, tested and maintained
-one way, and the work under way makes that code idiomatic: written in the form Effect
-UI's own guides give for the same job (`node_modules/effect/ai-docs/src/90_ui/`, one
-guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier
-ports and Effect's source show how Leaf works now and how Effect is built, not how
-Effect's users write the job. Where one of Leaf's lints refuses the form a guide gives
-for a job, the lint changes rather than the code. Where code a change touches is awkward
-to work with, move it toward that form rather than working around it; root `AGENTS.md`,
-"Responsiveness", says how the move weighs against speed. The transition's goal, order
-and open maintainer decisions live in `../notes/effect-ui-transition.md`.
+Leaf's browser code takes one of two forms:
 
-The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
-UI app, and a port that falls short of that form isn't finished, whatever it saves. A
-port that patches or seams Effect in `build/vendor.mjs`, or repeats work Effect already
-does, such as a second `Component.lazy` or a readiness gate beside Effect's own mount
-order, falls short: Leaf is asking Effect for something its own form doesn't give. Don't
-land such a port as a step toward idiomatic code. Name the Leaf behavior that needs it,
-then change the design behind that behavior or put dropping the behavior to the
-maintainer. Patch Effect only when users need what the patch buys and no design of
-Leaf's gets it without one.
+- **Views (Effect UI `Html.component`).** Chrome surfaces (floating panel, thread cards,
+  comment box, popovers, dialogs, tooltips) and widget views that construct HTML from
+  serializable `Props` and `Model` data. Write these in the idiomatic form Effect UI's
+  guides show (`node_modules/effect/ai-docs/src/90_ui/`, indexed in
+  `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier ports, and Effect's
+  source show how Leaf works now and how Effect is built, not how Effect's users write
+  the job. Where one of Leaf's lints refuses a form a guide uses, update the lint rather
+  than working around it.
+- **Host services (Effect `Layer.effect` / `Layer.effectDiscard`, or one cohesive
+  `Mount`).** Services that drive non-HTML browser registries or state (`CSS.highlights`,
+  live `Range`, `Selection`, `scrollTop`, `focus()`, storage, history), read or annotate
+  post-layout geometry on nodes owned by another renderer (`getBoundingClientRect()`),
+  host a third-party DOM engine (CodeMirror, Observable Plot, Viewer.js, Pierre Trees),
+  or own a lifetime tied to the document or an atom rather than to one rendered HTML
+  element. Write these as plain TypeScript `Layer.effect` services (using `FiberMap` or
+  `RcMap` for keyed lifetimes and normal mutable state inside the service scope) or a
+  single cohesive `Mount` on a widget's box.
+
+If expressing a module as an `Html.component` forces an empty view (`contents(h, [])`),
+live DOM handles in `Model` or `Props` (`strictRef`/`elementRef`), a `Mount` that
+ignores its element parameter, or splitting one working widget `Mount` into extra
+`Mount`s and `Command`s just to remove local state or refs, write it as a `Layer.effect`
+host service or a cohesive `Mount` instead.
+
+Root `AGENTS.md`, "Responsiveness", governs how the transition weighs against speed, and
+`../notes/effect-ui-transition.md` holds the transition's milestones, escalation
+triggers, and open maintainer decisions.
+
+For views, aim for code that a reader who knows Effect UI recognizes as ordinary Effect
+UI. Do not land a port that patches or seams Effect in `build/vendor.mjs`, repeats work
+Effect already does (such as a second `Component.lazy` or a readiness gate beside
+Effect's own mount order), or keeps an old owner alive beside a new one. Name the Leaf
+behavior that requires the seam, then change the design behind that behavior, keep the
+module in a `Layer.effect` host service, or put dropping the behavior to the maintainer.
+Patch Effect only when users need what the patch buys and no simpler design avoids it.
 
 Leaf keeps a ledger of the places where it works around Effect, so the distance left to
 an ordinary Effect UI app stays visible. Each such place opens its comment with
@@ -571,20 +588,20 @@ authored children, and where the module or the widget's code fails, its failure 
 draws `<tag>` with the failure beside them. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
-(`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree
-one whole interaction at a time (`notes/effect-ui-transition.md`): a surface becomes a
-component its parent composes, with its state in its Model or in atoms, and the
-imperative owner that drove it is deleted in the same change. No change adds a root an
-owner mounts (`mountChrome`), imperative code that reads or follows atoms to drive a
-view, or a wait for a draw; `uv run leaf-dev effect-census` lists those that remain, and
-its pre-commit check refuses new ones. The census doesn't see a wait for a whole widget
-to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`), which only
-travel makes, to focus a place in a widget still loading. Review stops new ones; if one
-turns up elsewhere, add a census check for them then. Fix a surface not yet moved in its existing
-owner; if the fix needs another bridge to the tree, move that interaction into its
-parent component. Each component keeps one renderer from first paint through live updates, and
-imperative rendering of generated UI stays only for a requirement Effect UI can't meet,
-recorded beside it.
+(`runtime/base/ui-marks.js`). Leaf's remaining imperative chrome surfaces are moving
+into the document's Effect UI tree one whole subsystem at a time
+(`../notes/effect-ui-transition.md`): a surface becomes a component composed under
+`ChromeRoot`, with its state in its `Model` or in atoms, and the imperative owner that
+drove it is deleted in the same change. Do not add a site of any class
+`uv run leaf-dev effect-census` counts (`effect_census.py`'s header defines each); its
+`--check` refuses net growth in any class and prints added declarations offset by
+removals so reviewers see swaps. The check does not catch a wait for a whole
+widget to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`),
+which travel uses to focus a place in a widget still loading; review catches new ones.
+Fix an unported surface in its existing owner, or move that surface into its parent
+component if the fix would otherwise add a bridge. Each component keeps one renderer
+from first paint through live updates, and imperative rendering of generated UI stays
+only where Effect UI cannot meet a requirement, recorded beside it.
 
 A port, the change that moves one view to Effect UI, is worth making because it brings
 Leaf closer to drawing everything one way. It leaves the view no harder to work on, and

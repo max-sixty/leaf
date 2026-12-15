@@ -1874,13 +1874,17 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
     and a framework's rule for the page's controls outranks it. A shadow tree places
     Leaf's sheet below what a widget adopts, which
     `test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rules`
-    holds. Only native controls and those carrying a face class receive it: a widget's
-    apparatus marked `lf-ui`, such as diff line numbers, retains the component's own
-    typography. Each default ends with the floor a typed field takes on a touch screen.
+    holds. Only native controls, a page's labels and those carrying a face class
+    receive it: a widget's apparatus marked `lf-ui`, such as diff line numbers, retains
+    the component's own typography. Each default ends with the floor a typed field
+    takes on a touch screen.
     """
     controls = ("button", "input", "select", "textarea")
     page_selectors = [
-        *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
+        *(
+            f":where(:root body {tag}:not(.lf-chrome *))"
+            for tag in (*controls, "label")
+        ),
         ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
         ":where(:root body select:not(.lf-chrome *))",
         ":where(:root body textarea:not(.lf-chrome *))",
@@ -4153,13 +4157,14 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     The listeners are read from each parsed module (tests/js_facts.mjs), so one wrapped
     across lines or registered for several types in a loop counts as written.
 
-    Each allowed one is named here. The controller (panel/page-keys/controller.js)
-    lets go of focus the user can't see in a capture listener on the window, the first
-    place a key arrives, so the key is heard from where the user lands. It hears keys in
-    three places: in capture on the document, a key that let go, a key aimed at `body`,
-    and an armed Go-to's keys; on Leaf's chrome; and on the root element for every other
-    key, after controls' own handling and before the page's listeners on the document
-    and the window. Escape's
+    Each allowed one is named here. The keyboard hears keys as Effect UI does, through
+    its own document listener (dom/keyboard/keyboard.js, `KeyListener`). The controller
+    (panel/page-keys/controller.js) lets go of focus the user can't see in a capture
+    listener on the window, the first place a key arrives, and in capture on the
+    document stops the key that let go and hands it to the keyboard, so the key is heard
+    from where the user lands; that listener also hands over a key aimed at the page
+    while a surface standing over it claims every key, as Go-to does, and lands the
+    glides under way for Tab and the paging keys. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
     modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
@@ -4168,8 +4173,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
     hears a key as the user staying on the page. The text field notes whether a Return
     typed before its editor loads held Shift, and answers no key.
-    base/field-keys.js stops a field's keys at the field once its readers have seen
-    them, and answers none. dom/focus.js reads keys as the end of a label press and as a
+    base/field-keys.js hands the keyboard a key pressed in Leaf's chrome at the chrome's
+    root, before a page's listener on `body` hears it, and stops a field's keys at the
+    field and hands each keydown to the keyboard; it answers none. dom/focus.js reads keys as the end of a label press and as a
     Tab's step; neither answers a command. The interaction log records keys and answers
     none. A control standing over a page block, such as a code block's Copy, hands Tab
     back to its block. A span Leaf offers as a button takes a button's Enter and Space
@@ -4195,7 +4201,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         name = line.split(":")[0]
         by_file[name] = by_file.get(name, 0) + 1
     assert by_file == {
-        "controller.js": 4,
+        "controller.js": 2,
         "keyboard.js": 1,
         "keys.js": 1,
         "user-inputs.js": 1,
@@ -4205,7 +4211,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "interaction-log.js": 1,
         "block-controls.js": 1,
         "controls.js": 1,
-        "field-keys.js": 1,
+        "field-keys.js": 2,
         "command-reference.js": 1,
         "panel-view.js": 1,
         "media.js": 1,

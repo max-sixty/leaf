@@ -35,12 +35,15 @@ Let the user judge each option by its result rather than a description of it, on
 and work-item lists too: an operable interaction, a drawing of the arrangement or
 mechanism in the same frame as the other options, a capture of today beside the change
 with the fault marked, wording as it would appear, or a code diff before and after. Leave
-non-visual choices (such as a refactor) in words. Keep each option's own pictures inside
-that option, and put shared before-and-after comparisons in the enclosing group outside
-the options. When options span multiple captures (surfaces or states), align counterparts
-across options in a uniform table of captures (`authoring-evidence.md`, "Source files and
-media"), varying only what the choice changes and showing today in the option that keeps
-it (or above the options when none does).
+non-visual choices (such as a refactor) in words. Put each option's examples inside that
+option, where the user picks it, and put evidence the whole question shares, such as the
+before-and-after pair of an accept-or-reject decision, in the enclosing group outside the
+options. When an option's result spans several captures (surfaces or states), give each
+option its own table of captures with the same columns in the same order
+(`authoring-evidence.md`, "Source files and media"). Vary only what the choice changes,
+and show today in the option that keeps it, or above the options when none does. When
+the user compares the options through controls they share, such as stepping every option
+through the same states, ask with a playground.
 
 When the page exists to compare approaches, ask the question in the title and headings
 without prejudging it: develop each alternative to the same depth on the same example,

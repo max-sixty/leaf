@@ -30,6 +30,7 @@ import {
   Effect,
   FiberHandle,
   Html,
+  ListNavigation,
   Mount,
   Queue,
   Schema,
@@ -94,14 +95,12 @@ const PlotInfo = Schema.Struct({
   lengths: Schema.Array(Schema.Number),
   height: Schema.Number,
 });
-const Move = Schema.Literals([
-  "previous",
-  "next",
-  "first",
-  "last",
-  "previous-series",
-  "next-series",
-]);
+// The arrows along the plotted axis step through a series' points, and the arrows
+// across it change series.
+const axes = (axis                           ) =>
+  axis === "y"
+    ? ({ along: "vertical", across: "horizontal" }         )
+    : ({ along: "horizontal", across: "vertical" }         );
 const CrossTarget = Schema.Struct({ from: PointIndex, series: Schema.Number });
 const WalkTarget = Schema.Struct({
   point: PointIndex,
@@ -128,7 +127,7 @@ const Message = UiSchema.TaggedEnum({
   Focused: { stepped: Schema.Boolean },
   Blurred: {},
   PartFocused: { point: PointKey },
-  Stepped: { move: Move },
+  Stepped: { key: Schema.String },
   Landed: { crossing: CrossTarget, point: PointKey },
   Presented: { said: Schema.NullOr(Said) },
   Dismissed: {},
@@ -136,6 +135,9 @@ const Message = UiSchema.TaggedEnum({
 });
 
 
+// Every drawing awaits the one promise the first load made. In Chromium and Firefox an
+// `import()` call resumes its caller a task later even once the bundle has loaded, so a
+// redraw would paint a frame after the resize that asked for it.
 let plotReady                                 ;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
@@ -421,10 +423,9 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled                                                ;
-        let bundle                        ;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
-            bundle ??= yield* Effect.promise(loadPlot);
+            const bundle = yield* Effect.promise(loadPlot);
             const { source } = shown;
             if (compiled?.source !== source) {
               compiled = { source, body: compile(source) };
@@ -514,27 +515,26 @@ function land($        , point     ) {
 
 const rows = (info                             ) => {
   if (!info?.lengths.length) return [];
-  const [back, ahead, before, after]                                   =
-    info.axis === "y"
-      ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
-      : ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-  const moves                                            = [
-    ["previous", "Previous point", back],
-    ["next", "Next point", ahead],
+  const { along, across } = axes(info.axis);
+  const point = ListNavigation.arrowKeys(along);
+  const series = ListNavigation.arrowKeys(across);
+  const moves                                  = [
+    ["previous", "Previous point", point.previous],
+    ["next", "Next point", point.next],
     ["first", "First point", "Home"],
     ["last", "Last point", "End"],
   ];
   if (info.lengths.length > 1)
     moves.push(
-      ["previous-series", "Previous series", before],
-      ["next-series", "Next series", after],
+      ["previous-series", "Previous series", series.previous],
+      ["next-series", "Next series", series.next],
     );
   return moves.map(([move, title, key]) => ({
     id: "chart." + move,
     title,
     keys: [key],
     repeat: key.startsWith("Arrow"),
-    message: Message.Stepped({ move }),
+    message: Message.Stepped({ key }),
   }));
 };
 
@@ -583,29 +583,34 @@ export const Chart = Html.component({
       });
     },
     PartFocused: ($, { point }) => choose($, point, "placed"),
-    Stepped: ($, { move }) => {
+    Stepped: ($, { key }) => {
       const { info, at, place } = $.model;
       if (!info?.lengths.length) return $;
       const from = at ?? place;
-      if (!from) {
-        const last = (info.lengths[0] ?? 1) - 1;
-        return land($, move === "last" ? { series: 0, n: last } : firstPoint);
-      }
-      const { series, n } = from;
-      if (move === "previous-series" || move === "next-series") {
-        const next = series + (move === "previous-series" ? -1 : 1);
-        return info.lengths[next]
-          ? $.evolve({ crossing: { from, series: next }, walk: null })
-          : land($, from);
-      }
-      const last = (info.lengths[series] ?? 1) - 1;
-      const index =
-        move === "first"
-          ? 0
-          : move === "last"
-            ? last
-            : Math.max(0, Math.min(last, n + (move === "previous" ? -1 : 1)));
-      return land($, { series, n: index });
+      // The chart's own start: with no point, every key but End enters at the first
+      // point, where ListNavigation would enter the backward arrow at the last.
+      if (!from && key !== "End") return land($, firstPoint);
+      const point = from ?? { series: 0, n: -1 };
+      const { along, across } = axes(info.axis);
+      const last = (info.lengths[point.series] ?? 1) - 1;
+      const n = ListNavigation.target(key, {
+        at: point.n,
+        last,
+        orientation: along,
+        loop: "none",
+      });
+      if (n !== undefined) return land($, { series: point.series, n });
+      // A step past either end finds no series (`escape`), and the point stays put.
+      const series =
+        ListNavigation.target(key, {
+          at: point.series,
+          last: info.lengths.length - 1,
+          orientation: across,
+          loop: "escape",
+        }) ?? -1;
+      return info.lengths[series]
+        ? $.evolve({ crossing: { from: point, series }, walk: null })
+        : land($, point);
     },
     Landed: ($, { crossing, point }) =>
       sameCrossing($.model.crossing, crossing) ? land($, point) : $,

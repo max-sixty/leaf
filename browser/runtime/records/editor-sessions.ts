@@ -86,12 +86,14 @@ export type InputField = HTMLElement & {
 /** What a session is keyed by: a draft's or the comment box's name. */
 export type SessionKey = string;
 /** A field presenting a session: the field, the draft it writes, which an error about
- *  an upload into it is about (transport/errors.js), and how it puts on its draft the
- *  pictures an upload brought, as a step of the box's history, showing the newest while
- *  the user's word on seeing it stands (`mayReveal`). */
+ *  an upload into it is about (transport/errors.js), what its box holds while that
+ *  draft holds nothing (`blank`, as a rewrite holds its message's words), and how it
+ *  puts on its draft the pictures an upload brought, as a step of the box's history,
+ *  showing the newest while the user's word on seeing it stands (`mayReveal`). */
 export type SessionField = Readonly<{
   field: InputField;
   draft: string | null;
+  blank: string;
   land: (paths: readonly string[], mayReveal: () => boolean) => void;
 }>;
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
@@ -145,8 +147,11 @@ type Dictation = {
   // Why the recognizer couldn't load, which stands until the user edits.
   failure: string;
   generation: number;
-  // The words it last wrote, which it reads where no field shows the session.
+  // The words it last wrote, which it reads where no field shows the session, and the
+  // words the draft held before it first wrote there with no field showing them, which
+  // the next field takes its words from as a step of the history it carries.
   words: string;
+  unshown: string | null;
   stopRevision: (() => void) | null;
 };
 type Session = {
@@ -242,6 +247,7 @@ export class EditorSessions extends Context.Service<
                   failure: "",
                   generation: 0,
                   words: "",
+                  unshown: null,
                   stopRevision: null,
                 },
               };
@@ -288,13 +294,25 @@ export class EditorSessions extends Context.Service<
       // A field coming to present the session takes up what the field that presented it
       // held, where it shows the same words, as a draft saved meanwhile from another tab
       // would not; a field another draft came to (`arrive`) holds a history started
-      // afresh. The steps the owner recorded for the field's draft meanwhile go into
-      // its history.
+      // afresh. Words a dictation wrote in the draft while no field showed them become
+      // a step of that history, and a dictation whose words the field doesn't show stops
+      // there, as another writer changed them meanwhile. The steps the owner recorded
+      // for the field's draft meanwhile go into its history.
       const carry = (session: Session, from: SessionField | null, to: SessionField) => {
+        const { dictation } = session;
+        const words = to.field.value;
+        const before = dictation.unshown;
+        dictation.unshown = null;
         if (from && from !== to) {
           const held = from.field.held;
-          if (held && held.text === to.field.value) to.field.adopt?.(held);
+          const dictated = held?.text === before && words === dictation.words;
+          if (held && (held.text === words || dictated)) {
+            to.field.adopt?.(held);
+            if (held.text !== words) to.field.edit(words);
+          }
         }
+        if (phase(session) !== "idle" && words !== dictation.words)
+          cancelDictation(session);
         for (const { draft, undo, redo } of session.steps.splice(0))
           if (draft === to.draft) to.field.record(undo, redo);
       };
@@ -438,6 +456,18 @@ export class EditorSessions extends Context.Service<
         },
       );
 
+      // What the box `at` holds on its draft, which words and pictures that come while
+      // no box shows the session join: the draft's, else the box's blank.
+      const drafted = (at: SessionField) => {
+        if (!at.draft) return null;
+        const record = activeDraftRecord(at.draft);
+        return {
+          draft: at.draft,
+          record,
+          ...readAttachedMedia(record?.text ?? at.blank),
+        };
+      };
+
       // ---------- uploads ----------
       // An upload holds the page's rendering from the paste to the picture standing in
       // the shelf (base/rendering.js), since the picture is the paste's result. It lands
@@ -505,17 +535,15 @@ export class EditorSessions extends Context.Service<
               // where none stands, as once a card holding the box has closed, they go
               // on the draft the last box wrote, beside what it holds there.
               const field = presenting(session);
-              const draft = session.last?.draft ?? null;
+              const held = session.last && drafted(session.last);
               if (field) field.land(paths, mayReveal);
-              else if (draft) {
-                const record = activeDraftRecord(draft);
-                const { text, paths: held } = readAttachedMedia(record?.text ?? "");
+              else if (held)
                 saveDraft(
-                  draft,
-                  writeAttachedMedia(text, [...held, ...paths]),
-                  record?.payload,
+                  held.draft,
+                  writeAttachedMedia(held.text, [...held.paths, ...paths]),
+                  held.record?.payload,
                 );
-              } else return false;
+              else return false;
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -558,14 +586,18 @@ export class EditorSessions extends Context.Service<
       // and a reload keeps them. Words another writer put in the draft meanwhile stop
       // the dictation rather than go under its words. Says whether the words went in.
       const writeUnshown = (session: Session, words: string) => {
-        const draft = session.last?.draft;
-        const kept = draft ? activeDraftRecord(draft) : null;
-        const { text, paths } = readAttachedMedia(kept?.text ?? "");
-        if (!draft || text !== session.dictation.words) {
+        const { dictation } = session;
+        const held = session.last && drafted(session.last);
+        if (!held || held.text !== dictation.words) {
           cancelDictation(session);
           return false;
         }
-        saveDraft(draft, writeAttachedMedia(words, paths), kept?.payload);
+        dictation.unshown ??= held.text;
+        saveDraft(
+          held.draft,
+          writeAttachedMedia(words, held.paths),
+          held.record?.payload,
+        );
         return true;
       };
       const stopUnshown = (session: Session) => {

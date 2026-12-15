@@ -676,6 +676,9 @@ const AttachEditor = Mount.makeStream(
             const detach = sessions.attach(args.session, {
               field: editor,
               draft: args.draft,
+              get blank() {
+                return current.blank;
+              },
               land: (paths, mayReveal) =>
                 send(FieldMessage.Landed({ paths: [...paths], reveal: mayReveal() })),
             });

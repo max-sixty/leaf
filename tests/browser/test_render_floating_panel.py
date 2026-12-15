@@ -6416,6 +6416,64 @@ def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_th
     rendered(page)
 
 
+# What the fake recognizer hears next (`FAKE_RECOGNITION`), as its whole transcript.
+HEARD = """words => window.lfRecognizers[0].onresult({
+  results: [[{ transcript: words }]],
+})"""
+
+
+def dictating_under_a_thread(browser, serve):
+    """A page whose user dictates "Keep the" into the page's field and opens a
+    thread, whose view takes the field's place while the dictation goes on."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = open_page(browser, url, init_script=FAKE_RECOGNITION)
+    field(page).click()
+    page.locator(".lf-fp-field .lf-compose-dictate").click()
+    page.wait_for_function("() => window.lfRecognizers.length === 1")
+    page.evaluate(HEARD, "Keep the")
+    expect(field(page)).to_have_js_property("value", "Keep the")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    return url, page
+
+
+def test_words_dictated_under_a_thread_come_back_as_one_undo_step(browser, serve):
+    """Words the dictation hears while a thread holds the panel's field go into the
+    page's draft, and stand in the page's box as it comes back; Undo there takes back
+    those words alone, as it would had the box shown them as they came."""
+    _url, page = dictating_under_a_thread(browser, serve)
+    page.evaluate(HEARD, "Keep the reaper")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(field(page)).to_have_js_property("value", "Keep the reaper")
+    field(page).click()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field(page)).to_have_js_property("value", "Keep the")
+
+
+def test_words_written_elsewhere_under_a_thread_stop_the_dictation(browser, serve):
+    """Words another writer puts in the page's draft while a thread holds the field, as
+    another tab's arriving, stand when the page's box comes back, and the dictation
+    stops there rather than write what it hears next over them."""
+    _url, page = dictating_under_a_thread(browser, serve)
+    page.evaluate(
+        """async () => {
+          const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
+          const url = new URL('runtime/records/drafts.js', new URL(boot, location.href));
+          const {PAGE_DRAFT, saveDraft} = await import(url.href);
+          saveDraft(PAGE_DRAFT, 'Written elsewhere');
+        }"""
+    )
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(field(page)).to_have_js_property("value", "Written elsewhere")
+    page.evaluate(HEARD, "Keep the reaper")
+    rendered(page)
+    expect(field(page)).to_have_js_property("value", "Written elsewhere")
+
+
 def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve):
     """A pasted image's thumbnail is drawn first at its picture's own size, however
     late the picture's bytes come back, so the shelf above the panel never steps as

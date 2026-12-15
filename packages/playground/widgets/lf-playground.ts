@@ -612,7 +612,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
-  MeasuredControls: { height: Schema.Number },
+  MeasuredControls: { height: Schema.Number, railAbove: Schema.Boolean },
   RestoreSampleFocus: {},
   SettledSetup: {},
 });
@@ -693,6 +693,7 @@ const Model = Schema.Struct({
   authoredInstruction: Schema.String,
   submitLabel: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
+  railAbove: Schema.Boolean,
   instruction: Schema.NullOr(Schema.String),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
@@ -1016,24 +1017,51 @@ function previewLocation(
 
 // ---------- Mounts ----------
 
-const Controls = Mount.makeStream("PlaygroundControls", {}, (pane: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const observer = sizeObserver((entries) => {
-          const box = entries[0]?.borderBoxSize[0];
-          if (box)
+/* What the preview brings into view lands below what sticks above it (defaults.css): a
+ * toolbar, the controls pane where the panes stack, or the whole rail where it takes a
+ * row of its own above a preview too wide to stand beside it. A toolbar's mount sits on
+ * the toolbar, which always stands above. A rail's sits on its controls pane, and CSS
+ * can't tell a wrapped row from one that fits, so this reads where the rail stands
+ * whenever it or the controls change size, as wrapping changes the rail's width. */
+const Controls = Mount.makeStream(
+  "PlaygroundControls",
+  { args: { inRail: Schema.Boolean } },
+  (pane: HTMLElement, { inRail }) =>
+    Stream.callback<Msg>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const rail = inRail ? pane.parentElement : null;
+          const observer = sizeObserver(() => {
+            const preview = rail?.parentElement?.querySelector(
+              ":scope > .lf-playground-preview-region",
+            );
+            // A rail drawn as a box (wide) stands above when it shares the preview's
+            // columns rather than standing to one side; a narrow playground's rail is no
+            // box.
+            const railBox = rail?.getBoundingClientRect();
+            const previewBox = preview?.getBoundingClientRect();
+            const railAbove =
+              !!railBox &&
+              !!previewBox &&
+              railBox.width > 0 &&
+              railBox.left < previewBox.right &&
+              railBox.right > previewBox.left;
+            const height = (railAbove ? railBox : pane.getBoundingClientRect()).height;
             Queue.offerUnsafe(
               queue,
-              Message.MeasuredControls({ height: Math.round(box.blockSize * 64) / 64 }),
+              Message.MeasuredControls({
+                height: Math.round(height * 64) / 64,
+                railAbove,
+              }),
             );
-        });
-        observer.observe(pane);
-        return observer;
-      }),
-      (observer) => Effect.sync(() => observer.disconnect()),
+          });
+          observer.observe(pane);
+          if (rail) observer.observe(rail);
+          return observer;
+        }),
+        (observer) => Effect.sync(() => observer.disconnect()),
+      ),
     ),
-  ),
 );
 
 // ---------- option tips ----------
@@ -1688,6 +1716,7 @@ export const Playground = Html.component({
         authoredInstruction: parsed.initialInstruction,
         submitLabel: parsed.initialSubmitLabel,
         controlsHeight: null,
+        railAbove: false,
         instruction: null,
         focusedSample: false,
         restoreSampleFocus: 0,
@@ -1825,7 +1854,8 @@ export const Playground = Html.component({
     },
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
-    MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
+    MeasuredControls: ($, { height, railAbove }) =>
+      $.evolve({ controlsHeight: height, railAbove }),
     // Child widgets can supply slices and an instruction during setup.
     SettledSetup: ($) => {
       const { props, model } = $;
@@ -2025,7 +2055,7 @@ export const Playground = Html.component({
               );
             const controlsPane = toolbar
               ? controlsRegion
-              : controlsRegion.onMount(Controls());
+              : controlsRegion.onMount(Controls({ inRail: true }));
 
             const instructionId = `${id}-instruction`;
             const unavailable =
@@ -2204,7 +2234,7 @@ export const Playground = Html.component({
             const rail = (regions: PlaygroundRegions) => {
               if (!railBase) return null;
               const scrolled = regions.region(railBase, { name: "rail" });
-              return toolbar ? scrolled.onMount(Controls()) : scrolled;
+              return toolbar ? scrolled.onMount(Controls({ inRail: false })) : scrolled;
             };
 
             return wrapPlaygroundScope(
@@ -2221,6 +2251,10 @@ export const Playground = Html.component({
                     model.controlsHeight === null
                       ? undefined
                       : `--lf-playground-controls-height: ${model.controlsHeight}px`,
+                  )
+                  .attr(
+                    "data-lf-playground-rail",
+                    model.railAbove ? "above" : undefined,
                   )
                   .children(
                     // Empty hidden sibling form scopes owned radios across playgrounds and

@@ -249,6 +249,10 @@
   display: inline-block;
 }
 
+:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"])) {
+  text-align: start;
+}
+
 @media not (hover: hover) {
   :where(button:not([data-lf-offer], .lf-chrome *):hover) {
     background-color: #0000;

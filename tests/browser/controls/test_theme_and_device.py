@@ -672,7 +672,7 @@ LEAF_CONTROLS = """async () => {
 # What a control's face draws, as `getComputedStyle` names it.
 FACE = (
     "el => Object.fromEntries(['paddingTop', 'paddingLeft', 'height', 'borderTopWidth',"
-    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color']"
+    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'textAlign']"
     ".map(p => [p, getComputedStyle(el)[p]]))"
 )
 
@@ -739,6 +739,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
             assert drawn["paddingLeft"] != leaf["paddingLeft"], (own, drawn)
         else:
             assert drawn == leaf, own
+    if reading:
+        assert faces["#own-submit"][0]["textAlign"] == "center"
     mark = page.locator("#own-mark")
     style = "(el, p) => getComputedStyle(el)[p]"
     if not reading:

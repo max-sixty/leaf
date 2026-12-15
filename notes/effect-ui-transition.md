@@ -276,7 +276,7 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
   growth with `leaf-dev bench` base beside head on the generated pages and inputs the
   change can reach (fixing any new `!` or raised order before landing, per root
   `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
-  cross-harness Codex review for contract moves only.
+  cross-harness Codex review for contract moves and the zoomed-out review below.
 - **Stop and escalate to the maintainer immediately when any trigger fires:**
   1. **Before the second dependent port:** Do not dispatch parallel builders on a shared
      interaction until the first interaction works end-to-end on the candidate head, its
@@ -290,12 +290,30 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
   4. **Double ownership or weakened checks:** Any port that leaves two owners for one
      transition, weakens a behavioral test, or needs more than one corrective attempt on
      the same failing invariant.
-  5. **Scope or budget boundary:** Before dispatch, name the owner being deleted,
-     surviving consumers, and permitted shared-contract changes; stop if another live
-     subsystem must change to land it. At dispatch and each review return, aggregate
-     API-equivalent spend across overview, builder, and review transcripts by unique
-     `message.id` (`accounts sessions`), and stop before crossing $2,500 through Gate 1
-     or $4,500 total across Milestones 1–2 (adjustable by the maintainer at any gate).
+  5. **Scope boundary:** Before dispatch, name the owner being deleted, surviving
+     consumers, and permitted shared-contract changes; stop if another live subsystem
+     must change to land it.
+- **Zoomed-out review every $1,500 of spend.** The transition has no spending limit.
+  Instead, each time the overview, builder and review sessions have together spent
+  about $1,500 more (API-equivalent, from `accounts sessions`; roughly a day's work at
+  the current rate), and at each gate, the overview session stops dispatching new
+  builders and has a fresh reviewer in another harness judge the whole effort. Its
+  brief holds the Goal above in full, the PRs merged since the last review with the
+  owners each deleted and added, the ratchet counts then and now, and the open PRs. It
+  leaves out the overview session's own account and verdicts. The reviewer answers:
+  1. Is Leaf closer to plain Effect UI, with fewer patches, and the remaining patches
+     kept in their own modules?
+  2. Is any work building a Leaf mechanism where Effect UI already has a form?
+  3. Has a topic, constraint or file come up again, a sign that a hard cutover is being
+     put off?
+  4. Building toward the Goal from scratch, which constraints this work keeps would you
+     drop, and what would dropping each cost?
+  5. Is the remaining plan still the shortest way to the Goal?
+
+  The answers go on the overview session's page. When they find the work on track,
+  dispatch resumes. When any answer finds drift, dispatch stays paused, and the finding
+  goes to the maintainer as a decision before new work starts. Open PRs continue unless
+  the review names them.
 
 ## Completed items
 

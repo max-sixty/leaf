@@ -23,10 +23,10 @@
    read off the record the caller hands it. */
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { queueTitleWith } from "./queue-title.js";
-import { authoredTitle, authoredTitleAtom } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
-import type { SourceElement } from "../state/page-source.js";
+import { authoredTitleAtom, type SourceElement } from "../state/page-source.js";
+import { labelWords } from "../lib/words.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
@@ -58,5 +58,7 @@ export function nameOf(
     return "msgs" in thing ? threadName(thing) : queueTitleWith(get, thing);
   if (thing.nodeType !== Node.DOCUMENT_NODE)
     return addressableLabelWith(get, thing as Element);
-  return thing === document ? get(authoredTitleAtom) : authoredTitle(thing as Document);
+  return thing === document
+    ? get(authoredTitleAtom)
+    : labelWords((thing as Document).title);
 }

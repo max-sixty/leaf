@@ -34,17 +34,14 @@ import {
   StreamLanguage,
   Tag,
   syntaxHighlighting,
-  indentOnInput,
   placeholder,
   bracketMatching,
   diff,
   unifiedMergeView,
   getOriginalDoc,
   originalDocChangeEffect,
-  autocompletion,
   closeBrackets,
   closeBracketsKeymap,
-  completionKeymap,
 } from "/vendor/file-editor.esm.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 
@@ -88,15 +85,6 @@ const theme = EditorView.theme({
   ".cm-matchingBracket": {
     backgroundColor: "color-mix(in srgb, var(--lf-accent) 18%, transparent)",
     outline: "1px solid color-mix(in srgb, var(--lf-accent) 40%, transparent)",
-  },
-  ".cm-tooltip": {
-    backgroundColor: "var(--lf-card)",
-    color: "var(--lf-ink)",
-    border: "1px solid var(--lf-border)",
-  },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "var(--lf-accent)",
-    color: "var(--lf-card)",
   },
   "&.cm-merge-b .cm-changedLine, .cm-inlineChangedLine": {
     backgroundColor: "color-mix(in srgb, var(--lf-ok) 9%, transparent)",
@@ -429,14 +417,7 @@ export function createEditor(
   let readonly = readOnly,
     shownLanguage: string | null | undefined = null,
     conflict = original,
-    replacing = false,
-    // Where `goToLine` put the caret, until the caret moves or the view scrolls. A
-    // reveal of the caret meanwhile keeps it in the middle of the view: CodeMirror
-    // scrolls once a frame, to the last request, and a link's landing asks to reveal
-    // the caret just after the line is placed, which at the nearest edge left the line
-    // at the editor's foot. Once the view has scrolled, by the centring or the reader,
-    // a reveal, as on a resize, takes the nearest edge and keeps the reader's place.
-    centred = -1;
+    replacing = false;
   const readonlyExtension = () => [
     EditorState.readOnly.of(readonly),
     EditorView.editable.of(!readonly),
@@ -465,11 +446,9 @@ export function createEditor(
         rectangularSelection(),
         crosshairCursor(),
         EditorState.allowMultipleSelections.of(true),
-        indentOnInput(),
         bracketMatching(),
         closeBrackets(),
-        autocompletion(),
-        keymap.of([...closeBracketsKeymap, ...completionKeymap]),
+        keymap.of(closeBracketsKeymap),
         EditorState.tabSize.of(4),
         EditorView.contentAttributes.of({
           role: "textbox",
@@ -494,14 +473,7 @@ export function createEditor(
               allowInlineDiffs: true,
               gutter: false,
             }),
-        EditorView.domEventHandlers({
-          scroll() {
-            centred = -1;
-          },
-        }),
         EditorView.updateListener.of((update) => {
-          if (update.selectionSet && update.state.selection.main.head !== centred)
-            centred = -1;
           if (update.docChanged && !replacing) onChange?.(update.state.doc.toString());
         }),
       ],
@@ -544,10 +516,9 @@ export function createEditor(
   const view = new LeafEditorView({ state: state(text), parent });
   showLanguage(langForPath(filename));
   const revealCaret = () => {
-    const head = view.state.selection.main.head;
     view.dispatch({
-      effects: EditorView.scrollIntoView(head, {
-        y: head === centred ? "center" : "nearest",
+      effects: EditorView.scrollIntoView(view.state.selection.main.head, {
+        y: "nearest",
       }),
     });
   };
@@ -622,7 +593,6 @@ export function createEditor(
     resume(kept: KeptFile | null, text: string, name: string) {
       const next = kept?.state ?? state(text);
       const scroll = kept?.scroll ?? { top: 0, left: 0 };
-      centred = -1;
       // The state shown takes this file's language with its other settings, in the one
       // update, since it may hold another file's or none yet.
       const settings = next.update({
@@ -641,7 +611,6 @@ export function createEditor(
     goToLine(number: number) {
       const doc = view.state.doc;
       const { from } = doc.line(Math.min(Math.max(1, number), doc.lines));
-      centred = from;
       view.dispatch({
         selection: { anchor: from },
         effects: EditorView.scrollIntoView(from, { y: "center" }),

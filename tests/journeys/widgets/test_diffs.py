@@ -84,7 +84,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     line_64 = app_file.locator('[data-lf-datum=\'["app.py","both",64,64]\']')
     expect(line_64).to_be_visible()
     placed_datum = page.locator("#tail-note").evaluate(
-        "note => note.parentElement?.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum"
+        "note => note.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum"
     )
     assert placed_datum == '["app.py","both",64,64]'
 

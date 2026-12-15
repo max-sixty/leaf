@@ -39,7 +39,7 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
                 '<h1>Worktree columns</h1><lf-worktree-diffs id="trees">'
                 '<lf-worktree id="short" label="Small change" path="/work/short" '
                 'status="changed" files="1" additions="1" deletions="1">'
-                '<p id="evidence">Evidence can use the complete worktree width.</p>'
+                '<div id="evidence"><p>Evidence can use the complete worktree width.</p></div>'
                 '</lf-worktree><lf-worktree id="long" label="A longer change" '
                 'path="/work/long" status="changed" files="123" additions="12345" '
                 'deletions="1234" binary-files="2"><p>More evidence.</p></lf-worktree>'
@@ -109,7 +109,7 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
             summary.click()
             try:
                 expect(page.locator("#evidence")).to_be_visible()
-                evidence = page.locator("#short .lf-worktree-body").bounding_box()
+                evidence = page.locator("#evidence").bounding_box()
                 assert (
                     evidence["width"]
                     > page.locator("#short").bounding_box()["width"] * 0.8
@@ -363,7 +363,7 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
           const ink = prefix.getBoundingClientRect();
           const box = parent.getBoundingClientRect();
           return {text: parent.textContent, shown: getComputedStyle(parent).opacity,
-            prefix: ink.width + parseFloat(getComputedStyle(parent, '::before').width), room: box.width,
+            prefix: ink.width, room: box.width,
             base: base.textContent, baseCut: base.scrollWidth > base.clientWidth};
         }""")
         assert reading["text"] == name + "/"

@@ -26,6 +26,7 @@ import {
 
 } from "/runtime/effect-widget.js";
 import { phrasing } from "/runtime/widget-api.js";
+import { escapeMarkup } from "/runtime/lib/markdown.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -129,16 +130,16 @@ function isMathCode(node               )          {
   return node.tag === "code" && hasClass(node, "language-math");
 }
 
+const MATH_CODE_OPEN =
+  /^\s*<code(?:\s[^>]*)?\sclass=(?:"(?:[^"]*\s)?language-math(?:\s[^"]*)?"|'(?:[^']*\s)?language-math(?:\s[^']*)?'|language-math(?=[\s/>]))/i;
+const FENCED_CODE_OPEN = /^<code(?:\s[^>]*)?>/i;
+
 /** Whether a code block is a display formula, its `<code>` one of `language-math`. A
  * code block's Source holds its markup whole, as the page draws code, so this reads the
  * text's markup, the diff's input. */
 function isMathPre(pre               )          {
   if (pre.markup === undefined) return elementsOf(pre).some(isMathCode);
-  const parsed = document.createElement("template");
-  parsed.innerHTML = pre.markup;
-  return [...parsed.content.children].some(
-    (code) => code.localName === "code" && code.classList.contains("language-math"),
-  );
+  return MATH_CODE_OPEN.test(pre.markup);
 }
 
 function sameMathSource(before        , after        )          {
@@ -177,6 +178,7 @@ function bare(node               )                {
 /** Markup an element holds whole, such as a code block's or a formula's, without its
  * ids and anchor names: the same markup where it holds none. */
 function bareMarkup(markup        )         {
+  if (!/\b(?:id|name)\s*=/i.test(markup)) return markup;
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
   const named = parsed.content.querySelectorAll("[id], a[name]");
@@ -496,20 +498,13 @@ function diffInlineNodes(
   return { children, changed };
 }
 
-/** `text` as markup, as the platform writes a Text node. */
-function markupOf(text        )         {
-  const holder = document.createElement("template");
-  holder.content.append(text);
-  return holder.innerHTML;
-}
-
 /** Code `text` as markup, each of its lines in a `del` or `ins` of its own where it
  * has a `kind`, so the page still boxes the block's lines (code-lines.ts). */
 const codeLines = (kind                      , text        ) =>
   text
     .split(/(?<=\n)/)
     .map((line) =>
-      kind && line ? `<${kind}>${markupOf(line)}</${kind}>` : markupOf(line),
+      kind && line ? `<${kind}>${escapeMarkup(line)}</${kind}>` : escapeMarkup(line),
     )
     .join("");
 
@@ -694,12 +689,13 @@ function markBlock(block               , kind               )                {
       block,
     ]);
   if (block.tag === "pre" && block.markup !== undefined) {
-    const parsed = document.createElement("template");
-    parsed.innerHTML = block.markup;
-    const [only, ...rest] = parsed.content.childNodes;
-    const fenced = only instanceof Element && only.localName === "code" && !rest.length;
-    (fenced ? only : parsed).innerHTML = codeLines(kind, sourceText(block));
-    return { ...block, markup: parsed.innerHTML };
+    const lines = codeLines(kind, sourceText(block));
+    const open = FENCED_CODE_OPEN.exec(block.markup)?.[0];
+    const fenced =
+      open !== undefined &&
+      /<\/code>$/i.test(block.markup) &&
+      !/<\/code\b/i.test(block.markup.slice(open.length, -7));
+    return { ...block, markup: fenced ? `${open}${lines}</code>` : lines };
   }
   return { ...block, children: markRuns(block.children, kind, block.key) };
 }

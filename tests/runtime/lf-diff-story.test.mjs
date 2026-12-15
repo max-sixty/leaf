@@ -27,8 +27,6 @@ import {
   DiffFile,
   DiffMessage,
   FindStep,
-  FoldAll,
-  OpenFold,
   Land,
   ReturnFocus,
   expansionForLine,
@@ -144,8 +142,6 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   story((s) => {
     s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
     s.send(DiffMessage.PressedFoldAll())
-      .expectExact(FoldAll.make({ paths: ["a.py"] }))
-      .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
       .expectExact(Announce.make({ words: "Collapsed all files" }))
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
@@ -476,14 +472,20 @@ const keyed = (node, key, child = false) => {
 
 test("a draw of the diff that changes no file hands each file's component the props it had", () =>
   story((s) => {
-    s.send(DiffMessage.DrewFiles());
-    for (const path of ["a.py", "b.py"])
+    for (const path of ["a.py", "b.py"]) {
+      const digest = valueDigest(patch(path));
       s.send(
         DiffMessage.RenderedFile({
           path,
-          rendering: { ...drawn([1], null), fileKey: path },
+          rendering: {
+            ...drawn([1], null),
+            fileKey: `${digest}:${digest}:${path}`,
+            overflow: "wrap",
+          },
         }),
       );
+    }
+    assert.equal(s.model.arrived, true);
     // Each draw is of another Model object, as a draw after an update is, so each
     // derives the files afresh rather than reading the last derivation.
     const draw = () => Diff.view({ ...s.model }, props);
@@ -502,7 +504,7 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     source: { path: "a.py", shown: { before: "v1", after: "v1" } },
     rendering: drawn([1, 2, 3], null),
     error: null,
-    openAtFirst: true,
+    open: true,
     filtered: false,
     opener: true,
     runStart: true,
@@ -641,10 +643,7 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
       assert.ok(first, "app.py is drawn as it arrives");
       // Trips in one task to lines in two of the file's gaps, then to one of them again.
       const ask = (/** @type {number} */ id, /** @type {number} */ line) =>
-        s
-          .send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }))
-          .expectHas(OpenFold.make({ path: "app.py" }))
-          .resolve(OpenFold, Component.noop);
+        s.send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }));
       ask(1, 2);
       ask(2, 30);
       const merged = drawing(s);
@@ -808,7 +807,6 @@ test("a file's rows name the text they show, whichever capture is current", () =
   const digest = (/** @type {number} */ b) => valueDigest(patch("b.txt", b));
   const first = texts(1, 1);
   story((s) => {
-    s.send(DiffMessage.DrewFiles());
     /** What b.txt's head and its one row name. @param {any} given */
     const named = (given) => {
       const file = DiffFile.view(
@@ -827,19 +825,22 @@ test("a file's rows name the text they show, whichever capture is current", () =
     };
     // A render is named by the text it draws (`fileKey`, which ends with the path), its
     // overflow and its expansion.
-    const drawing = () =>
-      s.subscriptions.filter((name) => name.split("::")[3] === "b.txt");
-    const [key] = drawing();
-    const [, , , , overflow, ...expanded] = key.split("::");
-    const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
-    const rendering = {
-      ...drawn([1], null),
-      fileKey: source.fileKey,
-      shown: source.shown,
-      overflow,
-      expandedKey: expanded.join("::"),
-    };
-    s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));
+    const drawing = (path = "b.txt") =>
+      s.subscriptions.filter((name) => name.split("::")[3] === path);
+    for (const path of ["a.txt", "b.txt"]) {
+      const [key] = drawing(path);
+      const [, , , , overflow, ...expanded] = key.split("::");
+      const d = valueDigest(patch(path, 1));
+      const rendering = {
+        ...drawn([1], null),
+        fileKey: `${d}:${d}:${path}`,
+        shown: { before: d, after: d },
+        overflow,
+        expandedKey: expanded.join("::"),
+      };
+      s.subscription(key, DiffMessage.RenderedFile({ path, rendering }));
+    }
+    assert.equal(s.model.arrived, true);
     assert.deepEqual(named(first), [digest(1), digest(1)]);
     const second = texts(2, 1);
     s.props(second);

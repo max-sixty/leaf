@@ -3,7 +3,7 @@
  * `<lf-diff>` summary collected via `DiffSummaryShare`. The disclosure owns its open
  * state: the view writes `open` from the markup and never again while the markup says
  * the same, so the user's toggle stands. The author's evidence stands in the
- * disclosure's body inside `.lf-worktree-body`, drawn via `drawAuthored`. */
+ * disclosure's body, drawn via `drawAuthored`. */
 import {
   Component,
   Effect,
@@ -15,12 +15,11 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawAuthored,
   drawRoot,
-  drawSource,
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
@@ -259,19 +258,14 @@ export const Worktree = Html.component({
               .attr("data-lf-gen", "1")
               .attr("data-lf-said", "")
               .children(h.span.children("Worktree"), " ", h.code.children(path)),
-            h.div
-              .class("lf-worktree-body")
-              .attr("data-lf-authored", "")
-              .children(
-                DiffSummaryScope(h, {
-                  key: "diffs",
-                  props: {},
-                  onEmit: {
-                    Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
-                  },
-                  view: () => contents(h, drawSource(h, h.props.children ?? [])),
-                }),
-              ),
+            DiffSummaryScope(h, {
+              key: "diffs",
+              props: {},
+              onEmit: {
+                Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
+              },
+              view: () => drawAuthored(h, h.props.children ?? []),
+            }),
           ),
       ),
     );

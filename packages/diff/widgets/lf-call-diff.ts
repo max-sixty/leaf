@@ -17,36 +17,19 @@
  *
  * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
  * `value` in defineWidget's box, since the element holds no authored content. Its Model
- * keeps the rows a capture makes, read once as the capture arrives. Each
- * root's fold is the browser's, as root AGENTS.md has open disclosures, and no copy of
- * each root's `open` stands in the Model: the view opens a root as it arrives and writes
- * its `open` no more, while the toolbar button reads `expand` (whether any root is
- * currently closed) and toggles all roots through `Renderer.Refs`. A capture that keeps
- * a root keeps its node, and its fold. Leaf keeps
- * each root's fold for the tab under the root's key (`data-lf-open-key`, extending-leaf.md, "Where a widget keeps its state"), so a root that
- * arrives again, after a reload, a thread view's reopen or a capture that took it
- * away, first paints folded as the reader left it.
+ * keeps the rows a capture makes, read once as the capture arrives, and the roots the
+ * reader closed (`closed`), persisted for the tab via `Kept`. Each root's `<details>`
+ * binds `.open(...)` and `.on("toggle", ...)`, so a capture that keeps a root keeps its
+ * node and its fold, and a root that arrives again after a reload, a thread view's reopen,
+ * or a capture that took it away first paints folded as the reader left it.
  * Rows are keyed by call within their root, so a row the next capture keeps under the
  * same root keeps its nodes, and the selection or focus on it. A row a capture moves
- * under another root is a new node there, in that root's fold, since Effect UI keys
- * children within one parent. A user on the row lands on the new row by its datum key,
- * the row itself rather than its location link (effect-widget.js), and a folded
- * destination opens to show it, since the user's place outweighs a fold made before
- * the row arrived. A row moved without focus leaves its destination's fold as it was.
+ * under another root moves its bound child node there (`Component.childMany`); when the
+ * moved row holds focus, `Captured` opens its destination root on the same render, since
+ * the user's place outweighs a fold made before the row arrived. A row moved without
+ * focus leaves its destination's fold as it was.
  * Each row draws its datum marks with the digest of its tree (`datumMarks`). */
-import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Option,
-  Queue,
-  Renderer,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Html, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   Announce,
   asReadingRegion,
@@ -54,6 +37,7 @@ import {
   defineWidget,
   drawRoot,
   InputReading,
+  Kept,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -230,6 +214,8 @@ const RecordRef = strictRef(
 
 const CallRowMessage = UiSchema.TaggedEnum({
   ClickedLocation: { key: Schema.String, text: Schema.String },
+  Focused: { key: Schema.String },
+  Blurred: { key: Schema.String },
 });
 
 // A call under a root, bound to the diff by its key (`CallDiff`'s `children`), so a
@@ -246,15 +232,19 @@ const CallRow = Html.component({
   events: CallRowMessage,
 }).make({
   init: () => null,
-  update: {
-    ClickedLocation: ($, location) => $.emit(CallRowMessage.ClickedLocation(location)),
-  },
+  update: ($, message) => $.emit(message),
   view: (h) => {
     const { record, href, source } = h.props;
     return h.div
       .class("lf-call-line")
       .style({ "--lf-call-rail": `${record.rail.length}ch` })
       .attrs(marks(record, source))
+      .on("focusin", ({ within }) =>
+        within ? undefined : CallRowMessage.Focused({ key: record.key }),
+      )
+      .on("focusout", ({ within }) =>
+        within ? undefined : CallRowMessage.Blurred({ key: record.key }),
+      )
       .children(
         h.span
           .class("lf-call-marker")
@@ -294,90 +284,34 @@ type CallDiffProps = typeof CallDiffProps.Type;
 const captured = ({ value }: CallDiffProps) =>
   value?.value ? captureOf(value.value) : null;
 
+const Keys = Schema.Array(Schema.String);
+const decodeKeys = Schema.decodeUnknownOption(Keys);
+const keptClosed = ({ kept }: CallDiffProps) =>
+  Option.getOrElse(decodeKeys(kept?.closed), () => []);
+const keepClosed = (props: CallDiffProps, closed: readonly string[]) => {
+  const id = props.id ?? props.attrs?.id ?? "";
+  return id ? Kept.set({ id, name: "closed", scope: props.scope }, closed) : null;
+};
+
 const CallDiffModel = Schema.Struct({
   // The rows of the capture the props hold, null while there is none.
   capture: CaptureRef,
-  // Whether any root is currently closed, so the toolbar offers Expand all vs Collapse all.
-  expand: Schema.Boolean,
+  // The root keys the reader closed; persisted in the tab via `Kept`.
+  closed: Keys,
+  // The call row currently holding focus, so a capture moving it into a closed root
+  // opens that root on the same render before the row is hidden.
+  focused: Schema.NullOr(Schema.String),
 });
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
   Captured: {},
   ClickedToggleAll: {},
-  ToggledGroup: {},
-  SyncedExpand: { expand: Schema.Boolean },
-  Folded: { open: Schema.Boolean },
+  ToggledGroup: { key: Schema.String, open: Schema.Boolean },
+  FocusedRow: { key: Schema.String },
+  BlurredRow: { key: Schema.String },
   ClickedLocation: { key: Schema.String, text: Schema.String },
 });
-
-const GroupRef = Html.ref("CallDiff.group", "details");
-
-const groupKeys = (capture: Capture | null) =>
-  capture?.groups.map(({ root }) => root.key) ?? [];
-
-const lookupGroups = (keys: readonly string[]) =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const groups: HTMLDetailsElement[] = [];
-    for (const key of keys) {
-      const group = Option.getOrNull(yield* refs.lookup(GroupRef.at(key)));
-      if (group) groups.push(group);
-    }
-    return groups;
-  });
-
-const ToggleAllGroups = Command.make(
-  "ToggleAllCallGroups",
-  { args: { keys: Schema.Array(Schema.String) } },
-  ({ keys }) =>
-    Effect.gen(function* () {
-      const all = yield* lookupGroups(keys);
-      const open = all.some((root) => !root.open);
-      for (const root of all) if (root.open !== open) root.open = open;
-      return CallDiffMessage.Folded({ open });
-    }),
-);
-
-const ReadExpand = Command.make(
-  "ReadCallGroupExpand",
-  { args: { keys: Schema.Array(Schema.String) } },
-  ({ keys }) =>
-    Effect.gen(function* () {
-      const all = yield* lookupGroups(keys);
-      return CallDiffMessage.SyncedExpand({
-        expand: all.some((root) => !root.open),
-      });
-    }),
-);
-
-// Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
-// and opens a folded root a new capture moves the user's focused call into: the call is
-// a bound child, so its node, and the user on it, move with it. A root the user folded
-// from its own summary, which keeps their focus, stays folded.
-const FollowFolds = Mount.makeStream(
-  "FollowFolds",
-  { args: { capture: CaptureRef } },
-  (_tools: HTMLElement, _args, changes) =>
-    Stream.callback<boolean, never, Renderer.Refs>((queue) =>
-      Stream.runForEach(changes, ({ capture }) =>
-        Effect.gen(function* () {
-          const all = yield* lookupGroups(groupKeys(capture));
-          for (const root of all)
-            if (
-              !root.open &&
-              root
-                .querySelector(":scope > .lf-call-group-body")
-                ?.matches(":focus-within")
-            )
-              root.open = true;
-          Queue.offerUnsafe(
-            queue,
-            all.some((root) => !root.open),
-          );
-        }),
-      ),
-    ),
-);
+type CallDiffMessage = typeof CallDiffMessage.Type;
 
 const sourceOf = ({ value }: CallDiffProps) => value?.origin?.source ?? null;
 const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs?.diff ?? ""}`;
@@ -402,28 +336,66 @@ export const CallDiff = Html.component({
           source: sourceOf(props),
         }),
         onEmit: {
-          ClickedLocation: (location) => CallDiffMessage.ClickedLocation(location),
+          ClickedLocation: (location): CallDiffMessage =>
+            CallDiffMessage.ClickedLocation(location),
+          Focused: ({ key }): CallDiffMessage => CallDiffMessage.FocusedRow({ key }),
+          Blurred: ({ key }): CallDiffMessage => CallDiffMessage.BlurredRow({ key }),
         },
       }),
     };
   },
 }).make({
-  init: ({ props }) => ({ capture: captured(props), expand: false }),
+  init: ({ props }) => ({
+    capture: captured(props),
+    closed: keptClosed(props),
+    focused: null,
+  }),
   onPropsChange: (props, previous) =>
     props.value === previous.value ? undefined : CallDiffMessage.Captured(),
   update: {
-    Captured: ($) => $.evolve({ capture: () => captured($.props) }),
-    ClickedToggleAll: ($) =>
-      $.run(ToggleAllGroups.make({ keys: groupKeys($.model.capture) })),
-    ToggledGroup: ($) => $.run(ReadExpand.make({ keys: groupKeys($.model.capture) })),
-    SyncedExpand: ($, { expand }) =>
-      $.model.expand === expand ? $ : $.evolve({ expand }),
-    Folded: ($, { open }) =>
-      $.evolve({ expand: !open }).run(
+    Captured: ($) => {
+      const capture = captured($.props);
+      let closed = $.model.closed;
+      if (capture && $.model.focused !== null) {
+        const owner = capture.groups.find(({ children }) =>
+          children.some((record) => record.key === $.model.focused),
+        );
+        if (owner && closed.includes(owner.root.key))
+          closed = closed.filter((key) => key !== owner.root.key);
+      }
+      const next = $.evolve({ capture: () => capture, closed });
+      const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
+      return write ? next.run(write) : next;
+    },
+    ClickedToggleAll: ($) => {
+      const roots = $.model.capture?.groups.map(({ root }) => root.key) ?? [];
+      const open = roots.some((key) => $.model.closed.includes(key));
+      const rootSet = new Set(roots);
+      const closed = open
+        ? $.model.closed.filter((key) => !rootSet.has(key))
+        : [...new Set([...$.model.closed, ...roots])];
+      const next = $.evolve({ closed }).run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} all call trees`,
         }),
-      ),
+      );
+      const write = keepClosed($.props, closed);
+      return write ? next.run(write) : next;
+    },
+    ToggledGroup: ($, { key, open }) => {
+      const isClosed = $.model.closed.includes(key);
+      if (open === !isClosed) return $;
+      const closed = open
+        ? $.model.closed.filter((item) => item !== key)
+        : [...$.model.closed, key];
+      const next = $.evolve({ closed });
+      const write = keepClosed($.props, closed);
+      return write ? next.run(write) : next;
+    },
+    FocusedRow: ($, { key }) =>
+      $.model.focused === key ? $ : $.evolve({ focused: key }),
+    BlurredRow: ($, { key }) =>
+      $.model.focused === key ? $.evolve({ focused: null }) : $,
     ClickedLocation: ($, { key, text }) =>
       $.run(
         Navigate.make({
@@ -456,16 +428,13 @@ export const CallDiff = Html.component({
     const { meta, groups } = capture;
     const rows = groups.flatMap(({ root, children }) => [root, ...children]);
     const roots = groups.length;
+    const closedSet = new Set(model.closed);
+    const expand = groups.some(({ root }) => closedSet.has(root.key));
     return drawRoot(h, (root) =>
       root.children(
         h.div
           .key("tools")
           .class("lf-call-tools")
-          .onMount(
-            FollowFolds({ capture }).pipe(
-              Mount.map((expand) => CallDiffMessage.SyncedExpand({ expand })),
-            ),
-          )
           .children(
             // The counts are an account of the tree, not words the page holds, so
             // `data-lf-gen` takes them out of the version diff and makes each its own
@@ -482,11 +451,11 @@ export const CallDiff = Html.component({
                   "symbol",
                   "lf-call-toggle",
                   roots === 1
-                    ? `${model.expand ? "Expand" : "Collapse"} call tree`
-                    : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
+                    ? `${expand ? "Expand" : "Collapse"} call tree`
+                    : `${expand ? "Expand" : "Collapse"} all ${roots} call trees`,
                   {
                     key: "fold-all",
-                    action: model.expand ? "expand-all" : "collapse-all",
+                    action: expand ? "expand-all" : "collapse-all",
                   },
                   (press) => press.on("click", CallDiffMessage.ClickedToggleAll()),
                 )
@@ -516,13 +485,11 @@ export const CallDiff = Html.component({
             : null,
           h.details
             .key(`group:${root.key}`)
-            .ref(GroupRef.at(root.key))
             .class("lf-call-group")
-            .attr("data-lf-open-key", root.key)
-            // Every root opens as it arrives, and Leaf restores the fold the tab
-            // kept before it paints; no draw writes `open` again.
-            .attr("open", "")
-            .on("toggle", CallDiffMessage.ToggledGroup())
+            .open(!closedSet.has(root.key))
+            .on("toggle", ({ open }) =>
+              CallDiffMessage.ToggledGroup({ key: root.key, open }),
+            )
             .children(
               h.summary
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
@@ -542,4 +509,4 @@ export const CallDiff = Html.component({
   },
 });
 
-export default defineWidget("lf-call-diff", CallDiff);
+export default defineWidget("lf-call-diff", CallDiff, { kept: ["closed"] });

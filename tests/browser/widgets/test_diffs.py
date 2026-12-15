@@ -25,7 +25,6 @@ from render_harness import (
     consume_browser_errors,
     displayed,
     expect_panel_says,
-    expect_preview_words,
     hold_routes,
     leaf_page,
     open_page,
@@ -1349,7 +1348,9 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     told(page)
     rendered(page)
     head = page.locator("lf-diff .lf-diff-head").first
-    expect_preview_words(head, path)
+    page.mouse.move(2, 2)
+    head.hover()
+    expect(head).to_have_attribute("title", path)
 
     # A changed source path can retain exactly the old clipped width. Its title
     # must follow the new identity even when no size changes and the disclosure stays.
@@ -1366,7 +1367,9 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
         )
         told(page)
         rendered(page)
-        expect_preview_words(head, f"{source} → {path}")
+        page.mouse.move(2, 2)
+        head.hover()
+        expect(head).to_have_attribute("title", f"{source} → {path}")
         assert head.evaluate("node => node === window.retainedDiffHead")
 
 
@@ -2216,7 +2219,9 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         assert head["arrow"]["right"] < head["path"]["right"], head
     else:
         assert not head["bases"][0]["cut"], head
-    expect(page.locator("lf-diff .lf-diff-head")).to_have_attribute(
+    head_row = page.locator("lf-diff .lf-diff-head")
+    head_row.dispatch_event("pointerenter")
+    expect(head_row).to_have_attribute(
         "title", f"{previous} → {path}" if renamed else path
     )
 
@@ -2241,9 +2246,13 @@ def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
     )
     resized(page, 390, 844)
     long, short = (page.locator("lf-diff .lf-diff-head").nth(n) for n in (0, 1))
+    long.hover()
     expect(long).to_have_attribute("title", path)
+    short.hover()
     assert short.get_attribute("title") is None
     resized(page, 1400, 844)
+    page.mouse.move(2, 2)
+    long.hover()
     expect(long).not_to_have_attribute("title", path)
 
 
@@ -2291,10 +2300,10 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     page.keyboard.press("Enter")
     expect(note).to_be_visible()
     expect(page.locator("lf-diff [data-line]")).to_have_count(3)
-    # Each note stands in an outlet of its own under its line.
+    # Each note stands directly under its line.
     placement = page.locator("lf-diff-note").evaluate_all("""notes => notes.map(note => ({
       id: note.id,
-      datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
+      datum: note.previousElementSibling
         ?.querySelector('[data-lf-datum]')?.dataset.lfDatum,
       width: note.getBoundingClientRect().width,
       reader: note.closest('code').getBoundingClientRect().width,
@@ -2338,7 +2347,7 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     )
     told(page)
     rendered(page)
-    expect(page.locator(".lf-diff-note-outlet:has(> #new-note)")).to_have_attribute(
+    expect(note).to_have_attribute(
         "data-lf-unmatched", "app.py · new 2 — line unavailable"
     )
     expect(note).to_be_visible()

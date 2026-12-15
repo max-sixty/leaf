@@ -975,23 +975,30 @@ const BindEditor = Mount.makeStream(
         const kept = new Map                  ();
         let current = args;
         let jumped                = null;
+        let centredJump = false;
         const editor = createEditor(node, {
           text: args.adoptions[args.binding]?.text ?? "",
           filename: args.name,
           keys: args.keys,
           readOnly: args.readOnly,
-          onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
+          onChange: (text) => {
+            centredJump = false;
+            send(Msg.Typed({ binding: current.binding, text }));
+          },
         });
         for (const [binding, recovery] of Object.entries(args.adoptions)) {
           if (binding !== args.binding) kept.set(binding, editor.keep(recovery.text));
         }
-        const returnToEditor = () => {
+        const returnToEditor = (reveal = true) => {
           focusDestination(editor.contentDOM, "return");
-          editor.revealCaret();
+          if (reveal) editor.revealCaret();
         };
 
+        // `anchor-travel` may focus `view` both when travel starts and when landing
+        // settles, so keep `centredJump` across both landings until another jump, file
+        // switch, return or edit replaces it.
         const stopLanding = onCurrentLocation((at) => {
-          if (at && at === view) returnToEditor();
+          if (at && at === view) returnToEditor(!centredJump);
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -1004,6 +1011,7 @@ const BindEditor = Mount.makeStream(
           Effect.sync(() => {
             const { binding: shown } = next;
             if (current.binding !== shown) {
+              centredJump = false;
               kept.set(current.binding, editor.suspend());
               editor.resume(
                 kept.get(shown) ?? null,
@@ -1028,10 +1036,15 @@ const BindEditor = Mount.makeStream(
             editor.readOnly = next.readOnly;
             editor.placeholder = next.placeholder;
             editor.setLabel(next.name);
-            if (next.returned !== null && current.returned !== next.returned)
+            if (next.returned !== null && current.returned !== next.returned) {
+              centredJump = false;
               returnToEditor();
+            }
             if (next.jump && next.jump.id !== jumped) {
               jumped = next.jump.id;
+              // Skip the landing's nearest-edge reveal when `goToLine` just queued a
+              // centred scroll for this jump.
+              centredJump = Boolean(next.jump.line && next.ready);
               if (next.jump.line && next.ready) editor.goToLine(next.jump.line);
               send(Msg.Jumped({ id: jumped }));
             }

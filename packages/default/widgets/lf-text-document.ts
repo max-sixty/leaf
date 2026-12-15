@@ -79,7 +79,19 @@
  *   out of date, and the line length it measures for `update`.
  *
  * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
- * stands. */
+ * stands.
+ *
+ * Rejected simpler alternatives (maintainer decision):
+ * - Dropping the JS `pre-wrap` height simulator (`lineColumns`, `rowLines`, `forget()`,
+ *   ~135 LOC) in favour of `1lh`/row estimates or `white-space: pre` horizontal scroll
+ *   was rejected: `1lh`/row underestimates wrapped `content-visibility: auto` chunks so
+ *   single-shot `End` / scrollbar jumps stop short as skipped runs expand, and switching
+ *   plain-text listings to horizontal scroll degrades wrapped document reading. Revisit if
+ *   browsers keep wrapped `contain-intrinsic-block-size` or virtualized scrolling accurate
+ *   without JS estimation.
+ * - Dropping `holdSource` / `firstBox` (~70 LOC) was rejected: switching Preview ↔ Source
+ *   should not shift content below the document or flicker the "Show all" control. Revisit
+ *   only if Preview/Source tabs stop sharing flow with surrounding prose. */
 import {
   Atom,
   Command,

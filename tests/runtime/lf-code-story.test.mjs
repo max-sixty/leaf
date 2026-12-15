@@ -9,8 +9,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Code,
@@ -157,11 +156,6 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     $modules: { "lf-code-held": true },
   });
   defineTestWidget("lf-code-held", Component.provide(Code, coloring));
-  const tick = async () => {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await afterDraw(() => {});
-  };
   for (const outcome of ["colored", "failed"]) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -169,7 +163,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     tpl.innerHTML = `<lf-code-held id="code-${outcome}" class="language-python"><pre>${outcome} = 1</pre></lf-code-held>`;
     const tree = mountTree(host, walkSource(tpl.content));
     try {
-      await tick();
+      await drawSettled();
       const block = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
       assert.equal(block.querySelector(".lf-code-source"), null);
       assert.equal(block.hasAttribute("data-lf-rendered"), false);
@@ -187,13 +181,13 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
             { text: " = 1", style: "" },
           ],
         ]);
-        await tick();
+        await drawSettled();
         assert.equal(block.querySelector("[data-lf-syn]")?.textContent, "colored");
         assert.equal(block.hasAttribute("data-lf-rendered"), true);
         assert.equal(renderingState().preparationsSettled, true);
       } else {
         loading.reject(new Error("no grammar"));
-        await tick();
+        await drawSettled();
         // The failure view draws its own `<lf-code-held>`.
         const failed = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
         assert.equal(failed.querySelector("[data-lf-syn]"), null);

@@ -17,8 +17,7 @@ import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -98,12 +97,6 @@ const PlaygroundProbe = Html.component({
 
 defineTestWidget("lf-pg-probe", PlaygroundProbe);
 
-const settled = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await afterDraw(() => {});
-};
-
 let nextProbe = 0;
 /** Mount a playground written as `markup` via `AuthoredTree` + `Seat`, with an optional
  *  `PlaygroundShare` probe child so tests inspect live `{ values, instruction }` and send
@@ -124,7 +117,7 @@ async function playground(id, markup, attrs = "") {
   const tpl = document.createElement("template");
   tpl.innerHTML = `<lf-playground id="${id}" ${attrs}>${markup}<lf-pg-probe id="${probeId}"></lf-pg-probe></lf-playground>`;
   const tree = mountTree(container, walkSource(tpl.content));
-  await settled();
+  await drawSettled();
   const host = /** @type {HTMLElement} */ (container.querySelector(`#${id}`));
   return {
     container,
@@ -185,14 +178,14 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
   try {
     pg1.probe().send(ProbeMsg.SetSlices({ slices }));
     pg2.probe().send(ProbeMsg.SetSlices({ slices }));
-    await settled();
+    await drawSettled();
     const input1 = /** @type {HTMLInputElement} */ (
       pg1.host.querySelector('input[name="title"]')
     );
     input1.value = "Draft words";
     input1.dispatchEvent(new Event("input", { bubbles: true }));
     pg1.probe().send(ProbeMsg.SetValues({ values: { region: "us" } }));
-    await settled();
+    await drawSettled();
     assert.deepEqual(pg2.probe().values, { title: "Draft words", region: "us" });
     assert.equal(
       /** @type {HTMLInputElement} */ (pg2.host.querySelector('input[name="title"]'))
@@ -204,7 +197,7 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
     const remounted = await playground("carried-edit", markup);
     try {
       remounted.probe().send(ProbeMsg.SetSlices({ slices }));
-      await settled();
+      await drawSettled();
       assert.deepEqual(remounted.probe().values, {
         title: "Draft words",
         region: "us",
@@ -238,22 +231,22 @@ test("a descendant widget's PlaygroundShare contract round-trips slices, values,
         },
       }),
     );
-    await settled();
+    await drawSettled();
     pg.probe().send(ProbeMsg.SetValues({ values: { a: 3 } }));
-    await settled();
+    await drawSettled();
     const { values } = pg.probe();
     pg.probe().send(ProbeMsg.SetValues({ values }));
-    await settled();
+    await drawSettled();
     assert.deepEqual(pg.probe().values, { a: 3, b: 2 });
     pg.probe().send(
       ProbeMsg.SetSlices({
         slices: { a: { default: 1, editor: "editor" } },
       }),
     );
-    await settled();
+    await drawSettled();
     assert.deepEqual(pg.probe().values, { a: 3 });
     pg.probe().send(ProbeMsg.SetInstruction({ text: "Use a." }));
-    await settled();
+    await drawSettled();
     assert.equal(pg.probe().instruction, "Use a.");
     assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "Use a.");
   } finally {
@@ -306,7 +299,7 @@ test("a reading follows its field while a descendant widget writes the instructi
     field.value = "1.5";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     pg.probe().send(ProbeMsg.SetInstruction({ text: "Use q 1.5." }));
-    await settled();
+    await drawSettled();
     assert.equal(pg.host.querySelector('aside output[for="q"]')?.textContent, "1.5");
     assert.equal(
       pg.host.querySelector("lf-playground-output")?.textContent,
@@ -332,10 +325,10 @@ test("an instruction update reaches the output when page-authored buttons sit in
   );
   try {
     pg.probe().send(ProbeMsg.SetInstruction({ text: "first" }));
-    await settled();
+    await drawSettled();
     assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "first");
     pg.probe().send(ProbeMsg.SetInstruction({ text: "second" }));
-    await settled();
+    await drawSettled();
     assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "second");
     assert.equal(pg.host.querySelector("#moved-buttons-after")?.textContent, "After");
   } finally {
@@ -376,7 +369,7 @@ test("same-named button does not shadow a field, clearing instruction restores a
     );
     toneInput.value = "loud";
     toneInput.dispatchEvent(new Event("input", { bubbles: true }));
-    await settled();
+    await drawSettled();
     assert.equal(pg.probe().values.tone, "loud");
     assert.equal(toneInput.value, "loud");
 
@@ -389,25 +382,25 @@ test("same-named button does not shadow a field, clearing instruction restores a
 
     // #2: clicking a candidate's body selects its radio, a gloss on its name included.
     /** @type {HTMLElement} */ (pg.host.querySelector("#cand-b-body")).click();
-    await settled();
+    await drawSettled();
     assert.equal(pg.probe().values.design, "b");
     /** @type {HTMLElement} */ (pg.host.querySelector("#cand-a-body")).click();
-    await settled();
+    await drawSettled();
     assert.equal(pg.probe().values.design, "a");
     // Clicking outside a descendant fieldset must not select a radio inside that fieldset.
     /** @type {HTMLElement} */ (pg.host.querySelector("#outside-fieldset")).click();
-    await settled();
+    await drawSettled();
     assert.equal(pg.probe().values.mode, "y");
 
     // #6: setting instruction to null restores authored template and live <output for> readings.
     pg.probe().send(ProbeMsg.SetInstruction({ text: "Custom script instruction." }));
-    await settled();
+    await drawSettled();
     assert.equal(
       pg.host.querySelector("lf-playground-output")?.textContent,
       "Custom script instruction.",
     );
     pg.probe().send(ProbeMsg.SetInstruction({ text: null }));
-    await settled();
+    await drawSettled();
     assert.equal(
       pg.host.querySelector("lf-playground-output")?.textContent,
       "Use loud on a.",
@@ -538,7 +531,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
       }),
     );
     pg.probe().send(ProbeMsg.SetInstruction({ text: "Apply urgent error filter." }));
-    await settled();
+    await drawSettled();
     await whenArrived();
     assert.deepEqual(pg.probe().values, {
       tone: "calm",
@@ -558,7 +551,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     );
     assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
     presetButton?.click();
-    await settled();
+    await drawSettled();
     assert.deepEqual(pg.probe().values, {
       tone: "urgent",
       filters: { level: "error" },
@@ -568,7 +561,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
 
     // Mutating the slice clears `aria-pressed`.
     pg.probe().send(ProbeMsg.SetValues({ values: { filters: { level: "warn" } } }));
-    await settled();
+    await drawSettled();
     assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
   } finally {
     document.body.removeEventListener("error", onSetupError);
@@ -640,7 +633,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     <p>Preview</p>`,
   );
   try {
-    await settled();
+    await drawSettled();
     assert.ok(badErrors.some((err) => err instanceof SyntaxError));
   } finally {
     document.body.removeEventListener("error", onBadError);
@@ -694,7 +687,7 @@ test("a quoted playground's fields join no form, so a value its share sets reach
   </lf-playground></lf-sample>`;
   const tree = mountTree(container, walkSource(tpl.content));
   try {
-    await settled();
+    await drawSettled();
     const field = /** @type {HTMLInputElement} */ (
       container.querySelector('input[name="tone"]')
     );
@@ -703,7 +696,7 @@ test("a quoted playground's fields join no form, so a value its share sets reach
     const probe = probes.get("quoted-share-probe");
     assert.ok(probe, "the quoted playground's probe mounted");
     probe.send(ProbeMsg.SetValues({ values: { tone: "loud" } }));
-    await settled();
+    await drawSettled();
     assert.equal(container.querySelector("output")?.textContent, "loud");
     assert.equal(field.value, "loud");
   } finally {

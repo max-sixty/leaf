@@ -16,6 +16,7 @@ import {
 } from "/runtime/annotations/composing/input.js";
 import { syncInput } from "/runtime/records/composition-input.js";
 import { Errors } from "/runtime/transport/errors.js";
+import { EditorSessions } from "/runtime/records/editor-sessions.js";
 import { getService } from "/runtime/base/document-context.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
@@ -641,7 +642,7 @@ test("holdsDraftWith and writesInWith evaluated before wireInput follow edits an
   assert.equal(readAtom(writing), true);
 });
 
-test("mounting writingAtom holds a shared dictation atom across a macrotask handoff and cancels once released", async (t) => {
+test("a dictation listens on while an owner carries its session from one box to the next, and stops once the last box goes", async (t) => {
   const recognizers = [];
   const previous = globalThis.SpeechRecognition;
   globalThis.SpeechRecognition = class {
@@ -662,7 +663,8 @@ test("mounting writingAtom holds a shared dictation atom across a macrotask hand
     globalThis.SpeechRecognition = previous;
   });
 
-  const mountBox = (dictationKey) => {
+  const session = "reply:handoff-test";
+  const mountBox = () => {
     const row = document.createElement("div");
     const input = document.createElement("textarea");
     input.restartHistory = () => {};
@@ -674,7 +676,7 @@ test("mounting writingAtom holds a shared dictation atom across a macrotask hand
     const sync = wireInput(input, {
       hint: "Reply",
       sends: "send",
-      dictationKey,
+      session,
       save: () => {},
       send: () => {},
     });
@@ -682,7 +684,7 @@ test("mounting writingAtom holds a shared dictation atom across a macrotask hand
     return { row, input, sync };
   };
 
-  const first = mountBox("reply:handoff-test");
+  const first = mountBox();
   t.after(() => first.row.remove());
   await drawn();
   first.row.querySelector(".lf-compose-dictate").click();
@@ -690,24 +692,26 @@ test("mounting writingAtom holds a shared dictation atom across a macrotask hand
   assert.equal(recognizers.length, 1);
   assert.equal(recognizers[0].aborted, false);
 
-  // Hold via writingAtom (as holdReplyCompositions does), remove surface 1, and cross a
-  // macrotask boundary: the shared dictation atom must stay mounted and listening.
-  const releaseHold = documentRuntime.registry.mount(first.sync.writingAtom);
-  t.after(releaseHold);
+  // An owner carries the session, as a thread pass does, while the first box goes and
+  // across a task: the dictation goes on listening.
+  const sessions = getService(EditorSessions);
+  const letGo = sessions.keep(session);
+  t.after(letGo);
   first.row.remove();
   await drawn();
   assert.equal(recognizers[0].aborted, false);
 
-  // Surface 2 mounts on the same key and takes over; releasing the hold keeps listening.
-  const second = mountBox("reply:handoff-test");
+  // The second box presents the session, and the owner letting go keeps it listening.
+  const second = mountBox();
   t.after(() => second.row.remove());
   await drawn();
-  releaseHold();
+  letGo();
   await drawn();
   assert.equal(recognizers[0].aborted, false);
 
-  // Removing surface 2 leaves zero subscribers, so Effect's finalizer aborts recognition.
+  // The last box going, with nothing carrying the session on, stops it.
   second.row.remove();
   await drawn();
   assert.equal(recognizers[0].aborted, true);
+  sessions.end(session);
 });

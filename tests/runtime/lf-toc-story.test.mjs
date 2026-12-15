@@ -11,8 +11,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
@@ -26,13 +25,6 @@ import {
   TocOutlineAtom,
   TocSearch,
 } from "../../packages/default/widgets/lf-toc.js";
-
-const task = () => new Promise((resolve) => setTimeout(resolve));
-const settle = async () => {
-  await afterDraw(() => {});
-  await task();
-  await afterDraw(() => {});
-};
 
 /** @param {string} markup */
 const parseNodes = (markup) => {
@@ -73,23 +65,23 @@ test("the contents the reader opened stay open when the element leaves and comes
       container.querySelector("lf-toc details.lf-toc-disclosure")
     );
 
-  await settle();
+  await drawSettled();
   const first = disclosure();
   assert.equal(first.open, false);
   first.open = true;
-  await settle();
+  await drawSettled();
   // A thread view that closes takes the element away; one that opens again, in a
   // later task, mounts it anew and restores the kept fold from `Kept`.
   nodes = reviseSource(nodes, parseNodes(withoutToc), { held: null, arriving: null });
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
-  await settle();
+  await drawSettled();
   assert.equal(container.querySelector("lf-toc"), null);
 
   nodes = reviseSource(nodes, parseNodes(withToc), { held: null, arriving: null });
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
-  await settle();
+  await drawSettled();
   assert.notEqual(disclosure(), first);
   assert.equal(disclosure().open, true);
 });
@@ -185,7 +177,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     documentRuntime.registry.set(pageSourceAtom, []);
   });
 
-  await settle();
+  await drawSettled();
   const main = /** @type {HTMLElement} */ (container.querySelector("main"));
   const toc = () => /** @type {HTMLElement} */ (main.querySelector("lf-toc"));
 
@@ -228,7 +220,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: -1,
     matches: [],
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), [null, null, null]);
 
   // First streaming slice publishes matches 0..1; second slice appends match 2.
@@ -240,7 +232,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 0,
     matches: firstSlice,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, null]);
 
   publishPageSearch({
@@ -250,7 +242,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 0,
     matches,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping within First (match 0 -> 1) keeps First active without changing rows.
@@ -261,7 +253,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 1,
     matches,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping to match 2 moves active to Third.
@@ -272,7 +264,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 2,
     matches,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["match", null, "active"]);
 
   // Adding a heading while search is open updates the outline rows.
@@ -283,7 +275,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["match", null, "active", null]);
 
   // A revision that recreates a section unchanged leaves the rows as they were, and
@@ -304,7 +296,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
-  await settle();
+  await drawSettled();
   const recreated = /** @type {Element} */ (main.querySelector("#s3"));
   assert.notEqual(recreated, thirdBefore);
 
@@ -326,11 +318,11 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
       range(recreated.querySelector("p")?.firstChild, 6, 7),
     ]),
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), [null, "active", "match", null]);
 
   // Closing search clears every match mark.
   publishPageSearch(EMPTY_PAGE_SEARCH);
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), [null, null, null, null]);
 });

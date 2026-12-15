@@ -2,7 +2,7 @@
    presentation (`deferredArrival`), and the events startup dispatches to present the
    page (`PRESENTATION`, `PAGE_INTERFACE`). The marks the runtime paints onto
    page-owned elements are stamped as Leaf's root draws them (readings/authored-tree.js,
-   `computeDeclaredMarks`); its quiet words live in records/native-content.js.
+   `computeDeclaredMarks`).
 
    The page has three readiness facts, all three written on `body` rather than on the
    root element. A reader waiting on the root sees an empty `dataset` forever, with every

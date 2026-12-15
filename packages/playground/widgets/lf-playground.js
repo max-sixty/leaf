@@ -1419,9 +1419,9 @@ const showing = (host             , args          , changes                     
           if (reset) keeps(reset, ACTION, "reset");
         }
         if (submit) {
-          // Empty `form=""` detaches the button from both `ownForm` and any ancestor
-          // `<form>`, so Enter in neither playground fields nor outer page forms
-          // implicitly clicks it.
+          // Empty `form=""` detaches the button from both the playground's own form and
+          // any ancestor `<form>`, so Enter in neither playground fields nor outer page
+          // forms implicitly clicks it.
           keeps(submit, "form", "");
           keeps(submit, "aria-disabled", next.choosable ? null : "true");
           keeps(submit, "data-lf-room", next.submitRoom);

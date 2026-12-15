@@ -30,7 +30,8 @@
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { leavePageModes } from "../dom/page-modes.js";
-import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
+import { standsOnPage } from "../records/thread/replies.js";
+import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
 import { excerptWords, labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
@@ -200,7 +201,7 @@ export const inventoryReading = (get          ) => {
   const putAway = get(putAwayDraftsAtom);
   return {
     threads,
-    replies: get(replySessionsAtom),
+    replies: get(engagedAtom),
     seated: get(seatedThreadsAtom),
     drafts: get(draftsAtom),
     putAway,
@@ -520,7 +521,7 @@ export function createAnnotationInventory({
   const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map                  ();
     const state = get(threadStateAtom);
-    const replies = get(replySessionsAtom);
+    const replies = get(engagedAtom);
     const drafted = draftedThreads(get(draftsAtom), state);
     for (const thread of state.collection.threads) {
       if (!standsOnPage(thread, replies, drafted)) continue;

@@ -78,7 +78,8 @@ import {
   threadNamed,
   threadStateAtom,
 } from "../records/thread/state.js";
-import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
+import { standsOnPage } from "../records/thread/replies.js";
+import { engagedAtom } from "../records/editor-sessions.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import {
   byRenderedOrder,
@@ -137,7 +138,7 @@ function walkStops(): Stops {
   const drafts: Stops["drafts"] = new Map();
   const state = readAtom(threadStateAtom);
   const listed = readAtom(draftsAtom);
-  const replies = readAtom(replySessionsAtom);
+  const replies = readAtom(engagedAtom);
   const drafted = draftedThreads(listed, state);
   for (const draft of listed) {
     const anchor = draftAnchor(draft);

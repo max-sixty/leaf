@@ -126,11 +126,11 @@ import { arrivedControls, pendingRestoration, retarget } from "../records/histor
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";
 import { readAtom, stateOf } from "../base/state-atom.js";
-import { restoreReplyEditing } from "../records/thread/replies.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
 import { LayerClient } from "../transport/layer-client.js";
+import { EditorSessions } from "../records/editor-sessions.js";
 import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
@@ -210,9 +210,9 @@ export function createVersionContinuity({
     if (!mayRestore()) return;
     if (restoreDraftEditing(draftEditing, focused(readAtom))) return;
     const input = replyThread
-      ? await restoreReplyEditing(draftEditing, async () => {
+      ? await continueReply(draftEditing.context, async () => {
           // Mechanical recovery changes which settled discussion currently stands.
-          // Present that session before its route reads the annotation directory.
+          // Present that writing before its route reads the annotation directory.
           await refreshThread();
           return mayRestore()
             ? replyDestination(replyThread, openThread, mayRestore, {
@@ -224,6 +224,25 @@ export function createVersionContinuity({
     if (!replyThread && input)
       mayRestore.handoff(() => focusDestination(input, "return"));
     if (mayRestore()) restoreDraftEditing(draftEditing, input);
+  }
+
+  // A revision carries the reply the user was writing: their writing there stands
+  // through the route's awaited landing (records/editor-sessions.js, `engage`), then
+  // goes on where a box presents the reply, and ends where none does.
+  async function continueReply(context        , land                               ) {
+    const sessions = getService(EditorSessions);
+    const begunHere = !sessions.engaged(context);
+    if (begunHere) sessions.engage(context);
+    try {
+      return await land();
+    } finally {
+      if (
+        begunHere &&
+        sessions.engaged(context) &&
+        !sessions.field(context)?.isConnected
+      )
+        sessions.end(context);
+    }
   }
 
   // ---------- reading continuity across a replacement ----------

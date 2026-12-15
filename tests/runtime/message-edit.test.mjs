@@ -101,7 +101,7 @@ const ending = (id, said) => ({
 // The user rewrites the message `id` to `text` and presses Discard.
 async function discard(id, text, said = "Original words") {
   editing.openRewrite(id, "surface", "thread-1");
-  editing.saveRewrite(id, text, "revision-1");
+  editing.saveRewrite(id, text, said, "revision-1");
   editing.discardRewrite(ending(id, said));
   assert.equal(loadDraft(rewriteContext(id)), null);
 }
@@ -110,7 +110,7 @@ async function discard(id, text, said = "Original words") {
  *  message's view draws it (transcript.js), until the test ends or it goes. */
 const rewriteBox = (t, id) => {
   const said = "Original words";
-  const field = mountField(t, editing.rewriteField(id, said, said, true));
+  const field = mountField(t, editing.rewriteField(id, said, "revision-1", said, true));
   return { ...field, input: field.editor() };
 };
 

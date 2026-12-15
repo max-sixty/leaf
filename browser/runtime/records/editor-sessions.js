@@ -65,6 +65,7 @@ import { Notifications } from "../transport/notifications.js";
 
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
 import { activeDraftRecord, draftAtom, draftHasContent, saveDraft } from "./drafts.js";
+
 import { THREAD, threadPart } from "./thread/selectors.js";
 
 /** What a field holds as data another field takes up: its words, with whatever else its
@@ -85,11 +86,16 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 
 /** What a session is keyed by: a draft's or the comment box's name. */
 
+/** What a box shows while its draft holds nothing (`text`), and what a draft started
+ *  from those words keeps beside them (`payload`, records/drafts.js): a rewrite shows
+ *  its message's words, and a draft started from them keeps the message revision they
+ *  come from. */
+
 /** A field presenting a session: the field, the draft it writes, which an error about
  *  an upload into it is about (transport/errors.js), what its box holds while that
- *  draft holds nothing (`blank`, as a rewrite holds its message's words), and how it
- *  puts on its draft the pictures an upload brought, as a step of the box's history,
- *  showing the newest while the user's word on seeing it stands (`mayReveal`). */
+ *  draft holds nothing (`blank`), and how it puts on its draft the pictures an upload
+ *  brought, as a step of the box's history, showing the newest while the user's word on
+ *  seeing it stands (`mayReveal`). */
 
 
 
@@ -455,16 +461,14 @@ export class EditorSessions extends Context.Service
         },
       );
 
-      // What the box `at` holds on its draft, which words and pictures that come while
-      // no box shows the session join: the draft's, else the box's blank.
+      // What the box `at` holds on its draft: the draft's words and payload, else its
+      // blank. Words and pictures that come while no box shows the session join these,
+      // so a draft they start keeps what the box's owner keeps beside its words, as a
+      // rewrite keeps the message revision its words come from.
       const drafted = (at              ) => {
         if (!at.draft) return null;
-        const record = activeDraftRecord(at.draft);
-        return {
-          draft: at.draft,
-          record,
-          ...readAttachedMedia(record?.text ?? at.blank),
-        };
+        const { text, payload } = activeDraftRecord(at.draft) ?? at.blank;
+        return { draft: at.draft, payload, ...readAttachedMedia(text) };
       };
 
       // ---------- uploads ----------
@@ -541,7 +545,7 @@ export class EditorSessions extends Context.Service
                 saveDraft(
                   held.draft,
                   writeAttachedMedia(held.text, [...held.paths, ...paths]),
-                  held.record?.payload,
+                  held.payload,
                 );
               }
               notifications.announce(
@@ -593,11 +597,7 @@ export class EditorSessions extends Context.Service
           return false;
         }
         dictation.unshown ??= held.text;
-        saveDraft(
-          held.draft,
-          writeAttachedMedia(words, held.paths),
-          held.record?.payload,
-        );
+        saveDraft(held.draft, writeAttachedMedia(words, held.paths), held.payload);
         return true;
       };
       const stopUnshown = (session         ) => {

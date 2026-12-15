@@ -122,7 +122,7 @@ import {
   saveRewrite,
   sendRewrite,
 } from "./message-edit.js";
-import { CommentField } from "../comment-field.js";
+import { CommentField, SeatedSendHeld } from "../comment-field.js";
 import { draftAtom, rewriteContext } from "../drafts.js";
 import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { messageLink } from "./address.js";
@@ -832,7 +832,7 @@ const Rewriting = Command.make(
         void sendRewrite(ending, raw, base, (text, options) =>
           commands.reply.actions.edit(thread, id, text, options),
         );
-      if (act === "edit") saveRewrite(id, value, base);
+      if (act === "edit") saveRewrite(id, value, said, base);
       else if (act === "send") send(value);
       else if (act === "keep") keepRewrite(ending);
       else if (act === "discard") discardRewrite(ending);
@@ -871,8 +871,9 @@ function rewriteControls(
   message                ,
   words        ,
   editScope        ,
+  held         ,
 ) {
-  const field = rewriteField(message.id, message.body.text, words, false);
+  const field = rewriteField(message.id, message.body.text, message.base, words, false);
   const label = field.sends === "delete" ? "Delete" : "Save";
   return [
     KeyScopeHere(h, {
@@ -910,7 +911,7 @@ function rewriteControls(
       (press) =>
         press
           .attr("aria-label", label)
-          .attr("aria-disabled", "false")
+          .attr("aria-disabled", held ? "true" : "false")
           .attr("data-lf-tone", "accent")
           .attr("aria-keyshortcuts", ariaKeys(["Enter", "Mod+Enter", "Mod+s"]) ?? "")
           .attr("data-lf-session", field.draft)
@@ -926,6 +927,7 @@ function controlsView(
   { palette, reacting }                                        ,
   editScope        ,
   words        ,
+  held         ,
 ) {
   const { markdown } = message;
   if (editing)
@@ -938,7 +940,7 @@ function controlsView(
           .class("lf-msg-edit-actions")
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
-          .children(rewriteControls(h, message, words, editScope)),
+          .children(rewriteControls(h, message, words, editScope, held)),
       );
   return h.span
     .key("controls")
@@ -1176,6 +1178,13 @@ export const ThreadMessage = Html.component({
       select: (_model, { message }) =>
         message.editable ? rewriteContext(message.id) : "",
     },
+    // Whether a press of the rewrite's Save would send nothing now, which Save then
+    // says (records/comment-field.js, `SeatedSendHeld`).
+    saveHeld: {
+      provider: SeatedSendHeld,
+      select: (_model, { message }) =>
+        message.editable ? rewriteContext(message.id) : "",
+    },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
   },
@@ -1364,6 +1373,7 @@ export const ThreadMessage = Html.component({
               { palette, reacting: model.reacting },
               editScope(model.surface),
               rewriteWords,
+              h.reads.saveHeld,
             ),
           ),
       );
@@ -1402,6 +1412,7 @@ export const ThreadMessage = Html.component({
                       ...rewriteField(
                         message.id,
                         message.body.text,
+                        message.base,
                         rewriteWords,
                         commands.edit.hasPrevious(message.id),
                       ),

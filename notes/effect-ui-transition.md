@@ -142,6 +142,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   before the home releases the box, and the port sequences against Item 2's popovers
   (`selection.ts` options). Delete `wireInput` once `field-controller.ts`,
   `card.ts:488` (`replaceChildren(reply.node)`), and `primary-reader.ts` leave it.
+  - _Progress:_ `#9659` draws the options group's Another option field as `CommentField`
+    (`annotations/composing/comment-field.ts`), its first consumer: a package names its
+    widget and verb, and Leaf names the draft. The field takes only what that caller
+    uses; each later surface adds its own.
   - _Failure modes:_ Losing typed words on surface move or refused send; breaking IME
     composition; dropping `pagehide` resend or unload prompts when a failed save
     outlives its editor; breaking Tab-into vs. Tab-within an empty reply. Note

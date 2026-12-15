@@ -13,9 +13,7 @@
    `lf-draft`'s does, and its view writes them on the editor (`leaf-text`, bound as
    `TextField`), which ignores words equal to its own, so typing keeps its caret and
    history. Words a refusal gives back ahead of the box's own go in ahead of them, so
-   the caret and a selection stay in what the user has begun since. The draft keeps
-   pictures as image Markdown after the words, which the field shows in its shelf rather
-   than its words (records/media.js).
+   the caret and a selection stay in what the user has begun since.
 
    Enter on a physical keyboard sends, and a press on Send is that Enter pressed from
    the box, which puts the user back in it wherever the send didn't hand them on;
@@ -23,12 +21,8 @@
    field (`oneLine`), where Return sends everywhere. Mod+Enter is another route to send.
    An empty box keeps Send, grey and unavailable (`aria-disabled`).
 
-   A paste of an image uploads its bytes to the page's media where the box takes images,
-   and a box that takes none says so over its words (`refusesMedia`). The upload holds
-   the editor read-only, and the picture lands in the shelf once decoded, so its tile
-   draws at its size; completion leaves wherever the user has gone since. The page's
-   rendering waits on the upload until the draw that lands the picture (field-frame.js,
-   `HoldsUpload`).
+   The box takes no pictures: a paste of one says why over its words (`refusesMedia`),
+   and a paste of words alone is the editor's.
 
    An error about the box's draft (transport/errors.js), such as a refused send's whose
    words came back to it or an image it would not take, stands over the words and
@@ -55,22 +49,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
-import { describeFailure } from "../../lib/exception.js";
 import { listenEvents } from "../../lib/effect-helpers.js";
 import { ariaKeys, spell, submitBindings } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
-import {
-  readAttachedMedia,
-  scopedMediaUrl,
-  uploadImages,
-  writeAttachedMedia,
-} from "../../records/media.js";
-import { rememberWriting, shownIn, watchDraft } from "../../records/draft-editors.js";
+import { shownIn, watchDraft } from "../../records/draft-editors.js";
 import { loadDraft, widgetDraft } from "../../records/drafts.js";
-import { Notifications } from "../../transport/notifications.js";
-import { LayerClient } from "../../transport/layer-client.js";
 import { errorOver, Errors,                  } from "../../transport/errors.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import {                readAtom } from "../../base/state-atom.js";
@@ -114,8 +99,8 @@ const CommentFieldProps = Schema.Struct({
   sends: Schema.String,
   action: Schema.optional(Schema.String),
   sendClass: Schema.optional(Schema.String),
-  // Why the box takes no image, or null where it takes them.
-  refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
+  // Why the box takes no picture, which it says over its words when one is pasted.
+  refusesMedia: Schema.String,
   // What the box sends: any draft (`some`), or one with words beyond space (`words`).
   sendable: Schema.optional(Schema.Literals(["some", "words"])),
   oneLine: Schema.optional(Schema.Boolean),
@@ -123,20 +108,14 @@ const CommentFieldProps = Schema.Struct({
 
 
 const FieldModel = Schema.Struct({
-  // The draft's words and its pictures' paths, as the field shows them.
+  // The draft's words, as the field shows them.
   text: Schema.String,
-  media: Schema.Array(Schema.String),
   // Whether focus is in the editor.
   focused: Schema.Boolean,
   // Whether an input method holds unfinished words in the editor.
   composing: Schema.Boolean,
-  // Whether an image is uploading into the box.
-  uploading: Schema.Boolean,
 });
 
-
-// A picture pasted into the box.
-const Picture = Schema.instanceOf(window.Blob);
 
 const FieldMessage = UiSchema.TaggedEnum({
   TypedInEditor: { text: Schema.String },
@@ -145,13 +124,10 @@ const FieldMessage = UiSchema.TaggedEnum({
   LeftEditor: {},
   StartedComposing: {},
   EndedComposing: {},
-  PastedImages: { images: Schema.Array(Picture) },
-  LandedImages: { paths: Schema.Array(Schema.String) },
-  EndedUpload: {},
+  PastedPicture: {},
   CameBack: {},
   PressedSend: { alternate: Schema.Boolean },
   PressedCover: {},
-  PressedRemoveMedia: { index: Schema.Number },
   PressedKey: { command: Schema.String },
   PressedEnter: {},
   Ignored: {},
@@ -190,8 +166,6 @@ export const standsAtItsBox = (get          , error             ) => {
 // The name of the scope the box's words stand in, which the frame reports.
 const scopeOf = (draft        ) => `text-box:${draft}`;
 
-const valueOf = (model                               ) =>
-  writeAttachedMedia(model.text, model.media);
 const hasContent = (props       , raw        ) =>
   props.sendable === "words" ? Boolean(raw.trim()) : Boolean(raw);
 const sendBindings = (props       ) =>
@@ -253,26 +227,6 @@ class RefuseMedia extends Command.Service             ()("CommentField.refuseMed
   args: { draft: Schema.String, words: Schema.String },
 }) {}
 
-// Removing a picture is the user's own change, which keeps their place in the box.
-const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
-  Effect.gen(function* () {
-    yield* withEditor((editor) => {
-      rememberWriting(editor);
-      focusDestination(editor, "return");
-    });
-    return Component.noop;
-  }),
-);
-
-// The images' bytes go to the page's media, and the box lands them once they are
-// there and decoded, since one decoding after its tile draws grows the tile from its
-// empty size and moves the shelf without input: their paths, or null where they
-// didn't all get there. Attaching is the user coming back to the box, as an edit is.
-class Upload extends Command.Service        ()("CommentField.upload", {
-  args: { draft: Schema.String, images: Schema.Array(Picture) },
-  success: Schema.NullOr(Schema.Array(Schema.String)),
-}) {}
-
 const fieldServices = Layer.mergeAll(
   PassErrors.toLayer(
     Effect.gen(function* () {
@@ -287,41 +241,11 @@ const fieldServices = Layer.mergeAll(
         Effect.sync(() => errors.raiseError(words, { draft }));
     }),
   ),
-  Upload.toLayer(
-    Effect.gen(function* () {
-      const errors = yield* Errors;
-      const notifications = yield* Notifications;
-      const { uploadMedia } = yield* LayerClient;
-      return ({ draft, images }) =>
-        Effect.gen(function* () {
-          yield* withEditor(rememberWriting);
-          notifications.announce(
-            images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
-          );
-          return yield* Effect.promise(async () => {
-            try {
-              const paths = await uploadImages(images, uploadMedia);
-              if (!paths.every((path)                 => path !== null)) return null;
-              notifications.announce(
-                paths.length === 1 ? "Image added" : `${paths.length} images added`,
-              );
-              return paths;
-            } catch (error) {
-              errors.raiseError(`Could not add image — ${describeFailure(error)}`, {
-                draft,
-              });
-              return null;
-            }
-          });
-        });
-    }),
-  ),
 );
 
-// The editor: its words as the user types them, focus coming to it, an input method's
-// unfinished words, and pictures pasted into it, which the box takes before the editor
-// reads the paste as text. It stands for the draft among the page's boxes, so Resume
-// writing finds it and the draft's other changes reach it (records/draft-editors.js).
+// The editor: its words as the user types them and an input method's unfinished words.
+// It stands for the draft among the page's boxes, so Resume writing finds it and the
+// draft's other changes reach it (records/draft-editors.js).
 const FieldEditor = Mount.makeStream(
   "CommentField.editor",
   { args: { draft: Schema.String } },
@@ -359,7 +283,7 @@ const FieldEditor = Mount.makeStream(
           // those typed since (records/drafts.js, `tellDraft`), go in ahead of them,
           // leaving the caret, a selection and the history where the user had them;
           // the view then writes words the editor already holds.
-          if (prepended && value && opened(value).text === prepended + editor.value)
+          if (prepended && value === prepended + editor.value)
             editor.putAhead(prepended);
           send(FieldMessage.LoadedDraft({ value: value ?? "" }));
         },
@@ -372,16 +296,10 @@ const FieldEditor = Mount.makeStream(
 // The field
 // ---------------------------------------------------------------------------
 
-// The draft the field opens on, or takes up from elsewhere: its words and pictures.
-const opened = (value        ) => {
-  const { text, paths } = readAttachedMedia(value);
-  return { text, media: paths };
-};
-
 // The draft changed by the user: it goes to the owner, which keeps it.
 
-const edited = ($           , next                               ) =>
-  $.evolve(next).emit(CommentFieldEvent.Edited({ value: valueOf(next) }));
+const edited = ($           , text        ) =>
+  $.evolve({ text }).emit(CommentFieldEvent.Edited({ value: text }));
 
 // A send: one the box can make now goes to its owner, and a send key on an empty box
 // says the nothing out loud, since silence reads as a send that happened.
@@ -391,12 +309,12 @@ const sending = (
   error               ,
   alternate         ,
 ) => {
-  const raw = valueOf($.model);
+  const raw = $.model.text;
   if (error !== null)
     return $.run(PassErrors.make({ draft: props.draft }).pipe(Command.asNoop)).run(
       ToWordsEnd.make(),
     );
-  if (props.busy || $.model.uploading) return $;
+  if (props.busy) return $;
   if (!hasContent(props, raw))
     return $.run(
       Announce.make({ words: `Nothing to ${props.sends} — the box is empty` }).pipe(
@@ -428,55 +346,32 @@ const CommentFieldNoDeps = Html.component({
     advertises: AdvertisesKeys,
   },
 }).make({
-  init: ($) => {
-    const { text, media } = opened($.props.initialValue);
-    return {
-      text,
-      media,
-      focused: false,
-      composing: false,
-      uploading: false,
-    };
-  },
+  init: ($) => ({ text: $.props.initialValue, focused: false, composing: false }),
   update: {
-    TypedInEditor: ($, { text }) =>
-      text === $.model.text ? $ : edited($, { text, media: $.model.media }),
+    TypedInEditor: ($, { text }) => (text === $.model.text ? $ : edited($, text)),
     // A draft that comes from elsewhere is where the box's history stands rather than
     // a step in it; a value the box already holds is left as it is.
     LoadedDraft: ($, { value }) =>
-      value === valueOf($.model) ? $ : $.evolve(opened(value)),
+      value === $.model.text ? $ : $.evolve({ text: value }),
     FocusedEditor: ($) => $.evolve({ focused: true }),
     LeftEditor: ($) => $.evolve({ focused: false }),
     StartedComposing: ($) => $.evolve({ composing: true }),
     EndedComposing: ($) => $.evolve({ composing: false }),
-    PastedImages: ($, { images }) => {
+    // A pasted picture passes what covers the box, and where nothing did, the box says
+    // why it takes none.
+    PastedPicture: ($) => {
       const passed = $.run(
         PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop),
       );
-      if ($.props.busy || $.model.uploading || $.reads.error !== null) return passed;
-      const refused = $.props.refusesMedia ?? null;
-      if (refused !== null)
-        return passed.run(
-          RefuseMedia.make({ draft: $.props.draft, words: refused }).pipe(
-            Command.asNoop,
-          ),
-        );
-      return passed
-        .evolve({ uploading: true })
-        .run(
-          Upload.make({ draft: $.props.draft, images }).pipe(
-            Command.map((paths) =>
-              paths ? FieldMessage.LandedImages({ paths }) : FieldMessage.EndedUpload(),
-            ),
-          ),
-        );
+      return $.props.busy || $.reads.error !== null
+        ? passed
+        : passed.run(
+            RefuseMedia.make({
+              draft: $.props.draft,
+              words: $.props.refusesMedia,
+            }).pipe(Command.asNoop),
+          );
     },
-    LandedImages: ($, { paths }) =>
-      edited($.evolve({ uploading: false }), {
-        text: $.model.text,
-        media: [...$.model.media, ...paths],
-      }),
-    EndedUpload: ($) => $.evolve({ uploading: false }),
     CameBack: ($) =>
       $.reads.error === null
         ? $
@@ -487,11 +382,6 @@ const CommentFieldNoDeps = Html.component({
       $.run(PassErrors.make({ draft: $.props.draft }).pipe(Command.asNoop)).run(
         ToWordsEnd.make(),
       ),
-    PressedRemoveMedia: ($, { index }) =>
-      edited($, {
-        text: $.model.text,
-        media: $.model.media.filter((_, at) => at !== index),
-      }).run(KeepPlace.make()),
     PressedKey: ($, { command }) =>
       command === "text.send" ? sending($, $.props, $.reads.error, false) : $,
     PressedEnter: ($) => $.run(ToWordsEnd.make()),
@@ -500,7 +390,7 @@ const CommentFieldNoDeps = Html.component({
   view: (h, model) => {
     const props = h.props;
     const { error, shortcuts, advertises } = h.reads;
-    const raw = valueOf(model);
+    const raw = model.text;
     const hasWords = hasContent(props, raw);
     const sendKeys = advertises && model.focused ? sendKey(props) : "";
     const lineHint = sendKeys && lineKeyOf(props, sendKeys);
@@ -517,8 +407,7 @@ const CommentFieldNoDeps = Html.component({
       key: sendKeys,
       line: lineHint,
     };
-    const canSend =
-      !props.busy && !model.uploading && error === null && hasContent(props, raw);
+    const canSend = !props.busy && error === null && hasContent(props, raw);
     const bindings = sendBindings(props);
     const send            = {
       label: capitalized(props.sends),
@@ -556,19 +445,17 @@ const CommentFieldNoDeps = Html.component({
           send,
           words: hasWords,
           sentMedia: false,
-          uploading: model.uploading,
           dictation: null,
           error,
           alternate: null,
           drawing: null,
-          media: model.media.map((path) => scopedMediaUrl(path)),
+          media: [],
           keys: { box, leaves: false },
         },
         onEmit: {
           RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
           RequestedUncover: () => FieldMessage.PressedCover(),
-          RequestedRemoveMedia: ({ index }) =>
-            FieldMessage.PressedRemoveMedia({ index }),
+          RequestedRemoveMedia: () => FieldMessage.Ignored(),
           RequestedUndoStroke: () => FieldMessage.Ignored(),
           RequestedRemoveDrawing: () => FieldMessage.Ignored(),
           RequestedDictate: () => FieldMessage.Ignored(),
@@ -587,14 +474,11 @@ const CommentFieldNoDeps = Html.component({
               .attr("one-line", props.oneLine ? "" : undefined)
               .attr("placeholder", placeholder)
               .attr("aria-label", props.label ?? undefined)
-              .attr("aria-busy", model.uploading ? "true" : undefined)
               .attr(
                 "aria-keyshortcuts",
                 ariaKeys(Object.values(shortcuts).flat()) ?? undefined,
               )
               .prop("value", model.text)
-              // A box whose image is still uploading takes no words until it lands.
-              .readOnly(model.uploading)
               .on("focusin", FieldMessage.FocusedEditor())
               .on("focusout", FieldMessage.LeftEditor())
               // A key in a covered box lifts the cover and keeps its meaning.
@@ -604,16 +488,14 @@ const CommentFieldNoDeps = Html.component({
               .on("lf-edit-return", FieldMessage.Ignored(), {
                 preventDefault: returnSends ? "always" : false,
               })
-              // A pasted picture is the box's to take, ahead of the editor reading the
+              // A pasted picture is the box's to refuse, ahead of the editor reading the
               // paste as text; a paste of words alone is the editor's.
               .on(
                 "paste",
-                ({ files }) => {
-                  const images = files.filter((file) => file.type.startsWith("image/"));
-                  return images.length
-                    ? FieldMessage.PastedImages({ images })
-                    : undefined;
-                },
+                ({ files }) =>
+                  files.some((file) => file.type.startsWith("image/"))
+                    ? FieldMessage.PastedPicture()
+                    : undefined,
                 { preventDefault: true },
               )
               .onMount(FieldEditor({ draft: props.draft }))

@@ -59,6 +59,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
+import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
@@ -95,6 +96,7 @@ import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
+import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
@@ -296,6 +298,8 @@ export const ChromeRoot = Html.component({
     h.div
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
+      // A key pressed in the chrome is Leaf's before any listener of the page's.
+      .onMount(KeepChromeKeys())
       .children(
         // The comment box floats over the page beside its target while no widget's
         // outlet draws it (annotations/composing/comment-bar.js); a page that draws its
@@ -590,13 +594,14 @@ const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLaye
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
- *  the walk of the page's words (`PageWalk`) and where its blocks stand on screen
+ *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
+ *  words (`PageWalk`) and where its blocks stand on screen
  *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
  *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
  *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, PageWalk.layer).pipe(
+  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
     Layer.provideMerge(coreClientLayer),
   ),
   ReadingGeometry.layer,

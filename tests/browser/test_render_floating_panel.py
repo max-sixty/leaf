@@ -64,6 +64,7 @@ from render_harness import (
     undo,
     wait_for_revision,
     watched,
+    with_deck_keys,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -1338,21 +1339,46 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_key_go_to_leaves_unanswered_closes_it_and_walks_threads(
-    engine, request, serve
-):
-    """A key Go-to doesn't answer closes it and does what it does without it: ↓ on a
-    row of Threads walks to the next row."""
+def test_an_arrow_under_go_to_leaves_it_standing_over_threads(engine, request, serve):
+    """Go-to stands over the keyboard and binds no arrow, so ↓ on a row of Threads
+    leaves Go-to standing and walks no row; once Escape puts Go-to away, ↓ walks to
+    the next row."""
     page = floating(request.getfixturevalue(engine), serve(LONG_PAGE, comments=3))
     open_threads(page)
     rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
     expect(rows).to_have_count(3)
     rows.first.focus()
+    body = page.locator("body")
     page.keyboard.press("g")
-    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    expect(body).to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("ArrowDown")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    rendered(page)
+    expect(body).to_have_attribute("data-lf-go-to-active", "")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
+    engine, request, serve
+):
+    """A slide deck's shortcut code on the document turns its slide on ↓, and prevents
+    it, whether or not Leaf has answered the key. On a row of Threads, ↓ is Leaf's: it
+    walks to the next row, and the deck never hears it."""
+    page = floating(
+        request.getfixturevalue(engine), serve(with_deck_keys(LONG_PAGE), comments=3)
+    )
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    page.evaluate("() => { window.deckHeard = []; }")
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+    assert page.evaluate("() => window.deckHeard") == []
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
@@ -4636,13 +4662,12 @@ def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):
     expect(view).to_have_count(0)
 
 
-def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
+def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser, serve):
     """While the agent's plan gives the user a step, On Me groups by it until the user
     picks another grouping: under each goal's band the items its steps name, in step
     order, and those no goal names last, each card saying its item's place. On Claude
-    opens with the goal and its steps over its list, which leaves out what the plan
-    names; a finished step says what its end said, and a step waiting on the user
-    turns the view to On Me, and focus with it."""
+    lists work by state. The outline shows where a task fits in the plan and takes
+    the user to On Me for a step that needs them."""
     url = serve(OBLIGATION_PAGE)
 
     def leaf(*args) -> dict:
@@ -4686,8 +4711,18 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
 
     tabs = page.locator(".lf-fp-filters button")
     expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 0"])
-    panel_tab(page, "On Claude").click()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+a")
     expect(page.locator(".lf-fp-title")).to_have_text("On Claude")
+    expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
+    expect(view.locator(".lf-fp-latest")).to_contain_text(tidied)
+    outline = view.get_by_role("button", name=re.compile(r"^Plan · Ship the migration"))
+    expect(outline).to_contain_text("2 of 4")
+    expect(outline).to_have_attribute("aria-expanded", "false")
+    expect(view.locator(".lf-fp-on-line")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(outline).to_be_focused()
+    page.keyboard.press("Enter")
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -4699,8 +4734,6 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     expect(plan_steps.nth(0).locator(".lf-fp-plan-detail")).to_have_text(
         "Notes in #old"
     )
-    # The open to-do stands in the plan only.
-    expect(view.locator(".lf-fp-on-item")).to_have_count(0)
     # A to-do at the top is drawn as a step, and the words its end gave read whole.
     tidy = page.locator(".lf-fp-plan").nth(1).locator(".lf-fp-plan-step")
     expect(tidy.get_by_role("img")).to_have_accessible_name("Done")
@@ -4710,6 +4743,10 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     plan_steps.nth(2).locator(".lf-fp-plan-tag").click()
     expect(page.locator(".lf-fp-title")).to_have_text("On Me")
     expect(panel_tab(page, "On Me")).to_be_focused()
+    panel_tab(page, "On Claude").click()
+    expect(outline).to_have_attribute("aria-expanded", "true")
+    expect(detail).to_be_visible()
+    expect(show_done(page)).to_have_count(3)
 
 
 def test_only_an_open_thread_says_new_in_threads(browser, serve):
@@ -4828,11 +4865,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     )
     expect(lines.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
         [
-            re.compile(r"^On it \S+$"),
+            re.compile(r"^\s*\S+$"),
             re.compile(r"^Stopped \S+$"),
-            re.compile(r"^Still to do \S+$"),
-            re.compile(r"^Later \S+$"),
-            re.compile(r"^Waiting on its review \S+$"),
+            "Waiting on its review",
             re.compile(r"^Done \S+$"),
         ]
     )
@@ -4856,7 +4891,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     expect(summary).to_contain_text(
         "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line."
     )
-    expect(summary).to_contain_text("Last done: Tidy the wording")
+    expect(summary.locator(".lf-fp-latest")).to_contain_text("Tidy the wording")
     # Its age is a time, which says when to a pointer, as every age the panel shows:
     # its weekday, date, year, time of day and zone, as the browser writes them.
     assert re.fullmatch(
@@ -4864,7 +4899,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         preview_text(summary.locator("time")),
     )
     expect(summary.locator('[data-lf-voice="agent"]')).to_have_text(
-        ["Drafting the note's first line", "Tidy the wording"]
+        ["Drafting the note's first line", "Done"]
     )
     expect(view.locator(".lf-fp-on-line")).to_have_count(0)
 

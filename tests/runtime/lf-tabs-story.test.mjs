@@ -439,7 +439,10 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
     assert.equal(toggle.attrs["aria-expanded"], "false");
-    assert.ok(toggle.attrs.popovertarget?.startsWith("lf-tabstrip-"));
+    // The toggle opens this set's own strip, by the id the strip wears.
+    const [strip] = scene.all(Locator.className("lf-tabstrip"));
+    assert.ok(toggle.attrs.popovertarget);
+    assert.equal(toggle.attrs.popovertarget, strip.attrs.id);
     assert.equal(
       scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
       "Alpha",

@@ -872,16 +872,13 @@ const isEffectBoundaryCall = (node) => {
 
 // Code a pure phase holds that runs later, outside the phase: a function inside an Effect
 // boundary's arguments (a Command's, a Mount's, a Subscription's stream and its builder, a
-// Layer's), and a lazy `.prop(name, fn)` browser callback (such as `lfCommands`). Only a
+// Layer's). Only a
 // boundary inside `root`, the phase or helper being read, defers: one around the whole
 // component, as a Layer built from it, runs the phase all the same. What a boundary's
 // arguments evaluate eagerly is the rule's own check of eager arguments.
 const deferredWithin = (root) => (n) => {
   if (n === root || !isFunctionNode(n)) return false;
-  const parent = n.parent;
-  if (parent?.type === "CallExpression" && methodOf(parent) === "prop")
-    return parent.arguments[1] === n;
-  for (let child = n, at = parent; at && at !== root; child = at, at = at.parent)
+  for (let child = n, at = n.parent; at && at !== root; child = at, at = at.parent)
     if (isEffectBoundaryCall(at) && at.arguments.includes(child)) return true;
   return false;
 };

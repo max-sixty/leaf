@@ -1146,18 +1146,19 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     source = named_source("notification-playground")
     page = open_page(browser, serve(source))
     playground = page.locator("#notification-playground")
-    controls = playground.locator(":scope > aside")
+    controls = playground.locator(".lf-playground-rail > aside")
     preview = playground.locator(".notification-stage")
-    presets = playground.locator("lf-playground-preset")
+    presets = playground.get_by_role("group", name="Presets")
     actions = playground.locator(".lf-playground-actions")
     reading = """async () => {
       const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
       const {readingRegionFor} = leaf;
       const playground = document.querySelector('#notification-playground');
-      const controls = playground.querySelector(':scope > aside');
+      const controls = playground.querySelector('.lf-playground-rail > aside');
       const preview = playground.querySelector('.notification-stage');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
+      const railBox = playground.querySelector('.lf-playground-rail').getBoundingClientRect();
       const controlsBox = controls.getBoundingClientRect();
       const previewBox = preview.getBoundingClientRect();
       const instructionBox = instruction.getBoundingClientRect();
@@ -1171,11 +1172,13 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
           leaf.scrollerFor(body) === body ? 'own' :
           leaf.scrollerFor(body) === document.scrollingElement ? 'page' :
           leaf.scrollerFor(body).contains(body) ? 'ancestor' : 'unrelated'),
-        sideBySide: Math.abs(previewBox.top - controlsBox.top) < 1
-          && controlsBox.left >= previewBox.right
+        sideBySide: Math.abs(previewBox.top - railBox.top) < 1
+          && railBox.left >= previewBox.right
           && Math.abs(instructionBox.left - controlsBox.left) < 1
           && instructionBox.top >= controlsBox.bottom,
-        stacked: controlsBox.bottom <= previewBox.top + 1 || previewBox.bottom <= controlsBox.top + 1,
+        stacked: railBox.bottom <= previewBox.top + 1 || previewBox.bottom <= railBox.top + 1,
+        presetsHeadControls: controls.previousElementSibling
+          === playground.querySelector('.lf-playground-presets'),
         controlsSize: [controls.clientHeight, controls.scrollHeight],
         pageScrolls: document.scrollingElement.scrollHeight > innerHeight,
         obligationDisplay: getComputedStyle(document.querySelector('#notification-ask')).display,
@@ -1263,8 +1266,12 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         assert flow["stacked"] is (width < 1100), (width, height, flow)
         assert flow == {
             **flow,
-            "scroll_behaviors": ["flow", "flow", "flow"],
-            "scrollers": ["page", "page", "page"],
+            "scroll_behaviors": ["flow", "flow", "flow"]
+            if width == 1100
+            else ["bounded", "flow", "flow"],
+            "scrollers": ["page", "page", "page"]
+            if width == 1100
+            else ["own", "page", "page"],
             "pageScrolls": True,
             "obligationDisplay": "block",
         }, (width, height)
@@ -1820,11 +1827,79 @@ def test_a_playground_rail_stays_in_view_beside_a_tall_stage(browser, serve):
     expect(budget).to_have_value("12")
 
 
+def test_a_preview_too_wide_beside_the_rail_takes_the_rail_above_it(browser, serve):
+    """In `controls="rail"`, a comparison drawn at a fixed size (four 280px columns)
+    doesn't fit beside the rail in a 1280px window, so the rail moves above it, laying
+    its controls in a row, and every column shows. A design the keys reach lands below
+    the rail as it sticks. In a window wide enough for both, and for a comparison whose
+    columns narrow with the window, the rail stays on the right."""
+
+    def comparison(columns):
+        cells = "".join(
+            '<label style="block-size: 360px">'
+            f'<input type="radio" name="design" value="d{n}"> Design {n}</label>'
+            for n in range(1, 17)
+        )
+        return (
+            '<lf-group id="sizes-q" label="Which design?">'
+            '<lf-playground id="sizes" controls="rail" data-width="available"><aside>'
+            '<fieldset id="walk"><legend>Walk</legend>'
+            '<label><input type="radio" name="walk" value="todos" checked> To-dos</label>'
+            '<label><input type="radio" name="walk" value="threads"> Threads</label>'
+            "</fieldset></aside>"
+            f'<div id="sizes-stage" style="display: grid; grid-template-columns: {columns}; gap: 16px">'
+            f"{cells}</div>"
+            "<lf-playground-output>Build the design.</lf-playground-output>"
+            "</lf-playground></lf-group>"
+        )
+
+    def placement(page):
+        rail = page.locator(".lf-playground-rail").bounding_box()
+        preview = page.locator("#sizes-stage").bounding_box()
+        if rail["y"] + rail["height"] <= preview["y"]:
+            return "above"
+        assert rail["x"] >= preview["x"] + preview["width"]
+        return "beside"
+
+    page = open_page(browser, serve(leaf_page("Sizes", comparison("repeat(4, 280px)"))))
+    resized(page, 1280, 900)
+    assert placement(page) == "above"
+    preview = page.locator("#sizes-stage").bounding_box()
+    fourth = page.get_by_text("Design 4").bounding_box()
+    assert fourth["x"] + fourth["width"] <= preview["x"] + preview["width"]
+    todos = page.get_by_role("radio", name="To-dos").bounding_box()
+    threads = page.get_by_role("radio", name="Threads").bounding_box()
+    assert todos["y"] == pytest.approx(threads["y"], abs=1)
+
+    # In a short window, what the preview brings into view lands below the rail as it
+    # sticks: a design the keys reach, and one a link scrolls to the top.
+    resized(page, 1280, 600)
+    page.get_by_role("radio", name="Design 9").click()
+    page.keyboard.press("ArrowUp")
+    reached = page.get_by_role("radio", name="Design 8")
+    expect(reached).to_be_focused()
+    rail = page.locator(".lf-playground-rail").bounding_box()
+    assert reached.bounding_box()["y"] >= rail["y"] + rail["height"]
+    reached.evaluate("design => design.scrollIntoView({ block: 'start' })")
+    rail = page.locator(".lf-playground-rail").bounding_box()
+    assert reached.bounding_box()["y"] >= rail["y"] + rail["height"]
+
+    resized(page, 1728, 999)
+    assert placement(page) == "beside"
+
+    page = open_page(
+        browser, serve(leaf_page("Sizes", comparison("repeat(4, minmax(0, 1fr))")))
+    )
+    resized(page, 1280, 900)
+    assert placement(page) == "beside"
+
+
 def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(
     browser, serve
 ):
-    """A workspace rail holding more controls than the window shows keeps its bar of
-    actions whole at its foot and scrolls the controls inside `<aside>`."""
+    """A rail in document flow holding presets and more controls than the window shows
+    sticks as one bounded card beside a tall stage, keeps its presets at top and actions
+    bar whole at its foot, and scrolls `<aside>` inside without scattering."""
     controls = "".join(
         f'<fieldset id="setting-{n}"><legend>Setting {n}</legend>'
         + "".join(
@@ -1840,25 +1915,38 @@ def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(
         "Tall rail",
         '<h1>Tall rail</h1><lf-group id="tall-rail-q" label="Which settings?">'
         '<lf-playground id="tall-rail" controls="rail" data-width="available">'
+        '<lf-playground-preset id="preset-b" label="All B">'
+        '<lf-playground-setting for="setting-0" value="b"></lf-playground-setting>'
+        "</lf-playground-preset>"
         + f"<aside>{controls}</aside>"
         + '<div id="tall-stage">'
-        + "<p>The stage runs past the window.</p>" * 40
+        + "<p>The stage runs past the window.</p>" * 60
         + "</div>"
         + "<lf-playground-output>Use these settings.</lf-playground-output></lf-playground></lf-group>",
-        layout="workspace",
     )
     page = open_page(browser, serve(source))
     resized(page, 1280, 600)
+    page.evaluate("window.scrollTo(0, 800)")
     reading = page.locator("#tall-rail").evaluate("""pg => {
-      const controls = pg.querySelector(':scope > aside');
-      const bar = pg.querySelector('.lf-playground-actions');
+      const rail = pg.querySelector(':scope > .lf-playground-rail');
+      const presets = rail.querySelector(':scope > header.lf-playground-presets');
+      const controls = rail.querySelector(':scope > aside');
+      const bar = rail.querySelector(':scope > .lf-playground-actions');
+      const railRect = rail.getBoundingClientRect();
+      const presetsRect = presets.getBoundingClientRect();
+      const barRect = bar.getBoundingClientRect();
       return {
+        sticky: getComputedStyle(rail).position === 'sticky',
+        inView: railRect.top >= 0 && railRect.bottom <= window.innerHeight + 1,
+        presetsAtTop: Math.abs(presetsRect.top - railRect.top) <= 2,
         controlsScroll: controls.scrollHeight > controls.clientHeight,
-        barWhole: bar.getBoundingClientRect().bottom
-          <= pg.getBoundingClientRect().bottom + 1,
+        barWhole: barRect.bottom <= railRect.bottom + 1,
       };
     }""")
     assert reading == {
+        "sticky": True,
+        "inView": True,
+        "presetsAtTop": True,
         "controlsScroll": True,
         "barWhole": True,
     }
@@ -1997,18 +2085,14 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
 
 
 @pytest.mark.watch_shifts
-def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains_names(
+def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     browser, serve
 ):
-    """With `controls="toolbar"`, a direct `<form method="dialog">` lifts into a
-    detached Preview lens (stacked labels over borderless underline tabs, bottom-aligned
-    across controls) above one unified Choice frame that fuses stacked `<aside>` options
-    plus a pinned right actions column directly onto the stage below, stays sticky on
-    scroll, keeps local controls out of submitted values and Reset, and keeps `<select>`
-    width-stable. A name written as an `lf-gloss` pins its card below the name, in normal
-    casing inside an uppercase legend; in a candidate's
-    label it pins the card and leaves the candidate unpicked, and the candidate's body
-    still picks it."""
+    """By default, a playground keeps `<form method="dialog">`, `<aside>`, and the stage
+    as unwrapped direct children: `<form method="dialog">` stands as a detached neutral
+    Preview bar above the sticky accent Choice bar with docked actions, keeps local
+    controls out of submitted values and Reset, keeps `<select>` width-stable, and keeps
+    `lf-gloss` pins working in uppercase legends and candidate labels."""
     source = leaf_page(
         "Toolbar playground",
         """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
@@ -2610,6 +2694,7 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
       </template>
     </lf-sample>
   </div>
+  <lf-playground-output>Omitted under explore.</lf-playground-output>
 </lf-playground>""",
     )
     page = open_page(browser, serve(source))
@@ -2617,6 +2702,13 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
     before = len(events_model.read_events(serve.page_dir))
     expect(pg.locator(".lf-playground-actions")).to_have_count(0)
     expect(pg.locator("lf-playground-output")).to_have_count(0)
+    on_user = page.evaluate(
+        """async () => {
+          const { readApplication } = await window.__lfCheckApi();
+          return readApplication().effective.queues.on_user;
+        }"""
+    )
+    assert on_user == [], on_user
     expect(page.locator("#exp-readout")).to_have_text("Palette: light, model: soft.")
     expect(pg).to_have_attribute("data-lf-playground-field-palette", "light")
     expect(pg).to_have_attribute("data-lf-playground-field-model", "soft")
@@ -2633,6 +2725,52 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
     round_trip(page)
     after = events_model.read_events(serve.page_dir)[before:]
     assert not any(e.get("action") in ("tune", "choose") for e in after), after
+
+
+def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, serve):
+    """When a top-bar `<aside>` wraps across lines, `--lf-playground-controls-height`
+    measures its real height so sticky stage headers and scrolled targets land below the
+    full bar rather than tucked behind a fixed guess."""
+    controls = "".join(
+        f'<fieldset id="axis-{n}"><legend>Axis {n}</legend>'
+        + "".join(
+            f'<label><input type="radio" name="axis-{n}" value="{v}"{" checked" if v == "a" else ""}> Option {v}</label>'
+            for v in ("a", "b", "c")
+        )
+        + "</fieldset>"
+        for n in range(6)
+    )
+    source = leaf_page(
+        "Wrapped bar",
+        f"""<lf-group id="wrap-q" label="Pick settings">
+<lf-playground id="wrap-pg" data-width="available">
+  <aside>{controls}</aside>
+  <div id="wrap-stage">
+    <h3 id="wrap-sticky" style="position: sticky; top: var(--lf-top); margin: 0; background: var(--lf-card)">Stage sticky header</h3>
+    {"<p>Stage row</p>" * 40}
+    <p id="wrap-target">Target row</p>
+    {"<p>Stage row</p>" * 40}
+  </div>
+  <lf-playground-output>Apply settings.</lf-playground-output>
+</lf-playground></lf-group>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1000, 600)
+    page.evaluate("window.scrollTo(0, 500)")
+    aside_box = page.locator("#wrap-pg > aside").bounding_box()
+    header_box = page.locator("#wrap-sticky").bounding_box()
+    assert aside_box["height"] > 120, aside_box
+    assert header_box["y"] >= aside_box["y"] + aside_box["height"] - 1, (
+        aside_box,
+        header_box,
+    )
+    page.locator("#wrap-target").evaluate("el => el.scrollIntoView({ block: 'start' })")
+    aside_box = page.locator("#wrap-pg > aside").bounding_box()
+    target_box = page.locator("#wrap-target").bounding_box()
+    assert target_box["y"] >= aside_box["y"] + aside_box["height"] - 1, (
+        aside_box,
+        target_box,
+    )
 
 
 @pytest.mark.parametrize("controls", ["top-bar", "rail"])

@@ -39,8 +39,8 @@
    reading, the frame's walk with a mark where each part stands, where prose stands
    (`pageText()`), and what readings make of it as first asked: the runs of its blocks
    (`pageRuns`), the outline (`documentOutline`) with the walks of the parts the outline
-   was asked about, the roots of its parts (`readingParts`) and the elements found by tag
-   (`readingElements`), until it hears a change to what they are read from. A reading of one element, a part's included
+   was asked about and the roots of its parts (`readingParts`), until it hears a change to
+   what they are read from. A reading of one element, a part's included
    (`pageText(part)`, `elementReading`), walks that element as it is asked. The document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry generation and the settlements, which the walk asks
@@ -597,8 +597,10 @@ const isEditing = (el: Element | null) =>
 // (`$passages.phrasing`), or a widget declared to stand among the words around it
 // (`inline`). Every other element, a widget included, starts a block of its own,
 // its words parted from those around it (`enter`).
-export const phrasing = (element: Element) =>
-  PHRASING.has(element.localName) || Boolean(registry[element.localName]?.inline);
+export const phrasing = (element: Element | SourceElement) => {
+  const tag = "localName" in element ? element.localName : element.tag;
+  return PHRASING.has(tag) || Boolean(registry[tag]?.inline);
+};
 // One element's rules applied to the context over it. `inFrame` is false only for a
 // point query's ancestors above the reading's frame, where chrome and the generated
 // marks are somebody else's (`frameOf`). An element that starts nothing — most spans,
@@ -1376,7 +1378,7 @@ function sourceNamedText(node: SourceElement, settled: Settlements): string {
       parts.push(" ");
       return;
     }
-    const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
+    const block = !phrasing(child);
     const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
     parts.push(edge);
     if (child.markup !== undefined) parts.push(markupNamedText(child));
@@ -1773,7 +1775,6 @@ type PageState = {
   runs: (BlockRun | PartMark)[] | null;
   outline: OutlineReading | null;
   parts: readonly Element[] | null;
-  elements: Map<string, Element[]>;
 };
 // One walk of the document, which its Layer holds (`PageWalk`): the observer of the
 // page's words, the page's reading while it stands (`page`), the data each widget drew
@@ -2198,7 +2199,6 @@ function pageState(walker: Walk): PageState {
     runs: null,
     outline: null,
     parts: null,
-    elements: new Map(),
   });
 }
 // The words under `within`, the frame's where none is named, as one reading with a way
@@ -2249,8 +2249,8 @@ export type PageWalkService = {
  * with the document's scope. It holds the MutationObserver over the body and each
  * declared shadow root the walk crosses into, the page's reading while no change has
  * moved it, with the runs of its blocks, its outline and the walks of the parts the
- * outline was asked about, the roots of its parts and the elements found by tag as each
- * is first asked (`PageState`), and tells what changed on `changes`. A reading of one
+ * outline was asked about and the roots of its parts as each is first asked
+ * (`PageState`), and tells what changed on `changes`. A reading of one
  * element walks that element whenever it is asked (`textNodesUnder`, `collect`). What
  * it keeps goes when the walk hears a change to the page's words or what they are read
  * through. Code outside Effect reaches it through
@@ -2819,50 +2819,18 @@ const partScopes = (root: Element): (Element | ShadowRoot)[] => [
     (stage) => declaredRoot(stage.host) === stage && readingUnder(stage.host, root),
   ),
 ];
-/** The elements with one of `tags` that stand where the page reading reads its words,
- * in reading order, kept with the page's reading. The frame's are among the elements its
- * walk entered, which its outline records in the walk's order, each part's root where it
- * stands (`over`). A part's are found natively in its trees (`partScopes`) and among
- * what their slots show, keeping those the walk reaches. Only the walk's observer says
- * the page changed, and it hears an element arrive or leave wherever the reading reads.
- * An element's tag never changes, while a marker it bears, such as its `id` or `class`,
- * can change without the observer hearing it. */
-export function readingElements(tags: readonly string[]): Element[] {
-  const page = pageWalk().page();
-  const key = tags.join(",");
-  let found = page.elements.get(key);
-  if (!found) {
-    const names = new Set(tags);
-    const reads = readsIn(pageDocument());
-    const parts = new Set(page.frame.marks.map(({ root }) => root));
-    found = [...page.frame.outline.over.keys()].flatMap((element) =>
-      parts.has(element)
-        ? partElements(element, names)
-        : names.has(element.localName) && reads(element)
-          ? [element]
-          : [],
-    );
-    page.elements.set(key, found);
-  }
-  return found;
-}
-function partElements(root: Element, names: ReadonlySet<string>): Element[] {
-  const scopes = partScopes(root);
-  const query = [...names, "slot"].join(", ");
-  const found = new Set<Element>();
-  const search = (scope: Element | ShadowRoot) => {
-    if (isElement(scope) && names.has(scope.localName)) found.add(scope);
-    for (const element of scope.querySelectorAll(query)) {
-      if (names.has(element.localName)) found.add(element);
-      if (!isHTML(element, "slot")) continue;
-      for (const shown of element.assignedElements({ flatten: true }))
-        if (!scopes.some((within) => within.contains(shown))) search(shown);
-    }
-  };
-  scopes.forEach(search);
-  const reads = readsIn(pageDocument());
-  return [...found]
-    .filter((element) => walkedTo(element, root) && reads(element))
+/** The elements `selector` names in the page's trees (`partScopes`), in reading order.
+ * A climb from each element keeps it only where the page reading reaches it and reads
+ * its words there (`walkedTo`, `readsIn`), so an element in a Leaf surface is left out.
+ * Each call queries the page afresh. */
+export function readingElements(selector: string): Element[] {
+  const root = pageDocument();
+  const reads = readsIn(root);
+  return partScopes(root)
+    .flatMap((scope) => [...scope.querySelectorAll(selector)])
+    .filter(
+      (element) => !leafSurface(element) && walkedTo(element, root) && reads(element),
+    )
     .sort(readingOrder);
 }
 // Whether the walk down from `root` reaches `node` (`readingChildren`): not where a light

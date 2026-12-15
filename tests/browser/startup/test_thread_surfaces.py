@@ -342,7 +342,10 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     # now-invisible target.
     page.keyboard.press("1")
     page.keyboard.press("c")
-    if failure == "disconnect":
+    if failure == "disconnect" or activation == "keyboard":
+        # No card stands, the keyboard's Escape having put away the one the user was
+        # carried to, and news in another thread opens no box: `c` comments on the
+        # page.
         expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
     else:
         # `c` replies in the thread the margin card the user was carried to shows.

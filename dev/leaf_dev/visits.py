@@ -14,10 +14,8 @@ startup and through the inputs, the layout shifts, and the console's errors and
 warnings. Safari on the iOS simulator answers a reading as a Playwright page does
 (`ios_safari.Tab`), but takes no input, so a state with an input is refused there
 before its page is built; in place of a console, an arm there reports the errors the
-runtime logged to the page. A state that holds the runtime (`State.activated`) is
-refused in every engine but Chromium: Playwright 1.64's Firefox (build 1555) and
-WebKit (build 2370) never resolve `document.fonts.ready` while the entry module is
-held, and their screenshots wait for it, and WebDriver holds no request.
+runtime logged to the page. A state that holds its widgets (`State.upgraded`) is
+refused there too, since WebDriver holds no request.
 """
 
 from collections.abc import Callable, Generator, Iterator, Sequence
@@ -111,10 +109,10 @@ def visits(
             "Safari on the iOS simulator takes no input: its taps never reach "
             "pointerup or click"
         )
-    elif not state.activated and (ios or browser.browser_type.name != "chromium"):
+    elif ios and not state.upgraded:
         refusal = (
-            "only Chromium shows a page whose runtime is held: Firefox and WebKit "
-            "wait for the page to load, and WebDriver can't hold a request"
+            "Safari on the iOS simulator can't show a page before its widgets "
+            "upgrade: WebDriver can't hold their modules' requests"
         )
 
     def visit_arm(held: ExitStack, arm: str, version: Arm) -> Visit:
@@ -160,11 +158,11 @@ def visits(
                 visit.doing = "load"
                 if not leaf:
                     page.goto(address)
-                elif state.activated:
+                elif state.upgraded:
                     load(page, address)
                     reading["startup"] = startup_reading(page)
                 else:
-                    held.callback(hold_runtime(page, address))
+                    held.callback(hold_widgets(page, address))
                 reading["main_thread"] = {"startup": main_thread_reading(page)}
                 try:
                     with record(page, arm) if record_interaction else nullcontext():
@@ -175,7 +173,7 @@ def visits(
                             visit.doing = "journey"
                             returned = run(page)
                         visit.doing = "settle"
-                        if leaf and state.activated:
+                        if leaf and state.upgraded:
                             settle(page)
                         if run:
                             reading["result"] = returned
@@ -198,12 +196,14 @@ def visits(
         yield ((arm, visit_arm(held, arm, version)) for arm, version in arms.items())
 
 
-def hold_runtime(page: Page, address: str) -> Callable[[], None]:
-    """Open `address` with the runtime's entry module held in flight, once the authored
-    layout has painted in its fonts, and return what releases the held requests."""
+def hold_widgets(page: Page, address: str) -> Callable[[], None]:
+    """Open `address` with its widgets' modules (`/widgets/<tag>.js`) held in flight,
+    once the page the runtime draws has painted in its fonts, and return what releases
+    the held requests. The runtime draws the whole body: delivery sends it inside a
+    template, which paints nothing (`revision_delivery.wrap_source_template`)."""
     held = []
     # Playwright marks its handler with an attribute, which a bound builtin can't take.
-    page.route("**/leaf.js", lambda route: held.append(route))
+    page.route("**/widgets/*.js*", lambda route: held.append(route))
     page.goto(address, wait_until="commit")
     # A visible node can precede the render-blocking stylesheet.
     page.wait_for_function("""() => performance.getEntriesByType('paint')

@@ -318,7 +318,7 @@ def chosen_window(own: Window, viewport: Window | None, touch: bool | None) -> W
 
 
 # The style `screenshot` adds to the page and its open shadow roots for the shot.
-HELD = """:root { caret-animation: manual; }
+HELD = """* { caret-animation: manual !important; }
 @supports not (caret-animation: manual) {
   * { caret-color: transparent !important; }
 }"""
@@ -339,9 +339,10 @@ def screenshot(page) -> bytes:
     - A caret is drawn steadily where the engine can stop its blink, as Chromium can
       (`caret-animation: manual`), and hidden where it can't: Playwright's WebKit
       (build 2370) fades it in and out, and its Firefox (build 1555) draws none.
-      Both declarations are inherited, so they reach the caret inside Leaf's text
-      field, whose closed shadow root takes the caret's colour from its host
-      (`runtime/annotations/composing/text-field.js`).
+      Each is declared on every element, since Leaf's chrome starts from initial
+      values rather than inheriting the page's (`all: initial`, runtime/chrome.css),
+      and reaches the caret inside Leaf's text field, whose closed shadow root
+      inherits both from its host (`runtime/annotations/composing/text-field.js`).
     - An overlay scrollbar, such as a Mac's, starts to fade half a second after its
       box scrolls. The Chromium shell `launch` opens keeps it shown until the pointer
       passes over it and leaves, as a reader sees it while scrolling; Playwright's
@@ -673,8 +674,8 @@ def choose_threads_in_panel(page: Page, on: bool = True) -> None:
 
 def panel_tab(page: Page | FrameLocator, name: str):
     """The On view's tab `name` at the foot of the menu, On and Threads, each one of
-    its tabs: `Menu`, `On Me`, `On <agent>`, `Threads` and, while a plan exists,
-    `Plan`. Each but Menu and Plan says its count after its name, in `.lf-fp-count`."""
+    its tabs: `Menu`, `On Me`, `On <agent>` and `Threads`. Each but Menu says its
+    count after its name, in `.lf-fp-count`."""
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
@@ -797,10 +798,11 @@ def show_done(page: Page | FrameLocator):
     under its Done band (`.lf-fp-settled`) until the user presses it, and return its
     items."""
     view = page.locator('.lf-fp-view[data-lf-route="queue"]')
-    heading = view.locator(".lf-fp-settled")
+    done = '[data-lf-walk-key^="group:done:"]'
+    heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
-    return view.locator(".lf-rows-head:has(> .lf-fp-settled) ~ .lf-fp-on-item")
+    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-on-item")
 
 
 def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:

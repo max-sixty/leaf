@@ -40,6 +40,7 @@ import {
   focusDestination,
   named,
   nameOf,
+  phrasing,
   readAtom,
   readObligations,
   scrollIntoView,
@@ -66,6 +67,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
+import { labelWords } from "/runtime/lib/words.js";
 import { FilterShare,                   } from "./filter-share.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
@@ -142,6 +144,28 @@ const authoredOptionsOf = (
 
 const optionLabel = (get                 , option               )         =>
   option.attrs.label?.trim() || named(get, option);
+
+// A card's leading strong is its visible title, which can differ from its
+// label. Only the first paragraph or run of prose after it travels with the
+// choice. Leave side notes, drawings and later blocks on the card.
+function choiceDescription(option                           )         {
+  if (!option?.attrs.label) return "";
+  let titled = false;
+  let words = "";
+  for (const node of option.children) {
+    if (typeof node === "string") {
+      if (!titled && node.trim()) return "";
+      words += node;
+    } else if (node.tag === "small") continue;
+    else if (!titled) {
+      if (node.tag !== "strong") return "";
+      titled = true;
+    } else if (node.tag === "p" && !words.trim()) return labelWords(sourceText(node));
+    else if (node.ns || !phrasing(node)) break;
+    else words += sourceText(node);
+  }
+  return labelWords(words);
+}
 
 const optionValue = (option               )         =>
   option.attrs.value || option.attrs.id || "";
@@ -397,12 +421,7 @@ const groupKeys = (
   config             ,
   state                         ,
   identities                   ,
-  faces
-
-
-
-
-     ,
+  faces                        ,
   picked                     ,
 )                            => {
   const { offered, multiple, choosable } = config;
@@ -416,11 +435,12 @@ const groupKeys = (
   return {
     title: SECTION,
     rows: [
-      ...faces.map(({ id: optId, title, recommended, filteredOut }) => ({
+      ...faces.map(({ id: optId, title, description, recommended, filteredOut }) => ({
         id: `option.choose-${optId}`,
         contextKeys: digit(`choose:${optId}`),
         decision: true,
         title,
+        description,
         recommended,
         chosen: picked.has(optId),
         when: choosing && !filteredOut,
@@ -463,6 +483,7 @@ const choose = (next          , says        ) =>
   RecordAction.make({ verb: "choose", detail: { value: next }, says }).pipe(
     Command.asNoop,
   );
+
 
 
 
@@ -657,10 +678,12 @@ export const Options = Html.component({
     const faces                = options.map((option, index) => {
       const checked = picked.has(option.id);
       const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
-      const key = authoredById.get(option.id)?.key ?? `added:${option.id}`;
+      const node = authoredById.get(option.id);
+      const key = node?.key ?? `added:${option.id}`;
       return {
         id: option.id,
         title: option.name,
+        description: choiceDescription(node),
         recommended: option.recommended,
         filteredOut: visibleKeys !== null && !visibleKeys.has(key),
         face: {

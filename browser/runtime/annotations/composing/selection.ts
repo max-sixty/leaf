@@ -6,11 +6,13 @@
    outlet a widget offers for it (records/thread/outlets.js, `composerOutlet`). The box
    can change surface while the user types, and each surface draws a fresh bar, since
    Effect UI places a node only in the view that draws it and a widget draws its own
-   outlet (the maintainer's pick). One bar stands at a time. What a move keeps lives in
-   the comment's session (`session`): the box standing now, and as one goes, the words,
-   caret and undo history its field held and whether the user was writing in it, which
-   the next bar's field takes up, and the user with it (`standBox`). Text an input method
-   is composing as the box moves stays as typed, and the user converts it again.
+   outlet (the maintainer's pick). One bar stands at a time (`commentBox`). What a move
+   keeps lives in the comment's editing session (records/editor-sessions.js), which the
+   composer keeps for the page's life, whatever passage the box stands on: the words,
+   caret and undo history the box that went held, an image still uploading and a
+   dictation, which the next bar's field takes up, and whether the user was writing in
+   it, which takes them into that field (`standBox`). Text an input method is composing
+   as the box moves stays as typed, and the user converts it again.
 
    The selection composer keeps its passage painted after an explicit Comment gesture
    moves focus into the field. Automatic passage selection leaves the native
@@ -77,7 +79,6 @@ import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { landSent } from "../../records/thread/landing.js";
-import { readAttachedMedia } from "../../records/media.js";
 import type { ComposerDraft } from "../../records/drafts.js";
 import type { OptionsOpen } from "./comment-bar.js";
 import type { EventMap } from "../../../types/contract.js";
@@ -91,6 +92,7 @@ import type {
   createThreadActions,
 } from "../../records/thread/actions.js";
 import { wireInput } from "./input.js";
+import { EditorSessions } from "../../records/editor-sessions.js";
 import {
   barAnchor,
   COMMENT_FIELD,
@@ -108,11 +110,10 @@ import {
   suggestOffered,
 } from "./comment-bar.js";
 import type { DraftDrawing } from "../../../types/domain.js";
-import type {
-  HeldField,
-  InputField,
-  InputSync,
-  PendingUpload,
+import {
+  INPUT_DRAFT,
+  type InputField,
+  type InputSync,
 } from "../../records/composition-input.js";
 
 // The comment field keeps Send or Dictate as its primary action. Other responses
@@ -184,31 +185,11 @@ export type ComposerBox = {
   readonly sync: InputSync;
   readonly trigger: HTMLElement;
 };
-// The comment's session: the box standing now, and what the box that went last held,
-// which the next takes up: its words, caret and undo history (`held`), its whole draft,
-// pictures included (`value`), whether the user was writing in it (`writing`), and an
-// image still uploading, which the next box shows busy and lands (`upload`).
-// The field marks the user writing as they come into it and lets go as they leave it
-// for somewhere still on the page; a field a draw takes away, with the user in it,
-// leaves the mark standing, since Chromium blurs a node it removes and other engines
-// say nothing.
-type ComposerSession = {
-  box: ComposerBox | null;
-  held: HeldField | null;
-  value: string;
-  writing: boolean;
-  upload: PendingUpload | null;
-};
-const session = createStateAtom<ComposerSession>({
-  box: null,
-  held: null,
-  value: "",
-  writing: false,
-  upload: null,
-});
+// The comment box standing now, if one does.
+const standing = createStateAtom<ComposerBox | null>(null);
 /** The comment box standing now, read through `get`, or as it stands without one. */
 export const commentBox = (get?: AtomRead) =>
-  (get ? get(session.atom) : session.peek()).box;
+  get ? get(standing.atom) : standing.peek();
 
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/pointed-place.js); null for none.
@@ -256,38 +237,40 @@ export function createSelectionComposer({
   // draft follows an identified subject across a data replacement as `sameAnchor` does;
   // reopened on the re-minted anchor, it posts that anchor, the rendering last aimed at.
   const COMPOSER_KEY = commentContext("");
-  // The comment's words and the field they are written in, as the box standing now holds
-  // them (`session`). Every reading and change of the box goes through here, so a
-  // moment with no box standing, as before the floating bar first stands or within the
-  // draw that moves the box, reads and changes what the next box takes up.
+  // The comment's editing session, which the composer keeps for the page's life from
+  // the first box it stands (`standBox`).
+  const sessions = () => getService(EditorSessions);
+  let keptSession: (() => void) | null = null;
+  // The comment's words and the field they are written in: the box standing now, or
+  // the field that presented the comment's session last, the box that went. Every
+  // reading and change of the box goes through here, so a moment with no box standing,
+  // as within the draw that moves the box, reads and changes what the next box takes
+  // up.
+  const composerSync = () =>
+    commentBox()?.sync ??
+    (
+      sessions().field(COMPOSER_KEY) as
+        | (InputField & { [INPUT_DRAFT]?: InputSync })
+        | null
+    )?.[INPUT_DRAFT] ??
+    null;
   const syncComposer = {
-    value: () => commentBox()?.sync.value() ?? session.peek().value,
-    load: (value: string, prepended?: string) => {
-      const standing = commentBox();
-      if (standing) standing.sync.load(value, prepended);
-      else if (value !== session.peek().value)
-        session.set({ ...session.peek(), held: null, value });
-    },
+    value: () => composerSync()?.value() ?? "",
+    load: (value: string, ahead?: string) => composerSync()?.load(value, ahead),
     // The box takes up the draft it now stands on with a history of its own.
     arrive: () => {
-      const standing = commentBox();
-      if (standing) standing.sync.arrive();
-      else {
-        const { upload } = session.peek();
-        if (upload) upload.moved = true;
-        session.set({ ...session.peek(), held: null });
-      }
+      const sync = composerSync();
+      if (sync) sync.arrive();
+      else sessions().arrive(COMPOSER_KEY);
     },
     empty: (get: AtomRead) => {
-      const { box: standing, value } = get(session.atom);
-      return standing ? standing.sync.empty(get) : value === "";
+      const sync = commentBox(get)?.sync ?? composerSync();
+      return sync ? sync.empty(get) : true;
     },
-    hasMedia: () =>
-      commentBox()?.sync.hasMedia() ??
-      readAttachedMedia(session.peek().value).paths.length > 0,
+    hasMedia: () => composerSync()?.hasMedia() ?? false,
     addMedia: (images: readonly Blob[]) =>
       commentBox()?.sync.addMedia(images) ?? Promise.resolve(false),
-    cancelDictation: () => commentBox()?.sync.cancelDictation(),
+    cancelDictation: () => sessions().cancelDictation(COMPOSER_KEY),
     composition: () => commentBox()?.sync.composition() ?? null,
     // The box paints again where what its hint or name reads has changed.
     paint: () => commentBox()?.sync(),
@@ -463,8 +446,7 @@ export function createSelectionComposer({
     composerOpen.set(open);
     // A box put away is one the user writes in no more, so the next box that stands
     // takes no one with it, and the next opening judges each outlet afresh.
-    if (!open && session.peek().writing)
-      session.set({ ...session.peek(), writing: false });
+    if (!open) sessions().leave(COMPOSER_KEY);
     if (!open && refusedSeats.peek().size) refusedSeats.set(new Set());
     repaint();
   }
@@ -476,8 +458,9 @@ export function createSelectionComposer({
   // Every view adopts the complete draft here. A fresh capture supplies its own
   // anchor/revision while taking existing words and modes; Resume supplies the saved
   // pair. Mirroring another tab takes that same pair rather than only its new text.
-  // It says whether the draft moved the box's anchor or its drawing. Words put ahead of
-  // the box's own (`prepended`, records/drafts.js, `tellDraft`) go in ahead of them.
+  // It says whether the draft moved the box's anchor or its drawing, and whether it
+  // changed anything the box holds. Words put ahead of the box's own (`ahead`,
+  // records/drafts.js, `DraftReading`) go in ahead of them.
   function adoptComposerDraft(
     {
       anchor,
@@ -487,18 +470,21 @@ export function createSelectionComposer({
       about,
       drawing,
     }: Omit<ComposerRecord, "format" | "touched">,
-    prepended?: string,
+    ahead?: string,
   ) {
-    if (syncComposer.value() !== text) {
-      syncComposer.load(text, prepended);
+    const typed = syncComposer.value() !== text;
+    if (typed) {
+      syncComposer.load(text, ahead);
       seededQuote = "";
     }
     const retargeted = pendingAnchor.set(anchor);
+    const revised = pendingRevision !== revision;
     pendingRevision = revision;
-    pendingAbout.set(about ?? null);
+    const reframed = pendingAbout.set(about ?? null);
     const redrawn = pendingDrawing.set(drawing ?? null);
-    suggesting.set(Boolean(suggest));
-    return { retargeted, redrawn };
+    const remoded = suggesting.set(Boolean(suggest));
+    const changed = typed || retargeted || revised || reframed || redrawn || remoded;
+    return { retargeted, redrawn, changed };
   }
   // A new passage defaults to the mode current at the open — a composer opened in
   // design mode is about design — and a restored draft passes its saved modes. A pointing
@@ -612,7 +598,7 @@ export function createSelectionComposer({
     composerWatch?.();
     composerWatch = watchDraft(
       composerCtx(pendingAnchor.peek()),
-      (value, _payload, prepended) => {
+      (value, _payload, ahead) => {
         // Settled, not discarded. A send masks its generation and leaves the record
         // in place, because a refusal has to give the words back; discarding here would
         // tombstone them first and there would be nothing left to give.
@@ -620,11 +606,13 @@ export function createSelectionComposer({
         const record = composerRecord(composerCtx(pendingAnchor.peek()));
         if (!record) return settleComposer();
         const typed = syncComposer.value() !== record.text;
-        const { retargeted, redrawn } = adoptComposerDraft(record, prepended);
+        const { retargeted, redrawn, changed } = adoptComposerDraft(record, ahead);
+        // The box's own save comes back as its draft's reading, with nothing new in it.
+        if (!changed) return;
         if (retargeted && composerOpen.peek()) showFab(pendingAnchor.peek());
         // Another tab's change is the draft this box takes up, not a step it can take
         // back; words put ahead of the box's own leave its history to the user.
-        if ((typed && !prepended) || redrawn) syncComposer.arrive();
+        if ((typed && !ahead) || redrawn) syncComposer.arrive();
         syncSuggestMode();
       },
       {
@@ -637,9 +625,12 @@ export function createSelectionComposer({
   // either way: a marked passage with no composer on screen points at nothing.
   const hideComposer = () => showComposer(false);
   function leaveComposer(discard: boolean) {
-    if (discard) clearDraft(composerCtx(pendingAnchor.peek())); // before the anchor goes: the key is the anchor
+    // The composer stops following its draft before discarding it. Otherwise it would
+    // hear its own discard as a settlement (`settleComposer`) and let go of the bar
+    // while this call is still taking it down.
     composerWatch?.();
     composerWatch = null;
+    if (discard) clearDraft(composerCtx(pendingAnchor.peek())); // before the anchor goes: the key is the anchor
     syncComposer.load(""); // the whole draft, so an attached image does not outlive its send
     seededQuote = "";
     suggesting.set(false);
@@ -749,7 +740,7 @@ export function createSelectionComposer({
       hasContent: holdsContent,
       save: saveComposerDraft,
       fieldNodes: [trigger],
-      dictationKey: COMPOSER_KEY,
+      session: COMPOSER_KEY,
       drawing: {
         read: pendingDrawing.peek,
         target: () => drawingEdits.target(pendingAnchor.peek()),
@@ -859,13 +850,14 @@ export function createSelectionComposer({
       },
     });
 
-  // A bar's comment box stands (comment-bar.js, `ComposerField`): its field takes up what
-  // the comment holds as the last box went or as the one still standing holds it, its
-  // words, caret and undo history included, and the user goes on writing in it where
-  // they were writing in the last. A box standing open takes its place in `composer` as
-  // it is wired, so its frame draws in the same task; one standing closed is wired out
-  // of the page, and its bar places it as it first opens. What it gives back is the box
-  // going, which leaves what the field holds for the next.
+  // A bar's comment box stands (comment-bar.js, `ComposerField`): its field takes up the
+  // comment's words as the box still standing or the last that went holds them, and,
+  // as it presents the comment's session once it stands in the page, their caret, undo
+  // history, upload and dictation (records/editor-sessions.js); and the user goes on
+  // writing in it where they were writing in the last. A box standing open takes its
+  // place in `composer` as it is wired, so its frame draws in the same task; one
+  // standing closed is wired out of the page, and its bar places it as it first opens.
+  // What it gives back is the box going.
   function standBox(
     bar: HTMLElement,
     composer: HTMLElement | null,
@@ -893,18 +885,17 @@ export function createSelectionComposer({
     // here as they close, the field the user writes in (Dialog's `finalFocus`).
     input.id = COMMENT_FIELD;
     input.setAttribute("data-final-focus", RESPONSE_OPTIONS);
-    const prior = session.peek();
-    const from = prior.box;
-    const held = from ? from.input.held : prior.held;
-    const upload = from ? from.sync.handOver() : prior.upload;
-    input.value = from ? from.sync.value() : prior.value;
+    keptSession ??= sessions().keep(COMPOSER_KEY);
+    const from = composerSync();
+    // Before any box has stood, the passage's draft is the comment's words.
+    input.value = from
+      ? from.value()
+      : (loadDraft(composerCtx(pendingAnchor.peek()))?.text ?? "");
     composer?.append(input);
     const sync = wire(input, trigger);
-    if (held && held.text === input.value) input.adopt?.(held);
     const made: ComposerBox = { bar, input, sync, trigger };
-    const writing = prior.writing;
-    session.set({ box: made, held: null, value: "", writing, upload: null });
-    if (upload) sync.takeOver(upload);
+    const writing = sessions().userIn(COMPOSER_KEY);
+    standing.set(made);
     const listening = new AbortController();
     const { signal } = listening;
     // Tab opens responses from the editor, outside a list item, where the editor takes
@@ -926,32 +917,8 @@ export function createSelectionComposer({
       },
       { signal },
     );
-    input.addEventListener(
-      "focus",
-      () => {
-        if (session.peek().box === made && !session.peek().writing)
-          session.set({ ...session.peek(), writing: true });
-        fieldFocused();
-      },
-      { signal },
-    );
-    input.addEventListener(
-      "blur",
-      () => {
-        fieldBlurred();
-        // A field a draw took away with the user in it is no field they left: the next
-        // box takes them up (the header).
-        queueMicrotask(() => {
-          if (
-            input.isConnected &&
-            session.peek().box === made &&
-            session.peek().writing
-          )
-            session.set({ ...session.peek(), writing: false });
-        });
-      },
-      { signal },
-    );
+    input.addEventListener("focus", fieldFocused, { signal });
+    input.addEventListener("blur", fieldBlurred, { signal });
     // Its words are the draft the composer watches, so Resume writing and the drafts list
     // find them in this field now.
     if (composerWatch) watchComposer();
@@ -965,24 +932,14 @@ export function createSelectionComposer({
         pendingAnchor.peek(),
         () => epoch === composerEpoch,
       ).then((landed) => {
-        const now = session.peek();
-        if (!landed && now.box === made && now.writing)
-          session.set({ ...now, writing: false });
+        if (!landed && commentBox() === made) sessions().leave(COMPOSER_KEY);
       });
     }
     return {
       box: made,
       go: () => {
         listening.abort();
-        const now = session.peek();
-        if (now.box !== made) return;
-        session.set({
-          box: null,
-          held: input.held ?? null,
-          value: sync.value(),
-          writing: now.writing,
-          upload: sync.handOver(),
-        });
+        if (commentBox() === made) standing.set(null);
       },
     };
   }
@@ -1015,7 +972,7 @@ export function createSelectionComposer({
     standBox,
     refuseSeat,
     // Whether the user writes in the box: in it now, or in the one a draw just took away.
-    writing: () => session.peek().writing,
+    writing: () => sessions().userIn(COMPOSER_KEY),
     composition: () => syncComposer.composition(),
     pendingComposer,
     draftDrawing,

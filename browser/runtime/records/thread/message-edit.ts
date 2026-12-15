@@ -105,11 +105,11 @@ import {
   clearDraft,
   draftHasContent,
   loadDraft,
+  draftAtom,
   rewriteContext,
   saveDraft,
-  tellDraft,
 } from "../drafts.js";
-import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js";
+import { forgetWritingPlace, mirrorDraft } from "../draft-editors.js";
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
@@ -185,19 +185,12 @@ export const RewriteOwner = UiAtom.family(rewriteOwnerAtom, {
 
 // Rewrites whose words are on their way to the log: neither open nor kept.
 const sendingIds = createStateAtom<ReadonlySet<string>>(new Set());
-const rewriteDraftAtom = Atom.family((id: string) =>
-  Atom.make((get) => {
-    const off = watchDraft(rewriteContext(id), () => get.refreshSelf());
-    get.addFinalizer(off);
-    return draftHasContent(rewriteContext(id));
-  }),
-);
 const keptRewriteAtom = Atom.family((id: string) =>
   Atom.make(
     (get) =>
       get(rewriteOwnerAtom(id)) === null &&
       !get(sendingIds.atom).has(id) &&
-      get(rewriteDraftAtom(id)),
+      Boolean(get(draftAtom(rewriteContext(id)))?.text),
   ),
 );
 
@@ -390,7 +383,6 @@ export function closeRewrite(id: string, { discard }: { discard: boolean }) {
   if (!discard) return;
   const ctx = rewriteContext(id);
   clearDraft(ctx);
-  tellDraft(ctx, null);
   forgetWritingPlace(ctx);
 }
 
@@ -524,10 +516,7 @@ export function attachRewriteEditor(
     sentMedia: true,
     // The foot follows the words, ahead of the message's pictures under them.
     fieldNodes: [foot],
-    save: (value) => {
-      saveDraft(ctx, value, { over: base });
-      tellDraft(ctx, value, { over: base });
-    },
+    save: (value) => saveDraft(ctx, value, { over: base }),
     send: async (_text, raw, owns) => {
       if (whole() === said())
         return leave(true, { landing: saved, says: "No change to save" });

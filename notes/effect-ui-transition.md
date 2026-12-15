@@ -20,8 +20,7 @@ runtime simpler to change than before.
 
 ## Destination and ratchet
 
-The transition finishes when the milestones below land (or the maintainer pauses at a
-gate):
+The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
   chrome surfaces, retiring the four mutable `mountChrome` roots (`input.ts` ×2,
@@ -106,15 +105,8 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      `1a`'s keyed draft `Atom` reading, an idiomatic `HoldsUpload` lifetime without
      `headless-mount`, and a cohesive plan that retires `input.ts`'s roots and `wireInput`
      instead of adding +1,400 net TS lines and three more sub-ports.
-   - `#9661` (`item2-keys`, draft): review independently before changing capture
-     ownership (`base/field-keys.ts` still decides browser defaults synchronously); do
-     not bundle with popovers.
    - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
      sequence under Milestone `1b` once the serial proofs land.
-   - `#9679` (`item15-ids`, draft): changes render identity (`lf-diff.ts:299,3213`) in
-     addition to dead-code cleanup; evaluate on its own merits outside transition scope.
-   - `#9697` (`file-editor-typed-words`, draft): standalone SOUL typed-words-lost bug fix
-     off `main` (replaces closed `#9681` under the concrete-user-bug clause).
 
 ## Milestones, failure modes, and gates
 
@@ -125,13 +117,29 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 Build in dependency order so no PR introduces temporary adapters or dual owners:
 
-- **1a. Item 6 (Comment box component):** Settle the keyed draft `Atom` reading first
-  so views never read mutable `loadDraft(context)` (`records/drafts.ts`) and mirror
-  updates via `watchDraft`, and keep `#9628`'s refused-reply regression tests
+- **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
+  views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
+  (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
+  now subscribes to it. Editing sessions are settled (#9709): one `EditorSessions`
+  Layer (`records/editor-sessions.ts`, the contract's home) holds each draft's session
+  in an `RcMap`, keyed by the draft (`reply:<t>`), the composer's key, or a field
+  naming none: the field presenting it, the caret and history the next field takes
+  up, the upload (a fiber holding `holdRendering`), dictation, and engagement (one
+  holder per session, read as `engagedAtom`). It deleted `replies.ts`'s `ReplyState`
+  carry, `holdReplyCompositions`, `restoreReplyEditing` and its focus and press-away
+  listeners, `selection.ts`'s `session` carry and upload hand-over, and `input.ts`'s
+  dictation atoms and `land`/`handOver`/`takeOver`; thread presentation continues a
+  displaced reply from the session (`holdReplies`). A box names its session on itself
+  and its Send (`data-lf-session`, `sessionAt`). `wireInput` attaches at connection
+  (`attach` gives back the detach), as `CommentField`'s `AttachEditor` Mount will.
+  Revision capture (`captureDraftEditing`, `restoreDraftEditing`,
+  `draftEditingDestination`) stays in `draft-editors.ts` for the view PR: it carries
+  scroll and a Resume-writing destination for editors no session presents, including
+  `draft().watch`'s plain textareas. Keep `#9628`'s refused-reply regression tests
   (`tests/browser/drafts/test_sending.py:609–699`) passing. Move the comment box
   (`BoxHint`, `CompositionFrame`, replies, and rewrites keyed by comment) under the
-  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts`,
-  `drafts.ts` listener tables, and `message-edit.ts` editor copies. Collapsed
+  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts` and
+  `message-edit.ts` editor copies. Collapsed
   comment-bar presses get Leaf's tooltip via `actionPress` (Item 3), outlet refusal is
   judged in the seat's reading before the home releases the box, and the port sequences
   against Item 2's popovers (`selection.ts` options). Delete `wireInput` once
@@ -189,8 +197,8 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
 
-_Gate 1:_ Stop and check in with the maintainer once the serial proof lands, and again
-when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, and spend.
+_Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
+zoomed-out review below; work continues unless it finds drift.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
@@ -235,7 +243,7 @@ when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, a
   `records/views.ts:230–245` and `host/widget-seat.ts:386–387,864–876`, preserving live
   DOM matching and generated holders.
 
-_Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
+_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 ## Out of scope
 
@@ -327,12 +335,14 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
 
 - **1 (Composition root):** one root on `<body>` (#9300, #9318).
 - **2 (Keyboard cutover):** reported `KeyScopeRows` fold, native modals, enrolled-root
-  layer Mounts (#9218, #9379, #9589, #9590, #9595, #9596, #9627).
+  layer Mounts, keys heard on the document as Effect UI hears them (#9218, #9379,
+  #9589, #9590, #9595, #9596, #9627, #9661).
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Partial — comment bar & refused reply):** fresh comment bar (#9567), refused
-  reply returning words ahead of subsequent typing (#9628).
+- **6 (Partial — comment bar, refused reply, draft atom & editing sessions):** fresh
+  comment bar (#9567), refused reply returning words ahead of subsequent typing
+  (#9628), keyed draft atom (#9702), editing sessions (#9709).
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675).

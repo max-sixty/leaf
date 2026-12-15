@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { mountSeat, serveThreads, turns } from "./seated-threads.mjs";
+import { mountSeat, serveThreads, turns, wireInput } from "./seated-threads.mjs";
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -25,18 +25,6 @@ import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-
-// Every card draws its reply box; this stands in for the box's input wiring, which
-// composing-input.test.mjs covers.
-const wireInput = () =>
-  Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    closed: () => false,
-    cancelDictation() {},
-    writingAtom: Atom.make(false),
-  });
 
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.

@@ -220,7 +220,7 @@ type Shown = { readonly before: string; readonly after: string };
 /** A file of the source: what its rows show, and its parse, with the key its rendering
  *  goes by, or the error that refused it. */
 type SourceFile = { path: string; shown: Shown } & (
-  | { file: ParsedFile; fileKey: string; serial: number }
+  | { file: ParsedFile; fileKey: string }
   | { error: unknown }
 );
 type ParsedSource = Extract<SourceFile, { file: ParsedFile }>;
@@ -294,13 +294,9 @@ const patchShown = (evidence: unknown): Shown => {
 };
 
 // A file's rendering is keyed by what its rows show, so a revision that leaves a file's
-// text alone keeps its rows. Each parse also takes a serial number, which names the
-// render a Subscription runs: a diff parses a source once (`recordsOf`), so a file's
-// serial changes only when its source does.
-let parseCount = 0;
+// text alone keeps its rows, and the key names the render a Subscription runs.
 function keyed(path: string, file: ParsedFile, shown: Shown): SourceFile {
-  const fileKey = `${shown.before}:${shown.after}:${path}`;
-  return { path, shown, file, fileKey, serial: ++parseCount };
+  return { path, shown, file, fileKey: `${shown.before}:${shown.after}:${path}` };
 }
 
 // Two texts of one file compare with Git's three lines of context, and draw no file
@@ -3209,11 +3205,12 @@ function view(h: H, props: DiffProps, model: DiffModel) {
 // ---------------------------------------------------------------------------
 
 // A file's rows drawn by Pierre while the file is wanted and its rows of its current
-// parse and expansion state are missing, in a Subscription named by that parse and
-// expansion, so a revision or expansion closes an older drawing before it lands.
+// text and expansion state are missing, in a Subscription named by that text
+// (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
+// it lands.
 const renderOne = ({ overflow, expanded, expandedKey }: Entry, source: ParsedSource) =>
   Subscription.make(
-    `render:${source.path}:${overflow}:${source.serial}:${expandedKey}`,
+    `render:${source.fileKey}:${overflow}:${expandedKey}`,
     Stream.fromEffect(
       Effect.tryPromise({
         try: () => renderFile(source, overflow, expanded),

@@ -127,7 +127,7 @@ const assertPieces = (what) => {
   // Every element of the page with one of the tags, outside chrome, each once, the
   // parts' among them. By identity: two elements alike are deeply equal.
   const all = elements();
-  const found = readingElements(TAGS);
+  const found = readingElements(TAGS.join(", "));
   assert.equal(new Set(found).size, found.length, `${what}: each element once`);
   assert.ok(
     found.every((element) => all.includes(element)),
@@ -194,7 +194,7 @@ const readEverything = () => {
     ownName(element);
   }
   outlineOf();
-  readingElements(TAGS);
+  readingElements(TAGS.join(", "));
   pageText();
   pageRuns(() => true);
 };
@@ -302,7 +302,7 @@ test("the frame holds the page's words outside its parts, and each part its own"
   for (const element of main.querySelectorAll("*"))
     assert.deepEqual(chain(over.get(element)), chain(walked.over.get(element)));
   // The elements that match, in the order the page reads them, as its outline is.
-  const headings = readingElements(["h1", "h2", "h3", "h4"]);
+  const headings = readingElements("h1, h2, h3, h4");
   assert.equal(headings.length, outline.length);
   assert.ok(headings.every((heading, at) => heading === outline[at]));
 });
@@ -322,7 +322,7 @@ test("a part's elements are those the walk reaches, in its order", () => {
   shadowStage(inner, [...staged.content.childNodes]);
   inner.innerHTML = '<b id="shown">Shown</b><b id="unshown" slot="nowhere">Unshown</b>';
   assert.deepEqual(
-    readingElements(["p", "b"]).map((element) => element.id),
+    readingElements("p, b").map((element) => element.id),
     ["drawn", "shown", "after"],
   );
 });
@@ -342,7 +342,7 @@ test("a part reads the declared tree of a host one of its slots shows", () => {
   outer.innerHTML = '<lf-staged id="shown"></lf-staged>';
   stage(document.getElementById("shown"), '<p id="deep">Deep</p>');
   assert.deepEqual(
-    readingElements(["p"]).map((element) => element.id),
+    readingElements("p").map((element) => element.id),
     ["own", "deep"],
   );
 });
@@ -359,7 +359,7 @@ test("a part reads a closed stage its host hands out", () => {
   staged.innerHTML = datum("a", '<p id="held">Held</p>');
   shadowStage(host, [...staged.content.childNodes]);
   assert.deepEqual(
-    readingElements(["p"]).map((element) => element.id),
+    readingElements("p").map((element) => element.id),
     ["held"],
   );
 });
@@ -746,7 +746,7 @@ const readings = () => {
       segment.rawStart,
     ]),
     parts: readingParts(),
-    elements: readingElements(TAGS),
+    elements: readingElements(TAGS.join(", ")),
     outline: outlineOf(),
     runs: pageRuns(() => true).map(({ block, segments }) => [
       block,
@@ -808,7 +808,7 @@ test("widgets nested twice as deep cost a reading twice as much", () => {
     return asks(
       () => true,
       () => {
-        readingElements(["p"]);
+        readingElements("p");
         documentOutline(document.body).over.get(words);
       },
     );
@@ -1167,7 +1167,7 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
     ).childNodes,
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
-  const bold = () => readingElements(["b"]).map(({ id }) => id);
+  const bold = () => readingElements("b").map(({ id }) => id);
   assert.equal(elementReading(readAtom, heading), "first");
   assert.deepEqual(bold(), ["staged"]);
   top.append("bare");

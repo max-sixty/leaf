@@ -274,6 +274,24 @@ def wait_for_revision(page, revision: int) -> None:
     told(page)
 
 
+def with_deck_keys(source: str, *, spares: tuple[str, ...] = ()) -> str:
+    """`source` with a slide deck's shortcut code on the document, as a page's inline
+    script adds it. Leaf runs a page's scripts once it has drawn the page
+    (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
+    It records each key it hears in `window.deckHeard`, whether or not Leaf prevented it,
+    as a deck that asks nothing of the key does, and prevents it unless `spares` names
+    it."""
+    script = f"""<script>
+window.deckHeard = [];
+document.addEventListener('keydown', (event) => {{
+  window.deckHeard.push(event.key);
+  if (!{list(spares)!r}.includes(event.key)) event.preventDefault();
+}});
+</script>
+"""
+    return source.replace("</head>", f"{script}</head>", 1)
+
+
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
 LONG_PAGE = leaf_page(
     "long",

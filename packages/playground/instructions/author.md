@@ -23,19 +23,18 @@ play several animations in sync.
 ## Arrange the comparison
 
 Give the playground room to work (`data-width="available"` or a workspace).
-The surrounding `lf-group` asks the question, or add `explore` for an
-exploratory appearance comparison with no submission, no `lf-playground-output`,
-and no On Me obligation. Put controls beside what they change. Direct children
-stay unwrapped inside `<lf-playground>` in the DOM order you write:
+The surrounding `lf-group` asks the question. Put controls beside what they
+change. Direct stage children stay unwrapped inside `<lf-playground>`:
 
-- A direct `<form method="dialog">` holds local scene or inspection switches
+- A direct `<form method="dialog">` puts local scene or inspection switches
   (such as state, theme, or viewport) in a detached neutral `Preview` bar above
-  choices. Leaf leaves those controls out of submission and Reset while writing
-  their values to `data-lf-playground-field-*`, `--lf-playground-field-*`, and
-  any descendant `<lf-sample>`.
-- A direct `<aside>` holds shared submitted choices in a sticky top bar by
-  default; add `controls="rail"` for a sticky-height right rail beside a single
-  stage container (best for vertical sliders and form-heavy editors).
+  the playground.
+- A direct `<aside>` puts shared submitted choices in a sticky top bar by
+  default. Add `controls="rail"` for a sticky right rail (best for vertical
+  sliders and form-heavy editors); the rail moves above a preview too wide to
+  stand beside it, and a multi-element stage should sit in one wrapper element
+  so it stays in the preview column. A preview that adapts to its width with
+  `@container` gives itself a container.
 - For a full-width surface of your own, put controls, preview, and a
   `<button type="submit">` together in the body of the playground.
 
@@ -49,19 +48,19 @@ Keep a setting separate when the reader might want it with any design.
 Name each option in a few words, and say what it means and costs in a
 `<small>` after the name, as in `<label><input type="radio" name="width"
 value="wide"> Always wide <small>114 characters. Code: one
-rule.</small></label>`. In a `<fieldset>` inside `<aside>` or
-`<form method="dialog">`, the option keeps those words out of its capsule,
-marks the label with `lf-gloss`'s underline cue, and shows them when the reader
-points at it or reaches it with the keyboard. To explain a setting, write its
-name in its legend as an `lf-gloss`: the reader points at the name to read the
-explanation, or presses it to keep it open.
+rule.</small></label>`. On pointer devices, an option in a `<fieldset>` inside
+`<aside>` or `<form method="dialog">` keeps those words out of its capsule,
+marks the label with `lf-gloss`'s underline cue, and shows them on hover or
+keyboard focus; on touch screens and print they stay visible inline. To explain
+a setting, write its name in its legend as an `lf-gloss`: the reader points at
+the name to read the explanation, or presses it to keep it open.
 
 ## What reaches the agent
 
 Distinguish trying a case from choosing a setting. In a fare calculator,
 the sample journey can change without changing the rates. Put those
-local controls in a direct `<form method="dialog">`. Leaf leaves them
-out of submission and Reset, and forwards their values to
+local controls in a direct `<form method="dialog">`: Leaf leaves them
+out of submission and Reset while writing their values to
 `data-lf-playground-field-*`, `--lf-playground-field-*`, and descendant
 `<lf-sample>` previews. Include the journey in the submitted settings when the
 user is choosing a trip.

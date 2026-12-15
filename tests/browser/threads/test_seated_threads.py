@@ -47,6 +47,7 @@ from browser.threads import (
     clear_of_the_panel,
     dispatch_paste,
     long_diff_thread,
+    open_panel_thread,
     paste,
     seated_page,
     summarize_thread,
@@ -930,6 +931,40 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(box).to_have_js_property("value", "Half a thought more")
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought")
+
+
+def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_back(
+    browser, serve
+):
+    """The user writes a thread's reply in the floating panel, the diff line its thread
+    is about drawing the thread too. A patch takes the line away and brings it back.
+    The diff line's box shows the words, and the user goes on in the panel's box with
+    their selection kept across Tab and their undo history whole."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    choose_threads_in_panel(page)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    reply.click()
+    page.keyboard.type("Half a thought")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    told(page)
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    expect(inline.locator("leaf-text")).to_have_js_property("value", "Half a thought")
+    expect(reply).to_be_focused()
+    page.keyboard.type(" more")
+    reply.evaluate("box => box.setSelectionRange(17, 19)")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(reply).to_be_focused()
+    assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [17, 19]
+    page.keyboard.press("ControlOrMeta+z")
+    expect(reply).not_to_have_js_property("value", "Half a thought more")
 
 
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(

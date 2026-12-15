@@ -19,6 +19,7 @@ export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
 export * as PubSub from "effect/PubSub";
 export * as Queue from "effect/Queue";
+export * as RcMap from "effect/RcMap";
 export { AsyncResult, Atom, AtomRegistry, Reactivity } from "effect/reactivity";
 export * as Schedule from "effect/Schedule";
 export * as Schema from "effect/Schema";

@@ -339,12 +339,16 @@ function fieldEditor(
     return state;
   }
 
+  // Another field taking up this state (text-field.js, `adopt`) ends the history's
+  // current step, so what the user types there next is undone apart from what they
+  // typed in the field that went, however soon after.
   const rebind = (field: FieldConfiguration) => ({
     effects: [
       hooks.reconfigure(fieldExtensions(field)),
       editable.reconfigure(EditorState.readOnly.of(field.readOnly)),
       attributes.reconfigure(EditorView.contentAttributes.of(field.attributes)),
     ],
+    annotations: isolateHistory.of("after"),
   });
   const readOnly = (on: boolean) => ({
     effects: editable.reconfigure(EditorState.readOnly.of(on)),

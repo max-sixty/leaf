@@ -256,7 +256,7 @@ def capture(state: State, folder: Path, arm: str, visit: Visit) -> None:
     visit.reading["styles"] = {
         key: reading["faces"][face] for key, face in reading["elements"].items()
     }
-    visit.reading["geometry"] = geometry.read(page, running=state.activated)
+    visit.reading["geometry"] = geometry.read(page, upgraded=state.upgraded)
     (folder / f"{arm}.png").write_bytes(screenshot(page))
 
 

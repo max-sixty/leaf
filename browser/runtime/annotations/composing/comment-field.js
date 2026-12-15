@@ -565,13 +565,24 @@ const FieldEditor = Mount.makeStream(
       );
       const unwatch = watchDraft(
         draft,
-        (value) =>
+        (value, _payload, prepended) => {
+          // Words put ahead of the box's own, as a refusal gives its words back ahead of
+          // those typed since (records/drafts.js, `tellDraft`), go in ahead of them,
+          // leaving the caret, a selection and the history where the user had them;
+          // the view then writes words the editor already holds.
+          if (
+            prepended &&
+            value !== null &&
+            opened(value).text === prepended + editor.value
+          )
+            editor.putAhead(prepended);
           send(
             FieldMessage.LoadedDraft({
               value,
               dictated: dictating.writing(value ?? ""),
             }),
-          ),
+          );
+        },
         {
           input: editor,
           mirrored,

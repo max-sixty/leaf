@@ -49,7 +49,11 @@ import {
   saveDraft,
   tellDraft,
 } from "../drafts.js";
-import { captureDraftEditing, draftEditingStands } from "../draft-editors.js";
+import {
+  captureDraftEditing,
+  draftEditingStands,
+  editorsForContext,
+} from "../draft-editors.js";
 import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -110,8 +114,6 @@ type ReplyState = {
   // The words, caret and undo history the owner's editor held as it went, as data the
   // next editor on the thread takes up.
   field: HeldField | null;
-  // The editors the thread's boxes draw now, in the page or out of it during a pass.
-  readonly editors: Set<Editor>;
   editing: NonNullable<ReturnType<typeof captureDraftEditing>> | undefined;
   continuing?: boolean;
   // The owner's thread left its box for another surface, rather than the box being
@@ -126,7 +128,6 @@ const replyStateAtom = Atom.family((_context: string) =>
   Atom.make<ReplyState>(() => ({
     owner: null,
     field: null,
-    editors: new Set(),
     editing: undefined,
     released: null,
   })),
@@ -153,21 +154,30 @@ const setSessionOpen = (context: string, open: boolean) => {
   readAtom(replySessionsAtom);
 };
 const stateOf = (context: string) => readAtom(replyStateAtom(context));
+// The editors the thread's boxes draw now, in the page or out of it during a pass: those
+// the reply draft's fields register as they mount (draft-editors.js,
+// `editorsForContext`).
+const drawnEditors = (context: string) =>
+  [...editorsForContext(context)].flatMap((view) =>
+    view.input ? [view.input as Editor] : [],
+  );
+const drawnFor = (context: string, editor: Editor | null | undefined) =>
+  Boolean(editor) && drawnEditors(context).includes(editor!);
 // A box stands while its editor is drawn for the thread and in the page.
-const available = (state: ReplyState, editor: Editor | null | undefined) =>
-  Boolean(editor && state.editors.has(editor) && editor.isConnected);
+const available = (context: string, editor: Editor | null | undefined) =>
+  drawnFor(context, editor) && Boolean(editor?.isConnected);
 const liveEditor = (context: string) => {
-  const state = stateOf(context);
-  return available(state, state.owner)
-    ? state.owner
-    : ([...state.editors].find((editor) => available(state, editor)) ?? null);
+  const { owner } = stateOf(context);
+  return available(context, owner)
+    ? owner
+    : (drawnEditors(context).find((editor) => available(context, editor)) ?? null);
 };
 
 // What the thread's reply holds now: the owner's editor while its box stands, in the
 // page or not, since an editor a move has taken out of the page still holds its words,
 // caret and history; else what that editor held as it left.
-const heldNow = (state: ReplyState) =>
-  state.owner && state.editors.has(state.owner) ? state.owner.held : state.field;
+const heldNow = (context: string, state: ReplyState) =>
+  state.owner && drawnFor(context, state.owner) ? state.owner.held : state.field;
 // An editor takes up what the reply held where it shows the same words, as a draft
 // saved meanwhile from another tab would not.
 const carry = (held: HeldField | null | undefined, target: Editor) => {
@@ -176,7 +186,7 @@ const carry = (held: HeldField | null | undefined, target: Editor) => {
 
 function adopt(context: string, editor: Editor) {
   const state = stateOf(context);
-  if (state.owner !== editor) carry(heldNow(state), editor);
+  if (state.owner !== editor) carry(heldNow(context, state), editor);
   state.owner = editor;
   state.released = null;
   // The owner's editor holds the reply now.
@@ -256,7 +266,7 @@ export function holdReplyCompositions(
     if (
       !owner ||
       state.continuing ||
-      (!state.editors.has(owner) && state.released === null)
+      (!drawnFor(context, owner) && state.released === null)
     )
       continue;
     const editing = captureDraftEditing(owner) ?? state.editing;
@@ -288,8 +298,8 @@ export function holdReplyCompositions(
         if (isSessionOpen(context) && stateOf(context) === state)
           dismissContext(context);
       const displaced = retained.filter(
-        ({ state, owner, intent }) =>
-          !available(state, owner) && !state.continuing && intent(),
+        ({ context, state, owner, intent }) =>
+          !available(context, owner) && !state.continuing && intent(),
       );
       // Focus restoration can itself reveal a route and start another Thread cohort.
       // Claim the whole continuation before that wait, not just its nonfocus tail.
@@ -297,7 +307,7 @@ export function holdReplyCompositions(
       try {
         await restore?.();
         for (const { context, state, released, intent, id } of displaced) {
-          if (available(state, state.owner) || !intent()) continue;
+          if (available(context, state.owner) || !intent()) continue;
           const destination = await realize(id, intent);
           // Native Tab may move the current location while this route paints. The
           // session still owns its caret; only focus and scroll require placement intent.
@@ -392,7 +402,7 @@ export function replyControlDestination(node: Element | null) {
 // Make this box the owner of its thread's session, opening the session where none
 // stands.
 const beginIn = (context: string, editor: Editor) => {
-  if (stateOf(context).editors.has(editor)) adopt(context, editor);
+  if (drawnFor(context, editor)) adopt(context, editor);
 };
 
 // A command that takes the user into a box says so as it lands (landing.js, `landInThread`).
@@ -452,7 +462,7 @@ export async function restoreReplyEditing(
     return await land();
   } finally {
     const state = stateOf(context);
-    if (openedHere && isSessionOpen(context) && !available(state, state.owner))
+    if (openedHere && isSessionOpen(context) && !available(context, state.owner))
       setSessionOpen(context, false);
   }
 }
@@ -591,9 +601,7 @@ const ReplyRow = Mount.make(
       if (!editor) return Component.noop;
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const state = stateOf(context);
-          state.editors.add(editor);
-          carry(heldNow(state), editor);
+          carry(heldNow(context, stateOf(context)), editor);
           return documentRuntime.registry.mount(replyStateAtom(context));
         }),
         (unmount) =>
@@ -602,7 +610,6 @@ const ReplyRow = Mount.make(
             heightTransitionOf(row).cancel();
             const state = stateOf(context);
             if (state.owner === editor) state.field = editor.held ?? null;
-            state.editors.delete(editor);
             unmount();
           }),
       );

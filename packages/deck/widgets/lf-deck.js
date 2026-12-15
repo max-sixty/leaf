@@ -616,11 +616,11 @@ const dragTransform = (shown        ) =>
 
 
 
-
 const WatchDeck = Mount.makeStream(
   "WatchDeck",
   {
     args: {
+      exhibit: Schema.Boolean,
       aim: Schema.Number,
       pending: Index,
       open: Index,
@@ -664,6 +664,7 @@ const WatchDeck = Mount.makeStream(
           Effect.sync(() => {
             const controller = new AbortController();
             const { signal } = controller;
+            if (initial.exhibit) return controller;
             let width                    ;
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;
@@ -708,7 +709,6 @@ const WatchDeck = Mount.makeStream(
                 returnAnim = null;
                 drag = {
                   card,
-                  cardIndex,
                   id: event.pointerId,
                   x: event.clientX,
                   y: event.clientY,
@@ -729,8 +729,7 @@ const WatchDeck = Mount.makeStream(
                 if (
                   event.pointerType !== "touch" ||
                   !drag ||
-                  drag.id !== event.pointerId ||
-                  current.open === null
+                  drag.id !== event.pointerId
                 )
                   return;
                 const dx = event.clientX - drag.x;
@@ -1343,23 +1342,21 @@ export const Deck = Html.component({
       // The deck holds the tallest height it has stood at (`measuredFloor`) via inline
       // `min-block-size` so a shorter card does not shrink the deck or pull the page
       // down behind Back.
-      const deck = root
+      return root
         .ref(DeckRoot)
         .attr("data-lf-deck-behind", String(Math.min(behind, 2)))
         .attr("data-lf-deck-flying", flying ? "" : undefined)
-        .style(floor === null ? {} : { minBlockSize: `${floor}px` });
-      return (
-        exhibit
-          ? deck
-          : deck.onMount(
-              WatchDeck({
-                aim,
-                pending: move?.aimed === null ? move.id : null,
-                open,
-                waiting: Boolean(open !== null && reading?.cards[open]?.waiting),
-              }),
-            )
-      ).children(withKeys(h, deckKeys, bar), authoredCards, end);
+        .style(floor === null ? {} : { minBlockSize: `${floor}px` })
+        .onMount(
+          WatchDeck({
+            exhibit,
+            aim,
+            pending: move?.aimed === null ? move.id : null,
+            open,
+            waiting: Boolean(open !== null && reading?.cards[open]?.waiting),
+          }),
+        )
+        .children(withKeys(h, deckKeys, bar), authoredCards, end);
     });
   },
 });

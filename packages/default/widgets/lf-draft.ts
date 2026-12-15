@@ -328,7 +328,6 @@ const HostDraft = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message: DraftMsg) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        let started = false;
         let editor: Editor | null = null;
         let history: History | null = null;
         let standing: (() => void) | null = null;
@@ -487,15 +486,13 @@ const HostDraft = Mount.makeStream(
           );
         };
         const follow = (next: typeof initial) => {
-          const first = !started;
-          started = true;
           const was = args;
           args = next;
           if (next.editing) {
             folding?.cancel();
             folding = null;
             const nextEditor = host.querySelector<Editor>(":scope > leaf-text");
-            if (nextEditor && (first || nextEditor !== editor)) {
+            if (nextEditor && nextEditor !== editor) {
               if (history?.text === nextEditor.value) nextEditor.adopt(history);
               history = null;
               editor = nextEditor;
@@ -506,8 +503,8 @@ const HostDraft = Mount.makeStream(
               history = editor.held;
               editor = null;
             }
-            if (first || was.editing) watch(null);
-            if (!first && was.editing && next.fold !== null) fold(next.fold);
+            if (!standing || was.editing) watch(null);
+            if (was.editing && next.fold !== null) fold(next.fold);
           }
         };
         yield* Effect.addFinalizer(() =>
@@ -566,8 +563,8 @@ const RestOnTools = Mount.makeStream(
 );
 
 // Waits for typing in the editor to rest before the `text` output takes its words.
-// Each keystroke switches to a fresh timer (`mode: "switch"`), and leaving or closing
-// the editor interrupts it.
+// Each keystroke switches to a fresh timer (`mode: "switch"`); a late rest after leaving
+// or closing the editor is ignored (`RestedTyping`).
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
@@ -852,7 +849,7 @@ function closeEditor(
     typing: false,
     pointed: false,
     fold,
-  }).run(Command.interrupt(RestTyping));
+  });
   if (!focused) return closed;
   return closed.run(
     submitted === null ? HtmlCommand.focus(Mark.at("edit"), noop) : FocusDraft.make(),
@@ -937,9 +934,7 @@ export const Draft = Html.component({
     ClearedEdit: ($, { focused }) =>
       $.model.editing ? closeEditor($, focused, null) : $,
     ChangedElsewhere: ($, { text }) =>
-      $.model.editing && text !== $.model.text
-        ? $.evolve({ text, held: text }).run(Command.interrupt(RestTyping))
-        : $,
+      $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
     PressedAway: ($) => {
       if (!$.model.editing) return $;
@@ -966,7 +961,7 @@ export const Draft = Html.component({
             typing: false,
             pointed: false,
             held: $.model.text ?? $.model.held,
-          }).run(Command.interrupt(RestTyping))
+          })
         : $,
     PointedAtTools: ($) => $.evolve({ pointed: true }),
     LeftTools: ($) => $.evolve({ pointed: false }),

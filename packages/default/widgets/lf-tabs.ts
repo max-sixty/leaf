@@ -70,7 +70,7 @@ import {
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
@@ -198,12 +198,6 @@ function resolveEffectiveOpen(
   return members[0]?.attrs.id ?? null;
 }
 
-const isTabsElement = (node: unknown): node is SourceElement =>
-  typeof node === "object" &&
-  node !== null &&
-  "tag" in node &&
-  (node as SourceElement).tag === "lf-tabs";
-
 // The set's own Source in the page when it has no id, matched by the children it draws,
 // since the page keeps their identity.
 const findInSource = (
@@ -290,12 +284,15 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const byId = key.id ? sourceById(get, key.id) : undefined;
-      const set = isTabsElement(byId)
-        ? byId
-        : key.id
-          ? null
-          : findInSource(pageNodes, key.children);
+      const byId = key.id
+        ? (sourceById(get, key.id) as SourceElement | undefined)
+        : undefined;
+      const set =
+        byId?.tag === "lf-tabs"
+          ? byId
+          : key.id
+            ? null
+            : findInSource(pageNodes, key.children);
       const label =
         (set ? nameOf(get, set) : key.ariaLabel.trim() || key.labelAttr.trim()) ||
         (root && typeof document !== "undefined" ? nameOf(get, document) : "");
@@ -763,15 +760,13 @@ const Tab = (
 export const FollowReveals = Mount.makeStream(
   "FollowTabReveals",
   {},
-  (host: HTMLElement) => {
-    const reveals = Stream.map(viewsOf(host).reveals, (panel) =>
-      TabsMessage.RevealedPanel({ id: panel.id }),
-    );
-    const rtl = host.matches(":dir(rtl)");
-    return rtl !== (host.getAttribute("dir") === "rtl")
-      ? Stream.concat(Stream.succeed(TabsMessage.DirectionRead({ rtl })), reveals)
-      : reveals;
-  },
+  (host: HTMLElement) =>
+    Stream.concat(
+      Stream.succeed(TabsMessage.DirectionRead({ rtl: host.matches(":dir(rtl)") })),
+      Stream.map(viewsOf(host).reveals, (panel) =>
+        TabsMessage.RevealedPanel({ id: panel.id }),
+      ),
+    ),
 );
 
 export const WatchStripWidth = Mount.makeStream(
@@ -779,18 +774,7 @@ export const WatchStripWidth = Mount.makeStream(
   {},
   (strip: HTMLElement) =>
     listenEvents<TabsMessage>((send) => {
-      let lastWidth: number | null = null;
-      const sizes = sizeObserver((entries) => {
-        const width =
-          entries.at(-1)?.borderBoxSize?.[0]?.inlineSize ?? strip.clientWidth;
-        if (lastWidth === null) {
-          lastWidth = width;
-          return;
-        }
-        if (width === lastWidth) return;
-        lastWidth = width;
-        send(TabsMessage.ResizedStrip());
-      });
+      const sizes = sizeObserver(() => send(TabsMessage.ResizedStrip()));
       sizes.observe(strip);
       return () => sizes.disconnect();
     }),
@@ -801,26 +785,16 @@ export const WatchDrawerBar = Mount.makeStream(
   {},
   (bar: HTMLElement) =>
     listenEvents<TabsMessage>((send) => {
-      // Defer closing the popover to the next frame's pass so `strip.hidePopover()` does
-      // not resize sibling `.lf-tabstrip` synchronously inside `bar`'s ResizeObserver
-      // delivery (same DOM depth), which triggers a browser ResizeObserver loop error.
-      let scheduled: number | null = null;
-      const sizes = sizeObserver((entries) => {
-        const inline = entries.at(-1)?.borderBoxSize?.[0]?.inlineSize;
-        if (
-          (inline !== undefined ? inline : bar.offsetWidth) === 0 &&
-          scheduled === null
-        )
-          scheduled = nextRender(() => {
-            scheduled = null;
-            if (bar.offsetWidth === 0) send(TabsMessage.DrawerWidened());
-          });
-      });
-      sizes.observe(bar);
-      return () => {
-        cancelRender(scheduled);
+      // Observe the enclosing `<lf-tabs>` container (shallower than sibling
+      // `.lf-tabstrip`) so `HideDrawer` closes the popover in the same frame without
+      // triggering a ResizeObserver loop error on `.lf-tabstrip`.
+      const sizes = sizeObserver(() => {
+        if (bar.checkVisibility()) return;
         sizes.disconnect();
-      };
+        send(TabsMessage.DrawerWidened());
+      });
+      sizes.observe(bar.parentElement ?? bar);
+      return () => sizes.disconnect();
     }),
 );
 
@@ -1008,12 +982,10 @@ export const TabSet = Html.component({
         : next;
     },
     DrawerWidened: ($) =>
-      $.model.drawerOpen
-        ? $.run(
-            HideDrawer.make(),
-            ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
-          )
-        : $.model,
+      $.run(
+        HideDrawer.make(),
+        ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
+      ),
   },
   view: (h, model) => {
     const props = h.props;

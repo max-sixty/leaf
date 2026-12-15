@@ -17,8 +17,8 @@
    A phone's button that moves the card puts the user on its grip once the board has
    drawn the move, and a press on the grip puts them there too, so Escape reaches the
    drag. The board passes its writing direction in `CardFace`, which names the Left and
-   Right keys, and as an arrow is pressed the card reads its own direction (`rowArrows`)
-   and whether its board stacks its columns, from `--lf-board-stacked` (board.css). */
+   Right keys and resolves column arrow steps, and as an arrow is pressed the card reads
+   whether its board stacks its columns from `--lf-board-stacked` (board.css). */
 import {
   Command,
   Component,
@@ -41,7 +41,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { PRESS, rowArrows } from "/runtime/lib/keys.js";
+import { PRESS } from "/runtime/lib/keys.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 export const Choice = Schema.Struct({
@@ -160,14 +160,12 @@ const CardMessage = UiSchema.TaggedEnum({
 
 const ResolveArrow = Command.make(
   "CardResolveArrow",
-  { args: { binding: Schema.String } },
-  ({ binding }) =>
+  { args: { binding: Schema.String, rtl: Schema.Boolean } },
+  ({ binding, rtl }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const card = Option.getOrNull(yield* refs.lookup(CardRoot));
-      const arrows = card
-        ? rowArrows(card)
-        : ListNavigation.arrowKeys("horizontal", false);
+      const arrows = ListNavigation.arrowKeys("horizontal", rtl);
       const row = binding === "ArrowUp" ? -1 : binding === "ArrowDown" ? 1 : 0;
       const column = binding === arrows.previous ? -1 : binding === arrows.next ? 1 : 0;
       const stacked =
@@ -260,7 +258,8 @@ export const Card = Html.component({
         ? $.send(BoardCardShare, BoardCardMessage.PressedGrab({ card }))
         : $.model;
     },
-    PressedArrow: ($, { binding }) => $.run(ResolveArrow.make({ binding })),
+    PressedArrow: ($, { binding }) =>
+      $.run(ResolveArrow.make({ binding, rtl: $.reads.face?.rtl ?? false })),
     ResolvedStep: ($, step) =>
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),

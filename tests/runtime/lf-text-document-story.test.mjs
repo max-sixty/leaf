@@ -6,7 +6,6 @@
    browser suite's (tests/browser/widgets/test_code_and_documents.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./dom.mjs";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { Navigate, ShowFailure } from "/runtime/effect-widget.js";

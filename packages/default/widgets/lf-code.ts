@@ -60,32 +60,22 @@ import {
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane. Activated
-// only while at least one `lf-code` on the page follows a widget (`for`).
+// only while an `lf-code` on the page follows a widget (`for`).
 const hands = new WeakMap<EventTarget, number>();
 let gestures = 0;
-let handListeners = 0;
-let stopHands: (() => void) | null = null;
 const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
 
 const TrackPlayheadHands = Subscription.make("Code.trackPlayheadHands", [], () =>
   Stream.callback<Msg>(() =>
     Effect.acquireRelease(
-      Effect.sync(() => {
-        if (handListeners++ === 0) {
-          stopHands = onUserInput((event: Event) => {
-            if (!HAND.has(event.type)) return;
-            gestures += 1;
-            for (const node of event.composedPath()) hands.set(node, gestures);
-          });
-        }
-      }),
-      () =>
-        Effect.sync(() => {
-          if (--handListeners === 0) {
-            stopHands?.();
-            stopHands = null;
-          }
+      Effect.sync(() =>
+        onUserInput((event: Event) => {
+          if (!HAND.has(event.type)) return;
+          gestures += 1;
+          for (const node of event.composedPath()) hands.set(node, gestures);
         }),
+      ),
+      (stop) => Effect.sync(stop),
     ),
   ),
 );

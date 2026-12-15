@@ -6,9 +6,9 @@
  *   (locating the enclosing view member or `<main>` `SourceElement`) and compute
  *   per-section On Me, thread, and comparison-change marks via `sourceSectionMarks`
  *   without mutating heading `id`s (W2).
- * - One cohesive `FollowOutline` Mount resolves the DOM outline once per update and
- *   drives both `MapFit` and `Reading`, caching the resolved DOM sections for `TocSearch`
- *   and `ScrollToSection`.
+ * - One cohesive `FollowOutline` Mount resolves the DOM outline and drives both `MapFit`
+ *   and `Reading`, while `TocSearch` and `ScrollToSection` resolve the DOM outline from
+ *   `TocSourceOutline` on demand.
  * - Sections with an authored `id` render native fragment links (`href="#id"`). Sections
  *   without an authored `id` scroll directly to their resolved DOM destination by section
  *   index via the `ScrollToSection` Command.
@@ -370,7 +370,6 @@ const EMPTY_DOM_OUTLINE                     = Object.freeze({
   main: null,
   sections: [],
 });
-const resolvedOutlines = new WeakMap                                 ();
 
 function resolveDomFromSource(
   host             ,
@@ -383,11 +382,8 @@ function resolveDomFromSource(
     wanted.add(s.destination);
     if (s.heading) wanted.add(s.heading);
   }
-  const fallback = outlineDocumentFallback(host);
-  const root =
-    fallback && drawnFrom(fallback) === scope ? fallback : host.ownerDocument.body;
-  const domBySource = findDomForSources(root, wanted);
-  const main = domBySource.get(scope) ?? fallback;
+  const domBySource = findDomForSources(host.ownerDocument.body, wanted);
+  const main = domBySource.get(scope) ?? outlineDocumentFallback(host);
   if (!main) return EMPTY_DOM_OUTLINE;
   const resolved               = [];
   for (const s of sections) {
@@ -459,19 +455,21 @@ export const EMPTY_TOC_SEARCH                 = EMPTY_SEARCH_COUNTS;
 const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Per-outline derived page search state: match count per section and which section
- *  holds the active match. Reuses the DOM outline cached by `FollowOutline`. */
+ *  holds the active match. */
 export const TocSearch = createSearchCountsFamily({
   name: "TocSearch",
   ready: () => typeof document !== "undefined",
   revision: (get) => get(tocDomRevision),
-  build: (scope        ) => {
+  build: (scope        , get) => {
     const host = (
       scope.tocId
         ? document.getElementById(scope.tocId)
         : document.querySelector("lf-toc")
     )                      ;
-    const resolved = host ? resolvedOutlines.get(host) : undefined;
-    if (!resolved?.main || !resolved.sections.length)
+    if (!host) return makeSearchIndex(0, () => -1);
+    const { scope: sourceScope, sections } = get(TocSourceOutline(scope));
+    const resolved = resolveDomFromSource(host, sourceScope, sections);
+    if (!resolved.main || !resolved.sections.length)
       return makeSearchIndex(0, () => -1);
     return createSectionSearchMatcher(resolved.main, resolved.sections);
   },
@@ -1035,20 +1033,14 @@ export const ScrollToSection = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(TocRoot));
-      if (!host) return Component.noop;
-      let resolved = resolvedOutlines.get(host);
-      if (!resolved) {
-        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
-        if (Option.isSome(registry)) {
-          const { scope, sections } = registry.value.get(
-            TocSourceOutline({ tocId: host.id, maxLevel }),
-          );
-          resolved = resolveDomFromSource(host, scope, sections);
-          resolvedOutlines.set(host, resolved);
-        }
-      }
-      const section = resolved?.sections[index];
-      const target = section?.destination ?? section?.heading ?? resolved?.main;
+      const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
+      if (!host || Option.isNone(registry)) return Component.noop;
+      const { scope, sections } = registry.value.get(
+        TocSourceOutline({ tocId: host.id, maxLevel }),
+      );
+      const resolved = resolveDomFromSource(host, scope, sections);
+      const section = resolved.sections[index];
+      const target = section?.destination ?? section?.heading ?? resolved.main;
       if (!(target instanceof HTMLElement)) return Component.noop;
       for (let at                 = target; at; at = at.parentElement) {
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
@@ -1062,9 +1054,8 @@ export const ScrollToSection = Command.make(
     }),
 );
 
-// Cohesive outline Mount on `<lf-toc>`: resolves the DOM outline once per row or page
-// change, caches it for `TocSearch` and `ScrollToSection`, fits the proportional map
-// spine, and tracks the reader's current section.
+// Cohesive outline Mount on `<lf-toc>`: resolves the DOM outline on row or page
+// changes, fits the proportional map spine, and tracks the reader's current section.
 export const FollowOutline = Mount.makeStream(
   "FollowOutline",
   {
@@ -1097,7 +1088,6 @@ export const FollowOutline = Mount.makeStream(
           Effect.sync(() => {
             map?.close();
             reading.close();
-            resolvedOutlines.delete(host);
           }),
         );
         let latestMax = initial.maxLevel;
@@ -1115,7 +1105,6 @@ export const FollowOutline = Mount.makeStream(
               TocSourceOutline({ tocId: host.id, maxLevel: latestMax }),
             );
             const resolved = resolveDomFromSource(host, scope, sections);
-            resolvedOutlines.set(host, resolved);
             map?.follow({
               main: resolved.main,
               destinations: resolved.sections.map(({ destination }) => destination),

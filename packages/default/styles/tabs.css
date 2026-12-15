@@ -497,9 +497,9 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
      * sticky-header slot and ends a landing's room above the window's foot. The list is
      * as tall as its rows, up to that band's height, and scrolls on its own beyond it
      * (lf-tabs.js, `showTab`). Standing at the top of its cell rather than stretched down
-     * it, a short list sticks until the item beside it ends. A tab it lands keeps a row's
-     * room above and below it, so the rows either side of the open one show and the
-     * list doesn't look as though it starts or ends there. At either end of the list a
+     * it, a short list sticks until the item beside it ends. A tab it lands keeps 4rem of
+     * scroll padding above and below it, so the rows either side of the open one show and
+     * the list doesn't look as though it starts or ends there. At either end of the list a
      * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
     @container (width >= 41.5rem) {
       lf-tabs[list="side"][data-lf-views]::before {

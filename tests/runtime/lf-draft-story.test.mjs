@@ -106,14 +106,18 @@ test("the Model owns the editor's words as the user types, and the draft store k
       [keep.command.name, keep.command.args],
       ["KeepDraftEdit", { id: "plan", text: "Old words!" }],
     );
-    s.resolve(keep.command, Component.noop);
-    // Another tab's words take the editor's place, interrupting the rest wait, and the
-    // editor's own echo is none.
+    s.resolve(keep.command, Component.noop).keepPending(RestTyping);
+    // Another tab's words take the editor's place, and the editor's own echo starts no
+    // new command.
     s.send({ _tag: "ChangedElsewhere", text: "Their words" });
-    assert.equal(s.model.text, "Their words");
-    assert.equal(s.pending.length, 0);
+    assert.deepEqual([s.model.text, s.model.held], ["Their words", "Their words"]);
     s.send({ _tag: "TypedInEditor", text: "Their words" });
-    assert.equal(s.pending.length, 0);
+    assert.deepEqual(
+      s.pending.map((/** @type {any} */ { command }) => command.name),
+      ["RestDraftTyping"],
+    );
+    s.resolve(RestTyping, { _tag: "RestedTyping" });
+    assert.deepEqual([s.model.text, s.model.held], ["Their words", "Their words"]);
   }));
 
 test("typing puts the toolbar away until the pointer rests on it", () =>
@@ -124,6 +128,8 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
     assert.equal(s.model.pointed, true);
     // Resting on the tools gives them presses, and the output the words typed.
     s.send({ _tag: "KeptTools" });
+    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    s.resolve(RestTyping, { _tag: "RestedTyping" });
     assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
   }));
 
@@ -142,6 +148,8 @@ test("leaving the editor gives the toolbar back once the window still has focus"
       (/** @type {any} */ { command }) => command.name === "LeaveDraftEditor",
     );
     s.resolve(leaveAgain.command, { _tag: "KeptTools" });
+    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    s.resolve(RestTyping, { _tag: "RestedTyping" });
     assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
   }));
 
@@ -218,7 +226,8 @@ test("closing the editor gives the toolbar back at rest", () =>
   story((s) => {
     type(open(s), "Old word")
       .send({ _tag: "PointedAtTools" })
-      .send({ _tag: "ClosedEditor", focused: false, fold: null });
+      .send({ _tag: "ClosedEditor", focused: false, fold: null })
+      .resolve(RestTyping, { _tag: "RestedTyping" });
     assert.deepEqual(s.model, rest);
   }));
 

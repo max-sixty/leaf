@@ -299,7 +299,6 @@ lf-toc .lf-toc-start-says {
       }
       lf-toc .lf-toc-disclosure:not([open])::details-content {
         content-visibility: visible;
-        display: contents;
       }
       /* The track the spine runs down, and its own stacking context, so the markers stand
        over the lens, and a changed stretch and the labels' paper under it, among

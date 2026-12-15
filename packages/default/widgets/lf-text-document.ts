@@ -1163,8 +1163,6 @@ class Readings {
   built = false;
   // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
   previewShown = false;
-  // The preview element currently watched by `sizes` (its div or iframe).
-  observedPreview: Element | null = null;
   // The value the view names, from the Model (`Drew`).
   named: DrawnValue = undefined;
   // The box the page first painted, which the first drawing's measure reads
@@ -1208,23 +1206,17 @@ class Readings {
     this.sizes.disconnect();
   }
 
-  // Starts observing the readings' boxes once the first value has drawn, and follows
-  // whichever preview element (div or iframe) currently stands in the Preview tab.
+  // Starts observing the readings' boxes once the first value has drawn.
   observe() {
-    if (!this.built) {
-      this.built = true;
-      this.sizes.observe(this.listing);
-      this.sizes.observe(this.code);
-      if (this.panels) {
-        this.sizes.observe(this.panels.preview);
-        this.sizes.observe(this.panels.source);
-      }
-    }
-    const preview = this.panels?.preview.firstElementChild ?? null;
-    if (preview && preview !== this.observedPreview) {
-      if (this.observedPreview) this.sizes.unobserve(this.observedPreview);
-      this.observedPreview = preview;
-      this.sizes.observe(preview);
+    if (this.built) return;
+    this.built = true;
+    this.sizes.observe(this.listing);
+    this.sizes.observe(this.code);
+    if (this.panels) {
+      this.sizes.observe(this.panels.preview);
+      this.sizes.observe(this.panels.source);
+      const preview = this.panels.preview.firstElementChild;
+      if (preview) this.sizes.observe(preview);
     }
   }
 
@@ -1710,7 +1702,9 @@ export const TextDocument = Html.component({
       });
     },
     LoadedFrame: ($, { source }) =>
-      source === $.model.loadedFrame ? $ : $.evolve({ loadedFrame: source }),
+      $.model.drawn === undefined || source === $.model.loadedFrame
+        ? $
+        : $.evolve({ loadedFrame: source }),
     MeasuredLines: ($, { columns, tab }) =>
       $.model.lineLength?.columns === columns && $.model.lineLength.tab === tab
         ? $
@@ -1973,16 +1967,14 @@ export const TextDocument = Html.component({
                 .attr("tabindex", isPreview ? "0" : "-1")
                 .children(
                   preview === "html"
-                    ? drawn === undefined
-                      ? null
-                      : h.iframe
-                          .class("lf-text-document-preview")
-                          .attrs(shown)
-                          .attr("sandbox", "allow-scripts")
-                          // Named by the same label, the file's name included.
-                          .attr("title", named ? `${named} preview` : "Preview")
-                          .attr("srcdoc", source)
-                          .on("load", TextDocumentMessage.LoadedFrame({ source }))
+                    ? h.iframe
+                        .class("lf-text-document-preview")
+                        .attrs(shown)
+                        .attr("sandbox", "allow-scripts")
+                        // Named by the same label, the file's name included.
+                        .attr("title", named ? `${named} preview` : "Preview")
+                        .attr("srcdoc", drawn === undefined ? undefined : source)
+                        .on("load", TextDocumentMessage.LoadedFrame({ source }))
                     : reference !== null && drawn !== undefined
                       ? markdownPreview.onMount(PreviewEditMount({ value: drawn }))
                       : markdownPreview,

@@ -640,7 +640,7 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
 const ReplyBoxEvent = UiSchema.TaggedEnum({
   Changed: {},
   Sent: {},
-  EditLast: {},
+  EditLast: { id: Schema.String },
   PressedRest: {},
 });
 
@@ -663,7 +663,7 @@ const ReplyBoxNoDeps = Html.component({
     attrs: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
     closed: Schema.optional(Schema.Boolean),
     cornerAtRest: Schema.optional(Schema.Boolean),
-    editsLast: Schema.optional(Schema.Boolean),
+    last: Schema.optional(Schema.NullOr(Schema.String)),
     landsItself: Schema.optional(Schema.Boolean),
     // A seat that stops drawing the box lets its thread go on to the next surface.
     releases: Schema.optional(Schema.Boolean),
@@ -701,7 +701,9 @@ const ReplyBoxNoDeps = Html.component({
     Pressed: ($) => $.run(BeginReply.make({ thread: $.props.thread })),
     PressedLeave: ($) => $.run(LeaveReply.make().pipe(Command.asNoop)),
     PressedKey: ($, { command }) =>
-      command === "message.edit.last" ? $.emit(ReplyBoxEvent.EditLast()) : $,
+      command === "message.edit.last" && $.props.last
+        ? $.emit(ReplyBoxEvent.EditLast({ id: $.props.last }))
+        : $,
     PressedRest: ($) => $.emit(ReplyBoxEvent.PressedRest()),
     Opened: ($) => $.emit(ReplyBoxEvent.Changed()),
   },
@@ -739,7 +741,7 @@ const ReplyBoxNoDeps = Html.component({
                 command: "message.edit.last",
                 title: "edit last message",
                 keys: ["ArrowUp"],
-                does: props.editsLast ? "runs" : "unavailable",
+                does: props.last ? "runs" : "unavailable",
               },
             ],
             leaves: true,

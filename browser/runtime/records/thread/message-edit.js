@@ -128,13 +128,7 @@ import { offer, offerAction } from "../../lib/controls.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {
-  createStateAtom,
-  invalidate,
-  invalidation,
-  readAtom,
-
-} from "../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 
 
 
@@ -350,9 +344,6 @@ export function threadRewrites({
 
 
  ) {
-  // Moves as the reader presents the thread (`drawn`), so the reply box's ↑ row, which
-  // reads it through `get`, moves when the user's editable messages change.
-  const drawn = invalidation();
   // The user's latest words the reader draws, or the latest before message `before`,
   // which ↑ opens: from the empty reply box, or from the start of a rewrite already
   // open. A message with no words, such as a bare drawing, is passed over; none while
@@ -381,16 +372,11 @@ export function threadRewrites({
         revealEditor(message, caretLine),
     },
     editLast: {
-      available: (get          ) => {
-        get(drawn);
-        return Boolean(lastEditable());
-      },
       open: () => {
         const last = lastEditable();
         if (last) openWalkedRewrite(messageNode(last.id));
       },
     },
-    drawn: () => invalidate(drawn),
   };
 }
 

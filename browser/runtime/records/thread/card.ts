@@ -111,7 +111,7 @@ import {
   type ThreadChange,
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
-import { lastEditableIn, threadRewrites } from "./message-edit.js";
+import { lastEditableIn, openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { settleThread, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import { pinnedReply, scrollThreadIntoView } from "./reply-landing.js";
@@ -602,7 +602,6 @@ const CardWork = Mount.makeStream(
               }
               if (next.scope !== was.scope) nameDrawing(node, next.scope);
               if (next.shown !== was.shown) {
-                helpers.rewrites.drawn();
                 // In-flow seats draw arrivals at their settled height at once, so scroll
                 // anchoring and a send's landing hold the page still.
                 if (!boxed(next)) {
@@ -730,12 +729,17 @@ const LandInReply = Command.make("ThreadCard.landInReply", { args: {} }, () =>
     return Component.noop;
   }),
 );
-// ↑ from the reply box's empty field opens the user's last words in the thread.
+// ↑ from the reply box's empty field opens the user's last words in the thread, the
+// message `id` the box was given.
 const EditLast = Command.make(
   "ThreadCard.editLast",
-  { args: { helpers: HelpersSchema } },
-  ({ helpers }) =>
-    Effect.sync(() => (helpers.rewrites.editLast.open(), Component.noop)),
+  { args: { id: Schema.String } },
+  ({ id }) =>
+    Effect.gen(function* () {
+      const node = yield* cardNode;
+      openWalkedRewrite(node?.querySelector(messageWithId(id)) ?? null);
+      return Component.noop;
+    }),
 );
 const AlreadyResolved = Command.make(
   "ThreadCard.alreadyResolved",
@@ -982,9 +986,7 @@ const ThreadCardNoDeps = Html.component({
             ? $.emit(ThreadCardEvents.ReplyChanged())
             : $.model;
         case "RequestedEditLast":
-          return $.model.helpers
-            ? $.run(EditLast.make({ helpers: $.model.helpers }))
-            : $.model;
+          return $.run(EditLast.make({ id: event.id }));
         case "RequestedNews":
           return $.run(ShowHeld.make({ thread: thread.key }));
         case "RequestedAlreadyResolved":
@@ -1090,10 +1092,10 @@ const ThreadCardNoDeps = Html.component({
                   : {
                       thread: drawn.key,
                       hint: drawn.resolved ? REOPEN_HINT : REPLY_HINT,
-                      editsLast:
+                      last:
                         lastEditableIn(
                           drawn.messages.filter((message) => !message.progress),
-                        ) !== null,
+                        )?.id ?? null,
                       // A seat that stops drawing the card lets its thread go on to the
                       // next surface (replies.ts, `release`).
                       releases: surface === SEAT,

@@ -232,7 +232,7 @@ const ReaderReply = Html.component({
   props: Schema.Struct({
     thread: Schema.String,
     news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
-    editsLast: Schema.Boolean,
+    last: Schema.NullOr(Schema.String),
   }),
   model: Schema.Null,
   message: ReaderReplyMessage,
@@ -247,7 +247,7 @@ const ReaderReply = Html.component({
     contents(h, [
       ReplyBox(h, {
         key: h.props.thread,
-        props: { thread: h.props.thread, editsLast: h.props.editsLast },
+        props: { thread: h.props.thread, last: h.props.last },
         onEmit: {
           Changed: () => ReaderReplyMessage.Changed(),
           EditLast: () => ReaderReplyMessage.EditLast(),
@@ -643,7 +643,7 @@ export function createPrimaryReader(
           reply.draw({
             thread: item.key,
             news,
-            editsLast: lastEditableIn(messagesOf(item.key)) !== null,
+            last: lastEditableIn(messagesOf(item.key))?.id ?? null,
           }),
         dispose: () => reply.close(),
       };
@@ -800,7 +800,6 @@ export function createPrimaryReader(
             askedQuestion(item.thread),
           ),
         );
-        rewrites.get(item.key)?.drawn();
       } else draws.push(view.notice(notice));
     }
     // What the reader drew is on screen once its views' draws have committed

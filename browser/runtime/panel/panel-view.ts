@@ -489,7 +489,7 @@ const replyBox = (
       closed: reply.closed,
       cornerAtRest: false,
       label: reply.label,
-      editsLast: reply.last !== null,
+      last: reply.last,
       landsItself: true,
       attrs: reply.attrs,
     },
@@ -498,10 +498,7 @@ const replyBox = (
       Sent: () => emit(FloatingPanelEvents.SentReply({ thread: reply.thread })),
       PressedRest: () =>
         emit(FloatingPanelEvents.PressedReplyRest({ thread: reply.thread })),
-      EditLast: () =>
-        reply.last === null
-          ? undefined
-          : emit(FloatingPanelEvents.PressedReplyEditLast({ id: reply.last })),
+      EditLast: ({ id }) => emit(FloatingPanelEvents.PressedReplyEditLast({ id })),
     },
   });
 

@@ -94,7 +94,7 @@ const ThreadCardProps = Schema.Struct({
     Schema.Struct({
       thread: Schema.String,
       hint: Schema.String,
-      editsLast: Schema.Boolean,
+      last: Schema.NullOr(Schema.String),
       releases: Schema.Boolean,
     }),
   ),
@@ -123,7 +123,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   // A key, or a pick from `?`, asked for one of the thread's commands.
   PressedKey: { command: Schema.String },
   ChangedReply: {},
-  PressedEditLast: {},
+  PressedEditLast: { id: Schema.String },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
   PressedNewReply: {},
@@ -141,7 +141,7 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   // The reply box changed what it holds or whether it is written in, and ↑ from its
   // empty field asks for the user's last words in the thread.
   ReplyChanged: {},
-  RequestedEditLast: {},
+  RequestedEditLast: { id: Schema.String },
 });
 export type ThreadCardEvent = (typeof ThreadCardEvent)["Type"];
 type Msg = (typeof ThreadCardMessage)["Type"];
@@ -314,7 +314,7 @@ export const ThreadCardView = Html.component({
   update: {
     PressedNewReply: ($) => $.emit(ThreadCardEvent.PressedNewReply()),
     ChangedReply: ($) => $.emit(ThreadCardEvent.ReplyChanged()),
-    PressedEditLast: ($) => $.emit(ThreadCardEvent.RequestedEditLast()),
+    PressedEditLast: ($, { id }) => $.emit(ThreadCardEvent.RequestedEditLast({ id })),
     ClickedNextUnread: ($) => $.emit(ThreadCardEvent.RequestedFirstUnread()),
     ClickedNews: ($) => $.emit(ThreadCardEvent.RequestedNews()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
@@ -529,7 +529,7 @@ export const ThreadCardView = Html.component({
                 props: props.reply,
                 onEmit: {
                   Changed: () => ThreadCardMessage.ChangedReply(),
-                  EditLast: () => ThreadCardMessage.PressedEditLast(),
+                  EditLast: ({ id }) => ThreadCardMessage.PressedEditLast({ id }),
                   Sent: () => undefined,
                   PressedRest: () => undefined,
                 },

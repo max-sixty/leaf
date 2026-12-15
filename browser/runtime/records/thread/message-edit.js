@@ -8,9 +8,10 @@
      changes them, so they survive a reload, reach every tab, and come back on a
      refusal. Discard and Save settle them; words left by Escape, Back, a reload, or a
      refusal wait in the draft, the message saying it holds them (`KeptRewrite`), and
-     opening the rewrite again finds them. Words the message already says, and no words
-     at all, are no rewrite to keep: neither is kept, and a box with no draft holds the
-     message's own words, in this tab and in every other.
+     opening the rewrite again finds them. An edit that leaves the words exactly as the
+     message says them clears the draft, even while the box stands open. Those words,
+     and no words at all, are no rewrite to keep: neither is kept, and a box with no
+     draft holds the message's own words, in this tab and in every other.
    - That an editor stands open is disclosure, this document's mechanical state, held
      here by message id. One view of the message draws it: the one it was opened in,
      or, once that view goes while the editor holds changed words or focus, another
@@ -175,10 +176,11 @@ export const KeptRewrite = UiAtom.family(keptRewriteAtom, {
   name: "KeptRewrite",
 });
 
-// Whether the open rewrite of `id` holds no words of the user's own, which opening
-// another rewrite in its thread closes. The words, caret and history of a rewrite move
-// with its editing session from one surface's box to the next (records/
-// editor-sessions.js).
+// Whether the open rewrite of `id` holds no words of the user's own, so that opening
+// another rewrite in its thread closes it. Words the message already says leave no
+// draft (`saveRewrite`), so a rewrite edited back to them counts as unchanged. The
+// words, caret and history of a rewrite move with its editing session from one
+// surface's box to the next (records/editor-sessions.js).
 const isUnchanged = (id        ) => !draftHasContent(rewriteContext(id));
 
 function setOpen(id        , state                   ) {
@@ -355,14 +357,18 @@ export function closeRewrite(id        , { discard }                      ) {
  *  over the message's body with its Save in the message's head (`seated`): its words
  *  are the rewrite's draft, else the message's own (`blank`), its pictures stand where
  *  the message draws them (`sentMedia`), an emptied box says it deletes the message
- *  and its Save turns to Delete, and Enter and Mod+s save it. ↑ walks to the message
- *  before while the box is unchanged and the caret stands at its start, ahead of the
- *  field's own ↑ (`startRows`); words the user changed hold ↑ for the caret, as a reply
- *  box holding words does. Escape closes the editor, keeping an edit, ahead of the way
- *  back to the thread every box in one offers. */
+ *  and its Save turns to Delete, and Enter and Mod+s save it. A draft started from the
+ *  message's words while no box shows them, as a picture landing after Escape starts
+ *  one, keeps the revision `base` those words come from, as an edit's draft does
+ *  (`saveRewrite`). ↑ walks to the message before while the box is unchanged and the
+ *  caret stands at its start, ahead of the field's own ↑ (`startRows`); words the user
+ *  changed hold ↑ for the caret, as a reply box holding words does. Escape closes the
+ *  editor, keeping an edit, ahead of the way back to the thread every box in one
+ *  offers. */
 export function rewriteField(
   id        ,
   said        ,
+  base        ,
   words        ,
   hasPrevious         ,
 ) {
@@ -381,7 +387,7 @@ export function rewriteField(
     content: "always"         ,
     seated: true,
     sentMedia: true,
-    blank: said,
+    blank: { text: said, payload: { over: base } },
     inThread: true,
     startRows: [
       {
@@ -408,8 +414,7 @@ export function rewriteField(
 const rewriteWords = (id        , said        ) =>
   loadDraft(rewriteContext(id))?.text ?? said;
 /** What the message already says, exactly, and nothing at all, leave no rewrite to keep,
- *  take back or walk past. Leading and trailing space is part of what a rewrite sends,
- *  as a suggestion's newline is. */
+ *  take back or walk past. */
 const rewriteUnchanged = (id        , said        ) => {
   const whole = rewriteWords(id, said);
   return !whole.trim() || whole === said;
@@ -444,10 +449,15 @@ export function openedRewrite(id        , said        , base        ) {
   saveDraft(ctx, kept.text, { over: base });
 }
 
-/** The user's words in the rewrite, which go to its draft over the revision it is
- *  written over. */
-export const saveRewrite = (id        , value        , base        ) =>
-  saveDraft(rewriteContext(id), value, { over: rewriteBase(id, base) });
+/** Saves the user's words in the rewrite of message `id` to its draft, with the
+ *  revision they are written over. Words exactly as the message says them (`said`)
+ *  clear the draft instead, and the box shows the message's own words again. Leading
+ *  and trailing space is part of what a rewrite sends, as a suggestion's newline is, so
+ *  the comparison is exact. */
+export const saveRewrite = (id        , value        , said        , base        ) =>
+  value === said
+    ? clearDraft(rewriteContext(id))
+    : saveDraft(rewriteContext(id), value, { over: rewriteBase(id, base) });
 
 /** How a rewrite of the message `id`, which says `said`, ends: where the user lands as
  *  it closes, `land` for a close and `saved` for a save, the message view's own close

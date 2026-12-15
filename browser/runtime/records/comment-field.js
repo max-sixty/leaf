@@ -98,6 +98,7 @@ import {
   sessionAtom,
   SESSION,
 
+
 } from "./editor-sessions.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
 import { followBoxGrowth, readBoxPlace } from "./thread/reply-landing.js";
@@ -174,6 +175,21 @@ const errorAt = Atom.family((draft        ) =>
   Atom.make((get) => errorOver(get, draft)?.message ?? null),
 );
 const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
+
+// Whether the box's own state stops a send now: a picture still uploading in its
+// session, or an error standing over its words, which a send only lifts (`sending`).
+const sendHeld = (session                , error               ) =>
+  session.uploading || error !== null;
+/** Whether a press of the send of the box writing `draft`, in the session of the same
+ *  name, would send nothing now, for an owner that draws that send outside the box
+ *  (`seated`), as a rewrite's Save stands in its message's head: the owner draws it
+ *  unavailable then, as the frame draws its own Send. */
+export const SeatedSendHeld = UiAtom.family(
+  Atom.family((draft        ) =>
+    Atom.make((get) => sendHeld(get(sessionAtom(draft)), get(errorAt(draft)))),
+  ),
+  { name: "CommentField.seatedSendHeld" },
+);
 // Whether the caret stands at the start of the words of the box whose scope is `scope`,
 // as it stood before the key the keyboard is reading (dom/focus-targets.js,
 // `caretAtKey`), else as it stands now; read while the user is in the words.
@@ -269,6 +285,12 @@ const RestPress = Schema.Struct({
  *  deletes. A drawing counts as something too. */
 const Content = Schema.Literals(["words", "text", "always"]);
 
+const BlankSchema = Schema.Struct({
+  text: Schema.String,
+  payload: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+});
+const NO_BLANK                          = { text: "" };
+
 export const CommentFieldProps = Schema.Struct({
   // The draft the box writes (records/drafts.js) and the editing session it presents,
   // which is the draft's own where it names none.
@@ -291,7 +313,8 @@ export const CommentFieldProps = Schema.Struct({
   cornerAtRest: Schema.optional(Schema.Boolean),
   // The box's own send, said as a verb, the symbol its control shows and its class;
   // where its owner seats the send in a group of its own (`seated`), as a rewrite's
-  // Save stands in its message's head, the frame draws none.
+  // Save stands in its message's head, the frame draws none, and the owner reads
+  // whether a press of it would send now (`SeatedSendHeld`).
   sends: Schema.String,
   action: Schema.optional(Schema.String),
   sendClass: Schema.optional(Schema.String),
@@ -305,9 +328,10 @@ export const CommentFieldProps = Schema.Struct({
   // A box of one line, as an option's title, where Return sends from every keyboard.
   oneLine: Schema.optional(Schema.Boolean),
   busy: Schema.optional(Schema.Boolean),
-  // The words the box shows while its draft holds none, as a rewrite shows its
-  // message's own.
-  blank: Schema.optional(Schema.String),
+  // What the box shows while its draft holds none, and what a draft started from those
+  // words while no box shows the session keeps beside them (records/editor-sessions.js,
+  // `Blank`): a rewrite's message's words, and that message's revision.
+  blank: Schema.optional(BlankSchema),
   content: Schema.optional(Content),
   // Keys the box answers on its words beyond sending, as they stand, and the keys that
   // send beside Return and Mod+Enter, as Mod+s saves a rewrite.
@@ -367,8 +391,9 @@ const FieldMessage = UiSchema.TaggedEnum({
   CameBack: {},
   // An upload brought pictures, the newest to come into view where `reveal`.
   Landed: { paths: Schema.Array(Schema.String), reveal: Schema.Boolean },
-  // The box's history put its pictures as they stood.
-  PutMedia: { paths: Schema.Array(Schema.String) },
+  // Taking back or redoing a step of the box's history changes its pictures from
+  // `from` to `to` (`changePictures`).
+  PutMedia: { from: Schema.Array(Schema.String), to: Schema.Array(Schema.String) },
   Stood: { scope: Schema.String, dictates: Schema.Boolean },
   Moved: {},
   PressedSend: { alternate: Schema.Boolean },
@@ -405,19 +430,52 @@ const CommentFieldEvents = UiSchema.TaggedEnum({
 // What the box reads
 // ---------------------------------------------------------------------------
 
-// A history step's way of putting a box's pictures as they stood: each field's Mount
-// stands one on its editor, so a step taken back in whichever field the session's
-// history now stands in puts them there (text-field.js, `record`).
+// A history step's way of changing a box's pictures: each field's Mount stands one on
+// its editor, so a step taken back in whichever field the session's history now stands
+// in changes them there (text-field.js, `record`).
 const PUT_MEDIA = Symbol("comment field pictures");
 
+
+
+
+// The pictures of `a` that `b` doesn't match one for one, each with its place in `a`.
+const unmatched = (a                   , b                   ) => {
+  const rest = [...b];
+  return a.flatMap((path, at) => {
+    const match = rest.indexOf(path);
+    if (match < 0) return [{ path, at }];
+    rest.splice(match, 1);
+    return [];
+  });
+};
+// Applies to the pictures `now` the change a history step makes from `from` to `to`:
+// each picture `from` holds and `to` lacks comes out of `now`, and each picture `to`
+// holds and `from` lacks goes in at its place in `to`. Taking a step back or redoing it
+// so changes only the pictures the step itself changed, and keeps a picture another tab
+// added or removed in the meantime. Where nobody else changed them, `now` equals `from`
+// and the result equals `to`.
+const changePictures = (
+  now                   ,
+  from                   ,
+  to                   ,
+) => {
+  const pictures = [...now];
+  for (const { path } of unmatched(from, to)) {
+    const at = pictures.lastIndexOf(path);
+    if (at >= 0) pictures.splice(at, 1);
+  }
+  for (const { path, at } of unmatched(to, from))
+    pictures.splice(Math.min(at, pictures.length), 0, path);
+  return pictures;
+};
 
 // What the box shows of its draft: the words in its editor and the pictures in its
 // shelf, of the draft as it stands, or the owner's own where it holds none.
 const shownDraft = (
-  props                                         ,
+  props                                        ,
   reading                     ,
 ) => {
-  const raw = reading && !reading.sending ? reading.text : (props.blank ?? "");
+  const raw = reading && !reading.sending ? reading.text : (props.blank?.text ?? "");
   const { text, paths } = readAttachedMedia(raw);
   return { raw, text, paths, ahead: reading && !reading.sending ? reading.ahead : "" };
 };
@@ -496,8 +554,8 @@ const RecordPictures = Command.make(
   ({ before, after }) =>
     withEditor((editor) =>
       editor.record(
-        (host) => (host             )[PUT_MEDIA]?.(before),
-        (host) => (host             )[PUT_MEDIA]?.(after),
+        (host) => (host             )[PUT_MEDIA]?.(after, before),
+        (host) => (host             )[PUT_MEDIA]?.(before, after),
       ),
     ).pipe(Effect.as(Component.noop)),
 );
@@ -578,7 +636,7 @@ const AttachEditor = Mount.makeStream(
       // The box's own key scope (`scope`).
       scope: Schema.String,
       // What the box holds with no draft (`CommentFieldProps.blank`).
-      blank: Schema.String,
+      blank: BlankSchema,
       closed: Schema.Boolean,
       engages: Schema.Boolean,
       mirrored: Schema.Boolean,
@@ -663,8 +721,8 @@ const AttachEditor = Mount.makeStream(
               options,
             );
             if (args.cuts) titleWhereCut(editor, signal);
-            (editor             )[PUT_MEDIA] = (paths) =>
-              send(FieldMessage.PutMedia({ paths: [...paths] }));
+            (editor             )[PUT_MEDIA] = (from, to) =>
+              send(FieldMessage.PutMedia({ from: [...from], to: [...to] }));
             closeBox(editor, args.closed);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
@@ -732,7 +790,7 @@ const AttachEditor = Mount.makeStream(
                 const was = current;
                 current = next;
                 closeBox(editor, next.closed);
-                if (next.blank !== was.blank) follow(registry.get(reading));
+                if (next.blank.text !== was.blank.text) follow(registry.get(reading));
               }),
             ).pipe(Effect.forkScoped);
           }),
@@ -883,12 +941,14 @@ const CommentFieldNoDeps = Html.component({
         RecordPictures.make({ before, after }),
       );
     },
-    PutMedia: ($, { paths }) =>
-      edited(
+    PutMedia: ($, { from, to }) => {
+      const { text, paths } = shownDraft($.props, $.reads.draft);
+      return edited(
         $,
         $.props,
-        writeAttachedMedia(shownDraft($.props, $.reads.draft).text, paths),
-      ),
+        writeAttachedMedia(text, changePictures(paths, from, to)),
+      );
+    },
     PressedSend: ($, { alternate }) =>
       sending($, $.props, $.reads, alternate).run(BackToWords.make({})),
     PressedKey: ($, { command }) =>
@@ -986,7 +1046,7 @@ const CommentFieldNoDeps = Html.component({
     const closed = Boolean(props.closed);
     const uploading = session.uploading;
     const corner = (props.cornerAtRest ?? true) || writing;
-    const canSend = !props.busy && !uploading && error === null && holds;
+    const canSend = !props.busy && !sendHeld(session, error) && holds;
     const micShown =
       offersDictation(props, model) &&
       !closed &&
@@ -1036,7 +1096,7 @@ const CommentFieldNoDeps = Html.component({
           draft: props.draft,
           session: sessionKey,
           scope,
-          blank: props.blank ?? "",
+          blank: props.blank ?? NO_BLANK,
           closed,
           engages: Boolean(props.engages),
           mirrored: Boolean(props.mirrored),

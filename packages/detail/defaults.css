@@ -116,10 +116,18 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 }
 /* The sheets and the frame arrive as one, a short drop and a fade as quick as a
    disclosure, so the frame stands round its sheet from the first frame, as a ring
-   stands round the place a walk lands on. */
+   stands round the place a walk lands on. The three tracks mirror `.lf-dial-depths`
+   (1px border + 2px padding = 3px inset on each inline side, `--lf-sp-1` gap). */
 .lf-dial-hang {
+  --lf-dial-inset: 3px;
+  --lf-dial-gap: var(--lf-sp-1);
   position: relative;
-  display: block;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lf-dial-gap);
+  padding-inline: var(--lf-dial-inset);
+  align-items: start;
+  box-sizing: border-box;
   /* The tallest sheet with its padding and border, and the frame around it. */
   block-size: calc(var(--tall) + 13px);
   transition:
@@ -131,8 +139,6 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   }
 }
 .lf-dial-hang-column {
-  position: absolute;
-  inset-block-start: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -186,8 +192,13 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   background: color-mix(in srgb, var(--lf-series-1) 55%, var(--lf-ground));
 }
 .lf-dial-hang-frame {
+  --lf-dial-col: calc((100% - 2 * var(--lf-dial-inset) - 2 * var(--lf-dial-gap)) / 3);
   position: absolute;
   inset-block-start: -3px;
+  inset-inline-start: calc(
+    var(--lf-dial-inset) + var(--col) * (var(--lf-dial-col) + var(--lf-dial-gap))
+  );
+  inline-size: var(--lf-dial-col);
   box-sizing: border-box;
   block-size: calc(var(--sheet) + 6px);
   border: 1.5px solid var(--lf-accent);
@@ -196,6 +207,5 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   pointer-events: none;
   transition:
     inset-inline-start var(--lf-motion-fold) var(--lf-motion-ease),
-    inline-size var(--lf-motion-fold) var(--lf-motion-ease),
     block-size var(--lf-motion-fold) var(--lf-motion-ease);
 }

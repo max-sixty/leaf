@@ -27,14 +27,14 @@
  * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
  * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
  * and owns the words while it does (`text`), and the view draws the CodeMirror editor
- * (`leaf-text`, bound as `TextField`) in the room on them. A mark's press, by pointer or
- * key, acts in `update`; the caret, focus and scroll that follow an opening are
- * Commands; what the draft hears beyond its own nodes while it edits are Subscriptions.
- * Each Mount stands on the node it works on: the editor, which stands for the draft in
- * the draft store (`ShowsDraft`); the draft's own element, which stands for it while it
- * rests and folds back after a discard (`HostDraft`); the body, which judges a press on
- * its prose (`HearProse`); and the toolbar (`RestOnTools`). A ref stays only where a
- * Command looks one up. */
+ * (`leaf-text`, bound as `TextField`) directly inside `<lf-draft>`. A mark's press, by
+ * pointer or key, acts in `update`; the caret, focus, scroll and typing-rest debounce
+ * (`RestTyping`) are Commands; what the draft hears beyond its own nodes while it edits
+ * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
+ * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
+ * history locally for reopening on the same words, and folds back after a pointer
+ * discard; `RestOnTools` stands on the toolbar. A ref stays only where a Command looks
+ * one up. */
 import {
   Atom,
   Command,
@@ -77,7 +77,7 @@ import {
 
   withKeys,
 } from "/runtime/effect-widget.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import {
   CODE_BLOCK_KEYS,
@@ -98,13 +98,8 @@ import {
 
 
 // An editor's words, caret and undo history as data another editor takes up (`held`,
-// `adopt`), or none.
+// `adopt`), kept locally inside `HostDraft`.
 
-const History = Schema.NullOr(
-  strictRef         (
-    (value)                   => typeof value === "object" && value !== null,
-  ),
-);
 const Caret = Schema.Tuple([Schema.Number, Schema.Number]);
 
 const Tool = Schema.Literals(["edit", "save", "cancel"]);
@@ -149,9 +144,6 @@ const DraftModel = Schema.Struct({
   // The height the draft folds back from as its editor closes, the room the editor
   // took, where a discard by pointer asked for the fold.
   fold: Schema.NullOr(Schema.Number),
-  // The editor as the user last closed it, which an opening on the same words takes up,
-  // so ⌘Z there walks back the typing that made them (`ArriveInEditor`).
-  history: History,
 });
 const DraftMessage = UiSchema.TaggedEnum({
   // A press that opens the editor, with the caret it carries, or none, and the unsent
@@ -164,20 +156,19 @@ const DraftMessage = UiSchema.TaggedEnum({
   // Words the draft store gave back while a save was in flight, which the editor opens
   // on again.
   ReturnedEdit: { text: Schema.String, arrive: Schema.Boolean },
-  // The editor closed: whether the user was in the draft, the height its room folds
-  // back from, where a press of Discard asked for the fold, and the editor as it closed.
+  // The editor closed: whether the user was in the draft and the height its room folds
+  // back from, where a press of Discard asked for the fold.
   ClosedEditor: {
     focused: Schema.Boolean,
     fold: Schema.NullOr(Schema.Number),
-    history: History,
   },
   // The draft store's edit went, as another tab's save or an undo takes it.
   ClearedEdit: { focused: Schema.Boolean },
   // Another tab's words for the open editor.
   ChangedElsewhere: { text: Schema.String },
   TypedInEditor: { text: Schema.String },
-  // The editor's words once typing in them has rested.
-  RestedTyping: { text: Schema.String },
+  // Typing in the editor has rested, so the `text` output takes its words.
+  RestedTyping: {},
   KeptTools: {},
   LeftEditor: {},
   PointedAtTools: {},
@@ -194,7 +185,6 @@ const DraftMessage = UiSchema.TaggedEnum({
     text: Schema.String,
     attempt: Schema.optional(Schema.String),
     focused: Schema.Boolean,
-    history: History,
   },
   CompletedSave: {},
   PressedCopy: {},
@@ -300,97 +290,32 @@ const drawBody = (h                  , saved        , id        ) =>
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
-    .onMount(HearProse({ id, saved }))
     .children(
       drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), `md:${id}`)),
     );
 
-// The body's prose. A ⌘-click (Ctrl-click off a Mac) on it opens the editor at the
-// caret pressed, on `mousedown`, so the editor's border paints on press, which an older
-// selection in the draft doesn't stop; a plain tap under a finger does on `click`, so a
-// touch drag scrolls without opening it. A pointer that isn't a finger over the prose,
-// with the modifier held, arms Edit. Links, controls and a selection keep their own
-// gestures (`aimedAt`), which only the event's target tells: `drawSource` draws the
-// body's links and controls, and gives no handler per node (Effect UI item 15's
-// reaching into what `drawSource` drew), so this Mount judges the press on the body.
-const HearProse = Mount.makeStream(
-  "HearDraftProse",
-  { args: { id: Schema.String, saved: Schema.String } },
-  (body             , args, changes) =>
-    Stream.callback          ((queue) =>
-      Effect.gen(function* () {
-        const send = (message          ) => Queue.offerUnsafe(queue, message);
-        let { saved } = args;
-        const edit = draft(args.id, "edit");
-        const controller = new AbortController();
-        const { signal } = controller;
-        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        const openAt = (event            , allowSelected         ) => {
-          const aim = aimedAt(event, body);
-          if (aim !== body && !(allowSelected && aim === null)) return;
-          event.preventDefault();
-          const at = caretAt(body, saved, event.clientX, event.clientY);
-          send(
-            DraftMessage.AskedToOpen({
-              at,
-              arrive: true,
-              kept: edit.read()?.text ?? null,
-            }),
-          );
-        };
-        body.addEventListener(
-          "mousedown",
-          (event) => {
-            if (event.button === 0 && hasEditModifier(event)) openAt(event, true);
-          },
-          { signal },
-        );
-        body.addEventListener(
-          "click",
-          (event) => {
-            if (event.detail !== 0 && event.button === 0 && canTouchTap(event))
-              openAt(event, false);
-          },
-          { signal },
-        );
-        // A selection the user makes on the prose, as a double-click does, leaves it to
-        // the selection's gestures, as ⌘C to copy, so the pointer's release judges
-        // the aim again.
-        const hover = (event            ) => {
-          const on =
-            event.type !== "pointerleave" &&
-            (!(event instanceof PointerEvent) || event.pointerType !== "touch") &&
-            aimedAt(event, body) === body;
-          send(DraftMessage.HoveredProse({ on, held: on && hasEditModifier(event) }));
-        };
-        for (const type of [
-          "pointermove",
-          "pointerleave",
-          "mouseup",
-          "dblclick",
-        ]         )
-          body.addEventListener(type, hover, { signal });
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            saved = next.saved;
-          }),
-        );
-      }),
-    ),
-);
-
-// The draft's own element. A press on its frame keeps the user in the open editor or,
-// with ⌘ or a finger at rest, opens it. While the draft rests, it stands for the draft
-// in the draft store: words the store gives back while a save is in flight reopen the
-// editor, and Resume writing opens it here. A discard by pointer folds it back from
-// the room the editor took, from its height then (`fold`) to its height once the view
-// has drawn it without the editor, measured as that draw commits (`beforeCommit`),
-// before it paints.
+// The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
+// watch, local editor undo history, and pointer-discard fold.
+// - At rest, ⌘-click (Ctrl-click off a Mac) on prose or the frame opens on `mousedown`
+//   (carrying the pressed prose caret where on prose), touch tap opens on `click`, and
+//   hovering prose with the modifier arms Edit; links, controls and selections keep
+//   their own gestures (`aimedAt`).
+// - While editing, a press on the frame keeps focus in the editor, and the editor's
+//   `input` events report its words.
+// - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
+//   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
+//   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
+// - Closing the editor snapshots `editor.held` into Mount-local `history`; reopening on
+//   the same words adopts that history (`beforeCommit`, before `ArriveInEditor` places
+//   any caret), while opening on other words starts afresh.
+// - A discard by pointer folds the draft back from its height with the editor (`fold`)
+//   to its height without it, measured as that draw commits (`beforeCommit`).
 const HostDraft = Mount.makeStream(
   "HostDraft",
   {
     args: {
       id: Schema.String,
+      saved: Schema.String,
       available: Schema.Boolean,
       editing: Schema.Boolean,
       submitted: Schema.NullOr(Schema.String),
@@ -403,15 +328,32 @@ const HostDraft = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message          ) => Queue.offerUnsafe(queue, message);
         let args = initial;
+        let started = false;
+        let editor                = null;
+        let history                 = null;
+        let standing                      = null;
+        let folding                   = null;
         const edit = draft(args.id, "edit");
         const controller = new AbortController();
         const { signal } = controller;
-        const opens = (event            ) => {
+        const bodyOf = () => host.querySelector             (":scope > .lf-draft-body");
+        const openAt = (
+          event            ,
+          body                    ,
+          allowSelected         ,
+        ) => {
           if (!args.available) return;
+          if (body) {
+            const aim = aimedAt(event, body);
+            if (aim !== body && !(allowSelected && aim === null)) return;
+          }
           event.preventDefault();
+          const at = body
+            ? caretAt(body, args.saved, event.clientX, event.clientY)
+            : null;
           send(
             DraftMessage.AskedToOpen({
-              at: null,
+              at,
               arrive: true,
               kept: edit.read()?.text ?? null,
             }),
@@ -420,56 +362,116 @@ const HostDraft = Mount.makeStream(
         host.addEventListener(
           "mousedown",
           (event) => {
-            if (event.button !== 0 || event.target !== host) return;
-            if (args.editing) {
-              event.preventDefault();
-              send(DraftMessage.PressedFrame());
-            } else if (hasEditModifier(event)) opens(event);
+            if (event.button !== 0) return;
+            if (event.target === host) {
+              if (args.editing) {
+                event.preventDefault();
+                send(DraftMessage.PressedFrame());
+              } else if (hasEditModifier(event)) openAt(event, null, false);
+              return;
+            }
+            if (args.editing || !hasEditModifier(event)) return;
+            const body = bodyOf();
+            if (body && event.target instanceof Node && body.contains(event.target))
+              openAt(event, body, true);
           },
           { signal },
         );
         host.addEventListener(
           "click",
           (event) => {
-            if (event.target !== host || event.detail === 0 || event.button !== 0)
+            if (
+              event.detail === 0 ||
+              event.button !== 0 ||
+              args.editing ||
+              !canTouchTap(event)
+            )
               return;
-            if (!args.editing && canTouchTap(event)) opens(event);
+            if (event.target === host) {
+              openAt(event, null, false);
+              return;
+            }
+            const body = bodyOf();
+            if (body && event.target instanceof Node && body.contains(event.target))
+              openAt(event, body, false);
           },
           { signal },
         );
-        const stand = () =>
-          edit.watch(
-            (text) => {
-              if (text === null || args.submitted === null) return;
-              const here = document.activeElement;
-              send(
-                DraftMessage.ReturnedEdit({
-                  text,
-                  arrive: !here || here === document.body || host.contains(here),
-                }),
+        // A selection the user makes on the prose, as a double-click does, leaves it to
+        // the selection's gestures, as ⌘C to copy, so the pointer's release judges
+        // the aim again.
+        const hover = (event            ) => {
+          if (args.editing) return;
+          const body = bodyOf();
+          const on =
+            event.type !== "pointerleave" &&
+            (!(event instanceof PointerEvent) || event.pointerType !== "touch") &&
+            body !== null &&
+            event.target instanceof Node &&
+            body.contains(event.target) &&
+            aimedAt(event, body) === body;
+          send(DraftMessage.HoveredProse({ on, held: on && hasEditModifier(event) }));
+        };
+        for (const type of [
+          "pointermove",
+          "pointerleave",
+          "mouseup",
+          "dblclick",
+        ]         )
+          host.addEventListener(type, hover, { signal });
+        host.addEventListener(
+          "input",
+          (event) => {
+            if (editor && event.target === editor)
+              send(DraftMessage.TypedInEditor({ text: editor.value }));
+          },
+          { signal },
+        );
+        const watch = (input               ) => {
+          standing?.();
+          standing = input
+            ? edit.watch(
+                (text) =>
+                  send(
+                    text === null
+                      ? DraftMessage.ClearedEdit({
+                          focused: document.activeElement === input,
+                        })
+                      : DraftMessage.ChangedElsewhere({ text }),
+                  ),
+                { input },
+              )
+            : edit.watch(
+                (text) => {
+                  if (text === null || args.submitted === null) return;
+                  const here = document.activeElement;
+                  send(
+                    DraftMessage.ReturnedEdit({
+                      text,
+                      arrive: !here || here === document.body || host.contains(here),
+                    }),
+                  );
+                },
+                {
+                  resume: () =>
+                    args.available
+                      ? {
+                          where: host,
+                          input: () => null,
+                          open: () => {
+                            send(
+                              DraftMessage.AskedToOpen({
+                                at: null,
+                                arrive: false,
+                                kept: edit.read()?.text ?? null,
+                              }),
+                            );
+                          },
+                        }
+                      : null,
+                },
               );
-            },
-            {
-              resume: () =>
-                args.available
-                  ? {
-                      where: host,
-                      input: () => null,
-                      open: () => {
-                        send(
-                          DraftMessage.AskedToOpen({
-                            at: null,
-                            arrive: false,
-                            kept: edit.read()?.text ?? null,
-                          }),
-                        );
-                      },
-                    }
-                  : null,
-            },
-          );
-        let standing                      = null;
-        let folding                   = null;
+        };
         // The fold clips only its block end, so nothing standing past the box's other
         // edges is cut while the draft folds.
         const fold = (from        ) => {
@@ -485,15 +487,28 @@ const HostDraft = Mount.makeStream(
           );
         };
         const follow = (next                ) => {
+          const first = !started;
+          started = true;
           const was = args;
           args = next;
           if (next.editing) {
             folding?.cancel();
             folding = null;
-            standing?.();
-            standing = null;
-          } else standing ??= stand();
-          if (was.editing && !next.editing && next.fold !== null) fold(next.fold);
+            const nextEditor = host.querySelector        (":scope > leaf-text");
+            if (nextEditor && (first || nextEditor !== editor)) {
+              if (history?.text === nextEditor.value) nextEditor.adopt(history);
+              history = null;
+              editor = nextEditor;
+              watch(editor);
+            }
+          } else {
+            if (editor) {
+              history = editor.held;
+              editor = null;
+            }
+            if (first || was.editing) watch(null);
+            if (!first && was.editing && next.fold !== null) fold(next.fold);
+          }
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -502,7 +517,6 @@ const HostDraft = Mount.makeStream(
             folding?.cancel();
           }),
         );
-        follow(initial);
         yield* Stream.runForEach(changes, (next) => Effect.sync(() => follow(next)));
       }),
     ),
@@ -551,30 +565,11 @@ const RestOnTools = Mount.makeStream(
     ),
 );
 
-// The open editor stands for the draft in the draft store while it stands, the box
-// Leaf reads as showing its words: each edit's words, another tab's words for it, and
-// its edit going, as another tab's save or an undo takes it, reach the Model. A write
-// to the editor's `value` says no edit, so the Model's own words never come back.
-const ShowsDraft = Mount.makeStream(
-  "ShowsDraft",
-  { args: { id: Schema.String } },
-  (editor        , { id }) =>
-    listenEvents          ((send, signal) => {
-      editor.addEventListener(
-        "input",
-        () => send(DraftMessage.TypedInEditor({ text: editor.value })),
-        { signal },
-      );
-      return draft(id, "edit").watch(
-        (text) =>
-          send(
-            text === null
-              ? DraftMessage.ClearedEdit({ focused: document.activeElement === editor })
-              : DraftMessage.ChangedElsewhere({ text }),
-          ),
-        { input: editor },
-      );
-    }),
+// Waits for typing in the editor to rest before the `text` output takes its words.
+// Each keystroke switches to a fresh timer (`mode: "switch"`), and leaving or closing
+// the editor interrupts it.
+export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
+  Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
 
 // The draft store keeps each edit as the user types it, so a reload or another tab
@@ -597,18 +592,16 @@ const SaveEdit = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
-      const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) {
         edit.clear();
-        return DraftMessage.ClosedEditor({ focused, fold: null, history });
+        return DraftMessage.ClosedEditor({ focused, fold: null });
       }
       const attempt = edit.read()?.attempt;
       return DraftMessage.StartedSave({
         text,
         focused,
-        history,
         ...(attempt && { attempt }),
       });
     }),
@@ -631,13 +624,12 @@ const DiscardEdit = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
-      const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) edit.clear();
       else edit.discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
-      return DraftMessage.ClosedEditor({ focused, fold, history });
+      return DraftMessage.ClosedEditor({ focused, fold });
     }),
 );
 
@@ -655,8 +647,8 @@ const OpenEdit = Command.make(
     }),
 );
 
-// Readies the editor the view has just drawn and brings the user into it: the caret
-// and undo history the opening hands it (`history`, `openEditor`), then its caret at
+// Places the caret and brings the user into the editor the view has just drawn (after
+// `HostDraft` has adopted any matching local history in `beforeCommit`): its caret at
 // `at`, where the opening carried one, focus there, and, where it carried none, the
 // editor into view, unless the draft already stands in view and is taller than the
 // window or scrolled past its top (sticky Edit), where the reader's scroll position
@@ -667,16 +659,14 @@ const ArriveInEditor = Command.make(
     args: {
       at: Schema.NullOr(Caret),
       arrive: Schema.Boolean,
-      history: History,
     },
   },
-  ({ at, arrive, history }) =>
+  ({ at, arrive }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const editor = Option.getOrNull(yield* refs.lookup(EditorRef));
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       if (!editor || !host) return Component.noop;
-      if (history) editor.adopt(history);
       if (at) editor.setSelectionRange(at[0], at[1]);
       if (!arrive) return Component.noop;
       focusDestination(editor, "move");
@@ -729,24 +719,15 @@ const editModifierHeld = (key                 ) =>
     shiftKey: key.shift,
   });
 
-// What the open draft hears while it edits, beyond its own nodes: typing's rest, which
-// moves the output, and a press away from it, which saves it, judged by whether its
-// own element, by its id, stands on the press's path. While a pointer rests over its
-// prose, the modifier's keys arm or disarm Edit, heard before any field keeps its keys
-// to itself, as Leaf's text field does, and the window losing focus or the page going
-// out of sight, as ⌘-Tab away does, disarms it.
+// What the draft hears beyond its own nodes: while it edits, a press away from it
+// saves it, judged by whether its own element, by its id, stands on the press's path.
+// While a pointer rests over its prose, the modifier's keys arm or disarm Edit, heard
+// before any field keeps its keys to itself, as Leaf's text field does, and the window
+// losing focus or the page going out of sight, as ⌘-Tab away does, disarms it.
 const draftSubscriptions = (
-  { editing, typing, text, hovering }                        ,
+  { editing, hovering }                        ,
   id        ,
 ) => [
-  editing &&
-    typing &&
-    text !== null &&
-    Subscription.make("Draft.rest", text, (words) =>
-      Stream.fromEffect(Effect.sleep(PAUSE)).pipe(
-        Stream.map(() => DraftMessage.RestedTyping({ text: words })),
-      ),
-    ),
   editing &&
     Subscription.make("Draft.away", id, (draftId) =>
       listenEvents          ((send) =>
@@ -783,9 +764,9 @@ const draftSubscriptions = (
 ];
 
 // The draft's answers, as its marks: each works while the view draws its mark live. The
-// keys stand on the draft and its open editor (`ShowsDraft`), where they come before the
-// keys the editor's text claims, so they act from inside it rather than reaching the
-// editor or the browser.
+// keys stand on the draft and its open editor, where they come before the keys the
+// editor's text claims, so they act from inside it rather than reaching the editor or
+// the browser.
 const live = (
   tool      ,
   { editing, submitted }                                                ,
@@ -871,30 +852,24 @@ function closeEditor(
     typing: false,
     pointed: false,
     fold,
-  });
+  }).run(Command.interrupt(RestTyping));
   if (!focused) return closed;
   return closed.run(
     submitted === null ? HtmlCommand.focus(Mark.at("edit"), noop) : FocusDraft.make(),
   );
 }
-// The editor opens on `text`, with the user brought into it where the opening asks. It
-// goes on with the history of the editor the user last closed where that one closed on
-// `text`; one opening on other words, as after a discard or a restated draft, starts
-// afresh, so undo never walks into words the user didn't leave there.
+// The editor opens on `text`, with the user brought into it where the opening asks.
+// `HostDraft` adopts any matching closed-editor undo history locally as the editor mounts.
 function openEditor($           , text        , at              , arrive         ) {
-  // The open editor holds the history from here, so the Model lets go of it, and of
-  // the closed editor it keeps alive.
   const opened = $.evolve({
     editing: true,
     text,
     held: text,
+    hovering: false,
+    armed: false,
     fold: null,
-    history: null,
   });
-  const history = $.model.history?.text === text ? $.model.history : null;
-  return arrive || at || history
-    ? opened.run(ArriveInEditor.make({ at, arrive, history }))
-    : opened;
+  return arrive || at ? opened.run(ArriveInEditor.make({ at, arrive })) : opened;
 }
 
 export const Draft = Html.component({
@@ -937,7 +912,6 @@ export const Draft = Html.component({
       hovering: false,
       armed: false,
       fold: null,
-      history: null,
     };
   },
   update: {
@@ -959,12 +933,13 @@ export const Draft = Html.component({
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
-    ClosedEditor: ($, { focused, fold, history }) =>
-      closeEditor($.evolve({ history }), focused, fold),
+    ClosedEditor: ($, { focused, fold }) => closeEditor($, focused, fold),
     ClearedEdit: ($, { focused }) =>
       $.model.editing ? closeEditor($, focused, null) : $,
     ChangedElsewhere: ($, { text }) =>
-      $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
+      $.model.editing && text !== $.model.text
+        ? $.evolve({ text, held: text }).run(Command.interrupt(RestTyping))
+        : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
     PressedAway: ($) => {
       if (!$.model.editing) return $;
@@ -977,9 +952,11 @@ export const Draft = Html.component({
       $.model.editing && text !== $.model.text
         ? $.evolve({ text, typing: true, pointed: false, failed: false }).run(
             KeepEdit.make({ id: $.props.id ?? "", text }),
+            RestTyping.make(),
           )
         : $,
-    RestedTyping: ($, { text }) => ($.model.editing ? $.evolve({ held: text }) : $),
+    RestedTyping: ($) =>
+      $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
     LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
     // The tools take presses once the user leaves the editor or rests the pointer on
     // them, by which time the typing has rested, so Copy takes every word typed.
@@ -989,7 +966,7 @@ export const Draft = Html.component({
             typing: false,
             pointed: false,
             held: $.model.text ?? $.model.held,
-          })
+          }).run(Command.interrupt(RestTyping))
         : $,
     PointedAtTools: ($) => $.evolve({ pointed: true }),
     LeftTools: ($) => $.evolve({ pointed: false }),
@@ -1001,9 +978,9 @@ export const Draft = Html.component({
       const armed = $.model.hovering && held;
       return $.model.armed === armed ? $ : $.evolve({ armed });
     },
-    StartedSave: ($, { text, attempt, focused, history }) =>
+    StartedSave: ($, { text, attempt, focused }) =>
       closeEditor(
-        $.evolve({ submitted: text, failed: false, history }),
+        $.evolve({ submitted: text, failed: false }),
         focused,
         null,
         text,
@@ -1051,32 +1028,29 @@ export const Draft = Html.component({
               "data-lf-armed",
               armed && !editing && available && submitted === null ? "" : undefined,
             )
-            .onMount(HostDraft({ id, available, editing, submitted, fold }))
+            .onMount(HostDraft({ id, saved, available, editing, submitted, fold }))
             .children(
               body,
               // The editor stands where the body did, and reads its words as the body
               // does (`file`). The draft's keys work in it, ahead of the keys its text
               // claims (`keys.field`).
-              h.div.class("lf-draft-room").children(
-                editing && text !== null
-                  ? TextField(h)
-                      .ref(EditorRef)
-                      .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
-                      .attr("data-lf-runtime", "")
-                      .attr("file", "")
-                      .attr("aria-label", `Edit ${h.reads.name}`)
-                      .attrs(keys.field)
-                      // The Model's words, which the field takes before it connects,
-                      // so it draws them from its first frame.
-                      .prop("value", text)
-                      .readOnly(!available)
-                      // Focus leaving the editor, for its tools or anywhere else.
-                      .on("focusout", ({ within }) =>
-                        within ? undefined : DraftMessage.LeftEditor(),
-                      )
-                      .onMount(ShowsDraft({ id }))
-                  : null,
-              ),
+              editing && text !== null
+                ? TextField(h)
+                    .ref(EditorRef)
+                    .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
+                    .attr("data-lf-runtime", "")
+                    .attr("file", "")
+                    .attr("aria-label", `Edit ${h.reads.name}`)
+                    .attrs(keys.field)
+                    // The Model's words, which the field takes before it connects,
+                    // so it draws them from its first frame.
+                    .prop("value", text)
+                    .readOnly(!available)
+                    // Focus leaving the editor, for its tools or anywhere else.
+                    .on("focusout", ({ within }) =>
+                      within ? undefined : DraftMessage.LeftEditor(),
+                    )
+                : null,
               // A refused save's status stands in the toolbar, before its marks, so saying
               // it moves no words either.
               h.div

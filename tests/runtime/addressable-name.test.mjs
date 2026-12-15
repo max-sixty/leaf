@@ -108,6 +108,12 @@ test("the chrome names an element by its name before its words", () => {
     "Pages by hour",
   );
   assert.equal(
+    labelled(
+      '<section><h2>Alerts</h2><fieldset id="it"><legend>Threshold</legend><label><input type="radio">0.5%</label></fieldset></section>',
+    ),
+    "Threshold",
+  );
+  assert.equal(
     labelled('<div id="it" aria-label="Latency"><p>12 ms</p></div>'),
     "Latency",
   );

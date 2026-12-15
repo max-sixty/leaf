@@ -117,12 +117,12 @@ past that.
 
 The reader can select words directly. To point at a whole element, the
 reader needs it to have an `id`. Give sections, major blocks and Leaf
-elements meaningful ids on the smallest target a reader would comment on
-or link to, such as one figure with its caption, or each `<tr>` of a
-table whose rows are separate findings, options or items to act on. Each
-`id` is one more target the reader picks among, so leave row ids off a
-table of figures or a lookup table, where the reader points at the whole
-`<table>`.
+elements meaningful ids on the smallest unit a reader would comment on
+or link to: one figure with its caption, or each entry (`<tr>`, `<li>`,
+or an `<article>` card that opens with its heading) of a set the reader
+would respond to one entry at a time. Each `id` adds a target to pick
+among, so put a single `id` on the block when its entries are dense
+reference data, such as a numeric lookup table.
 A heading gets a link from its own id, its `hgroup`’s id, or the id of
 the section or article it opens. Keep ids stable through revisions so
 comments, reading position and comparisons follow the work.

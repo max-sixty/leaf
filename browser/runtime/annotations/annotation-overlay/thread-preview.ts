@@ -1707,6 +1707,10 @@ export function createThreadPreview({
     },
     isOpen: previewOpen,
     intent: () => cardIntent.peek(),
+    // The thread the user's intent has the card hold, by its key, read through `get`,
+    // which stands where the card can't, as a thread that left the margin while the user
+    // writes its reply (margin-place.js, `yield`).
+    holds: (get: AtomRead) => get(cardIntent.atom)?.threadKey ?? null,
     preparing: () => Boolean(session?.preparing),
     shownThreadAtom,
     selection,

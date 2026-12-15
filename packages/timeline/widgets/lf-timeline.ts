@@ -53,6 +53,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { focusDestination } from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -297,7 +298,7 @@ const FollowStepFocus = Command.make(
         const refs = yield* Renderer.Refs;
         const row = Option.getOrNull(yield* refs.lookup(ref));
         if (row instanceof HTMLElement && row.closest("lf-timeline")?.contains(active))
-          row.focus();
+          focusDestination(row, "move");
       }
       return Component.noop;
     }),

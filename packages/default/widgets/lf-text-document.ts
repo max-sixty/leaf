@@ -313,7 +313,6 @@ function previewMarkdown(
   besideBase: string | null,
   from: string | readonly SourceNode[],
 ): readonly SourceNode[] {
-  if (typeof document === "undefined") return [];
   const content = markdownFileFragment(source, pageLinks);
   for (const block of content.querySelectorAll(BLOCKS))
     block.setAttribute("data-lf-passage", "");

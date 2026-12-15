@@ -154,15 +154,6 @@ const settleKept = (s) => {
   s.expectExact(cmd).resolve(cmd, Component.noop);
 };
 
-/** A step one capture back and one on again, each resolving the view it has the tab
- *  keep, so a test reaches the capture it asserts about by real steps. @param {any} s */
-const stepBackAndOn = (s) => {
-  for (const delta of [-1, 1]) {
-    s.send({ _tag: "Stepped", delta });
-    settleKept(s);
-  }
-};
-
 test("a step moves the playhead to the next capture, and the tab keeps where it stands", () =>
   story((s) => {
     assert.equal(here(s.model).selected, phase("click", "before"));
@@ -217,8 +208,11 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(here(kept(s)).cursorTime, 1110);
   });
 
-  // In Scene, Busy holds until `CommittedPicture` clears the pending image.
+  // In Scene, Busy and WatchTraceReview hold until `CommittedPicture` clears the pending image.
   const ViewPicture = Mount.make("ViewTracePicture", { args: Schema.Any }, () =>
+    Effect.succeed(Component.noop),
+  );
+  const WatchReview = Mount.make("WatchTraceReview", {}, () =>
     Effect.succeed(Component.noop),
   );
   const withUrls = {
@@ -233,6 +227,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, Busy).length, 1);
+  scene.expectMount(WatchReview);
   scene.mounted(ViewPicture, {
     _tag: "CommittedPicture",
     id: "i1",
@@ -258,7 +253,7 @@ test("pausing keeps where playback stood for the tab", () =>
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 50 });
     assert.equal(kept(s), undefined);
-    s.send({ _tag: "Paused" });
+    s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     settleKept(s);
     assert.equal(here(kept(s)).cursorTime, 160);
   }));
@@ -269,7 +264,7 @@ test("a press on Play carries what it saw as the pointer went down across a cloc
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "PressedPlay", pointerId: 3 });
     // Playback ends before the click that ends the press.
-    s.send({ _tag: "Paused" });
+    s.send({ _tag: "Ticked", delta: 5000 });
     settleKept(s);
     s.send({ _tag: "ClickedPlay", pointerId: 3, pointer: true }).expectNone();
     assert.equal(s.model.playing, false);
@@ -361,7 +356,6 @@ test("a view the tab kept waits for its recording to arrive", () =>
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "before"));
     },
     { kept: { view: saved }, value: undefined },
@@ -371,7 +365,14 @@ test("a paired moment lands once a later delivery of the archive holds its targe
   story(
     (s) => {
       const before = here(s.model).selected;
-      s.send({ _tag: "Paired", key: "later" }).expectNone();
+      s.send({
+        _tag: "SyncedComparison",
+        shared: {
+          activeId: "walk",
+          paired: { sourceId: "other", key: "later", seq: 1 },
+          inspection: null,
+        },
+      }).expectNone();
       assert.equal(here(s.model).selected, before);
       s.props((given) => ({
         ...given,
@@ -385,11 +386,10 @@ test("a paired moment lands once a later delivery of the archive holds its targe
           },
         ],
       }));
-      stepBackAndOn(s);
+      settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
-      s.send({ _tag: "Paired", key: null }).expectNone();
-      assert.equal(s.model.compared, null);
+      assert.equal(s.model.compared, "later");
     },
     {
       bookmarks: [
@@ -573,7 +573,11 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
         paired: null,
         inspection: null,
       });
-      s.send({ _tag: "Paired", key: "earlier" }).expectNone();
+      s.shared(TraceCompareShare, {
+        activeId: "walk",
+        paired: { sourceId: "other", key: "earlier", seq: 1 },
+        inspection: null,
+      }).expectNone();
       s.send({ _tag: "PressedMoment", index: 0 });
       s.sent(
         TraceCompareShare,
@@ -594,7 +598,6 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
           },
         ],
       }));
-      stepBackAndOn(s);
       assert.deepEqual(
         [here(s.model).selected, s.model.compared],
         [phase("click", "after"), "chosen"],
@@ -610,9 +613,16 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
 test("a fit asked for before the recording arrives replaces the view the tab kept", () =>
   story(
     (s) => {
-      s.send({ _tag: "SetInspection", view: null }).expectNone();
+      s.send({
+        _tag: "SyncedComparison",
+        shared: {
+          activeId: "walk",
+          paired: null,
+          inspection: { targetId: "walk", view: null, seq: 1 },
+        },
+      }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      stepBackAndOn(s);
+      settleKept(s);
       assert.equal(here(s.model).image, null);
     },
     { value: undefined, kept: { view: zoomed } },
@@ -781,14 +791,28 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
       assert.equal(here(s.model).selected, explicitBefore);
       assert.ok(!here(s.model).selected.includes(`phase-trace-${sha}-`));
       // Pairing by defaulted key `enter-ask` jumps to the group's last successful action's `after` phase.
-      s.send({ _tag: "Paired", key: "enter-ask" });
+      s.send({
+        _tag: "SyncedComparison",
+        shared: {
+          activeId: "walk",
+          paired: { sourceId: "other", key: "enter-ask", seq: 1 },
+          inspection: null,
+        },
+      });
       settleKept(s);
       assert.equal(
         here(s.model).selected,
         `trace-${sha}-phase-stream-s1-call-c1-after`,
       );
       // Explicit `phase="action"` resolves to the action checkpoint.
-      s.send({ _tag: "Paired", key: "click-action" });
+      s.send({
+        _tag: "SyncedComparison",
+        shared: {
+          activeId: "walk",
+          paired: { sourceId: "other", key: "click-action", seq: 2 },
+          inspection: null,
+        },
+      });
       settleKept(s);
       assert.equal(
         here(s.model).selected,
@@ -919,6 +943,46 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
     restore();
   }
 });
+
+test("reveal trips settle from the Model for phases immediately and for images on commit or move", () =>
+  story((s) => {
+    const phaseKey = phase("goto", "after");
+    s.send({ _tag: "Revealed", id: phaseKey, trip: 1 });
+    settleKept(s);
+    assert.deepEqual(s.model.answered, { id: 1, at: phaseKey });
+    assert.equal(s.model.trip, null);
+
+    const imageKey = `trace-${sha}-image-i2`;
+    s.send({ _tag: "Revealed", id: imageKey, trip: 2 });
+    settleKept(s);
+    assert.deepEqual(s.model.answered, { id: 1, at: phaseKey });
+    assert.equal(s.model.trip?.id, 2);
+    s.send({ _tag: "CommittedPicture", id: "i2", viewed: true });
+    assert.deepEqual(s.model.answered, { id: 2, at: imageKey });
+    assert.equal(s.model.trip, null);
+
+    const nextImageKey = `trace-${sha}-image-i4`;
+    s.send({ _tag: "Revealed", id: nextImageKey, trip: 3 });
+    settleKept(s);
+    assert.equal(s.model.trip?.id, 3);
+    s.send({ _tag: "PressedFirst" });
+    settleKept(s);
+    assert.deepEqual(s.model.answered, { id: 3, at: null });
+    assert.equal(s.model.trip, null);
+  }));
+
+test("a hidden timeline clears visibility and pauses playback", () =>
+  story((s) => {
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
+    s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
+    assert.equal(s.model.playing, true);
+    s.send({ _tag: "MeasuredTimeline", width: 0, font: "" });
+    settleKept(s);
+    assert.deepEqual([s.model.playing, s.model.visible], [false, false]);
+    s.send({ _tag: "MeasuredTimeline", width: 500, font: "600 12px sans-serif" });
+    settleKept(s);
+    assert.equal(s.model.visible, true);
+  }));
 
 test("a labelled recording is a region unless its author gave it a role", async () => {
   adoptRegistry({

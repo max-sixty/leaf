@@ -21,10 +21,13 @@ from browser.test_render_playwright_trace import (
 from browser.threads import open_panel_thread
 from playwright.sync_api import expect
 from render_harness import (
+    PREVIEW,
+    PREVIEW_LINES,
     held_frames,
     holding,
     leaf_page,
     open_page,
+    preview_text,
     resized,
     sending,
     told,
@@ -38,18 +41,21 @@ from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 
 
-def said_by_marks(scope):
-    """Write what each timeline mark under `scope` says when pointed at (`data-lf-tip`)
-    into its `data-test-tip`, its name and each line of detail on a line of its own, so a
-    locator can find a mark by its words."""
-    scope.evaluate(
-        """(scope) => {
-          for (const mark of scope.querySelectorAll('[data-lf-tip]')) {
-            const said = JSON.parse(mark.dataset.lfTip).join('\\n');
-            if (mark.dataset.testTip !== said) mark.dataset.testTip = said;
-          }
-        }"""
-    )
+def pin_tips(pins):
+    """Read what each moment pin says when pointed at on its flag edge."""
+    page = pins.page
+    tip = page.locator(PREVIEW)
+    lines = []
+    for index in range(pins.count()):
+        page.mouse.move(2, 2)
+        pins.nth(index).hover(position={"x": 1, "y": 4})
+        expect(tip).to_be_visible()
+        lines.extend(
+            part for part in page.locator(PREVIEW_LINES).all_text_contents() if part
+        )
+        page.mouse.move(2, 2)
+        expect(tip).to_have_count(0)
+    return "\n".join(lines)
 
 
 def expect_after_checkpoint(root, seconds):
@@ -900,9 +906,14 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
         else:
             # The numbered flag on the timeline reaches the same result, and,
             # standing beside the evidence, moves nothing on the page.
+            words = widget.locator(".lf-trace-moment-pin .lf-trace-word")
+            target = next(
+                words.nth(i)
+                for i in range(words.count())
+                if label in preview_text(words.nth(i))
+            )
             scroll = user.evaluate("scrollY")
-            said_by_marks(widget)
-            widget.locator(f'.lf-trace-word[data-test-tip*="{label}"]').click()
+            target.click()
             expect_after_checkpoint(widget, elapsed)
             assert user.evaluate("scrollY") == scroll
             continue
@@ -1844,10 +1855,7 @@ def test_trace_zoom_and_pan_stay_within_the_fitted_recording(browser, serve):
 
         # Close moments share a flag at the overview; zoom separates them.
         pins = widget.locator(".lf-trace-moment-pin")
-        said_by_marks(widget)
-        tips = "\n".join(
-            pins.evaluate_all("nodes => nodes.map(node => node.dataset.testTip)")
-        )
+        tips = pin_tips(pins)
         # Each moment is said once across the flags, on a line of its own: a flag's
         # own under its label, a shared flag's after each label it holds.
         assert re.findall(r"Moment (\d+) · ", tips) == ["1", "2", "3"]
@@ -1970,10 +1978,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
 
     first = visible_marks()
     # A shared flag lists every moment it stands for, in time order.
-    said_by_marks(widget)
-    tips = "\n".join(
-        pins.evaluate_all("nodes => nodes.map(node => node.dataset.testTip)")
-    )
+    tips = pin_tips(pins)
     assert re.findall(r" · Moment (\d+) · ", tips) == [
         str(number) for number in range(2, 22)
     ], tips
@@ -2561,7 +2566,6 @@ from browser.test_render_playwright_trace import (
     scrolled_closed_tree,
 )
 from render_harness import (
-    PREVIEW,
     scroll_settled,
 )
 
@@ -3018,7 +3022,7 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
         if zoom:
             widget.get_by_role("button", name="Zoom in", exact=True).click()
             rendered(page)
-        marks = timeline.locator("[data-lf-tip]")
+        marks = timeline.locator("[data-lf-word], [data-lf-more], [data-lf-pick]")
         visible = marks.evaluate_all("""nodes => nodes.map((node, index) => {
             const box = node.getBoundingClientRect();
             const band = node.closest('.lf-trace-scroller').getBoundingClientRect();

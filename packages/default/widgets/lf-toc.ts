@@ -15,7 +15,13 @@
  * - Desktop map exposure uses CSS `::details-content` without mutating `details.open`;
  *   in-flow fold persistence uses declarative `toggle` + `Kept` (`kept: ["fold"]`).
  * - Compact map sizing (`data-lf-compact`) is written onto the inner `.lf-toc-nav` wrapper
- *   rather than the host `<lf-toc>` element. */
+ *   rather than the host `<lf-toc>` element.
+ *
+ * Rejected simpler alternatives (maintainer decision):
+ * - Evenly spaced spine marks or a plain sticky link list were rejected: proportional
+ *   reading-map spacing (`MapFit`, PAVA compaction, and warped `ScrollTimeline`) is a
+ *   core reading affordance. Revisit if CSS scroll-driven layout can place non-overlapping
+ *   proportional ticks without JS measurement passes. */
 import {
   Atom,
   AtomRegistry,

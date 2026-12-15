@@ -60,7 +60,17 @@
  * - One Mount on `<lf-board>`, `MoveCards`, glides each card from where the board drew
  *   it to where it draws it now, from where it is painted when a move supersedes one
  *   still under way, and brings a moved card the user is on into view where it lands,
- *   unless a pointer drags it. */
+ *   unless a pointer drags it.
+ *
+ * Rejected simpler alternatives (maintainer decision):
+ * - Native HTML5 `draggable` / `dropTarget` was rejected: iOS Safari does not fire HTML5
+ *   drag events (breaking touch drag), desktop drags draw a translucent OS ghost with
+ *   `dragenter`/`dragleave` flicker, and within-column reordering still requires
+ *   midpoint hit-testing on `dragover`. Revisit if platform drag-and-drop gains mobile
+ *   touch support and custom live slot previews without a translucent OS ghost.
+ * - Dropping `MoveCards` FLIP (~150 LOC) was rejected: the glide animates both pointer
+ *   drops and keyboard `Space` + Arrow moves. Revisit if CSS view-transitions or native
+ *   layout animations cover multi-card reorders cleanly across engines. */
 import {
   Command,
   Component,

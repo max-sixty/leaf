@@ -1198,6 +1198,7 @@ export const Deck = Html.component({
         .ref(DeckRoot)
         .attr("data-lf-deck-behind", String(Math.min(behind, 2)))
         .attr("data-lf-deck-dir", dir !== null ? String(dir) : undefined)
+        .attr("data-lf-deck-moving", dir !== null && model.cooling ? "" : undefined)
         .attr("data-lf-deck-swipe", dir !== null && move?.swipe ? "" : undefined)
         .style(floor === null ? {} : { minBlockSize: `${floor}px` })
         .onMount(

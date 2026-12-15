@@ -819,9 +819,15 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
 
     store = page.locator("#store-ask")
     beta = page.locator("#beta-ask")
+    deck = page.locator("lf-deck")
+    assert deck.evaluate("el => getComputedStyle(el).overflow") == "visible"
     page.keyboard.press("ArrowRight")
     forward_frame = frame(beta, 1)
+    assert deck.evaluate(
+        "el => [getComputedStyle(el).overflow, getComputedStyle(el).overflowClipMargin]"
+    ) == ["clip", "12px"]
     settle()
+    assert deck.evaluate("el => getComputedStyle(el).overflow") == "visible"
     page.keyboard.press("ArrowLeft")
     assert frame(store, -1) == pytest.approx(forward_frame)
     settle()

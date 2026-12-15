@@ -176,16 +176,22 @@ lf-deck {
        A grid stacks the open card, any exiting card, and the end frame in row 2 so
        transitions overlap without absolute positioning; `align-items: start` keeps
        each card and the end frame at its content height rather than stretching to
-       the deck's floor height. Clip sliding cards to `<lf-deck>`, with `2 * --lf-deck-edge`
-       margin so bar focus rings, key badges, and the stack's edges stand whole. */
+       the deck's floor height. */
     :scope:is(lf-deck) {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto 1fr;
       align-items: start;
       padding-block-end: calc(2 * var(--lf-deck-edge));
+    }
+
+    /* Clip sliding cards only while a move is in flight so Back's outset key badge,
+       focus rings, and wide card children stand whole at rest across all engines.
+       Plain `12px` (`2 * --lf-deck-edge`): Chromium drops `calc()` in
+       `overflow-clip-margin` to `0px` (browser/browser-support.md). */
+    :scope:is(lf-deck)[data-lf-deck-moving] {
       overflow: clip;
-      overflow-clip-margin: calc(2 * var(--lf-deck-edge));
+      overflow-clip-margin: 12px;
     }
 
     :scope:is(lf-deck) > .lf-deck-bar {

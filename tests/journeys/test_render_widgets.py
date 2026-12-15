@@ -1307,6 +1307,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
         "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
+    page.keyboard.press("Escape")
 
     playground.get_by_role("button", name="Reset").click()
     assert _field_values(playground)["radius"] == 12

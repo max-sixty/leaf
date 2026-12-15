@@ -937,9 +937,10 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
     expect(
         playground.get_by_role("button", name="Suggested window")
     ).to_be_in_viewport()
-    assert preview.bounding_box()["width"] == pytest.approx(
-        playground.bounding_box()["width"], abs=1
+    pg_inner = playground.evaluate(
+        "el => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight)"
     )
+    assert preview.bounding_box()["width"] == pytest.approx(pg_inner, abs=1)
     submit = playground.get_by_role("button", name="Use these settings")
     slider = playground.get_by_role("slider", name="Latency window")
     # Workspaces arrive folded; expand the panel first so Tab exercises auto-folding
@@ -1098,7 +1099,13 @@ def test_a_small_playground_keeps_its_controls_next_to_its_content(browser, serv
         resized(page, width, 844)
         table = page.locator("#small-playground > table").bounding_box()
         aside = page.locator("#small-playground > aside").bounding_box()
-        assert 0 <= table["y"] - (aside["y"] + aside["height"]) <= 24, (aside, table)
+        actions = page.locator(
+            "#small-playground > .lf-playground-actions"
+        ).bounding_box()
+        deck_bottom = max(
+            aside["y"] + aside["height"], actions["y"] + actions["height"]
+        )
+        assert 0 <= table["y"] - deck_bottom <= 28, (aside, actions, table)
         expect(page.get_by_role("radio", name="Urgent")).to_be_in_viewport()
         expect(page.locator(".lf-playground-actions")).to_be_in_viewport()
 
@@ -1494,10 +1501,11 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     }
 
 
-# The labels whose control or segment wears the offer's wash, as the pointer would give it.
+# The labels whose control or radio capsule wears the preset-aim preview (dashed capsule
+# outline on radios, offer shadow on checkboxes, or accent ring on inputs/selects).
 WASHED = """playground => [...playground.querySelectorAll('aside label')]
   .filter(label => [getComputedStyle(label), getComputedStyle(label, '::before')]
-    .some(style => style.boxShadow !== 'none'))
+    .some(style => style.boxShadow !== 'none' || style.borderTopStyle === 'dashed'))
   .map(label => label.textContent.trim())"""
 
 
@@ -2365,7 +2373,25 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
         "2px solid accent outline with subtle fill; highest contrast (2 CSS lines)."
     )
     expect(solid.locator("small")).to_have_css("clip-path", "inset(50%)")
-    expect(solid).to_have_css("text-decoration-line", "underline")
+    expect(solid).to_have_attribute("data-lf-focus-face", "")
+    expect(solid.locator("input")).to_have_attribute("data-lf-focus-face", "control")
+    scene_opt = page.locator('#focus-playground form[method="dialog"] label').first
+    expect(scene_opt).to_have_attribute("data-lf-focus-face", "")
+    expect(scene_opt.locator("input")).to_have_attribute(
+        "data-lf-focus-face", "control"
+    )
+    # Choice and Preview align their legends and controls identically (zero offset on select).
+    indicator_legend = page.locator(
+        "#focus-playground #focus-model > legend"
+    ).bounding_box()
+    accent_label = page.locator(
+        "#focus-playground aside label:has(> select)"
+    ).bounding_box()
+    accent_select = page.locator("#focus-playground aside select").bounding_box()
+    soft_box = soft.bounding_box()
+    assert abs(indicator_legend["y"] - accent_label["y"]) <= 1
+    assert abs(soft_box["y"] - accent_select["y"]) <= 1
+    assert abs(soft_box["height"] - accent_select["height"]) <= 1
     expect(page.get_by_role("radio", name=f"Crisp solid {solid_words}")).to_have_count(
         1
     )
@@ -2783,11 +2809,11 @@ def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, s
 
 
 @pytest.mark.parametrize("controls", ["top-bar", "rail"])
-def test_option_small_gloss_underlines_and_tips_in_both_modes(browser, serve, controls):
-    """Radio options with `<small>` wear `lf-gloss`'s accent underline cue, hide
-    `<small>` visually while keeping it in the accessible name, show Leaf's tooltip on
-    hover, and still select the option on click in both top-bar and `controls="rail"`,
-    while presets sit senior to `<aside>` in both layouts."""
+def test_option_small_tips_and_preset_aim_in_both_modes(browser, serve, controls):
+    """Radio options with `<small>` hide `<small>` visually while keeping it in the
+    accessible name, show Leaf's tooltip on hover, delegate Tier 1 focus to their
+    capsule label, and still select the option on click in both top-bar and
+    `controls="rail"`, while presets sit senior to `<aside>` in both layouts."""
     rail = ' controls="rail"' if controls == "rail" else ""
     source = leaf_page(
         "Option gloss",
@@ -2826,7 +2852,8 @@ def test_option_small_gloss_underlines_and_tips_in_both_modes(browser, serve, co
     expect(bold.locator("input")).not_to_have_attribute("data-lf-playground-aimed", "")
     tip = page.locator(PREVIEW)
     expect(bold.locator("small")).to_have_css("clip-path", "inset(50%)")
-    expect(bold).to_have_css("text-decoration-line", "underline")
+    expect(bold).to_have_attribute("data-lf-focus-face", "")
+    expect(bold.locator("input")).to_have_attribute("data-lf-focus-face", "control")
     expect(
         page.get_by_role("radio", name="Bold Accent border and wash.")
     ).to_have_count(1)

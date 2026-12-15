@@ -45,7 +45,7 @@ lf-playground > form[method="dialog" i] {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--lf-sp-2) var(--lf-sp-4);
+  gap: var(--lf-sp-2) 14px;
   margin: 0;
   padding: 2px 2px var(--lf-sp-2);
   border-block-end: 1px solid var(--lf-rule);
@@ -63,11 +63,7 @@ lf-playground:not([controls="rail"]) > aside::before {
 
 lf-playground > form[method="dialog" i]::before {
   content: "Preview";
-  display: flex;
-  align-items: flex-start;
-  align-self: stretch;
-  padding: 2px 10px 2px 0;
-  border-inline-end: 1px solid var(--lf-rule);
+  flex: 1 0 100%;
   color: var(--lf-muted);
 }
 
@@ -87,8 +83,8 @@ lf-playground:not([controls="rail"]) {
    * without top controls stay frameless. */
   &:has(> aside, > form[method="dialog" i], > header.lf-playground-presets) {
     --lf-ground: var(--lf-field);
-    --lf-playground-pad: var(--lf-sp-4);
-    --lf-playground-stage-gap: var(--lf-sp-4);
+    --lf-playground-pad: var(--lf-sp-3);
+    --lf-playground-stage-gap: var(--lf-sp-3);
     gap: 0;
     padding: 0 var(--lf-playground-pad) var(--lf-playground-pad);
     border: 1px solid var(--lf-border);
@@ -200,13 +196,27 @@ lf-playground:not([controls="rail"]) {
     margin-block-start: var(--lf-sp-3);
   }
 
+  &:has(> form[method="dialog" i], > header.lf-playground-presets):not(:has(> aside))
+    > footer.lf-playground-actions {
+    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
+    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
+    margin-block: var(--lf-playground-pad, 0px) calc(var(--lf-playground-pad, 0px) * -1);
+    padding: 10px var(--lf-playground-pad, 12px);
+    --lf-ground: var(--lf-card);
+    background: var(--lf-ground);
+    border-block-start: 1px solid var(--lf-border);
+    border-end-start-radius: var(--lf-r-in);
+    border-end-end-radius: var(--lf-r-in);
+    --lf-holds-edge: 1;
+  }
+
   /* Preview/State bar sits directly on the lip of the stage below Choice/Presets,
    * ending the control deck with a crisp full-bleed `--lf-border` rule. */
   & > form[method="dialog" i] {
     order: 4;
     flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
     margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
-    padding: 9px var(--lf-playground-pad, 12px);
+    padding: 10px var(--lf-playground-pad, 12px);
     --lf-ground: var(--lf-card);
     background: var(--lf-ground);
     border-block-end: 1px solid var(--lf-border);
@@ -739,8 +749,9 @@ lf-playground[controls="rail"] {
 /* Native radio `<fieldset>`s in `<aside>` and `<form method="dialog">` match Leaf's
  * `.lf-radio-group` capsule face (controls.css) without wrapping `<legend>` inside the
  * pill track: a `--lf-ground` capsule with transparent unselected options, accent toggle
- * selection for Choices (`<aside>`), neutral ink selection for Scenes (`<form>`), and
- * `lf-gloss`'s accent underline cue for `<small>` option explanations on pointer devices. */
+ * selection for Choices (`<aside>`), and neutral ink selection for Preview controls
+ * (`<form>`). Both bands share identical typography, alignment, and control heights so
+ * only colour distinguishes submitted Choice from local Preview. */
 @scope (
   lf-playground > aside,
   lf-playground > form[method="dialog" i],
@@ -766,7 +777,7 @@ lf-playground[controls="rail"] {
   }
   :where(:scope > label:has(> input[type="checkbox"])) {
     align-self: flex-end;
-    min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
   :where(
     lf-playground[controls="rail"]
@@ -779,7 +790,7 @@ lf-playground[controls="rail"] {
   :where(:scope select),
   :where(:scope input:not([type="checkbox"], [type="radio"])),
   :where(:scope textarea) {
-    min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
     font: var(--lf-font-status);
     letter-spacing: normal;
     text-transform: none;
@@ -787,10 +798,6 @@ lf-playground[controls="rail"] {
   }
   :where(:scope select) {
     padding-block: 3px;
-  }
-  :where(form[method="dialog" i]:scope select) {
-    min-block-size: var(--lf-aim-floor);
-    padding-block: 1px;
   }
   :where(:scope fieldset) {
     display: inline-flex;
@@ -808,18 +815,6 @@ lf-playground[controls="rail"] {
     margin: 0 0 3px;
     color: var(--lf-ink-2);
     font: var(--lf-font-status);
-  }
-  :where(
-    form[method="dialog" i]:scope
-      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
-  ),
-  :where(form[method="dialog" i]:scope fieldset > legend) {
-    gap: 2px;
-    margin-block-end: 2px;
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
   :where(:scope fieldset > label:has(> input[type="radio"])),
   :where(:scope button[aria-pressed]) {
@@ -918,15 +913,9 @@ lf-playground[controls="rail"] {
     background: var(--lf-chip);
   }
   /* Option `<small>` explanations stay in the label's accessible name, open in Leaf's
-   * hover/focus tooltip with `lf-gloss`'s accent underline cue on pointer devices, and
-   * stay readable inline on touch screens and print. */
+   * hover/focus tooltip on pointer devices without adding link-like underlines to every
+   * capsule, and stay readable inline on touch screens and print. */
   @media screen and (hover: hover) {
-    :where(:scope fieldset > label:has(> input[type="radio"]):has(> small)) {
-      text-decoration-line: underline;
-      text-decoration-color: var(--lf-accent);
-      text-decoration-thickness: 1px;
-      text-underline-offset: 0.18em;
-    }
     :where(:scope fieldset > label:has(> input[type="radio"])) > small {
       position: absolute;
       inline-size: 1px;
@@ -954,10 +943,6 @@ lf-playground[controls="rail"] {
       color: var(--lf-ink);
       text-decoration-line: underline;
       text-underline-offset: var(--lf-link-underline-offset);
-    }
-    :where(:scope fieldset > label:has(> input[type="radio"]):has(> small)):hover {
-      text-decoration-color: var(--lf-accent);
-      text-underline-offset: 0.18em;
     }
   }
   :where(:scope fieldset > label:has(> [data-lf-playground-aimed])) {
@@ -994,8 +979,6 @@ lf-playground[controls="rail"] {
       display: grid;
       inline-size: 100%;
       gap: var(--lf-sp-1);
-      font: var(--lf-font-ui);
-      font-weight: 600;
     }
     :where(:scope > label:has(> input[type="checkbox"])) {
       align-self: flex-start;
@@ -1030,7 +1013,7 @@ lf-playground-preset {
 lf-playground-preset > .lf-playground-preset {
   padding: 3px 10px;
   border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r-s);
+  border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink-2);
   font: var(--lf-font-choice);

@@ -1088,11 +1088,10 @@ function previewLocation(
 // ---------- option tips ----------
 
 /* An option in `<aside>` or `<form method="dialog">` says what it means and costs in a
- * `<small>` after its name. The option keeps those words out of its capsule, wears
- * `lf-gloss`'s underline cue, and a listener still hears them in its name (defaults.css).
- * Resting the pointer on the option, or a Tab or arrow onto it, shows them in Leaf's
- * tooltip under it (lib/tooltip.js, `aims`); a press chooses the option and puts them
- * away. */
+ * `<small>` after its name. The option keeps those words out of its capsule, and a
+ * listener still hears them in its name (defaults.css). Resting the pointer on the
+ * option, or a Tab or arrow onto it, shows them in Leaf's tooltip under it
+ * (lib/tooltip.js, `aims`); a press chooses the option and puts them away. */
 const TIPPED =
   ':is(aside, form[method="dialog" i]) fieldset > label:has(> input[type="radio"]):has(> small)';
 
@@ -1679,31 +1678,76 @@ function aimedChanges(
   return field.kind !== "radios" || node.attrs.value === set;
 }
 
-/** One authored node as `drawSource` draws it, each control the aimed preset would change
- *  marked. The words inside an element stay bare text, as `drawSource` draws them, so
- *  aiming a preset keeps the text nodes a selection or range holds. */
+
+
+const isRadioInput = (node            )                        =>
+  typeof node !== "string" &&
+  node.tag === "input" &&
+  node.attrs.type?.toLowerCase() === "radio";
+
+const isRadioCapsuleLabel = (node               ) =>
+  node.tag === "label" && node.children.some(isRadioInput);
+
+const childFocusScope = (
+  node               ,
+  scope                   ,
+)                    => {
+  if (!scope) return null;
+  if (scope === "controls") return node.tag === "fieldset" ? "fieldset" : "controls";
+  if (scope === "fieldset") return isRadioCapsuleLabel(node) ? "radio-label" : null;
+  return null;
+};
+
+/** One authored node as `drawSource` draws it, marking controls the aimed preset would
+ *  change and delegating Tier 1 focus from visually hidden radio inputs inside control
+ *  `<fieldset>`s to their capsule `<label>` via `data-lf-focus-face`. The words inside
+ *  an element stay bare text, as `drawSource` draws them, so aiming a preset keeps the
+ *  text nodes a selection or range holds. */
 const drawAimed = (
   h             ,
   node            ,
   changes                                  ,
   extraAttrs                                     ,
+  focusScope                    = null,
 )        => {
   if (typeof node === "string") return drawSource(h, node);
-  const holds = (item            )          =>
-    typeof item !== "string" &&
-    !isOwnedStop(item) &&
-    (changes(item) || item.children.some(holds));
-  if (!holds(node))
+  const focusFace = (item               , scope                   ) => {
+    if (scope === "fieldset" && isRadioCapsuleLabel(item))
+      return item.attrs["data-lf-focus-face"] ?? "";
+    if (scope === "radio-label" && isRadioInput(item))
+      return item.attrs["data-lf-focus-face"] ?? "control";
+    return undefined;
+  };
+  const holds = (
+    item            ,
+    scope                   ,
+    isRoot         ,
+  )          => {
+    if (
+      typeof item === "string" ||
+      (isOwnedStop(item) && !(isRoot && isDialogSourceForm(item)))
+    )
+      return false;
+    if (changes(item) || focusFace(item, scope) !== undefined) return true;
+    const next = childFocusScope(item, scope);
+    return item.children.some((child) => holds(child, next, false));
+  };
+  if (!holds(node, focusScope, true))
     return extraAttrs
       ? drawSource(h, node, { attrs: extraAttrs })
       : drawSource(h, node);
+  const face = focusFace(node, focusScope);
+  const nextScope = childFocusScope(node, focusScope);
   return drawSource(h, node, {
     attrs: {
       ...extraAttrs,
       "data-lf-playground-aimed": changes(node) ? "" : undefined,
+      ...(face !== undefined ? { "data-lf-focus-face": face } : {}),
     },
     children: node.children.map((child) =>
-      typeof child === "string" ? child : drawAimed(h, child, changes),
+      typeof child === "string"
+        ? child
+        : drawAimed(h, child, changes, undefined, nextScope),
     ),
   });
 };
@@ -2271,12 +2315,34 @@ export const Playground = Html.component({
                 : null;
 
             const drawAside = (child               , insideRail         ) =>
-              drawAimed(h, child, changes, {
-                ...(insideRail ? { "data-lf-authored": "" } : {}),
-                "data-lf-scroll": "controls",
-                role: child.attrs.role ?? "region",
-                "aria-label": child.attrs["aria-label"] ?? "Controls",
-              });
+              drawAimed(
+                h,
+                child,
+                changes,
+                {
+                  ...(insideRail ? { "data-lf-authored": "" } : {}),
+                  "data-lf-scroll": "controls",
+                  role: child.attrs.role ?? "region",
+                  "aria-label": child.attrs["aria-label"] ?? "Controls",
+                },
+                "controls",
+              );
+
+            const drawDirectChild = (child               ) => {
+              const focusScope                    =
+                child.tag === "form" && child.attrs.method?.toLowerCase() === "dialog"
+                  ? "controls"
+                  : null;
+              return child === singleStageNode
+                ? drawAimed(
+                    h,
+                    child,
+                    changes,
+                    { "data-lf-scroll": "preview" },
+                    focusScope,
+                  )
+                : drawAimed(h, child, changes, undefined, focusScope);
+            };
 
             const renderedChildren            = [];
             if (rail) {
@@ -2292,11 +2358,7 @@ export const Playground = Html.component({
                     renderedChildren.push(drawOutput(h, child, instruction));
                   continue;
                 }
-                renderedChildren.push(
-                  child === singleStageNode
-                    ? drawAimed(h, child, changes, { "data-lf-scroll": "preview" })
-                    : drawAimed(h, child, changes),
-                );
+                renderedChildren.push(drawDirectChild(child));
               }
               if (presetsBar || asideNodes.length || actionsFooter) {
                 renderedChildren.push(
@@ -2346,11 +2408,7 @@ export const Playground = Html.component({
                     renderedChildren.push(actionsFooter);
                   continue;
                 }
-                renderedChildren.push(
-                  child === singleStageNode
-                    ? drawAimed(h, child, changes, { "data-lf-scroll": "preview" })
-                    : drawAimed(h, child, changes),
-                );
+                renderedChildren.push(drawDirectChild(child));
               }
               if (lastAsideIndex < 0 && actionsFooter)
                 renderedChildren.push(actionsFooter);

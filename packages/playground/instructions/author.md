@@ -50,13 +50,16 @@ reader picks it where they see it, and show the selection on the design
 itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
+Give each `<fieldset>`, option `<label>` or candidate card, and
+`<lf-playground-preset>` its own `id` (not just the inner `<input>`) so the
+reader can comment directly on each control or option.
 Name each option in a few words, and say what it means and costs in a
-`<small>` after the name, as in `<label><input type="radio" name="width"
-value="wide"> Always wide <small>114 characters. Code: one
+`<small>` after the name, as in `<label id="width-wide"><input type="radio"
+name="width" value="wide"> Always wide <small>114 characters. Code: one
 rule.</small></label>`. On pointer devices, an option in a `<fieldset>` inside
-`<aside>` or `<form method="dialog">` keeps those words out of its capsule,
-marks the label with `lf-gloss`'s underline cue, and shows them on hover or
-keyboard focus; on touch screens and print they stay visible inline. To explain
+`<aside>` or `<form method="dialog">` keeps those words out of its capsule and
+shows them in a tooltip on hover or keyboard focus; on touch screens and print
+they stay visible inline. To explain
 a setting, write its name in its legend as an `lf-gloss`: the reader points at
 the name to read the explanation, or presses it to keep it open.
 

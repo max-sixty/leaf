@@ -203,7 +203,7 @@ const extractShadow = (
   }
   for (const child of element.children) {
     if (child.localName !== "template") continue;
-    const mode = child.getAttribute("shadowrootmode");
+    const mode = child.getAttribute("shadowrootmode")?.toLowerCase();
     if (mode !== "open" && mode !== "closed") continue;
     return {
       shadow: sealed({

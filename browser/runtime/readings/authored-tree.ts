@@ -37,7 +37,6 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Renderer,
   Schema,
   Stream,
@@ -68,7 +67,6 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import { UserInputs } from "../dom/user-inputs.js";
 import { SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
@@ -196,7 +194,6 @@ const extractShadow = (
     const root = element.shadowRoot;
     return {
       shadow: sealed({
-        mode: root.mode,
         delegatesFocus: root.delegatesFocus,
         clonable: root.clonable,
         serializable: root.serializable,
@@ -211,7 +208,6 @@ const extractShadow = (
     if (mode !== "open" && mode !== "closed") continue;
     return {
       shadow: sealed({
-        mode,
         delegatesFocus: child.hasAttribute("shadowrootdelegatesfocus"),
         clonable: child.hasAttribute("shadowrootclonable"),
         serializable: child.hasAttribute("shadowrootserializable"),
@@ -512,12 +508,14 @@ const CodeBlock = Mount.make(
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
  *  element and updates it on revision changes without leaving a stray `<template>` in
- *  the light tree. */
+ *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
+ *  and typed words inside it as it does elsewhere on the page. Delivery opens the page's
+ *  declared roots before the browser parses them (src/leaf/serving/revision_delivery.py,
+ *  `rebase_document`); a thread message's roots are opened only here. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
   {
     args: {
-      mode: Schema.Literals(["open", "closed"]),
       delegatesFocus: Schema.Boolean,
       clonable: Schema.Boolean,
       serializable: Schema.Boolean,
@@ -529,7 +527,7 @@ const DeclaredShadow = Mount.make(
     if (!root) {
       try {
         root = host.attachShadow({
-          mode: args.mode,
+          mode: "open",
           delegatesFocus: args.delegatesFocus,
           clonable: args.clonable,
           serializable: args.serializable,
@@ -538,18 +536,11 @@ const DeclaredShadow = Mount.make(
         // Element cannot host a shadow root or already hosts a closed one.
       }
     }
-    return Effect.gen(function* () {
-      // The layers the page opens in it, which stay in its tree, are heard there, and
-      // so are the words the user types in it, which a redraw carries.
-      const inputs = Option.getOrNull(yield* Effect.serviceOption(UserInputs));
-      const hearing = root ? [hearLayers(root), inputs?.hearIn(root)] : [];
-      return yield* Stream.runForEach(changes, ({ markup }) =>
-        Effect.sync(() => root?.setHTMLUnsafe(markup)),
-      ).pipe(
-        Effect.ensuring(Effect.sync(() => hearing.forEach((stop) => stop?.()))),
-        Effect.as(Component.noop),
-      );
-    });
+    // The layers the page opens in it, which stay in its tree, are heard there.
+    const listening = root ? hearLayers(root) : () => {};
+    return Stream.runForEach(changes, ({ markup }) =>
+      Effect.sync(() => root?.setHTMLUnsafe(markup)),
+    ).pipe(Effect.ensuring(Effect.sync(listening)), Effect.as(Component.noop));
   },
 );
 

@@ -1441,11 +1441,11 @@ export const named = (get: AtomRead, el: Node | SourceElement) => {
 // either, and are heard only for what the page's filings read (`refiles`).
 //
 // What names an element by the authoring contract (addressable-names.js, `ownNaming`):
-// a disclosure's summary, a figure's or table's caption, a control's <label>, and the
-// attributes that name their own element. `for` and `type` name nothing themselves,
-// but a change to either decides which <label> names a control.
+// a disclosure's summary, a figure's, table's or fieldset's caption, a control's
+// <label>, and the attributes that name their own element. `for` and `type` name nothing
+// themselves, but a change to either decides which <label> names a control.
 export const SUMMARY = "summary";
-export const CAPTIONS = "figcaption, caption";
+export const CAPTIONS = "figcaption, caption, legend";
 const NAMED_BY = ["label", "aria-label", "alt"];
 const NAMING_ATTRIBUTES = [...NAMED_BY, "for", "type"];
 const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`)].join(

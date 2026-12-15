@@ -21,7 +21,6 @@ export type MessageOutputScope = Extract<OutputScope, { kind: "message" }>;
 export const PAGE_OUTPUT_SCOPE: OutputScope = Object.freeze({ kind: "page" });
 
 export type DeclaredShadowSpec = Readonly<{
-  mode: "open" | "closed";
   delegatesFocus: boolean;
   clonable: boolean;
   serializable: boolean;

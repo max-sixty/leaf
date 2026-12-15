@@ -99,7 +99,7 @@
   }
   /* Placement fits the finished thread before typing: the frame reserves the card's
      header and reply rows around the editor, and starts where the card will, so the
-     card Send opens grows out of the field from that start.
+     card Send opens grows out of the field from that start (comment-placement.js).
      The frame is as wide as its words' longest line, from the card's least width
      (`--lf-thread-card-min`) to the measure (`--lf-thread-card`) or its room where that
      is narrower, and wraps them there, so a first line widens it away from the edge its

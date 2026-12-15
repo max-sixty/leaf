@@ -309,9 +309,9 @@
      keeps room around its marks reads it, so it is named rather than written there. */
   --lf-mark-size: 20px;
   /* How far a corner mark (controls.css, `data-lf-corner`) stands out past the corner
-     it rides, on an attachment and on the floating panel's box alike. The panel's
-     fold, reach included (surfaces.css), then ends at the foot of the pictures the
-     panel holds `--lf-media-gap` above its box, so a press on a picture opens it. */
+     it rides, on an attachment and on the floating panel's box alike. On the panel's
+     fold, the mark's inner edge meets the field's words (`--lf-fp-text-edge`), and the
+     part past the box stays above the window's foot (`--lf-floating-gap`). */
   --lf-mark-overhang: 6px;
   /* A draft's attached pictures (response.css, `.lf-composer-media`): how tall one
      stands at most, enough to tell a pasted screenshot by its content, which 56px was

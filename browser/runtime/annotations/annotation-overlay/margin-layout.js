@@ -29,9 +29,9 @@
    paints; a pass inside the scroll event's dispatch would trip Gecko's scroll-linked
    positioning warning. A browser scroll off the main thread,
    such as End, Home or a scrollbar drag, can cross the band and paint before that
-   pass. So can a native focus scroll during an animation-frame callback, and another
-   script's write in a frame callback or resize delivery, which Leaf hears only by its
-   scroll event (dom/arrivals.js).
+   pass. So can a native focus scroll during an animation-frame callback, a scroll write
+   in a resize delivery, and another script's write in a frame callback, which Leaf hears
+   only by its scroll event (dom/arrivals.js).
    Scrolling moves a row with its target in the frame that scrolls it, whether the
    document scrolls or a pane does.
    Mutation checkpoints and resize deliveries run the pass before native paint;

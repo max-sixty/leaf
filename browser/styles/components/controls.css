@@ -893,6 +893,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-choice:has(input:where([type="checkbox"], [type="radio"]):focus-visible) {
   outline: var(--lf-focus-ring);
+  clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
 }

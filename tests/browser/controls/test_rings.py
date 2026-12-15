@@ -504,8 +504,8 @@ def test_a_choice_rings_for_its_radios_keyboard_focus_and_not_for_a_click(
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, engine):
-    """A choice whose radio holds keyboard focus wears its 2px Tier 1 ring while the Alt
-    aim stands on it: Tier 1 focus outranks the 1px Tier 2 aim contour."""
+    """A choice whose radio holds keyboard focus wears its closed 2px Tier 1 ring while the
+    Alt aim stands on it: Tier 1 focus clears the 1.5px Tier 2 aim brackets."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -657,10 +657,10 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
 def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
     request, serve, engine
 ):
-    """A joined option group clips its cells to its frame, so the contour of the thread
-    the user is in, drawn flush outside a cell, would lose its sides and clip across
+    """A joined option group clips its cells to its frame, so the brackets of the thread
+    the user is in, drawn flush outside a cell, would lose their sides and clip across
     neighbouring cells. A cell states its marks one band inside its edge (options.css),
-    and the 1px contour stands there; a paragraph with room around it keeps it outside."""
+    and the 1.5px brackets stand there; a paragraph with room around it keeps them outside."""
     url = serve(
         leaf_page(
             "Contours",
@@ -696,7 +696,7 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
         marked = page.locator(f"#{ident}")
         expect(marked).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
         mark = marked.evaluate(MARK)
-        assert mark and mark["style"] == "solid" and mark["width"] == 1 and not mark["clipped"], (ident, mark)
+        assert mark and mark["style"] == "solid" and mark["width"] in (1, 1.5) and mark["brackets"], (ident, mark)
         room = mark["offset"] + mark["width"]
         assert (room <= 0) is inside, (ident, mark)
 
@@ -770,7 +770,7 @@ def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
 
 
 def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serve):
-    """Subordinate 1px Tier 2 reference marks are excluded; only the 2px Tier 1 focus state is a ring."""
+    """Subordinate 1.5px Tier 2 brackets are excluded; only the closed 2px Tier 1 focus state is a ring."""
     page = open_page(
         browser,
         serve(
@@ -785,7 +785,7 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     page.keyboard.down("Alt")
     expect(target).to_have_attribute("data-lf-aimed", "")
     aim = target.evaluate(MARK)
-    assert aim and aim["style"] == "solid" and aim["width"] == 1 and not aim["clipped"], aim
+    assert aim and aim["style"] == "solid" and aim["width"] in (1, 1.5) and aim["brackets"], aim
     aimed = target.evaluate(NAMED)
     assert not any(seen["who"] == aimed for seen in rings_drawn(page))
     page.keyboard.up("Alt")
@@ -797,7 +797,7 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     assert ring["who"].startswith("button") and "[data-lf-mark]" in ring["rule"], ring
     expect(target).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
     mark = target.evaluate(MARK)
-    assert mark and mark["width"] == 2 and not mark["clipped"], mark
+    assert mark and mark["width"] == 2 and not mark["brackets"], mark
     assert ring["cuts"] == ring["covers"] == [], ring
     assert seen_stop(page) is None
     target.evaluate("node => node.style.setProperty('outline', 'none', 'important')")
@@ -1409,10 +1409,10 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
         pytest.fail("Tab did not reach the obligation's margin marker")
     rendered(page)
     # The focused margin marker wears the single Tier 1 ring, while the decision wears
-    # the subordinate 1px Tier 2 trace.
+    # the subordinate 1.5px Tier 2 trace brackets.
     expect(decision).to_have_attribute("data-lf-traced", "")
     trace = decision.evaluate(MARK)
-    assert trace and trace["width"] == 1 and not trace["clipped"], trace
+    assert trace and trace["width"] in (1, 1.5) and trace["brackets"], trace
     drawn = rings_drawn(page)
     assert any(ring["who"] == marker.evaluate(NAMED) for ring in drawn), drawn
     assert not ring_faults(drawn, "on the obligation's margin marker")

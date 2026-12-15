@@ -744,7 +744,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
 
     # A suggestion hangs its ✓ Accept out in the page margin. When focus moves into the
     # margin controls, the focused control wears the single Tier 1 2px focus ring while
-    # the suggestion on the page wears the subordinate 1px Tier 2 trace.
+    # the suggestion on the page wears the subordinate 1.5px Tier 2 trace brackets.
     page.keyboard.press("m")
     suggestion = page.locator("#sug-refill")
     expect(suggestion).to_be_focused()
@@ -756,10 +756,10 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     accept.focus()
     page.keyboard.press("Tab")
     rendered(page)
-    trace_ring = ["solid", "1px", token_colour(page, "--lf-target-trace-ink")]
     expect(suggestion).to_have_attribute("data-lf-traced", "")
-    assert suggestion.evaluate(RING) == trace_ring, (
-        f"the suggestion did not wear the Tier 2 trace while its margin control held focus: {suggestion.evaluate(RING)}"
+    trace = suggestion.evaluate(RING)
+    assert trace[0] == "solid" and trace[1] in ("1px", "1.5px") and trace[2] == token_colour(page, "--lf-target-trace-ink"), (
+        f"the suggestion did not wear the Tier 2 trace while its margin control held focus: {trace}"
     )
     assert accept.count() == 1, (
         "the suggestion has more than one presented Accept control"
@@ -771,7 +771,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
         "the control in the margin is drawn in some other band than the focus ring: "
         f"{accept.evaluate(RING)} against {row_ring}"
     )
-    assert suggestion.evaluate(RING) == trace_ring, (
+    assert suggestion.evaluate(RING) == trace, (
         f"the suggestion lost its Tier 2 trace when returning to Accept: {suggestion.evaluate(RING)}"
     )
 

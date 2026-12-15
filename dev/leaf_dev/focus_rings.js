@@ -123,14 +123,15 @@
   // state or the proxy ring round what a focused stop stands for.
   const carriesFocus = (el) => el.matches('[data-lf-mark~="focus"], [data-lf-proxied]');
 
-  // A subordinate Tier 2 reference mark (1px solid) on an unfocused box: the aim, the
-  // margin trace or an element comment mark. When the same box also carries Tier 1 focus,
-  // element-marks.css upgrades its outline width to `--lf-focus-ring-w` (2px) and ink to
-  // `--lf-ok`, so comparing outline width cleanly separates Tier 2 marks from Tier 1 rings.
+  // A subordinate Tier 2 reference mark (1.5px open brackets) on an unfocused box: the aim,
+  // the margin trace or an element comment mark. When the same box also carries Tier 1 focus,
+  // element-marks.css clears its bracket clip and upgrades its outline width to
+  // `--lf-focus-ring-w` (2px) and ink to `--lf-ok`, cleanly separating Tier 2 from Tier 1.
   const isReferenceMark = (el, cs = getComputedStyle(el)) =>
     el.matches("[data-lf-aimed], [data-lf-traced], [data-lf-mark]") &&
     !carriesFocus(el) &&
-    cs.outlineWidth !== cs.getPropertyValue("--lf-focus-ring-w").trim();
+    (cs.clipPath !== "none" ||
+      cs.outlineWidth !== cs.getPropertyValue("--lf-focus-ring-w").trim());
 
   function ringCandidates() {
     const { ringInk, mixed } = ringSwatch();
@@ -158,7 +159,7 @@
     //
     // An annotated source can also carry an authored contour in the same ink.
     // The rule reading keeps that contour out unless a ring rule or actual focus
-    // claims it. A subordinate 1px reference mark is excluded below (`isReferenceMark`).
+    // claims it. A subordinate 1.5px bracketed reference mark is excluded below (`isReferenceMark`).
     //
     // The focused element joins them whatever paints its outline, since a visible ring
     // cut in half is a fault whoever drew it.
@@ -873,7 +874,7 @@
     // The target painter's focus state names the current keyboard carrier even
     // when its source has no id, and so does a focused stop's proxy ring round what it
     // stands for (`carriesFocus`). Each box draws it as its own outline. The painter's
-    // other states are 1px Tier 2 reference marks.
+    // other states are 1.5px bracketed Tier 2 reference marks.
     for (const box of e.ownerDocument.querySelectorAll(
       '[data-lf-mark~="focus"], [data-lf-proxied]',
     ))

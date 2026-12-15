@@ -3546,7 +3546,7 @@ def all_pages(page: Page) -> None:
 
 
 def obligation_marker_by_keyboard(page: Page) -> None:
-    """An obligation's margin marker and the 1px trace it projects onto the page."""
+    """An obligation's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
     marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]').first
     for _ in range(400):
         page.keyboard.press("Tab")
@@ -3747,8 +3747,8 @@ def draft_hover(page: Page) -> None:
 
 
 def draft_aim(page: Page) -> None:
-    """A draft under the pointer while Alt is held: the aim's 1px violet contour round
-    the draft, beside its toolbar of marks."""
+    """A draft under the pointer while Alt is held: the aim's 1.5px violet open brackets
+    round the draft, beside its toolbar of marks."""
     draft_hover(page)
     page.keyboard.down("Alt")
     expect(page.locator("#rn-cli[data-lf-aimed]")).to_have_count(1)

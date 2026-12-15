@@ -615,7 +615,7 @@
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`
        (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
        and declarative `data-lf-focus-face` boxes).
-     - About this (tier 2, always subordinate): a 1px solid contour round referenced boxes
+     - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
        (violet `--lf-mark-ink` for posted/hovered/active element comments and Alt-aim,
        matching inline passage marks; `--lf-ok` for a pending draft; muted
        `--lf-target-trace-ink` for margin traces and action targets).
@@ -686,7 +686,7 @@
      own: the suite asks the browser which rule drew a ring it sees, and the token is
      what tells that rule from a contour painted in the same ink. */
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
-  /* Subordinate 1px reference ink for margin traces, change entries, and action targets
+  /* Subordinate 1.5px reference ink for margin traces, change entries, and action targets
      (element-marks.css). */
   --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
   /* A pressable never wears the accent as a solid fill: the accent is its ink and its

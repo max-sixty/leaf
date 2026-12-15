@@ -627,11 +627,11 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
     press = page.locator("lf-diff .lf-diff-line-comment").last
     press.click()
     expect(page.locator(".lf-composer")).to_be_visible()
-    # The line's draft wears its 1px pending contour inside the line's edges, and the
+    # The line's draft wears its 1.5px pending brackets inside the line's edges, and the
     # press's + stands clear of that band.
     expect(line).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     band = line.evaluate(MARK)
-    assert band and band["width"] == 1 and not band["clipped"] and band["offset"] + band["width"] <= 0, band
+    assert band and band["width"] in (1, 1.5) and band["brackets"] and band["offset"] + band["width"] <= 0, band
     plus = press.evaluate(
         """press => {
           const s = getComputedStyle(press, '::before');

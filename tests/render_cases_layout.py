@@ -835,9 +835,9 @@ AIMED = (
 )
 # A mark round a box, read off the box that draws it as its own outline (element-marks.css,
 # "Every runtime mark on a box is drawn by the box itself"): the outline's style, width,
-# colour and offset, whether any `clip-path` cuts the box (`clipped`), the box's border box
-# (`box`) and `ring`, the rectangle the outline's outer edge stands on: the box grown by
-# its offset and width. Null where the box draws no outline.
+# colour and offset, whether the box cuts its band to brackets (`brackets`), the box's
+# border box (`box`) and `ring`, the rectangle the outline's outer edge stands on: the box
+# grown by its offset and width. Null where the box draws no outline.
 MARK = """(box) => {
   const s = getComputedStyle(box);
   if (s.outlineStyle === "none") return null;
@@ -847,7 +847,7 @@ MARK = """(box) => {
   const grow = offset + width;
   return {
     style: s.outlineStyle, width, offset, color: s.outlineColor,
-    clipped: s.clipPath !== "none",
+    brackets: s.clipPath !== "none",
     box: {left: r.left, top: r.top, right: r.right, bottom: r.bottom},
     ring: {left: r.left - grow, top: r.top - grow, right: r.right + grow,
            bottom: r.bottom + grow},

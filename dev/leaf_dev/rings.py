@@ -58,7 +58,7 @@ RINGS_DRAWN = f"async (rectangles) => ({ring_script('ringsDrawn')})(rectangles, 
 # for an outline, `--lf-focus-shadow` for the band cast as a shadow, or the mark a box
 # draws round itself (`--lf-band-ink`, element-marks.css), which is the Tier 1 ring when
 # 2px wide: the proxy ring, a comment's focus state, or a focused box wearing a mark.
-# Subordinate 1px Tier 2 reference marks are excluded (`isReferenceMark`, focus_rings.js). A contour
+# Subordinate 1.5px bracketed Tier 2 reference marks are excluded (`isReferenceMark`, focus_rings.js). A contour
 # written out as `2px solid var(--lf-accent)`, such as an element mark's pointer feedback,
 # paints the same pixels and is not one.
 RING_CARRIERS = {

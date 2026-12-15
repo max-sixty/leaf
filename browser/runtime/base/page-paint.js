@@ -46,13 +46,15 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   floatingEditor: "data-lf-floating-editor",
   traffic: "data-lf-traffic",
   // The marks the runtime draws round a box as its outline (readings/target-paint.js,
-  // surfaces.css): the aim, the trace a margin entry draws on what it concerns, the proxy
-  // ring and the location ring. Attributes rather than classes, so an observer of the
-  // page's classes, such as the margin's (margin-layout.js), hears none of them.
+  // element-marks.css): the aim, the trace a margin entry draws on what it concerns, and
+  // the proxy ring. Attributes rather than classes, so an observer of the page's classes,
+  // such as the margin's (margin-layout.js), hears none of them.
   aimed: "data-lf-aimed",
   traced: "data-lf-traced",
   proxied: "data-lf-proxied",
-  location: "data-lf-projected-location",
+  // The box that carries a control's focus ring (`""` outline, `"over"` inset overlay,
+  // `"control"` delegated inner control; dom/focus-box.js, element-marks.css, surfaces.css).
+  focusFace: "data-lf-focus-face",
   // On a marked box whose marks reach over a list marker (dom/geometry.js, `markerReach`),
   // and on one whose marks a clip round it would cut outside it (`clipsMarks`), which
   // element-marks.css reads to draw them.

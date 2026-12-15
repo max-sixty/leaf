@@ -242,12 +242,14 @@ export const Gloss = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(GlossRoot)
+        .attr("data-lf-focus-face", "")
         .onMount(Card({ cardKey: card.key }))
         .children(
           tooltip(
             h,
             h.button
               .attrs(pressAttributes("proxy", MARK))
+              .attr("data-lf-focus-face", "control")
               .attr("aria-label", `Explain “${phrase}”`)
               .attr("aria-expanded", open ? "true" : "false")
               .attr("aria-controls", cardId)

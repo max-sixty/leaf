@@ -170,7 +170,10 @@ export const searchFieldMarks = (
     placeholder = label,
   }                                                                   ,
 ) => ({
-  wrapper: offerAttributes("div", `lf-search-field ${cls}`),
+  wrapper: {
+    ...offerAttributes("div", `lf-search-field ${cls}`),
+    "data-lf-focus-face": "",
+  },
   input: {
     type: "search",
     class: "lf-search-input",
@@ -180,6 +183,7 @@ export const searchFieldMarks = (
     autocomplete: "off",
     spellcheck: "false",
     "data-lf-voice": "leaf",
+    "data-lf-focus-face": "control",
   },
 });
 
@@ -211,6 +215,7 @@ export function searchFieldView                (
       (press) =>
         press
           .attr("tabindex", "-1")
+          .attr("data-lf-focus-face", "control")
           .attr("hidden", value ? undefined : "")
           .on("mousedown", () => undefined, { preventDefault: "always" })
           .on("click", onClear),

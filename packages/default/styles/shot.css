@@ -111,18 +111,6 @@ lf-shot {
 .lf-shot-open[href] {
   cursor: zoom-in;
 }
-.lf-shot-open:focus-visible {
-  outline: none;
-}
-.lf-shotviewport .lf-shot-open {
-  --lf-focus-box: .lf-shotviewport;
-}
-.lf-shotviewport:has(.lf-shot-open:focus-visible) {
-  /* The source can scroll beyond its frame; focus stays on the visible image, at a
-     region's gap (base.css). */
-  outline: var(--lf-focus-ring);
-  --lf-ring-at: var(--lf-focus-region-gap);
-}
 .lf-shot-pixel-key {
   border-block-start: 1px solid var(--lf-rule);
   margin-block-start: var(--lf-sp-2);
@@ -430,12 +418,6 @@ lf-shot {
   z-index: 3;
   --lf-ring-at: var(--lf-focus-ring-gap);
 }
-.lf-shot-divider-input {
-  --lf-focus-box: .lf-shot-divider-handle;
-}
-.lf-shot-divider-input:focus-visible {
-  outline: none;
-}
 .lf-shotcomparison:where([data-lf-position="0"]) .lf-shot-divider-handle,
 .lf-shotcomparison:where([data-lf-position="100"]) .lf-shot-divider-handle {
   opacity: 0.18;
@@ -451,7 +433,6 @@ lf-shot {
   }
 }
 .lf-shotcomparison .lf-shot-divider-handle:has(.lf-shot-divider-input:focus-visible) {
-  outline: var(--lf-focus-ring);
   opacity: 1;
 }
 .lf-shotcomparison .lf-shot-divider-handle[data-dragging] {

@@ -64,7 +64,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
   composer.openComposer({ section: "session" }, "", { focus: false });
   const a = bar();
   // The user comes into the field.
-  a.input.dispatchEvent(new FocusEvent("focus"));
+  a.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   assert.equal(composer.writing(), true, "the user writes in the box");
   a.go();
   // The page hands them to the next box once it stands, and they go on to something

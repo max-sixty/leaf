@@ -613,7 +613,6 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     QueueView,
     {
       kind: "list",
-      plans: [],
       empty: null,
       groups: [
         {
@@ -673,43 +672,50 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
     QueueView,
     {
       kind: "list",
-      plans: [
+      empty: null,
+      groups: [
         {
-          key: "goal:0",
-          item: false,
-          title: "Ship migration",
-          done: 1,
-          total: 2,
-          steps: [
+          key: "plan",
+          title: "Plan · Ship migration",
+          count: "1 of 2",
+          folds: true,
+          open: true,
+          items: [
             {
-              key: "goal:0.0",
-              face: "running",
-              word: "Under way",
-              mark: "activity",
-              title: "Port QueueView",
-              onUser: false,
-              runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
-              runningText: "Running runtime tests",
-              detail: null,
-              steps: [],
-            },
-            {
-              key: "goal:0.1",
-              face: "waiting",
-              word: "Not started",
-              mark: null,
-              title: "Approve rollout",
-              onUser: true,
-              runningAge: null,
-              runningText: null,
-              detail: null,
-              steps: [],
+              key: "goal:0",
+              item: false,
+              title: "Ship migration",
+              done: 1,
+              total: 2,
+              steps: [
+                {
+                  key: "goal:0.0",
+                  face: "running",
+                  word: "Under way",
+                  mark: "activity",
+                  title: "Port QueueView",
+                  onUser: false,
+                  runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
+                  runningText: "Running runtime tests",
+                  detail: null,
+                  steps: [],
+                },
+                {
+                  key: "goal:0.1",
+                  face: "waiting",
+                  word: "Not started",
+                  mark: null,
+                  title: "Approve rollout",
+                  onUser: true,
+                  runningAge: null,
+                  runningText: null,
+                  detail: null,
+                  steps: [],
+                },
+              ],
             },
           ],
         },
-      ],
-      empty: null,
-      groups: [
         {
           key: "running",
           title: "Running",
@@ -757,7 +763,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
 
       s.click(HtmlLocator.role("button", { name: "On Me" }));
       s.emitted({ _tag: "PressedPlanOnMe" });
-      s.click(Locator.attr("aria-expanded", "true"));
+      s.click(Locator.attr("data-lf-walk-key", "line:todo-1"));
       s.emitted({ _tag: "ToggledItem", key: "todo-1" });
     },
   );
@@ -774,6 +780,8 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
         progress: { done: 3, total: 5 },
         lastDone: {
           title: "Port MenuView",
+          outcome: { text: "Failed", voice: "agent" },
+          detail: "Missing an action",
           ended: { datetime: "2026-11-30T16:00:00.000Z", text: "1h ago" },
         },
       },
@@ -784,6 +792,8 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       s.expect(Locator.text("Running checks")).toExist();
       s.expect(Locator.text("Plan: 3 of 5 steps.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
+      s.expect(Locator.text("Failed")).toExist();
+      s.expect(Locator.text("Missing an action")).toExist();
       s.expect(Locator.text("1h ago")).toExist();
     },
   );
@@ -805,7 +815,6 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
   };
   const props = createStateAtom({
     kind: "list",
-    plans: [],
     empty: "Nothing waiting on you.",
     groups: [doneGroup],
   });
@@ -824,7 +833,6 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
   // instead of replacing an empty wrapper with an identical one.
   props.set({
     kind: "list",
-    plans: [],
     empty: "Nothing waiting on Agent.",
     groups: [],
   });
@@ -833,7 +841,6 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
 
   props.set({
     kind: "list",
-    plans: [],
     empty: "Nothing waiting on you.",
     groups: [doneGroup],
   });
@@ -867,7 +874,6 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
 
   props.set({
     kind: "list",
-    plans: [],
     empty: null,
     groups: [
       {
@@ -921,7 +927,6 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
   // Removing option B must not reuse B's DOM button for Done.
   props.set({
     kind: "list",
-    plans: [],
     empty: null,
     groups: [
       {

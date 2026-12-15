@@ -339,6 +339,11 @@ export const CommentFieldProps = Schema.Struct({
   cuts: Schema.optional(Schema.Boolean),
   // Attributes of the owner's on the editor, such as an id other controls name.
   marks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  // What draws the box's focus ring (element-marks.css, `data-lf-focus-face`): its own
+  // frame, as a comment box's (`box`, the default), or a floating bar's over it
+  // (`over`); a surface around it, as the floating panel's field and an option group
+  // (`surface`); or the editor itself, as an outlet's comment box rings (`self`).
+  ring: Schema.optional(Schema.Literals(["box", "over", "surface", "self"])),
 });
 export type CommentFieldProps = typeof CommentFieldProps.Type;
 
@@ -972,6 +977,7 @@ const CommentFieldNoDeps = Html.component({
       session: sessionKey,
     };
     const scope = h.id("box");
+    const ring = props.ring ?? "box";
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
@@ -980,6 +986,7 @@ const CommentFieldNoDeps = Html.component({
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
       .attr(KEY_SCOPE, scope)
+      .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
       .attr("one-line", oneLine ? "" : undefined)
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
@@ -1053,6 +1060,7 @@ const CommentFieldNoDeps = Html.component({
               box: boxKeys(props, scope, h.reads.atStart),
               leaves: Boolean(props.inThread),
             },
+            focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,
           },
           onEmit: {
             RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
@@ -1134,7 +1142,7 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text" },
+    props: { ...props, draft, content: "text", ring: "surface" },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

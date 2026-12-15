@@ -224,13 +224,13 @@ export default defineWidget('lf-shadow-focus', ShadowFocus);
         "retargeting focus to the widget host drew a second ring around its button"
     )
 
-    # An On Me arrival focuses the decision, and its location ring is its focus cue.
+    # An On Me arrival focuses the decision, carrying a single Tier 1 focus ring.
     page.keyboard.press("m")
     expect(page.locator("#focus-open-decision")).to_be_focused()
     rendered(page)
     drawn = rings_drawn(page)
     assert len([ring for ring in drawn if ring["sample"]]) == 1, (
-        "the arrived-at decision wore a projected focus contour beside its location ring",
+        "the arrived-at decision drew more than one focus ring",
         drawn,
     )
 

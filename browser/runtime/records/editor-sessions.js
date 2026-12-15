@@ -340,9 +340,16 @@ export class EditorSessions extends Context.Service
                 else present(session, field);
                 const listening = new AbortController();
                 const { signal } = listening;
+                // In `focusin`, never `focus`: taking up a held state can build the
+                // field's editor, which moves focus inside its closed root, and the
+                // browsers send no `focusin` for a node that passes focus on in its own
+                // `focus` handler, so the page would never hear the user arrive
+                // (annotations/composing/text-field.js). A control slotted into the
+                // field is not the field.
                 field.field.addEventListener(
-                  "focus",
-                  () => {
+                  "focusin",
+                  (event) => {
+                    if (event.target !== field.field) return;
                     present(session, field);
                     session.in = true;
                   },

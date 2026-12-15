@@ -1028,7 +1028,8 @@ const ThreadCardNoDeps = Html.component({
       h.div
         .key(drawn.key)
         .ref(CardRef)
-        .attr("class", "lf-page-thread lf-ring-overlay lf-ui")
+        .attr("class", "lf-page-thread lf-ui")
+        .attr("data-lf-focus-face", surface === "margin" ? "control" : "over")
         .attr("tabindex", "-1")
         .attr("data-lf-runtime", "")
         .attr("data-lf-gen", "1")

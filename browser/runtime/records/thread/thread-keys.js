@@ -35,7 +35,10 @@ import {
   MESSAGE_PLACES,
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { questionScope } from "../../state/obligations/source.js";
+import {
+  questionScope,
+  threadAskedObligations,
+} from "../../state/obligations/source.js";
 import { obligationAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
 
@@ -52,20 +55,8 @@ export const threadScopes = () => {
 
 // The question `thread` asks now: the first still open of those its agent's latest
 // message asks through a widget, in the order the message asks them.
-const asking = (thread                     ) => {
-  const latest = thread?.msgs.findLast((message) => message.author === "agent");
-  return (
-    (latest &&
-      thread?.obligations.find(
-        (item) =>
-          item.message === latest.id &&
-          item.source.kind === "widget" &&
-          item.state !== "done" &&
-          item.outcome !== "dropped",
-      )) ||
-    null
-  );
-};
+const asking = (thread                     ) =>
+  threadAskedObligations(thread)[0] ?? null;
 
 /** The scope of the question `thread` asks now (state/obligations/source.ts,
  *  `questionScope`), for a drawing that answers for the thread alone, as a seat beside

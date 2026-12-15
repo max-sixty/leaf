@@ -301,6 +301,24 @@ with `data-lf-said`. When a widget renders a generated view holder
 reads only its active view. Quotes that name no datum resolve only in its first view,
 while explicit `datum` anchors still resolve in any view.
 
+For a page-wide work list, read `const { phase, work } = readObligations(get)`.
+Wait for `phase` to be `ready` before showing counts. In `work`:
+
+- `questions` groups the prompts at each destination in On Me order. The first
+  obligation leads, the rest need their own answers. Count groups to match the
+  panel. `answered` lists the reader's past decisions, including withdrawals.
+- `agent` lists open work with active tasks first. `finished` lists earlier
+  results. Each entry has its `obligation`, a `status` in Leaf's words, and
+  the current step or result in `detail` when available. An open update's
+  `question` is the obligation whose answer it delivers, or null. A reply
+  answering several questions links to the first.
+- `plan` can be null. Its nested `steps` give the order and goals across both
+  lists. Match `step.item?.id` to an obligation without assuming every task
+  belongs to a plan.
+
+Use `Navigate` with `to: { obligation: id }` for a destination on the page.
+A page-wide to-do has no destination.
+
 ## Keyboard commands, focus, and input
 
 ### Commands and keyboard routes
@@ -437,14 +455,17 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply. A focus-ring
-rule on a `--lf-focus-box` face also sets `clip-path: none; --lf-band-ink: initial`, so
-marks keep its ring. `--lf-block-frame` trims the box's first and last children and follows a
-bare wrapper or a `drawAuthored(h, ...)` outlet there. A widget drawing a part beside
-authored blocks trims the adjacent block's top margin in its own sheet (for example,
-`lf-tag > .part + * { margin-block-start: 0 }`). Disable hover and active styling under
-`[data-lf-exhibit]`. When a theme supports both colour schemes (such as `reading`), check
-both in the screenshots `page check --render` saves
+(`--lf-block-frame`, `--lf-holds-edge`) where they apply. To delegate a focus ring from
+an inner control to an enclosing widget frame, stamp `data-lf-focus-face=""` (outline
+face) or `data-lf-focus-face="over"` (inset `::after` overlay over positioned or scrolled
+content) on the frame and `data-lf-focus-face="control"` on the inner control; core
+paints the ring and outranks Tier 2 reference marks automatically so light-DOM package
+stylesheets do not write `outline` rules. `--lf-block-frame` trims the box's first and
+last children and follows a bare wrapper or a `drawAuthored(h, ...)` outlet there. A
+widget drawing a part beside authored blocks trims the adjacent block's top margin in
+its own sheet (for example, `lf-tag > .part + * { margin-block-start: 0 }`). Disable
+hover and active styling under `[data-lf-exhibit]`. When a theme supports both colour
+schemes (such as `reading`), check both in the screenshots `page check --render` saves
 ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome

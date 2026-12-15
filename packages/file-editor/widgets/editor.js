@@ -471,7 +471,11 @@ export function createEditor(
         autocompletion(),
         keymap.of([...closeBracketsKeymap, ...completionKeymap]),
         EditorState.tabSize.of(4),
+        EditorView.editorAttributes.of({
+          "data-lf-focus-face": "over",
+        }),
         EditorView.contentAttributes.of({
+          "data-lf-focus-face": "control",
           role: "textbox",
           "aria-label": label,
           "aria-description": description,

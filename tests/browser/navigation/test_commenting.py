@@ -13,6 +13,7 @@ from render_cases_interaction import (
     SEATED_OBLIGATION_WIDGETS,
     panel_comment,
 )
+from render_cases_layout import serious_axe_violations
 from render_cases_navigation import DISCLOSED_PAGE, NOTED_PAGE, TARGETS_PAGE, _publish
 from render_cases_widgets import SQUEEZED_BOARD_PAGE, WHERE_I_STAND_PAGE
 from render_harness import (
@@ -694,6 +695,7 @@ def test_where_c_goes_shows_before_the_press(browser, serve):
     page.keyboard.press("m")
     expect(rest).to_be_visible()
     expect(rest.locator("kbd")).to_have_text("c")
+    expect(rest).to_have_accessible_name("Comment…")
     expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(0)
     resting = rest.bounding_box()
     entry = page.locator('.lf-margin-entry[data-lf-kinds~="on-me"]').bounding_box()
@@ -751,6 +753,8 @@ def test_the_box_at_rest_shows_the_words_kept_on_its_target(browser, serve):
 
     rest.hover()
     expect(rest).to_have_attribute("title", said)
+    violations, report = serious_axe_violations(page)
+    assert violations == [], report
 
     page.keyboard.press("c")
     expect(field).to_be_focused()
@@ -1610,8 +1614,8 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     # From a focused obligation, where `c` would comment on the obligation instead.
     page.keyboard.press("m")
     expect(page.locator("#pick-group")).to_have_attribute("data-lf-obligation", "1")
-    expect(page.locator(".lf-fab-rest")).to_have_attribute(
-        "aria-label", "Comment on group · Direction"
+    expect(page.locator(".lf-fab-rest")).to_have_accessible_description(
+        "Comment on group · Direction"
     )
     go_page_comment()
     expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(0)

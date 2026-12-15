@@ -944,10 +944,12 @@ export const Shot = Html.component({
                               .thumb({
                                 element: h.div
                                   .class("lf-shot-divider-handle")
+                                  .attr("data-lf-focus-face", "")
                                   .attr("title", "Before and after")
                                   .attrs(generated),
                                 input: h.input.class("lf-shot-divider-input").attrs({
                                   ...generated,
+                                  "data-lf-focus-face": "control",
                                   "aria-label": `Before and after — ${alt}`,
                                   "aria-valuetext": `Before ${model.position}%, after ${100 - model.position}%`,
                                 }),
@@ -1130,6 +1132,7 @@ function shotViewport(
     .class("lf-shotimage lf-shot-open")
     .attrs({
       ...generated,
+      "data-lf-focus-face": "control",
       "data-lf-shot-open": side,
       "data-lf-media-caption": `${side}: ${alt}`,
       "aria-label": `Open ${side} image — ${alt}`,
@@ -1155,6 +1158,7 @@ function shotViewport(
     .ref(Viewport.at(side))
     .attrs({
       ...generated,
+      "data-lf-focus-face": "",
       role: "region",
       "aria-label": `${labels[side]} — ${alt}`,
     })

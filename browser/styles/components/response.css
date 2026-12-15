@@ -570,9 +570,6 @@ leaf-composition-field,
   max-height: 50vh;
   overflow-y: auto;
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text:focus {
-  outline: none;
-}
 /* A reply box meets the last message's bottom half-gap padding flush (surfaces.css),
    with no bare paper strip between them. A formatting context keeps an attached shelf's
    top clearance from collapsing into adjacent margins. */

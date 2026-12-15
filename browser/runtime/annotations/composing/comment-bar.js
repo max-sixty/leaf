@@ -881,7 +881,7 @@ const CommentBarNoDeps = Html.component({
         .key("rest")
         .attrs(pressAttributes("response", "lf-fab-rest"))
         .attr("tabindex", "-1")
-        .attr("aria-label", restLabel ? `Comment on ${restLabel}` : undefined)
+        .attr("aria-description", restLabel ? `Comment on ${restLabel}` : undefined)
         .on("mousedown", () => undefined, keepsFocus)
         .on("click", BarMessage.PressedRest())
         .onMount(TitleWhereCut({}))
@@ -894,7 +894,10 @@ const CommentBarNoDeps = Html.component({
                   h.span
                     .class("lf-compose-placeholder-words")
                     .children(bar.rest.words || COMMENT_HINT),
-                  h.kbd.class("lf-key-badge").children(bar.rest.key),
+                  h.kbd
+                    .class("lf-key-badge")
+                    .attr("aria-hidden", "true")
+                    .children(bar.rest.key),
                 )
             : null,
         ),

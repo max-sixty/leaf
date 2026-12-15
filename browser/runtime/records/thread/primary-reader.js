@@ -619,7 +619,8 @@ export function createPrimaryReader(
       void card.draw({ thread: item.key });
       return { kind: "thread", key: item.key, node, dispose: () => card.close() };
     }
-    const node = partBox("lf-page-thread lf-ring-overlay lf-ui lf-primary-part");
+    const node = partBox("lf-page-thread lf-ui lf-primary-part");
+    node.dataset.lfFocusFace = "over";
     node.dataset.lfKind = item.kind;
     node.tabIndex = -1;
     node.dataset.lfOffer = "";

@@ -526,12 +526,20 @@ const COMMENT_FIELD_EDITOR = "leaf-text";
 // beside its words, which follows whether its options stand, would open, and stand
 // open. It is the field Other responses stand over and hand focus back to
 // (`COMMENT_FIELD`, Dialog's `finalFocus`), described by the quote it is about.
-const field = (h: H, bar: BarReading, drawing: ShelfDrawing | null) =>
+const field = (
+  h: H,
+  bar: BarReading,
+  drawing: ShelfDrawing | null,
+  ring: "over" | "self",
+) =>
   CommentField(h, {
     key: bar.field.draft,
     props: {
       draft: bar.field.draft,
       session: COMMENT_SESSION,
+      // A floating bar rings its box over it; one in a row or an outlet rings the
+      // editor alone (`.lf-response-control`).
+      ring,
       name: "comment",
       label: bar.field.label,
       hint: bar.field.hint,
@@ -862,7 +870,7 @@ const CommentBarNoDeps = Html.component({
             .children(bar.quote.words),
           // The box stays drawn, unshown, while the composer is put away, so the draft
           // the user comes back to is the box they left.
-          field(h, bar, h.reads.drawing),
+          field(h, bar, h.reads.drawing, surface === "floating" ? "over" : "self"),
         ),
       responsePress(h, "lf-fab", {
         action: "comment",
@@ -881,7 +889,7 @@ const CommentBarNoDeps = Html.component({
         .key("rest")
         .attrs(pressAttributes("response", "lf-fab-rest"))
         .attr("tabindex", "-1")
-        .attr("aria-label", restLabel ? `Comment on ${restLabel}` : undefined)
+        .attr("aria-description", restLabel ? `Comment on ${restLabel}` : undefined)
         .on("mousedown", () => undefined, keepsFocus)
         .on("click", BarMessage.PressedRest())
         .onMount(TitleWhereCut({}))
@@ -894,7 +902,10 @@ const CommentBarNoDeps = Html.component({
                   h.span
                     .class("lf-compose-placeholder-words")
                     .children(bar.rest.words || COMMENT_HINT),
-                  h.kbd.class("lf-key-badge").children(bar.rest.key),
+                  h.kbd
+                    .class("lf-key-badge")
+                    .attr("aria-hidden", "true")
+                    .children(bar.rest.key),
                 )
             : null,
         ),

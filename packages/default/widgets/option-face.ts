@@ -169,6 +169,10 @@ const OptionMark = Html.component({
         .attr("part", "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
+        .attr(
+          "data-lf-focus-face",
+          face.mark === "press" && !face.settled ? "control" : undefined,
+        )
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
         .attr("aria-checked", face.checked ? "true" : "false")
@@ -282,6 +286,7 @@ export const OptionItem = <Msg>(
       "data-lf-filter-hidden": filteredOut ? node.key : null,
       "data-lf-form": face.form,
       "data-lf-settled": face.settled ? "" : null,
+      "data-lf-focus-face": face.mark === "press" && !face.settled ? "" : null,
     },
     children: optionChrome(h, {
       keys,
@@ -329,6 +334,7 @@ export const AddedOptionItem = <Msg>(
     .attr("data-lf-added", "")
     .attr("data-lf-form", face.form)
     .attr("data-lf-settled", face.settled ? "" : undefined)
+    .attr("data-lf-focus-face", face.mark === "press" && !face.settled ? "" : undefined)
     .attr("selected", face.checked ? "" : undefined)
     .attr("hidden", collapsed || filteredOut ? "until-found" : undefined)
     .attr("data-lf-filter-hidden", filteredOut ? `added:${id}` : undefined)

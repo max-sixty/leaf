@@ -1,0 +1,68 @@
+lf-agent-work {
+  container-type: inline-size;
+}
+
+/* One status column lets a returning reader scan for movement and interruptions.
+   At a narrow width each status and age stand above their task instead. */
+lf-agent-work .lf-agent-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--lf-sp-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--lf-sp-2);
+  font: var(--lf-font-widget);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.lf-agent-status {
+  color: var(--lf-muted);
+  font: var(--lf-font-status);
+}
+.lf-agent-line[data-lf-tone="active"] .lf-agent-status,
+.lf-agent-line[data-lf-tone="active"] .lf-agent-detail {
+  color: var(--lf-accent);
+}
+.lf-agent-line[data-lf-tone="active"] .lf-agent-title {
+  font-weight: 600;
+}
+.lf-agent-line[data-lf-tone="held"] .lf-agent-status {
+  color: var(--lf-warn-ink);
+}
+.lf-agent-line[data-lf-tone="failed"] .lf-agent-status {
+  color: var(--lf-danger-ink);
+}
+.lf-agent-task {
+  grid-area: 2 / 1 / auto / -1;
+  min-inline-size: 0;
+}
+.lf-agent-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--lf-sp-2);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lf-agent-answer {
+  display: block;
+  color: var(--lf-ok-ink);
+}
+.lf-agent-detail {
+  display: block;
+  color: var(--lf-muted);
+  font: var(--lf-font-compact);
+}
+.lf-agent-latest {
+  border-block-start: 1px solid var(--lf-rule);
+  margin-block-start: var(--lf-sp-2);
+}
+@container (width >= 25rem) {
+  lf-agent-work .lf-agent-line {
+    grid-template-columns: 7em minmax(0, 1fr) auto;
+  }
+  .lf-agent-task {
+    grid-area: auto;
+  }
+}

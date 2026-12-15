@@ -551,12 +551,16 @@ export function createObligationView({
           : [];
         const focus = arrivalFocus(next, !unansweredIds().has(next.id), scope);
         // The thread's place is where a card's arrival lands, so a fold in the card
-        // holding the obligation opens as one around the place would.
-        if (landing) return { ...landing, reveal: [target, ...reveal], focus };
+        // holding the obligation opens as one around the place would. Explicit travel
+        // arrivals show visible focus (`focusVisible: true`) whether triggered by keyboard
+        // (`m`) or pointer (clicking an On Me or Page Map row).
+        if (landing)
+          return { ...landing, reveal: [target, ...reveal], focus, focusVisible: true };
         return {
           where: target,
           reveal,
           focus,
+          focusVisible: true,
           // Reveal the obligation's source through its own inner scrollports before
           // aligning its region, which may stand outside them, as a group round a card
           // that scrolls its answer does. An obligation already arrived at requests no

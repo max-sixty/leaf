@@ -31,10 +31,6 @@
     bottom: 9px;
   }
   @media screen {
-    /* A joined group's row shows its mark's focus: its ring, and the aim wash. */
-    :scope > .lf-pick[role="checkbox"] {
-      --lf-focus-box: lf-option;
-    }
     /* The mark's box is the whole seat the binding badge takes, the mark centred in it,
      * so a margin pin in the card's corner steps below both alike. The mark is the float
      * that reserves the status band, so every chip and title line wraps around the same
@@ -152,15 +148,6 @@
       inset-inline-start: auto;
       inset-inline-end: var(--lf-sp-2);
     }
-    /* Joined, Done is a cell, and its cell wears its ring, as a row wears its mark's. */
-    @container style(--lf-joined: 1) {
-      :scope > lf-options-done > .lf-done {
-        --lf-focus-box: lf-options-done;
-        &:focus-visible {
-          outline: none;
-        }
-      }
-    }
   }
   /* The add cell: its badge, the field, and Add in the field's end corner. Screen only,
    * where it is offered. */
@@ -212,14 +199,12 @@
       position: static;
     }
     :scope > .lf-another leaf-composition-field > .lf-compose-field > leaf-text {
-      --lf-focus-box: .lf-another;
       flex: 1;
       min-width: 0;
       min-height: 0;
       padding: 0;
       --lf-field-end-room: var(--lf-option-action-room);
       border: 0;
-      outline: none;
       background: transparent;
       color: inherit;
       /* The words the option they become is set in: the group's font where it states one

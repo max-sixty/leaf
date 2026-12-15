@@ -21,7 +21,7 @@ import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -484,7 +484,7 @@ test("a press of the microphone, by pointer or by key, starts one dictation, and
   await drawn();
   // The keyboard takes the key, so the microphone's own press doesn't start a second.
   assert.equal(
-    hearKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })),
+    handKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })),
     true,
   );
   await drawn();

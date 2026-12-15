@@ -16,11 +16,7 @@ import {
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { coarsePointer } from "/runtime/base/pointer.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import {
-  hearKey,
-  keyEvents,
-  nativeKeyEvents,
-} from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { askKey, declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
@@ -81,26 +77,44 @@ const row = (command, keys, facts = {}) => ({
 /** @param {string} key */
 const pressed = (key) => new KeyboardEvent("keydown", { key, cancelable: true });
 
-test("the first listener to take a key ends it", () => {
-  // A press can change what the keys do, as one that leaves the next press to the
-  // browser too, before the next listener is asked.
-  const heard = /** @type {string[]} */ ([]);
-  const listen = (/** @type {any} */ events, /** @type {string} */ name) =>
-    events.listen("document", "keydown", { capture: false }, (_press, take) => {
-      heard.push(name);
-      take();
-    });
-  const stops = [listen(keyEvents, "first"), listen(nativeKeyEvents, "native")];
-  after(() => stops.forEach((stop) => stop()));
-  const press = pressed("x");
-  assert.equal(hearKey(press), true);
-  assert.deepEqual(heard, ["first"]);
-  assert.equal(press.defaultPrevented, true);
-
-  stops.shift()?.();
-  const native = pressed("x");
-  assert.equal(hearKey(native), true);
-  assert.equal(native.defaultPrevented, false);
+test("a key Leaf takes is prevented, and a native row's key keeps the browser's answer", async () => {
+  // Heard on the document as Effect UI hears a key, and handed over from short of it.
+  const ran = await drawn(() => [
+    row("page.fold", ["."]),
+    row("page.leave", ["Tab"], { native: true }),
+  ]);
+  const fold = new KeyboardEvent("keydown", {
+    key: ".",
+    bubbles: true,
+    cancelable: true,
+  });
+  assert.equal(document.body.dispatchEvent(fold), false);
+  await settled();
+  assert.equal(ran(), "page.fold");
+  const handed = pressed(".");
+  assert.equal(handKey(handed), true);
+  assert.equal(handed.defaultPrevented, true);
+  await settled();
+  assert.equal(ran(), "page.fold page.fold");
+  const leave = new KeyboardEvent("keydown", {
+    key: "Tab",
+    bubbles: true,
+    cancelable: true,
+  });
+  assert.equal(document.body.dispatchEvent(leave), true);
+  await settled();
+  assert.equal(ran(), "page.fold page.fold page.leave");
+  // A native row's key handed over says Leaf ran it, so the place that handed it keeps
+  // it from the page (base/field-keys.js, `KeepChromeKeys`), and keeps the browser's
+  // answer; a key no row binds says nothing ran.
+  const handedLeave = pressed("Tab");
+  assert.equal(handKey(handedLeave), true);
+  assert.equal(handedLeave.defaultPrevented, false);
+  const unbound = pressed("ArrowUp");
+  assert.equal(handKey(unbound), false);
+  assert.equal(unbound.defaultPrevented, false);
+  await settled();
+  assert.equal(ran(), "page.fold page.fold page.leave page.leave");
 });
 
 test("a command asked for with no key reaches its owner, each time it is asked", async () => {
@@ -170,30 +184,6 @@ test("a scope that can't be read fails its own reporter and leaves the others", 
   assert.equal(said, ". page.fold");
 });
 
-test("a key heard again after its own press changed the keys runs what they do now", async () => {
-  // A key Go-to leaves unanswered closes it and is heard again, in the same press, for
-  // what it does without Go-to (panel/page-keys/controller.ts).
-  const ran = await drawn(() => [row("page.walk", ["ArrowDown"])]);
-  const armed = Atom.make(true);
-  const stop = declareKeys(
-    Atom.make((get) =>
-      get(armed)
-        ? [{ scope: "go to", title: "Go to", stands: "over", claims: "all", rows: [] }]
-        : [],
-    ),
-    () => {},
-  );
-  after(stop);
-  await settled();
-  assert.equal(hearKey(pressed("ArrowDown")), false);
-  documentRuntime.registry.set(armed, false);
-  const walked = pressed("ArrowDown");
-  assert.equal(hearKey(walked), true);
-  assert.equal(walked.defaultPrevented, true);
-  await settled();
-  assert.equal(ran(), "page.walk");
-});
-
 // Last, since the scope it draws claims every key for the tests after it.
 test("a printed key no row binds is a miss only while printed keys are Leaf's", async () => {
   await drawn(() => [], {
@@ -204,13 +194,13 @@ test("a printed key no row binds is a miss only while printed keys are Leaf's", 
     rows: [row("go.miss", [], { misses: true })],
   });
   const taken = pressed("x");
-  assert.equal(hearKey(taken), true);
+  assert.equal(handKey(taken), true);
   assert.equal(taken.defaultPrevented, true);
   // With quick shortcuts off, a letter is the page's, as every printed binding is.
   documentRuntime.registry.set(quickShortcutsAtom, false);
   after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await settled();
   const left = pressed("x");
-  hearKey(left);
+  handKey(left);
   assert.equal(left.defaultPrevented, false);
 });

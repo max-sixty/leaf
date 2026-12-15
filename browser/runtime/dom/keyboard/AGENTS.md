@@ -68,15 +68,25 @@ control's own editing keys an action (such as making Enter submit a comment fiel
 `text-entry.ts` for the keys controls reserve), declare that command in a scope on the
 control itself. A surface that captures the entire keyboard declares `claims: "all"`.
 
-Leaf hears keys on the document, as Effect UI does (`keyboard.ts`, `KeyListener`): after
-the listeners on the focused control and on each element around it, the page's among
-them. A page's own listener on `body`, or on the document ahead of Leaf's, hears a key
-first, in Leaf's chrome too. Any key whose default is already prevented by then stays
-with the handler that prevented it, and a key Leaf takes reaches the page's later
-listeners prevented. Two kinds of key stop short of the document and are handed to the
-keyboard (`base/field-keys.ts`, `handKey`): a key at a control out of sight, which lets go of it
-(`panel/page-keys/controller.ts`), and a key typed into one of Leaf's fields
-(`base/field-keys.ts`).
+Leaf hears a key aimed at the page's content on the document, as Effect UI does
+(`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each
+element around it, `body` among them, the page's included. Any key whose default is
+already prevented by then stays with the handler that prevented it. A page's listeners
+on the document and the window stand after Leaf's and hear a key Leaf took, prevented,
+so one that doesn't check `defaultPrevented` acts on it too.
+
+Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces is
+Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
+key at a control out of sight, are handed to the keyboard short of the document
+(`base/field-keys.ts`, `handKey`), and one Leaf runs there reaches no listener of the
+page's:
+
+- a key pressed in Leaf's chrome, at the chrome's root, after the chrome's control;
+- a key typed into one of Leaf's fields, at the field, which keeps every such key from
+  the page;
+- in capture, a key aimed at the page while a surface standing over it claims every key,
+  as Go-to does, and a key at a control out of sight, which lets go of it
+  (`panel/page-keys/controller.ts`).
 
 ## Escape
 

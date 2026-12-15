@@ -2,12 +2,12 @@
    acts from the page; typing and Escape keep the control (panel/page-keys/controller.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mountLetGo } from "../../browser/runtime/panel/page-keys/controller.js";
+import { mountCapturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
 
-mountLetGo();
+mountCapturedKeys();
 // Whether the key's default survived, as `dispatchEvent` reports it, once what the
 // press asked for has run.
 /** @param {Element} target @param {string} key */

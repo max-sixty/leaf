@@ -1,5 +1,13 @@
-/* The let-go: a key pressed at a control out of sight. The keyboard hears every other
-   key on the document, as Effect UI hears one (dom/keyboard/keyboard.ts, `KeyListener`).
+/* The keys Leaf hears in capture on the document, ahead of every listener of the page's
+   but those in capture: a key pressed at a control out of sight (the let-go), and a key
+   aimed at the page while a surface standing over it claims every key. The keyboard
+   hears a key in Leaf's chrome at the chrome's root and every other key on the document,
+   as Effect UI hears one (base/field-keys.ts; dom/keyboard/keyboard.ts, `KeyListener`).
+
+   A surface standing over the user that claims every key, as Go-to, a margin entry's
+   reactions and the target picker's hints do, owns the keyboard while it stands, though
+   focus stays where the user left it on the page, so none of its own elements is on the
+   key's path. A key aimed at the page is Leaf's first then, and one Leaf runs stops here.
 
    Focus stays on a control the user has scrolled out of sight, but they are reading
    something else (readings/user-place.js, `focusPlace`), so a key they press there lets go of it
@@ -21,13 +29,22 @@
    from what they read. A select's letters let go, since
    they choose an option the user can't see. */
 import { handKey } from "../../base/field-keys.js";
+import { readAtom } from "../../base/state-atom.js";
+import { inChrome } from "../../base/ui-marks.js";
+import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 
-export function mountLetGo() {
+// Whether a surface standing over the user claims every key (see the header).
+const claimedOver = () =>
+  keyReading(readAtom)?.input.scopes.some(
+    ({ stands, claims }) => stands === "over" && claims === "all",
+  ) ?? false;
+
+export function mountCapturedKeys() {
   // Whether `ev` lets go of focus the user can't see (see the header). The key's own
   // target is where focus stands.
   const letsGo = (ev: KeyboardEvent) => {
@@ -62,9 +79,16 @@ export function mountLetGo() {
       // where the page stands, so the glides under way land first (dom/scrolling.js,
       // `landForKey`), once the let-go has read where they were headed.
       landForKey(ev);
-      if (wentFrom !== ev) return;
-      ev.stopPropagation();
-      handKey(ev);
+      if (wentFrom === ev) {
+        ev.stopPropagation();
+        handKey(ev);
+      } else if (
+        !ev.defaultPrevented &&
+        claimedOver() &&
+        !inChrome(ev.composedPath()[0] as Node) &&
+        handKey(ev)
+      )
+        ev.stopPropagation();
     },
     { capture: true },
   );

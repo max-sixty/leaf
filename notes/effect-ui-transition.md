@@ -189,9 +189,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   popovers need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView`
   keeps its root. Verify Chromium + Firefox keyboard journeys locally before merge.
   - _Progress:_ `#9661` hears Leaf's keys where Effect UI does, on the document after
-    the focused element (`dom/keyboard/keyboard.ts`, `KeyListener`); a key at a control
-    out of sight and a key typed into one of Leaf's fields are handed to the keyboard
-    where they stop (`base/field-keys.ts`, `handKey`).
+    the focused element (`dom/keyboard/keyboard.ts`, `KeyListener`); a key on one of
+    Leaf's own surfaces (its chrome, its fields, a surface over the page that claims
+    every key) and a key at a control out of sight are handed to the keyboard short of
+    the document (`base/field-keys.ts`, `handKey`).
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
 

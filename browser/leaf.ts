@@ -92,7 +92,7 @@ import { AgeElement } from "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
 import { goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-import { mountLetGo } from "./runtime/panel/page-keys/controller.js";
+import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
@@ -366,7 +366,7 @@ async function boot() {
     }
     const { floatingPanel, responseSurface, reactions, items, writingResume } = chrome;
 
-    mountLetGo();
+    mountCapturedKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past

@@ -211,13 +211,12 @@ const printed = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
 
 /* Hears the keys the reading binds where Effect UI hears a key, on the document after
    the focused element and everything around it have had it, and a key handed over from
-   short of the document (base/field-keys.ts, `handKey`), in the same dispatch. A page's
-   own listener on `body`, or on the document ahead of Leaf's, hears a key first, and one
-   it prevents runs nothing of Leaf's; Leaf's own key leaves the page's later listeners
-   its key, prevented. A
-   `native` listener takes its keys and leaves the browser its own answer as well, as
-   Tab goes on from a list a command closes. The taking listener stands first, so a key
-   it takes is prevented by the time the native one reads it. */
+   short of the document (base/field-keys.ts, `handKey`) in the same dispatch. A page's
+   own listener around the focused element, `body` among them, hears a key aimed at the
+   page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
+   scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
+   page's listeners on the document stand after this one, and hear a key Leaf took,
+   prevented. */
 const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
@@ -229,41 +228,38 @@ const KeyListener = Html.component({
     // A miss stands in for a printed key no row binds, so the quick shortcuts preference
     // that turns off printed bindings turns off their misses too.
     quick: Schema.Boolean,
-    native: Schema.Boolean,
   }),
   model: Schema.Null,
   message: ListenerMessage,
-})
-  .make({
-    init: () => null,
-    update: {
-      PressedKey: ($, { binding, to }) =>
-        $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
-      HeldKey: ($) => $.model,
-    },
-    subscriptions: ({ props: { bindings, misses, spares, quick, native } }) => {
-      const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
-      const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
-        const bound = table(press);
-        if (bound || !misses || press.defaultPrevented || press.composing) return bound;
-        const binding = printed(press);
-        if (!binding || spares.includes(binding) || !bindingEnabledFor(binding, quick))
-          return undefined;
-        return press.repeat
-          ? ListenerMessage.HeldKey()
-          : ListenerMessage.PressedKey({ binding, to: misses });
-      };
-      return [
-        HtmlSubscription.onDocument("keydown", hear, {
-          preventDefault: native ? undefined : true,
-        }),
-      ];
-    },
-    view: (h) => contents(h, []),
-  })
-  .pipe(
-    // The host's own source, with the keys handed over from short of the document heard
-    // as a key on the document is, in the same dispatch.
+}).make({
+  init: () => null,
+  update: {
+    PressedKey: ($, { binding, to }) =>
+      $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
+    HeldKey: ($) => $.model,
+  },
+  subscriptions: ({ props: { bindings, misses, spares, quick } }) => {
+    const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
+    const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
+      const bound = table(press);
+      if (bound || !misses || press.defaultPrevented || press.composing) return bound;
+      const binding = printed(press);
+      if (!binding || spares.includes(binding) || !bindingEnabledFor(binding, quick))
+        return undefined;
+      return press.repeat
+        ? ListenerMessage.HeldKey()
+        : ListenerMessage.PressedKey({ binding, to: misses });
+    };
+    return [HtmlSubscription.onDocument("keydown", hear, { preventDefault: true })];
+  },
+  view: (h) => contents(h, []),
+});
+/* The host's own source, with the keys handed over from short of the document heard as a
+   key on the document is. A `native` listener takes its keys and leaves the browser its
+   own answer as well, as Tab goes on from a list a command closes. The taking listener
+   stands first, so a key it takes is prevented by the time the native one reads it. */
+const hearing = (native: boolean) =>
+  KeyListener.pipe(
     Component.provide(
       Layer.effect(
         HtmlSubscription.GlobalEvents,
@@ -271,10 +267,15 @@ const KeyListener = Html.component({
           const host = yield* HtmlSubscription.GlobalEvents;
           return {
             listen: (target, event, options, listener) => {
-              const off = host.listen(target, event, options, listener);
+              const off = host.listen(
+                target,
+                event,
+                options,
+                native ? (payload) => listener(payload, () => {}) : listener,
+              );
               if (target !== "document" || event !== "keydown" || options.capture)
                 return off;
-              const offHanded = hearHandedKeys(listener);
+              const offHanded = hearHandedKeys(listener, native);
               return () => {
                 off();
                 offHanded();
@@ -285,6 +286,8 @@ const KeyListener = Html.component({
       ),
     ),
   );
+const TakingListener = hearing(false);
+const NativeListener = hearing(true);
 
 /* The platform's close request: Android's back gesture, or an Escape that no listener on
    the page prevented (HTML, "Close requests and close watchers"). Every step Escape has can
@@ -445,24 +448,22 @@ export const Keys = Html.component({
     const { bindings, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
-      KeyListener(h, {
+      TakingListener(h, {
         key: "keys",
         props: {
           bindings: bindings.filter(({ native }) => !native),
           misses,
           spares: input.location.control.presses,
           quick: h.reads.quick,
-          native: false,
         },
       }),
-      KeyListener(h, {
+      NativeListener(h, {
         key: "native",
         props: {
           bindings: bindings.filter(({ native }) => native),
           misses: null,
           spares: [],
           quick: h.reads.quick,
-          native: true,
         },
       }),
       closes && CloseRequests(h, { key: "closes", props: { closes, layers } }),

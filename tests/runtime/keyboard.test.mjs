@@ -104,6 +104,17 @@ test("a key Leaf takes is prevented, and a native row's key keeps the browser's 
   assert.equal(document.body.dispatchEvent(leave), true);
   await settled();
   assert.equal(ran(), "page.fold page.fold page.leave");
+  // A native row's key handed over says Leaf ran it, so the place that handed it keeps
+  // it from the page (base/field-keys.js, `KeepChromeKeys`), and keeps the browser's
+  // answer; a key no row binds says nothing ran.
+  const handedLeave = pressed("Tab");
+  assert.equal(handKey(handedLeave), true);
+  assert.equal(handedLeave.defaultPrevented, false);
+  const unbound = pressed("ArrowUp");
+  assert.equal(handKey(unbound), false);
+  assert.equal(unbound.defaultPrevented, false);
+  await settled();
+  assert.equal(ran(), "page.fold page.fold page.leave page.leave");
 });
 
 test("a command asked for with no key reaches its owner, each time it is asked", async () => {

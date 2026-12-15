@@ -64,6 +64,7 @@ from render_harness import (
     undo,
     wait_for_revision,
     watched,
+    with_deck_keys,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -1358,6 +1359,26 @@ def test_an_arrow_under_go_to_leaves_it_standing_over_threads(engine, request, s
     expect(body).not_to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
+    engine, request, serve
+):
+    """A slide deck's shortcut code on the document turns its slide on ↓, and prevents
+    it, whether or not Leaf has answered the key. On a row of Threads, ↓ is Leaf's: it
+    walks to the next row, and the deck never hears it."""
+    page = floating(
+        request.getfixturevalue(engine), serve(with_deck_keys(LONG_PAGE), comments=3)
+    )
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    page.evaluate("() => { window.deckHeard = []; }")
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+    assert page.evaluate("() => window.deckHeard") == []
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):

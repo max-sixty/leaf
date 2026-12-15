@@ -833,7 +833,8 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     too. A page's listener on the window comes after Leaf's and hears a key Leaf took as
     prevented: a command declared on a focused element runs before a page-wide shortcut
     for the same key; Escape leaves Design mode first, from a focused page control too,
-    and the listener hears the next Escape as its own; Go-to's Escape closes it first."""
+    and the listener hears the next Escape as its own. Go-to stands over the page and
+    claims every key, so its Escape closes it and reaches no listener of the page's."""
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""() => {
       const trigger = document.createElement('button');
@@ -936,7 +937,7 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     page.evaluate("() => { window.escapes = []; }")
     page.keyboard.press("Escape")
     expect(body).not_to_have_attribute("data-lf-go-to-active", "")
-    assert page.evaluate("() => window.escapes") == [True]
+    assert page.evaluate("() => window.escapes") == []
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.

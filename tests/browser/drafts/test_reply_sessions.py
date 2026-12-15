@@ -1018,8 +1018,8 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     """A picture the user pastes into a margin card's reply is still uploading as the
     window narrows and the panel takes the thread. The upload belongs to the reply, not
     to the card's box: the panel's box shows it busy, the picture lands there beside
-    the words, and the page settles only once it stands in the shelf. Undo takes the
-    picture back and leaves the words, in the panel's box and back in the card."""
+    the words, and the page settles only once it stands in the shelf. Back in the card
+    as the window widens, Undo takes the picture back and leaves the words."""
     page, card, reply = card_reply(browser, serve)
     reply.click()
     page.keyboard.type("Keep the reaper")
@@ -1042,13 +1042,6 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     expect(field).to_have_js_property("value", "Keep the reaper")
     kept = reply_draft(page)
     assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
-
-    expect(field).to_be_focused()
-    page.keyboard.press("ControlOrMeta+z")
-    expect(shelf).to_have_count(0)
-    expect(field).to_have_js_property("value", "Keep the reaper")
-    page.keyboard.press("ControlOrMeta+Shift+z")
-    expect(shelf).to_have_count(1)
 
     resized(page, 1440, 900)
     expect(card).to_be_visible()

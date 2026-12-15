@@ -71,7 +71,7 @@
         },
         {
           "id": "place-under-or-over",
-          "says": "Under or over: in the place the card takes at the measure, starting at the quoted words' first character and running the way they read, or, on a whole element, starting at its left edge and running right; moved in where the card would otherwise cross the room's edge, so it keeps its width. A box or card narrower than that stands at the end of the place nearer the quoted words' first character, or nearer the element's left edge on a whole element."
+          "says": "Under or over: in the place the card takes at the measure, starting at the quoted words' first character and running the way they read. On a whole element the place starts at the element's left edge and runs right, unless the room is less than `LEAST_CAPPED_HEIGHT` taller than the element and its gap. Then the place ends at the room's right edge, so a card that covers the element leaves its left side, where its lines start, in view; moved in where the card would otherwise cross the room's edge, so it keeps its width. A box or card narrower than that stands at the end of the place nearer the quoted words' first character, or, on a whole element, at the element's left edge or the room's right edge, whichever its place is set from."
         },
         {
           "id": "place-carried",
@@ -89,11 +89,11 @@
         },
         {
           "id": "size-grows-away",
-          "says": "It grows away from its text: down beside or under it, up over it. When growing would cross a room edge it stood clear of, it holds that edge where it stood and grows from the opposite edge instead, until shrinking or scrolling returns room for it. Opening, it may take the room's whole height, sliding inside the room rather than shrinking."
+          "says": "It grows away from its text: down beside or under it, up over it. When growing would cross a room edge it stood clear of, it holds that edge where it stood and grows from the opposite edge instead, until shrinking or scrolling returns room for it. Under or over, where the room is at least `LEAST_CAPPED_HEIGHT` taller than its text and the gap, a card grows no taller than that difference, however much room a later scroll shows, so opening can scroll it clear of its text. Otherwise, opening, it may take the room's whole height, sliding inside the room rather than shrinking."
         },
         {
           "id": "size-room",
-          "says": "Once it has stood, it grows into the room below its top, or to the tallest it has stood since its text last moved, before its transcript scrolls. Held by the window's top over its text itself, as over a section taller than the window, it grows down as you type in it, rather than scrolling its transcript, and gives that height back as the lines go, a send included.",
+          "says": "Once it has stood, it grows into the room below its top, or to the tallest it has stood since its text last moved (no taller, under or over, than `size-grows-away` allows), before its transcript scrolls. Held by the window's top over its text itself, as over a section taller than the window, it grows down as you type in it, rather than scrolling its transcript, and gives that height back as the lines go, a send included.",
           "swept": ["capped"]
         },
         {

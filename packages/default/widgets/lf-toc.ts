@@ -2,13 +2,18 @@
  * UI component (runtime/effect-widget.js).
  *
  * Single-tree Effect UI:
- * - `TocOutline` reads headings purely from `readPageSource(get)` (locating the enclosing
- *   view member or `<main>` `SourceElement`) and computes per-section On Me, thread, and
- *   comparison-change marks via `sourceSectionMarks` without mutating heading `id`s (W2).
+ * - `TocSourceOutline` / `TocOutlineAtom` read headings purely from `readPageSource(get)`
+ *   (locating the enclosing view member or `<main>` `SourceElement`) and compute
+ *   per-section On Me, thread, and comparison-change marks via `sourceSectionMarks`
+ *   without mutating heading `id`s (W2).
+ * - One cohesive `FollowOutline` Mount resolves the DOM outline once per update and
+ *   drives both `MapFit` and `Reading`, caching the resolved DOM sections for `TocSearch`
+ *   and `ScrollToSection`.
  * - Sections with an authored `id` render native fragment links (`href="#id"`). Sections
  *   without an authored `id` scroll directly to their resolved DOM destination by section
  *   index via the `ScrollToSection` Command.
- * - Fold persistence uses `Kept` (`kept: ["fold"]`) instead of `Members`.
+ * - Desktop map exposure uses CSS `::details-content` without mutating `details.open`;
+ *   in-flow fold persistence uses declarative `toggle` + `Kept` (`kept: ["fold"]`).
  * - Compact map sizing (`data-lf-compact`) is written onto the inner `.lf-toc-nav` wrapper
  *   rather than the host `<lf-toc>` element. */
 import {
@@ -34,7 +39,7 @@ import {
   landingInsets,
   named,
   nameOf,
-  readAtom,
+  type readAtom,
   readObligations,
   readPageSource,
   scrollerFor,
@@ -356,22 +361,34 @@ const outlineDocumentFallback = (host: HTMLElement) =>
   host.closest("body")?.querySelector(":scope > main") ??
   null;
 
-function resolveDomOutline(
+type ResolvedDomOutline = Readonly<{
+  main: Element | null;
+  sections: readonly DomSection[];
+}>;
+
+const EMPTY_DOM_OUTLINE: ResolvedDomOutline = Object.freeze({
+  main: null,
+  sections: [],
+});
+const resolvedOutlines = new WeakMap<HTMLElement, ResolvedDomOutline>();
+
+function resolveDomFromSource(
   host: HTMLElement,
-  maxLevel: number,
-): { main: Element | null; sections: readonly DomSection[] } {
-  const pageNodes = readPageSource(readAtom);
-  if (!pageNodes.length) return { main: null, sections: [] };
-  const { scope, sections } = readSourceOutline(readAtom, pageNodes, host.id, maxLevel);
-  if (!scope || !sections.length) return { main: null, sections: [] };
+  scope: SourceElement | null,
+  sections: readonly SourceSection[],
+): ResolvedDomOutline {
+  if (!scope || !sections.length) return EMPTY_DOM_OUTLINE;
   const wanted = new Set<SourceElement>([scope]);
   for (const s of sections) {
     wanted.add(s.destination);
     if (s.heading) wanted.add(s.heading);
   }
-  const domBySource = findDomForSources(host.ownerDocument.body, wanted);
-  const main = domBySource.get(scope) ?? outlineDocumentFallback(host);
-  if (!main) return { main: null, sections: [] };
+  const fallback = outlineDocumentFallback(host);
+  const root =
+    fallback && drawnFrom(fallback) === scope ? fallback : host.ownerDocument.body;
+  const domBySource = findDomForSources(root, wanted);
+  const main = domBySource.get(scope) ?? fallback;
+  if (!main) return EMPTY_DOM_OUTLINE;
   const resolved: DomSection[] = [];
   for (const s of sections) {
     const destination = domBySource.get(s.destination) ?? main;
@@ -405,11 +422,17 @@ const tocKeyFor = (props: typeof TocProps.Type): TocKey => ({
   maxLevel: maxLevelOf(props.attrs),
 });
 
+const TocSourceOutline = Atom.family(({ tocId, maxLevel }: TocKey) =>
+  Atom.make((get) => {
+    const pageNodes = readPageSource(get);
+    return readSourceOutline(get, pageNodes, tocId, maxLevel);
+  }),
+);
+
 export const TocOutlineAtom = UiAtom.family(
-  Atom.family(({ tocId, maxLevel }: TocKey) =>
+  Atom.family((key: TocKey) =>
     Atom.make((get): TocOutlineValue => {
-      const pageNodes = readPageSource(get);
-      const { scope, sections } = readSourceOutline(get, pageNodes, tocId, maxLevel);
+      const { scope, sections } = get(TocSourceOutline(key));
       if (!scope || !sections.length) return { rows: [] };
       const marks = sourceSectionMarks(scope, sections, {
         threads: readThreads(get, scope),
@@ -436,7 +459,7 @@ export const EMPTY_TOC_SEARCH: TocSearchState = EMPTY_SEARCH_COUNTS;
 const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Per-outline derived page search state: match count per section and which section
- *  holds the active match. */
+ *  holds the active match. Reuses the DOM outline cached by `FollowOutline`. */
 export const TocSearch = createSearchCountsFamily({
   name: "TocSearch",
   ready: () => typeof document !== "undefined",
@@ -447,10 +470,10 @@ export const TocSearch = createSearchCountsFamily({
         ? document.getElementById(scope.tocId)
         : document.querySelector("lf-toc")
     ) as HTMLElement | null;
-    if (!host) return makeSearchIndex(0, () => -1);
-    const { main, sections } = resolveDomOutline(host, scope.maxLevel);
-    if (!main || !sections.length) return makeSearchIndex(0, () => -1);
-    return createSectionSearchMatcher(main, sections);
+    const resolved = host ? resolvedOutlines.get(host) : undefined;
+    if (!resolved?.main || !resolved.sections.length)
+      return makeSearchIndex(0, () => -1);
+    return createSectionSearchMatcher(resolved.main, resolved.sections);
   },
 });
 
@@ -981,7 +1004,6 @@ const TocProps = Schema.Struct({
 
 const TocModel = Schema.Struct({
   open: Schema.Boolean,
-  fold: Schema.Literals(["", "open", "closed"]),
   current: Schema.Number,
   offMap: Schema.Array(Schema.Number),
 });
@@ -992,10 +1014,12 @@ export const TocMessage = UiSchema.TaggedEnum({
   Folded: { open: Schema.Boolean },
   SelectedUnided: { index: Schema.Number },
 });
+type TocMsg = typeof TocMessage.Type;
 
-// The contents' own `<lf-toc>`, from which its outline is resolved.
+// The contents' own `<lf-toc>` and map parts, from which its outline is resolved.
 const TocRoot = Renderer.ref<HTMLElement>("Toc.root");
 const NavRef = Html.ref("Toc.nav", "nav");
+const RowsRef = Html.ref("Toc.rows", "div");
 const MarkersRef = Html.ref("Toc.markers", "div");
 const LensRef = Html.ref("Toc.lens", "span");
 
@@ -1012,9 +1036,19 @@ export const ScrollToSection = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(TocRoot));
       if (!host) return Component.noop;
-      const { main, sections } = resolveDomOutline(host, maxLevel);
-      const section = sections[index];
-      const target = section?.destination ?? section?.heading ?? main;
+      let resolved = resolvedOutlines.get(host);
+      if (!resolved) {
+        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
+        if (Option.isSome(registry)) {
+          const { scope, sections } = registry.value.get(
+            TocSourceOutline({ tocId: host.id, maxLevel }),
+          );
+          resolved = resolveDomFromSource(host, scope, sections);
+          resolvedOutlines.set(host, resolved);
+        }
+      }
+      const section = resolved?.sections[index];
+      const target = section?.destination ?? section?.heading ?? resolved?.main;
       if (!(target instanceof HTMLElement)) return Component.noop;
       for (let at: Element | null = target; at; at = at.parentElement) {
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
@@ -1028,61 +1062,11 @@ export const ScrollToSection = Command.make(
     }),
 );
 
-// The map's fold, on the disclosure that holds it: its summary hides where the map
-// stands exposed, which opens the rows whatever the reader chose, and a narrower view
-// folds them again unless the reader opened them or is in them.
-export const FollowPosture = Mount.makeStream(
-  "FollowPosture",
-  {},
-  (details: HTMLDetailsElement) =>
-    Stream.callback<boolean>((queue) =>
-      Effect.gen(function* () {
-        const summary = details.querySelector<HTMLElement>(":scope > summary");
-        if (!summary) return;
-        let exposed: boolean | undefined;
-        let chosen = false;
-        const folded = () => {
-          if (!exposed) {
-            Queue.offerUnsafe(queue, details.open);
-            return;
-          }
-          if (details.open) return;
-          chosen = false;
-          details.open = true;
-        };
-        details.addEventListener("toggle", folded);
-        const sizes = sizeObserver(() => {
-          const now = getComputedStyle(summary).display === "none";
-          if (now === exposed) return;
-          const was = exposed;
-          exposed = now;
-          let open = details.open;
-          if (now) {
-            chosen = details.open;
-            open = true;
-          } else if (was) {
-            if (!details.open) chosen = false;
-            const focused = (summary.getRootNode() as Document | ShadowRoot)
-              .activeElement;
-            open =
-              chosen ||
-              Boolean(focused && focused !== summary && details.contains(focused));
-          }
-          if (details.open !== open) details.open = open;
-        });
-        sizes.observe(summary);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            sizes.disconnect();
-            details.removeEventListener("toggle", folded);
-          }),
-        );
-      }),
-    ),
-);
-
-export const FitMap = Mount.makeStream(
-  "FitMap",
+// Cohesive outline Mount on `<lf-toc>`: resolves the DOM outline once per row or page
+// change, caches it for `TocSearch` and `ScrollToSection`, fits the proportional map
+// spine, and tracks the reader's current section.
+export const FollowOutline = Mount.makeStream(
+  "FollowOutline",
   {
     args: {
       maxLevel: Schema.Number,
@@ -1091,57 +1075,32 @@ export const FitMap = Mount.makeStream(
       keys: Schema.Array(Schema.String),
     },
   },
-  (rows: HTMLElement, _args, changes) =>
-    Stream.callback<readonly number[], never, Renderer.Refs>((queue) =>
+  (host: HTMLElement, initial, changes) =>
+    Stream.callback<TocMsg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        const host = Option.getOrNull(yield* refs.lookup(TocRoot));
+        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
         const nav = Option.getOrNull(yield* refs.lookup(NavRef));
+        const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
         const markers = Option.getOrNull(yield* refs.lookup(MarkersRef));
         const lens = Option.getOrNull(yield* refs.lookup(LensRef));
-        if (!markers || !lens || !nav || !host) return;
-        const map = new MapFit(rows, { markers, lens, nav }, (offMap) =>
-          Queue.offerUnsafe(queue, offMap),
+        const map =
+          rows && markers && lens && nav
+            ? new MapFit(rows, { markers, lens, nav }, (offMap) =>
+                Queue.offerUnsafe(queue, TocMessage.Fitted({ offMap })),
+              )
+            : null;
+        const reading = new Reading((current) =>
+          Queue.offerUnsafe(queue, TocMessage.Read({ current })),
         );
-        yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
-        let latestMax = _args.maxLevel;
-        yield* Stream.runForEach(readings(changes), (next) =>
+        yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            if (
-              next &&
-              typeof next === "object" &&
-              "maxLevel" in next &&
-              typeof next.maxLevel === "number"
-            )
-              latestMax = next.maxLevel;
-            const { main, sections } = resolveDomOutline(host, latestMax);
-            map.follow({
-              main,
-              destinations: sections.map(({ destination }) => destination),
-              depths: sections.map(({ depth }) => depth),
-            });
+            map?.close();
+            reading.close();
+            resolvedOutlines.delete(host);
           }),
         );
-      }),
-    ),
-);
-
-export const FollowReading = Mount.makeStream(
-  "FollowReading",
-  {
-    args: {
-      maxLevel: Schema.Number,
-      hrefs: Schema.Array(Schema.NullOr(Schema.String)),
-      keys: Schema.Array(Schema.String),
-    },
-  },
-  (host: HTMLElement, _args, changes) =>
-    Stream.callback<number>((queue) =>
-      Effect.gen(function* () {
-        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
-        const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
-        yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
-        let latestMax = _args.maxLevel;
+        let latestMax = initial.maxLevel;
         yield* Stream.runForEach(readings(changes), (next) =>
           Effect.sync(() => {
             if (
@@ -1151,13 +1110,22 @@ export const FollowReading = Mount.makeStream(
               typeof next.maxLevel === "number"
             )
               latestMax = next.maxLevel;
-            const { main, sections } = resolveDomOutline(host, latestMax);
-            reading.follow({
-              main,
-              headings: sections.map(({ heading }) => heading),
+            if (Option.isNone(registry)) return;
+            const { scope, sections } = registry.value.get(
+              TocSourceOutline({ tocId: host.id, maxLevel: latestMax }),
+            );
+            const resolved = resolveDomFromSource(host, scope, sections);
+            resolvedOutlines.set(host, resolved);
+            map?.follow({
+              main: resolved.main,
+              destinations: resolved.sections.map(({ destination }) => destination),
+              depths: resolved.sections.map(({ depth }) => depth),
             });
-            if (Option.isSome(registry))
-              registry.value.update(tocDomRevision, (n) => n + 1);
+            reading.follow({
+              main: resolved.main,
+              headings: resolved.sections.map(({ heading }) => heading),
+            });
+            registry.value.update(tocDomRevision, (n) => n + 1);
           }),
         );
       }),
@@ -1213,7 +1181,6 @@ export const Toc = Html.component({
     const fold = kept === "open" || kept === "closed" ? kept : "";
     return {
       open: fold ? fold === "open" : authoredOpen,
-      fold,
       current: 0,
       offMap: [],
     };
@@ -1222,10 +1189,11 @@ export const Toc = Html.component({
     Read: ($, { current }) => $.evolve({ current }),
     Fitted: ($, { offMap }) => $.evolve({ offMap }),
     Folded: ($, { open }) => {
+      if (open === $.model.open) return $;
       const authoredOpen = Object.hasOwn($.props.attrs ?? {}, "open");
       const fold = open === authoredOpen ? "" : open ? "open" : "closed";
       const id = $.props.id ?? $.props.attrs?.id ?? "";
-      const next = $.evolve({ fold });
+      const next = $.evolve({ open });
       return id
         ? next.run(
             Kept.set({ id, name: "fold", scope: $.props.scope }, fold || undefined),
@@ -1281,12 +1249,14 @@ export const Toc = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(TocRoot)
+        .attr("data-lf-toc-empty", rows.length ? undefined : "")
         .onMount(
-          FollowReading({
+          FollowOutline({
             maxLevel,
             hrefs: rows.map((row) => row.href),
+            depths: rows.map((row) => row.depth),
             keys: rows.map((row) => row.key),
-          }).pipe(Mount.map((current: number) => TocMessage.Read({ current }))),
+          }),
         )
         .children(
           h.nav
@@ -1294,16 +1264,11 @@ export const Toc = Html.component({
             .class("lf-toc-nav lf-ui")
             .attr("aria-label", "On this page")
             .attr("data-lf-gen", "1")
-            .attr("data-lf-toc-empty", rows.length ? undefined : "")
             .children(
               h.details
                 .class("lf-toc-disclosure")
-                .attr("open", model.open ? "" : undefined)
-                .onMount(
-                  FollowPosture().pipe(
-                    Mount.map((open: boolean) => TocMessage.Folded({ open })),
-                  ),
-                )
+                .open(model.open)
+                .on("toggle", ({ open }) => TocMessage.Folded({ open }))
                 .children(
                   h.summary
                     .class("lf-toc-toggle lf-label lf-disclosure-marker")
@@ -1317,19 +1282,8 @@ export const Toc = Html.component({
                         : null,
                     ),
                   h.div
+                    .ref(RowsRef)
                     .class("lf-toc-rows")
-                    .onMount(
-                      FitMap({
-                        maxLevel,
-                        hrefs: rows.map((row) => row.href),
-                        depths: rows.map((row) => row.depth),
-                        keys: rows.map((row) => row.key),
-                      }).pipe(
-                        Mount.map((offMap: readonly number[]) =>
-                          TocMessage.Fitted({ offMap }),
-                        ),
-                      ),
-                    )
                     .children(
                       h.span
                         .ref(LensRef)

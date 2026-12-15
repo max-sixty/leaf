@@ -45,7 +45,7 @@ lf-toc:empty {
   font: var(--lf-font-heading);
   min-block-size: max(calc(1lh + 14px), var(--lf-aim-floor));
 }
-lf-toc:has(.lf-toc-nav[data-lf-toc-empty]) {
+lf-toc[data-lf-toc-empty] {
   display: none;
 }
 lf-toc .lf-toc-nav {
@@ -295,6 +295,10 @@ lf-toc .lf-toc-start-says {
         display: none;
       }
       lf-toc .lf-toc-disclosure {
+        display: contents;
+      }
+      lf-toc .lf-toc-disclosure:not([open])::details-content {
+        content-visibility: visible;
         display: contents;
       }
       /* The track the spine runs down, and its own stacking context, so the markers stand

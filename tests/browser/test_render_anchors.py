@@ -2041,7 +2041,6 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
       const block = root.querySelector('.lf-code-source');
       const line = root.querySelector('.lf-code-line');
       const note = root.querySelector('.lf-code-note');
-      const prose = note.querySelector('lf-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
       const blockRect = block.getBoundingClientRect();
@@ -2055,8 +2054,8 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: getComputedStyle(prose).fontFamily,
-        noteSize: parseFloat(getComputedStyle(prose).fontSize),
+        noteFont: noteStyle.fontFamily,
+        noteSize: parseFloat(noteStyle.fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
           .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),

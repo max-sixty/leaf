@@ -146,6 +146,7 @@ import {
   Equal,
   Html,
   Layer,
+  ListNavigation,
   Mount,
   Queue,
   Schema,
@@ -882,11 +883,11 @@ export function createThreadPreview({
     active: isMoving,
   };
 
-  function stepPreviewThread(step: number) {
+  function stepPreviewThread(step: -1 | 1) {
     const shown = readAtom(shownCardAtom);
     if (!shown) return;
     const threadItems = shown.choice.items;
-    const next = Math.max(0, Math.min(threadItems.length - 1, shown.index + step));
+    const next = ListNavigation.step(shown.index, threadItems.length - 1, step, "none");
     const item = threadItems[next];
     if (next === shown.index || !item) return;
     dismissReply(shown.threadKey);

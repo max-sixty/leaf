@@ -3117,6 +3117,118 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
+# A `PrimaryReader` whose view offers one thread's parts more than once, in a layout a
+# button picks: a whole thread before a message of it, a message before the whole
+# thread, or one message twice.
+OVERLAPPING_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
+import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+const LAYOUTS = ['whole-first', 'message-first', 'twice'];
+const Message = UiSchema.TaggedEnum({
+  Open: { token: Schema.Number },
+  Threads: { token: Schema.Number, threads: Schema.Unknown },
+  Lay: { layout: Schema.Literals(LAYOUTS) },
+});
+const OverlappingReader = Html.component({
+  name: 'OverlappingReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    token: Schema.Number,
+    threads: Schema.Unknown,
+    layout: Schema.Literals(LAYOUTS),
+  }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0, threads: [], layout: 'whole-first' }),
+  update: {
+    Open: ($, { token }) => ({ ...$.model, token }),
+    Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+    Lay: ($, { layout }) => ({ ...$.model, layout }),
+  },
+  view: (h, model) => {
+    const [thread] = model.threads;
+    const whole = (at) => ThreadPart(h, {
+      key: `whole-${at}`,
+      props: { kind: 'thread', thread: thread.key, class: `slot-${at}` },
+    });
+    const message = (at) => ThreadPart(h, {
+      key: `message-${at}`,
+      props: { kind: 'message', thread: thread.key, message: thread.root.key, class: `slot-${at}` },
+    });
+    const parts = !thread
+      ? []
+      : model.layout === 'whole-first'
+        ? [whole('a'), message('b')]
+        : model.layout === 'message-first'
+          ? [message('a'), whole('b')]
+          : [message('a'), message('b')];
+    return drawRoot(h, (root) => root.children(h.div
+      .onMount(
+        PrimaryReader({ ready: model.token }).pipe(
+          Mount.map((event) =>
+            event._tag === 'Open'
+              ? Message.Open({ token: event.token })
+              : Message.Threads({ token: event.token, threads: event.threads }),
+          ),
+        ),
+      )
+      .children(
+        ...LAYOUTS.map((layout) =>
+          h.button.key(layout).attr('data-layout', layout)
+            .on('click', Message.Lay({ layout })).children(layout)),
+        ...parts,
+      )));
+  },
+});
+export default defineWidget('lf-overlapping-reader', OverlappingReader);
+"""
+
+
+@pytest.mark.parametrize(
+    ("layout", "drawn"),
+    [
+        ("whole-first", {"a": "thread", "b": None}),
+        ("message-first", {"a": "message", "b": None}),
+        ("twice", {"a": "message", "b": None}),
+    ],
+)
+def test_a_reader_draws_each_part_of_a_thread_once_where_it_first_offers_it(
+    browser, serve, layout, drawn
+):
+    """A package's reader that offers a thread's parts more than once gets each drawn
+    once, in the first place its view offers it: a whole thread draws every part of the
+    thread, so a message of it offered after the whole thread draws nothing, and a whole
+    thread offered after a message of it draws nothing either; a message offered twice
+    draws in its first place."""
+    url = serve(
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-overlapping-reader id="reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-overlapping-reader></main>',
+        ),
+        layer_registry={
+            "lf-overlapping-reader": _reader_entry("lf-overlapping-reader")
+        },
+        layer_widgets={"lf-overlapping-reader.js": OVERLAPPING_PRIMARY_READER},
+    )
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    reader = page.locator("#reader")
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    reader.locator(f'[data-layout="{layout}"]').click()
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    for at, kind in drawn.items():
+        slot = reader.locator(f".slot-{at}")
+        expect(slot).to_have_count(1)
+        if kind is None:
+            expect(slot.locator(".lf-msg")).to_have_count(0)
+        elif kind == "thread":
+            expect(slot.locator(".lf-page-thread .lf-msg")).to_have_count(1)
+            expect(slot.locator(".lf-primary-part")).to_have_count(0)
+        else:
+            expect(slot.locator(".lf-primary-part .lf-msg")).to_have_count(1)
+
+
 QUIET_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';

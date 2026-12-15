@@ -85,7 +85,7 @@
    expected to change a lot. Change them freely.
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { cycledRow, savedReadingSettled,           } from "../dom/keyboard/bindings.js";
+import { savedReadingSettled,           } from "../dom/keyboard/bindings.js";
 import {
   Atom,
   AtomRegistry,
@@ -93,6 +93,7 @@ import {
   Effect,
   Equal,
   Html,
+  ListNavigation,
   Schema,
   UiAtom,
   UiSchema,
@@ -673,16 +674,20 @@ export function createQueueWalk({
     stopKey                = null,
   ) {
     const { list } = stops;
+    // The stop after `stop` in the step's direction, coming round at the ends. With no
+    // `stop`, the step lands on the end it faces.
+    const off = (stop                   ) =>
+      list[ListNavigation.step(stop ? list.indexOf(stop) : -1, list.length - 1, dir)];
     if (stopKey) {
       const pinned = list.find((candidate) => candidate.key === stopKey) ?? null;
-      if (pinned) return { current: pinned, next: cycledRow(list, pinned, dir) };
+      if (pinned) return { current: pinned, next: off(pinned) };
     }
     // Outside the region nothing the user is on is one of its stops, even where the
     // press sits inside the group around an obligation.
     if (region && !under(origin.place, region))
-      return { current: null, next: cycledRow(list, null, dir) };
+      return { current: null, next: off(null) };
     const current = currentLocationStop(stops, origin);
-    if (current) return { current, next: cycledRow(list, current, dir) };
+    if (current) return { current, next: off(current) };
     const at =
       origin.kind !== "enter" && origin.thread
         ? (list.find(

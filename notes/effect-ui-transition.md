@@ -679,11 +679,11 @@ lines is no bar (the maintainer).
         the playground's membership are queries. The widgets with no generated sibling
         draw their children in their own `<tag>` since step D;
       - the trace's settling: done (#9678); `lf-trace.ts`'s `settle` and
-        `ComparisonPicks` hold the contract. A delivery settles the recording
+        `CompareTarget` hold the contract. A delivery settles the recording
         (`Delivered`, from `onPropsChange`), a move of the playhead keeps what follows
-        from the point it lands on (`standing`), and a comparison's picks reach its
-        recordings as messages on a channel each comparison provides, so its share
-        holds no counter;
+        from the point it lands on (`standing`), and what a comparison asks of its
+        recordings, a picked result or a carried image view, is state its provider
+        shares beside the recording it shows, so it holds no counter;
       - the chart's focus ring, focus repair, editors a Mount builds, suggestion
         emphasis, the deck's swipe, stepping by key, search counts, options and counter
         ids, which `h.id` replaces;

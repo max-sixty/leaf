@@ -145,9 +145,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     )
     # A portrait recording retains its native extent on desktop rather than
     # enlarging one heading beyond the evidence viewport.
-    raster = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-    )
+    raster = widget.locator(".lf-trace-picture")
     expect(raster).to_have_attribute("width", "390")
     assert raster.bounding_box()["width"] <= 390
     # A recording overview contains context calls and both browser pages.
@@ -335,9 +333,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
             rect,
             viewport_rect,
         )
-        raster = widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
+        raster = widget.locator(".lf-trace-picture")
         if raster.count():
             # Each original fits and centers inside the retained canvas. Native
             # startup/resize captures may have different proportions and pixel sizes.
@@ -359,9 +355,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         index for index, point in enumerate(points) if point[1] == "image"
     )
     navigate_at(timeline, frame_index)
-    image = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-    )
+    image = widget.locator(".lf-trace-picture")
     captured = image.get_attribute("data-lf-datum")
     image.click(modifiers=["Alt"])
     expect(editor).to_be_visible()
@@ -375,6 +369,11 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     timeline_control.focus()
     expect(timeline_control).to_be_focused()
     user.keyboard.press("End")
+    expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_have_count(0)
+    # Focusing the timeline while on the frame accompanied the first thread (whose
+    # node is off-screen on the trace); stepping on from it restores the frame's thread.
+    user.keyboard.press("t")
+    expect(widget.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
     user.keyboard.press("t")
     expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_be_visible()
     # Following the frame restores its original capture; a node comment returns
@@ -457,7 +456,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         return user.evaluate(
             """() => {
               const mark = document.querySelector('.lf-drawing-pending').getBoundingClientRect();
-              const image = document.querySelector('.lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img').getBoundingClientRect();
+              const image = document.querySelector('.lf-trace-picture').getBoundingClientRect();
               return [(mark.x-image.x)/image.width, (mark.y-image.y)/image.height,
                       mark.width/image.width, mark.height/image.height];
             }"""
@@ -483,11 +482,9 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         and trace_id(record["archive"]["sha256"], "image", point[2]) != captured
     )
     navigate_at(timeline, other_index)
-    expect(
-        widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
-    ).not_to_have_attribute("data-lf-datum", captured)
+    expect(widget.locator(".lf-trace-picture")).not_to_have_attribute(
+        "data-lf-datum", captured
+    )
     expect(posted).to_have_count(0)
     # Select the drawing explicitly: hidden image parts do not give their
     # threads a fixed position relative to the timeline in the page's walk.
@@ -518,9 +515,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user = open_page(browser, url)
     widget = user.locator("#journey")
     timeline = widget.locator(".lf-trace-timeline")
-    raster = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-    )
+    raster = widget.locator(".lf-trace-picture")
 
     timeline_control = widget.get_by_role(
         "group", name="Recording timeline", exact=True
@@ -538,9 +533,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user = open_page(browser, url)
     widget = user.locator("#journey")
     timeline = widget.locator(".lf-trace-timeline")
-    raster = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-    )
+    raster = widget.locator(".lf-trace-picture")
 
     expect(widget.locator(".lf-trace-caption")).to_contain_text("Captured frame")
     first_frame = min(frames, key=lambda frame: frame["timestamp"])
@@ -614,11 +607,9 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
     wait_until_ready(offline)
-    expect(
-        offline.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
-    ).to_have_js_property("naturalWidth", 390)
+    expect(offline.locator(".lf-trace-picture")).to_have_js_property(
+        "naturalWidth", 390
+    )
 
     # A terminal capture failure must leave the review and comments usable.
     # Corrupt actual image responses, rather than manufacturing Viewer state.
@@ -636,7 +627,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(broken_widget.locator(".lf-trace-image-status")).to_have_text(
         "Captured image could not load."
     )
-    expect(broken_widget.locator(".viewer-container")).to_have_count(0)
+    expect(broken_widget.locator(".lf-trace-picture")).to_have_count(0)
     # The image tools' own status slot says so too.
     expect(broken_widget.locator(".lf-trace-tools-status")).to_be_visible()
     expect(broken_widget.locator(".lf-trace-tools-status")).to_have_text(
@@ -715,11 +706,7 @@ def test_trace_initial_selection_opens_evidence_and_keeps_earlier_empty_stops(
     ]
     if earlier_frames:
         latest = max(earlier_frames, key=lambda image: image["timestamp"])
-        expect(
-            widget.locator(
-                ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-            )
-        ).to_have_attribute(
+        expect(widget.locator(".lf-trace-picture")).to_have_attribute(
             "data-lf-datum",
             trace_id(record["archive"]["sha256"], "image", latest["id"]),
         )
@@ -920,18 +907,12 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
     widget.locator(".lf-trace-bookmarks").get_by_role(
         "button", name="Last filmstrip image"
     ).click()
-    expect(
-        widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
-    ).to_have_attribute(
+    expect(widget.locator(".lf-trace-picture")).to_have_attribute(
         "data-lf-datum", trace_id(record["archive"]["sha256"], "image", frame["id"])
     )
     # The native-resolution view opens the exact selected capture, preserving
     # the timeline cursor and its comment coordinate in the review page.
-    raster = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-    )
+    raster = widget.locator(".lf-trace-picture")
     native_url = urljoin(user.url, raster.get_attribute("src"))
     full_size = widget.get_by_role("link", name="Open full-size image")
     expect(full_size).to_have_attribute("href", raster.get_attribute("src"))
@@ -1047,11 +1028,7 @@ def test_trace_transport_scrubs_plays_and_freezes_review_evidence(browser, serve
         expect(pause).to_be_visible()
         user.clock.run_for(round(duration * 0.75))
         expect(position).not_to_have_text(beginning)
-        expect(
-            widget.locator(
-                ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-            )
-        ).to_be_visible()
+        expect(widget.locator(".lf-trace-picture")).to_be_visible()
         pause.tap() if touch else pause.click()
         expect(play).to_be_visible()
         user.clock.resume()
@@ -1232,21 +1209,24 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
         user.clock.run_for(round(duration * 0.75))
         if not touch:
             viewport = widget.locator(".lf-trace-image-viewport")
-            canvas = widget.locator(
-                ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-            )
+            picture = widget.locator(".lf-trace-picture")
             viewport.focus()
-            canvas.evaluate("node => window.focusedCapture = node")
-            # Playback waits for each capture to prepare, so advance until the
-            # next one has replaced the canvas the user was looking at; the
-            # viewport they are on stands through it.
+            picture.evaluate(
+                "node => window.focusedCapture = node.getAttribute('data-lf-datum')"
+            )
+            # Playback advances to subsequent captures while the viewport the user is
+            # focused on stands through the swap.
             deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
             while time.monotonic() < deadline:
                 user.clock.run_for(round(duration * 0.05))
                 user.wait_for_timeout(50)
-                if canvas.evaluate("node => node !== window.focusedCapture"):
+                if picture.evaluate(
+                    "node => node.getAttribute('data-lf-datum') !== window.focusedCapture"
+                ):
                     break
-            assert canvas.evaluate("node => node !== window.focusedCapture")
+            assert picture.evaluate(
+                "node => node.getAttribute('data-lf-datum') !== window.focusedCapture"
+            )
             expect(viewport).to_be_focused()
             before_space = user.evaluate("scrollY")
             viewport.press("Space")
@@ -1376,9 +1356,7 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         rendered(user)
         for _ in range(3):
             widget.get_by_role("button", name="Zoom image in", exact=True).click()
-        canvas = widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-        )
+        canvas = widget.locator(".lf-trace-canvas")
         viewport = widget.locator(".lf-trace-image-viewport")
         viewport.focus()
         viewport.press("ArrowLeft")
@@ -1406,8 +1384,8 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
           };
           window.inspectionView = () => {
             const w = document.querySelector('lf-trace');
-            const canvas = w.querySelector('.lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas');
-            const image = canvas?.querySelector('.viewer-canvas img');
+            const canvas = w.querySelector('.lf-trace-canvas');
+            const image = canvas?.querySelector('.lf-trace-picture');
             if (!image) return null;
             const r = image.getBoundingClientRect(), c = canvas.getBoundingClientRect();
             return {width: r.width / canvas.clientWidth,
@@ -1461,7 +1439,7 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         assert before["width"] > 1.4
         user.evaluate("""() => {
           window.inspectionStyleWrites = 0;
-          const image = document.querySelector('.lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img');
+          const image = document.querySelector('.lf-trace-picture');
           new MutationObserver(records => {inspectionStyleWrites += records.length})
             .observe(image, {attributes: true, attributeFilter: ['style']});
         }""")
@@ -1675,7 +1653,7 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         # Fit shows the complete capture at the largest contained size. A
         # short stage can constrain height before the image fills its width.
         fit = canvas.evaluate("""canvas => {
-          const image = canvas.querySelector('.viewer-canvas img');
+          const image = canvas.querySelector('.lf-trace-picture');
           const r = image.getBoundingClientRect(), c = canvas.getBoundingClientRect();
           return {width: r.width / canvas.clientWidth,
             height: r.height / canvas.clientHeight,
@@ -1994,11 +1972,9 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
         [f"{(timestamp - origin) / 1000:.3f} s" for timestamp in sorted(authored_times)]
     )
     widget.locator(".lf-trace-bookmarks").get_by_role("button", name=labels[-1]).click()
-    expect(
-        widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
-    ).to_have_attribute("data-lf-datum", frame_target)
+    expect(widget.locator(".lf-trace-picture")).to_have_attribute(
+        "data-lf-datum", frame_target
+    )
     # Zooming separates shared flags without changing the timeline's height.
     widget.get_by_role("button", name="Zoom in", exact=True).click()
     widget.get_by_role("button", name="Zoom in", exact=True).click()
@@ -2060,9 +2036,9 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
     phone = open_page(browser, url, context=context)
     phone.get_by_role("radio", name="Page 1", exact=True).tap()
     phone.locator(".lf-trace-bookmarks").get_by_role("button", name=labels[-1]).tap()
-    expect(
-        phone.locator(".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img")
-    ).to_have_attribute("data-lf-datum", frame_target)
+    expect(phone.locator(".lf-trace-picture")).to_have_attribute(
+        "data-lf-datum", frame_target
+    )
     # A number in a shared flag selects its own moment.
     phone.locator(".lf-trace-moment-pin .lf-trace-word").first.tap()
     first_target = min(targets, key=native_times.__getitem__)
@@ -2400,8 +2376,7 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
         # One read of both: a landing may still be scrolling the page.
         point_box, image_box = widget.evaluate("""widget => [
           widget.querySelector('.lf-trace-input-point'),
-          widget.querySelector(
-            '.lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img'),
+          widget.querySelector('.lf-trace-picture'),
         ].map(node => node.getBoundingClientRect().toJSON())""")
         scale = image_box["width"] / input_action["input"]["viewport"]["width"]
         for axis, size in (("x", "width"), ("y", "height")):
@@ -2662,9 +2637,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     user.goto(url)
     wait_until_ready(user)
     widget = user.locator("lf-trace")
-    raster = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-    )
+    raster = widget.locator(".lf-trace-picture")
     scale = widget.get_by_role("button", name=re.compile(r"^Image scale, "))
     expect(scale).to_have_text("Fit")
     scale.focus()
@@ -2707,7 +2680,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
       const sample = () => {
         const w = document.querySelector('lf-trace');
         const host = w.querySelector('.lf-trace-images');
-        const images = [...host.querySelectorAll('.viewer-canvas img')].filter(i => {
+        const images = [...host.querySelectorAll('.lf-trace-picture')].filter(i => {
           const style = getComputedStyle(i);
           return style.visibility === 'visible' && i.complete && i.getBoundingClientRect().width > 0;
         });
@@ -2739,10 +2712,13 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     user.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
     )
+    expect(widget.locator(".lf-trace-images")).to_have_attribute("aria-busy", "true")
     # Following a comment while its pixels remain visible must cancel the
     # pending replacement too; current inventory alone cannot settle navigation.
     user.keyboard.press("t")
-    expect(widget.locator(".lf-trace-image-pending")).to_have_count(0)
+    expect(widget.locator(".lf-trace-images")).not_to_have_attribute(
+        "aria-busy", "true"
+    )
     armed = False
     for route in held:
         route.continue_()
@@ -2769,7 +2745,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
         - min(frame["height"] for frame in frames)
         <= 1
     ), frames
-    expect(widget.locator(".viewer-container")).to_have_count(1)
+    expect(widget.locator(".lf-trace-picture")).to_have_count(1)
 
 
 def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, serve):

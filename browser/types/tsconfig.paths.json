@@ -4,9 +4,6 @@
       "/vendor/snapdom.esm.js": [
         "../../build/entries/snapdom/entry.mjs"
       ],
-      "/vendor/images.esm.js": [
-        "../../build/entries/trace-images/entry.mjs"
-      ],
       "/vendor/effect-ui.js": [
         "../../build/entries/effect-ui/entry.mjs"
       ],

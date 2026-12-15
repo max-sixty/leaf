@@ -277,38 +277,6 @@ const bundles = {
     entryPoints: [input("entries/snapdom/entry.mjs")],
   }),
 
-  // Framework-free image inspection, loaded only by the Playwright widget. Scoped CSS
-  // travels with the module so offline exports use the same library rendering as
-  // served pages.
-  //
-  // Viewer schedules a class write 300 ms after an inline image is viewed even with
-  // transitions disabled. It changes no paint, but wakes Leaf's margin layout after
-  // presentation, so the write is scheduled only when transitions are on.
-  "trace-images": () => ({
-    out: `${packageVendor("playwright")}/images.esm.js`,
-    entryPoints: [input("entries/trace-images/entry.mjs")],
-    mainFields: ["module", "main"],
-    loader: { ".css": "text" },
-    adapt: [
-      {
-        file: /viewerjs\/dist\/viewer\.esm\.js$/,
-        edit: (source) =>
-          seam(
-            source,
-            `        setTimeout(function () {
-          toggleClass(image, CLASS_TRANSITION, options.transition);
-        }, 300);`,
-            `        if (options.transition) {
-          setTimeout(function () {
-            toggleClass(image, CLASS_TRANSITION, options.transition);
-          }, 300);
-        }`,
-            "Viewer post-view transition",
-          ),
-      },
-    ],
-  }),
-
   // Effect and Effect UI, the component model widgets and chrome draw with
   // (runtime/effect-widget.js; browser/AGENTS.md, "Renderers"). One module, so a page
   // runs one Effect runtime.

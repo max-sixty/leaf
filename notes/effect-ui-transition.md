@@ -81,7 +81,7 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
    hundreds of lines while keeping every chrome root alive:
    - **Comment box (`1a`):** done (#9702, #9709, and the `CommentField` cutover; see
      1a below).
-   - **Thread opening, availability, and focus restoration:** done (PR_NUMBER). The
+   - **Thread opening, availability, and focus restoration:** done (#9752). The
      opening is state in `records/thread/destination.ts` (the header is the contract):
      each route records which thread and reader the user asked for; seats
      (`surfaceFocusTarget`), the margin (`stands`, `holds`) and the primary (`takes`)
@@ -332,7 +332,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
-  state (PR_NUMBER).
+  state (#9752).
 - **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
   (#9657).
 - **10 (Partial — tab title):** document root tab title (#9666).

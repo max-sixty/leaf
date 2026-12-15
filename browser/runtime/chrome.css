@@ -464,7 +464,8 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer[open] {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .lf-media-viewer::backdrop {
     background: transparent;
@@ -472,6 +473,7 @@ html[data-lf-draw-mode] {
   .lf-media-viewer-head {
     position: relative;
     z-index: 1;
+    anchor-name: --lf-media-viewer-head;
     background: var(--lf-card);
     display: flex;
     flex-wrap: wrap;
@@ -482,7 +484,29 @@ html[data-lf-draw-mode] {
       max(12px, var(--lf-safe-left));
     border-bottom: 1px solid var(--lf-rule);
   }
-  /* Where the title and the actions don't fit one line, as on a narrow phone with
+  /* Inline title and detail clamped to one line; staying in flow at one line height
+     keeps wrapped narrow-screen actions from shifting vertically across plain images. */
+  .lf-media-viewer-label {
+    flex: 1 1 12rem;
+    min-width: 0;
+    font: var(--lf-font-ui);
+    min-block-size: 1lh;
+  }
+  .lf-media-viewer-caption {
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--lf-muted);
+  }
+  .lf-media-viewer-title {
+    font: var(--lf-font-title);
+    color: var(--lf-ink);
+  }
+  .lf-media-viewer-sep {
+    color: var(--lf-muted);
+  }
+  /* Where the caption and the actions don't fit one line, as on a narrow phone with
      Previous and Next, the actions take a line of their own, still at the end. */
   .lf-media-viewer-actions {
     flex: none;
@@ -515,6 +539,62 @@ html[data-lf-draw-mode] {
   .lf-media-viewer-zoom {
     min-width: 4em;
   }
+  /* The details popover wears Leaf's popover face (controls.css, `.lf-popover`) and
+     hangs below the head bar in the top layer so Escape closes it before the viewer. */
+  .lf-media-viewer-details {
+    position: fixed;
+    position-anchor: --lf-media-viewer-head;
+    inset-block-start: calc(anchor(bottom, 54px) + 6px);
+    inset-block-end: auto;
+    inset-inline-end: max(12px, var(--lf-safe-right));
+    inset-inline-start: auto;
+    inline-size: min(320px, calc(100vw - 24px));
+    max-block-size: min(60dvh, calc(100dvh - 80px));
+    margin: 0;
+    padding: 10px 12px;
+    font: var(--lf-font-small);
+    overflow: auto;
+  }
+  .lf-media-viewer-details .lf-media-viewer-original {
+    font: var(--lf-font-small);
+  }
+  .lf-media-viewer-details-caption > strong {
+    display: block;
+    font: var(--lf-font-title);
+    color: var(--lf-ink);
+  }
+  .lf-media-viewer-details-caption > p {
+    margin: 0;
+    color: var(--lf-muted);
+  }
+  .lf-media-viewer-details-caption > strong + p {
+    margin-block-start: 2px;
+  }
+  .lf-media-viewer-details-caption:not(:last-child) {
+    padding-block-end: 8px;
+    margin-block-end: 8px;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  .lf-media-viewer-details > dl.lf-facts {
+    margin: 0;
+  }
+  .lf-media-viewer-details-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .lf-media-viewer-details
+    > :not(.lf-media-viewer-details-foot)
+    + .lf-media-viewer-details-foot {
+    margin-block-start: 8px;
+    padding-block-start: 8px;
+    border-block-start: 1px solid var(--lf-rule);
+  }
+  .lf-media-viewer-format {
+    font: var(--lf-font-code);
+    color: var(--lf-muted);
+  }
   /* The stage's content box is the image's fit area, which PhotoSwipe's padding reads
      (records/media.js). */
   .lf-media-viewer-stage {
@@ -525,11 +605,31 @@ html[data-lf-draw-mode] {
     padding: 16px;
     box-sizing: border-box;
     background: transparent;
+    display: grid;
+    place-items: center;
   }
-  /* Match PhotoSwipe's default backdrop while its module loads and the first image
-     decodes. Once it takes over, its backdrop alone dims the page. */
+  /* Match PhotoSwipe's default backdrop while its module loads, the image decodes, or
+     a failure notice stands in the stage. Once PhotoSwipe takes over, its backdrop
+     alone dims the page. */
   .lf-media-viewer-stage[data-lf-preparing] {
     background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
+  }
+  .lf-media-viewer-status {
+    max-width: 48ch;
+    padding: 12px 16px;
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+    color: var(--lf-ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    font: var(--lf-font-ui);
+  }
+  .lf-media-viewer-status > p {
+    margin: 0;
   }
   /* PhotoSwipe's node stands over the viewer's own box, which the image's padding
      reads (records/media.js, `Inspect`). */
@@ -562,22 +662,6 @@ html[data-lf-draw-mode] {
     position: absolute;
     --pswp-bg: var(--lf-paper);
     --pswp-root-z-index: 0;
-  }
-  .lf-media-viewer-caption {
-    position: relative;
-    z-index: 1;
-    background: var(--lf-card);
-    max-width: none;
-    text-align: center;
-    margin: 0;
-    padding: 10px max(12px, var(--lf-safe-right), calc((100% - 70ch) / 2))
-      max(10px, var(--lf-safe-bottom))
-      max(12px, var(--lf-safe-left), calc((100% - 70ch) / 2));
-    font: var(--lf-font-ui);
-    color: var(--lf-muted);
-    border-top: 1px solid var(--lf-rule);
-    max-height: 20dvh;
-    overflow: auto;
   }
   .lf-command-reference-head {
     margin-bottom: 8px;

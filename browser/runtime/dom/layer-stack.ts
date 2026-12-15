@@ -10,12 +10,14 @@
    (readings/authored-tree.ts). Every opening reports the layer, whoever opened it: Leaf,
    the page's markup or a script. An opening is reported as it is announced
    (`beforetoggle`), so the command that caused it reads it at once, and read again once
-   the task that opened it has run, when its kind shows; a closing lets go of the layer
-   as the browser says it closed, and of a layer taken out of the page, which the browser
-   closes with no event, as it leaves (dom/arrivals.js, `watchOwner`), as a kit's
-   tooltip leaves with its view. A read lists the reported layers the browser holds now,
-   as it holds them (`nativeLayers`), so a dialog closed by script beneath another layer
-   stands nowhere.
+   the task that opened it has run, when its kind shows; a popover counts from its
+   `beforetoggle` at its target unless a listener there cancels it, because a press on a
+   `popovertarget` control re-reads before the browser shows it. A closing
+   lets go of the layer as the browser says it closed, and of a layer taken out of the
+   page, which the browser closes with no event, as it leaves (dom/arrivals.js,
+   `watchOwner`), as a kit's tooltip leaves with its view. A read lists the reported
+   layers the browser holds now, as it holds them (`nativeLayers`), so a dialog closed by
+   script beneath another layer stands nowhere.
 
    A layer that opens in a shadow root no one enrolled, as a web component's own does, is
    heard by nobody. A user inside one still has it around them, since the keyboard reads
@@ -81,6 +83,9 @@ type Reported = {
   readonly opener: Element | null;
   // The control the opening names as its source, whose `aria-expanded` follows it.
   readonly source: Element | null;
+  // Known kind of an uncancelled popover opening before its `:popover-open` matches
+  // (during declarative `popovertarget` activation); cleared on `toggle` or `closing`.
+  readonly opening?: "popover" | undefined;
 };
 export type NativeLayer = Reported & {
   readonly kind: NonNullable<ReturnType<typeof nativeLayerKind>>;
@@ -127,13 +132,11 @@ function keepExpanded(control: Element | null | undefined, open: boolean) {
 // its place, wherever it sits: `toggle` is queued rather than synchronous, so moving a
 // layer on that later word would make it the newest thing on the stack after something
 // else opened over it.
-function opened(event: ToggleEvent) {
-  const { target } = event;
-  if (event.newState !== "open" || !isLayer(target)) return;
-  if (event.type === "toggle") return changed();
-  if (reported.peek().some(({ root }) => root === target && isNativeLayer(root)))
-    return;
-  const source = event.source ?? null;
+function recordOpening(
+  target: HTMLElement,
+  source: Element | null,
+  opening?: "popover",
+) {
   keepExpanded(source, true);
   const holding = deepFocus();
   const opener = holding && holding !== document.body ? holding : null;
@@ -147,9 +150,34 @@ function opened(event: ToggleEvent) {
     if (!stays) entry.unwatch();
     return stays;
   });
-  reported.set([...standing, { root: target, unwatch, opener, source }]);
+  reported.set([...standing, { root: target, unwatch, opener, source, opening }]);
   // Read again once a scripted opening's call returns, when its kind shows.
   queueMicrotask(reread);
+}
+
+function opened(event: ToggleEvent) {
+  const { target } = event;
+  if (event.newState !== "open" || !isLayer(target)) return;
+  if (event.type === "toggle") return changed();
+  if (reported.peek().some(({ root }) => root === target && isNativeLayer(root)))
+    return;
+  const source = event.source ?? null;
+  // A declarative `popovertarget` press runs `beforetoggle` and its microtasks before
+  // `:popover-open` flips, and queues `toggle` for a later task. Waiting until the end
+  // of `beforetoggle` at the target confirms the opening wasn't prevented at the target
+  // and records `"popover"` at once so keys arriving before `toggle` already see the layer.
+  if (target.hasAttribute("popover")) {
+    target.addEventListener(
+      "beforetoggle",
+      (atTarget) => {
+        if (!atTarget.defaultPrevented && (atTarget as ToggleEvent).newState === "open")
+          recordOpening(target, source, "popover");
+      },
+      { once: true },
+    );
+    return;
+  }
+  recordOpening(target, source);
 }
 
 // A layer opened while nothing held focus has nobody to hand focus back to as it closes,
@@ -164,6 +192,12 @@ function closing(event: ToggleEvent) {
   if (event.newState !== "closed" || !isLayer(target)) return;
   if (event.type === "toggle") return changed();
   const entry = reported.peek().find(({ root }) => root === target);
+  if (entry?.opening)
+    reported.set(
+      reported
+        .peek()
+        .map((item) => (item.root === target ? { ...item, opening: undefined } : item)),
+    );
   queueMicrotask(reread);
   keepExpanded(entry?.source, false);
   if (
@@ -277,7 +311,7 @@ export function closeNativeLayer(layer: HTMLElement) {
  *  them. */
 export function nativeLayers(get: AtomRead = readAtom): NativeLayer[] {
   return get(reported.atom).flatMap((entry) => {
-    const kind = nativeLayerKind(entry.root);
+    const kind = nativeLayerKind(entry.root) ?? entry.opening;
     return kind ? [{ ...entry, kind }] : [];
   });
 }

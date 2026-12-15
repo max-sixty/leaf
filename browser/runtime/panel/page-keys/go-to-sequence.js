@@ -1306,8 +1306,6 @@ export function createGoToSequence({
   // What a listener hears of the sequence's keys: each key that runs one of its rows now.
   const sayGoToKeys = (get          ) => sayKeys(get, ({ scope }) => scope === "go to");
 
-  const goToSequenceActive = () => armed.peek();
-
   function bounceMiss(steps                   , say                      ) {
     setGoToSequence(false);
     hints.reportMiss(steps, say);
@@ -1343,7 +1341,6 @@ export function createGoToSequence({
     goToStatus,
     setGoToSequence,
     paintGoToHints: hints.paint,
-    goToSequenceActive,
     mountGoToSequence,
     pressRow,
   };

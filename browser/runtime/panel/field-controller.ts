@@ -55,7 +55,6 @@ import {
   noticeDraftKept,
   PAGE_DRAFT,
   saveDraft,
-  tellDraft,
 } from "../records/drafts.js";
 import { draftIn, mirrorDraft, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
@@ -711,10 +710,7 @@ export function createFieldController({
           void resumeDraft(saved, { travel: false });
         },
       },
-      save: (text) => {
-        saveDraft(PAGE_DRAFT, text);
-        tellDraft(PAGE_DRAFT, text);
-      },
+      save: (text) => saveDraft(PAGE_DRAFT, text),
       send: (_text, raw, owns) => {
         streamSend();
         // A page comment has no passage, so it records the sections on screen as the
@@ -750,12 +746,6 @@ export function createFieldController({
       },
     });
     sync();
-    registry.subscribe(
-      Atom.make((get) => holdsDraftWith(get, input)),
-      (has) => {
-        if (!has) onPageDraftCleared();
-      },
-    );
     // Resume writing (`g i`) comes back to the page's words here, in the panel.
     mirrorDraft(input, sync, PAGE_DRAFT, {
       retained: true,
@@ -765,6 +755,9 @@ export function createFieldController({
         open: openPageField,
         present: whenCommitted,
       }),
+      onChange: (value) => {
+        if (!value) onPageDraftCleared();
+      },
     });
     return general;
   }

@@ -612,7 +612,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
-  MeasuredControls: { height: Schema.Number },
+  MeasuredControls: { height: Schema.Number, railAbove: Schema.Boolean },
   RestoreSampleFocus: {},
   SettledSetup: {},
 });
@@ -693,6 +693,7 @@ const Model = Schema.Struct({
   authoredInstruction: Schema.String,
   submitLabel: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
+  railAbove: Schema.Boolean,
   instruction: Schema.NullOr(Schema.String),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
@@ -707,8 +708,6 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
 );
 
 const PlaygroundRoot = Renderer.ref<HTMLElement>("Playground.root");
-
-let nextFormId = 0;
 
 export const Refuse = Command.make(
   "PlaygroundRefusal",
@@ -1018,24 +1017,51 @@ function previewLocation(
 
 // ---------- Mounts ----------
 
-const Controls = Mount.makeStream("PlaygroundControls", {}, (pane: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const observer = sizeObserver((entries) => {
-          const box = entries[0]?.borderBoxSize[0];
-          if (box)
+/* What the preview brings into view lands below what sticks above it (defaults.css): a
+ * toolbar, the controls pane where the panes stack, or the whole rail where it takes a
+ * row of its own above a preview too wide to stand beside it. A toolbar's mount sits on
+ * the toolbar, which always stands above. A rail's sits on its controls pane, and CSS
+ * can't tell a wrapped row from one that fits, so this reads where the rail stands
+ * whenever it or the controls change size, as wrapping changes the rail's width. */
+const Controls = Mount.makeStream(
+  "PlaygroundControls",
+  { args: { inRail: Schema.Boolean } },
+  (pane: HTMLElement, { inRail }) =>
+    Stream.callback<Msg>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const rail = inRail ? pane.parentElement : null;
+          const observer = sizeObserver(() => {
+            const preview = rail?.parentElement?.querySelector(
+              ":scope > .lf-playground-preview-region",
+            );
+            // A rail drawn as a box (wide) stands above when it shares the preview's
+            // columns rather than standing to one side; a narrow playground's rail is no
+            // box.
+            const railBox = rail?.getBoundingClientRect();
+            const previewBox = preview?.getBoundingClientRect();
+            const railAbove =
+              !!railBox &&
+              !!previewBox &&
+              railBox.width > 0 &&
+              railBox.left < previewBox.right &&
+              railBox.right > previewBox.left;
+            const height = (railAbove ? railBox : pane.getBoundingClientRect()).height;
             Queue.offerUnsafe(
               queue,
-              Message.MeasuredControls({ height: Math.round(box.blockSize * 64) / 64 }),
+              Message.MeasuredControls({
+                height: Math.round(height * 64) / 64,
+                railAbove,
+              }),
             );
-        });
-        observer.observe(pane);
-        return observer;
-      }),
-      (observer) => Effect.sync(() => observer.disconnect()),
+          });
+          observer.observe(pane);
+          if (rail) observer.observe(rail);
+          return observer;
+        }),
+        (observer) => Effect.sync(() => observer.disconnect()),
+      ),
     ),
-  ),
 );
 
 // ---------- option tips ----------
@@ -1130,6 +1156,9 @@ const ShowArgs = Schema.Struct({
   settled: Schema.Boolean,
   editors: Schema.Array(Schema.String),
   focusedSample: Schema.Boolean,
+  // The id of the playground's own form, which its fields join (`form=`), or null where
+  // the view draws none, as in a quoted playground.
+  form: Schema.NullOr(Schema.String),
 });
 type ShowArgs = typeof ShowArgs.Type;
 
@@ -1344,7 +1373,6 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
   Stream.callback<Msg>((queue) =>
     Effect.gen(function* () {
       let latest = args;
-      let formId: string | null = null;
       let wiredSubmit: HTMLButtonElement | null = null;
       let wiredReset: HTMLButtonElement | null = null;
       let authoredSubmit: Node[] | null = null;
@@ -1408,7 +1436,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           const value = next.values[field.name] ?? null;
           const held = controls.get(field.name) ?? [];
           for (const control of held) {
-            if (formId) keeps(control, "form", formId);
+            if (next.form) keeps(control, "form", next.form);
             // The playground keeps this field's words, so a redraw or a reload needn't
             // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
             if (!control.id && held.length === 1)
@@ -1438,12 +1466,6 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         Effect.sync(() => {
           const controller = new AbortController();
           const { signal } = controller;
-
-          const ownForm = ownFormOf(host);
-          if (ownForm) {
-            formId = ownForm.id || `lf-playground-form-${++nextFormId}`;
-            keeps(ownForm, "id", formId);
-          }
 
           // Delegated click for page-authored submit/reset buttons (survives lazy child
           // swaps).
@@ -1694,6 +1716,7 @@ export const Playground = Html.component({
         authoredInstruction: parsed.initialInstruction,
         submitLabel: parsed.initialSubmitLabel,
         controlsHeight: null,
+        railAbove: false,
         instruction: null,
         focusedSample: false,
         restoreSampleFocus: 0,
@@ -1831,7 +1854,8 @@ export const Playground = Html.component({
     },
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
-    MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
+    MeasuredControls: ($, { height, railAbove }) =>
+      $.evolve({ controlsHeight: height, railAbove }),
     // Child widgets can supply slices and an instruction during setup.
     SettledSetup: ($) => {
       const { props, model } = $;
@@ -1922,6 +1946,10 @@ export const Playground = Html.component({
       appearance: { attributes, properties },
       restoreSampleFocus: model.restoreSampleFocus,
     };
+    // The playground's own form, named by an id no other playground gives its own. The
+    // `lf-` prefix keeps that id out of the page's addressable ids (anchor-resolution.js,
+    // `ADDRESSABLE`), since the form wears no `.lf-ui`.
+    const form = `lf-${h.id("form")}`;
     const show = Show({
       interactive,
       choosable,
@@ -1936,6 +1964,7 @@ export const Playground = Html.component({
       settled: model.settled,
       editors: Object.values(model.editors).filter((id): id is string => id !== null),
       focusedSample: model.focusedSample,
+      form: interactive ? form : null,
     });
     return drawRoot(h, (root) =>
       root
@@ -2026,7 +2055,7 @@ export const Playground = Html.component({
               );
             const controlsPane = toolbar
               ? controlsRegion
-              : controlsRegion.onMount(Controls());
+              : controlsRegion.onMount(Controls({ inRail: true }));
 
             const instructionId = `${id}-instruction`;
             const unavailable =
@@ -2205,7 +2234,7 @@ export const Playground = Html.component({
             const rail = (regions: PlaygroundRegions) => {
               if (!railBase) return null;
               const scrolled = regions.region(railBase, { name: "rail" });
-              return toolbar ? scrolled.onMount(Controls()) : scrolled;
+              return toolbar ? scrolled.onMount(Controls({ inRail: false })) : scrolled;
             };
 
             return wrapPlaygroundScope(
@@ -2223,6 +2252,10 @@ export const Playground = Html.component({
                       ? undefined
                       : `--lf-playground-controls-height: ${model.controlsHeight}px`,
                   )
+                  .attr(
+                    "data-lf-playground-rail",
+                    model.railAbove ? "above" : undefined,
+                  )
                   .children(
                     // Empty hidden sibling form scopes owned radios across playgrounds and
                     // keeps Enter's implicit submission inside the playground without
@@ -2230,6 +2263,7 @@ export const Playground = Html.component({
                     // `<form>`.
                     h.form
                       .class("lf-playground-form")
+                      .attr("id", form)
                       .attr("hidden", "")
                       .on("submit", () => undefined, { preventDefault: "always" }),
                     toolbar

@@ -17,6 +17,7 @@
    `sendDraft` snapshots the current record, checks ownership immediately before POST,
    and settles only that attempt. */
 
+import { Atom } from "/vendor/effect-ui.js";
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -39,7 +40,6 @@ import {
   replyContext,
   saveDraft,
   settleDraft,
-  tellDraft,
   widgetDraft,
 } from "./drafts.js";
 import {
@@ -103,13 +103,14 @@ function claimDraft(ctx        , owns               ) {
 // them, as an action's subject shows its outcome to the next edit.
 const standGesture = (ctx        , current             , apart         ) => {
   startSending({ ctx, words: current, apart });
-  tellDraft(ctx, null);
   return (sent         ) => {
-    if (sent) {
-      takeSending(current.attempt);
-      if (settleDraft(ctx, current.attempt)) tellDraft(ctx, null);
-      return;
-    }
+    // Lifting the mask and settling the generation are one change, so the sent words
+    // never show in their box again.
+    if (sent)
+      return Atom.batch(() => {
+        takeSending(current.attempt);
+        settleDraft(ctx, current.attempt);
+      });
     // A refusal the server answered gives the words back in the step that raises its
     // error over the box (`keepRefusedWords`).
     if (!refusing.has(current.attempt)) giveBackRefused(current.attempt);
@@ -129,9 +130,9 @@ function giveBackRefused(attempt        ) {
   const sent = takeSending(attempt);
   if (!sent) return null;
   const { ctx, words, apart } = sent;
-  if (activeDraftRecord(ctx)?.attempt === attempt) tellDraft(ctx, words.text);
-  else if (apart) giveBackWords(ctx, words.text, words.payload);
-  else return null;
+  if (activeDraftRecord(ctx)?.attempt === attempt) return ctx;
+  if (!apart) return null;
+  giveBackWords(ctx, words.text, words.payload);
   return ctx;
 }
 
@@ -232,10 +233,7 @@ export function sendMessage(
   // back to that draft (`held`) stands in the box of the thread this send opens.
   if (!isReply(ctx)) {
     const under = replyContext(current.attempt);
-    if (current.held && !activeDraftRecord(under)) {
-      saveDraft(under, current.held);
-      tellDraft(under, current.held);
-    }
+    if (current.held && !activeDraftRecord(under)) saveDraft(under, current.held);
   }
   // A sent first message now has a durable conversation identity: its attempt is
   // the thread key before and after admission. Continue there, with an empty reply.
@@ -303,10 +301,9 @@ export function giveBackWords(
     : drawing && !field(own.payload, "drawing")
       ? { ...own.payload, drawing }
       : own.payload;
-  saveDraft(ctx, words, kept);
-  // The box the user writes in takes the words in ahead of its own (`tellDraft`).
-  const before = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
-  tellDraft(ctx, words, kept, before);
+  // The box the user writes in takes the words in ahead of its own (`ahead`).
+  const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
+  saveDraft(ctx, words, kept, { ahead });
   if (reply && under !== null) clearDraft(under);
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }

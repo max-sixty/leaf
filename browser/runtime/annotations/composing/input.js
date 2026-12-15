@@ -608,22 +608,22 @@ export function wireInput(
       focusDestination(ta, "return");
     },
   };
-  // Words put ahead of the box's own (`prepended`, records/drafts.js, `tellDraft`) go in
+  // Words put ahead of the box's own (`ahead`, records/drafts.js, `DraftReading`) go in
   // ahead of them, leaving the caret, the selection and the history where the user had
   // them; any other value replaces the words and starts the history again.
-  const seed = (value        , prepended = "") => {
+  const seed = (value        , ahead = "") => {
     const restored = readAttachedMedia(value);
     attachedMedia = restored.paths;
-    if (prepended && restored.text === prepended + ta.value) ta.putAhead(prepended);
+    if (ahead && restored.text === ahead + ta.value) ta.putAhead(ahead);
     else {
       ta.value = restored.text;
       ta.restartHistory();
     }
     shelfSeen = null;
   };
-  const hydrate = (value        , prepended         ) => {
+  const hydrate = (value        , ahead         ) => {
     if (!readAtom(dictationAtom).slot.writing()) cancelDictation();
-    seed(value, prepended);
+    seed(value, ahead);
   };
   seed(ta.value);
   // Whether the box's words are the user's own: those it was made holding, or ones it
@@ -1066,8 +1066,8 @@ export function wireInput(
   // history included, which is what lets another tab's notification, a reopened
   // composer, and a mirrored panel box all say it unconditionally; another keeps the
   // caret where it stands in the words around what changed (text-field.js, `value`).
-  sync.load = (value        , prepended         ) => {
-    if (draftValue() !== value) hydrate(value, prepended);
+  sync.load = (value        , ahead         ) => {
+    if (draftValue() !== value) hydrate(value, ahead);
     if (!value) ownWords = false;
     refresh();
   };

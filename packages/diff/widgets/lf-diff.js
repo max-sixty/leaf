@@ -294,13 +294,9 @@ const patchShown = (evidence         )        => {
 };
 
 // A file's rendering is keyed by what its rows show, so a revision that leaves a file's
-// text alone keeps its rows. Each parse also takes a serial number, which names the
-// render a Subscription runs: a diff parses a source once (`recordsOf`), so a file's
-// serial changes only when its source does.
-let parseCount = 0;
+// text alone keeps its rows, and the key names the render a Subscription runs.
 function keyed(path        , file            , shown       )             {
-  const fileKey = `${shown.before}:${shown.after}:${path}`;
-  return { path, shown, file, fileKey, serial: ++parseCount };
+  return { path, shown, file, fileKey: `${shown.before}:${shown.after}:${path}` };
 }
 
 // Two texts of one file compare with Git's three lines of context, and draw no file
@@ -3211,11 +3207,12 @@ function view(h   , props           , model           ) {
 // ---------------------------------------------------------------------------
 
 // A file's rows drawn by Pierre while the file is wanted and its rows of its current
-// parse and expansion state are missing, in a Subscription named by that parse and
-// expansion, so a revision or expansion closes an older drawing before it lands.
+// text and expansion state are missing, in a Subscription named by that text
+// (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
+// it lands.
 const renderOne = ({ overflow, expanded, expandedKey }       , source              ) =>
   Subscription.make(
-    `render:${source.path}:${overflow}:${source.serial}:${expandedKey}`,
+    `render:${source.fileKey}:${overflow}:${expandedKey}`,
     Stream.fromEffect(
       Effect.tryPromise({
         try: () => renderFile(source, overflow, expanded),

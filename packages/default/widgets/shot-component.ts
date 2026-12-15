@@ -226,10 +226,9 @@ function parseFocus(raw: string | null) {
 }
 
 export function readAttributes(
-  source: HTMLElement | Readonly<Record<string, string>> | undefined,
+  source: Readonly<Record<string, string>> | undefined,
 ): typeof ShotAttributes.Type {
-  const attr = (name: string): string | null =>
-    source instanceof Element ? source.getAttribute(name) : (source?.[name] ?? null);
+  const attr = (name: string): string | null => source?.[name] ?? null;
   const density = Number(attr("density"));
   return {
     alt: attr("alt") ?? "",
@@ -608,8 +607,6 @@ const opening = (props: Props): Choices => ({
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
-let nextOptionsId = 0;
-
 const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
   room: Schema.NullOr(Room),
@@ -624,7 +621,6 @@ const ShotModel = Schema.Struct({
   position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
-  optionsId: Schema.String,
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
@@ -804,7 +800,6 @@ export const Shot = Html.component({
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
-      optionsId: `lf-shot-options-${++nextOptionsId}`,
     };
   },
   update: {
@@ -876,7 +871,8 @@ export const Shot = Html.component({
     },
   },
   view: (h, model) => {
-    const optionsId = model.optionsId;
+    // The options popover, named by an id no other shot gives its own.
+    const optionsId = h.id("options");
     const { alt } = attributesOf(h.props);
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);

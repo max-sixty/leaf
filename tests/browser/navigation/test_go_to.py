@@ -31,6 +31,7 @@ from render_harness import (
     shown,
     tab_onto,
     told,
+    with_deck_keys,
 )
 
 from browser.navigation import expect_walk_position
@@ -591,6 +592,71 @@ CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
       c.left - t.right, 0);
     return off <= c.height;
   })"""
+
+
+def test_an_arrow_under_go_to_scrolls_the_page_and_go_to_stands(browser, serve):
+    """Go-to binds no arrow, so an arrow scrolls the page as it would without Go-to, and
+    Go-to stays: its chips ride with the links they name and stand on what the page
+    shows once it rests, and a code typed then takes its link. A printed key no chip
+    or row answers still puts Go-to away and runs nothing."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 900)
+    chips = page.locator(CHIPS)
+
+    def arrow_under_go_to():
+        page.keyboard.press("g")
+        expect(chips.first).to_be_visible()
+        rendered(page)
+        at = page.evaluate("scrollY")
+        page.keyboard.press("ArrowDown")
+        page.wait_for_function("(at) => scrollY > at", arg=at)
+        scroll_settled(page)
+
+    arrow_under_go_to()
+    page.keyboard.type(address_code(page, "Link", "lk8"))
+    page.wait_for_url(re.compile(r"#top$"))
+
+    arrow_under_go_to()
+    page.keyboard.press(";")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile(r"No g ; shortcut here")
+    )
+
+
+def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
+    """Go-to stands over the page and claims every key while focus stays on the page, so
+    its keys are Leaf's before any listener of the page's: a code typed under it takes
+    its link past a listener on `body` that prevents every letter but `g`, and a miss
+    puts it away, and neither reaches that listener or a slide deck's on the document,
+    which would act on a key whether or not Leaf had."""
+    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS, spares=("g",))))
+    resized(page, 1280, 900)
+    page.evaluate(
+        """() => {
+          window.bodyHeard = [];
+          document.body.addEventListener('keydown', (event) => {
+            window.bodyHeard.push(event.key);
+            if (event.key !== 'g') event.preventDefault();
+          });
+        }"""
+    )
+    chips = page.locator(CHIPS)
+    page.keyboard.press("g")
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    page.keyboard.type(address_code(page, "Link", "lk8"))
+    page.wait_for_url(re.compile(r"#top$"))
+    page.keyboard.press("g")
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    page.keyboard.press(";")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [
+        ["g", "g"],
+        ["g", "g"],
+    ]
 
 
 def test_a_window_resize_seats_go_to_s_chips_in_the_frame_it_draws(browser, serve):

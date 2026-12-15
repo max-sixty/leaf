@@ -28,6 +28,7 @@ import {
   Component,
   Effect,
   Html,
+  ListNavigation,
   Mount,
   Option,
   Renderer,
@@ -129,8 +130,6 @@ const TabsModel = Schema.Struct({
   // The open panel, and the tab focus was last on, by their panels' ids.
   open: Schema.NullOr(Schema.String),
   focused: Schema.NullOr(Schema.String),
-  // Stable DOM id for the popover drawer target, preserved across live revisions.
-  stripId: Schema.String,
   // Whether the selection underline travels to the open tab.
   travel: Schema.Boolean,
   // What the strip's last measure found: whether its names run down a column, whether
@@ -183,8 +182,6 @@ const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
 // The active reveal highlight for each tab set, so a later switch cancels only it.
 const revealFlash = new WeakMap                    ();
-
-let nextStripId = 0;
 
 // ---------------------------------------------------------------------------
 // Pure Source helpers (panels, initial open selection, page navigation status)
@@ -562,21 +559,14 @@ function runsOf(panels                      ) {
 }
 
 // A step past either end comes round to the other; from no open tab, it takes the
-// end it faces.
+// end it faces (`ListNavigation.step`).
 function stepPanelId(
   panels                      ,
   from               ,
   by        ,
 )                     {
-  if (panels.length === 0) return undefined;
-  const at = from === null ? -1 : panels.findIndex((panel) => panel.id === from);
-  return panels[
-    at < 0
-      ? by > 0
-        ? 0
-        : panels.length - 1
-      : (at + by + panels.length) % panels.length
-  ]?.id;
+  const at = panels.findIndex((panel) => panel.id === from);
+  return panels[ListNavigation.step(at, panels.length - 1, by)]?.id;
 }
 
 /** The keys on a tab, which step from the tab focus is on, as in the ARIA tabs
@@ -592,8 +582,10 @@ function tabKeys(
   const step = (by        ) => stepPanelId(panels, from, by);
   const to = (id                    ) =>
     id === undefined ? {} : { message: TabsMessage.SteppedToTab({ id }) };
-  const back = model.rtl ? "ArrowRight" : "ArrowLeft";
-  const ahead = model.rtl ? "ArrowLeft" : "ArrowRight";
+  const { previous: back, next: ahead } = ListNavigation.arrowKeys(
+    "horizontal",
+    model.rtl,
+  );
   return {
     title: "On a tab",
     rows: [
@@ -932,12 +924,10 @@ export const TabSet = Html.component({
     const { props } = $;
     const members = memberNodesOf(props.children);
     const initialOpen = resolveEffectiveOpen(null, props.activeView, members);
-    const stripId = `lf-tabstrip-${++nextStripId}`;
     const rtl = props.attrs?.dir === "rtl";
     return $.set({
       open: initialOpen,
       focused: null,
-      stripId,
       travel: false,
       vertical: false,
       holds: false,
@@ -1085,7 +1075,8 @@ export const TabSet = Html.component({
       openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
     const activePanel = activeIndex >= 0 ? panels[activeIndex] : panels[0];
     const activeFacts = activePanel ? rowFacts(activePanel, { side, agent }) : null;
-    const stripId = side ? model.stripId : undefined;
+    // The drawer a side list's bar opens, named by an id no other instance gives its own.
+    const stripId = side ? h.id("strip") : undefined;
 
     const bar = side
       ? h.div

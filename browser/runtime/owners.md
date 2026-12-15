@@ -79,7 +79,8 @@ where a package answers with the browser's own call instead.
 | Holding what the reader reads across a module's own change that hides it                              | `readings/user-place.js` `holdPlace`                                                   |
 | Whether a click came from the keyboard                                                                | `base/pointer.js` `pressIsKeyboardActivation`                                          |
 | Whether a press is a plain primary-button press with no modifier                                      | `lib/keys.js` `plainPress`                                                             |
-| Which arrow means back along a row, in its text direction                                             | `lib/keys.js` `rowArrows`                                                              |
+| Which arrow means back along a row, given its text direction                                          | Effect UI's `ListNavigation.arrowKeys`                                                 |
+| Which arrow means back along a row, in the text direction of the node it lays out in                  | `lib/keys.js` `rowArrows`                                                              |
 | Whether any of a node is in front of the user                                                         | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |
 | Whether a box, one with no height included, stands wholly above or below the window                   | `dom/geometry.js` `outOfWindow`                                                        |
 | What the user sees of a node where the glides under way leave it, or as they carry it toward the view | `readings/scroll-containers.js` `seenGlided`, `seenLanded`, `seenAhead`                |
@@ -182,6 +183,7 @@ where a package answers with the browser's own call instead.
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | The draft a widget's verb keeps the user's words in                                                   | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                     | `state/registry-contract.js` `declaredWords`                                           |
+| A draft as every view of it reads it: its words, whether this tab is sending them                     | `records/drafts.js` `draftAtom`                                                        |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
 | The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | The draft a text field holds, which an error about that draft covers                                  | `records/draft-editors.js` `draftIn`                                                   |

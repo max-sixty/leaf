@@ -818,12 +818,16 @@ def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
     label = "Recommended: 6 pages, 1 false, none missed"
+    short_label = "Quiet"
     source = leaf_page(
         "Complete preset labels",
         f"""<h1>Tune alert policy</h1>
 <lf-group id="policy-q" label="Which alert policy?"><lf-playground id="policy">
   <lf-playground-preset id="policy-preset" label="{label}">
     <lf-playground-setting for="threshold" value="6"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-playground-preset id="policy-short" label="{short_label}">
+    <lf-playground-setting for="threshold" value="8"></lf-playground-setting>
   </lf-playground-preset>
   <p>Six minutes catches the incident with time to act.</p>
   <label id="threshold">Threshold <input type="range" name="threshold" min="1" max="10" value="5" /></label>
@@ -833,8 +837,10 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
     page = open_page(browser, serve(source))
     resized(page, 390, 844)
     preset = page.get_by_role("button", name=label, exact=True)
+    short_preset = page.get_by_role("button", name=short_label, exact=True)
     reset = page.get_by_role("button", name="Reset", exact=True)
-    for button in (preset, reset):
+    readings = {}
+    for name, button in (("long", preset), ("short", short_preset), ("reset", reset)):
         reading = button.evaluate("""button => {
           const range = document.createRange();
           range.selectNodeContents(button);
@@ -855,6 +861,14 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
                 <= line["bottom"]
                 <= reading["box"]["bottom"]
             )
+        readings[name] = reading
+    # A wrapped preset starts every line on the same edge as single-line siblings
+    # instead of taking the browser button's centered alignment.
+    assert len(readings["long"]["lines"]) >= 2
+    assert len(readings["short"]["lines"]) == 1
+    short_left = readings["short"]["lines"][0]["left"]
+    for line in readings["long"]["lines"]:
+        assert line["left"] == pytest.approx(short_left, abs=1)
     preset.click()
     expect(page.get_by_role("slider", name="Threshold")).to_have_value("6")
     reset.click()
@@ -1834,6 +1848,73 @@ def test_a_playground_rail_stays_in_view_beside_a_tall_stage(browser, serve):
     assert last_box["y"] >= controls_box["y"] + controls_box["height"]
     budget.press("ArrowRight")
     expect(budget).to_have_value("12")
+
+
+def test_a_preview_too_wide_beside_the_rail_takes_the_rail_above_it(browser, serve):
+    """A comparison drawn at a fixed size, four 280px columns, doesn't fit beside the
+    rail in a 1280px window, so the rail moves above it, laying its controls in a row,
+    and every column shows. A design the keys reach lands below the rail as it sticks.
+    In a window wide enough for both, and for a comparison whose columns narrow with the
+    window, the rail stays on the right."""
+
+    def comparison(columns):
+        cells = "".join(
+            '<label style="block-size: 360px">'
+            f'<input type="radio" name="design" value="d{n}"> Design {n}</label>'
+            for n in range(1, 17)
+        )
+        return (
+            '<lf-group id="sizes-q" label="Which design?">'
+            '<lf-playground id="sizes" data-width="available"><aside>'
+            '<fieldset id="walk"><legend>Walk</legend>'
+            '<label><input type="radio" name="walk" value="todos" checked> To-dos</label>'
+            '<label><input type="radio" name="walk" value="threads"> Threads</label>'
+            "</fieldset></aside>"
+            f'<div style="display: grid; grid-template-columns: {columns}; gap: 16px">'
+            f"{cells}</div>"
+            "<lf-playground-output>Build the design.</lf-playground-output>"
+            "</lf-playground></lf-group>"
+        )
+
+    def placement(page):
+        rail = page.locator(".lf-playground-rail").bounding_box()
+        preview = page.locator(".lf-playground-preview-region").bounding_box()
+        if rail["y"] + rail["height"] <= preview["y"]:
+            return "above"
+        assert rail["x"] >= preview["x"] + preview["width"]
+        return "beside"
+
+    page = open_page(browser, serve(leaf_page("Sizes", comparison("repeat(4, 280px)"))))
+    resized(page, 1280, 900)
+    assert placement(page) == "above"
+    preview = page.locator(".lf-playground-preview-region").bounding_box()
+    fourth = page.get_by_text("Design 4").bounding_box()
+    assert fourth["x"] + fourth["width"] <= preview["x"] + preview["width"]
+    todos = page.get_by_role("radio", name="To-dos").bounding_box()
+    threads = page.get_by_role("radio", name="Threads").bounding_box()
+    assert todos["y"] == pytest.approx(threads["y"], abs=1)
+
+    # In a short window, what the preview brings into view lands below the rail as it
+    # sticks: a design the keys reach, and one a link scrolls to the top.
+    resized(page, 1280, 600)
+    page.get_by_role("radio", name="Design 9").click()
+    page.keyboard.press("ArrowUp")
+    reached = page.get_by_role("radio", name="Design 8")
+    expect(reached).to_be_focused()
+    rail = page.locator(".lf-playground-rail").bounding_box()
+    assert reached.bounding_box()["y"] >= rail["y"] + rail["height"]
+    reached.evaluate("design => design.scrollIntoView({ block: 'start' })")
+    rail = page.locator(".lf-playground-rail").bounding_box()
+    assert reached.bounding_box()["y"] >= rail["y"] + rail["height"]
+
+    resized(page, 1728, 999)
+    assert placement(page) == "beside"
+
+    page = open_page(
+        browser, serve(leaf_page("Sizes", comparison("repeat(4, minmax(0, 1fr))")))
+    )
+    resized(page, 1280, 900)
+    assert placement(page) == "beside"
 
 
 def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(

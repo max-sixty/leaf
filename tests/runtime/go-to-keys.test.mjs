@@ -15,7 +15,7 @@ import {
 import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { sayRan } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -130,7 +130,7 @@ const goTo = createGoToSequence({
 /** @param {string} key @param {KeyboardEventInit} [init] */
 const press = async (key, init = {}) => {
   const event = new window.KeyboardEvent("keydown", { key, cancelable: true, ...init });
-  const handled = hearKey(event);
+  const handled = handKey(event);
   await settled();
   await settled();
   return { handled, prevented: event.defaultPrevented };
@@ -151,10 +151,10 @@ test("a letter is the page's until Go-to is armed, then a miss closes Go-to and 
   assert.equal((await press("e")).handled, true);
   assert.deepEqual(ran.splice(0), ["reaction.open"]);
   assert.equal((await press("g")).handled, true);
-  assert.equal(goTo.goToSequenceActive(), true);
+  assert.match(now().says ?? "", /^Go to/);
   assert.deepEqual(await press("e"), { handled: true, prevented: true });
   assert.deepEqual(ran, []);
-  assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(now().says, null);
   assert.equal(notice(), "No g e shortcut here");
   assert.equal(readAtom(gestureAtom).moment, "error");
 });
@@ -186,7 +186,7 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
   await press("g");
   await press("h");
   await press("Z", { shiftKey: true });
-  assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(now().says, null);
   assert.equal(notice(), "No g h Z shortcut here");
 });
 
@@ -206,7 +206,7 @@ test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
   });
   assert.deepEqual(ran.splice(0), ["annotations.toggle Shift+h"]);
   assert.deepEqual(invoked, ["annotations.toggle"]);
-  assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(now().says, null);
   assert.equal(notice(), null);
   // The letter a destination completes leaves the generated alphabet.
   await press("g");
@@ -241,7 +241,7 @@ test("a page key a target wears takes it before the map is drawn", async () => {
   await press("g");
   assert.deepEqual(await press("/"), { handled: true, prevented: true });
   assert.equal(searched, 1);
-  assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(now().says, null);
   assert.equal(notice(), null);
 });
 
@@ -250,7 +250,7 @@ test("a modified key or one that prints nothing isn't a miss", async () => {
   await press("g");
   assert.equal((await press("l", { metaKey: true })).handled, false);
   assert.equal((await press("F2")).handled, false);
-  assert.equal(goTo.goToSequenceActive(), true);
+  assert.match(now().says ?? "", /^Go to/);
   assert.equal(notice(), null);
 });
 
@@ -271,6 +271,6 @@ test("a filter moves Escape's step and the stance's words", async () => {
     says: "Go to · hyperlinks",
   });
   await press("Escape");
-  assert.equal(goTo.goToSequenceActive(), true);
+  assert.match(now().says ?? "", /^Go to/);
   assert.deepEqual(now(), { escape: "navigation.go-to.close", says: "Go to" });
 });

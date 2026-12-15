@@ -154,9 +154,6 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
   :scope .lf-file-editor-choices:popover-open {
     display: flex;
   }
-  :scope .lf-file-editor-choices > [role^="menuitem"] {
-    text-align: left;
-  }
   :scope .lf-file-editor-edit {
     min-width: 0;
     min-height: 0;

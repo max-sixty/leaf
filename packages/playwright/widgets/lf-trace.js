@@ -97,6 +97,7 @@ import {
   Html,
   HtmlCommand,
   HtmlSubscription,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -949,7 +950,7 @@ const Message = UiSchema.TaggedEnum({
   ...TIMELINE_EVENTS,
   PressedFirst: {},
   PressedLast: {},
-  Stepped: { delta: Schema.Number },
+  Stepped: { delta: Schema.Literals([-1, 1]) },
   SteppedEvent: { delta: Schema.Number },
   PressedZoom: { kind: Schema.Literals(["in", "out", "fit"]) },
   PressedPlay: { pointerId: Schema.Number },
@@ -1205,10 +1206,8 @@ function step(ctx         , model       , delta        )        {
   if (delta < 0 && cursorTime !== null && place.point)
     if (place.point.timestamp - place.scope.bounds.start < cursorTime)
       return navigate(ctx, model, place.point.id);
-  const next = Math.max(
-    0,
-    Math.min(items.length - 1, positionOf(place, model) + delta),
-  );
+  const at = positionOf(place, model);
+  const next = ListNavigation.step(at, items.length - 1, delta, "none");
   return navigate(ctx, model, items[next]?.id ?? null);
 }
 

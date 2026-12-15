@@ -19,12 +19,14 @@ from render_harness import (
     panel_settled,
     sending,
     wait_for_check_api,
+    with_deck_keys,
     write,
 )
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.file_bindings import bind_file
+from leaf.source.render_checks import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -34,12 +36,12 @@ ENGINES = pytest.mark.parametrize(
 REFERENCE = ".lf-command-reference"
 
 
-def journey(request, serve, engine, answer="The replica is the cost."):
+def journey(
+    request, serve, engine, answer="The replica is the cost.", source=INLINE_PAGE
+):
     """A page with two threads on its passages, the first open in the panel with the
     user on it, and an answer in it."""
-    url = serve(
-        INLINE_PAGE, anchored=[("p", "bold text"), ("p2", "neighbouring block")]
-    )
+    url = serve(source, anchored=[("p", "bold text"), ("p2", "neighbouring block")])
     roots = [
         event["id"]
         for event in events_model.read_events(serve.page_dir)
@@ -588,16 +590,19 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
 
 
 @ENGINES
-def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener_on_body(
+def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener(
     request, serve, engine
 ):
-    """The chrome stands inside `body`, so a page's listener there hears a key pressed in
-    it; Leaf's command for the key runs first, and the listener hears nothing of a key
-    Leaf took."""
-    page, view, _ = journey(request, serve, engine)
+    """A page's listener on `body` hears a key aimed at the page's own content before
+    Leaf does, and one it prevents runs nothing of Leaf's. The chrome stands inside
+    `body` too, but a key pressed in it is Leaf's first: Leaf's command for it runs, and
+    no listener of the page's hears a key Leaf ran there, neither the one on `body` nor a
+    slide deck's on the document, which would act on the key whether or not Leaf had."""
+    page, view, _ = journey(request, serve, engine, source=with_deck_keys(INLINE_PAGE))
     ran(page)
     page.evaluate(
         """() => {
+          window.deckHeard = [];
           window.bodyHeard = [];
           document.body.addEventListener('keydown', (event) => {
             window.bodyHeard.push(event.key);
@@ -609,7 +614,13 @@ def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener_on_body(
     page.keyboard.press("t")
     expect(page.locator(".lf-fp-view")).not_to_have_attribute("data-lf-thread", first)
     assert commands(page) == [["thread.next", "t"]]
-    assert page.evaluate("() => window.bodyHeard") == []
+    assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [[], []]
+
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("t")
+    rendered(page)
+    assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [["t"], ["t"]]
+    assert commands(page) == []
 
 
 ESCAPE_PAGE = leaf_page(

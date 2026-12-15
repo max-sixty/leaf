@@ -23,6 +23,7 @@ from render_harness import (
     held_stale,
     hold_routes,
     holding,
+    let_window_focus_go,
     open_page,
     open_threads,
     page_comment,
@@ -50,6 +51,7 @@ from browser.threads import seated_reply
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
+from leaf.source.render_checks import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -116,6 +118,42 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     notice.click()
     expect(rows).to_have_count(2)
     expect(notice).to_have_count(0)
+
+
+def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, serve):
+    """Another tab's save of the shared edit closes this tab's open editor, and the user
+    who was writing in it finds themselves on the draft, on its Edit, as they come back,
+    rather than on the page: leaving the window for the other tab isn't leaving the
+    editor."""
+    url = serve(JOURNEY_V1)
+    context = window_focus_browser.new_context(
+        viewport={"width": 1200, "height": 900}, color_scheme="light"
+    )
+    first = context.new_page()
+    first.goto(url)
+    wait_until_ready(first)
+    let_window_focus_go(first)
+    first_draft = first.locator("#draft-ops")
+    first_draft.locator('[data-lf-draft-action="edit"]').click()
+    text = "Words the second tab saves."
+    write(first_draft.locator("leaf-text"), text)
+    expect(first_draft.locator("leaf-text")).to_be_focused()
+
+    second = context.new_page()
+    second.goto(url)
+    wait_until_ready(second)
+    second.bring_to_front()
+    first.wait_for_function("() => !document.hasFocus()", polling=50)
+    # The second tab opens on the edit the first holds in the user's store.
+    second_draft = second.locator("#draft-ops")
+    expect(second_draft.locator("leaf-text")).to_have_js_property("value", text)
+    press_draft_control(second, "save", "draft-ops")
+    round_trip(second)
+    expect(first_draft.locator("leaf-text")).to_have_count(0)
+
+    first.bring_to_front()
+    first.wait_for_function("() => document.hasFocus()")
+    expect(first_draft.locator('[data-lf-draft-action="edit"]')).to_be_focused()
 
 
 def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, one_user):
@@ -932,6 +970,92 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
 
     again = open_page(browser, url, context=one_user)
     expect(page_comment(again)).to_have_js_property("value", typed)
+
+
+def _open_box(page, box):
+    """Open the `box` the user writes in on the obligation page's one thread and its
+    page, with the caret in it, and return its field: the comment bar on a passage,
+    the thread's reply, or a rewrite of the user's own message."""
+    if box == "comment":
+        compose(page, "#mounts-p")
+        return page.locator(".lf-fab-input")
+    page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
+    card = page.locator(".lf-margin-preview")
+    if box == "reply":
+        field = card.locator(".lf-comment-box leaf-text")
+    else:
+        card.locator(".lf-msg-text").dblclick()
+        field = card.locator(".lf-msg-editor leaf-text")
+        page.keyboard.press("ControlOrMeta+a")
+    expect(field).to_be_focused()
+    return field
+
+
+def _close_box(page, box, field):
+    """Close the box as the user puts it away with its words: Escape out of the bar or
+    the rewrite, and out of the reply and then its card."""
+    page.keyboard.press("Escape")
+    if box == "reply":
+        page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    expect(field).to_be_hidden()
+
+
+@pytest.mark.parametrize("box", ["comment", "reply", "rewrite"])
+def test_a_save_no_write_carries_outlives_the_box_it_was_typed_in(
+    browser, serve, one_user, box
+):
+    """The page, not the box, owes the server the words: once the box closes, leaving
+    still asks first, the page still resends them as it goes, and a look that reaches
+    the server still takes them."""
+    page = open_page(
+        browser,
+        serve(
+            OBLIGATION_PAGE,
+            events=[
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "anchor": {"section": "bracket"},
+                    "text": "Fit the north bracket.",
+                }
+            ],
+        ),
+        context=one_user,
+    )
+    field = _open_box(page, box)
+    words = "Fit the south bracket instead."
+    tries, resends = [], []
+
+    def refused(route):
+        body = route.request.post_data_json
+        if body["record"].get("text") == words:
+            # A resend as the page goes names the words' own generation among those it
+            # sent unanswered; a write from the page that stays names only the server's.
+            (resends if body["record"]["attempt"] in body["expect"] else tries).append(
+                body["context"]
+            )
+        refuse(route)
+
+    page.route("**/api/draft", refused)
+    page.keyboard.type(words)
+    holding(page, tries, 1, "a save of the words")
+    _close_box(page, box, field)
+    holding(page, tries, len(tries) + 1, "a save of the words after the box closed")
+    leaving_asks = "() => !dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    page.wait_for_function(leaving_asks)
+
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
+    holding(page, resends, 1, "the resend as the page goes")
+
+    page.unroute("**/api/draft")
+    wait_for(
+        lambda: stored_draft_text(page, tries[0]),
+        lambda text: text == words,
+        failure=lambda: f"the server never took the words of {tries[0]}",
+    )
+    page.wait_for_function(f"() => !({leaving_asks})()")
 
 
 def test_words_typed_while_a_write_is_out_survive_the_page_going_away(

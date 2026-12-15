@@ -1142,8 +1142,7 @@ export const ThreadMessage = Html.component({
     // A digit presses its reaction as a pointer would, and an arrow steps on.
     PressedReactionKey: ($, { command, binding }) => {
       const choices = $.props.message.reactions?.choices ?? [];
-      if (command === "reaction.cancel" || command === "reaction.dismiss")
-        return $.evolve({ reacting: false });
+      if (command === "reaction.cancel") return $.evolve({ reacting: false });
       if (command === "reaction.move" && binding)
         return $.run(
           StepReaction.make({ palette: paletteOf($.model.surface), binding }),

@@ -11,7 +11,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import {
   askKey,
   declareKeys,
@@ -47,7 +47,7 @@ async function keyboard(t) {
       reading()?.bindings.find(({ binding }) => binding === key)?.to.command ?? null,
     closes: () => reading()?.closes?.command ?? null,
     press: async (key) => {
-      const taken = hearKey(new KeyboardEvent("keydown", { key, cancelable: true }));
+      const taken = handKey(new KeyboardEvent("keydown", { key, cancelable: true }));
       await settled();
       return taken;
     },

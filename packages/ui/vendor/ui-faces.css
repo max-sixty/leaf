@@ -1,10 +1,10 @@
 /* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
-/* The default face of a native control the page writes: Leaf's ui font (tokens.css,
- * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
- * Leaf's own controls take it (control-face.css). It keeps the browser's ink, which goes
- * with the browser's ground for it, until its theme gives it a face of Leaf's
- * (controls.css, "The faces of Leaf's control roles").
+/* The default face of a native control the page writes, and of its label: Leaf's ui
+ * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
+ * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
+ * browser's ink, which goes with the browser's ground for it, until its theme gives it
+ * a face of Leaf's (controls.css, "The faces of Leaf's control roles").
  *
  * The control is the author's, so the face is a theme's default for it and stands at the
  * head of `lf-theme`, below the page's `base` layer: a framework's own rule
@@ -18,7 +18,8 @@
 :where(:root body button:not(.lf-chrome *)),
 :where(:root body input:not(.lf-chrome *)),
 :where(:root body select:not(.lf-chrome *)),
-:where(:root body textarea:not(.lf-chrome *)) {
+:where(:root body textarea:not(.lf-chrome *)),
+:where(:root body label:not(.lf-chrome *)) {
   font: var(--lf-font-ui);
   font-feature-settings: normal;
   font-variation-settings: normal;
@@ -126,7 +127,6 @@
 :where(button:not([data-lf-offer], .lf-chrome *)) {
   height: var(--wa-form-control-height);
   padding: 0 var(--wa-form-control-padding-inline);
-  vertical-align: middle;
   white-space: nowrap;
   border-style: var(--wa-border-style);
   border-width: max(1px, var(--wa-form-control-border-width));
@@ -229,7 +229,6 @@
   height: var(--wa-form-control-height);
   padding: 0 var(--wa-form-control-padding-inline);
   color: var(--wa-form-control-value-color);
-  vertical-align: middle;
   background-color: var(--wa-form-control-background-color);
   border-color: var(--wa-form-control-border-color);
   border-style: var(--wa-form-control-border-style);
@@ -288,6 +287,10 @@
   padding-block: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
   white-space: inherit;
   display: inline-block;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"])) {
+  text-align: start;
 }
 
 @media not (hover: hover) {

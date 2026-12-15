@@ -155,6 +155,15 @@ const settleKept = (s) => {
   s.expectExact(cmd).resolve(cmd, Component.noop);
 };
 
+/** A step one capture back and one on again, each resolving the view it has the tab
+ *  keep, so a test reaches the capture it asserts about by real steps. @param {any} s */
+const stepBackAndOn = (s) => {
+  for (const delta of [-1, 1]) {
+    s.send({ _tag: "Stepped", delta });
+    settleKept(s);
+  }
+};
+
 test("a step moves the playhead to the next capture, and the tab keeps where it stands", () =>
   story((s) => {
     assert.equal(here(s.model).selected, phase("click", "before"));
@@ -353,8 +362,7 @@ test("a view the tab kept waits for its recording to arrive", () =>
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "before"));
     },
     { kept: { view: saved }, value: undefined },
@@ -378,8 +386,7 @@ test("a paired moment lands once a later delivery of the archive holds its targe
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
       s.send({ _tag: "Paired", key: null }).expectNone();
@@ -593,8 +600,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.deepEqual(
         [here(s.model).selected, s.model.compared],
         [phase("click", "after"), "chosen"],
@@ -612,8 +618,7 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
     (s) => {
       s.send({ _tag: "SetInspection", view: null }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      stepBackAndOn(s);
       assert.equal(here(s.model).image, null);
     },
     { value: undefined, kept: { view: zoomed } },

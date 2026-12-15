@@ -956,6 +956,7 @@ html[data-lf-interactive] lf-trace-compare[inert]::before {
 .lf-trace-image-scale {
   anchor-name: --lf-trace-scale;
   inline-size: 10ch;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 /* The scale's choices hang below their trigger, or above it where the window has no

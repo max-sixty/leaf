@@ -3703,7 +3703,10 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     url = serve(LONG_PAGE)
     page = floating(browser, url)
     raise_error = """async ([text, onField]) => {
-      const subject = onField ? document.querySelector('.lf-fp-field leaf-text') : null;
+      const subject = onField
+        ? document.querySelector('.lf-fp-field leaf-text').closest('[data-lf-draft]')
+            .dataset.lfDraft
+        : null;
       window.latestError = (await window.__lfCheckApi()).raiseError(text, { subject });
     }"""
     panel = page.locator(".lf-floating-panel")
@@ -7111,8 +7114,9 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
     )
 
     field(page).evaluate(
-        "async (subject) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable', {subject})"
+        "async (box) => (await window.__lfCheckApi())"
+        ".raiseError('That writing place is unavailable',"
+        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
     )
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)

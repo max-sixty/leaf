@@ -61,7 +61,7 @@ leaf-composition-field,
   grid-area: 1 / 1;
 }
 /* A field's ring says the caret is in its words. A field the user stands on rather
-   than in, as a walk's stop at a kept comment leaves them (input.js, `text.enter`),
+   than in, as a walk's stop at a kept comment leaves them (field-frame.js, `text.enter`),
    keeps its resting edge, and its key says what puts the caret in. The user
    chose this over the ring every focus destination wears (element-marks.css), which
    made the stop look like typing, so letters typed there ran page commands instead. */
@@ -96,7 +96,7 @@ leaf-composition-field,
 :is(.lf-compose-placeholder, .lf-compose-placeholder-line) > kbd {
   align-self: center;
 }
-/* Words standing before the hint (annotations/composing/input.js, `hintLead`), inside the hint's
+/* Words standing before the hint (annotations/composing/comment-field.js, `hintLead`), inside the hint's
    layer, so they move none of the box's controls as they come and go. They send the
    hint and its key to the box's far end, and a narrow box shortens them first, keeping
    the hint whole. They are their own speakers', upright where the box's own words wear
@@ -112,7 +112,7 @@ leaf-composition-field,
 .lf-compose-placeholder > .lf-compose-placeholder-lead:not(:empty) ~ span {
   flex: none;
 }
-/* The word naming what entering the box does (annotations/composing/input.js, `enters`) stands
+/* The word naming what entering the box does (annotations/composing/comment-field.js, `enters`) stands
    whole after the box's own words, which shorten first. */
 .lf-compose-placeholder > .lf-compose-placeholder-enters {
   flex: none;
@@ -122,7 +122,7 @@ leaf-composition-field,
   display: none;
 }
 /* A box's own press at rest, such as a passing notice's Undo
-   (annotations/composing/input.js, `paintRestPress`), in the field's `end` slot
+   (annotations/composing/comment-field.js, `restPress`), in the field's `end` slot
    (text-field.js): its word and key stand
    whole at the box's far end, as the entering word and its key do, after the box's
    words, which shorten first. */
@@ -138,7 +138,7 @@ leaf-composition-field,
   display: none;
 }
 /* The new-line key a focused box that holds lines says after its send key
-   (annotations/composing/input.js, `lineHint`), in the label's face and size, quiet in the ink
+   (annotations/composing/comment-field.js), in the label's face and size, quiet in the ink
    every empty box's words wear (`--lf-quiet`). The user chose one size over this hint
    a step smaller, which left the label as loud as it was.
    Where room runs short the label stands
@@ -162,7 +162,7 @@ leaf-composition-field,
   overflow: visible;
 }
 /* An error about the box stands over its words and its actions, in the danger's ink,
-   until the user comes back to them (annotations/composing/input.js). It wraps within the box's
+   until the user comes back to them (annotations/composing/comment-field.js). It wraps within the box's
    lines and takes no room of its own, so the box keeps its size when it comes and goes.
    Its words stop at the last whole line the box holds, at any line height, so no
    line's top peeks into the inset below. */
@@ -205,7 +205,7 @@ leaf-composition-field,
    its corner while no words reach it (`:state(corner-taken)`, text-field.js). Once
    words reach it, Send waits unseen in the corner, letting presses through to the
    words. It shows over them as soon as the pointer comes to it (`data-lf-send-pointed`,
-   input.js), with its tint and pointing hand at once, since a browser may not read a
+   field-frame.js), with its tint and pointing hand at once, since a browser may not read a
    still pointer as over the newly shown Send until it moves; and it takes presses
    only once the pointer has rested there (`data-lf-send-armed`), so a press aimed at
    the words' end still places the caret. Focus shows it too. Send hides at once, so a
@@ -346,7 +346,7 @@ leaf-composition-field,
   inset-block-end: var(--lf-compose-action-foot, var(--lf-compose-action-inset));
   anchor-name: --lf-compose-action;
 }
-/* The key that enters a box whose words cover its placeholder (input.js, `coveredBox`),
+/* The key that enters a box whose words cover its placeholder (comment-field.js, `coveredBox`),
    lent by the key hints while it reaches the box, stands just before the action in the
    corner on its line, over the words as Send stands under a mouse, and gives way where
    they reach it (`:state(key-corner-taken)`, text-field.js). Where no corner reads the
@@ -516,7 +516,7 @@ leaf-composition-field,
     transition: opacity var(--lf-motion-disclosure);
   }
 }
-/* A rewrite's pictures are its message's (`sentMedia`, input.js), each a paragraph
+/* A rewrite's pictures are its message's (`sentMedia`, comment-field.js), each a paragraph
    holding the picture the message draws (`.lf-message-media`, integration.css), below
    the words: the item fits its picture, so the removal mark stands on the picture's
    corner. */
@@ -587,7 +587,7 @@ leaf-composition-field,
 /* A message's rewrite is a comment box standing where the message stood (browser/
    AGENTS.md, "Typed words survive"): every line of its words keeps its place and its
    breaks, its pictures stand under them as the message draws them (`sentMedia`,
-   input.js), and the field's frame goes around both, in the room around the message's
+   comment-field.js), and the field's frame goes around both, in the room around the message's
    content. The frame reaches back over the words' inset, and over the room after their
    column's end (`--lf-msg-text-end`) to the message's edge; and past their first line
    and last line or picture by its padding and frame, a comment box line's
@@ -673,7 +673,7 @@ leaf-composition-field,
    them. Where Copy is left out, the pair is one control wider than Edit, and in a
    short head it stands over the labels' end on the message's ground, as the head's
    controls do when they show (controls.css), which the pair always does. Both wear
-   the symbol's face, Save in its press's accent (input.js, `data-lf-tone`). */
+   the symbol's face, Save in its press's accent (field-frame.js, `data-lf-tone`). */
 .lf-msg-controls:has(> .lf-msg-edit-actions)::before {
   opacity: 1;
   transition: none;
@@ -912,7 +912,7 @@ leaf-text.lf-fab-input {
   }
 }
 /* Other responses stands one action further in, while the field holds no words
-   (`data-lf-words`, input.js), and the hint stops short of it. A draft's first word
+   (`data-lf-words`, field-frame.js), and the hint stops short of it. A draft's first word
    takes it away and gives its room back to the words, so nothing moves under the caret
    (annotations/composing/selection.js). */
 .lf-fab-bar .lf-compose-field > .lf-response-trigger {

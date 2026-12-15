@@ -12,7 +12,8 @@
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
 import { Atom } from "/vendor/effect-ui.js";
-import { draftOf } from "../annotations/composing/input.js";
+import { draftAt } from "../annotations/composing/comment-field.js";
+import { loadDraft } from "../records/drafts.js";
 import type { ThreadReading } from "../base/held-place.js";
 import { coarsePointer } from "../base/pointer.js";
 import { currentLocationIn, focused } from "../dom/focus.js";
@@ -79,7 +80,7 @@ export interface PanelThreadControllerOptions {
   head: HTMLElement;
   stage: HTMLElement;
   field: HTMLElement;
-  replyOutlet: HTMLElement;
+  replyOutlet: () => Element | null;
   threadActions: ThreadActions;
   settlement: ThreadCommands["settlement"];
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
@@ -369,7 +370,11 @@ export function createPanelThreadController({
     };
   }
   declareView(head);
-  declareView(replyOutlet);
+  // The field's outlet for the reply, as the view draws it (panel-view.ts).
+  const mountReplyOutlet = (outlet: HTMLElement) => {
+    declareView(outlet);
+    return () => {};
+  };
 
   // A thread's view, its head and its reply stand at what the thread is about, and an On
   // card at the obligation it shows (records/current-target.js, `declareSide`), as the side
@@ -382,7 +387,9 @@ export function createPanelThreadController({
   // (`beside`).
   declareSide(
     (get, node) => {
-      const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
+      const part = [openView(), head, replyOutlet()].find(
+        (at) => at && under(node, at),
+      );
       const thread = part && openIn(part);
       if (thread) return placedThread(get, thread.id)?.place ?? null;
       const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
@@ -453,7 +460,8 @@ export function createPanelThreadController({
     const shown = threadOf(top, readAtom(threadStateAtom))?.key;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      (currentLocationIn(readAtom, field) || draftOf(fieldInput()).trim())
+      (currentLocationIn(readAtom, field) ||
+        loadDraft(draftAt(fieldInput()) ?? "")?.text.trim())
     )
       return Promise.resolve(false);
     if (wanted) {
@@ -627,7 +635,8 @@ export function createPanelThreadController({
         const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
           if (top?.thread) {
-            if (shown) releaseReplyIn(replyOutlet);
+            const outlet = replyOutlet();
+            if (shown && outlet) releaseReplyIn(outlet);
             close({ handedOn: shown });
           }
           return false;
@@ -654,6 +663,7 @@ export function createPanelThreadController({
     openView,
     viewParts,
     mountView,
+    mountReplyOutlet,
     drawn,
     showNews,
     settle,

@@ -11,10 +11,19 @@ import {
   replyDraftsHold,
 } from "../../records/thread/replies.js";
 import { pageSelection, selectionAnchor } from "./capture.js";
-import { draftOf } from "./input.js";
+import { draftAt } from "./comment-field.js";
+import { loadDraft } from "../../records/drafts.js";
 import { elementById } from "../../readings/passages.js";
 import { composerOpen } from "./comment-bar.js";
 
+
+// The words a text box holds: a comment box's draft, pictures included
+// (comment-field.js), else the field's own value.
+const heldWords = (box         ) => {
+  const draft = draftAt(box);
+  if (draft !== null) return loadDraft(draft)?.text ?? "";
+  return "value" in box ? String(box.value ?? "") : "";
+};
 
 export function createEngagement({
   fabAnchorAt,
@@ -48,7 +57,7 @@ export function createEngagement({
       (active?.matches(TEXT_BOX) &&
         !retains(active) &&
         (replyDraft === true ||
-          draftOf(active) !== "" ||
+          heldWords(active) !== "" ||
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
       (active !== null &&
         typesText(active) &&

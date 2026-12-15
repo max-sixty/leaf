@@ -1,0 +1,71 @@
+/* A comment box's field (annotations/composing/comment-field.js, `CommentField`) drawn on
+   the page as an owner draws it: the owner keeps the words the field edits in the
+   field's draft (records/drafts.js), as every owner does, and hears what else the user
+   asks of it. */
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
+import {
+  CommentField,
+  CommentFieldProps,
+} from "/runtime/annotations/composing/comment-field.js";
+import { saveDraft } from "/runtime/records/drafts.js";
+
+const Heard = UiSchema.TaggedEnum({ Heard: { event: Schema.Any } });
+// The field as its owner draws it, telling the owner what the user asked of it.
+const FieldOwner = Html.component({
+  name: "FieldOwner",
+  props: CommentFieldProps,
+  model: Schema.Null,
+  message: Heard,
+  events: Heard,
+}).make({
+  init: () => null,
+  update: { Heard: ($, { event }) => $.emit(Heard.Heard({ event })) },
+  view: (h) =>
+    CommentField(h, {
+      key: h.props.draft,
+      props: h.props,
+      onEmit: (event) => Heard.Heard({ event }),
+    }),
+});
+
+/** Draw the field `props` describe in a box on the page, until the test ends or the
+ *  box goes (`remove`). Gives the box, the field's editor and Send as they stand, what
+ *  the field told its owner (`heard`), and a way to give it new props (`setProps`), each
+ *  over those it was drawn with. */
+export function mountField(t, props) {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const given = createStateAtom(props);
+  /** @type {any[]} */
+  const heard = [];
+  const view = mountChrome(FieldOwner, box, given.atom, {
+    onEmit: ({ event }) => {
+      heard.push(event);
+      if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
+    },
+  });
+  let standing = true;
+  const remove = () => {
+    if (!standing) return;
+    standing = false;
+    view.close();
+    given.dispose();
+    box.remove();
+  };
+  t.after(remove);
+  return {
+    box,
+    heard,
+    editor: () => box.querySelector("leaf-text"),
+    send: () => box.querySelector(".lf-compose-submit"),
+    setProps: (next) => given.set({ ...given.peek(), ...next }),
+    committed: () => view.committed(),
+    remove,
+  };
+}
+
+/** The user's edit that leaves `words` in the field's editor, which the editor reports
+ *  as its input (text-field.js, `edit`). */
+export const type = (editor, words) => editor.edit(words);

@@ -1073,7 +1073,7 @@ export function createThreadPreview({
     const writing =
       typing &&
       Boolean(words && "value" in words && words.value) &&
-      !errorOver(readAtom, words, words && draftIn(words));
+      !errorOver(readAtom, words && draftIn(words));
     const beside = side === "left" || side === "right";
     const line                          =
       writing && beside ? "line" : attachedEdge(side);

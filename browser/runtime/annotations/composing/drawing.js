@@ -24,7 +24,7 @@
  * undoable and removable from its box, rather than vanishing again. `z` or ⌘Z in Draw
  * mode takes back the last stroke drawn, and a composer's own control its own drawing's;
  * in the composer, ⌘Z and ⌘⇧Z walk the draft's strokes and words as one history
- * (`input.js`). Taking back the last stroke removes the drawing, as the composer's
+ * (comment-field.js). Taking back the last stroke removes the drawing, as the composer's
  * removal does at once.
  *
  * The controller owns pointer capture, stroke sampling, mode state and stroke undo.

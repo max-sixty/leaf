@@ -45,7 +45,7 @@ const { datumAimTarget, projectedDatum, resolveAnchor } =
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
   void provideDocumentLayer(document, layer);
 const { shadowStage } = await import("/runtime/shadow-stage.js");
-const { deferredArrival, whenArrived } =
+const { deferredArrival, markPagePresented, whenArrived } =
   await import("/runtime/readings/presentation.js");
 
 const parse = (html) => {
@@ -889,9 +889,12 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
       <details><summary>Two</summary><lf-marked id="two">${row}</lf-marked></details>
       <lf-marked id="shown">${row}</lf-marked>
     </main>`;
-  // The page has presented once, which read every widget's data as it then stood.
+  // The page has presented once, which read every widget's data as it then stood, and
+  // what it put off until then, such as the comment field's editor (annotations/
+  // composing/text-field.js), has arrived.
   await settled();
-  document.body.setAttribute("data-lf-presented", "");
+  markPagePresented();
+  await whenArrived();
   let arrive = () => {};
   deferredArrival(new Promise((resolve) => (arrive = resolve)));
 

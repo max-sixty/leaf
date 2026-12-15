@@ -184,6 +184,18 @@ if (!("highlights" in globalThis.CSS))
     value: Object.assign(globalThis.CSS, { highlights: new Map() }),
     configurable: true,
   });
+// Nor does it parse an `@layer` block, which every engine ships and Leaf's vendor build
+// puts CodeMirror's styles in (build/vendor.mjs), so a comment field holding words could
+// not build its editor here (text-field.js). A block goes in as one holding its rules
+// unlayered, which a world that lays nothing out reads the same.
+const { insertRule } = window.CSSStyleSheet.prototype;
+window.CSSStyleSheet.prototype.insertRule = function (rule, index) {
+  return insertRule.call(
+    this,
+    rule.replace(/@layer\s+[\w-]+(\s*,\s*[\w-]+)*\s*\{/g, "@media all {"),
+    index,
+  );
+};
 // Nothing is laid out here, so every box is whatever a test states. The window is the
 // one box this world states itself, as a browser does: the root reports its size, and
 // the visual viewport, which happy-dom lacks and dom/geometry.js reads (`shownWindow`) and

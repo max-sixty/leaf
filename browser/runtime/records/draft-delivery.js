@@ -332,7 +332,7 @@ export function giveBackWords(
 // press (`press`), since a box's cover draws no press.
 //
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
-// press on the error over them does (annotations/composing/input.js), so Enter sends them.
+// press on the error over them does (annotations/composing/comment-field.js), so Enter sends them.
 export function keepRefusedWords(attempts                   ) {
   const gaveBack           = [];
   const waiting                 = [];

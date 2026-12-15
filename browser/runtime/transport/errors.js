@@ -3,9 +3,9 @@
 
    An error is something the user did that did not take, such as a send the server
    refused or an image the field could not attach. `raiseError` records it with the
-   text field it concerns, where there is one (`subject`), such as the box a refused
-   send's words came back to, and hands back a handle whose `clear()` takes it down
-   once it no longer holds. An error nobody clears stays until the user dismisses it.
+   text field it concerns, where there is one, by the draft that field writes
+   (`subject`), as a box that would not take a picture, and hands back a handle whose
+   `clear()` takes it down once it no longer holds. An error nobody clears stays until the user dismisses it.
    A package's widget raises one with an `lf-error` event on the window, which carries
    only words.
    A condition that stands while a reading says so, such as the server refusing this
@@ -13,13 +13,13 @@
    `holdingError`, which raises it when the condition begins and clears it when it
    ends.
 
-   An error about a text field stands at that field, wherever it is, covering the
-   field's words and actions until the user comes back to them, by a key or an image
-   there, a press on the cover or Resume writing (`g i`), or the field stops showing
-   them (`passErrorsAt`, `errorOver`; annotations/composing/input.js). An error about a
-   draft's words (`draft`), as a refused send's are once they come back, stands the same
-   way at whichever field holds that draft, so a box drawn afresh for it takes it up
-   (records/draft-editors.js, `draftIn`). While no box on screen holds that draft, the
+   An error about a text field stands at that field, covering the field's words and
+   actions until the user comes back to them, by a key or an image there, a press on
+   the cover or Resume writing (`g i`), or the field goes (`passErrorsAt`, `errorOver`;
+   annotations/composing/comment-field.js). An error about a draft's words (`draft`), as
+   a refused send's are once they come back, stands the same way at whichever field
+   holds that draft, so a field drawn afresh for it takes it up, and outlives the field
+   it stood at. While no box on screen holds that draft, the
    panel's field says it as an error about nothing, with the words and press it adds
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
@@ -102,12 +102,9 @@ const publish = (next                        ) => {
 /** The standing errors, newest first. */
 export const errorsAtom = errors.atom;
 
-// Whether `error` is about the field `subject`, or about the draft `draft` it holds.
-const about = (
-  error             ,
-  subject                            ,
-  draft                           ,
-) => error.subject === subject || (draft != null && error.draft === draft);
+// Whether `error` is about the field that writes the draft `draft`, or about its words.
+const about = (error             , draft                           ) =>
+  draft != null && (error.subject === draft || error.draft === draft);
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -121,15 +118,11 @@ export const errorFace = (error             , away         ) =>
       }
     : { message: error.message, press: error.press };
 
-/** The newest error about a text field the user has not come back to, or about the draft
- * it holds, which covers its words, read through `get`. */
-export const errorOver = (
-  get          ,
-  subject                            ,
-  draft                ,
-) =>
-  get(errors.atom).find((error) => about(error, subject, draft) && !error.passed) ??
-  null;
+/** The newest error the user has not come back to about the text field that writes
+ *  the draft `draft`, or about that draft's words, which covers its words, read through
+ *  `get`. */
+export const errorOver = (get          , draft                           ) =>
+  get(errors.atom).find((error) => about(error, draft) && !error.passed) ?? null;
 
 function createErrorsService({
   speak,
@@ -147,7 +140,7 @@ function createErrorsService({
 
   function raise(
     message        ,
-    subject                ,
+    subject               ,
     say         ,
     replaced               ,
     press                     = null,
@@ -213,11 +206,11 @@ function createErrorsService({
       );
   }
 
-  function passErrorsAtFn(subject                , draft                = null) {
+  function passErrorsAtFn(draft               ) {
     passErrorsFn(
       errors
         .peek()
-        .filter((entry) => about(entry, subject, draft))
+        .filter((entry) => about(entry, draft))
         .map((entry) => entry.id),
     );
   }

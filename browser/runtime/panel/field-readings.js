@@ -60,7 +60,7 @@
  * The end shows the page's shortcuts, so a press stands
  * there only while one of its keys would make it now, as the dispatcher reads it, and
  * otherwise the end shows nothing: with the caret in a card's reply, `m` types a letter,
- * so Next On Me leaves the end (annotations/composing/input.js, `enters`). A finger,
+ * so Next On Me leaves the end (annotations/composing/comment-field.js, `enters`). A finger,
  * which is shown no keys, is shown no press there: the user judged that a word alone at
  * the end reads as status rather than a control, and the panel's menu and lists reach
  * each press's result, as the ✕ beside a stance's name is Close's (field-controller.ts,
@@ -97,6 +97,8 @@ import {
 
 } from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
+/** A press a field offers at its end (annotations/composing/comment-field.js, `enters`):
+ *  its word, the keys that make it now, and what it does. */
 
 
 
@@ -156,7 +158,7 @@ export const FIELD_READINGS                          = Object.freeze([
   // An error about no particular box, until the user's first edit (field-controller.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as
-  // at any box (annotations/composing/input.js). The user chose this over errors riding the
+  // at any box (annotations/composing/comment-field.js). The user chose this over errors riding the
   // passing notice, which would fade after four seconds and go unsaid while the user
   // writes. A notice offering a press after the user's own gesture, rather than news
   // (transport/notifications.js, `showNotice`), is newer, so while it stands with the caret

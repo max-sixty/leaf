@@ -43,7 +43,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
 import { carried, showsContents } from "../../dom/geometry.js";
-import { motionPlays, unfoldBlock } from "../../dom/motion.js";
+import { motionPlays, unfoldBlock,                       } from "../../dom/motion.js";
 import { wholeThread } from "./selectors.js";
 import { threadReadingAtom } from "./thread-card.js";
 import {
@@ -53,7 +53,6 @@ import {
 
 } from "./held-news.js";
 import { transcriptRowKey, transcriptRows,                    } from "./transcript.js";
-
 
 
 
@@ -91,15 +90,15 @@ export const answerWaitAtom = Atom.family((key        ) =>
 );
 
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
- *  `box()`, drawn again by `redraw`; `reply()` is its reply row, which shrinks with an
- *  unfolding turn. `wait` is the thread's New reply wait (`answerWaitAtom`) in
+ *  `box()`, drawn again by `redraw`; `shrink()` is its reply row's shrink
+ *  (replies.js, `replyShrink`), which plays with an unfolding turn. `wait` is the thread's New reply wait (`answerWaitAtom`) in
  *  `registry`. */
 export function threadAnswers({
   node,
   transcript,
   box,
   redraw,
-  reply,
+  shrink,
   wait,
   registry,
 }
@@ -417,10 +416,10 @@ export function threadAnswers({
       else if (scroller && stood) listen(scroller);
       if (scroller && !waiting() && scrollLimit(scroller) <= 0.5) {
         unfoldArrival();
-        reply()?.playShrink();
+        shrink()?.play({ durationToken: "--lf-motion-fold" });
       } else {
         pendingUnfold = null;
-        reply()?.cancelShrink();
+        shrink()?.cancel();
       }
     },
     /** A box following its end asks this as the end moves, with how the box stood

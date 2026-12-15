@@ -1299,7 +1299,7 @@ def panel_rewrite_grown(page: Page) -> None:
 def panel_dictating(page: Page) -> None:
     """The floating panel's field while Dictate listens. Headless has no microphone, so
     the button takes the state a listening dictation renders on it. Firefox has no
-    speech recognition, so its fields offer no Dictate (annotations/composing/input.js,
+    speech recognition, so its fields offer no Dictate (annotations/composing/comment-field.js,
     `offersDictation`), and the state says so there at once."""
     if not page.evaluate(
         "() => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)"
@@ -2657,13 +2657,16 @@ def page_comment_send_shown(page: Page) -> None:
 
 
 def error_about(page: Page, box: str) -> None:
-    """An error about the composer `box` names, standing over its words."""
-    page.locator(f"{box} leaf-text").evaluate("""async (subject) => {
+    """An error about the composer `box` names, standing over its words: an error about
+    the draft its field writes."""
+    page.locator(f"{box} leaf-text").evaluate("""async (field) => {
         const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
         const [{getService}, {Errors}] = await Promise.all([
             import(new URL('runtime/check-api.js', new URL(boot, location.href))),
             import(new URL('runtime/transport/errors.js', new URL(boot, location.href))),
         ]);
+        // A base whose boxes predate drafts' own errors names the field.
+        const subject = field.closest('[data-lf-draft]')?.dataset.lfDraft ?? field;
         getService(Errors).raiseError('That writing place is unavailable', {subject});
     }""")
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()

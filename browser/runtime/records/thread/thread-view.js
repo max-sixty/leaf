@@ -7,10 +7,9 @@
    the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
-   notice of held news and the settlement after them; then the reply box. The head line
-   and the reply box are nodes their owners keep, the container's and the composer's
-   (replies.js), so each stands in a box drawn for it alone (readings/effect-root.js,
-   `Adopt`).
+   notice of held news and the settlement after them; then the reply box (replies.js,
+   `ReplyBox`), which says the surface's words, where it says more than the thread's
+   own.
 
    The settlement (`Settlement`), the notice (`newsNoticeView`, held-news.js) and Next
    unread (`nextUnreadView`) are drawn inline wherever the thread keeps them, and the
@@ -30,12 +29,10 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
-import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
-import { isHTML } from "../../lib/shadow-tree.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { Adopt } from "../../readings/effect-root.js";
+import { ReplyBox } from "./replies.js";
 import { ThreadMessages,                      } from "./transcript.js";
 import { viewHeadingNodes,                         } from "./messages.js";
 import {
@@ -91,8 +88,11 @@ const ThreadCardProps = Schema.Struct({
   quoteId: Schema.String,
   transcript: Schema.declare((value)                           => isObject(value)),
   ...headControls,
-  // The composer's reply row, where it stands in the thread.
-  reply: Schema.NullOr(strictRef(isHTML)),
+  // The thread's reply box, where it stands in the thread: what it says, and whether
+  // the surface lets the thread go on elsewhere as it stops drawing the card.
+  reply: Schema.NullOr(
+    Schema.Struct({ hint: Schema.String, releases: Schema.Boolean }),
+  ),
   // The scope the thread's own keys report under and the thread they act on, and
   // whether Enter there goes to the thread's reply.
   keys: Schema.Struct({
@@ -117,6 +117,8 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   PressedSettlement: {},
   // A key, or a pick from `?`, asked for one of the thread's commands.
   PressedKey: { command: Schema.String },
+  ReplyChanged: {},
+  EditLast: { id: Schema.String },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
   PressedNewReply: {},
@@ -131,6 +133,10 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   // A press of the settlement, by pointer or key, which means what it drew: Reopen where
   // it drew `reopen`.
   RequestedSettlement: { reopen: Schema.Boolean },
+  // The words in the reply box changed, and ↑ from it asked to rewrite the message
+  // `id` names (replies.js, `ReplyBox`).
+  ReplyChanged: {},
+  RequestedEditLast: { id: Schema.String },
 });
 
 
@@ -310,6 +316,8 @@ export const ThreadCardView = Html.component({
     ClickedDismiss: ($) => $.emit(ThreadCardEvent.RequestedDismiss()),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
+    ReplyChanged: ($) => $.emit(ThreadCardEvent.ReplyChanged()),
+    EditLast: ($, { id }) => $.emit(ThreadCardEvent.RequestedEditLast({ id })),
     // A press of the settlement asks the owner to settle the thread as it drew it.
     PressedSettlement: ($) =>
       $.props.settlement
@@ -510,7 +518,22 @@ export const ThreadCardView = Html.component({
         ? h.div
             .key("reply")
             .class("lf-thread-reply-box")
-            .onMount(Adopt({ nodes: [props.reply] }))
+            .children(
+              ReplyBox(h, {
+                key: props.transcript.thread,
+                props: {
+                  thread: props.transcript.thread,
+                  hint: props.reply.hint,
+                  releases: props.reply.releases,
+                },
+                onEmit: {
+                  Changed: () => ThreadCardMessage.ReplyChanged(),
+                  EditLast: ({ id }) => ThreadCardMessage.EditLast({ id }),
+                  Sent: () => undefined,
+                  PressedRest: () => undefined,
+                },
+              }),
+            )
         : null,
     );
   },

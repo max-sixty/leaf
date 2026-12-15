@@ -429,7 +429,7 @@ changing this enhancement.
 ### Browser dictation in comment boxes
 
 The comment box offers dictation when `SpeechRecognition` or
-`webkitSpeechRecognition` exists (`browser/runtime/annotations/composing/input.ts`). Browsers without it
+`webkitSpeechRecognition` exists (`browser/runtime/annotations/composing/comment-field.ts`). Browsers without it
 keep typing and Send. Interface availability does not establish microphone
 permission or access to the recognition service.
 On 2026-10-11, Chrome 155 began listening but synthetic microphone audio ended

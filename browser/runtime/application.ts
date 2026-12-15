@@ -84,7 +84,7 @@ import {
   type takeInitialDocument,
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
-import { publishInputHint, wireInput } from "./annotations/composing/input.js";
+import { publishInputHint } from "./annotations/composing/comment-field.js";
 import {
   barAnchor,
   CommentBox,
@@ -187,14 +187,18 @@ function createApplication({
   const commentBox = Layer.succeed(CommentBox, {
     admits: (bar) => responseSurface.bar.admits(bar),
     refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
-    standBox: (bar, composer, inline) =>
-      responseSurface.bar.standBox(bar, composer, inline),
+    standBox: (box, inline) => responseSurface.bar.standBox(box, inline),
     floatBar: (bar) => responseSurface.bar.floatBar(bar),
     pressComment: () => responseSurface.bar.pressComment(),
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
     closeOptions: () => responseSurface.bar.closeOptions(),
+    toggleOptions: (method) => responseSurface.bar.toggleOptions(method),
     react: (emoji) => reactions.reactOnBar(emoji),
+    save: (value) => responseSurface.bar.save(value),
+    send: (raw, alternate) => responseSurface.bar.send(raw, alternate),
+    undoStroke: () => responseSurface.bar.undoStroke(),
+    removeDrawing: () => responseSurface.bar.removeDrawing(),
   });
   let targets: ReturnType<typeof createTargetPicker>;
   let drawing: ReturnType<typeof createDrawingController>;
@@ -285,7 +289,6 @@ function createApplication({
   const designMode = createDesignMode({
     refreshAim: () => aim.refreshAim(),
     pageShifted: () => pageGeometry.pageShifted(),
-    syncGeneral: () => floatingPanel.pageComment.sync(),
     composer: {
       showFab: (...args) => responseSurface.showFab(...args),
       openComposer: (...args) => responseSurface.openComposer(...args),
@@ -490,7 +493,6 @@ function createApplication({
   };
   const replyView = {
     actions: threadActions,
-    wireInput,
     landSent,
     landInThread,
   };

@@ -1,5 +1,17 @@
 /* One reply draft and send lifecycle shared by every view of a thread.
 
+   Each surface drawing a thread draws its reply box (`ReplyBox`), a comment box on the
+   thread's reply draft (`reply:<key>`, annotations/composing/comment-field.js), which
+   presents the reply's editing session while it stands (records/editor-sessions.js), so
+   a thread moving from one surface to another, diff seat, margin card or floating
+   panel, carries its caret, undo history and dictation from the box that goes to the
+   one that comes. A surface its thread leaves outside a thread pass, as a seat a widget
+   stops drawing or the floating panel whose thread the page takes, releases its box
+   (`releases`, `releaseReplyIn`), so the next pass continues the reply where the thread
+   now stands (records/thread/presentation.js), and puts back there a user who was
+   writing in it. A surface put away, as a closed margin card's is, waits for the next
+   surface on its thread instead.
+
    A reply send draws its turn in the gesture that makes it. Its provisional result
    masks the words while the user's writing there still owes a refusal; acceptance ends
    that writing, and it begins again when the user comes back to the box or types in it.
@@ -23,46 +35,52 @@
    editing; deliberate Resolve leaves that editing place and closes the editor. Native
    Tab preserves the row's engagement independently of focus.
 
-   Each surface drawing a thread mounts its own `<leaf-text>`, which presents the
-   reply's editing session while it stands, so a thread moving from one surface to
-   another — diff seat, margin card, or floating panel — carries its caret, undo
-   history and dictation from the field that goes to the one that comes. A surface its
-   thread leaves outside a thread pass, as a seat a widget stops drawing or the floating
-   panel whose thread the page takes, releases its box (`release`), so the next pass
-   continues the reply where the thread now stands (records/thread/presentation.js),
-   and puts back there a user who was writing in it. A surface put away, as a closed
-   margin card's is, waits for the next surface on its thread instead. */
-import { REPLY_HINT } from "../../base/voice.js";
+   ↑ from the empty box reaches back to the user's own last words in the thread, to
+   rewrite them where they stand (message-edit.js); the box tells the surface drawing
+   it which message that is (`EditLast`), since only the surface knows where it draws
+   the thread's messages. */
+import { offerAttributes } from "../../lib/controls.js";
 import {
-  draftHasContent,
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {
+  activeDraftRecord,
+  draftAtom,
   isReply,
   loadDraft,
   replyContext,
   saveDraft,
   threadDraft,
 } from "../drafts.js";
-import { mirrorDraft } from "../draft-editors.js";
 import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import { SAY_ROW } from "./selectors.js";
-import { offer } from "../../lib/controls.js";
 import { getService } from "../../base/document-context.js";
 import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { createHeightTransition } from "../../dom/motion.js";
-import { threadKey } from "../../state/thread/model.js";
-import { INPUT_DRAFT } from "../composition-input.js";
+import { createHeightTransition, type HeightTransition } from "../../dom/motion.js";
+import { editable, threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
+import { threadNamed, threadStateAtom } from "./state.js";
+import { ThreadActions } from "./actions.js";
+import {
+  CommentField,
+  type CommentFieldProps,
+} from "../../annotations/composing/comment-field.js";
+import { HintWordsSchema } from "../../annotations/composing/field-frame.js";
 
-import type {
-  Cell,
-  WireInput,
-  InputField,
-  InputOptions,
-  InputSync,
-} from "../composition-input.js";
+import type { InputField } from "../editor-sessions.js";
 import type { createThreadActions } from "./actions.js";
-import type { threadRewrites } from "./message-edit.js";
 import type { ThreadRecord } from "./thread-card.js";
 import type { landInThread, landSent } from "./landing.js";
 
@@ -74,26 +92,8 @@ export type ReplyCommands = {
       options: { attempt: string },
     ) => ReturnType<ReturnType<typeof createThreadActions>["reply"]>;
   };
-  wireInput: WireInput;
   landSent: typeof landSent;
   landInThread: typeof landInThread;
-};
-export type ReplyOptions = Partial<
-  Pick<
-    InputOptions,
-    | "hint"
-    | "hintParts"
-    | "hintLead"
-    | "enters"
-    | "accessibleName"
-    | "busy"
-    | "closed"
-    | "cornerAtRest"
-  >
-> & {
-  onChange?: () => void;
-  editLast?: ReturnType<typeof threadRewrites>["editLast"] | null;
-  sent?: (() => unknown) | null;
 };
 
 const sessions = () => getService(EditorSessions);
@@ -105,9 +105,7 @@ const replyAt = (node: Element | null) => {
 };
 // The reply box a drawing of a thread holds.
 const replyFieldIn = (node: Element | null | undefined) =>
-  node?.querySelector<InputField & { [INPUT_DRAFT]?: InputSync }>(
-    `${SAY_ROW} ${TEXT_FIELD}`,
-  ) ?? null;
+  node?.querySelector<InputField>(`${SAY_ROW} ${TEXT_FIELD}`) ?? null;
 
 // The thread the reply box under `node` draws leaves it for another surface, as the
 // floating panel's does when the page takes its thread.
@@ -158,7 +156,11 @@ export function replyControlDestination(node: Element | null) {
   return (thread: Element | null) => {
     const field = replyFieldIn(thread);
     if (!field) return null;
-    return part === "input" ? field : (field[INPUT_DRAFT]?.button() ?? null);
+    return part === "input"
+      ? field
+      : (field
+          .closest(".lf-compose-seat")
+          ?.querySelector<HTMLElement>("button.lf-compose-submit") ?? null);
   };
 }
 
@@ -192,141 +194,246 @@ export const standsOnPage = (
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
 
-// Native editor construction has one home; cards and package fragments share its draft,
-// input, delivery, and recovery lifetime rather than constructing another one.
-export function createReplyView(
-  key: string,
-  commands: ReplyCommands,
-  {
-    onChange = () => {},
-    editLast = null,
-    hint = () => REPLY_HINT,
-    hintParts = null,
-    hintLead = () => "",
-    enters = () => "",
-    accessibleName = "Reply",
-    busy = () => false,
-    closed = () => false,
-    cornerAtRest = () => true,
-    sent = null,
-  }: ReplyOptions = {},
-) {
-  const draftCtx = replyContext(key);
-  const row = offer("div", "lf-thread-reply");
-  row.classList.add("lf-comment-box");
-  const input = offer(TEXT_FIELD);
-  input.name = "reply";
-  input.setAttribute("data-lf-voice", "leaf");
-  input.value = loadDraft(draftCtx)?.text ?? "";
-  row.append(input);
+// ---------------------------------------------------------------------------
+// The reply box
+// ---------------------------------------------------------------------------
 
-  const shrink = createHeightTransition(row);
-  const read = (cell: Cell<string> | null) =>
-    typeof cell === "function" ? cell(readAtom) : cell;
-  let disposed = false;
-  // The user's own act in this box begins their writing there.
-  const begin = () => {
-    if (disposed || sessions().engaged(draftCtx)) return;
-    sessions().engage(draftCtx);
-    onChange();
-  };
+// The user's own last words in the thread `key` names, which ↑ from its empty reply box
+// rewrites: their latest message with words, none where the words found cannot be
+// rewritten, as a message still sending can't, rather than older words.
+const lastEditable = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const thread = threadNamed(key, get(threadStateAtom));
+    const last = thread?.msgs.findLast(
+      (message) => message.author === "user" && !message.emoji && Boolean(message.text),
+    );
+    return last && editable(last) ? last.id : null;
+  }),
+);
+const LastEditable = UiAtom.family(lastEditable, { name: "ReplyBox.lastEditable" });
+const ReplyDrafts = UiAtom.family(draftAtom, { name: "ReplyBox.draft" });
 
-  const sync = commands.wireInput(input, {
-    hint: () => read(hint) ?? "",
-    hintParts: () => hintParts?.() ?? null,
-    hintLead,
-    enters,
-    accessibleName: () => read(accessibleName) ?? "",
-    busy,
-    closed,
-    cornerAtRest,
-    sends: "send",
-    sendClass: "lf-thread-send",
-    session: draftCtx,
-    // Page, margin, and panel reply boxes are views of one draft, and each follows its
-    // reading (`mirrorDraft`).
-    save: (v) => {
-      saveDraft(draftCtx, v);
-      begin();
-    },
-    // The new turn is drawn above the box, and the send leaves the user on the thread;
-    // the landing shows the turn with the box, read before the send draws.
-    send: (_text, raw, owns) => {
-      const land = sendLanding(input);
-      if (!shrink.active()) shrink.cancel();
-      shrink.capture();
-      // A refusal returns the user to whichever connected view currently holds this
-      // thread's reply box.
-      const back = () => {
-        const shown = sessions().field(draftCtx);
-        const target = input.isConnected ? input : shown?.isConnected ? shown : null;
-        return target && commands.landInThread(target);
-      };
-      if (
-        !sendMessage(
-          draftCtx,
-          owns,
-          (attempt) => commands.actions.reply(key, raw, { attempt }),
-          back,
-        )
-      ) {
+// The row's height, which a send shrinks as its words leave the box: the send captures
+// it as it draws, and the thread plays the shrink once its surface stands the turn it
+// drew (answers.js). Typing in the box puts the shrink away.
+const SHRINK = Symbol("reply shrink");
+type Shrinking = HTMLElement & { [SHRINK]?: HeightTransition };
+/** The shrink of the reply row `row` (the header), where a box stands in it. */
+export const replyShrink = (row: Element | null | undefined) =>
+  (row as Shrinking | null | undefined)?.[SHRINK] ?? null;
+const ShrinksAfterSend = Mount.make("ReplyBox.shrinks", {}, (row: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const shrink = createHeightTransition(row);
+      (row as Shrinking)[SHRINK] = shrink;
+      row.addEventListener("input", shrink.cancel);
+      return shrink;
+    }),
+    (shrink) =>
+      Effect.sync(() => {
         shrink.cancel();
-        return;
-      }
-      commands.landSent(input);
-      if (sent) return sent();
-      land();
+        row.removeEventListener("input", shrink.cancel);
+        delete (row as Shrinking)[SHRINK];
+      }),
+  ).pipe(Effect.as(Component.noop)),
+);
+const RowRef = Renderer.ref<HTMLDivElement>("ReplyBox.row");
+
+// The words go to the reply's draft, which every view of the thread follows.
+const SaveReply = Command.make(
+  "ReplyBox.save",
+  { args: { thread: Schema.String, value: Schema.String } },
+  ({ thread, value }) =>
+    Effect.sync(() => {
+      saveDraft(replyContext(thread), value);
+      return Component.noop;
+    }),
+);
+
+// The new turn is drawn above the box, and the send leaves the user on the thread; the
+// landing shows the turn with the box, read before the send draws, unless the surface
+// lands the send itself, as the floating panel's view does. A refusal returns the user
+// to whichever connected box shows the thread's reply now. Says whether it sent.
+class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
+  args: { thread: Schema.String, raw: Schema.String, landed: Schema.Boolean },
+  success: Schema.Boolean,
+}) {}
+const sendLayer = SendReply.toLayer(
+  Effect.gen(function* () {
+    const { commands } = yield* ThreadActions;
+    const sessions = yield* EditorSessions;
+    return ({ thread, raw, landed }) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const row = Option.getOrNull(yield* refs.lookup(RowRef));
+        const input = row?.querySelector<HTMLElement>(TEXT_FIELD);
+        if (!row || !input) return false;
+        const ctx = replyContext(thread);
+        const land = sendLanding(input);
+        const shrink = replyShrink(row);
+        if (shrink && !shrink.active()) shrink.cancel();
+        shrink?.capture();
+        const back = () => {
+          const shown = sessions.field(ctx);
+          const target = input.isConnected ? input : shown?.isConnected ? shown : null;
+          return target && commands.reply.landInThread(target);
+        };
+        const sent = sendMessage(
+          ctx,
+          () => activeDraftRecord(ctx)?.text === raw,
+          (attempt) => commands.reply.actions.reply(thread, raw, { attempt }),
+          back,
+        );
+        if (!sent) {
+          shrink?.cancel();
+          return false;
+        }
+        commands.reply.landSent(input);
+        if (!landed) land();
+        return true;
+      });
+  }),
+);
+
+const ReplyBoxProps = Schema.Struct({
+  // The thread the box replies to, by its key.
+  thread: Schema.String,
+  // What the box says, where the surface says more than the thread's own words, as the
+  // floating panel's field does (comment-field.js).
+  label: Schema.optional(Schema.String),
+  hint: Schema.String,
+  hintParts: Schema.optional(Schema.NullOr(HintWordsSchema)),
+  hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
+  enters: Schema.optional(
+    Schema.NullOr(
+      Schema.Union([
+        Schema.String,
+        Schema.Struct({ word: Schema.String, keys: Schema.Array(Schema.String) }),
+      ]),
+    ),
+  ),
+  closed: Schema.optional(Schema.Boolean),
+  cornerAtRest: Schema.optional(Schema.Boolean),
+  busy: Schema.optional(Schema.Boolean),
+  // Marks of the surface's on the box's editor (comment-field.js, `marks`).
+  marks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  // Whether the surface lets the thread go on elsewhere as it stops drawing the box, as
+  // a seat a widget stops drawing does (the header).
+  releases: Schema.optional(Schema.Boolean),
+  // Whether the surface lands a send itself (`Sent`), as the floating panel's view does.
+  lands: Schema.optional(Schema.Boolean),
+});
+const ReplyBoxMessage = UiSchema.TaggedEnum({
+  Edited: { value: Schema.String },
+  Sending: { raw: Schema.String },
+  Sent: { sent: Schema.Boolean },
+  Pressed: { command: Schema.String },
+  PressedRest: {},
+  Drafted: {},
+});
+/** What the reply box tells the surface drawing it: its words changed, which moves a
+ *  floating card's frame; ↑ asks to rewrite the user's last message, by its id; a send
+ *  went, for a surface that lands it itself (`lands`); and a press of the press at its
+ *  field's end. */
+export const ReplyBoxEvents = UiSchema.TaggedEnum({
+  Changed: {},
+  EditLast: { id: Schema.String },
+  Sent: {},
+  PressedRest: {},
+});
+
+const ReplyBoxNoDeps = Html.component({
+  name: "ReplyBox",
+  props: ReplyBoxProps,
+  model: Schema.Null,
+  message: ReplyBoxMessage,
+  events: ReplyBoxEvents,
+  reads: {
+    last: { provider: LastEditable, select: (_model, props) => props.thread },
+    draft: {
+      provider: ReplyDrafts,
+      select: (_model, props) => replyContext(props.thread),
+      onChange: () => ReplyBoxMessage.Drafted(),
     },
-    // ↑ from an empty box reaches back to the user's own last words in the thread, to
-    // rewrite them where they stand (`message-edit.js`).
-    keys: {
-      rows: (get, box) => [
+  },
+}).make({
+  init: () => null,
+  update: {
+    Edited: ($, { value }) =>
+      $.run(SaveReply.make({ thread: $.props.thread, value })).emit(
+        ReplyBoxEvents.Changed(),
+      ),
+    Sending: ($, { raw }) =>
+      $.run(
+        SendReply.make({
+          thread: $.props.thread,
+          raw,
+          landed: Boolean($.props.lands),
+        }).pipe(Command.map((sent) => ReplyBoxMessage.Sent({ sent }))),
+      ),
+    Sent: ($, { sent }) => (sent && $.props.lands ? $.emit(ReplyBoxEvents.Sent()) : $),
+    Pressed: ($, { command }) => {
+      const id = $.reads.last;
+      return command === "message.edit.last" && id
+        ? $.emit(ReplyBoxEvents.EditLast({ id }))
+        : $;
+    },
+    PressedRest: ($) => $.emit(ReplyBoxEvents.PressedRest()),
+    Drafted: ($) => $.emit(ReplyBoxEvents.Changed()),
+  },
+  view: (h) => {
+    const props = h.props;
+    const ctx = replyContext(props.thread);
+    const reading = h.reads.draft;
+    const empty = !reading || reading.sending || !reading.text;
+    const field: CommentFieldProps = {
+      draft: ctx,
+      name: "reply",
+      label: props.label ?? "Reply",
+      hint: props.hint,
+      hintParts: props.hintParts ?? null,
+      hintLead: props.hintLead ?? null,
+      enters: props.enters ?? "",
+      closed: Boolean(props.closed),
+      cornerAtRest: props.cornerAtRest ?? true,
+      busy: Boolean(props.busy),
+      sends: "send",
+      sendClass: "lf-thread-send",
+      inThread: true,
+      engages: true,
+      mirrored: true,
+      releases: Boolean(props.releases),
+      ...(props.marks && { marks: props.marks }),
+      // ↑ from an empty box reaches back to the user's own last words in the thread.
+      rows: [
         {
           command: "message.edit.last",
           title: "edit last message",
           keys: ["ArrowUp"],
-          does: box.empty(get) && editLast?.available(get) ? "runs" : "unavailable",
+          does: empty && h.reads.last ? "runs" : "unavailable",
         },
       ],
-      press: () => editLast?.open(),
-    },
-  });
-
-  sync();
-
-  // Only a press on the editor itself begins writing; slotted field-end presses (such
-  // as Show on page or Undo) live as light-DOM children of `input` and begin nothing.
-  const pressed = (event: PointerEvent) => {
-    if (event.target === input && !sync.closed(readAtom)) begin();
-  };
-  const stopMirror = mirrorDraft(input, sync, draftCtx, {
-    retained: true,
-    mirrored: true,
-    onChange: (value) => {
-      // A provisional send masks words; only settlement ends the user's writing.
-      // Refusal restores the same generation unless the user already put it away.
-      if (value === null && !draftHasContent(draftCtx)) dismissContext(draftCtx);
-      onChange();
-    },
-  });
-  input.addEventListener("pointerdown", pressed);
-  input.addEventListener("input", shrink.cancel);
-
-  return {
-    node: row,
-    input,
-    playShrink: () => shrink.play({ durationToken: "--lf-motion-fold" }),
-    cancelShrink: shrink.cancel,
-    // Paint the box again where what its `hint` reads has changed.
-    sync: () => sync(),
-    release: () => sessions().release(draftCtx, input),
-    dispose: () => {
-      if (disposed) return;
-      disposed = true;
-      shrink.cancel();
-      stopMirror();
-      input.removeEventListener("pointerdown", pressed);
-      input.removeEventListener("input", shrink.cancel);
-    },
-  };
-}
+    };
+    return h.div
+      .attrs(offerAttributes("div", "lf-thread-reply lf-comment-box"))
+      .ref(RowRef)
+      .onMount(ShrinksAfterSend({}))
+      .children(
+        CommentField(h, {
+          key: ctx,
+          props: field,
+          onEmit: {
+            Edited: ({ value }) => ReplyBoxMessage.Edited({ value }),
+            RequestedSend: ({ raw }) => ReplyBoxMessage.Sending({ raw }),
+            PressedKey: ({ command }) => ReplyBoxMessage.Pressed({ command }),
+            PressedRest: () => ReplyBoxMessage.PressedRest(),
+            RequestedUndoStroke: () => undefined,
+            RequestedRemoveDrawing: () => undefined,
+          },
+        }),
+      );
+  },
+});
+/** A thread's reply box, keyed by the thread: `ReplyBox(h, { key: thread, props:
+ *  { thread, hint, ... }, onEmit })` (the header). */
+export const ReplyBox = Component.provide(ReplyBoxNoDeps, [sendLayer]);

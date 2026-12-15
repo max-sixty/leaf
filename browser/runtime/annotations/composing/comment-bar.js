@@ -45,9 +45,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { connectOwner } from "../../dom/arrivals.js";
-import { move } from "../../dom/dom-move.js";
-import { keeps } from "../../lib/keeps.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import {                createStateAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
@@ -56,10 +53,10 @@ import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 import { contents, noop } from "../../lib/effect-helpers.js";
 import { PRESS } from "../../lib/keys.js";
-import { pressAttributes } from "../../lib/controls.js";
+import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { annotationMode, offlineInteractive } from "../../state/context.js";
 import { actionSvg } from "../../lib/icon-paths.js";
-import { TitleWhereCut } from "../../lib/tooltip.js";
+import { TitleWhereCut, tooltip } from "../../lib/tooltip.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
@@ -83,7 +80,20 @@ import {
   stepFocus,
 } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
-import { alike, composerCtx, draftsAtom } from "../../records/drafts.js";
+import {
+  alike,
+  commentContext,
+  composerCtx,
+  draftsAtom,
+} from "../../records/drafts.js";
+import { exactTarget } from "../../readings/resolved-target.js";
+import { CommentField } from "./comment-field.js";
+import { drawingThumbnail } from "./drawing-context.js";
+
+
+/** The comment's editing session, which the composer keeps whatever passage the box
+ *  stands on (selection.js; records/editor-sessions.js). */
+export const COMMENT_SESSION = commentContext("");
 
 // ---------------------------------------------------------------------------
 // What the comment holds
@@ -250,6 +260,18 @@ const BarReading = Schema.Struct({
   ),
   // Whether the margin raised its reactions for the target (reactions.js).
   raised: Schema.Boolean,
+  // The comment's field (comment-field.js): the draft it writes, the passage's, and
+  // what it says and sends, which the draft's mode decides; why it takes no picture,
+  // as a suggestion takes none; and the second send an outlet's hold offers, which a
+  // suggestion and a drawing's comment hold nothing with (`$events`, comment).
+  field: Schema.Struct({
+    draft: Schema.String,
+    label: Schema.String,
+    hint: Schema.String,
+    sends: Schema.String,
+    refusesMedia: Schema.NullOr(Schema.String),
+    alternate: Schema.NullOr(Schema.String),
+  }),
 });
 
 
@@ -282,6 +304,9 @@ const readBar = (get          )             => {
   const draft = composerDraft(get);
   const open = draft.open;
   const label = anchor ? targetName(get, anchor, draft.about) : "";
+  // The box is named for the target of the draft it writes, which stands while the
+  // user's location moves on to another target.
+  const named = draft.anchor ? targetName(get, draft.anchor, draft.about) : label;
   // The quote says the open draft's target; the page shows a target it finds, unless the
   // comment is about the interface.
   const quoted =
@@ -310,9 +335,49 @@ const readBar = (get          )             => {
         }
       : null,
     raised: get(marginRaise.atom) !== null,
+    field: {
+      draft: composerCtx(draft.anchor),
+      label: named ? `Comment on ${named}` : "Comment",
+      hint: get(suggesting.atom)
+        ? "Replacement text"
+        : draft.about
+          ? "Comment on the interface…"
+          : COMMENT_HINT,
+      sends: get(suggesting.atom) ? "suggest" : "comment",
+      refusesMedia: get(suggesting.atom)
+        ? "Images can be added to comments, not replacement text"
+        : null,
+      alternate:
+        get(suggesting.atom) || draft.drawing
+          ? null
+          : (get(commentSeatAtom)?.hold ?? null),
+    },
   };
 };
 const barAtom = Atom.make(readBar).pipe(Atom.withEquality(Equal.equals));
+
+// The comment's drawing as its field's shelf draws it: a thumbnail of the ink over the
+// page behind it, made once for each drawing and target (drawing-context.js,
+// `drawingThumbnail`), which says how far it has got with the page as it settles. Each
+// new picture carries a number of its own, so a reader of the shelf tells its ink from
+// the last picture's.
+let thumbnails = 0;
+const drawingShelf = Atom.make((get)                      => {
+  const drawing = get(pendingDrawing.atom);
+  if (!drawing) return null;
+  const anchor = get(pendingAnchor.atom);
+  const target = anchor ? exactTarget(resolveAnchor(anchor)) : null;
+  const made               = {
+    strokes: drawing.strokes.length,
+    context: "pending",
+    canvas: drawingThumbnail(drawing, target, (context, detail) =>
+      get.setSelf({ ...made, context, ...(detail && { detail }) }),
+    ),
+  };
+  (made.canvas               ).dataset.lfDrawingVersion = String(++thumbnails);
+  return made;
+});
+const DrawingShelf = UiAtom.share(drawingShelf, { name: "CommentBar.drawing" });
 const CommentBarReading = UiAtom.share(barAtom, {
   name: "CommentBar",
   schema: BarReading,
@@ -362,90 +427,165 @@ export class CommentBox extends Context.Service
 
 
 
+
+
+
+
+
+
  ()("leaf/CommentBox") {}
 
-const Press = Schema.Literals(["comment", "rest", "suggest", "react", "close-options"]);
+const Press = Schema.Literals([
+  "comment",
+  "rest",
+  "suggest",
+  "react",
+  "close-options",
+  "options",
+  "save",
+  "send",
+  "alternate",
+  "undo-stroke",
+  "remove-drawing",
+]);
 class PressBar extends Command.Service          ()("CommentBar.press", {
-  args: { press: Press, emoji: Schema.String },
+  args: { press: Press, words: Schema.String },
 }) {}
 const pressLayer = PressBar.toLayer(
   Effect.gen(function* () {
     const box = yield* CommentBox;
-    return ({ press, emoji }) =>
+    return ({ press, words }) =>
       Effect.sync(() => {
         if (press === "comment") box.pressComment();
         else if (press === "rest") box.pressRest();
         else if (press === "suggest") box.pressSuggest();
         else if (press === "close-options") box.closeOptions();
-        else box.react(emoji);
+        else if (press === "options") box.toggleOptions(words                         );
+        else if (press === "save") box.save(words);
+        else if (press === "send" || press === "alternate")
+          box.send(words, press === "alternate");
+        else if (press === "undo-stroke") box.undoStroke();
+        else if (press === "remove-drawing") box.removeDrawing();
+        else box.react(words);
       });
   }),
 );
-const pressing = (press                   , emoji = "") =>
-  PressBar.make({ press, emoji });
+const pressing = (press                   , words = "") =>
+  PressBar.make({ press, words });
 
 // ---------------------------------------------------------------------------
 // The bar's own nodes
 // ---------------------------------------------------------------------------
 
-// The bar's comment box (selection.js, `standBox`), which stands on its composer: the
-// field the composer wires, with Other responses' trigger beside its words, holding
-// what the comment held as the last box went. The floating bar's field waits outside the
-// page until the composer first opens, since a field the page holds builds its frame: a
-// page whose composer never opens builds none. The trigger follows whether its options
-// stand, would open, and stand open.
-const ComposerField = Mount.make(
-  "CommentBar.field",
-  {
-    args: {
-      inline: Schema.Boolean,
-      open: Schema.Boolean,
-      trigger: Schema.Struct({ hidden: Schema.Boolean, disabled: Schema.Boolean }),
-      expanded: Schema.Boolean,
-    },
-  },
+// The bar's comment box stands on its composer while the composer is open: the
+// comment's field (comment-field.js), with Other responses' trigger beside its words,
+// which takes up what the comment held as the last box went, as it presents the
+// comment's editing session. An outlet judges whether it takes the box as the box comes
+// to it, and one that turns it away leaves it at its home (surface.js, `admits`); one
+// that takes it stands it for those waiting on where the box is, and the composer takes
+// the user into it where they were writing in the last (selection.js, `standBox`).
+const StandBox = Mount.make(
+  "CommentBar.standBox",
+  { args: { inline: Schema.Boolean, draft: Schema.NullOr(Schema.String) } },
   (composer             , args, changes) =>
     Effect.gen(function* () {
       const box = yield* CommentBox;
       const bar = composer.closest             (".lf-fab-bar") ?? composer;
-      // An outlet judges whether it takes the box as the box comes to it, and one that
-      // turns it away leaves it at its home (surface.js, `admits`).
       if (args.inline && !box.admits(bar)) {
         box.refuseSeat(bar);
         return Component.noop;
       }
-      const stood = yield* Effect.acquireRelease(
-        Effect.sync(() => box.standBox(bar, args.open ? composer : null, args.inline)),
-        ({ go }) => Effect.sync(go),
-      );
-      // A field wired out of the page draws its frame as it connects, which its seat's
-      // arrival says at once rather than at the next batch, so it stands drawn as the
-      // composer opens (dom/arrivals.js).
-      const seat = stood.box.sync.composition().frame;
-      const place = () => {
-        if (seat.parentNode !== composer) {
-          move(composer, seat, null);
-          connectOwner(seat);
-        }
-        stood.placed();
+      let stood                                            = null;
+      const stand = (draft               ) => {
+        const input = draft
+          ? composer.querySelector                      (
+              `:scope ${COMMENT_FIELD_EDITOR}`,
+            )
+          : null;
+        const trigger = composer.querySelector             (".lf-response-trigger");
+        if (stood?.input === input) return;
+        stood?.go();
+        stood = null;
+        if (!input || !trigger) return;
+        const { placed, go } = box.standBox({ bar, input, trigger }, args.inline);
+        stood = { input, go };
+        placed();
       };
-      const { trigger } = stood.box;
-      const paint = ({ trigger: { hidden, disabled }, expanded }             ) => {
-        keeps(trigger, "hidden", hidden ? "" : null);
-        keeps(trigger, "aria-disabled", disabled ? "true" : null);
-        keeps(trigger, "aria-expanded", String(expanded));
-      };
-      if (args.open) place();
-      paint(args);
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          if (next.open) place();
-          paint(next);
-        }),
-      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => stood?.go()));
+      stand(args.draft);
+      yield* Stream.runForEach(changes, ({ draft }) => Effect.sync(() => stand(draft)));
       return Component.noop;
     }),
 );
+const COMMENT_FIELD_EDITOR = "leaf-text";
+
+// The comment's field (comment-field.js), keyed by the passage's draft, in the comment's
+// editing session, which the composer keeps for the page's life, so the field each bar
+// draws takes up the caret and history the last held (selection.js, `standBox`): what
+// the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
+// beside its words, which follows whether its options stand, would open, and stand
+// open. It is the field Other responses stand over and hand focus back to
+// (`COMMENT_FIELD`, Dialog's `finalFocus`), described by the quote it is about.
+const field = (h   , bar            , drawing                     ) =>
+  CommentField(h, {
+    key: bar.field.draft,
+    props: {
+      draft: bar.field.draft,
+      session: COMMENT_SESSION,
+      name: "comment",
+      label: bar.field.label,
+      hint: bar.field.hint,
+      sends: bar.field.sends,
+      refusesMedia: bar.field.refusesMedia,
+      alternate: bar.field.alternate,
+      drawing,
+      marks: {
+        id: COMMENT_FIELD,
+        class: "lf-ui lf-response-control lf-fab-input",
+        "aria-describedby": COMPOSER_QUOTE,
+        "data-final-focus": RESPONSE_OPTIONS,
+      },
+    },
+    onEmit: {
+      Edited: ({ value }) => BarMessage.Edited({ value }),
+      RequestedSend: ({ raw, alternate }) => BarMessage.Sending({ raw, alternate }),
+      PressedKey: () => undefined,
+      PressedRest: () => undefined,
+      RequestedUndoStroke: () => BarMessage.UndidStroke(),
+      RequestedRemoveDrawing: () => BarMessage.RemovedDrawing(),
+    },
+    slots: {
+      trailing: actionPress(
+        h,
+        "symbol",
+        "lf-response-trigger",
+        "Other responses",
+        { key: "trigger", action: "more" },
+        (press) =>
+          press
+            .attr("data-lf-disc", "")
+            // The kit's popover takes a press on the control naming it as its
+            // trigger's, not a press outside it.
+            .attr("aria-controls", RESPONSE_OPTIONS)
+            .attr("aria-expanded", bar.optionsOpen !== null ? "true" : "false")
+            .attr("hidden", bar.trigger.hidden ? "" : undefined)
+            .attr("aria-disabled", bar.trigger.disabled ? "true" : undefined)
+            .on(
+              "click",
+              ({ pointerType }) =>
+                BarMessage.PressedTrigger({
+                  method:
+                    pointerType === ""
+                      ? "keyboard"
+                      : pointerType === "touch" || pointerType === "pen"
+                        ? pointerType
+                        : "mouse",
+                }),
+              { preventDefault: "always" },
+            ),
+      ),
+    },
+  });
 
 // The floating bar, which the overlay places beside its target while it stands.
 const FloatingPlace = Mount.make("CommentBar.float", {}, (bar             ) =>
@@ -470,6 +610,13 @@ const BarMessage = UiSchema.TaggedEnum({
   PressedReaction: { emoji: Schema.String },
   ClosedOptions: {},
   PressedOptionKey: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+  // The ⋯ in the field, pressed by the pointer or key it names.
+  PressedTrigger: { method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]) },
+  // The field's words and its sends and the drawing's presses in its shelf.
+  Edited: { value: Schema.String },
+  Sending: { raw: Schema.String, alternate: Schema.Boolean },
+  UndidStroke: {},
+  RemovedDrawing: {},
 });
 
 
@@ -488,13 +635,15 @@ const keepsFocus = { preventDefault: "always" }         ;
 // Comment, Suggest and the reactions change vocabulary without each inventing a button
 // shape (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own
 // actions their symbol (icon-paths.js, `ACTIONS`), followed by the label unless the
-// action is collapsed, whose label is only its accessible name and its tooltip.
+// action is collapsed, whose label is only its accessible name and the name Leaf's
+// tooltip says (`collapsed`). A reaction says no more than its emoji, which the
+// maintainer chose to leave to the user and the agent to read (browser/AGENTS.md,
+// "Controls are few and quiet").
 const responsePress = (h   , cls        , face      ) =>
   h.button
     .attrs(pressAttributes("response", `${cls} lf-response-action`))
     .attr("data-lf-behavior", face.behavior ?? "action")
     .attr("aria-label", face.label)
-    .attr("title", face.collapse ? face.label : undefined)
     .children(
       face.action
         ? actionSvg(h, face.action, "lf-action-icon")
@@ -641,7 +790,7 @@ const CommentBarNoDeps = Html.component({
   props: Schema.Struct({ surface: Schema.Literals(["floating", "panel", "inline"]) }),
   model: Schema.Null,
   message: BarMessage,
-  reads: { bar: CommentBarReading },
+  reads: { bar: CommentBarReading, drawing: DrawingShelf },
 }).make({
   init: () => null,
   update: {
@@ -650,6 +799,14 @@ const CommentBarNoDeps = Html.component({
     PressedSuggest: ($) => $.run(pressing("suggest")),
     PressedReaction: ($, { emoji }) => $.run(pressing("react", emoji)),
     ClosedOptions: ($) => $.run(pressing("close-options")),
+    // Other responses open by the ⋯ only where they would (`responseOffer`).
+    PressedTrigger: ($, { method }) =>
+      $.reads.bar.trigger.disabled ? $.model : $.run(pressing("options", method)),
+    Edited: ($, { value }) => $.run(pressing("save", value)),
+    Sending: ($, { raw, alternate }) =>
+      $.run(pressing(alternate ? "alternate" : "send", raw)),
+    UndidStroke: ($) => $.run(pressing("undo-stroke")),
+    RemovedDrawing: ($) => $.run(pressing("remove-drawing")),
     // A digit presses its reaction as a pointer would, and an arrow steps on.
     PressedOptionKey: ($, { command, binding }) => {
       if (command === "response.close") return $.run(pressing("close-options"));
@@ -692,25 +849,20 @@ const CommentBarNoDeps = Html.component({
         .class("lf-ui lf-composer")
         .attr("id", COMPOSER)
         .attr("data-lf-open", bar.open ? "" : undefined)
-        .onMount(
-          ComposerField({
-            inline,
-            open: bar.open,
-            trigger: bar.trigger,
-            expanded: bar.optionsOpen !== null,
-          }),
-        )
+        .onMount(StandBox({ inline, draft: bar.open ? bar.field.draft : null }))
         .children(
-          // Never shown: the words the field's description reads (selection.js,
-          // `standBox`). lf-ui on the element itself, since "which section is this in"
-          // is asked as `[id]:not(.lf-ui)` of the element rather than of its
-          // ancestors.
+          // Never shown: the words the field's description reads (`field`). lf-ui on
+          // the element itself, since "which section is this in" is asked as
+          // `[id]:not(.lf-ui)` of the element rather than of its ancestors.
           h.blockquote
             .key("quote")
             .class(bar.quote.quiet ? "lf-ui lf-quiet" : "lf-ui")
             .attr("id", COMPOSER_QUOTE)
             .attr("hidden", "")
             .children(bar.quote.words),
+          // The box stays drawn, unshown, while the composer is put away, so the draft
+          // the user comes back to is the box they left.
+          field(h, bar, h.reads.drawing),
         ),
       responsePress(h, "lf-fab", {
         action: "comment",
@@ -782,14 +934,20 @@ const CommentBarNoDeps = Html.component({
                 )
                 .children(
                   optionKeys(h, reactions),
-                  responsePress(h, "lf-fab-suggest", {
-                    action: bar.suggest.suggesting ? "comment" : "suggest",
-                    label: bar.suggest.suggesting ? "Comment" : "Suggest",
-                    collapse: true,
-                  })
-                    .key("suggest")
-                    .attr("hidden", bar.suggest.offered ? undefined : "")
-                    .on("click", BarMessage.PressedSuggest()),
+                  tooltip(
+                    h,
+                    responsePress(h, "lf-fab-suggest", {
+                      action: bar.suggest.suggesting ? "comment" : "suggest",
+                      label: bar.suggest.suggesting ? "Comment" : "Suggest",
+                      collapse: true,
+                    })
+                      .attr("hidden", bar.suggest.offered ? undefined : "")
+                      .on("click", BarMessage.PressedSuggest()),
+                    {
+                      key: "suggest",
+                      name: bar.suggest.suggesting ? "Comment" : "Suggest",
+                    },
+                  ),
                   reactions
                     ? h.span
                         .key("reactions")

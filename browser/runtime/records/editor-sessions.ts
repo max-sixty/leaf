@@ -36,7 +36,9 @@
    words the box already holds does begin it, since those words are the user's draft. A
    press away from the box ends it, and stops its dictation, except a press within the
    thread whose reply it is, as on the thread's controls and messages, and a drag into or
-   out of the box; its owner ends it too, as settlement and Resolve do (`end`). Thread
+   out of the box; the draft it writes settling ends it, as a send's acceptance does,
+   though not the send itself, which a refusal may still give back; and its owner ends
+   it, as Resolve does (`end`). Thread
    presentation reads engagement (`engagedAtom`, records/thread/replies.js,
    `replyIsEditing`). */
 import {
@@ -62,19 +64,37 @@ import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { Notifications } from "../transport/notifications.js";
-import type { InputField } from "./composition-input.js";
 import type { createDictation } from "./dictation.js";
-import { scopedMediaUrl } from "./media.js";
+import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
+import { activeDraftRecord, draftAtom, draftHasContent, saveDraft } from "./drafts.js";
 import { THREAD, threadPart } from "./thread/selectors.js";
+
+/** What a field holds as data another field takes up: its words, with whatever else its
+ *  kind keeps, as `<leaf-text>` keeps its caret and undo history
+ *  (annotations/composing/text-field.js, `FieldHeld`). */
+export type HeldField = { readonly text: string };
+/** A field presenting a session, a `leaf-text` (annotations/composing/text-field.js), by
+ *  what a session reads of it and does to it. */
+type OwnerStep = (host: HTMLElement) => void;
+export type InputField = HTMLElement & {
+  value: string;
+  edit: (text: string) => void;
+  record: (undo: OwnerStep, redo: OwnerStep) => void;
+  restartHistory?(): void;
+  readonly held?: HeldField;
+  adopt?(held: HeldField): void;
+};
 
 /** What a session is keyed by: a draft's or the comment box's name, or the field that
  *  names none. */
 export type SessionKey = string | InputField;
-/** A field presenting a session: the field, and how it puts on its draft the pictures
- *  an upload brought, as a step of the box's history, showing the newest while the
- *  user's word on seeing it stands (`mayReveal`). */
+/** A field presenting a session: the field, the draft it writes, which an error about
+ *  an upload into it is about (transport/errors.js), and how it puts on its draft the
+ *  pictures an upload brought, as a step of the box's history, showing the newest while
+ *  the user's word on seeing it stands (`mayReveal`). */
 export type SessionField = Readonly<{
   field: InputField;
+  draft: string | null;
   land: (paths: readonly string[], mayReveal: () => boolean) => void;
 }>;
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
@@ -93,6 +113,22 @@ export const IDLE_SESSION: SessionReading = Object.freeze({
   uploading: false,
   dictation: Object.freeze({ phase: "idle", status: "", failure: null }),
 });
+/** What the fields of the session `key` show of it (`SessionReading`), which a view
+ *  follows through `get` and the sessions alone write: idle while none is open. Each
+ *  stays in the registry for the document's life, as the reading of a draft does
+ *  (drafts.js, `draftAtom`). */
+export const sessionAtom = Atom.family((_key: string) =>
+  Atom.make<SessionReading>(IDLE_SESSION).pipe(
+    Atom.keepAlive,
+    Atom.withEquality(
+      (a: SessionReading, b: SessionReading) =>
+        a.uploading === b.uploading &&
+        a.dictation.phase === b.dictation.phase &&
+        a.dictation.status === b.dictation.status &&
+        a.dictation.failure === b.dictation.failure,
+    ),
+  ),
+);
 
 /** The attribute naming the session a box or its Send belongs to. */
 export const SESSION = "data-lf-session";
@@ -112,10 +148,10 @@ type Dictation = {
   // Why the recognizer couldn't load, which stands until the user edits.
   failure: string;
   generation: number;
-  // Whether the recognizer is writing its words into the field now.
-  writing: boolean;
-  // The words it last wrote, which it reads where no field shows the session.
+  // The words it last wrote, which it reads where no field shows the session, and
+  // whether no field took them in, which the next to present the session does.
   words: string;
+  unwritten: boolean;
   stopRevision: (() => void) | null;
 };
 type Session = {
@@ -127,6 +163,9 @@ type Session = {
   in: boolean;
   // Its field let its thread go on elsewhere (`release`) rather than being put away.
   released: boolean;
+  // The steps an owner recorded in the history of a draft no field showed yet
+  // (`record`), which the field that comes to show it takes up.
+  steps: { draft: string; undo: OwnerStep; redo: OwnerStep }[];
   // How many owners keep it (`keep`).
   keeps: number;
   upload: { moved: boolean } | null;
@@ -159,17 +198,21 @@ export type EditorSessionsService = Readonly<{
   /** Upload `images` and land them in the field presenting the session once they have
    *  all arrived; the promise says whether they landed. */
   upload: (key: SessionKey, images: readonly Blob[]) => Promise<boolean>;
-  /** Another draft comes to the session's field: its dictation stops, and an upload
-   *  running in it lands nowhere. */
+  /** Another draft comes to the session's field, or its own as another tab left it: its
+   *  history starts there, its dictation stops, and an upload running in it lands
+   *  nowhere. */
   arrive: (key: SessionKey) => void;
-  /** Start dictating into `field`, which comes to present the session, stop the
-   *  dictation running in it, or cancel one still starting. */
-  dictate: (key: SessionKey, field: InputField) => Promise<void>;
+  /** A step in the history of the draft `draft`, which changes something beside its
+   *  words, as a drawing does: taking it back calls `undo`, redoing it `redo`. It goes
+   *  into the field showing the draft, or the next field that comes to. */
+  record: (key: SessionKey, draft: string, undo: OwnerStep, redo: OwnerStep) => void;
+  /** Start dictating into `field`, which comes to present the session, else into the
+   *  field presenting it, stop the dictation running in it, or cancel one still
+   *  starting. */
+  dictate: (key: SessionKey, field?: InputField) => Promise<void>;
   /** The user edited the session's words, which stops its dictation. */
   dictationEdited: (key: SessionKey) => void;
   cancelDictation: (key: SessionKey) => void;
-  /** Whether the session's dictation is writing its words into the field now. */
-  dictationWriting: (key: SessionKey) => boolean;
 }>;
 
 export class EditorSessions extends Context.Service<
@@ -197,6 +240,7 @@ export class EditorSessions extends Context.Service<
                 last: null,
                 in: false,
                 released: false,
+                steps: [],
                 keeps: 0,
                 upload: null,
                 dictation: {
@@ -204,8 +248,8 @@ export class EditorSessions extends Context.Service<
                   loading: false,
                   failure: "",
                   generation: 0,
-                  writing: false,
                   words: "",
+                  unwritten: false,
                   stopRevision: null,
                 },
               };
@@ -217,6 +261,8 @@ export class EditorSessions extends Context.Service<
                 cancelDictation(session);
                 live.delete(session.key);
                 invalidateKeys([session.key]);
+                if (typeof session.key === "string")
+                  registry.set(sessionAtom(session.key), IDLE_SESSION);
               }),
           ),
       });
@@ -251,23 +297,37 @@ export class EditorSessions extends Context.Service<
       const presenting = (session: Session) => session.fields.at(-1) ?? null;
       // A field coming to present the session takes up what the field that presented it
       // held, where it shows the same words, as a draft saved meanwhile from another tab
-      // would not.
-      const carry = (from: InputField, to: InputField) => {
-        if (from === to) return;
-        const held = from.held;
-        if (held && held.text === to.value) to.adopt?.(held);
+      // would not; a field another draft came to (`arrive`) holds a history started
+      // afresh. Words a dictation heard while no field showed the session go into the
+      // field that comes, as the field's own edit, which its owner saves, and so do the
+      // steps its owner recorded for its draft meanwhile.
+      const carry = (session: Session, from: SessionField | null, to: SessionField) => {
+        if (from && from !== to) {
+          const held = from.field.held;
+          if (held && held.text === to.field.value) to.field.adopt?.(held);
+        }
+        const { dictation } = session;
+        if (dictation.unwritten) {
+          dictation.unwritten = false;
+          to.field.edit(dictation.words);
+        }
+        for (const { draft, undo, redo } of session.steps.splice(0))
+          if (draft === to.draft) to.field.record(undo, redo);
       };
       const present = (session: Session, field: SessionField) => {
         const at = session.fields.indexOf(field);
         if (at >= 0 && at === session.fields.length - 1) return;
-        const from = presenting(session) ?? session.last;
-        if (from) carry(from.field, field.field);
+        carry(session, presenting(session) ?? session.last, field);
         if (at >= 0) session.fields.splice(at, 1);
         session.fields.push(field);
         session.last = field;
         session.released = false;
       };
-      const publish = (session: Session) => invalidateKeys([session.key]);
+      const publish = (session: Session) => {
+        invalidateKeys([session.key]);
+        if (typeof session.key === "string")
+          registry.set(sessionAtom(session.key), readingOf(session));
+      };
 
       const attach = (key: SessionKey, field: SessionField) => {
         const holder = `field:${++holds}`;
@@ -304,12 +364,13 @@ export class EditorSessions extends Context.Service<
               (listening) =>
                 Effect.sync(() => {
                   listening.abort();
+                  // Only the field presenting the session hands it on.
+                  const handsOn = presenting(session) === field;
                   const at = session.fields.indexOf(field);
                   if (at >= 0) session.fields.splice(at, 1);
-                  // Only the field presenting the session hands it on.
                   const next = presenting(session);
-                  if (session.last === field && next) {
-                    carry(field.field, next.field);
+                  if (handsOn && next) {
+                    carry(session, field, next);
                     session.last = next;
                     session.released = false;
                   }
@@ -326,19 +387,28 @@ export class EditorSessions extends Context.Service<
       const engage = (key: string) =>
         runHolder(
           engagement(key),
-          holding(key, () =>
+          holding(key, (session) =>
             Effect.acquireRelease(
-              Effect.sync(() =>
-                registry.update(engagements, (keys) => new Set(keys).add(key)),
-              ),
-              () =>
-                Effect.sync(() =>
+              Effect.sync(() => {
+                registry.update(engagements, (keys) => new Set(keys).add(key));
+                // Settled, not sent: a send masks the words and leaves them the
+                // draft's, since a refusal gives them back.
+                return registry.subscribe(draftAtom(key), (reading) => {
+                  if (reading === null && !draftHasContent(key)) {
+                    end(key);
+                    cancelDictation(session);
+                  }
+                });
+              }),
+              (stop) =>
+                Effect.sync(() => {
+                  stop();
                   registry.update(engagements, (keys) => {
                     const next = new Set(keys);
                     next.delete(key);
                     return next;
-                  }),
-                ),
+                  });
+                }),
             ).pipe(Effect.andThen(Effect.never)),
           ),
           { onlyIfMissing: true },
@@ -409,7 +479,7 @@ export class EditorSessions extends Context.Service<
                   }),
               );
               const subject = () =>
-                (presenting(session) ?? session.last)?.field ?? null;
+                (presenting(session) ?? session.last)?.draft ?? null;
               const paths = yield* Effect.tryPromise({
                 try: () => Promise.all(images.map((image) => uploadMedia(image))),
                 catch: (error) => error,
@@ -443,9 +513,21 @@ export class EditorSessions extends Context.Service<
                 );
                 return false;
               }
-              const field = presenting(session) ?? session.last;
-              if (!field) return false;
-              field.land(paths, mayReveal);
+              // The box presenting the session takes them as a step of its history;
+              // where none stands, as once a card holding the box has closed, they go
+              // on the draft the last box wrote, beside what it holds there.
+              const field = presenting(session);
+              const draft = session.last?.draft ?? null;
+              if (field) field.land(paths, mayReveal);
+              else if (draft) {
+                const record = activeDraftRecord(draft);
+                const { text, paths: held } = readAttachedMedia(record?.text ?? "");
+                saveDraft(
+                  draft,
+                  writeAttachedMedia(text, [...held, ...paths]),
+                  record?.payload,
+                );
+              } else return false;
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -459,6 +541,20 @@ export class EditorSessions extends Context.Service<
         if (!session) return;
         cancelDictation(session);
         if (session.upload) session.upload.moved = true;
+        session.steps.length = 0;
+        for (const { field } of session.fields) field.restartHistory?.();
+        if (session.last && !session.fields.includes(session.last)) session.last = null;
+      };
+      const record = (
+        key: SessionKey,
+        draft: string,
+        undo: OwnerStep,
+        redo: OwnerStep,
+      ) => {
+        const session = live.get(key);
+        const shown = session && presenting(session);
+        if (shown?.draft === draft) shown.field.record(undo, redo);
+        else session?.steps.push({ draft, undo, redo });
       };
 
       // ---------- dictation ----------
@@ -497,10 +593,12 @@ export class EditorSessions extends Context.Service<
         dictation.recognizer?.cancel();
         if (dirty) changed(session);
       }
-      const dictate = async (key: SessionKey, from: InputField) => {
+      const dictate = async (key: SessionKey, from?: InputField) => {
         const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
         const session = live.get(key);
-        const pressed = session?.fields.find(({ field }) => field === from);
+        const pressed = from
+          ? session?.fields.find(({ field }) => field === from)
+          : session && presenting(session);
         if (!Recognition || !session || !pressed) return;
         present(session, pressed);
         const field = shown(session);
@@ -543,13 +641,9 @@ export class EditorSessions extends Context.Service<
             write: (words) => {
               dictation.words = words;
               const into = shown(session);
+              dictation.unwritten = !into;
               if (!into) return;
-              dictation.writing = true;
-              try {
-                into.edit(words);
-              } finally {
-                dictation.writing = false;
-              }
+              into.edit(words);
             },
             changed: () => changed(session),
             announce: (news) => notifications.announce(news),
@@ -573,10 +667,7 @@ export class EditorSessions extends Context.Service<
       };
       window.addEventListener("pagehide", stopAll);
 
-      const reading = (get: AtomRead, key: SessionKey): SessionReading => {
-        followKeys(get, [key]);
-        const session = live.get(key);
-        if (!session) return IDLE_SESSION;
+      function readingOf(session: Session): SessionReading {
         const { dictation } = session;
         const now = phase(session);
         if (
@@ -598,6 +689,11 @@ export class EditorSessions extends Context.Service<
               : (dictation.recognizer?.failure?.error ?? null),
           },
         };
+      }
+      const reading = (get: AtomRead, key: SessionKey): SessionReading => {
+        followKeys(get, [key]);
+        const session = live.get(key);
+        return session ? readingOf(session) : IDLE_SESSION;
       };
 
       yield* Effect.addFinalizer(() =>
@@ -654,11 +750,11 @@ export class EditorSessions extends Context.Service<
         arrive,
         dictate,
         dictationEdited,
+        record,
         cancelDictation: (key) => {
           const session = live.get(key);
           if (session) cancelDictation(session);
         },
-        dictationWriting: (key) => Boolean(live.get(key)?.dictation.writing),
       };
     }),
   );

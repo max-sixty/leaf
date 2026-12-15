@@ -25,8 +25,10 @@ play several animations in sync.
 Give the playground room to work (`data-width="available"` or a workspace).
 The surrounding `lf-group` asks the question. Put controls beside what
 they change. Shared controls in a direct `<aside>` stay in view with the
-actions, on the right by default or above a full-width comparison with
-`controls="toolbar"`. For a full-width surface of your own, put controls,
+actions: on the right, or in a row above a preview too wide to stand beside
+them. `controls="toolbar"` keeps them in a Choice header above the preview
+at every width. A preview that adapts to its width with `@container` gives
+itself a container. For a full-width surface of your own, put controls,
 preview and a submit button together in the body of the playground.
 
 Let the reader compare alternatives together and inspect one closely.

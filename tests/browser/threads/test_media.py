@@ -101,13 +101,10 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
     viewer = page.get_by_role("dialog", name="Image preview")
     expect(viewer).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption")).to_be_hidden()
-    original = viewer.get_by_role("link", name="Original")
-    box = original.bounding_box()
-    assert min(box["width"], box["height"]) >= 44 - 0.5, box
     neighbours = viewer.locator(".lf-media-viewer-actions > *")
     boxes = [node.bounding_box() for node in neighbours.all()]
-    # With Previous and Next beside them, the controls wrap rather than overlap or
-    # leave the window.
+    # With Previous, Next, zoom, details and Close, the controls stay inside the
+    # viewport without overlapping.
     expect(viewer.locator(".lf-media-viewer-steps")).to_be_visible()
     for one, other in combinations(boxes, 2):
         assert (
@@ -117,12 +114,23 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
             or other["y"] + other["height"] <= one["y"]
         ), boxes
     assert all(box["x"] + box["width"] <= 320 for box in boxes), boxes
+    details_btn = viewer.get_by_role("button", name="Image details")
+    details_btn.tap()
+    details = viewer.get_by_role("group", name="Image details")
+    expect(details).to_be_visible()
+    original = details.get_by_role("link", name="Open original")
+    box = original.bounding_box()
+    assert min(box["width"], box["height"]) >= 44 - 0.5, box
     original.focus()
     with page.expect_popup() as opened:
         original.press("Enter")
     popup = opened.value
     assert "/media/051bee487bfb5d13.png" in popup.url
     popup.close()
+    # First Escape closes only the open details popover; second Escape closes the viewer.
+    page.keyboard.press("Escape")
+    expect(details).to_be_hidden()
+    expect(viewer).to_be_visible()
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(page.locator("#image")).to_be_focused()
@@ -232,15 +240,19 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
     expect(page.locator("#dark")).to_be_focused()
 
 
-def test_a_step_to_a_captioned_image_fits_it_above_its_words(browser, serve):
-    """An image takes the room its own caption leaves it, whatever the image before it
-    said, and the one on screen gives way to it with no empty frame between."""
+def test_a_step_to_a_captioned_image_clamps_in_the_top_bar_with_details_popover(
+    browser, serve
+):
+    """A long caption clamps to one line in the top bar so stepping from an uncaptioned
+    image keeps the bar height steady, surfaces the full caption on hover and in the …
+    popover, and hands over with no empty frame between."""
     plain, captioned = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600">'
         f'<rect width="900" height="1600" fill="{fill}"/></svg>'.encode()
         for fill in ("teal", "olive")
     )
     names = [media_model.media_name(data, ".svg") for data in (plain, captioned)]
+    long_caption = "What the second image shows, at length. " * 12
     page = open_page(
         browser,
         serve(
@@ -249,7 +261,7 @@ def test_a_step_to_a_captioned_image_fits_it_above_its_words(browser, serve):
                 f"""<h1>Images</h1>
                 <p><img id="plain" src="/media/{names[0]}" width="90" height="160" alt="Plain"></p>
                 <figure><img src="/media/{names[1]}" width="90" height="160" alt="Captioned">
-                <figcaption>{"What the second image shows, at length. " * 12}</figcaption></figure>""",
+                <figcaption><strong>Second frame.</strong> {long_caption}</figcaption></figure>""",
             ),
             media={
                 f"media/{name}": data
@@ -262,6 +274,7 @@ def test_a_step_to_a_captioned_image_fits_it_above_its_words(browser, serve):
     shown = viewer.locator("img.pswp__img")
     page.locator("#plain").click()
     expect(shown).to_have_attribute("alt", "Plain")
+    head_before = viewer.locator(".lf-media-viewer-head").bounding_box()
     page.evaluate(
         """() => {
           window.emptyFrames = 0;
@@ -275,10 +288,49 @@ def test_a_step_to_a_captioned_image_fits_it_above_its_words(browser, serve):
     page.keyboard.press("ArrowRight")
     expect(shown).to_have_attribute("alt", "Captioned")
     rendered(page)
+    head_after = viewer.locator(".lf-media-viewer-head").bounding_box()
     image = shown.bounding_box()
-    words = viewer.locator(".lf-media-viewer-caption").bounding_box()
-    assert image["y"] + image["height"] <= words["y"]
+    close_box = viewer.get_by_role("button", name="Close image preview").bounding_box()
+    assert head_after["height"] == pytest.approx(head_before["height"], abs=1)
+    assert head_after["width"] == pytest.approx(1280, abs=1)
+    assert close_box["x"] + close_box["width"] <= 1280
+    assert viewer.evaluate("el => el.scrollWidth === el.clientWidth")
+    assert image["y"] >= head_after["y"] + head_after["height"]
     assert page.evaluate("window.emptyFrames") == 0
+    # Structured title and muted detail sit inline, clamped with a hover tooltip and full
+    # text inside the … details popover.
+    caption = viewer.locator(".lf-media-viewer-caption")
+    expect(viewer.locator(".lf-media-viewer-title")).to_have_text("Second frame.")
+    caption.hover()
+    expect(caption).to_have_attribute("title", f"Second frame. {long_caption.strip()}")
+    details_btn = viewer.get_by_role("button", name="Image details")
+    details_btn.click()
+    details = viewer.get_by_role("group", name="Image details")
+    expect(details).to_be_visible()
+    details_caption = details.locator(".lf-media-viewer-details-caption")
+    expect(details_caption).to_contain_text("Second frame.")
+    expect(details_caption).to_contain_text(long_caption.strip())
+    # Stepping back to the uncaptioned image drops the caption block from … and clears
+    # the bar's hover title.
+    page.keyboard.press("ArrowLeft")
+    expect(shown).to_have_attribute("alt", "Plain")
+    expect(details_caption).to_have_count(0)
+    expect(caption).not_to_have_attribute("title", re.compile("."))
+    page.keyboard.press("Escape")
+    expect(details).to_be_hidden()
+    page.keyboard.press("ArrowRight")
+    expect(shown).to_have_attribute("alt", "Captioned")
+    # At phone width, the long caption still fits the viewport and Next stays at the
+    # same vertical position across captioned and uncaptioned images.
+    resized(page, 390, 720)
+    assert viewer.evaluate("el => el.scrollWidth === el.clientWidth")
+    next_btn = viewer.get_by_role("button", name="Next image")
+    next_captioned = next_btn.bounding_box()
+    assert next_captioned["x"] + next_captioned["width"] <= 390
+    next_btn.click()
+    expect(shown).to_have_attribute("alt", "Plain")
+    next_plain = next_btn.bounding_box()
+    assert next_plain["y"] == pytest.approx(next_captioned["y"], abs=1)
 
 
 def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
@@ -309,8 +361,10 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
     page.keyboard.press("z")
     expect(zoom).to_have_text("Fit")
     viewer.get_by_role("button", name="Next image").click()
-    expect(viewer.locator(".lf-media-viewer-caption")).to_contain_text(
-        "Image preview unavailable"
+    stage = viewer.locator(".lf-media-viewer-stage")
+    expect(stage).to_contain_text("Image preview unavailable")
+    expect(stage.get_by_role("link", name="Open original")).to_have_attribute(
+        "href", re.compile(re.escape(f"/media/{name}") + "$")
     )
     expect(place).to_have_text("2/2")
     expect(zoom).to_have_text("100%")
@@ -421,6 +475,97 @@ def test_a_capture_in_a_table_is_named_by_its_heads(browser, serve):
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(caption)
         page.keyboard.press("Escape")
         expect(viewer).to_be_hidden()
+
+
+def test_details_callout_shows_metadata_and_dismisses_before_viewer(browser, serve):
+    """The … details popover reports intrinsic resolution, live zoom scale, non-generic
+    alt text, and format, omits resolution for viewBox-only SVGs, and dismisses on a
+    backdrop click or Escape without closing the viewer."""
+    photo = solid_png(960, 640, (32, 96, 160))
+    photo_name = media_model.media_name(photo, ".png")
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Details",
+                f"""<h1>Details</h1>
+                <table>
+                  <thead><tr><td></td><th scope="col">Prototype B</th></tr></thead>
+                  <tbody><tr><th scope="row">Desktop 1728px</th>
+                    <td><img id="tbl-img" src="/media/{photo_name}" width="240" height="160" alt="Prototype B side list"></td>
+                  </tr></tbody>
+                </table>
+                <p><img id="svg-img" src="/media/{DIAGRAM}" width="200" height="100" alt="Release flow"></p>""",
+            ),
+            media={f"media/{photo_name}": photo, f"media/{DIAGRAM}": DIAGRAM_SVG},
+        ),
+        context=browser.new_context(viewport={"width": 640, "height": 480}),
+    )
+    viewer = page.get_by_role("dialog", name="Image preview")
+    page.locator("#tbl-img").click()
+    expect(viewer.locator("img.pswp__img")).to_be_visible()
+    expect(viewer.locator(".lf-media-viewer-title")).to_have_text("Prototype B")
+    expect(viewer.locator(".lf-media-viewer-detail")).to_have_text("Desktop 1728px")
+
+    details_btn = viewer.get_by_role("button", name="Image details")
+    details_btn.click()
+    details = viewer.get_by_role("group", name="Image details")
+    expect(details).to_be_visible()
+    expect(details_btn).to_have_attribute("aria-expanded", "true")
+    expect(details.locator(".lf-media-viewer-details-caption")).to_contain_text(
+        "Prototype B"
+    )
+    expect(details.locator(".lf-media-viewer-details-caption")).to_contain_text(
+        "Desktop 1728px"
+    )
+    expect(details).to_contain_text("960 × 640 px")
+    expect(details).to_contain_text("(Fit)")
+    expect(details).to_contain_text("Prototype B side list")
+    expect(details).to_contain_text("PNG")
+
+    # Zooming updates the live scale row inside the open popover.
+    page.keyboard.press("z")
+    expect(details).to_contain_text("100% (Actual)")
+    page.keyboard.press("z")
+    expect(details).to_contain_text("(Fit)")
+
+    violations, summary = serious_axe_violations(page)
+    # Exclude only the pre-existing zoom button ("100%" / "Zoom to actual size").
+    relevant = [
+        v
+        for v in violations
+        if not (
+            v["id"] == "label-content-name-mismatch"
+            and all(
+                'data-lf-command="image.zoom"' in n.get("html", "") for n in v["nodes"]
+            )
+        )
+    ]
+    assert relevant == [], summary
+
+    # Clicking the PhotoSwipe backdrop closes only the open popover, not the viewer.
+    page.mouse.click(8, 240)
+    expect(details).to_be_hidden()
+    expect(details_btn).to_have_attribute("aria-expanded", "false")
+    expect(viewer).to_be_visible()
+
+    # A viewBox-only SVG omits synthetic resolution while reporting Fit scale and SVG.
+    page.keyboard.press("ArrowRight")
+    expect(viewer.locator("img.pswp__img")).to_have_attribute("alt", "Release flow")
+    details_btn.click()
+    expect(details).to_be_visible()
+    expect(details.locator(".lf-media-viewer-details-caption")).to_have_count(0)
+    expect(details).not_to_contain_text("Resolution")
+    expect(details).to_contain_text("Fit")
+    expect(details).to_contain_text("Release flow")
+    expect(details).to_contain_text("SVG")
+
+    # Escape closes the popover first, then closes the viewer on the second press.
+    page.keyboard.press("Escape")
+    expect(details).to_be_hidden()
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
 
 
 def test_a_capture_in_a_reply_s_table_is_named_by_its_column_head(browser, serve):

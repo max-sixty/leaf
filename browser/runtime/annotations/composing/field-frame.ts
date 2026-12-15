@@ -656,7 +656,7 @@ export const hint = <D>(view: HintView<D>, data: D): Hint => ({
   view: view as HintView<unknown>,
   data,
 });
-export const HintWordsSchema = Schema.declare<HintWords>(
+const HintWordsSchema = Schema.declare<HintWords>(
   (value): value is HintWords =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );

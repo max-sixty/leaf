@@ -101,8 +101,8 @@ export { onPress, onPressAway } from "./dom/press.js";
 export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
-// The comment box's field, on a draft `draft(id, verb).context` names.
-export { CommentField } from "./annotations/composing/comment-field.js";
+// The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`).
+export { WidgetField as CommentField } from "./annotations/composing/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";

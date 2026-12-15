@@ -1,10 +1,10 @@
-/* Compiled from comment-field.ts by build/typescript.mjs; edit that file. */ /* The comment box's field: the editor a user writes a comment, reply, rewrite or a
-   widget's words in, with its frame, its Send and its microphone (`CommentField`). Its
-   owner draws it as a child where the box stands and gives it what the box says and
-   offers as props; the field tells its owner what the user asked of it (`events`): the
-   words as they change (`Edited`), a send (`RequestedSend`), a key of the owner's rows
-   (`PressedKey`) and the press it offers at rest (`PressedRest`). The owner decides
-   each, and says what holds the box meanwhile, such as a send still out (`busy`).
+/* Compiled from comment-field.ts by build/typescript.mjs; edit that file. */ /* The comment box's field: the editor a user writes a widget's words in, with its frame
+   and its Send (`CommentField`). Its owner draws it as a child where the box stands and
+   gives it what the box says and offers as props; the field tells its owner what the
+   user asked of it (`events`): the words as they change (`Edited`) and a send
+   (`RequestedSend`). The owner decides each, and says what holds the box meanwhile,
+   such as a send still out (`busy`). A package draws it on the draft Leaf keeps for its
+   widget's verb (`WidgetField`). Each later surface brings what it adds with its caller.
 
    The words belong to their draft (records/drafts.js), keyed by `draft`: the field opens
    on what the draft holds (`initialValue`), and hears the draft's other changes, such
@@ -12,27 +12,23 @@
    (`FieldEditor`, records/draft-editors.js, `watchDraft`). Its Model mirrors them, as
    `lf-draft`'s does, and its view writes them on the editor (`leaf-text`, bound as
    `TextField`), which ignores words equal to its own, so typing keeps its caret and
-   history. The draft keeps pictures as image Markdown after the words, which the field
-   shows in its shelf rather than its words (records/media.js).
+   history. Words a refusal gives back ahead of the box's own go in ahead of them, so
+   the caret and a selection stay in what the user has begun since. The draft keeps
+   pictures as image Markdown after the words, which the field shows in its shelf rather
+   than its words (records/media.js).
 
-   Every box takes one input contract here. Enter on a physical keyboard sends, and a
-   press on Send is that Enter pressed from the box; Shift+Enter makes a line, and on a
-   touch keyboard so does Enter, except in a one-line field (`oneLine`), where Return
-   sends everywhere. Mod+Enter is another route to send. Where native speech
-   recognition is available, an empty box offers its microphone in Send's place; where
-   it is not, the empty box keeps Send, grey and unavailable (`aria-disabled`). The user
-   chose that over a box that shows no Send until it holds words. A box whose corner
-   stays empty at rest (`cornerAtRest` false), as the floating panel's field is, shows
-   its microphone or Send only while the user writes, or while it holds words the user
-   put there (`own`), so no Send arrives under a pointer resting where the corner stood
-   empty (browser/AGENTS.md, "Controls stay where the user aims").
+   Enter on a physical keyboard sends, and a press on Send is that Enter pressed from
+   the box, which puts the user back in it wherever the send didn't hand them on;
+   Shift+Enter makes a line, and on a touch keyboard so does Enter, except in a one-line
+   field (`oneLine`), where Return sends everywhere. Mod+Enter is another route to send.
+   An empty box keeps Send, grey and unavailable (`aria-disabled`).
 
-   A paste or capture of an image uploads its bytes to the page's media where the box
-   takes images, and a box that takes none says so over its words (`refusesMedia`). The
-   upload holds the editor read-only and keeps Send and the microphone, and the picture
-   lands in the shelf once decoded, so its tile draws at its size; completion leaves
-   wherever the user has gone since. The page's rendering waits on the upload until the
-   draw that lands the picture (field-frame.js, `HoldsUpload`).
+   A paste of an image uploads its bytes to the page's media where the box takes images,
+   and a box that takes none says so over its words (`refusesMedia`). The upload holds
+   the editor read-only, and the picture lands in the shelf once decoded, so its tile
+   draws at its size; completion leaves wherever the user has gone since. The page's
+   rendering waits on the upload until the draw that lands the picture (field-frame.js,
+   `HoldsUpload`).
 
    An error about the box's draft (transport/errors.js), such as a refused send's whose
    words came back to it or an image it would not take, stands over the words and
@@ -41,12 +37,9 @@
    the words' end, or Resume writing (records/drafts.js). While it stands the box sends
    nothing, so words the user has not seen again are never sent.
 
-   The placeholder says the box's hint, and while the box isn't written in, the key that
-   enters it, or the one press it offers at rest (`enters`), such as a passing notice's
-   Undo, with the keys that make it now. While the user writes in it, it says the send
-   key, and where Return sends a box that holds lines, the key for a new line. Where it
-   says more than its plain words it draws them in `BoxHint` in the editor's
-   placeholder slot, and the press at rest in its `end` slot. */
+   The placeholder says the box's hint, and while the user writes in it, the send key,
+   and where Return sends a box that holds lines, the key for a new line, which it draws
+   in `BoxHint` in the editor's placeholder slot. */
 import {
   Command,
   Component,
@@ -63,16 +56,10 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { selectableAttributes } from "../../lib/controls.js";
 import { listenEvents } from "../../lib/effect-helpers.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../../dom/keyboard/key-sequence.js";
 import { ariaKeys, spell, submitBindings } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { KeyRow,               } from "../../dom/keyboard/key-reading.js";
+
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import {
   readAttachedMedia,
@@ -81,18 +68,17 @@ import {
   writeAttachedMedia,
 } from "../../records/media.js";
 import { rememberWriting, shownIn, watchDraft } from "../../records/draft-editors.js";
-import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
+import { loadDraft, widgetDraft } from "../../records/drafts.js";
+import { Notifications } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { errorOver, Errors,                  } from "../../transport/errors.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import {                readAtom } from "../../base/state-atom.js";
-import { standsFor } from "../../dom/press.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
-import { leaveBox } from "../../records/thread/landing.js";
+import { Announce } from "../../host/leaf-services.js";
 import {
   BoxHint,
   CompositionFrame,
-  HintWordsSchema,
   NEW_LINE,
 
 
@@ -113,35 +99,15 @@ const TextField = Html.customElement({
 
 const EditorRef = Renderer.ref        ("CommentField.editor");
 
-// The one press a box offers at rest in its placeholder's place: its word and the keys
-// of the command that makes it (`enters`).
-const RestPress = Schema.Struct({
-  word: Schema.String,
-  keys: Schema.Array(Schema.String),
-});
-
 const CommentFieldProps = Schema.Struct({
   // The draft the field writes (records/drafts.js), and what it holds as the field opens.
   draft: Schema.String,
   initialValue: Schema.String,
-  // The editor's name, classes and other attributes, and its accessible name.
+  // The editor's name and its accessible name.
   name: Schema.String,
-  className: Schema.optional(Schema.String),
-  attrs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   label: Schema.optional(Schema.NullOr(Schema.String)),
-  // What the placeholder says (the header): the hint, words before it while it stands,
-  // and what entering the box does with its key, or the press the box offers at rest;
-  // null where no key enters the box at rest, so not even its key stands there.
-  hint: HintWordsSchema,
-  hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
-  enters: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, RestPress]))),
-  // The key that enters the box where it is the comment key's destination now
-  // (surface.js, `commentHint`).
-  enteringHint: Schema.optional(Schema.String),
-  // Whether the box takes no words now, as the panel's field while a stance stands: its
-  // draft stays, unwritable, and it offers neither Send nor the microphone.
-  closed: Schema.optional(Schema.Boolean),
-  cornerAtRest: Schema.optional(Schema.Boolean),
+  // What the placeholder says (the header).
+  hint: Schema.String,
   // Whether the box's owner holds it from sending now, as while its send is out.
   busy: Schema.optional(Schema.Boolean),
   // The box's own send, said as a verb, the symbol its control shows and its class.
@@ -150,17 +116,9 @@ const CommentFieldProps = Schema.Struct({
   sendClass: Schema.optional(Schema.String),
   // Why the box takes no image, or null where it takes them.
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
-  // What the box sends: any draft (`some`), one with words beyond space (`words`), or
-  // even an empty one, as an emptied rewrite deletes its message (`any`).
-  sendable: Schema.optional(Schema.Literals(["some", "words", "any"])),
-  // Keys the box answers on its words beyond sending (key-reading.js, `KeyRow`), and
-  // further bindings that send it.
-  keys: Schema.optional(Schema.Array(KeyRow)),
-  extraSubmitKeys: Schema.optional(Schema.Array(Schema.String)),
+  // What the box sends: any draft (`some`), or one with words beyond space (`words`).
+  sendable: Schema.optional(Schema.Literals(["some", "words"])),
   oneLine: Schema.optional(Schema.Boolean),
-  // Whether Escape leaves the box for the thread it stands in (records/thread/
-  // landing.js, `leaveBox`).
-  leaves: Schema.optional(Schema.Boolean),
 });
 
 
@@ -168,13 +126,8 @@ const FieldModel = Schema.Struct({
   // The draft's words and its pictures' paths, as the field shows them.
   text: Schema.String,
   media: Schema.Array(Schema.String),
-  // Whether the words are the user's own: those the field opened on, or ones it held
-  // while they wrote in it since it was last empty; words loaded while they weren't
-  // writing there are not.
-  own: Schema.Boolean,
-  // Whether focus is in the editor, and anywhere in the box.
+  // Whether focus is in the editor.
   focused: Schema.Boolean,
-  within: Schema.Boolean,
   // Whether an input method holds unfinished words in the editor.
   composing: Schema.Boolean,
   // Whether an image is uploading into the box.
@@ -182,20 +135,17 @@ const FieldModel = Schema.Struct({
 });
 
 
-const BlobSchema = Schema.declare(
-  (value)                => value instanceof window.Blob,
-);
+// A picture pasted into the box.
+const Picture = Schema.instanceOf(window.Blob);
 
 const FieldMessage = UiSchema.TaggedEnum({
   TypedInEditor: { text: Schema.String },
   LoadedDraft: { value: Schema.String },
   FocusedEditor: {},
   LeftEditor: {},
-  EnteredBox: {},
-  LeftBox: { within: Schema.Boolean },
   StartedComposing: {},
   EndedComposing: {},
-  PastedImages: { images: Schema.Array(BlobSchema) },
+  PastedImages: { images: Schema.Array(Picture) },
   LandedImages: { paths: Schema.Array(Schema.String) },
   EndedUpload: {},
   CameBack: {},
@@ -203,9 +153,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   PressedCover: {},
   PressedRemoveMedia: { index: Schema.Number },
   PressedKey: { command: Schema.String },
-  PressedLeave: {},
   PressedEnter: {},
-  PressedRest: {},
   Ignored: {},
 });
 
@@ -222,8 +170,6 @@ const CommentFieldEvent = UiSchema.TaggedEnum({
     typed: Schema.String,
     alternate: Schema.Boolean,
   },
-  PressedKey: { command: Schema.String },
-  PressedRest: {},
 });
 
 // The error over the box's words: the newest one about its draft not yet passed.
@@ -247,20 +193,13 @@ const scopeOf = (draft        ) => `text-box:${draft}`;
 const valueOf = (model                               ) =>
   writeAttachedMedia(model.text, model.media);
 const hasContent = (props       , raw        ) =>
-  props.sendable === "any"
-    ? true
-    : props.sendable === "words"
-      ? Boolean(raw.trim())
-      : Boolean(raw);
-const sendBindings = (props       ) => [
-  ...(props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings()),
-  ...(props.extraSubmitKeys ?? []),
-];
+  props.sendable === "words" ? Boolean(raw.trim()) : Boolean(raw);
+const sendBindings = (props       ) =>
+  props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings();
 const sendKey = (props       ) => sendBindings(props).slice(0, 1).map(spell).join("");
 // Where Return sends a box that holds lines, Shift+Return makes one.
 const lineKeyOf = (props       , sendKeys        ) =>
   sendKeys === spell("Enter") && !props.oneLine ? spell("Shift+Enter") : "";
-const writingIn = (model       ) => model.focused || model.within;
 
 // ---------------------------------------------------------------------------
 // What the field does beyond its view
@@ -310,20 +249,9 @@ const BackToWords = Command.make("CommentField.backToWords", {}, () =>
   }),
 );
 
-class Announce extends Command.Service          ()("CommentField.announce", {
-  args: { words: Schema.String },
-}) {}
 class RefuseMedia extends Command.Service             ()("CommentField.refuseMedia", {
   args: { draft: Schema.String, words: Schema.String },
 }) {}
-
-// Escape from the box goes to the thread it stands in.
-const Leave = Command.make("CommentField.leave", {}, () =>
-  Effect.gen(function* () {
-    yield* withEditor((editor) => leaveBox(editor));
-    return Component.noop;
-  }),
-);
 
 // Removing a picture is the user's own change, which keeps their place in the box.
 const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
@@ -341,7 +269,7 @@ const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
 // empty size and moves the shelf without input: their paths, or null where they
 // didn't all get there. Attaching is the user coming back to the box, as an edit is.
 class Upload extends Command.Service        ()("CommentField.upload", {
-  args: { draft: Schema.String, images: Schema.Array(BlobSchema) },
+  args: { draft: Schema.String, images: Schema.Array(Picture) },
   success: Schema.NullOr(Schema.Array(Schema.String)),
 }) {}
 
@@ -350,12 +278,6 @@ const fieldServices = Layer.mergeAll(
     Effect.gen(function* () {
       const errors = yield* Errors;
       return ({ draft }) => Effect.sync(() => errors.passErrorsAt(null, draft));
-    }),
-  ),
-  Announce.toLayer(
-    Effect.gen(function* () {
-      const notifications = yield* Notifications;
-      return ({ words }) => Effect.sync(() => notifications.announce(words));
     }),
   ),
   RefuseMedia.toLayer(
@@ -430,19 +352,6 @@ const FieldEditor = Mount.makeStream(
         () => send(FieldMessage.EndedComposing()),
         { signal },
       );
-      editor.addEventListener(
-        "paste",
-        (event) => {
-          const images = [...(event.clipboardData?.items ?? [])]
-            .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-            .map((item) => item.getAsFile())
-            .filter((file) => file !== null);
-          if (!images.length) return;
-          event.preventDefault();
-          send(FieldMessage.PastedImages({ images }));
-        },
-        { capture: true, signal },
-      );
       return watchDraft(
         draft,
         (value, _payload, prepended) => {
@@ -459,18 +368,6 @@ const FieldEditor = Mount.makeStream(
     }),
 );
 
-// The press the box offers at rest is pressed where the user stands, so a surface open
-// there isn't put away at its release (dom/press.js, `standsFor`).
-const StandsWhereFocused = Mount.make(
-  "CommentField.restPress",
-  {},
-  (press             ) =>
-    Effect.sync(() => {
-      standsFor(press, () => focused(readAtom));
-      return Component.noop;
-    }),
-);
-
 // ---------------------------------------------------------------------------
 // The field
 // ---------------------------------------------------------------------------
@@ -483,12 +380,8 @@ const opened = (value        ) => {
 
 // The draft changed by the user: it goes to the owner, which keeps it.
 
-const edited = ($           , props       , next                               ) => {
-  const value = valueOf(next);
-  return $.evolve({ ...next, own: hasContent(props, value) }).emit(
-    CommentFieldEvent.Edited({ value }),
-  );
-};
+const edited = ($           , next                               ) =>
+  $.evolve(next).emit(CommentFieldEvent.Edited({ value: valueOf(next) }));
 
 // A send: one the box can make now goes to its owner, and a send key on an empty box
 // says the nothing out loud, since silence reads as a send that happened.
@@ -526,7 +419,6 @@ const CommentFieldNoDeps = Html.component({
   model: FieldModel,
   message: FieldMessage,
   events: CommentFieldEvent,
-  slots: ["beside"],
   reads: {
     error: { provider: DraftError, select: (_model, props) => props.draft },
     shortcuts: {
@@ -541,30 +433,20 @@ const CommentFieldNoDeps = Html.component({
     return {
       text,
       media,
-      own: hasContent($.props, $.props.initialValue),
       focused: false,
-      within: false,
       composing: false,
       uploading: false,
     };
   },
   update: {
     TypedInEditor: ($, { text }) =>
-      text === $.model.text ? $ : edited($, $.props, { text, media: $.model.media }),
+      text === $.model.text ? $ : edited($, { text, media: $.model.media }),
     // A draft that comes from elsewhere is where the box's history stands rather than
     // a step in it; a value the box already holds is left as it is.
-    LoadedDraft: ($, { value }) => {
-      if (value === valueOf($.model)) return $;
-      const next = opened(value);
-      return $.evolve({
-        ...next,
-        own: value ? $.model.own && writingIn($.model) : false,
-      });
-    },
+    LoadedDraft: ($, { value }) =>
+      value === valueOf($.model) ? $ : $.evolve(opened(value)),
     FocusedEditor: ($) => $.evolve({ focused: true }),
     LeftEditor: ($) => $.evolve({ focused: false }),
-    EnteredBox: ($) => $.evolve({ within: true }),
-    LeftBox: ($, { within }) => (within ? $ : $.evolve({ within: false })),
     StartedComposing: ($) => $.evolve({ composing: true }),
     EndedComposing: ($) => $.evolve({ composing: false }),
     PastedImages: ($, { images }) => {
@@ -590,7 +472,7 @@ const CommentFieldNoDeps = Html.component({
         );
     },
     LandedImages: ($, { paths }) =>
-      edited($.evolve({ uploading: false }), $.props, {
+      edited($.evolve({ uploading: false }), {
         text: $.model.text,
         media: [...$.model.media, ...paths],
       }),
@@ -606,17 +488,13 @@ const CommentFieldNoDeps = Html.component({
         ToWordsEnd.make(),
       ),
     PressedRemoveMedia: ($, { index }) =>
-      edited($, $.props, {
+      edited($, {
         text: $.model.text,
         media: $.model.media.filter((_, at) => at !== index),
       }).run(KeepPlace.make()),
     PressedKey: ($, { command }) =>
-      command === "text.send"
-        ? sending($, $.props, $.reads.error, false)
-        : $.emit(CommentFieldEvent.PressedKey({ command })),
-    PressedLeave: ($) => $.run(Leave.make()),
+      command === "text.send" ? sending($, $.props, $.reads.error, false) : $,
     PressedEnter: ($) => $.run(ToWordsEnd.make()),
-    PressedRest: ($) => $.emit(CommentFieldEvent.PressedRest()),
     Ignored: ($) => $,
   },
   view: (h, model) => {
@@ -624,57 +502,30 @@ const CommentFieldNoDeps = Html.component({
     const { error, shortcuts, advertises } = h.reads;
     const raw = valueOf(model);
     const hasWords = hasContent(props, raw);
-    const writing = writingIn(model);
-    const sendKeys = advertises ? sendKey(props) : "";
-    const enters = props.enters === undefined ? "" : props.enters;
-    const offered = writing || hasWords ? "" : enters;
-    const press = offered !== null && typeof offered === "object" ? offered : null;
-    const pressKeys = press && advertises ? press.keys : [];
-    const pressShown = press && pressKeys.length ? press : null;
-    const suffix =
-      !advertises || offered === null
-        ? ""
-        : model.focused
-          ? sendKeys
-          : press
-            ? ""
-            : (props.enteringHint ?? "");
-    const lineHint = model.focused ? lineKeyOf(props, sendKeys) : "";
-    const entering = suffix && typeof offered === "string" ? offered : "";
-    const word = typeof props.hint === "string" ? props.hint : "";
-    const pressText = pressShown ? [pressShown.word, ...pressShown.keys].join(" ") : "";
-    const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
-      .filter(Boolean)
-      .join(" ");
-    const placeholder =
-      suffix || pressShown
-        ? [keyed, pressText, lineHint && `${NEW_LINE} ${lineHint}`]
-            .filter(Boolean)
-            .join(" · ")
-        : word;
-    const lead = props.hintLead ?? "";
-    const rich = Boolean(
-      suffix || pressShown || typeof props.hint !== "string" || lead,
-    );
+    const sendKeys = advertises && model.focused ? sendKey(props) : "";
+    const lineHint = sendKeys && lineKeyOf(props, sendKeys);
+    const placeholder = sendKeys
+      ? [`${props.hint} ${sendKeys}`, lineHint && `${NEW_LINE} ${lineHint}`]
+          .filter(Boolean)
+          .join(" · ")
+      : props.hint;
     const hint            = {
-      rich,
-      lead,
+      rich: Boolean(sendKeys),
+      lead: "",
       words: props.hint,
-      entering,
-      key: suffix,
+      entering: "",
+      key: sendKeys,
       line: lineHint,
     };
-    const closed = props.closed ?? false;
     const canSend =
       !props.busy && !model.uploading && error === null && hasContent(props, raw);
-    const corner = (props.cornerAtRest ?? true) || writing;
     const bindings = sendBindings(props);
     const send            = {
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
       disabled: !canSend,
-      hidden: closed || (!corner && !(hasWords && model.own)),
+      hidden: false,
       empty: !hasWords,
       keys: ariaKeys(bindings) ?? "",
       binding: bindings[0] ?? null,
@@ -694,112 +545,107 @@ const CommentFieldNoDeps = Html.component({
           label: sendKey(props),
           does: "runs",
         },
-        ...(props.keys ?? []),
       ],
     };
     const returnSends = bindings.includes("Enter");
-    return h.div
-      .class("lf-compose-seat")
-      .on("focusin", FieldMessage.EnteredBox())
-      .on("focusout", ({ within }) => FieldMessage.LeftBox({ within }))
-      .children(
-        CompositionFrame(h, {
-          key: "frame",
-          props: {
-            nodes: [],
-            send,
-            words: hasWords,
-            sentMedia: false,
-            uploading: model.uploading,
-            dictation: null,
-            error,
-            alternate: null,
-            drawing: null,
-            media: model.media.map((path) => scopedMediaUrl(path)),
-            keys: { box, leaves: props.leaves ?? false },
-          },
-          onEmit: {
-            RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
-            RequestedUncover: () => FieldMessage.PressedCover(),
-            RequestedRemoveMedia: ({ index }) =>
-              FieldMessage.PressedRemoveMedia({ index }),
-            RequestedUndoStroke: () => FieldMessage.Ignored(),
-            RequestedRemoveDrawing: () => FieldMessage.Ignored(),
-            RequestedDictate: () => FieldMessage.Ignored(),
-            RequestedKey: ({ command }) => FieldMessage.PressedKey({ command }),
-            RequestedLeave: () => FieldMessage.PressedLeave(),
-            RequestedEnter: () => FieldMessage.PressedEnter(),
-          },
-          slots: {
-            words: [
-              TextField(h)
-                .key("editor")
-                .ref(EditorRef)
-                .class(props.className ?? "")
-                .attrs(props.attrs ?? {})
-                .attr("name", props.name)
-                .attr("data-lf-voice", "leaf")
-                .attr(KEY_SCOPE, scope)
-                .attr("one-line", props.oneLine ? "" : undefined)
-                .attr("placeholder", placeholder)
-                .attr("aria-label", props.label ?? undefined)
-                .attr("aria-busy", model.uploading ? "true" : undefined)
-                .attr(
-                  "aria-keyshortcuts",
-                  ariaKeys(Object.values(shortcuts).flat()) ?? undefined,
-                )
-                .prop("value", model.text)
-                // A box that takes no words, and one whose image is still uploading,
-                // which keeps its Send and microphone.
-                .readOnly(closed || model.uploading)
-                .on("focusin", FieldMessage.FocusedEditor())
-                .on("focusout", FieldMessage.LeftEditor())
-                // A press on a box that takes no words leaves the caret where it was.
-                .on("pointerdown", FieldMessage.Ignored(), {
-                  preventDefault: closed ? "always" : false,
-                })
-                // A key in a covered box lifts the cover and keeps its meaning.
-                .on("lf-before-edit", FieldMessage.CameBack())
-                .on("lf-caret-move", FieldMessage.CameBack())
-                // The field owns text editing; this box reserves Return for its send.
-                .on("lf-edit-return", FieldMessage.Ignored(), {
-                  preventDefault: returnSends ? "always" : false,
-                })
-                .onMount(FieldEditor({ draft: props.draft }))
-                .children(
-                  BoxHint(h, { key: "hint", props: hint }),
-                  pressShown
-                    ? h.span
-                        .key("rest")
-                        .attrs(
-                          selectableAttributes("button", "lf-compose-press", "inline"),
-                        )
-                        .attr("slot", "end")
-                        .attr("data-lf-hint", "")
-                        .attr("tabindex", "-1")
-                        .attr(NOTICE_PRESS, "")
-                        .on("mousedown", FieldMessage.Ignored(), {
-                          preventDefault: "always",
-                        })
-                        .on("click", FieldMessage.PressedRest())
-                        .onMount(StandsWhereFocused({}))
-                        .children(
-                          h.span
-                            .class("lf-compose-press-word")
-                            .children(pressShown.word),
-                          KeySequence(
-                            h,
-                            keySequenceModel(neutralSteps(pressShown.keys)),
-                          ).key("keys"),
-                        )
-                    : null,
-                ),
-              h.slots.beside,
-            ],
-          },
-        }),
-      );
+    return h.div.class("lf-compose-seat").children(
+      CompositionFrame(h, {
+        key: "frame",
+        props: {
+          nodes: [],
+          send,
+          words: hasWords,
+          sentMedia: false,
+          uploading: model.uploading,
+          dictation: null,
+          error,
+          alternate: null,
+          drawing: null,
+          media: model.media.map((path) => scopedMediaUrl(path)),
+          keys: { box, leaves: false },
+        },
+        onEmit: {
+          RequestedSend: ({ alternate }) => FieldMessage.PressedSend({ alternate }),
+          RequestedUncover: () => FieldMessage.PressedCover(),
+          RequestedRemoveMedia: ({ index }) =>
+            FieldMessage.PressedRemoveMedia({ index }),
+          RequestedUndoStroke: () => FieldMessage.Ignored(),
+          RequestedRemoveDrawing: () => FieldMessage.Ignored(),
+          RequestedDictate: () => FieldMessage.Ignored(),
+          RequestedKey: ({ command }) => FieldMessage.PressedKey({ command }),
+          RequestedLeave: () => FieldMessage.Ignored(),
+          RequestedEnter: () => FieldMessage.PressedEnter(),
+        },
+        slots: {
+          words: [
+            TextField(h)
+              .key("editor")
+              .ref(EditorRef)
+              .attr("name", props.name)
+              .attr("data-lf-voice", "leaf")
+              .attr(KEY_SCOPE, scope)
+              .attr("one-line", props.oneLine ? "" : undefined)
+              .attr("placeholder", placeholder)
+              .attr("aria-label", props.label ?? undefined)
+              .attr("aria-busy", model.uploading ? "true" : undefined)
+              .attr(
+                "aria-keyshortcuts",
+                ariaKeys(Object.values(shortcuts).flat()) ?? undefined,
+              )
+              .prop("value", model.text)
+              // A box whose image is still uploading takes no words until it lands.
+              .readOnly(model.uploading)
+              .on("focusin", FieldMessage.FocusedEditor())
+              .on("focusout", FieldMessage.LeftEditor())
+              // A key in a covered box lifts the cover and keeps its meaning.
+              .on("lf-before-edit", FieldMessage.CameBack())
+              .on("lf-caret-move", FieldMessage.CameBack())
+              // The field owns text editing; this box reserves Return for its send.
+              .on("lf-edit-return", FieldMessage.Ignored(), {
+                preventDefault: returnSends ? "always" : false,
+              })
+              // A pasted picture is the box's to take, ahead of the editor reading the
+              // paste as text; a paste of words alone is the editor's.
+              .on(
+                "paste",
+                ({ files }) => {
+                  const images = files.filter((file) => file.type.startsWith("image/"));
+                  return images.length
+                    ? FieldMessage.PastedImages({ images })
+                    : undefined;
+                },
+                { preventDefault: true },
+              )
+              .onMount(FieldEditor({ draft: props.draft }))
+              .children(BoxHint(h, { key: "hint", props: hint })),
+          ],
+        },
+      }),
+    );
   },
 });
 
-export const CommentField = CommentFieldNoDeps.pipe(Component.provide(fieldServices));
+const CommentField = CommentFieldNoDeps.pipe(Component.provide(fieldServices));
+
+/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
+ *  in the draft it names for them (records/drafts.js, `widgetDraft`), which the field
+ *  opens on, so a package names no draft of its own (widget-api.js). */
+export const WidgetField =      (
+  h             ,
+  {
+    key,
+    props: { widget, verb, ...props },
+    onEmit,
+  }
+
+
+
+   ,
+) => {
+  const draft = widgetDraft(widget, verb);
+  return CommentField(h, {
+    key,
+    props: { ...props, draft, initialValue: loadDraft(draft)?.text ?? "" },
+    onEmit,
+  });
+};

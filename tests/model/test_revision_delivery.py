@@ -459,6 +459,26 @@ def test_media_has_one_address_wherever_a_page_names_it(tmp_path):
     assert delivered.count(PAGE_ROOT + media) == 7
 
 
+def test_a_declared_shadow_root_is_delivered_open():
+    """Leaf reads and draws inside a declared shadow root only where it is open, so
+    delivery opens one its author wrote closed, and addresses what it holds as it does
+    an open root's. A template whose mode names neither stays an inert template."""
+    media = "/media/0123456789abcdef.png"
+    source = PAGE.replace(
+        "</main>",
+        '<div id="porch"><template shadowrootmode="closed">'
+        f'<img src="{media}" alt="Shot"></template></div>'
+        '<div><template shadowrootmode="ajar"></template></div></main>',
+    )
+    tree = SourceDocument(rebase_document(source, ADDRESS)).tree
+    porch = tree.find("div", id="porch")
+    assert porch and porch.shadow_root
+    assert porch.shadow_root.mode == "open"
+    image = porch.shadow_root.find("img")
+    assert image and image.attrs["src"] == PAGE_ROOT + media
+    assert tree.find("template", shadowrootmode="ajar")
+
+
 def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     """Every reference a document makes to a page file, including a `<link>` of any
     relation, is delivered at the address where the revision serves the file. A

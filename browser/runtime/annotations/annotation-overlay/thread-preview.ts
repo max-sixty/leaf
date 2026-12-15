@@ -637,6 +637,7 @@ const MarginCard = Html.component({
         h.div
           .key("face")
           .class("lf-margin-preview-card")
+          .attr("data-lf-focus-face", "over")
           .onMount(
             ObserveFaceMount().pipe(Mount.map(() => MarginCardMessage.FaceResized())),
           )
@@ -1073,7 +1074,7 @@ export function createThreadPreview({
     const writing =
       typing &&
       Boolean(words && "value" in words && words.value) &&
-      !errorOver(readAtom, words, words && draftIn(words));
+      !errorOver(readAtom, words && draftIn(words));
     const beside = side === "left" || side === "right";
     const line: "top" | "foot" | "line" =
       writing && beside ? "line" : attachedEdge(side);

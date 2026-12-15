@@ -163,13 +163,21 @@
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. On Me's cards stand
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
-     "Where it stands"), and the card the `m` walk stands on wears it too, though
-     focus is at its ask on the page (panel/queue-controller.ts, `walkedStop`). */
+     "Where it stands"). While the page stop is in sight, the walked card shows a calm
+     interior wash rather than competing with the stop's Tier 1 ring; when the panel
+     obscures the stop, `queue-controller.ts` stamps `[data-lf-proxied]` so the card
+     carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   .lf-fp-on-item[data-lf-walked] {
-    outline: var(--lf-focus-ring);
+    border-radius: var(--lf-r);
+    background: var(--lf-ok-wash);
+  }
+  @media (forced-colors: active) {
+    .lf-fp-on-item[data-lf-walked]:not([data-lf-proxied]) {
+      outline: 1px solid Highlight;
+    }
   }
 
   /* ---------- the row ---------- */
@@ -420,7 +428,7 @@
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
-     thread draws in the panel's place for it there (panel/field-controller.ts, `replyOutlet`).
+     thread draws in the panel's place for it there (panel/panel-view.ts, `fieldBoxes`).
      Both stand alike: the frame, the inset and the focus wash a card gives its reply box
      are the card's, so the panel leaves them out, matching the card's own selectors. */
   .lf-fp-editors,
@@ -473,9 +481,6 @@
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
-  .lf-fp-field .lf-compose-field > leaf-text {
-    --lf-focus-box: .lf-fp-field;
-  }
   .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
@@ -488,22 +493,15 @@
     background: var(--lf-card);
   }
   /* As high as Send and the error (response.css) and after them, so over them. */
-  .lf-fp-row > .lf-fp-field:has(leaf-text:focus)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  .lf-fp-row > .lf-fp-field::after {
     z-index: 1;
     border-radius: inherit;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
-    outline: none;
   }
   .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
@@ -675,14 +673,14 @@
      Every reading keeps its words, the words selected on the page included, and ends
      in the press the moment offers, else in Comment, or an open thread's Reply, and
      its key while c enters the field (annotations/composing/surface.js, `commentHint`;
-     annotations/composing/input.js, `enters`), so the row says that c goes here and, by losing
+     records/comment-field.js, `enters`), so the row says that c goes here and, by losing
      them, that it goes elsewhere. The user chose the word, so every key in a box
      stands with its word, over the key alone, which a reader took for the shortcut of
      the mark beside it. Reply is dim, as every comment box's word is: the user chose
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The word naming what entering the field does, after the agent's or Leaf's words
-     (annotations/composing/input.js, `enters`), or the press the field's end offers in its place,
+     (records/comment-field.js, `enters`), or the press the field's end offers in its place,
      such as a Resolve's Next thread, keeps that face whatever ink the words before it
      wear, in Leaf's italic whatever voice theirs is. */
   .lf-fp-field :is(.lf-compose-placeholder-enters, .lf-compose-press-word) {
@@ -943,7 +941,7 @@
   }
   /* The field keeps the corner's room exactly while a press shows there, which the
      composer decides: Dictate while the user writes in the empty field, Send while it
-     holds words (annotations/composing/input.js, `cornerAtRest`). The empty field's end press,
+     holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
      such as Reply or Next On Me and its key, stands only while neither shows, so it
      stands as far from the leaf in a thread as on the page. */
   .lf-fp-field
@@ -1030,14 +1028,13 @@
       inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
-  /* The pointer's fold: a corner mark (controls.css) riding the box's top-left corner,
-     standing out past it as every corner mark does (tokens.css, `--lf-mark-overhang`),
-     shown while the pointer is near that corner (panel/floating-panel.js, `data-lf-corner`).
-     It fades rather than moves, so nothing shifts under the pointer. An open view's
-     head line holds that corner, so the mark waits for the view to go rather than
-     stand over its first words. */
+  /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
+     corner on both the row and open views, standing out past it as every corner mark
+     does (tokens.css, `--lf-mark-overhang`), shown while the pointer is near that
+     corner (panel/floating-panel.ts, `data-lf-corner`). It fades rather than moves, so
+     nothing shifts under the pointer. */
   .lf-fp-minimize {
-    top: calc(-1 * var(--lf-mark-overhang));
+    bottom: calc(-1 * var(--lf-mark-overhang));
     left: calc(-1 * var(--lf-mark-overhang));
     opacity: 0;
     visibility: hidden;
@@ -1046,8 +1043,7 @@
       visibility 0s var(--lf-motion-disclosure);
   }
   @media (hover: hover) {
-    .lf-floating-panel[data-lf-rest="row"][data-lf-corner]:not([data-lf-open])
-      .lf-fp-minimize {
+    .lf-floating-panel[data-lf-rest="row"][data-lf-corner] .lf-fp-minimize {
       opacity: 1;
       visibility: visible;
       transition: opacity var(--lf-motion-disclosure);
@@ -1335,12 +1331,6 @@
     opacity: 0;
     cursor: pointer;
   }
-  .lf-fp-chooser > select {
-    --lf-focus-box: .lf-fp-chooser;
-  }
-  .lf-fp-chooser:has(> select:focus-visible) {
-    outline: var(--lf-focus-ring);
-  }
   .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
   }
@@ -1396,20 +1386,12 @@
     outline: none;
     box-shadow: none;
   }
-  .lf-fp-stage
-    > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
-    --lf-focus-box: .lf-fp-stage;
-  }
-  .lf-fp-stage:not(:has(.lf-rows-group > .lf-rows-head)):has(
-      > .lf-fp-view:not([data-lf-route="thread"]):focus-visible
-    )::after {
-    content: "";
-    position: absolute;
+  .lf-fp-stage::after {
     inset: 4px;
-    pointer-events: none;
     border-radius: var(--lf-r);
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
+  }
+  .lf-fp-stage:has(.lf-rows-group > .lf-rows-head)::after {
+    content: none;
   }
   /* A thread that continues past either edge of its view fades out there rather than
      cutting a line in half. The top fade lies over the view's padding; the lower fade

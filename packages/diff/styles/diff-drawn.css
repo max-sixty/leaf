@@ -285,9 +285,6 @@
     --lf-icon-action-face: calc(var(--lf-line) - 2px - 2 * var(--lf-clear));
     margin-inline-end: -3px;
   }
-  .lf-diff-fold-all:focus-visible {
-    outline: none;
-  }
   .lf-diff-fold-all[inert] {
     visibility: hidden;
   }

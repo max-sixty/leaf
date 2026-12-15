@@ -62,6 +62,32 @@ with options of different widths and checking `getComputedStyle(select).appearan
 its `getBoundingClientRect().width` before and after picking a shorter option. The gap
 closes once Antigravity stops injecting user-origin `appearance: base-select !important`.
 
+### Select crash under Antigravity
+
+On 2026-12-15, Antigravity Desktop 2.41.1 (Electron 44.9.1, Chrome 152.0.7977.167) on
+macOS 26.5.1 crashed its renderer process (`SIGSEGV` at the main-thread stack guard)
+whenever a single-line `<select>` mounted inside `.lf-chrome` in a webview tab opened
+from a web link, leaving a blank page. Any route to the On Me or On `<agent>` view
+crashed the tab, since both draw the arrangement chooser (`.lf-fp-chooser > select`),
+including clicking the leaf logo when an On Me item waited on the user. The same press
+in the sidecar aux pane (`sidecar://leaf/leaf/`) succeeded 6 of 6 times.
+
+Standalone Electron 44.9.1 (`Chrome 152.0.7977.167`) reproduced the crash with
+`<style>select { all: revert-layer; appearance: base-select; }</style><select><option>One</option></select>`.
+Property bisection isolated the trigger to `revert-layer` (or `revert`) on
+`overflow-x`, `overflow-y`, `overflow-inline`, `overflow-block`, and
+`overflow-clip-margin`, whose UA rules on single-line `<select>` switch values on
+`base-select`. Playwright Chromium 149.0.7827.55 (build 1228), 153.0.8010.12 (build
+1243), and 159.0.8154.6 (build 1255) did not crash. The `select` rule in
+`browser/styles/chrome-guard.css` gives `overflow` and `overflow-clip-margin` values of
+their own on `<select>` elements inside `.lf-chrome`, so the guard's `revert-layer`
+never decides them; the guard still rolls back every other property.
+
+Recheck by loading the minimal snippet above in Antigravity Desktop's current Chromium,
+and by reading `appearance` as "Select width under Antigravity" describes. The rule can
+go once the snippet no longer crashes there or Antigravity no longer forces
+`base-select`.
+
 ### Native select keyboard input in the test engine
 
 On 2026-11-01, Playwright 1.64.1's Chromium headless shell 156.0.8078.4,
@@ -429,7 +455,7 @@ changing this enhancement.
 ### Browser dictation in comment boxes
 
 The comment box offers dictation when `SpeechRecognition` or
-`webkitSpeechRecognition` exists (`browser/runtime/annotations/composing/input.ts`). Browsers without it
+`webkitSpeechRecognition` exists (`browser/runtime/records/comment-field.ts`). Browsers without it
 keep typing and Send. Interface availability does not establish microphone
 permission or access to the recognition service.
 On 2026-10-11, Chrome 155 began listening but synthetic microphone audio ended

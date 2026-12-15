@@ -1021,7 +1021,7 @@ def test_status_hover_trace_uses_a_registered_visual_surface(browser, serve):
     surface = page.locator("#outer-surface")
     expect(surface).to_have_attribute("data-lf-traced", "")
     expect(page.locator("#outer")).not_to_have_attribute("data-lf-traced", "")
-    assert_drawn_in(surface, token_colour(page, "--lf-target-trace-ink"), 2)
+    assert_drawn_in(surface, token_colour(page, "--lf-target-trace-ink"), 1.5)
 
     page.mouse.move(0, 0)
     expect(page.locator("[data-lf-traced]")).to_have_count(0)

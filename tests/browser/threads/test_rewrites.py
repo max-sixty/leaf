@@ -37,6 +37,7 @@ from browser.margin import MARGIN_EDITOR_ROOTS, open_long_thread
 from browser.test_render_drawing import draw_over
 from browser.threads import (
     LANDING_WORDS,
+    PANEL_NEWS,
     PANEL_REPLY,
     dispatch_paste,
     open_panel_thread,
@@ -904,6 +905,31 @@ def test_one_unchanged_rewrite_stands_open_in_a_thread_across_its_readers(
         expect(message.locator(".lf-msg-editor")).to_have_count(0)
 
 
+def test_a_rewrite_edited_back_to_its_message_s_words_gives_way_to_another(
+    browser, serve
+):
+    """A rewrite whose words the user changed and then changed back to exactly what the
+    message says holds nothing of theirs, so it closes when a rewrite of another message
+    opens in its thread, as one never changed does, rather than standing open beside
+    it."""
+    page, thread, message = _rewrite_surface(browser, serve, "panel", thanks=True)
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.type("!")
+    page.keyboard.press("Backspace")
+    expect(editor).to_have_js_property("value", "Fit the north bracket.")
+    said = thread.locator(".lf-msg[data-lf-author=user]").filter(has_text="Thanks.")
+    # Named by its id, since an open rewrite holds its words in the box, not as text.
+    thanks = thread.locator(
+        f'.lf-msg[data-lf-event="{said.get_attribute("data-lf-event")}"]'
+    )
+    thanks.locator(".lf-msg-text").dblclick()
+    expect(thanks.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    expect(message.locator(".lf-msg-text")).to_have_text("Fit the north bracket.")
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_discarded_rewrite_comes_back(request, serve, engine):
     """Discard throws a rewrite's changed words away, so a stray press could lose a long
@@ -1145,6 +1171,19 @@ def test_a_cards_message_controls_cover_its_head(browser, serve):
     assert page.screenshot(clip=pair["box"]) == shown, "the head shows under the pair"
     page.keyboard.press("Escape")
     expect(resolve).to_be_visible()
+
+
+def test_a_card_s_edit_tapped_in_firefox_opens_its_rewrite(firefox_browser, serve):
+    """Firefox focuses an Edit the user taps, and leaves it focused without a word as
+    the rewrite takes its place: the card stays open, and the rewrite's box takes the
+    user, as it does in Chromium, which blurs the button it takes away."""
+    context = firefox_browser.new_context(has_touch=True)
+    _page, card, message = _rewrite_surface(
+        firefox_browser, serve, "card", size=(1440, 844), context=context
+    )
+    message.locator(".lf-msg-edit").tap()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    expect(card).to_be_visible()
 
 
 @pytest.mark.parametrize("previous", ["reply-after-empty-composer", "drawing"])
@@ -1914,6 +1953,88 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     expect(root.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
+
+
+def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, serve):
+    """Save in the message's head is the rewrite's send key pressed from its box, so it
+    holds while a picture the rewrite took is still uploading, as Enter there does, and
+    says so as the frame's own Send would: a press leaves the rewrite open and sends
+    nothing, and once the picture stands, Save sends the words with it."""
+    page, _thread, message = _rewrite_surface(browser, serve, "panel")
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    write(editor, "Fit the south bracket instead.")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    holding(page, held, 1, "the picture's upload")
+    edits = len(events_model.read_events(serve.page_dir))
+    save = message.locator(".lf-msg-edit-save")
+    expect(save).to_have_attribute("aria-disabled", "true")
+    # A pointer presses a control that says it is unavailable as it would any other.
+    save.click(force=True)
+    # The upload holds the page's settling, so the press's frame is what is read.
+    one_frame(page)
+    expect(editor).to_have_count(1)
+    assert len(events_model.read_events(serve.page_dir)) == edits
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    expect(save).to_have_attribute("aria-disabled", "false")
+    with sending(page, "the rewrite saved with its picture"):
+        save.click()
+    expect(editor).to_have_count(0)
+    edit = events_model.read_events(serve.page_dir)[-1]
+    assert edit["text"].startswith("Fit the south bracket instead."), edit
+    assert "![" in edit["text"], edit
+
+
+def test_a_picture_landing_after_its_rewrite_closed_keeps_the_message_s_words(
+    browser, serve
+):
+    """A picture pasted into a rewrite whose words the user left as they were lands on
+    the rewrite's draft though the user pressed Escape while it uploaded: the rewrite
+    opened again shows the message's words with the picture after them. Those words are
+    the message as it stood, so where another tab rewrote the message meanwhile, the
+    rewrite opened again says what it says now, as kept words written over an older
+    revision do, rather than letting a save go over that rewrite unseen."""
+    page, _thread, message = _rewrite_surface(browser, serve, "panel")
+    mine = message.get_attribute("data-lf-event")
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    holding(page, held, 1, "the picture's upload")
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    rendered(page)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": mine,
+            "base": mine,
+            "text": "Fit the west bracket.",
+        },
+    )
+    round_trip(page)
+    # The panel holds the other rewrite back while the user reads the thread.
+    page.locator(PANEL_NEWS).filter(has_text="1 new").click()
+    expect(message.locator(".lf-msg-text")).to_have_text("Fit the west bracket.")
+    message.locator(".lf-msg-text").dblclick()
+    expect(editor).to_have_js_property("value", "Fit the north bracket.")
+    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    expect_panel_says(
+        page,
+        "This message changed since this edit began. "
+        "It now says: “Fit the west bracket.”",
+    )
 
 
 def test_mod_s_saves_a_message_edit(browser, serve):

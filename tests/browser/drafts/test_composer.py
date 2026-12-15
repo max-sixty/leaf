@@ -345,6 +345,19 @@ def test_image_upload_completion_preserves_the_readers_focus_and_scroll(
     assert page.evaluate("document.activeElement === window.uploadFocus")
 
 
+def test_the_page_settles_only_once_the_uploaded_picture_stands_in_the_shelf(
+    browser, serve
+):
+    """A pasted picture's upload belongs to the rendering of the paste, so a reading of
+    the settled page, as `page check --render` takes, finds the picture in the shelf
+    rather than an empty one whose picture has yet to land."""
+    page, _box, held = _a_picture_uploading(browser, serve)
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    rendered(page)
+    assert page.locator(".lf-composer-media img").count() == 1
+
+
 def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
     """The box holds its words still while a pasted picture uploads, so the draft the
     picture joins is the one the user pasted it into, and takes words again once the

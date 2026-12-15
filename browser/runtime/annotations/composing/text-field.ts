@@ -259,7 +259,7 @@ sheet.replaceSync(`
      stands the placeholder stands over the empty line; the rest of it passes the
      pointer on to the line beneath, as any placeholder does. A box offers one only
      while its field is empty and the caret is elsewhere
-     (annotations/composing/input.js, \`paintRestPress\`), so it stands over no caret. */
+     (records/comment-field.js, \`paintRestPress\`), so it stands over no caret. */
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(end-held)) .lf-field-placeholder { z-index: 1; }
   /* The trailing action's room, on every line. */

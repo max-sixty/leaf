@@ -1,18 +1,14 @@
-/* The frame every composition box wears (input.js, `wireInput`): the attachment shelf,
-   the field's frame around the box's editor, with its Send, its microphone, the key that
-   enters its words and the cover an error about it stands on, and a second send beside
-   the frame where the box offers one. One Effect UI component draws it
-   (`CompositionFrame`), mounted into a seat the box's owner places where its editor
-   stood (readings/effect-root.ts, `mountChrome`). The owner reads what it draws from
-   the box's draft and the page, and gives it as props; the component hears the user's
-   presses and tells the owner, which decides what each does.
+/* Compiled from field-frame.ts by build/typescript.mjs; edit that file. */ /* The frame every comment box wears (comment-field.js, `CommentField`): the attachment
+   shelf, the field's frame around the box's editor, with its Send, its microphone, the
+   key that enters its words and the cover an error about it stands on, and a second
+   send beside the frame where the box offers one (`CompositionFrame`). The box reads
+   what it draws from its draft and the page, and gives it as props; the frame hears the
+   user's presses and tells the box, which decides what each does.
 
-   The editor is not drawn. It is the box's own node, a `leaf-text` holding the user's
-   words, caret and undo history, which no draw may rebuild, so the frame adopts it as
-   its first child (`Adopt`) and the frame's drawn children stand after it, as the
-   response stylesheet expects (`.lf-compose-field > leaf-text`). What the owner writes
-   on the editor, such as its placeholder and whether it takes words, it writes on its
-   own node.
+   The box draws its editor, a `leaf-text`, into the frame's `words` slot, first in the
+   field, and its owner's nodes beside the words, such as the comment box's ⋯, into
+   `trailing`, so the frame's own children stand after them, as the response stylesheet
+   expects (`.lf-compose-field > leaf-text`).
 
    A drawing's thumbnail is its own canvas too (drawing-context.js, `drawingThumbnail`),
    which the owner makes once per drawing and the shelf adopts in the drawing's press;
@@ -32,30 +28,30 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import type { Hint, HintView, HintWords } from "../../records/composition-input.js";
-import { Adopt } from "../../readings/effect-root.js";
-import { asReadingRegion } from "../../readings/reading-regions.js";
-import { actionPress } from "../../lib/controls.js";
-import { counted } from "../../lib/words.js";
-import { noop } from "../../lib/effect-helpers.js";
-import { isNode } from "../../lib/shadow-tree.js";
-import { restArming } from "../../lib/rest-arming.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
-import { PRESS } from "../../lib/keys.js";
+
+import { Adopt } from "../readings/effect-root.js";
+import { asReadingRegion } from "../readings/reading-regions.js";
+import { actionPress } from "../lib/controls.js";
+import { counted } from "../lib/words.js";
+import { noop } from "../lib/effect-helpers.js";
+import { isNode } from "../lib/shadow-tree.js";
+import { restArming } from "../lib/rest-arming.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeHere } from "../dom/keyboard/key-scopes.js";
+import { PRESS } from "../lib/keys.js";
 import {
   KeySequence,
   keySequenceModel,
   neutralSteps,
-} from "../../dom/keyboard/key-sequence.js";
-import { spell } from "../../dom/keyboard/bindings.js";
+} from "../dom/keyboard/key-sequence.js";
+import { spell } from "../dom/keyboard/bindings.js";
 
 /** What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it. */
 export const NEW_LINE = "New line";
 
 /** How far a drawing's thumbnail has got with the page behind its ink. */
-export type ThumbnailContext = "pending" | "ready" | "unavailable";
+
 
 const SendProps = Schema.Struct({
   // The word Send says and the symbol it shows, as `offerAction` names them.
@@ -81,12 +77,20 @@ const SendProps = Schema.Struct({
   // `sessionAt`).
   session: Schema.NullOr(Schema.String),
 });
-export type SendProps = typeof SendProps.Type;
 
-const FrameProps = Schema.Struct({
-  // The box's own nodes the field holds, which the frame never draws: its editor, then
-  // any of its owner's beside the words.
-  nodes: Schema.Array(Schema.declare(isNode)),
+
+/** A drawing's thumbnail in the shelf: its strokes, the canvas its owner made for it
+ *  (drawing-context.js, `drawingThumbnail`), how far that has got with the page behind
+ *  its ink, and what it says of that. */
+export const ShelfDrawing = Schema.Struct({
+  strokes: Schema.Number,
+  canvas: Schema.declare(isNode),
+  context: Schema.Literals(["pending", "ready", "unavailable"]),
+  detail: Schema.optional(Schema.String),
+});
+
+
+export const FrameProps = Schema.Struct({
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
@@ -114,20 +118,21 @@ const FrameProps = Schema.Struct({
       composing: Schema.Boolean,
     }),
   ),
-  drawing: Schema.NullOr(
-    Schema.Struct({
-      strokes: Schema.Number,
-      canvas: Schema.declare(isNode),
-      context: Schema.Literals(["pending", "ready", "unavailable"]),
-      detail: Schema.optional(Schema.String),
-    }),
-  ),
+  drawing: Schema.NullOr(ShelfDrawing),
   media: Schema.Array(Schema.String),
+  // How many times the user attached pictures that may come into view as they arrive:
+  // a sent message's newest picture comes into view as this moves (`AttachedPicture`).
+  revealed: Schema.Number,
   // The keys of the box's words, which the editor carries the name of (`box.scope`), and
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
+  // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
+  // (`""` for comment boxes, `"over"` for floating bars, `null` when an enclosing surface
+  // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
+  // rings itself).
+  focusFace: Schema.NullOr(Schema.Literals(["", "over"])),
 });
-export type FrameProps = typeof FrameProps.Type;
+
 
 const FrameModel = Schema.Struct({
   // Where the pointer stands as to Send: away, come onto it, or rested on it.
@@ -149,17 +154,14 @@ const FrameMessage = UiSchema.TaggedEnum({
   ArmedSend: {},
   LeftSend: {},
   // The box's owner attached the picture at `index` to a sent message's pictures, in
-  // the props it gave last.
+  // the props it gave last (`revealed`).
   AttachedPicture: { index: Schema.Number },
 });
-type Msg = (typeof FrameMessage)["Type"];
-/** What the box's owner tells the frame, once it has given the props that draw it. */
-export const attachedPicture = (index: number) =>
-  FrameMessage.AttachedPicture({ index });
+
 
 // A sent message's picture, by its place among them.
 const SentPicture = Html.ref("CompositionFrame.sentPicture", "p");
-type H = Html.H<Msg>;
+
 
 /** What the user asked of the box, which its owner decides on. */
 const FrameEvent = UiSchema.TaggedEnum({
@@ -175,10 +177,10 @@ const FrameEvent = UiSchema.TaggedEnum({
   RequestedLeave: {},
   RequestedEnter: {},
 });
-export type FrameEventType = (typeof FrameEvent)["Type"];
+
 
 // A press that keeps the caret and focus where they are, as the frame's marks do.
-const keepsFocus = { preventDefault: "always" } as const;
+const keepsFocus = { preventDefault: "always" }         ;
 
 // Send takes presses once the pointer has rested on it (the header). It hears the
 // pointer over the frame it stands in, and the words typed there, which put it away
@@ -186,8 +188,8 @@ const keepsFocus = { preventDefault: "always" } as const;
 export const ArmSend = Mount.makeStream(
   "ArmSend",
   { args: {} },
-  (send: HTMLElement): Stream.Stream<Msg, never, never> =>
-    Stream.callback<Msg>((queue) =>
+  (send             )                                   =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const frame = send.parentElement;
         if (!frame) return;
@@ -221,7 +223,7 @@ export const ArmSend = Mount.makeStream(
 );
 
 /** The submit control's state is the same in a field and in a message heading. */
-export const submitAttributes = (send: SendProps) =>
+const submitAttributes = (send           ) =>
   ({
     "aria-label": send.label,
     "aria-disabled": send.disabled ? "true" : "false",
@@ -230,11 +232,11 @@ export const submitAttributes = (send: SendProps) =>
     hidden: send.hidden ? "" : undefined,
     "aria-keyshortcuts": send.keys,
     "data-lf-session": send.session ?? undefined,
-  }) as const;
+  })         ;
 
 // A box's Send says the box's own send key, which the field answers, and, where Return
 // sends, the key for a new line.
-const sendSays = (h: H, send: SendProps) => ({
+const sendSays = (h   , send           ) => ({
   keys: send.binding === null ? [] : [[spell(send.binding)]],
   detail: [
     send.line
@@ -249,8 +251,8 @@ const sendSays = (h: H, send: SendProps) => ({
 // A drawing's press opens it in the media viewer (records/media.js), which reads what
 // the press says of the page behind the ink.
 const drawingItem = (
-  h: H,
-  { strokes, canvas, context, detail }: NonNullable<FrameProps["drawing"]>,
+  h   ,
+  { strokes, canvas, context, detail }                                    ,
 ) =>
   h.span
     .key("drawing")
@@ -322,12 +324,12 @@ const drawingItem = (
 // corner. A sent message's picture is the one its message draws (records/page-markdown.js,
 // `pageLinks`), in a paragraph of its own as the message sets it.
 const mediaItem = (
-  h: H,
-  url: string,
-  index: number,
-  total: number,
-  sent: boolean,
-  key: string,
+  h   ,
+  url        ,
+  index        ,
+  total        ,
+  sent         ,
+  key        ,
 ) => {
   const numbered = total > 1;
   const open = actionPress(
@@ -370,9 +372,9 @@ const mediaItem = (
 // finger has to that, wherever the composer stands. Each is keyed by what it shows, an
 // image by its picture and how many of the same came before it, so a picture coming or
 // going leaves the others' presses, and the focus on one, where they were.
-const shelf = (h: H, { drawing, media, sentMedia }: FrameProps) => {
-  const seen = new Map<string, number>();
-  const keyOf = (url: string) => {
+const shelf = (h   , { drawing, media, sentMedia }            ) => {
+  const seen = new Map                ();
+  const keyOf = (url        ) => {
     const before = seen.get(url) ?? 0;
     seen.set(url, before + 1);
     return `image:${before}:${url}`;
@@ -393,14 +395,14 @@ const shelf = (h: H, { drawing, media, sentMedia }: FrameProps) => {
   return sentMedia ? items : items.pipe(asReadingRegion({ name: "" }));
 };
 
-// The frame's keys (input.js, `wireInput`). The box's words carry `keys.box`, the keys
+// The frame's keys (comment-field.js). The box's words carry `keys.box`, the keys
 // its owner reads from the box, such as Send's. The frame carries Escape's way back to
 // the thread the box belongs to, where it has one, from the words and from the frame's
 // controls alike, and, while the user stands on the frame itself rather than in its
 // words, as a walk's stop at a kept comment leaves them, `c` or Enter into the words with
 // the caret after them. The microphone carries its own press. Each reports only while
 // the user is in it, so a page of boxes reports the one the user is in.
-const frameScope = (box: string, leaves: boolean): KeyScope => ({
+const frameScope = (box        , leaves         )           => ({
   scope: `${box}.frame`,
   title: "In a text box",
   stands: "around",
@@ -422,9 +424,9 @@ const frameScope = (box: string, leaves: boolean): KeyScope => ({
   ],
 });
 const microphoneScope = (
-  box: string,
-  { phase, hidden, disabled }: NonNullable<FrameProps["dictation"]>,
-): KeyScope => ({
+  box        ,
+  { phase, hidden, disabled }                                      ,
+)           => ({
   scope: `${box}.mic`,
   title: "Dictation",
   stands: "around",
@@ -442,9 +444,9 @@ const microphoneScope = (
 // one listening, wait for one stopping, or try again after one failed. A dictation that
 // failed hearing nothing says no more than Retry.
 const microphone = (
-  h: H,
-  dictation: NonNullable<FrameProps["dictation"]>,
-  scope: string,
+  h   ,
+  dictation                                      ,
+  scope        ,
 ) => {
   const { phase, failure, status, hidden, disabled } = dictation;
   const live = phase === "starting" || phase === "listening";
@@ -488,8 +490,15 @@ export const CompositionFrame = Html.component({
   model: FrameModel,
   message: FrameMessage,
   events: FrameEvent,
+  // The box's editor, which its owner draws, and its owner's nodes beside the words, as
+  // the comment box's ⋯ and a rewrite's foot.
+  slots: ["words", "trailing"],
 }).make({
-  init: () => ({ send: "away" as const }),
+  init: () => ({ send: "away"          }),
+  onPropsChange: (props, previous) =>
+    props.revealed === previous.revealed
+      ? undefined
+      : FrameMessage.AttachedPicture({ index: props.media.length - 1 }),
   update: {
     PressedSend: ($) => $.emit(FrameEvent.RequestedSend({ alternate: false })),
     PressedAlternate: ($) => $.emit(FrameEvent.RequestedSend({ alternate: true })),
@@ -556,11 +565,13 @@ export const CompositionFrame = Html.component({
       h.div
         .class("lf-compose-field")
         .attr(KEY_SCOPE, frame.scope)
+        .attr("data-lf-focus-face", props.focusFace ?? undefined)
         .attr("data-lf-words", props.words ? "" : undefined)
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
-        .onMount(Adopt({ nodes: props.nodes }))
         .children(
+          h.slots.words,
+          h.slots.trailing,
           props.sentMedia ? shelf(h, props) : null,
           send
             ? actionPress(
@@ -609,17 +620,28 @@ export const CompositionFrame = Html.component({
   },
 });
 
-/** Words of a box's owner's own (records/composition-input.js, `Hint`): `view` draws
- *  `data`, which is the view's to draw. */
-export const hint = <D>(view: HintView<D>, data: D): Hint => ({
-  view: view as HintView<unknown>,
+/** How a box's owner draws words of its own in the placeholder, as the panel's field
+ *  draws a held key's chip, from the words' data: one function for the owner's life,
+ *  which draws no handler. */
+
+/** Words of the owner's own, which the placeholder draws with `view` and compares as
+ *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
+ *  together. */
+
+/** Words a box's placeholder says: plain words, or the owner's own. */
+
+
+/** Words of a box's owner's own (`Hint`): `view` draws `data`, which is the view's to
+ *  draw. */
+export const hint =    (view             , data   )       => ({
+  view: view                     ,
   data,
 });
-const HintWordsSchema = Schema.declare<HintWords>(
-  (value): value is HintWords =>
+export const HintWordsSchema = Schema.declare           (
+  (value)                     =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );
-const drawHint = (h: Html.H<never>, words: HintWords) =>
+const drawHint = (h               , words           ) =>
   typeof words === "string" ? words : words.view(h, words.data);
 
 const HintProps = Schema.Struct({
@@ -634,9 +656,9 @@ const HintProps = Schema.Struct({
   key: Schema.String,
   line: Schema.String,
 });
-export type HintProps = typeof HintProps.Type;
 
-/** The box's placeholder as it says more than its plain words (input.js, `paint`),
+
+/** The box's placeholder as it says more than its plain words (comment-field.js),
  *  slotted into the editor's placeholder (text-field.js), which hides it from assistive
  *  technology, as the field reads its words as its `aria-placeholder`. While the
  *  placeholder says only its plain words, the span stands out of the slot, so the field

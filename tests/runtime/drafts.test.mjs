@@ -359,8 +359,8 @@ test("a draft's reading follows another tab's writes, with a view open on it or 
 
 // Words a refusal gives back ahead of those the user typed since reach the box once,
 // already saying which words go ahead, so the box puts them before its own and keeps
-// its caret and history (annotations/composing/input.js, `seed`), rather than first
-// taking the whole as new words.
+// its caret and history (records/comment-field.js, `AttachEditor`),
+// rather than first taking the whole as new words.
 test("a refused send's words reach their box once, ahead of the words typed since", async () => {
   const ctx = "reply:refused-ahead";
   saveDraft(ctx, "First draft");

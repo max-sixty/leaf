@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { mountSeat, serveThreads, turns, wireInput } from "./seated-threads.mjs";
+import { mountSeat, serveThreads, turns } from "./seated-threads.mjs";
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -73,7 +73,7 @@ const surfaceCommands = (composition = {}) => ({
     observeFeedback: () => () => {},
     observeSummary: () => () => {},
   },
-  reply: { wireInput },
+  reply: {},
   reaction: {},
   placedAt: () => null,
   invalidate() {},

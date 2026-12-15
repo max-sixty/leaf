@@ -245,13 +245,21 @@ test("a page key a target wears takes it before the map is drawn", async () => {
   assert.equal(notice(), null);
 });
 
-test("a modified key or one that prints nothing isn't a miss", async () => {
+test("a modified key or one that prints nothing closes Go-to and keeps the browser's answer", async () => {
   after(() => goTo.setGoToSequence(false));
+  for (const [key, init] of [
+    ["l", { metaKey: true }],
+    ["F2", {}],
+  ]) {
+    await press("g");
+    assert.deepEqual(await press(key, init), { handled: true, prevented: false });
+    assert.equal(now().says, null);
+    assert.equal(notice(), null);
+  }
+  // A modifier alone is half of the next press, and leaves Go-to standing.
   await press("g");
-  assert.equal((await press("l", { metaKey: true })).handled, false);
-  assert.equal((await press("F2")).handled, false);
+  assert.equal((await press("Shift", { shiftKey: true })).handled, false);
   assert.match(now().says ?? "", /^Go to/);
-  assert.equal(notice(), null);
 });
 
 test("a filter moves Escape's step and the stance's words", async () => {

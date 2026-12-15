@@ -19,7 +19,7 @@
    The version comparison (version.js, `comparisonChanges`) names the changes since its
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
    in the change's muted ink beside it. Both kinds of bar stand in one lane, clear of the
-   ring and brackets Leaf draws round the block and round the boxes about it
+   ring and reference contours Leaf draws round the block and round the boxes about it
    (`barLeft`), so none of the user's marks there touches a bar; where the agent works on a block that has already changed, its bar
    covers the change's until the work ends, and the Change entry still names the
    change. The user chose the lane over bars nearer the block, which ran into the user's
@@ -38,8 +38,8 @@
 
    The change the user points at with its Change entry, under the pointer or focus
    (margin-projection.js, `refreshHighlight`), wears the trace a comment's entry draws
-   round its passage (`[data-lf-traced]`, element-marks.css), in brackets round all its
-   blocks, or round its gap and clear of the words either side (`outlineChange`), which
+   round its passage (`[data-lf-traced]`, element-marks.css), as 1.5px open brackets round
+   all its blocks, or round its gap and clear of the words either side (`outlineChange`), which
    says how far the change reaches before the press. The user chose the trace over an
    outline of its own, a whole rounded ring further out, so both kinds of entry point
    at what they concern in one face.

@@ -1,8 +1,8 @@
-/* The composition box's frame (annotations/composing/field-frame.js): what its presses
+/* The composition box's frame (records/field-frame.js): what its presses
    ask of its owner and where the pointer stands as to Send, as a story, what it draws
    from its props, as a scene, with no editor, draft or page behind it, and what it
    brings into view once drawn, mounted; and the placeholder the box draws in its
-   editor, as a scene. The owner's readings of the draft are composing-input.test.mjs's,
+   editor, as a scene. The field's readings of its draft are comment-field.test.mjs's,
    and the frame on a page the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -13,12 +13,11 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ArmSend,
-  attachedPicture,
   BoxHint,
   CompositionFrame,
-} from "/runtime/annotations/composing/field-frame.js";
+  FrameProps,
+} from "/runtime/records/field-frame.js";
 
-const editor = document.createElement("textarea");
 // The keys of the box's words, which the scenes never read.
 const boxKeys = {
   box: { scope: "box", title: "In a text box", stands: "around", rows: [] },
@@ -37,7 +36,6 @@ const send = {
   composing: false,
 };
 const props = {
-  nodes: [editor],
   send,
   words: true,
   sentMedia: false,
@@ -46,6 +44,7 @@ const props = {
   alternate: null,
   drawing: null,
   media: [],
+  revealed: 0,
   keys: boxKeys,
 };
 
@@ -59,7 +58,6 @@ const story = (steps) =>
 const scene = (given, read) =>
   Effect.gen(function* () {
     const s = yield* Scene.make(CompositionFrame, { ...props, ...given });
-    s.expectMount(Adopt({ nodes: [editor] }));
     // A composer's shelf of attachments scrolls sideways.
     s.expectMount(ReadingRegion({ name: "" }));
     if (given.send !== null) s.expectMount(ArmSend({}));
@@ -183,21 +181,28 @@ test("a picture attached to a sent message comes into view in the draw that hold
   document.body.append(box);
   const sent = { ...props, sentMedia: true };
   const frameProps = createStateAtom(sent);
-  const view = mountChrome(
-    Component.provide(CompositionFrame, host),
-    box,
-    frameProps.atom,
-    {
-      onEmit: () => {},
-    },
-  );
+  // The frame as an owner draws it, with its slots filled.
+  const Owner = Html.component({ name: "FrameOwner", props: FrameProps }).make({
+    init: () => ({}),
+    view: (h) =>
+      CompositionFrame(h, {
+        key: "frame",
+        props: h.props,
+        onEmit: {},
+        slots: { words: h.span.children("words"), trailing: null },
+      }),
+  });
+  const view = mountChrome(Component.provide(Owner, host), box, frameProps.atom, {});
   t.after(() => {
     view.close();
     frameProps.dispose();
     box.remove();
   });
-  frameProps.set({ ...sent, media: ["/media/first.png", "/media/second.png"] });
-  view.send(attachedPicture(1));
+  frameProps.set({
+    ...sent,
+    media: ["/media/first.png", "/media/second.png"],
+    revealed: 1,
+  });
   await new Promise((resolve) => setTimeout(resolve));
   const pictures = box.querySelectorAll(".lf-composer-media-item");
   assert.equal(pictures.length, 2);

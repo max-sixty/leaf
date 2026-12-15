@@ -1,11 +1,15 @@
 /* A discarded rewrite is a gesture of the user's that ⌘Z takes back while it is their
-   newest: after a newer gesture, once that one is taken back. */
+   newest: after a newer gesture, once that one is taken back. The rewrite's acts are
+   message-edit.js's, which its message's view runs as the user presses its controls
+   (records/thread/transcript.js); its box is the comment field the view draws for it. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
-import { wireInput } from "/runtime/annotations/composing/input.js";
+import { getService } from "/runtime/base/document-context.js";
+import { EditorSessions } from "/runtime/records/editor-sessions.js";
+import { mountField, type } from "./comment-fields.mjs";
 import {
   clearDraft,
   loadDraft,
@@ -82,30 +86,33 @@ const undo = createUndo({
 });
 const takes = () => readAtom(noticeReadingAtom);
 
+// How a rewrite of the message `id`, which says `said`, opened on it, ends: its view's
+// own close settles it (transcript.js, `ClosedEdit`).
+const ending = (id, said) => ({
+  id,
+  said,
+  walked: false,
+  land: () => {},
+  saved: () => {},
+  closed: ({ discard: shouldDiscard }) =>
+    editing.closeRewrite(id, { discard: shouldDiscard }),
+});
+
+// The user rewrites the message `id` to `text` and presses Discard.
 async function discard(id, text, said = "Original words") {
-  const node = document.createElement("div");
-  const actions = document.createElement("span");
-  const editor = editing.attachRewriteEditor(node, actions, {
-    id,
-    wireInput,
-    said: () => said,
-    base: () => "revision-1",
-    send: () => {
-      throw new Error("Discard must not send");
-    },
-    land: () => {},
-    saved: () => {},
-    previous: () => null,
-    reveal: () => {},
-    onClose: ({ discard: shouldDiscard }) =>
-      editing.closeRewrite(id, { discard: shouldDiscard }),
-  });
-  editor.input.value = text;
-  editor.input.dispatchEvent(new Event("input", { bubbles: true }));
-  actions.querySelector(".lf-msg-edit-cancel").click();
-  editor.dispose();
+  editing.openRewrite(id, "surface", "thread-1");
+  editing.saveRewrite(id, text, said, "revision-1");
+  editing.discardRewrite(ending(id, said));
   assert.equal(loadDraft(rewriteContext(id)), null);
 }
+
+/** The box of the rewrite of the message `id`, which says "Original words", as its
+ *  message's view draws it (transcript.js), until the test ends or it goes. */
+const rewriteBox = (t, id) => {
+  const said = "Original words";
+  const field = mountField(t, editing.rewriteField(id, said, "revision-1", said, true));
+  return { ...field, input: field.editor() };
+};
 
 test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -201,35 +208,16 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
       ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
     );
   };
-  const openEditor = (id) => {
-    const node = document.createElement("div");
-    const actions = document.createElement("span");
-    const editor = editing.attachRewriteEditor(node, actions, {
-      id,
-      wireInput,
-      said: () => "Original words",
-      base: () => "revision-1",
-      send: () => {},
-      land: () => {},
-      saved: () => {},
-      previous: () => null,
-      reveal: () => {},
-      onClose: ({ discard: shouldDiscard }) =>
-        editing.closeRewrite(id, { discard: shouldDiscard }),
-    });
-    return editor;
-  };
-  const reopenedSecond = openEditor("second");
-  const reopenedFirst = openEditor("first");
+  const reopenedSecond = rewriteBox(t, "second");
+  const reopenedFirst = rewriteBox(t, "first");
   try {
     assert.equal(await undoes(reopenedSecond.input), true);
     assert.equal(await undoes(reopenedFirst.input), false);
-    reopenedSecond.input.value = "Fresh typing";
-    reopenedSecond.input.dispatchEvent(new Event("input", { bubbles: true }));
+    type(reopenedSecond.input, "Fresh typing");
     assert.equal(await undoes(reopenedSecond.input), false);
   } finally {
-    reopenedSecond.dispose();
-    reopenedFirst.dispose();
+    reopenedSecond.remove();
+    reopenedFirst.remove();
     clearDraft(rewriteContext("second"));
   }
 
@@ -241,13 +229,13 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   clearDraft(rewriteContext("third"));
 
   // "between" stands ahead of "second" and "first" until taken back.
-  const blocked = openEditor("second");
+  const blocked = rewriteBox(t, "second");
   try {
     assert.equal(await undoes(blocked.input), false);
     applicationState.adopt(reading(["base"]));
     assert.equal(await undoes(blocked.input), true);
   } finally {
-    blocked.dispose();
+    blocked.remove();
   }
   await pressUndo();
   assert.equal(loadDraft(rewriteContext("second"))?.text, "Second discarded rewrite");
@@ -257,37 +245,31 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   clearDraft(rewriteContext("first"));
 });
 
-test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {
+test("an unchanged rewrite survives surface release while focused and closes when unfocused", async () => {
   const id = "held-unchanged";
-  const node = document.createElement("div");
-  const actions = document.createElement("span");
-  document.body.append(node, actions);
   editing.openRewrite(id, "surface-a", "thread-1");
-  const editor = editing.attachRewriteEditor(node, actions, {
-    id,
-    wireInput,
-    said: () => "Original words",
-    base: () => "revision-1",
-    send: () => {},
+  // The rewrite's box presents its editing session, as its field's Mount does
+  // (records/comment-field.js, `AttachEditor`), in an editor this world moves focus into.
+  const input = document.createElement("textarea");
+  document.body.append(input);
+  const detach = getService(EditorSessions).attach(rewriteContext(id), {
+    field: input,
+    draft: rewriteContext(id),
     land: () => {},
-    saved: () => {},
-    previous: () => null,
-    reveal: () => {},
-    onClose: ({ discard: shouldDiscard }) =>
-      editing.closeRewrite(id, { discard: shouldDiscard }),
   });
   try {
-    editor.enter(false);
+    input.focus();
     editing.releaseRewrite(id, "surface-a");
     assert.equal(editing.claimReleasedRewrite(id, "surface-b"), true);
 
     document.body.focus();
+    // The box hears the user leave it once the blur has settled (editor-sessions.js).
+    await Promise.resolve();
     editing.releaseRewrite(id, "surface-b");
     assert.equal(editing.claimReleasedRewrite(id, "surface-c"), false);
   } finally {
-    editor.dispose();
+    detach();
+    input.remove();
     editing.closeRewrite(id, { discard: true });
-    node.remove();
-    actions.remove();
   }
 });

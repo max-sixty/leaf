@@ -1315,7 +1315,7 @@ export function createMarginProjection({
     // (features/annotation-inventory.js, `entryPart`).
     const part = entryPart(entry);
     // A Change entry under the pointer or focus outlines its whole change, every block
-    // and its gap, in place of the brackets round its first block (features/margin-bars.js), until
+    // and its gap, in place of the trace round its first block (features/margin-bars.js), until
     // its card stands open over the change. A reading names its own change, as each of
     // two gaps beside one block does.
     const control = pointerHost ? hoveredControl : active;
@@ -1874,6 +1874,10 @@ export function createMarginProjection({
     const entry = arrivalOf(readAtom, node) && threadEntryAt(node);
     if (entry) accompany(node, entry);
   }
+  // A control a draw took away while it held focus, as a card's Edit gives way to the
+  // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
+  // without a word, and where the user went is read once focus lands, or as a drop a
+  // task later (dom/focus.js, `readDeparture`).
   function followCurrentLocation() {
     awaitingRow = null;
     refreshHighlight();
@@ -1882,6 +1886,7 @@ export function createMarginProjection({
     if (
       !active ||
       active === document.body ||
+      !active.isConnected ||
       renderedUnder(active, preview()) ||
       designModeActive()
     )

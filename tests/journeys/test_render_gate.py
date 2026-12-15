@@ -689,15 +689,15 @@ def test_closing_a_surface_leaks_nothing(browser, serve):
     assert surface_findings(page, leaks=True) == []
 
 
-@pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)
-def test_page_fixture_opens_without_firefox_console_warnings(
-    firefox_browser, serve, source
-):
+@pytest.mark.watch_shifts
+def test_the_corpus_opens_without_firefox_console_warnings(firefox_browser, serve):
     """Firefox says in its console what Chrome never does, such as a `document.write`
     that made it reparse the document, layout forced before the page loaded, or a
-    response blocked as opaque. Every page of the corpus, each live sample loaded,
-    leaves the console as `firefox_browser` requires: empty."""
-    page = open_page(firefox_browser, serve(source))
+    response blocked as opaque. The corpus, which composes every authored page, opened
+    once with each live sample loaded, leaves the console as `firefox_browser`
+    requires: empty. Opening each sample clicks the tabs holding it, nested ones
+    included, so the shift watch also judges those switches."""
+    page = open_page(firefox_browser, serve(named_source("corpus")))
     # A sample starts its page as it nears the window, so every one starts first.
     render_checks_model.start_near_work(page)
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
@@ -1484,7 +1484,7 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     declared.close()
     assert len(restore_cases) > 1, "the runtime declares nothing to arrive in"
     assert suggestion_state == "accept"
-    assert fold_transition == "padding"
+    assert fold_transition == "padding, margin"
 
     arrived = [f for f in arrival_findings(primed(browser.unwatched, prepare), url)]
     assert [f.split("]")[0].lstrip("[") for f in arrived] == [

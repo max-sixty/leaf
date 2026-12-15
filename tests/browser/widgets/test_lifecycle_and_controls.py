@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
+    await_browser_errors,
     consume_browser_errors,
     hold_routes,
     holding,
@@ -147,31 +148,20 @@ export default defineWidget('lf-source-stage', SourceStage);
     assert drawings == references
 
 
-def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
-    """A widget's authored words read while its module loads, but nothing in them takes
-    the user's focus or typing, which the widget's first draw would take away: not the
-    tab stop a page gives it, as a deck gives the card it shows, nor its loose words
-    where the page around it is editable."""
-    url = serve(
-        leaf_page(
-            "Loading widget",
-            '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1">'
-            "<p>card words</p></lf-slow-view>"
-            '<div contenteditable="true"><lf-slow-view id="loose">loose words'
-            "</lf-slow-view></div>",
-        ),
-        layer_registry={
-            "lf-slow-view": {
-                "description": "A view whose module the test holds.",
-                "attributes": {
-                    "properties": {"tabindex": {"type": "string"}},
-                    "required": ["id"],
-                },
-                "content": "markup",
-            }
-        },
-        layer_widgets={
-            "lf-slow-view.js": """
+# A widget whose module a test holds with `hold_routes`, to read its loading view.
+SLOW_VIEW = {
+    "layer_registry": {
+        "lf-slow-view": {
+            "description": "A view whose module the test holds.",
+            "attributes": {
+                "properties": {"tabindex": {"type": "string"}},
+                "required": ["id"],
+            },
+            "content": "markup",
+        }
+    },
+    "layer_widgets": {
+        "lf-slow-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const SlowView = Html.component({
@@ -186,7 +176,24 @@ const SlowView = Html.component({
 });
 export default defineWidget('lf-slow-view', SlowView);
 """
-        },
+    },
+}
+
+
+def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
+    """A widget's authored words read while its module loads, but nothing in them takes
+    the user's focus or typing, which the widget's first draw would take away: not the
+    tab stop a page gives it, as a deck gives the card it shows, nor its loose words
+    where the page around it is editable."""
+    url = serve(
+        leaf_page(
+            "Loading widget",
+            '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1">'
+            "<p>card words</p></lf-slow-view>"
+            '<div contenteditable="true"><lf-slow-view id="loose">loose words'
+            "</lf-slow-view></div>",
+        ),
+        **SLOW_VIEW,
     )
     page = browser.new_page()
     card = page.locator("#card")
@@ -213,6 +220,66 @@ export default defineWidget('lf-slow-view', SlowView);
     expect(card).to_have_attribute("data-lf-rendered", "")
 
 
+# Whether the field in any frame in `el` holds the words "typed".
+TYPED_IN_A_FRAME = """el => [...el.querySelectorAll('iframe')].some(
+  (frame) => frame.contentDocument?.querySelector('input')?.value.includes('typed'))"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_loading_widget_s_frames_take_no_typing_its_draw_would_lose(
+    request, engine, serve
+):
+    """A frame in a widget whose module loads takes none of the user's typing, which the
+    widget's draw would lose with the frame's document: not by a field the frame focuses
+    as it loads, which Chromium and WebKit let through an inert frame, nor in a modal
+    dialog the page opens, which escapes the inert widget, in a widget nested in it.
+    Once the widget draws, each frame shows its document."""
+    url = serve(
+        leaf_page(
+            "Loading frames",
+            '<h1>Loading frames</h1><button id="open" commandfor="dialog"'
+            ' command="show-modal">Open</button>'
+            '<lf-slow-view id="slow"><p>Frames below.</p>'
+            '<iframe id="focusing" srcdoc="<input autofocus aria-label=Focusing>">'
+            "</iframe>"
+            '<lf-tabs id="nested"><lf-tab id="nested-tab" label="Nested">'
+            '<dialog id="dialog"><iframe id="dialogued"'
+            ' srcdoc="<input aria-label=Dialogued>"></iframe></dialog>'
+            "</lf-tab></lf-tabs></lf-slow-view>",
+        ),
+        **SLOW_VIEW,
+    )
+    page = request.getfixturevalue(engine).new_page()
+    slow = page.locator("#slow")
+    with hold_routes(page, "**/widgets/lf-slow-view.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 1, "the widget's module")
+        expect(slow).to_have_attribute("inert", "")
+        # Until the frame has loaded and focused any field it focuses as it loads.
+        page.wait_for_function(
+            """() => {
+              const frame = document.querySelector('#focusing')?.contentDocument;
+              const field = frame?.querySelector('input');
+              return frame?.readyState === 'complete'
+                && (!field || frame.activeElement === field);
+            }"""
+        )
+        page.keyboard.type("typed")
+        # The nested tabs draw the dialog, so it is opened once they have.
+        expect(page.locator("#nested")).to_have_attribute("data-lf-rendered", "")
+        page.locator("#open").click()
+        expect(page.locator("#dialog")).to_have_js_property("open", True)
+        box = page.locator("#dialogued").bounding_box()
+        page.mouse.click(box["x"] + 20, box["y"] + 15)
+        page.keyboard.type("typed")
+        assert not slow.evaluate(TYPED_IN_A_FRAME)
+        page.evaluate("document.querySelector('#dialog').close()")
+    wait_until_ready(page)
+    expect(slow).to_have_attribute("data-lf-rendered", "")
+    expect(page.frame_locator("#focusing").get_by_label("Focusing")).to_be_attached()
+    expect(page.frame_locator("#dialogued").get_by_label("Dialogued")).to_be_attached()
+
+
 def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     browser, serve
 ):
@@ -220,7 +287,7 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     as the failure lasts, readable and announced, and its link usable, but none of it
     takes typing: not its loose words or its alert where the page around it is editable,
     its field, a box or code block its author made editable, nor a frame, whose words its
-    recovery would lose."""
+    recovery would lose, even one inside a code block or a widget nested in it."""
     url = serve(
         leaf_page(
             "Failed widget",
@@ -231,6 +298,9 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
             '<div class="box" contenteditable="true">box words</div>'
             '<pre class="editable" contenteditable="true">pre words</pre>'
             '<iframe srcdoc="<input value=framed>"></iframe>'
+            '<pre>code <iframe srcdoc="<input aria-label=Coded>"></iframe></pre>'
+            '<lf-tabs id="nested"><lf-tab id="nested-tab" label="Nested">'
+            '<iframe srcdoc="<input aria-label=Nested>"></iframe></lf-tab></lf-tabs>'
             '</lf-broken-view></div><h2 id="evidence">Evidence</h2>',
         ),
         layer_registry={
@@ -292,30 +362,15 @@ export default defineWidget('lf-broken-view', BrokenView);
     ):
         page.mouse.click(*target.evaluate(words_at))
         page.keyboard.type("typed")
-    # The fields as the browser draws them, wherever they stand.
-    fields = """el => [
-      el.querySelector('textarea'),
-      el.querySelector('iframe').contentDocument.querySelector('input'),
-    ]"""
-    values = broken.evaluate(f"el => ({fields})(el).map((field) => field.value)")
-    assert values == ["notes", "framed"]
-    for index in range(len(values)):
-        box = broken.evaluate(
-            f"""el => {{
-              const field = ({fields})(el)[{index}];
-              const frame = field.ownerDocument === document
-                ? {{ left: 0, top: 0 }}
-                : el.querySelector('iframe').getBoundingClientRect();
-              const box = field.getBoundingClientRect();
-              return [frame.left + box.left + 4, frame.top + box.top + box.height / 2];
-            }}"""
-        )
-        page.mouse.click(*box)
+    # The field, and each frame where its field would stand, near their top left.
+    textarea = broken.locator("textarea")
+    for field in (textarea, *broken.locator("iframe").all()):
+        box = field.bounding_box()
+        page.mouse.click(box["x"] + 20, box["y"] + 15)
         page.keyboard.type("typed")
     assert broken.inner_text() == written
-    assert (
-        broken.evaluate(f"el => ({fields})(el).map((field) => field.value)") == values
-    )
+    expect(textarea).to_have_value("notes")
+    assert not broken.evaluate(TYPED_IN_A_FRAME)
     broken.get_by_role("link", name="evidence").click()
     assert page.evaluate("location.hash") == "#evidence"
 
@@ -443,7 +498,14 @@ export default defineWidget('lf-trip-view', TripView);
         "Stay: two nights\n\nCode: print\n\nShade: awning\n\nNotes: bring maps",
     )
     # The draft holds words after their field's label, where the words watch doesn't follow
-    # them.
+    # them. It reports each field the recovery took, once the draw that took it is done.
+    await_browser_errors(
+        page,
+        lambda found: (
+            {"print", "awning", "bring maps"}
+            <= {problem.values.get("words") for problem in found}
+        ),
+    )
     consume_browser_errors(page, "cannot draw the trip", {"code": "words-left-screen"})
 
 

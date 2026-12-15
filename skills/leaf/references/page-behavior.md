@@ -44,6 +44,10 @@ Two other forms suit a larger part:
   that records the user's answer or follows a `data/` source (`extending-leaf.md`, "Widget
   components and lifecycle").
 
+Leaf delivers each declared shadow root (`<template shadowrootmode>`) open, whatever mode
+the template names, so that Leaf can draw the root and keep the words typed in it. A
+script finds the root at `host.shadowRoot`.
+
 Leaf asks four things of page code:
 
 - **Persist user answers through widgets**: send anything the agent must receive via a

@@ -407,18 +407,16 @@ def page_comment_photo_hover(page: Page) -> None:
 
 
 def panel_corner_hover(page: Page) -> None:
-    """The pointer at the panel's top-left corner, which shows its fold."""
+    """The pointer at the panel's bottom-left corner, which shows its fold."""
     box = page.locator(".lf-fp-card").bounding_box()
     assert box is not None
-    page.mouse.move(box["x"] + 24, box["y"] + 8)
-    expect(page.locator(".lf-fp-minimize")).to_be_visible()
+    page.mouse.move(box["x"] + 24, box["y"] + box["height"] - 8)
     settle(page)
 
 
-def page_comment_photo_corner(page: Page) -> None:
-    """The panel's fold shown at its top-left corner below a draft's attached
-    screenshot."""
-    page_comment_photo(page)
+def panel_open_corner_hover(page: Page) -> None:
+    """The pointer at an open panel thread's bottom-left corner, which shows its fold."""
+    floating_thread(page)
     panel_corner_hover(page)
 
 
@@ -1302,7 +1300,7 @@ def panel_rewrite_grown(page: Page) -> None:
 def panel_dictating(page: Page) -> None:
     """The floating panel's field while Dictate listens. Headless has no microphone, so
     the button takes the state a listening dictation renders on it. Firefox has no
-    speech recognition, so its fields offer no Dictate (annotations/composing/input.js,
+    speech recognition, so its fields offer no Dictate (records/comment-field.js,
     `offersDictation`), and the state says so there at once."""
     if not page.evaluate(
         "() => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)"
@@ -2660,13 +2658,16 @@ def page_comment_send_shown(page: Page) -> None:
 
 
 def error_about(page: Page, box: str) -> None:
-    """An error about the composer `box` names, standing over its words."""
-    page.locator(f"{box} leaf-text").evaluate("""async (subject) => {
+    """An error about the composer `box` names, standing over its words: an error about
+    the draft its field writes."""
+    page.locator(f"{box} leaf-text").evaluate("""async (field) => {
         const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
         const [{getService}, {Errors}] = await Promise.all([
             import(new URL('runtime/check-api.js', new URL(boot, location.href))),
             import(new URL('runtime/transport/errors.js', new URL(boot, location.href))),
         ]);
+        // A base whose boxes predate drafts' own errors names the field.
+        const subject = field.closest('[data-lf-draft]')?.dataset.lfDraft ?? field;
         getService(Errors).raiseError('That writing place is unavailable', {subject});
     }""")
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
@@ -3374,7 +3375,7 @@ def card_choice_by_keyboard(page: Page) -> None:
 
 def card_ask_by_keyboard(page: Page) -> None:
     """The agent's ask in a thread, reached by Next On Me (`m`), which focuses the ask,
-    so the location ring stands round it inside the transcript of the thread's card, or
+    so its focus ring stands round it inside the transcript of the thread's card, or
     of the floating panel's view of it on a phone."""
     page.keyboard.press("m")
     page.wait_for_function(
@@ -3549,7 +3550,7 @@ def all_pages(page: Page) -> None:
 
 
 def obligation_marker_by_keyboard(page: Page) -> None:
-    """An obligation's margin marker and the location ring it projects onto the page."""
+    """An obligation's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
     marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]').first
     for _ in range(400):
         page.keyboard.press("Tab")
@@ -3750,9 +3751,8 @@ def draft_hover(page: Page) -> None:
 
 
 def draft_aim(page: Page) -> None:
-    """A draft under the pointer while Alt is held: the aim's brackets round the draft,
-    which clip the band they take along its top and bottom edges, beside its toolbar
-    of marks."""
+    """A draft under the pointer while Alt is held: the aim's 1.5px violet open brackets
+    round the draft, beside its toolbar of marks."""
     draft_hover(page)
     page.keyboard.down("Alt")
     expect(page.locator("#rn-cli[data-lf-aimed]")).to_have_count(1)
@@ -4193,8 +4193,18 @@ STATES = (
         page_comment_photo_hover,
     ),
     State("thread-reply-photo", "ship-review", thread_reply_photo),
-    State("panel-corner-hover", "review-a-plan", panel_corner_hover),
-    State("page-comment-photo-corner", "feature-gallery", page_comment_photo_corner),
+    State(
+        "panel-corner-hover",
+        "review-a-plan",
+        panel_corner_hover,
+        region=".lf-floating-panel",
+    ),
+    State(
+        "panel-open-corner-hover",
+        "ship-review",
+        panel_open_corner_hover,
+        region=".lf-floating-panel",
+    ),
     State(
         "share-link",
         "feature-gallery",

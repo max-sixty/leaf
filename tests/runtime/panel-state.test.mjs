@@ -416,7 +416,7 @@ test("the panel's committed On Me view offers its asked message's outlet to the 
     stage: onMe,
     controls: null,
     expanded: false,
-    activeEditor: null,
+    field: null,
     searchMode: "",
     searchPrompt: "",
     query: "",

@@ -69,7 +69,7 @@ import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { FilterShare, type FilterReport } from "./filter-share.js";
-import { AddField, addedWordsHtml } from "./lf-options-addition.js";
+import { AnotherOption, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
   KeyBadge,
@@ -742,19 +742,23 @@ export const Options = Html.component({
                     .attrs(offerAttributes("form", "lf-another"))
                     .attr("part", "cell another")
                     .attr("data-lf-form", form)
+                    .attr("data-lf-focus-face", "")
                     .attr("hidden", collapsed ? "" : undefined)
-                    // The field's digit, ahead of the editor its mount appends.
-                    .children(keys.badge(KeyBadge(h).key("write"), "option.write"))
-                    .onMount(
-                      AddField({
-                        group: groupId,
-                        picked: [...picked],
-                        chose: model.chose,
-                        added: added.map(({ id }) => id),
-                        authoredIds,
-                        multiple,
-                        canChoose,
-                        canAdd,
+                    // The field's digit, ahead of its editor.
+                    .children(
+                      keys.badge(KeyBadge(h).key("write"), "option.write"),
+                      AnotherOption(h, {
+                        key: "another",
+                        props: {
+                          group: groupId,
+                          picked: [...picked],
+                          chose: model.chose,
+                          added: added.map(({ id }) => id),
+                          authoredIds,
+                          multiple,
+                          canChoose,
+                          canAdd,
+                        },
                       }),
                     )
                 : null,
@@ -765,6 +769,10 @@ export const Options = Html.component({
                     .attr("part", "cell done")
                     .attr("data-lf-form", form)
                     .attr("data-lf-joined", "")
+                    .attr(
+                      "data-lf-focus-face",
+                      !settled && form !== "card" ? "" : undefined,
+                    )
                     .attr("hidden", collapsed ? "" : undefined)
                     .children(
                       actionPress(
@@ -776,6 +784,10 @@ export const Options = Html.component({
                         (press) =>
                           keys
                             .control(press, "option.done")
+                            .attr(
+                              "data-lf-focus-face",
+                              !settled && form !== "card" ? "control" : undefined,
+                            )
                             .attr(
                               "aria-label",
                               answered

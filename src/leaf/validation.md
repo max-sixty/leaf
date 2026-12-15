@@ -51,8 +51,8 @@ the decisions behind them:
   page won't answer, whether markup or a stylesheet names it, and CSS that
   delivery's own reader (`styles._read_css`) can't read, in a file or
   any sheet delivery rewrites in the document, which the capture finds by
-  delivery's own walk (`structure.delivered_elements`), templates and shadow roots
-  included. What that reader reads whole but a browser drops, such as `broken;`
+  delivery's own walk (`structure.delivered_tree`), templates and declared shadow
+  roots included. What that reader reads whole but a browser drops, such as `broken;`
   in a rule, the source check reports as `css-dropped` advice
   (`styles.dropped_css`). A message, which no capture
   reads, asks what the capture would refuse at its own gate

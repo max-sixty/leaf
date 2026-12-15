@@ -41,15 +41,9 @@ lf-gloss {
    first box, as Playwright's click does, lands on the phrase rather than on the line
    above it. */
 lf-gloss .lf-gloss-mark {
-  --lf-focus-box: lf-gloss;
   inset: 0 auto auto 0;
   block-size: 1lh;
   margin: 0;
-}
-lf-gloss:has(.lf-gloss-mark:focus-visible) {
-  outline: var(--lf-focus-ring);
-  clip-path: none;
-  --lf-band-ink: initial;
 }
 .lf-gloss-popover {
   --lf-gloss-gap: 8px;

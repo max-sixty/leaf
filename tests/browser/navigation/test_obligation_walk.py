@@ -1866,7 +1866,6 @@ def test_an_obligation_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, 
     expect(item).to_be_focused()
     expect(item).to_have_attribute("data-lf-obligation", "1")
     scroll_settled(page, "#ask-detail > :not(header, footer)")
-    expect(item).to_have_attribute("data-lf-projected-location", "")
     ring = item.evaluate(MARK)
     pane_top = item.evaluate(
         """ask => {
@@ -1903,7 +1902,8 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     resized(page, 1280, 800)
     page.keyboard.press("m")
     question = page.locator("#rollout")
-    expect(question).to_have_attribute("data-lf-projected-location", "")
+    expect(question).to_be_focused()
+    expect(question).to_have_attribute("data-lf-obligation", "1")
     ring, column = question.evaluate(MARK), page.evaluate(ASK_WORDS)
     assert ring["ring"]["left"] + ring["width"] < column["words"], (ring, column)
     region_gap = page.evaluate(
@@ -1917,7 +1917,8 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     resized(page, 1280, 800)
     page.keyboard.press("m")
     question = page.locator("#rollout")
-    expect(question).to_have_attribute("data-lf-projected-location", "")
+    expect(question).to_be_focused()
+    expect(question).to_have_attribute("data-lf-obligation", "1")
     ring, workspace = question.evaluate(MARK), page.evaluate(ASK_WORDS)
     assert ring["offset"] > 0, ring
     assert ring["ring"]["top"] >= 0 and ring["ring"]["left"] >= 0, ring

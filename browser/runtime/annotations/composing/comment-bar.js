@@ -28,6 +28,7 @@
    They stay open while the user goes back to the field, and close on a press outside
    them, on Escape from anywhere in the bar, and as focus leaves the bar. */
 import {
+  AtomRegistry,
   Command,
   Component,
   Context,
@@ -441,6 +442,7 @@ export class CommentBox extends Context.Service
 
 
 
+
  ()("leaf/CommentBox") {}
 
 const Press = Schema.Literals([
@@ -449,6 +451,7 @@ const Press = Schema.Literals([
   "suggest",
   "react",
   "close-options",
+  "leave-options",
   "options",
   "save",
   "send",
@@ -462,12 +465,15 @@ class PressBar extends Command.Service          ()("CommentBar.press", {
 const pressLayer = PressBar.toLayer(
   Effect.gen(function* () {
     const box = yield* CommentBox;
+    const registry = yield* AtomRegistry.AtomRegistry;
     return ({ press, words }) =>
       Effect.sync(() => {
         if (press === "comment") box.pressComment();
         else if (press === "rest") box.pressRest();
         else if (press === "suggest") box.pressSuggest();
         else if (press === "close-options") box.closeOptions();
+        else if (press === "leave-options")
+          box.leaveOptions((atom) => registry.get(atom));
         else if (press === "options") box.toggleOptions(words                         );
         else if (press === "save") box.save(words);
         else if (press === "send" || press === "alternate")
@@ -625,6 +631,7 @@ const BarMessage = UiSchema.TaggedEnum({
   PressedSuggest: {},
   PressedReaction: { emoji: Schema.String },
   ClosedOptions: {},
+  LeftOptions: {},
   PressedOptionKey: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
   // The ⋯ in the field, pressed by the pointer or key it names.
   PressedTrigger: { method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]) },
@@ -813,6 +820,7 @@ const CommentBarNoDeps = Html.component({
     PressedSuggest: ($) => $.run(pressing("suggest")),
     PressedReaction: ($, { emoji }) => $.run(pressing("react", emoji)),
     ClosedOptions: ($) => $.run(pressing("close-options")),
+    LeftOptions: ($) => $.run(pressing("leave-options")),
     // Other responses open by the ⋯ only where they would (`responseOffer`).
     PressedTrigger: ($, { method }) =>
       $.reads.bar.trigger.disabled ? $.model : $.run(pressing("options", method)),
@@ -933,9 +941,11 @@ const CommentBarNoDeps = Html.component({
         onEmit: {
           RequestedOpen: () => undefined,
           // The options stay open while the user goes back to the bar's field, and go as
-          // focus leaves the bar (selection.ts, `mount`).
+          // focus leaves the bar (selection.ts, `leaveResponseOptions`).
           RequestedClose: ({ reason }) =>
-            reason === "focus-out" ? undefined : BarMessage.ClosedOptions(),
+            reason === "focus-out"
+              ? BarMessage.LeftOptions()
+              : BarMessage.ClosedOptions(),
           Settled: () => undefined,
         },
         view: (popover) =>

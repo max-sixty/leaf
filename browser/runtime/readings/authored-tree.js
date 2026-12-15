@@ -193,7 +193,6 @@ const extractShadow = (
     const root = element.shadowRoot;
     return {
       shadow: sealed({
-        mode: root.mode,
         delegatesFocus: root.delegatesFocus,
         clonable: root.clonable,
         serializable: root.serializable,
@@ -208,7 +207,6 @@ const extractShadow = (
     if (mode !== "open" && mode !== "closed") continue;
     return {
       shadow: sealed({
-        mode,
         delegatesFocus: child.hasAttribute("shadowrootdelegatesfocus"),
         clonable: child.hasAttribute("shadowrootclonable"),
         serializable: child.hasAttribute("shadowrootserializable"),
@@ -504,12 +502,14 @@ const CodeBlock = Mount.make(
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
  *  element and updates it on revision changes without leaving a stray `<template>` in
- *  the light tree. */
+ *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
+ *  and typed words inside it as it does elsewhere on the page. Delivery opens the page's
+ *  declared roots before the browser parses them (src/leaf/serving/revision_delivery.py,
+ *  `rebase_document`); a thread message's roots are opened only here. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
   {
     args: {
-      mode: Schema.Literals(["open", "closed"]),
       delegatesFocus: Schema.Boolean,
       clonable: Schema.Boolean,
       serializable: Schema.Boolean,
@@ -521,7 +521,7 @@ const DeclaredShadow = Mount.make(
     if (!root) {
       try {
         root = host.attachShadow({
-          mode: args.mode,
+          mode: "open",
           delegatesFocus: args.delegatesFocus,
           clonable: args.clonable,
           serializable: args.serializable,

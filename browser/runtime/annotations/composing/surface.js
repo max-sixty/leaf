@@ -1193,7 +1193,6 @@ export function createResponseSurface({
     composerStands.set(true);
     onPageModeEnter(standDown);
     onPageModesLeave(standDown);
-    composer.mount();
     coarsePointer.addEventListener("change", observeSelection);
     document.addEventListener(
       "pointerdown",
@@ -1806,6 +1805,7 @@ export function createResponseSurface({
       pressRest,
       pressSuggest: composer.pressSuggest,
       closeOptions: composer.closeResponseOptions,
+      leaveOptions: composer.leaveResponseOptions,
       toggleOptions: composer.toggleOptions,
       save: composer.saveComment,
       send: composer.sendComment,

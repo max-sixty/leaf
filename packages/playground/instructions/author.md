@@ -32,14 +32,14 @@ actual size. Give each alternative its own radio and show the selection
 on the design itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
-A preset can name a combination worth trying. Name each option in a few
-words, and say what it means and costs in a `<small>` after the name, as
-in `<label><input type="radio" name="width" value="wide"> Always wide
-<small>114 characters. Code: one rule.</small></label>`. In a
-`<fieldset>` of a `controls="toolbar"` playground's `<aside>`, the
-option keeps those words out of its track and shows them when the reader
-points at it or reaches it with the keyboard. To explain a setting, write its name in its legend as
-an `lf-gloss`: the reader points at the name to read the explanation, or
+Name each option in a few words, and say what it means and costs in a
+`<small>` after the name, as in `<label><input type="radio" name="width"
+value="wide"> Always wide <small>114 characters. Code: one
+rule.</small></label>`. In a `<fieldset>` of a `controls="toolbar"`
+playground's `<aside>`, the option keeps those words out of its track
+and shows them when the reader points at it or reaches it with the
+keyboard. To explain a setting, write its name in its legend as an
+`lf-gloss`: the reader points at the name to read the explanation, or
 presses it to keep it open.
 
 ## What reaches the agent
@@ -110,9 +110,8 @@ structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported fro
   and set the submitted instruction with
   `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text: instruction }))`.
 
-`<lf-playground-preset>` targets declared slices alongside form fields. For structured
-values, point `contract` on `lf-playground` at a `$data.contracts` entry in
-`page/registry.json`.
+For structured values, point `contract` on `lf-playground` at a `$data.contracts`
+entry in `page/registry.json`.
 
 Store user-edited data (filter rows, graph nodes) as one view-independent slice with
 stable item keys, endpoint-keyed relations, and display-independent item decisions

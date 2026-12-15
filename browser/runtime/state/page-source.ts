@@ -21,7 +21,6 @@ export type MessageOutputScope = Extract<OutputScope, { kind: "message" }>;
 export const PAGE_OUTPUT_SCOPE: OutputScope = Object.freeze({ kind: "page" });
 
 export type DeclaredShadowSpec = Readonly<{
-  mode: "open" | "closed";
   delegatesFocus: boolean;
   clonable: boolean;
   serializable: boolean;
@@ -41,6 +40,9 @@ export type SourceElement = Readonly<{
   // A `pre` holding code (readings/block-anchors.js, `codeOf`), read from the element the
   // Source was walked from.
   code?: true | undefined;
+  // One of its parent's declared views: the browser matches the parent's `views.members`
+  // selector on the element the Source was walked from.
+  view?: true | undefined;
   scope?: OutputScope | undefined;
   inExhibit?: boolean | undefined;
 }>;

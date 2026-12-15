@@ -49,7 +49,7 @@ from leaf.source.structure import (
     SourceDocument,
     annotation_mode,
     data_body_text,
-    delivered_elements,
+    delivered_tree,
     element_attrs,
     is_plain_text_script_attrs,
     page_layout,
@@ -196,7 +196,8 @@ def rebase_document(
     registry: Mapping | None = None,
     inline_stylesheet: Callable[[str], str] | None = None,
 ) -> str:
-    """Deliver the widget bodies and resource references of an HTML document.
+    """Deliver the widget bodies, resource references and declared shadow roots of an
+    HTML document.
 
     An unavailable address removes the attribute; unavailable executable delivery
     removes script elements. CSS omits only declarations that load unavailable assets.
@@ -206,11 +207,16 @@ def rebase_document(
     prose is also the anchorable record, so a route-looking phrase in text stays
     byte-for-byte what the revision holds.
 
+    Each declared shadow root (`<template shadowrootmode>`) is delivered open, whatever
+    mode its author wrote. The runtime draws a root, leaves keys to its fields and keeps
+    the words typed in them only where it can see into the root, and on a Leaf page the
+    scripts a closed root would keep out are the author's own.
+
     `inline_stylesheet`, for a host that embeds its stylesheets, takes a linked
     stylesheet's logical path and returns its CSS, which replaces the link as a
     `style` element keeping the link's media, title, and runtime mark.
     """
-    tree = turbohtml.parse(source, scripting=True, source_locations=True)
+    tree = delivered_tree(source)
     index = source_index(source)
     edits = []
 
@@ -223,7 +229,7 @@ def rebase_document(
     def rebase(reference: str) -> str | None:
         return _rebase(reference, "/index.html", address)
 
-    for element in delivered_elements(tree):
+    for element in tree.find_all(True):
         location = element.source_location
         if location is None:
             continue
@@ -287,6 +293,8 @@ def rebase_document(
                 delivered = rebase_css(value, "/index.html", address, declarations=True)
             elif tag == "script" and name == "src":
                 delivered = rebase(value)
+            elif tag == "template" and name == "shadowrootmode":
+                delivered = "open" if value.lower() in {"open", "closed"} else value
             else:
                 delivered = rewrite_attribute_references(tag, name, value, rebase)
             if delivered != value:

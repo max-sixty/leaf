@@ -2050,7 +2050,7 @@ only
     expect(short).to_have_count(4)
     assert short.evaluate_all(
         """rs => rs.map(r => r.classList.contains('lf-code-note')
-                   ? r.id
+                   ? r.querySelector('lf-note').id
                    : getComputedStyle(r, '::before').content)"""
     ) == ['"10"', '"11"', '"12"', "far"]
     # A range far past the body numbers only the body's lines.

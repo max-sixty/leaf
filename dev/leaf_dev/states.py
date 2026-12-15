@@ -407,18 +407,16 @@ def page_comment_photo_hover(page: Page) -> None:
 
 
 def panel_corner_hover(page: Page) -> None:
-    """The pointer at the panel's top-left corner, which shows its fold."""
+    """The pointer at the panel's bottom-left corner, which shows its fold."""
     box = page.locator(".lf-fp-card").bounding_box()
     assert box is not None
-    page.mouse.move(box["x"] + 24, box["y"] + 8)
-    expect(page.locator(".lf-fp-minimize")).to_be_visible()
+    page.mouse.move(box["x"] + 24, box["y"] + box["height"] - 8)
     settle(page)
 
 
-def page_comment_photo_corner(page: Page) -> None:
-    """The panel's fold shown at its top-left corner below a draft's attached
-    screenshot."""
-    page_comment_photo(page)
+def panel_open_corner_hover(page: Page) -> None:
+    """The pointer at an open panel thread's bottom-left corner, which shows its fold."""
+    floating_thread(page)
     panel_corner_hover(page)
 
 
@@ -4195,8 +4193,18 @@ STATES = (
         page_comment_photo_hover,
     ),
     State("thread-reply-photo", "ship-review", thread_reply_photo),
-    State("panel-corner-hover", "review-a-plan", panel_corner_hover),
-    State("page-comment-photo-corner", "feature-gallery", page_comment_photo_corner),
+    State(
+        "panel-corner-hover",
+        "review-a-plan",
+        panel_corner_hover,
+        region=".lf-floating-panel",
+    ),
+    State(
+        "panel-open-corner-hover",
+        "ship-review",
+        panel_open_corner_hover,
+        region=".lf-floating-panel",
+    ),
     State(
         "share-link",
         "feature-gallery",

@@ -34,7 +34,17 @@
  * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
  * history locally for reopening on the same words, and folds back after a pointer
  * discard; `RestOnTools` stands on the toolbar. A ref stays only where a Command looks
- * one up. */
+ * one up.
+ *
+ * Rejected simpler alternatives (maintainer decision):
+ * - Dropping the ⌘-hover armed ring (`data-lf-armed`, ~45 LOC) was rejected: CSS lacks a
+ *   `:modifier` pseudo-class and macOS swallows `keyup` on ⌘-Tab, so 4 hover-scoped
+ *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
+ *   required until CSS exposes modifier state.
+ * - Dropping `RestOnTools` (~60 LOC, reusing `lib/rest-arming.js`) or the pointer
+ *   Discard height fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's
+ *   corner, so hover dwell prevents clicks aimed at covered words from hitting Discard.
+ *   Revisit `RestOnTools` only if the toolbar moves outside the text box. */
 import {
   Atom,
   Command,

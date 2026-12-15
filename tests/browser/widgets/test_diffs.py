@@ -2311,10 +2311,10 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     page.keyboard.press("Enter")
     expect(note).to_be_visible()
     expect(page.locator("lf-diff [data-line]")).to_have_count(3)
-    # Each note stands directly under its line.
+    # Each note stands in an outlet of its own under its line.
     placement = page.locator("lf-diff-note").evaluate_all("""notes => notes.map(note => ({
       id: note.id,
-      datum: note.previousElementSibling
+      datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
         ?.querySelector('[data-lf-datum]')?.dataset.lfDatum,
       width: note.getBoundingClientRect().width,
       reader: note.closest('code').getBoundingClientRect().width,
@@ -2358,7 +2358,7 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     )
     told(page)
     rendered(page)
-    expect(note).to_have_attribute(
+    expect(page.locator(".lf-diff-note-outlet:has(> #new-note)")).to_have_attribute(
         "data-lf-unmatched", "app.py · new 2 — line unavailable"
     )
     expect(note).to_be_visible()

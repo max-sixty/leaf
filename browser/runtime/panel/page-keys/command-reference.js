@@ -65,6 +65,7 @@ import {
   Html,
   Layer,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Renderer,
@@ -76,13 +77,7 @@ import {
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
-import {
-  QuickShortcuts,
-  clampedRow,
-  hasRows,
-  spell,
-  spokenBinding,
-} from "../../dom/keyboard/bindings.js";
+import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
   stepText,
@@ -976,11 +971,10 @@ export const CommandReference = Html.component({
       const catalog = shownOf($.model, $.reads.quick);
       const shown = projectCommandReference(catalog, $.model);
       const records = shown.visibleCommands;
-      if (!hasRows(records)) return $.model;
-      const current = records.find(
-        ({ id }) => id === (from ?? shown.selectedCommandId),
-      );
-      const next = clampedRow(records, current, step);
+      const selected = from ?? shown.selectedCommandId;
+      const at = records.findIndex(({ id }) => id === selected);
+      const next = records[ListNavigation.step(at, records.length - 1, step, "none")];
+      if (!next) return $.model;
       const chosen = $.evolve({
         selectedCommandId: next.id,
         walked: $.model.walked + 1,

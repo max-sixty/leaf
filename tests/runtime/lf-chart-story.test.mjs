@@ -26,7 +26,7 @@ test("dismissing a chart's tooltip keeps the keyboard's place and quiets the poi
     story.send({ _tag: "Pointed", point: before });
     assert.equal(story.model.at, null);
 
-    story.send({ _tag: "Stepped", move: "next" });
+    story.send({ _tag: "Stepped", key: "ArrowRight" });
     assert.deepEqual(story.model.at, after);
     assert.equal(story.model.crossing, null);
     const walk = story.model.walk;
@@ -44,23 +44,23 @@ test("crossing series uses the surface's landing unless a newer move takes its p
     const from = { series: 0, n: 1 };
     const point = { series: 1, n: 0 };
     story.send({ _tag: "Pointed", point: from });
-    story.send({ _tag: "Stepped", move: "next-series" });
+    story.send({ _tag: "Stepped", key: "ArrowDown" });
     const crossing = story.model.crossing;
     assert.deepEqual(crossing, { from, series: 1 });
     assert.deepEqual(story.model.at, from);
-    story.send({ _tag: "Stepped", move: "last" });
+    story.send({ _tag: "Stepped", key: "End" });
     story.send({ _tag: "Landed", crossing, point });
     assert.deepEqual(story.model.at, { series: 0, n: 3 });
-    story.send({ _tag: "Stepped", move: "next-series" });
+    story.send({ _tag: "Stepped", key: "ArrowDown" });
     story.send({ _tag: "Landed", crossing: story.model.crossing, point });
     assert.deepEqual(story.model.at, point);
     assert.equal(story.model.crossing, null);
     assert.deepEqual(story.model.walk, { point, position: 1, total: 2 });
 
-    story.send({ _tag: "Stepped", move: "next-series" });
+    story.send({ _tag: "Stepped", key: "ArrowDown" });
     assert.equal(story.model.crossing, null);
     assert.deepEqual(story.model.at, point);
-    story.send({ _tag: "Stepped", move: "last" });
-    story.send({ _tag: "Stepped", move: "next" });
+    story.send({ _tag: "Stepped", key: "End" });
+    story.send({ _tag: "Stepped", key: "ArrowRight" });
     assert.deepEqual(story.model.at, { series: 1, n: 1 });
   }).pipe(Effect.scoped, Effect.runSync));

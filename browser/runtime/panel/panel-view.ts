@@ -32,6 +32,7 @@ import {
   Equal,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -51,7 +52,7 @@ import {
 } from "../dom/focus.js";
 import { drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { ariaKeys, cycledRow } from "../dom/keyboard/bindings.js";
+import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {
   ScopeBindings,
   ScopeKeys,
@@ -72,7 +73,6 @@ import {
 } from "../records/thread/landing.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
-import { arrowsFor } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
 import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
@@ -766,7 +766,7 @@ const panelPressed =
     command: string;
     binding: string | null;
   }): FloatingPanelMessage | undefined => {
-    const [back, ahead] = arrowsFor(focus.rtl);
+    const arrows = ListNavigation.arrowKeys("horizontal", focus.rtl);
     const walk = WALK_ROWS.find((row) => row.command === command);
     if (walk?.keys[0])
       return FloatingPanelMessage.Walked({ binding: walk.keys[0], from: focus.row });
@@ -776,14 +776,14 @@ const panelPressed =
       case "panel.floating.tabs":
       case "panel.floating.search.tabs":
         return FloatingPanelMessage.SteppedTab({
-          direction: binding === back ? -1 : 1,
+          direction: binding === arrows.previous ? -1 : 1,
           fromTab: command === "panel.floating.tabs" ? focus.tab : null,
         });
       case "panel.floating.versions.column":
         return focus.row === null
           ? undefined
           : FloatingPanelMessage.SwitchedVersionColumn({
-              direction: binding === ahead ? "forward" : "back",
+              direction: binding === arrows.next ? "forward" : "back",
               from: focus.row,
             });
       case "panel.floating.search.step":
@@ -1496,10 +1496,10 @@ export const FloatingPanelView = Html.component({
     SteppedTab: ($, { direction, fromTab }) => {
       const tabs = $.props.controls?.tabs;
       if (!tabs?.length) return $.model;
-      const ids = tabs.map((tab) => tab.id);
       const from = fromTab ?? tabs.find((tab) => tab.current)?.id ?? null;
       if (from === null) return $.model;
-      const to = cycledRow(ids, from, direction);
+      const at = tabs.findIndex((tab) => tab.id === from);
+      const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
       if (to === undefined) return $.model;
       const emitted = $.emit(
         FloatingPanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
@@ -1513,12 +1513,8 @@ export const FloatingPanelView = Html.component({
       const stops = searchOptionKeys($.props.stage, $.props.searchMode);
       if (!stops.length) return $.model;
       const current = activeSearchKey($.props, $.model, stops);
-      const next =
-        current !== null
-          ? cycledRow(stops, current, direction)
-          : direction > 0
-            ? stops[0]
-            : stops.at(-1);
+      const at = current === null ? -1 : stops.indexOf(current);
+      const next = stops[ListNavigation.step(at, stops.length - 1, direction)];
       if (next === undefined) return $.model;
       return $.evolve({
         searchSelection: {

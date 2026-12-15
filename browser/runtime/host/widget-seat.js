@@ -26,12 +26,17 @@
      `SeatRoot` keeps the failed try the page last heard of, and the failure view tells
      the page from its own `<tag>` unless that was an equal one (`TellTried`); `SeatInner`,
      told by the child's `onFailure`, tries the widget again under a new key once what it
-     would draw changes. A failed input gives the widget no value, so it stays drawn,
-     with what the user did in it, and shows no old value as current, and the page says
-     once why the input failed (`inputFailure`). Under each input's property the
-     widget gets the input's reading (host/data.js, `InputReading`): its value and
-     where the value came from, which the widget draws on the data it draws from that
-     value (`datumMarks`, records/projection/data.js).
+     would draw changes. Widgets inside the failure view stay usable, and the widget's
+     own draw replaces them once it recovers, so what one kept only in its own state, or
+     in a frame it drew, is lost; recorded answers, Leaf drafts and form fields survive.
+     The maintainer chose that rare loss over freezing them until the widget draws,
+     which would pop them in on every load, and over carrying them across the draw,
+     which would put an adoption step in every widget draw. A failed input gives the
+     widget no value, so it stays drawn, with what the user did in it, and shows no old
+     value as current, and the page says once why the input failed (`inputFailure`).
+     Under each input's property the widget gets the input's reading (host/data.js,
+     `InputReading`): its value and where the value came from, which the widget draws on
+     the data it draws from that value (`datumMarks`, records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), the readings it stands drawn at where

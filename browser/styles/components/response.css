@@ -64,8 +64,12 @@ leaf-composition-field,
    than in, as a walk's stop at a kept comment leaves them (field-frame.js, `text.enter`),
    keeps its resting edge, and its key says what puts the caret in. The user
    chose this over the ring every focus destination wears (element-marks.css), which
-   made the stop look like typing, so letters typed there ran page commands instead. */
-.lf-compose-field:focus-visible {
+   made the stop look like typing, so letters typed there ran page commands instead.
+   The field draws its ring over its words, on ::after (`data-lf-focus-face="over"`,
+   surfaces.css), so its own focus leaves that ring off too. The ring for the caret in
+   the text inside it still shows. */
+.lf-compose-field:focus-visible,
+.lf-compose-field:focus-visible::after {
   outline: none;
 }
 /* One line whatever its key badge's box: the badge paints into the field's padding, so

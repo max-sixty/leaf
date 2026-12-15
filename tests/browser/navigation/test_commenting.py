@@ -813,8 +813,7 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     expect(page.locator(".lf-fab-bar .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
-    # The box's frame wears the ring, by whichever rule its focus face names.
-    assert any(seen["who"].startswith("div.lf-compose-field") for seen in drawn), drawn
+    assert any("lf-compose-field" in seen["who"] for seen in drawn), drawn
     assert not (faults := ring_faults(drawn, "under an error")), "\n".join(faults)
 
 

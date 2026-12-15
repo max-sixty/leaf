@@ -106,9 +106,6 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      `1a`'s keyed draft `Atom` reading, an idiomatic `HoldsUpload` lifetime without
      `headless-mount`, and a cohesive plan that retires `input.ts`'s roots and `wireInput`
      instead of adding +1,400 net TS lines and three more sub-ports.
-   - `#9661` (`item2-keys`, draft): review independently before changing capture
-     ownership (`base/field-keys.ts` still decides browser defaults synchronously); do
-     not bundle with popovers.
    - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
      sequence under Milestone `1b` once the serial proofs land.
    - `#9679` (`item15-ids`, draft): changes render identity (`lf-diff.ts:299,3213`) in
@@ -186,11 +183,6 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   return. Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root
   popovers need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView`
   keeps its root. Verify Chromium + Firefox keyboard journeys locally before merge.
-  - _Progress:_ `#9661` hears Leaf's keys where Effect UI does, on the document after
-    the focused element (`dom/keyboard/keyboard.ts`, `KeyListener`); a key on one of
-    Leaf's own surfaces (its chrome, its fields, a surface over the page that claims
-    every key) and a key at a control out of sight are handed to the keyboard short of
-    the document (`base/field-keys.ts`, `handKey`).
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
 
@@ -332,7 +324,8 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
 
 - **1 (Composition root):** one root on `<body>` (#9300, #9318).
 - **2 (Keyboard cutover):** reported `KeyScopeRows` fold, native modals, enrolled-root
-  layer Mounts (#9218, #9379, #9589, #9590, #9595, #9596, #9627).
+  layer Mounts, keys heard on the document as Effect UI hears them (#9218, #9379,
+  #9589, #9590, #9595, #9596, #9627, #9661).
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).

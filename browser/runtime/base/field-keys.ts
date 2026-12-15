@@ -10,8 +10,9 @@
  *   page while a surface standing over it claims every key, as Go-to does
  *   (panel/page-keys/controller.js).
  *
- * A key Leaf runs at any of these stops there, so no listener of the page's hears it,
- * whatever that listener asks of the key (dom/keyboard/AGENTS.md).
+ * A key Leaf runs at any of these stops there, so none of the page's listeners in bubble
+ * hears it, whatever that listener asks of the key; one in capture still may
+ * (dom/keyboard/AGENTS.md).
  *
  * Keys typed into a field Leaf builds stay with Leaf: the comment box and every other
  * `leaf-text` (annotations/composing/text-field.js), and Leaf's search boxes. Page

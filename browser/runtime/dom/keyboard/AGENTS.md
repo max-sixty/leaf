@@ -78,8 +78,8 @@ so one that doesn't check `defaultPrevented` acts on it too.
 Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces is
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
 key at a control out of sight, are handed to the keyboard short of the document
-(`base/field-keys.ts`, `handKey`), and one Leaf runs there reaches no listener of the
-page's:
+(`base/field-keys.ts`, `handKey`), and one Leaf runs there reaches none of the page's
+listeners in bubble:
 
 - a key pressed in Leaf's chrome, at the chrome's root, after the chrome's control;
 - a key typed into one of Leaf's fields, at the field, which keeps every such key from

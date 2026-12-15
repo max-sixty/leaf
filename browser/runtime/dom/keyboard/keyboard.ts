@@ -273,8 +273,6 @@ const hearing = (native: boolean) =>
                 options,
                 native ? (payload) => listener(payload, () => {}) : listener,
               );
-              if (target !== "document" || event !== "keydown" || options.capture)
-                return off;
               const offHanded = hearHandedKeys(listener, native);
               return () => {
                 off();

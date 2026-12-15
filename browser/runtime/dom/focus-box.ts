@@ -13,13 +13,18 @@
 import { closestAcross, isElement, renderedParent } from "../lib/shadow-tree.js";
 
 const FACE = '[data-lf-focus-face=""], [data-lf-focus-face="over"]';
+// Mirrors `PAGE_CONTROL` in `build/styles.mjs` (`Face: Choice`), held equal by
+// `build/registry.test.mjs`. Evaluated one selector at a time so happy-dom and real
+// browsers agree on `.lf-chrome *`.
+const PAGE_CONTROL_EXCLUDED = ["[data-lf-offer]", ".lf-chrome *"] as const;
 
 // The box that shows `node`'s focus, or null when `node` carries its own ring.
 export function focusBox(node: Element) {
   if (node.getAttribute("data-lf-focus-face") === "control") {
     const parent = renderedParent(node);
     const face = isElement(parent) ? closestAcross(parent, FACE) : null;
-    if (face && face !== document.body && face !== document.documentElement) return face;
+    if (face && face !== document.body && face !== document.documentElement)
+      return face;
     return null;
   }
   if (node.hasAttribute("data-lf-scroll")) {
@@ -33,8 +38,7 @@ export function focusBox(node: Element) {
       label &&
       (label.classList.contains("lf-choice") ||
         (!node.hasAttribute("data-lf-offer") &&
-          !label.hasAttribute("data-lf-offer") &&
-          !label.closest(".lf-chrome")))
+          !PAGE_CONTROL_EXCLUDED.some((selector) => label.matches(selector))))
     )
       return label;
   }

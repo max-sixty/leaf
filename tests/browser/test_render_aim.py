@@ -4110,7 +4110,12 @@ def test_focus_projection_follows_modality_and_leaves_private_controls_their_rin
             expect(page.locator(FOCUS_MARK)).to_have_count(1)
             expect(control).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
             ring = control.evaluate(MARK)
-            assert ring and ring["style"] == "solid" and ring["width"] == 2 and not ring["brackets"], ring
+            assert (
+                ring
+                and ring["style"] == "solid"
+                and ring["width"] == 2
+                and not ring["brackets"]
+            ), ring
 
     page.keyboard.press("Tab")
     private = page.get_by_role("button", name="Private control", exact=True)

@@ -1676,20 +1676,20 @@ export const FloatingPanelView = Html.component({
       .class("lf-fp-stage")
       .attr("data-lf-focus-face", "over")
       .children(
-      stage
-        ? ReadingRegions(h, {
-            key: stage.openingKey,
-            view: (regions) =>
-              stageView(
-                h,
-                stage,
-                callbacks,
-                { mode: searchMode, selectedKey: activeKey },
-                regions,
-              ),
-          })
-        : null,
-    );
+        stage
+          ? ReadingRegions(h, {
+              key: stage.openingKey,
+              view: (regions) =>
+                stageView(
+                  h,
+                  stage,
+                  callbacks,
+                  { mode: searchMode, selectedKey: activeKey },
+                  regions,
+                ),
+            })
+          : null,
+      );
     const thread = threadScope(props);
     const search = searchScope(props, optionKeys);
     const asked = {

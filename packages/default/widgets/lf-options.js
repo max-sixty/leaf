@@ -743,7 +743,10 @@ export const Options = Html.component({
                     .attr("part", "cell done")
                     .attr("data-lf-form", form)
                     .attr("data-lf-joined", "")
-                    .attr("data-lf-focus-face", !settled && form !== "card" ? "" : undefined)
+                    .attr(
+                      "data-lf-focus-face",
+                      !settled && form !== "card" ? "" : undefined,
+                    )
                     .attr("hidden", collapsed ? "" : undefined)
                     .children(
                       actionPress(

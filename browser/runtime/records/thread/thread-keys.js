@@ -55,7 +55,8 @@ export const threadScopes = () => {
 
 // The question `thread` asks now: the first still open of those its agent's latest
 // message asks through a widget, in the order the message asks them.
-const asking = (thread                     ) => threadAskedObligations(thread)[0] ?? null;
+const asking = (thread                     ) =>
+  threadAskedObligations(thread)[0] ?? null;
 
 /** The scope of the question `thread` asks now (state/obligations/source.ts,
  *  `questionScope`), for a drawing that answers for the thread alone, as a seat beside

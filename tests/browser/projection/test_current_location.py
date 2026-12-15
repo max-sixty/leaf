@@ -624,9 +624,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     expect(page.locator("#ship-monday .lf-pick")).to_be_focused()
     # The ring is painted in the frame the focus move asks for (dom/repaint.js).
     rendered(page)
-    assert choice.evaluate(RING)[0] == "none", (
-        "the choice kept its ring round the row"
-    )
+    assert choice.evaluate(RING)[0] == "none", "the choice kept its ring round the row"
     assert page.locator("#ship-monday").evaluate(RING)[0] == "solid"
 
 
@@ -758,7 +756,11 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     rendered(page)
     expect(suggestion).to_have_attribute("data-lf-traced", "")
     trace = suggestion.evaluate(RING)
-    assert trace[0] == "solid" and trace[1] in ("1px", "1.5px") and trace[2] == token_colour(page, "--lf-target-trace-ink"), (
+    assert (
+        trace[0] == "solid"
+        and trace[1] in ("1px", "1.5px")
+        and trace[2] == token_colour(page, "--lf-target-trace-ink")
+    ), (
         f"the suggestion did not wear the Tier 2 trace while its margin control held focus: {trace}"
     )
     assert accept.count() == 1, (

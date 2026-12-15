@@ -19,11 +19,11 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     CHIP_PAGE,
     INLINE_CASE_PAGE,
-    RING,
     NESTED_OBLIGATION_PAGE,
     OBLIGATION_PAGE,
     OBLIGATION_SHAPES_PAGE,
     OBLIGATION_WITH_CONTEXT_PAGE,
+    RING,
     SETTLED_OBLIGATION_PAGE,
     STACKED_OPTIONS_PAGE,
     TABLE_REPLY,
@@ -1009,12 +1009,9 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
         assert top == bottom == left == right == 0, (
             f"picked card #c-redis drew a green perimeter: {(top, bottom, left, right)}"
         )
-        assert (
-            page.locator("#c-redis").evaluate(
-                "el => getComputedStyle(el).backgroundColor"
-            )
-            == token_colour(page, "--lf-ok-wash")
-        )
+        assert page.locator("#c-redis").evaluate(
+            "el => getComputedStyle(el).backgroundColor"
+        ) == token_colour(page, "--lf-ok-wash")
         assert_selected_mark(page.locator("#c-redis .lf-pick"))
         card_ground = token_colour(page, "--lf-card")
         for option in ("#r-drill", "#r-rotate"):
@@ -2360,10 +2357,9 @@ def test_a_single_pick_bare_row_marks_selection_inside_only(browser, serve):
     expect(page.locator("#wh-day")).to_have_attribute("selected", "")
     page.locator("h1").click()
     rendered(page)
-    assert (
-        page.locator("#wh-day").evaluate("el => getComputedStyle(el).backgroundColor")
-        == token_colour(page, "--lf-ok-wash")
-    )
+    assert page.locator("#wh-day").evaluate(
+        "el => getComputedStyle(el).backgroundColor"
+    ) == token_colour(page, "--lf-ok-wash")
     assert_selected_mark(page.locator("#wh-day .lf-pick"))
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)

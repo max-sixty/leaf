@@ -558,12 +558,24 @@ def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
     page.locator("#left .lf-pick").click()
     expect(page.locator("#decision")).to_have_attribute("data-lf-obligation", "1")
     rendered(page)
-    assert page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle") == "none"
-    assert page.locator("#left").evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    assert (
+        page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle")
+        == "none"
+    )
+    assert (
+        page.locator("#left").evaluate("el => getComputedStyle(el).outlineStyle")
+        == "none"
+    )
     page.keyboard.press("Shift")
     rendered(page)
-    assert page.locator("#left").evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
-    assert page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    assert (
+        page.locator("#left").evaluate("el => getComputedStyle(el).outlineStyle")
+        == "solid"
+    )
+    assert (
+        page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle")
+        == "none"
+    )
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -696,7 +708,12 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
         marked = page.locator(f"#{ident}")
         expect(marked).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
         mark = marked.evaluate(MARK)
-        assert mark and mark["style"] == "solid" and mark["width"] in (1, 1.5) and mark["brackets"], (ident, mark)
+        assert (
+            mark
+            and mark["style"] == "solid"
+            and mark["width"] in (1, 1.5)
+            and mark["brackets"]
+        ), (ident, mark)
         room = mark["offset"] + mark["width"]
         assert (room <= 0) is inside, (ident, mark)
 
@@ -785,7 +802,9 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     page.keyboard.down("Alt")
     expect(target).to_have_attribute("data-lf-aimed", "")
     aim = target.evaluate(MARK)
-    assert aim and aim["style"] == "solid" and aim["width"] in (1, 1.5) and aim["brackets"], aim
+    assert (
+        aim and aim["style"] == "solid" and aim["width"] in (1, 1.5) and aim["brackets"]
+    ), aim
     aimed = target.evaluate(NAMED)
     assert not any(seen["who"] == aimed for seen in rings_drawn(page))
     page.keyboard.up("Alt")
@@ -1453,7 +1472,9 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
 
-    aim_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-mark-ink")))
+    aim_ink = tuple(
+        int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-mark-ink"))
+    )
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     room = deck.evaluate(
         "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'))"

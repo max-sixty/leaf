@@ -631,7 +631,12 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
     # press's + stands clear of that band.
     expect(line).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     band = line.evaluate(MARK)
-    assert band and band["width"] in (1, 1.5) and band["brackets"] and band["offset"] + band["width"] <= 0, band
+    assert (
+        band
+        and band["width"] in (1, 1.5)
+        and band["brackets"]
+        and band["offset"] + band["width"] <= 0
+    ), band
     plus = press.evaluate(
         """press => {
           const s = getComputedStyle(press, '::before');

@@ -88,7 +88,7 @@ export function obligationPlaceNames(
 
 /** Whether an obligation still asks anything: a withdrawn one stands in no region
  * (records/obligations/place.js, `readObligations`). */
-export const live = (item                  ) => item.outcome !== "dropped";
+const live = (item                  ) => item.outcome !== "dropped";
 
 /** Open widget obligations asked by a thread's latest agent message, in message order. */
 export function threadAskedObligations                            (

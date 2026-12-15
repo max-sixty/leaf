@@ -57,7 +57,10 @@ test("the marks emit ring only for non-delegated page focus and resolve faces wi
   assert.equal(ringBox(delegated), face);
   assert.equal(styleReads, 0);
   const delegatedLoc = await located();
-  assert.equal(delegatedLoc._tag === "Some" ? delegatedLoc.value.ring : undefined, null);
+  assert.equal(
+    delegatedLoc._tag === "Some" ? delegatedLoc.value.ring : undefined,
+    null,
+  );
 
   // A standalone page control wears its own focus ring.
   const control = document.getElementById("control");

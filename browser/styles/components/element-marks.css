@@ -132,8 +132,7 @@
 :where([data-lf-traced]),
 :where([data-lf-proxied]),
 :where([data-lf-mark]:not([data-lf-mark="focus"])) {
-  outline: var(--lf-band-w, 1.5px) solid
-    var(--lf-band-ink, var(--lf-mark-ink)) !important;
+  outline: var(--lf-band-w, 1.5px) solid var(--lf-band-ink, var(--lf-mark-ink)) !important;
   outline-offset: var(--lf-band-gap) !important;
 }
 /* A box beside a list marker (`[data-lf-beside-marker]`, dom/geometry.js, `markerReach`)
@@ -284,13 +283,13 @@
    nested face so inner focus never leaks outward, and outranking Tier 2 brackets on the face. */
 :where(
   [data-lf-focus-face=""]:has(
-    [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
-  ):not(
-    :has(
-      :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
-        [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+    ):not(
+      :has(
+        :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+      )
     )
-  )
 ) {
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-band-gap);

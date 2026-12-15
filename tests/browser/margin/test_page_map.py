@@ -13,10 +13,10 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    RING,
     OBLIGATION_PAGE,
     PANEL_PAGE,
     REPORT_PAGE,
+    RING,
     live_url,
 )
 from render_cases_layout import page_at_rest

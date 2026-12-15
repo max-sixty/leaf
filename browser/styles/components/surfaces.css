@@ -293,13 +293,13 @@ a[data-lf-external]::after,
 :where([data-lf-focus-face="over"]:focus-visible)::after,
 :where(
   [data-lf-focus-face="over"]:has(
-    [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
-  ):not(
-    :has(
-      :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
-        [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+    ):not(
+      :has(
+        :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+      )
     )
-  )
 )::after,
 :where([data-lf-reading-role="pane"]:has(> [data-lf-scroll]:focus-visible))::after {
   content: "";

@@ -169,7 +169,10 @@ const OptionMark = Html.component({
         .attr("part", "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
-        .attr("data-lf-focus-face", face.mark === "press" && !face.settled ? "control" : undefined)
+        .attr(
+          "data-lf-focus-face",
+          face.mark === "press" && !face.settled ? "control" : undefined,
+        )
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
         .attr("aria-checked", face.checked ? "true" : "false")

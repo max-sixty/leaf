@@ -222,7 +222,9 @@ export function questionAsked(get          , node                         ) {
   const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
   // The live open widget questions this drawing of the thread draws, in rendered order.
   const drawn = byRenderedOrder(
-    threadAskedObligations(thread).filter((item) => obligationSource(item, whole) !== null),
+    threadAskedObligations(thread).filter(
+      (item) => obligationSource(item, whole) !== null,
+    ),
     (item) => obligationSource(item, whole),
   );
   return drawn[0] ?? null;

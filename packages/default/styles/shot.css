@@ -2,14 +2,6 @@
  * share the frame scale and crop translation; neither package consumers nor the
  * pixel/outline renderers reinterpret that geometry. Shared Leaf controls own
  * button faces, targets, focus, disabled and pressed states. */
-/* The screen's height, which bounds a shot in flow, registered as an inheriting length
-   so that the stage's measure (`ShotSurface`, shot-component.ts) reads, from its own
-   computed style, the length the room below is held by. */
-@property --lf-shot-screen {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 lf-shot {
   display: flex;
   flex-direction: column;
@@ -17,12 +9,20 @@ lf-shot {
   min-block-size: 0;
   margin: var(--lf-sp-3) 0;
   container: lf-shot / inline-size;
-  --lf-shot-screen: 100svh;
   --lf-shot-gap: var(--lf-sp-2);
   --lf-shot-label-height: var(--lf-line);
   --lf-shot-toolbar-pad: max(var(--lf-sp-1), var(--lf-reach-room));
   /* Keep the shared image frame's shadow inside the stage's scrollport. */
   --lf-shot-frame-room: calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur));
+  --lf-shot-canvas-width: calc(var(--lf-shot-frame-width) + 2px);
+}
+.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="side"] {
+  --lf-shot-canvas-width: calc(
+    2 * (var(--lf-shot-viewport-width) + 2px) + var(--lf-shot-gap)
+  );
+}
+.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"] {
+  --lf-shot-canvas-width: calc(var(--lf-shot-viewport-width) + 2px);
 }
 .lf-shot-toolbar {
   display: grid;
@@ -217,7 +217,7 @@ lf-shot {
 }
 .lf-shotviewport {
   inline-size: var(--lf-shot-frame-width);
-  block-size: var(--lf-shot-frame-height);
+  aspect-ratio: var(--lf-shot-ratio);
   background: var(--lf-card);
   overflow: clip;
 }
@@ -228,6 +228,7 @@ lf-shot {
     --lf-holds-height: 1;
     inline-size: var(--lf-shot-viewport-width);
     block-size: var(--lf-shot-viewport-height);
+    aspect-ratio: auto;
     overflow: hidden;
     overscroll-behavior: auto;
   }
@@ -293,15 +294,15 @@ lf-shot {
   position: relative;
   overflow: clip;
   inline-size: var(--lf-shot-frame-width);
-  block-size: var(--lf-shot-frame-height);
+  aspect-ratio: var(--lf-shot-ratio);
   background: var(--lf-card);
 }
 .lf-shotplane {
   position: absolute;
-  inline-size: var(--lf-shot-source-width);
-  block-size: var(--lf-shot-source-height);
-  left: calc(-1 * var(--lf-shot-crop-x));
-  top: calc(-1 * var(--lf-shot-crop-y));
+  inline-size: var(--lf-shot-source-width, 100%);
+  block-size: var(--lf-shot-source-height, 100%);
+  left: calc(-1 * var(--lf-shot-crop-x, 0%));
+  top: calc(-1 * var(--lf-shot-crop-y, 0%));
 }
 .lf-shotplane > img {
   display: block;
@@ -334,7 +335,7 @@ lf-shot {
   display: grid;
   grid-area: 1 / 1;
   inline-size: var(--lf-shot-frame-width);
-  block-size: var(--lf-shot-frame-height);
+  aspect-ratio: var(--lf-shot-ratio);
   user-select: none;
 }
 .lf-shotcomparison .lf-shotviewport {
@@ -552,6 +553,7 @@ lf-shot {
     display: block;
     inline-size: 100%;
     block-size: auto;
+    aspect-ratio: auto;
     visibility: visible;
     overflow: visible;
   }

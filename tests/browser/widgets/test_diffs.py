@@ -25,7 +25,6 @@ from render_harness import (
     consume_browser_errors,
     displayed,
     expect_panel_says,
-    expect_preview_words,
     hold_routes,
     leaf_page,
     open_page,
@@ -255,6 +254,12 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
       };
     }""")
     assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
+    # A file in file view arrives open, and still collapses when the reader toggles it.
+    file_view = page.locator("#file-view details.lf-diff-fold").first
+    expect(file_view).to_have_attribute("open", "")
+    file_view.locator(":scope > summary").click()
+    rendered(page)
+    expect(file_view).not_to_have_attribute("open", "")
 
 
 def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):
@@ -1354,7 +1359,9 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     told(page)
     rendered(page)
     head = page.locator("lf-diff .lf-diff-head").first
-    expect_preview_words(head, path)
+    page.mouse.move(2, 2)
+    head.hover()
+    expect(head).to_have_attribute("title", path)
 
     # A changed source path can retain exactly the old clipped width. Its title
     # must follow the new identity even when no size changes and the disclosure stays.
@@ -1371,7 +1378,9 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
         )
         told(page)
         rendered(page)
-        expect_preview_words(head, f"{source} → {path}")
+        page.mouse.move(2, 2)
+        head.hover()
+        expect(head).to_have_attribute("title", f"{source} → {path}")
         assert head.evaluate("node => node === window.retainedDiffHead")
 
 
@@ -2221,7 +2230,9 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         assert head["arrow"]["right"] < head["path"]["right"], head
     else:
         assert not head["bases"][0]["cut"], head
-    expect(page.locator("lf-diff .lf-diff-head")).to_have_attribute(
+    head_row = page.locator("lf-diff .lf-diff-head")
+    head_row.dispatch_event("pointerenter")
+    expect(head_row).to_have_attribute(
         "title", f"{previous} → {path}" if renamed else path
     )
 
@@ -2246,9 +2257,13 @@ def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
     )
     resized(page, 390, 844)
     long, short = (page.locator("lf-diff .lf-diff-head").nth(n) for n in (0, 1))
+    long.hover()
     expect(long).to_have_attribute("title", path)
+    short.hover()
     assert short.get_attribute("title") is None
     resized(page, 1400, 844)
+    page.mouse.move(2, 2)
+    long.hover()
     expect(long).not_to_have_attribute("title", path)
 
 

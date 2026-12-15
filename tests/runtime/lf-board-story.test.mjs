@@ -9,10 +9,10 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, RecordAction } from "/runtime/effect-widget.js";
-import { Press } from "/runtime/lib/effect-helpers.js";
 import {
   Board,
   BoardMessage,
+  ChooseShown,
   Follow,
   Rest,
 } from "../../packages/default/widgets/lf-board.js";
@@ -358,8 +358,16 @@ test("a card showing a choice asks its owner for the column's value, past a colu
       s.send(step(1))
         .expectExact(said("rail — Doing, position 1 of 1"))
         .resolve(Announce, Component.noop);
-      // The button it presses asks the owner; the browser suite checks the pick.
-      s.send(BoardMessage.PressedDrop()).resolve(Press, Component.noop);
+      // Dropping asks the owner for the column's value through `--choose`.
+      s.send(BoardMessage.PressedDrop())
+        .expectExact(
+          ChooseShown.make({
+            shows: "rail-choice",
+            value: "next",
+            words: "Moved “rail” to Doing",
+          }),
+        )
+        .resolve(ChooseShown, Component.noop);
     },
   ));
 

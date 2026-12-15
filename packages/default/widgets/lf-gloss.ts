@@ -21,6 +21,7 @@
  * `data-lf-away` on the card declaratively via `drawSource`. */
 import {
   Command,
+  Component,
   Effect,
   Html,
   Mount,
@@ -98,7 +99,7 @@ export const ToggleCard = Command.make(
       const card = gloss && cardOf(gloss);
       // Light dismissal can close the card between pointerdown and click.
       if (card?.isConnected) card.togglePopover(!startedOpen && !openCard(card));
-      return Message.CardChanged({ open: Boolean(card && openCard(card)) });
+      return Component.noop;
     }),
 );
 
@@ -213,10 +214,7 @@ export const Gloss = Html.component({
 }).make({
   init: () => ({ open: false, away: false }),
   update: {
-    Pressed: ($, { startedOpen }) => {
-      const { words } = parseGloss($.props.children);
-      return words === null ? $.model : $.run(ToggleCard.make({ startedOpen }));
-    },
+    Pressed: ($, { startedOpen }) => $.run(ToggleCard.make({ startedOpen })),
     CardChanged: ($, { open }) => (open === $.model.open ? $ : $.evolve({ open })),
     AwayChanged: ($, { away }) => (away === $.model.away ? $ : $.evolve({ away })),
   },

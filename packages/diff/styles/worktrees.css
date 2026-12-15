@@ -1,9 +1,11 @@
 /* Worktree identity and totals stay in one compact row; evidence flows at its
- * natural height underneath. The collection owns summary columns so labels and
- * counts line up across its worktrees. Container queries follow the widget's own width,
- * including when a page seats it beside other evidence. */
+ * natural height underneath. The collection's overview and its authored members are
+ * items of one grid, which each member's summary takes as its subgrid so labels and
+ * counts line up across worktrees without moving the evidence. Container queries follow
+ * the widget's own width, including when a page seats it beside other evidence. */
 lf-worktree-diffs {
-  display: block;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(5, auto);
   --lf-worktree-gap: var(--lf-sp-3);
   column-gap: var(--lf-worktree-gap);
   min-width: 0;
@@ -21,7 +23,9 @@ lf-worktree,
 }
 
 lf-worktree {
-  display: block;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--lf-rule);
@@ -29,20 +33,6 @@ lf-worktree {
   background: var(--lf-ground);
   color: var(--lf-ink);
   font: var(--lf-font-widget);
-}
-
-/* The collection's overview and its authored members are items of one grid, which
- * each member's summary takes as its subgrid. No wrapper or movement of the evidence
- * is needed to align the summaries. */
-lf-worktree-diffs {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) repeat(5, auto);
-}
-
-lf-worktree {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
 }
 
 lf-worktree-diffs lf-worktree + lf-worktree {
@@ -293,28 +283,4 @@ lf-worktree dd {
 lf-worktree:not(:has(> .lf-worktree-disclosure)) {
   display: block;
   padding-inline: var(--lf-sp-4);
-}
-/* While it loads (`inert`), a worktree holds the room its summary, and its path where
-   it stands open, will take, and a collection the room of its totals. */
-html[data-lf-interactive] lf-worktree[inert]::before {
-  content: "";
-  display: block;
-  block-size: max(4rem, var(--lf-aim-floor));
-}
-html[data-lf-interactive] lf-worktree[open][inert] {
-  padding-block-end: var(--lf-sp-4);
-}
-html[data-lf-interactive] lf-worktree[open][inert]::before {
-  /* The path adds its line and top gap after the fixed summary. */
-  font: var(--lf-font-small);
-  block-size: calc(max(4rem, var(--lf-aim-floor)) + var(--lf-sp-3) + 1lh);
-}
-html[data-lf-interactive] lf-worktree:not([open])[inert] > * {
-  display: none;
-}
-html[data-lf-interactive] lf-worktree-diffs[inert]::before {
-  content: "";
-  grid-column: 1 / -1;
-  font: var(--lf-font-title);
-  block-size: calc(1lh + var(--lf-sp-3));
 }

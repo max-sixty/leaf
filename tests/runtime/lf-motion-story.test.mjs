@@ -12,11 +12,7 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import {
-  Motion,
-  MotionMessage,
-  normalizeVideo,
-} from "../../packages/motion/widgets/lf-motion.js";
+import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {
   id: "study",
@@ -162,27 +158,31 @@ test("under reduced motion Play shows the end, and asking for less motion ends p
     assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
   }));
 
-test("child video normalization enforces muted playsinline and strips conflicting native attributes", () => {
-  const video = document.createElement("video");
-  video.setAttribute("autoplay", "");
-  video.setAttribute("loop", "");
-  video.setAttribute("controls", "");
-  video.autoplay = true;
-  video.loop = true;
-  video.controls = true;
-  video.muted = false;
-
-  normalizeVideo(video);
-
-  assert.equal(video.muted, true);
-  assert.equal(video.playsInline, true);
-  assert.equal(video.hasAttribute("playsinline"), true);
-  assert.equal(video.autoplay, false);
-  assert.equal(video.hasAttribute("autoplay"), false);
-  assert.equal(video.loop, false);
-  assert.equal(video.hasAttribute("loop"), false);
-  assert.equal(video.controls, false);
-  assert.equal(video.hasAttribute("controls"), false);
+test("child video normalization enforces muted playsinline and strips conflicting native attributes", async () => {
+  adoptRegistry({
+    "lf-motion": {},
+    $modules: { "lf-motion": true },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<lf-motion id="norm-motion" aria-label="Normalized study"><figure><video id="v-norm" autoplay loop controls></video></figure></lf-motion>';
+  const tree = mountTree(container, walkSource(tpl.content));
+  try {
+    await new Promise((resolve) => setTimeout(resolve));
+    await afterDraw(() => {});
+    const video = /** @type {HTMLVideoElement} */ (container.querySelector("#v-norm"));
+    assert.equal(video.muted, true);
+    assert.equal(video.hasAttribute("muted"), true);
+    assert.equal(video.hasAttribute("playsinline"), true);
+    assert.equal(video.hasAttribute("autoplay"), false);
+    assert.equal(video.hasAttribute("loop"), false);
+    assert.equal(video.hasAttribute("controls"), false);
+  } finally {
+    tree.close();
+    container.remove();
+  }
 });
 
 test("omitted duration infers video duration while explicit duration overrides it", () => {

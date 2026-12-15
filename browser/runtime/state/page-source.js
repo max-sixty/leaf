@@ -45,6 +45,9 @@ export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
 
 
 
+
+
+
 /** Freeze `value` with reference-identity `Equal.equals` so unchanged subtrees skip diffing. */
 export const sealed =                   (value   )    => {
   Equal.byReferenceUnsafe(value);

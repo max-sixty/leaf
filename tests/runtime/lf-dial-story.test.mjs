@@ -71,18 +71,18 @@ test("the dial's sheets follow the depth pointed at, and the press that chooses 
     const story = yield* Story.make(Dial, { kept: { depth: "everything" } });
     assert.equal(story.model.depth, "read");
     ready(story);
-    const hung = (depth) => ({ _tag: "Hung", preview: { depth, columns: [] } });
+    const hung = (depth) => ({ _tag: "Hung", depth });
     const hang = () => story.pending.at(-1).command;
     story.send({ _tag: "Pointed", depth: "read" });
-    assert.ok(hang().args.wait > 0, "the first sheets wait for the pointer to rest");
+    assert.deepEqual(hang().args, { depth: "read" });
     story.resolve(hang(), hung("read"));
-    assert.equal(story.model.preview.depth, "read");
-    // Once they hang, the next depth's hang at once, and a move on the same one nothing.
+    assert.equal(story.model.preview, "read");
+    // Once they hang, the next depth hangs at once, and a move on the same one nothing.
     story.send({ _tag: "Pointed", depth: "read" });
     story.expectNone();
     story.send({ _tag: "Pointed", depth: "skim" });
-    assert.deepEqual(hang().args, { depth: "skim", wait: 0 });
-    story.resolve(hang(), hung("skim"));
+    assert.equal(story.model.preview, "skim");
+    story.expectNone();
     story.send({ _tag: "PointedAway" });
     assert.equal(story.model.preview, null);
     story.expectNone();

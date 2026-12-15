@@ -242,8 +242,9 @@ activating it opens or what the value represents, so the user can decide before 
 - **A resting pointer opens a tooltip after a short wait; Tab opens it at once**, except
   for link preview cards, which use the hover wait. Focus placed by a command (such as a
   walk's landing, an arrow key, or a closing dialog) doesn't open a tooltip, because that
-  place is what the user asked for. One exception: using Go-to to land on an age or a
-  message's timestamp behaves like Tab and opens the tooltip at once. Touch screens
+  place is what the user asked for. Go-to on an age or a message's timestamp opens it at
+  once, as Tab does, since the clock time it shows is what the user went there for
+  (`go-to-sequence.ts`, `pageAges`). Touch screens
   don't trigger hover tooltips, so information a task requires must appear on the page
   rather than in a tooltip alone. Check:
   `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
@@ -362,7 +363,8 @@ catch these traps each say why in their comment: `css-selector-subject-key`,
 `css-has-typed-subject`, `css-has-sibling-subject`, `css-no-has-focus`,
 `css-has-named-anchor`, `css-highlight-keyed`, `css-focus-ancestor-type`, and
 `css-from-end-position` (`src/leaf/source/css_lint.py`). No lint catches an explicit
-`inherit` of a property that doesn't inherit (`layouts.css`, `--lf-prose-measure`).
+`inherit` of a property that doesn't inherit (`layouts.css`, `--lf-prose-measure`;
+`browser-support.md`, "A non-inheriting property taken with `inherit` in WebKit").
 Count what each write restyles
 with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
 `--browser firefox`.
@@ -595,10 +597,8 @@ into the document's Effect UI tree one whole subsystem at a time
 drove it is deleted in the same change. Do not add a site of any class
 `uv run leaf-dev effect-census` counts (`effect_census.py`'s header defines each); its
 `--check` refuses net growth in any class and prints added declarations offset by
-removals so reviewers see swaps. The check does not catch a wait for a whole
-widget to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`),
-which travel uses to focus a place in a widget still loading; review catches new ones.
-Fix an unported surface in its existing owner, or move that surface into its parent
+removals so reviewers see swaps. Fix an unported surface in its existing owner, or move
+that surface into its parent
 component if the fix would otherwise add a bridge. Each component keeps one renderer
 from first paint through live updates, and imperative rendering of generated UI stays
 only where Effect UI cannot meet a requirement, recorded beside it.

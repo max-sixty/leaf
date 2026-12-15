@@ -68,8 +68,10 @@ const threadOf = (section, messages, { resolved = false } = {}) =>
       : {}),
   });
 
-const wireInput = () =>
-  Object.assign(() => {}, {
+// It names the box's editing session on the box, as the wiring does.
+const wireInput = (input, { session } = {}) => {
+  if (input && session) input.setAttribute("data-lf-session", session);
+  return Object.assign(() => {}, {
     value: () => "",
     button: () => null,
     load() {},
@@ -77,6 +79,7 @@ const wireInput = () =>
     cancelDictation() {},
     writingAtom: Atom.make(false),
   });
+};
 // What a view of a thread asks of the page, as the runtime hands it.
 const surfaceView = {
   composition: {

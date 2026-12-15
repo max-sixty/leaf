@@ -1,0 +1,660 @@
+/* Editing sessions: one for each draft the user edits, outliving any field that shows it.
+
+   A draft's words live in the draft store (drafts.ts), which every field showing the
+   draft follows. What editing it keeps besides lives in its session: the field that
+   presents it, whose words, caret and undo history (`LeafText.held`) the next field to
+   present the session takes up where it shows the same words; whether the user is in
+   that field, or was as a draw took it away (`userIn`), which tells the next field's
+   owner to put them back in it; an image upload, which lands in whichever field
+   presents the session when its bytes have arrived; a dictation, which writes into that
+   field; and whether the user is writing there (`engaged`). Words an input method is
+   composing as a field is replaced aren't held: the next field shows them as typed, and
+   the user converts them again.
+
+   A session is keyed by what it edits (`SessionKey`): a thread's reply by its draft
+   (`reply:<key>`), the comment box by the composer's key whatever passage it stands on,
+   and a field that names no session by the field itself, so only that field presents
+   it. A field names its session on the box its wiring stands in, and its Send on itself
+   (`data-lf-session`, `sessionAt`), so a listener finds the session a node belongs to
+   from the node, even a Send a draw has taken out of the page.
+
+   A session lives while anything holds it (`RcMap`): a field presenting it (`attach`),
+   the user engaged in it, an upload running in it, or an owner keeping it (`keep`), as
+   the comment box keeps its own for the page's life and a thread pass keeps a reply it
+   carries to its next surface. It holds nothing once the last of those lets go, and a
+   batch of arrivals takes the old field away before it connects the new one
+   (dom/arrivals.ts), so a field replaced while nothing else holds its session takes up
+   no caret or history: a box the user is writing in is engaged. A dictation holds
+   nothing: a microphone left listening once its last box had gone, with no owner
+   bringing the session to another, would listen with no control in sight.
+
+   The user writing in a box is the user's own act, so only that begins engagement: words
+   typed, a press in the box, a Tab into it, or a command that takes them there (`c`,
+   Enter on a thread, Dictate; `engage`). A caret alone is not that act: the one an
+   opening places (records/thread/focus.js, `openingPart`) begins nothing, so a thread
+   settled meanwhile leaves the margin as it would for a reader. A caret landing on
+   words the box already holds does begin it, since those words are the user's draft. A
+   press away from the box ends it, and stops its dictation, except a press within the
+   thread whose reply it is, as on the thread's controls and messages, and a drag into or
+   out of the box; its owner ends it too, as settlement and Resolve do (`end`). Thread
+   presentation reads engagement (`engagedAtom`, records/thread/replies.js,
+   `replyIsEditing`). */
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  FiberMap,
+  FiberSet,
+  Layer,
+  RcMap,
+  Scope,
+} from "/vendor/effect-ui.js";
+import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
+import { holdRendering } from "../base/rendering.js";
+import { type AtomRead, followKeys, invalidateKeys } from "../base/state-atom.js";
+import { focusDestination, onCurrentLocation } from "../dom/focus.js";
+import { onPressAway } from "../dom/press.js";
+import { retainUserIntent } from "../dom/user-intent.js";
+import { describeFailure } from "../lib/exception.js";
+import { closestAcross } from "../lib/shadow-tree.js";
+import { applicationState } from "../state/semantic-state.js";
+import { Errors } from "../transport/errors.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { Notifications } from "../transport/notifications.js";
+import type { InputField } from "./composition-input.js";
+import type { createDictation } from "./dictation.js";
+import { scopedMediaUrl } from "./media.js";
+import { THREAD, threadPart } from "./thread/selectors.js";
+
+/** What a session is keyed by: a draft's or the comment box's name, or the field that
+ *  names none. */
+export type SessionKey = string | InputField;
+/** A field presenting a session: the field, and how it puts on its draft the pictures
+ *  an upload brought, as a step of the box's history, showing the newest while the
+ *  user's word on seeing it stands (`mayReveal`). */
+export type SessionField = Readonly<{
+  field: InputField;
+  land: (paths: readonly string[], mayReveal: () => boolean) => void;
+}>;
+type DictationPhase = ReturnType<typeof createDictation>["phase"];
+/** What a field shows of its session: whether an upload runs in it, and where its
+ *  dictation stands, with the words it says meanwhile and how it last failed. */
+export type SessionReading = Readonly<{
+  uploading: boolean;
+  dictation: Readonly<{
+    phase: DictationPhase;
+    status: string;
+    failure: string | null;
+  }>;
+}>;
+/** A session with no upload or dictation running, as one that isn't open reads. */
+export const IDLE_SESSION: SessionReading = Object.freeze({
+  uploading: false,
+  dictation: Object.freeze({ phase: "idle", status: "", failure: null }),
+});
+
+/** The attribute naming the session a box or its Send belongs to. */
+export const SESSION = "data-lf-session";
+/** The session the node stands in, by the box or Send naming it (`SESSION`). */
+export const sessionAt = (node: Node | null | undefined) =>
+  closestAcross(node ?? null, `[${SESSION}]`)?.getAttribute(SESSION) ?? null;
+
+/** The sessions the user is writing in, by key. The engagement of each is written as it
+ *  begins and as it ends, and nowhere else. */
+const NONE_ENGAGED: ReadonlySet<string> = new Set<string>();
+const engagements = Atom.make<ReadonlySet<string>>(NONE_ENGAGED).pipe(Atom.keepAlive);
+export const engagedAtom: Atom.Atom<ReadonlySet<string>> = engagements;
+
+type Dictation = {
+  recognizer: ReturnType<typeof createDictation> | null;
+  loading: boolean;
+  // Why the recognizer couldn't load, which stands until the user edits.
+  failure: string;
+  generation: number;
+  // Whether the recognizer is writing its words into the field now.
+  writing: boolean;
+  // The words it last wrote, which it reads where no field shows the session.
+  words: string;
+  stopRevision: (() => void) | null;
+};
+type Session = {
+  readonly key: SessionKey;
+  readonly id: number;
+  // The fields presenting it now, the one presenting it last.
+  readonly fields: SessionField[];
+  // The field that presented it last, standing or gone, whose state the next takes up.
+  last: SessionField | null;
+  in: boolean;
+  // Its field let its thread go on elsewhere (`release`) rather than being put away.
+  released: boolean;
+  // How many owners keep it (`keep`).
+  keeps: number;
+  upload: { moved: boolean } | null;
+  readonly dictation: Dictation;
+};
+
+export type EditorSessionsService = Readonly<{
+  /** Present the session `key` in `field` until the function given back is called. */
+  attach: (key: SessionKey, field: SessionField) => () => void;
+  /** The field presenting the session now, or the last that did, standing or gone. */
+  field: (key: SessionKey) => InputField | null;
+  /** What the session's fields show of it (`SessionReading`), read through `get`. */
+  reading: (get: AtomRead, key: SessionKey) => SessionReading;
+  /** Whether the user is in the session's field, or was as a draw took it away. */
+  userIn: (key: SessionKey) => boolean;
+  /** The user leaves the session's field, as a box put away is one they write in no
+   *  more. */
+  leave: (key: SessionKey) => void;
+  /** The surface showing `field` lets its thread go on elsewhere, rather than putting
+   *  the box away, as a seat a widget stops drawing does. */
+  release: (key: SessionKey, field: InputField) => void;
+  /** Whether the session's last field let its thread go on elsewhere, and none has
+   *  taken it up since. */
+  released: (key: SessionKey) => boolean;
+  engage: (key: string) => void;
+  end: (key: string) => void;
+  engaged: (key: string) => boolean;
+  /** Hold the session until the function given back is called. */
+  keep: (key: SessionKey) => () => void;
+  /** Upload `images` and land them in the field presenting the session once they have
+   *  all arrived; the promise says whether they landed. */
+  upload: (key: SessionKey, images: readonly Blob[]) => Promise<boolean>;
+  /** Another draft comes to the session's field: its dictation stops, and an upload
+   *  running in it lands nowhere. */
+  arrive: (key: SessionKey) => void;
+  /** Start dictating into the field presenting the session, stop the dictation running
+   *  in it, or cancel one still starting. */
+  dictate: (key: SessionKey) => Promise<void>;
+  /** The user edited the session's words, which stops its dictation. */
+  dictationEdited: (key: SessionKey) => void;
+  cancelDictation: (key: SessionKey) => void;
+  /** Whether the session's dictation is writing its words into the field now. */
+  dictationWriting: (key: SessionKey) => boolean;
+}>;
+
+export class EditorSessions extends Context.Service<
+  EditorSessions,
+  EditorSessionsService
+>()("leaf/EditorSessions") {
+  static readonly layer = Layer.effect(
+    EditorSessions,
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
+      const { uploadMedia } = yield* LayerClient;
+
+      // The sessions open now, by key, which plain readers ask: each is added by its
+      // session's acquisition and taken out by its release.
+      const live = new Map<SessionKey, Session>();
+      let made = 0;
+      const sessions = yield* RcMap.make({
+        lookup: (key: SessionKey) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const session: Session = {
+                key,
+                id: ++made,
+                fields: [],
+                last: null,
+                in: false,
+                released: false,
+                keeps: 0,
+                upload: null,
+                dictation: {
+                  recognizer: null,
+                  loading: false,
+                  failure: "",
+                  generation: 0,
+                  writing: false,
+                  words: "",
+                  stopRevision: null,
+                },
+              };
+              live.set(key, session);
+              return session;
+            }),
+            (session) =>
+              Effect.sync(() => {
+                cancelDictation(session);
+                live.delete(session.key);
+                invalidateKeys([session.key]);
+              }),
+          ),
+      });
+
+      // Each hold on a session is a fiber that holds it while it runs, under a name of
+      // its own, and lets go as it ends or is removed.
+      const holders = yield* FiberMap.make<string>();
+      const runHolder = yield* FiberMap.runtime(holders)<never>().pipe(
+        Effect.map(unhandledKeyedRunner),
+      );
+      const runTask = yield* FiberSet.makeRuntime<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const holding = <A, E>(
+        key: SessionKey,
+        use: (session: Session) => Effect.Effect<A, E, Scope.Scope>,
+      ) =>
+        Effect.scoped(
+          RcMap.get(sessions, key).pipe(
+            Effect.flatMap((session) => use(session as Session)),
+          ),
+        );
+      const letGoOf = (holder: string) => runTask(FiberMap.remove(holders, holder));
+      let holds = 0;
+
+      const presenting = (session: Session) => session.fields.at(-1) ?? null;
+      // A field the user writes in takes up what the field that presented the session
+      // held, where it shows the same words, as a draft saved meanwhile from another tab
+      // would not.
+      const carry = (from: InputField, to: InputField) => {
+        if (from === to) return;
+        const held = from.held;
+        if (held && held.text === to.value) to.adopt?.(held);
+      };
+      const present = (session: Session, field: SessionField) => {
+        const at = session.fields.indexOf(field);
+        if (at >= 0 && at === session.fields.length - 1) return;
+        const from = presenting(session) ?? session.last;
+        if (from) carry(from.field, field.field);
+        if (at >= 0) session.fields.splice(at, 1);
+        session.fields.push(field);
+        session.last = field;
+      };
+      const publish = (session: Session) => invalidateKeys([session.key]);
+
+      const attach = (key: SessionKey, field: SessionField) => {
+        const holder = `field:${++holds}`;
+        runHolder(
+          holder,
+          holding(key, (session) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                present(session, field);
+                session.released = false;
+                const listening = new AbortController();
+                const { signal } = listening;
+                field.field.addEventListener(
+                  "focus",
+                  () => {
+                    present(session, field);
+                    session.in = true;
+                  },
+                  { signal },
+                );
+                // A field a draw took away with the user in it is no field they left:
+                // Chromium blurs a node it removes, and other engines say nothing.
+                field.field.addEventListener(
+                  "blur",
+                  () =>
+                    queueMicrotask(() => {
+                      if (field.field.isConnected && presenting(session) === field)
+                        session.in = false;
+                    }),
+                  { signal },
+                );
+                return listening;
+              }),
+              (listening) =>
+                Effect.sync(() => {
+                  listening.abort();
+                  const at = session.fields.indexOf(field);
+                  if (at >= 0) session.fields.splice(at, 1);
+                  // Only the field presenting the session hands it on.
+                  const next = presenting(session);
+                  if (session.last === field && next) {
+                    carry(field.field, next.field);
+                    session.last = next;
+                  }
+                  stopUnshown(session);
+                }),
+            ).pipe(Effect.andThen(Effect.never)),
+          ),
+        );
+        return () => letGoOf(holder);
+      };
+
+      // ---------- engagement ----------
+      const engagement = (key: string) => `engaged:${key}`;
+      const engage = (key: string) =>
+        runHolder(
+          engagement(key),
+          holding(key, () =>
+            Effect.acquireRelease(
+              Effect.sync(() =>
+                registry.update(engagements, (keys) => new Set(keys).add(key)),
+              ),
+              () =>
+                Effect.sync(() =>
+                  registry.update(engagements, (keys) => {
+                    const next = new Set(keys);
+                    next.delete(key);
+                    return next;
+                  }),
+                ),
+            ).pipe(Effect.andThen(Effect.never)),
+          ),
+          { onlyIfMissing: true },
+        );
+      const end = (key: string) => letGoOf(engagement(key));
+      const engaged = (key: string) => registry.get(engagedAtom).has(key);
+
+      // Focus arriving in a box begins the user's writing there where they are already
+      // writing, the box holds words, or a Tab brought them in from outside it.
+      const stopFocus = onCurrentLocation((node, cause, left) => {
+        const key = sessionAt(node);
+        const session = key === null ? null : live.get(key);
+        if (key === null || !session) return;
+        const field = session.fields.find((shown) => shown.field === node);
+        const words = (field ?? presenting(session))?.field.value;
+        if (engaged(key) || words || (cause === "step" && sessionAt(left) !== key))
+          engage(key);
+      });
+      // The session a press keeps: the box's it lands in, or the reply's of the thread
+      // it lands in, wherever the thread draws its reply.
+      const pressKeeps = (target: EventTarget | undefined) => {
+        const node = target instanceof Element ? target : null;
+        const key = sessionAt(node);
+        if (key !== null) return key;
+        const thread = closestAcross(node, THREAD);
+        return thread ? sessionAt(threadPart(thread, "reply")) : null;
+      };
+      const stopPresses = onPressAway(
+        ([node]) =>
+          [...registry.get(engagedAtom)].some((key) => key !== pressKeeps(node)),
+        ([node], [from]) => {
+          const kept = [pressKeeps(node), pressKeeps(from)];
+          for (const key of registry.get(engagedAtom)) {
+            if (kept.includes(key)) continue;
+            end(key);
+            const session = live.get(key);
+            if (session) cancelDictation(session);
+          }
+        },
+      );
+
+      // ---------- uploads ----------
+      // An upload holds the page's rendering from the paste to the picture standing in
+      // the shelf (base/rendering.js), since the picture is the paste's result. It lands
+      // in the field presenting the session once every picture has decoded, since one
+      // decoding after its tile draws grows the tile and moves the shelf without input,
+      // unless another draft came to the field since (`arrive`).
+      const upload = (key: SessionKey, images: readonly Blob[]) => {
+        const { promise, resolve } = Promise.withResolvers<boolean>();
+        const mayReveal = retainUserIntent();
+        let attached = false;
+        runHolder(
+          `upload:${++holds}`,
+          holding(key, (session) =>
+            Effect.gen(function* () {
+              yield* Effect.acquireRelease(
+                Effect.sync(() => holdRendering()),
+                (release) => Effect.sync(() => release()),
+              );
+              const pending = { moved: false };
+              yield* Effect.acquireRelease(
+                Effect.sync(() => {
+                  session.upload = pending;
+                  publish(session);
+                }),
+                () =>
+                  Effect.sync(() => {
+                    if (session.upload === pending) session.upload = null;
+                    publish(session);
+                  }),
+              );
+              const subject = () =>
+                (presenting(session) ?? session.last)?.field ?? null;
+              const paths = yield* Effect.tryPromise({
+                try: () => Promise.all(images.map((image) => uploadMedia(image))),
+                catch: (error) => error,
+              }).pipe(
+                Effect.tapError((error) =>
+                  Effect.sync(() =>
+                    errors.raiseError(
+                      `Could not add image — ${describeFailure(error)}`,
+                      {
+                        subject: subject(),
+                      },
+                    ),
+                  ),
+                ),
+                Effect.orElseSucceed(() => null),
+              );
+              if (!paths?.every((path): path is string => path !== null)) return;
+              yield* Effect.promise(() =>
+                Promise.all(
+                  paths.map((path) => {
+                    const picture = document.createElement("img");
+                    picture.src = scopedMediaUrl(path);
+                    return picture.decode().catch(() => {});
+                  }),
+                ),
+              );
+              if (pending.moved) {
+                errors.raiseError(
+                  "Image not added — the comment moved before it finished uploading",
+                  { subject: subject() },
+                );
+                return;
+              }
+              const field = presenting(session) ?? session.last;
+              if (!field) return;
+              field.land(paths, mayReveal);
+              notifications.announce(
+                paths.length === 1 ? "Image added" : `${paths.length} images added`,
+              );
+              attached = true;
+            }),
+          ).pipe(Effect.ensuring(Effect.sync(() => resolve(attached)))),
+        );
+        return promise;
+      };
+      const arrive = (key: SessionKey) => {
+        const session = live.get(key);
+        if (!session) return;
+        cancelDictation(session);
+        if (session.upload) session.upload.moved = true;
+      };
+
+      // ---------- dictation ----------
+      // A dictation writes into the field presenting its session, or keeps the words it
+      // heard while none does, as an owner carries the session from one field to the
+      // next (`keep`) or a surface lets its thread go on elsewhere (`release`), for the
+      // next to show at its next reading. It stops as the last field goes with nothing
+      // carrying the session on, as a box put away does, and as a revision the page
+      // shows meanwhile, a send, or the box closing would change the draft under it.
+      const stopUnshown = (session: Session) => {
+        if (!session.fields.length && !session.keeps && !session.released)
+          cancelDictation(session);
+      };
+      const shown = (session: Session) => {
+        const field = presenting(session)?.field;
+        return field?.isConnected ? field : null;
+      };
+      const phase = ({ dictation }: Session): DictationPhase =>
+        dictation.loading ? "starting" : (dictation.recognizer?.phase ?? "idle");
+      const changed = (session: Session) => {
+        const { dictation } = session;
+        if (phase(session) === "idle") {
+          dictation.stopRevision?.();
+          dictation.stopRevision = null;
+        }
+        publish(session);
+      };
+      function cancelDictation(session: Session) {
+        const { dictation } = session;
+        dictation.stopRevision?.();
+        dictation.stopRevision = null;
+        dictation.generation += 1;
+        const dirty = dictation.loading || Boolean(dictation.failure);
+        dictation.loading = false;
+        dictation.failure = "";
+        dictation.recognizer?.cancel();
+        if (dirty) changed(session);
+      }
+      const dictate = async (key: SessionKey) => {
+        const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+        const session = live.get(key);
+        const field = session && shown(session);
+        if (!Recognition || !session || !field) return;
+        const { dictation } = session;
+        dictation.words = field.value;
+        if (dictation.loading) return cancelDictation(session);
+        if (dictation.recognizer && dictation.recognizer.phase !== "idle")
+          return dictation.recognizer.stop();
+        focusDestination(field, "return");
+        if (typeof key === "string") engage(key);
+        const revision = applicationState.peek().document.revision;
+        dictation.stopRevision ??= applicationState
+          .select((root) => root.document.revision)
+          .subscribe((next) => {
+            if (next !== revision) cancelDictation(session);
+          });
+        if (!dictation.recognizer) {
+          const generation = ++dictation.generation;
+          dictation.loading = true;
+          dictation.failure = "";
+          changed(session);
+          let loaded: typeof import("./dictation.js");
+          try {
+            loaded = await import("./dictation.js");
+          } catch (error) {
+            if (generation !== dictation.generation) return;
+            dictation.loading = false;
+            dictation.failure = "Dictation couldn’t start";
+            changed(session);
+            notifications.announce(dictation.failure);
+            throw error;
+          }
+          if (generation !== dictation.generation) return;
+          dictation.loading = false;
+          dictation.recognizer = loaded.createDictation({
+            Recognition,
+            language: document.documentElement.lang || navigator.language,
+            read: () => shown(session)?.value ?? dictation.words,
+            write: (words) => {
+              dictation.words = words;
+              const into = shown(session);
+              if (!into) return;
+              dictation.writing = true;
+              try {
+                into.edit(words);
+              } finally {
+                dictation.writing = false;
+              }
+            },
+            changed: () => changed(session),
+            announce: (news) => notifications.announce(news),
+          });
+        }
+        dictation.recognizer.start();
+      };
+      const dictationEdited = (key: SessionKey) => {
+        const session = live.get(key);
+        if (!session) return;
+        const { dictation } = session;
+        if (dictation.failure) {
+          dictation.failure = "";
+          changed(session);
+        }
+        dictation.recognizer?.edited();
+        if (dictation.loading) cancelDictation(session);
+      };
+      const stopAll = () => {
+        for (const session of live.values()) cancelDictation(session);
+      };
+      window.addEventListener("pagehide", stopAll);
+
+      const reading = (get: AtomRead, key: SessionKey): SessionReading => {
+        followKeys(get, [key]);
+        const session = live.get(key);
+        if (!session) return IDLE_SESSION;
+        const { dictation } = session;
+        const now = phase(session);
+        if (
+          !session.upload &&
+          now === "idle" &&
+          !dictation.failure &&
+          !dictation.recognizer
+        )
+          return IDLE_SESSION;
+        return {
+          uploading: session.upload !== null,
+          dictation: {
+            phase: now,
+            status: dictation.loading
+              ? "Starting microphone…"
+              : dictation.failure || dictation.recognizer?.status || "",
+            failure: dictation.failure
+              ? "start"
+              : (dictation.recognizer?.failure?.error ?? null),
+          },
+        };
+      };
+
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          stopFocus();
+          stopPresses();
+          window.removeEventListener("pagehide", stopAll);
+        }),
+      );
+
+      return {
+        attach,
+        field: (key) => {
+          const session = live.get(key);
+          return session
+            ? ((presenting(session) ?? session.last)?.field ?? null)
+            : null;
+        },
+        reading,
+        userIn: (key) => Boolean(live.get(key)?.in),
+        leave: (key) => {
+          const session = live.get(key);
+          if (session) session.in = false;
+        },
+        release: (key, field) => {
+          const session = live.get(key);
+          if (session && (presenting(session) ?? session.last)?.field === field)
+            session.released = true;
+        },
+        released: (key) => Boolean(live.get(key)?.released),
+        engage,
+        end,
+        engaged,
+        keep: (key) => {
+          const holder = `keep:${++holds}`;
+          runHolder(
+            holder,
+            holding(key, (session) =>
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  session.keeps += 1;
+                }),
+                () =>
+                  Effect.sync(() => {
+                    session.keeps -= 1;
+                    stopUnshown(session);
+                  }),
+              ).pipe(Effect.andThen(Effect.never)),
+            ),
+          );
+          return () => letGoOf(holder);
+        },
+        upload,
+        arrive,
+        dictate,
+        dictationEdited,
+        cancelDictation: (key) => {
+          const session = live.get(key);
+          if (session) cancelDictation(session);
+        },
+        dictationWriting: (key) => Boolean(live.get(key)?.dictation.writing),
+      };
+    }),
+  );
+}

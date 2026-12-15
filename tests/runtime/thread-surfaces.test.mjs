@@ -28,8 +28,10 @@ import { adoptRegistry } from "/runtime/state/registry.js";
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
 // composing-input.test.mjs covers.
-const wireInput = () =>
-  Object.assign(() => {}, {
+// It names the box's editing session on the box, as the wiring does.
+const wireInput = (input, { session } = {}) => {
+  if (input && session) input.setAttribute("data-lf-session", session);
+  return Object.assign(() => {}, {
     value: () => "",
     button: () => null,
     load() {},
@@ -37,6 +39,7 @@ const wireInput = () =>
     cancelDictation() {},
     writingAtom: Atom.make(false),
   });
+};
 
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.

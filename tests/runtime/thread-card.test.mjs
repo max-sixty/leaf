@@ -15,8 +15,10 @@ const drawn = () => new Promise((committed) => setTimeout(committed));
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
 // composing-input.test.mjs covers.
-const wireInput = () =>
-  Object.assign(() => {}, {
+// It names the box's editing session on the box, as the wiring does.
+const wireInput = (input, { session } = {}) => {
+  if (input && session) input.setAttribute("data-lf-session", session);
+  return Object.assign(() => {}, {
     value: () => "",
     button: () => null,
     load() {},
@@ -24,6 +26,7 @@ const wireInput = () =>
     cancelDictation() {},
     writingAtom: Atom.make(false),
   });
+};
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {
@@ -684,56 +687,33 @@ test("a card opened again as the last one fades offers the step into it once sho
   assert.equal(offered.at(-1), true);
 });
 
-test("pressing a slotted notice press or row chrome leaves the reply session closed while beginReplyAt holds dictation across remounts", async (t) => {
-  const {
-    beginReplyAt,
-    createReplyView,
-    dismissReply,
-    holdReplyCompositions,
-    replyIsEditing,
-  } = await import("/runtime/records/thread/replies.js");
-
-  let finalized = 0;
-  const sharedDictation = Atom.make((get) => {
-    get.addFinalizer(() => {
-      finalized += 1;
-    });
-    return { active: true };
-  });
-  const writingAtom = Atom.make((get) => get(sharedDictation).active);
+test("pressing a slotted notice press or row chrome begins no reply, and a press on its editor or beginReplyAt does", async (t) => {
+  const { beginReplyAt, createReplyView, dismissReply, replyIsEditing } =
+    await import("/runtime/records/thread/replies.js");
 
   const mountReply = (key) => {
     let restPress;
     const view = createReplyView(key, {
-      wireInput: (input) => {
+      wireInput: (input, options) => {
         restPress = document.createElement("span");
         restPress.setAttribute("slot", "end");
         input.append(restPress);
-        return Object.assign(() => {}, {
-          value: () => "",
-          button: () => null,
-          load() {},
-          closed: () => false,
-          cancelDictation() {},
-          writingAtom,
-        });
+        return wireInput(input, options);
       },
     });
     document.body.append(view.node);
-    const unmountDictation = documentRuntime.registry.mount(sharedDictation);
     return {
       view,
       restPress,
       teardown: () => {
         view.dispose();
         view.node.remove();
-        unmountDictation();
       },
     };
   };
 
   // Pressing a slotted field-end control (Show on page, Reopen, Undo) or the outer row
-  // must not begin a reply session.
+  // must not begin a reply.
   const key = "reply-dictation-begin";
   const first = mountReply(key);
   t.after(() => {
@@ -748,28 +728,11 @@ test("pressing a slotted notice press or row chrome leaves the reply session clo
   );
   assert.equal(replyIsEditing(readAtom, key), false);
 
-  // Starting dictation calls beginReplyAt(field) before any words arrive, opening the
-  // session so holdReplyCompositions keeps writingAtom mounted across a macrotask handoff.
+  // A command taking the user into the box, as Dictate's, begins it.
   beginReplyAt(first.view.input);
   assert.equal(replyIsEditing(readAtom, key), true);
 
-  const hold = holdReplyCompositions([{ id: key, msgs: [] }], async () => null);
-  t.after(() => hold.clearHold());
-  first.teardown();
-  await drawn();
-  assert.equal(finalized, 0);
-
-  const second = mountReply(key);
-  t.after(() => second.teardown());
-  hold.clearHold();
-  await drawn();
-  assert.equal(finalized, 0);
-
-  second.teardown();
-  await drawn();
-  assert.equal(finalized, 1);
-
-  // Pressing the editor itself begins a session.
+  // Pressing the editor itself begins one.
   const editorKey = "reply-editor-press";
   const third = mountReply(editorKey);
   t.after(() => {

@@ -120,7 +120,22 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
 - **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
   views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
   (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
-  now subscribes to it. Keep `#9628`'s refused-reply regression tests
+  now subscribes to it. Editing sessions are settled (#PR): one `EditorSessions`
+  Layer (`records/editor-sessions.ts`, the contract's home) holds each draft's session
+  in an `RcMap`, keyed by the draft (`reply:<t>`), the composer's key, or a field
+  naming none: the field presenting it, the caret and history the next field takes
+  up, the upload (a fiber holding `holdRendering`), dictation, and engagement (one
+  holder per session, read as `engagedAtom`). It deleted `replies.ts`'s `ReplyState`
+  carry, `holdReplyCompositions`, `restoreReplyEditing` and its focus and press-away
+  listeners, `selection.ts`'s `session` carry and upload hand-over, and `input.ts`'s
+  dictation atoms and `land`/`handOver`/`takeOver`; thread presentation continues a
+  displaced reply from the session (`holdReplies`). A box names its session on itself
+  and its Send (`data-lf-session`, `sessionAt`). `wireInput` attaches at connection
+  (`attach` gives back the detach), as `CommentField`'s `AttachEditor` Mount will.
+  Revision capture (`captureDraftEditing`, `restoreDraftEditing`,
+  `draftEditingDestination`) stays in `draft-editors.ts` for the view PR: it carries
+  scroll and a Resume-writing destination for editors no session presents, including
+  `draft().watch`'s plain textareas. Keep `#9628`'s refused-reply regression tests
   (`tests/browser/drafts/test_sending.py:609–699`) passing. Move the comment box
   (`BoxHint`, `CompositionFrame`, replies, and rewrites keyed by comment) under the
   root, retiring the two `mountChrome` roots in `annotations/composing/input.ts` and
@@ -325,8 +340,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Partial — comment bar & refused reply):** fresh comment bar (#9567), refused
-  reply returning words ahead of subsequent typing (#9628).
+- **6 (Partial — comment bar, refused reply, draft atom & editing sessions):** fresh
+  comment bar (#9567), refused reply returning words ahead of subsequent typing
+  (#9628), keyed draft atom (#9702), editing sessions (#PR).
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675).

@@ -47,7 +47,8 @@ import { runtimeAtoms } from "../../state/context.js";
 import { threadCollectionAtom, threadStateAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
-import { repliesTo, replySessionsAtom } from "./replies.js";
+import { repliesTo } from "./replies.js";
+import { engagedAtom } from "../editor-sessions.js";
 import { seatedThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -90,7 +91,7 @@ const NO_SEATS: ReadonlyMap<string, SeatReading> = new Map();
 // its id.
 const seatsAtom = Atom.make((get) => {
   const seated = get(seatedThreadsAtom);
-  const sessions = get(replySessionsAtom);
+  const sessions = get(engagedAtom);
   const byDatum = new Map<
     string,
     Map<string, { threads: SeatedThread[]; editing: string[] }>

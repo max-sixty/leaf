@@ -32,7 +32,7 @@ import {
   anchoringIsReady,
   resolveAnchor,
   unclaimedVisualGesture,
-  visualAt,
+  visualOwner,
   visualParts,
   visualTags,
 } from "../readings/anchor-resolution.js";
@@ -41,6 +41,7 @@ import {
   followDrawn,
   followFiling,
   followLayout,
+  followLayoutAt,
   readingElements,
 } from "../readings/passages.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
@@ -70,7 +71,20 @@ function seatOf(candidate: Element) {
     if (isElement(at) && at.matches("details")) seat = at;
   return seat;
 }
-const isPicture = (candidate: Element) => visualAt(candidate)?.element === candidate;
+// The id a picture a proxy stands for is addressed by, or null for an element that isn't
+// one: a drawing no control round it claims (`visualOwner`). Read again as the page
+// moves it, and as a widget says an element round it moved (`followLayoutAt`), as one
+// that gives such an element `role="button"`, taking the pictures in it as the
+// control's own rendering, says there.
+const pictureId = Atom.family((candidate: Element) =>
+  Atom.make((get) => {
+    followDrawn(get, candidate);
+    for (let at: Element | null = candidate; at; at = upFrom(at))
+      followLayoutAt(get, at);
+    const owner = visualOwner(candidate);
+    return owner?.element === candidate ? owner.id : null;
+  }),
+);
 
 // The elements the page's reading finds that may be pictures, as its filings stand and
 // as a widget says what it holds moved (`followLayout`), as one that stages pictures in
@@ -84,46 +98,60 @@ const candidatesAtom = Atom.make((get) => {
   return readingElements(visualTags());
 });
 
-type Seat = Readonly<{ seat: Element; pictures: readonly Element[] }>;
+// A picture in its seat, and whether its group holds its whole-picture target: only the
+// first picture in page order addressed by an id does, so pictures sharing one section's
+// id give it one proxy, at the first.
+type Seated = Readonly<{ picture: Element; whole: boolean }>;
+type Seat = Readonly<{ seat: Element; pictures: readonly Seated[] }>;
 // The seats the pictures stand at, in page order, by the key each group takes: its
-// disclosure's id where it has one, else the target it opens with, the first picture's
-// own, so a seat a widget draws anew keeps its group, and the user on one of its proxies.
+// disclosure's id where it has one, else the target it opens with, so a seat a widget
+// draws anew keeps its group, and the user on one of its proxies. A key two seats would
+// share is told apart by its count.
 const seatsAtom = Atom.make((get): ReadonlyMap<string, Seat> => {
-  const bySeat = Map.groupBy(get(candidatesAtom).filter(isPicture), seatOf);
+  const claimed = new Set<string>();
+  const bySeat = new Map<Element, { first: string; pictures: Seated[] }>();
+  for (const picture of get(candidatesAtom)) {
+    const id = get(pictureId(picture));
+    if (id === null) continue;
+    const whole = !claimed.has(id);
+    claimed.add(id);
+    const seat = seatOf(picture);
+    const held = bySeat.get(seat);
+    if (held) held.pictures.push({ picture, whole });
+    else bySeat.set(seat, { first: id, pictures: [{ picture, whole }] });
+  }
+  const told = new Map<string, number>();
   return new Map(
-    [...bySeat].map(([seat, pictures]) => {
-      const first = visualAt(pictures[0] as Element)?.id ?? "";
+    [...bySeat].map(([seat, { first, pictures }]) => {
       const key = seat.id ? `seat:${seat.id}` : targetFor(first, null, "").key;
-      return [key, { seat, pictures }];
+      const count = told.get(key) ?? 0;
+      told.set(key, count + 1);
+      return [count ? `${key}#${count}` : key, { seat, pictures }];
     }),
   );
 });
-const SeatsShare = UiAtom.share(
-  Atom.make((get) => [...get(seatsAtom).keys()]),
-  { name: "VisualActions" },
-);
 // The element each group's seat is, by the group's key.
 const seatElements = Atom.make(
   (get) => new Map([...get(seatsAtom)].map(([key, { seat }]) => [key, seat])),
 );
 
-// A picture's targets: the picture's own, named as the page names its section, then each
+// A picture's targets: the picture's own, named as the page names its section, and each
 // of its parts that takes a comment. Read again as what the picture draws changes, and
 // as its widget says the parts it holds moved, as one that keeps its parts' labels in
 // properties does.
 const pictureAt = Atom.family((picture: Element) =>
-  Atom.make((get): readonly Target[] => {
+  Atom.make((get) => {
     followDrawn(get, picture);
     followLayout(get, picture);
-    const found = visualAt(picture);
-    if (!found || found.element !== picture) return [];
-    const label = sectionLabelWith(get, elementByIdWith(get, found.id)) || found.id;
-    return [
-      targetFor(found.id, null, label),
-      ...visualParts(picture)
+    const id = get(pictureId(picture));
+    if (id === null) return null;
+    const label = sectionLabelWith(get, elementByIdWith(get, id)) || id;
+    return {
+      whole: targetFor(id, null, label),
+      parts: visualParts(picture)
         .filter((part) => unclaimedVisualGesture(part.element))
-        .map((part) => targetFor(found.id, part.id, part.label)),
-    ];
+        .map((part) => targetFor(id, part.id, part.label)),
+    };
   }),
 );
 
@@ -131,16 +159,30 @@ const pictureAt = Atom.family((picture: Element) =>
 const groupAt = Atom.family((key: string) =>
   Atom.make((get): readonly Target[] => {
     const claimed = new Set<string>();
-    return (get(seatsAtom).get(key)?.pictures ?? []).flatMap((picture) =>
-      get(pictureAt(picture)).filter((target) => {
+    return (get(seatsAtom).get(key)?.pictures ?? []).flatMap(({ picture, whole }) => {
+      const read = get(pictureAt(picture));
+      if (!read) return [];
+      return [...(whole ? [read.whole] : []), ...read.parts].filter((target) => {
         if (claimed.has(target.key)) return false;
         claimed.add(target.key);
         return true;
-      }),
-    );
+      });
+    });
   }),
 );
 const GroupShare = UiAtom.family(groupAt, { name: "VisualGroup" });
+// Whether a seat's group holds a target, which a seat whose pictures another seat already
+// answers for doesn't, so it stands no group.
+const holdsTargets = Atom.family((key: string) =>
+  Atom.make((get) => get(groupAt(key)).length > 0),
+);
+// The groups the shelf stands, by key, in page order.
+const SeatsShare = UiAtom.share(
+  Atom.make((get) =>
+    [...get(seatsAtom).keys()].filter((key) => get(holdsTargets(key))),
+  ),
+  { name: "VisualActions" },
+);
 
 // A proxy carries the target it stands for (`lfAnchor`), as the view draws it.
 type Proxy = Element & { lfAnchor?: Anchor };

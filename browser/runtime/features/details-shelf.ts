@@ -212,13 +212,11 @@ export const relatedNote = (
   Mount.make(name, { args: { key: Schema.String } }, (note: Element, { key }) =>
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      let related: Element | undefined;
       const stop = registry.subscribe(
         elements,
         (held) => {
           const element = held.get(key);
-          if (element === related) return;
-          related = element;
+          if (element === owners.get(note)?.element) return;
           if (element) relateNote(element, note, standsFor);
           else unrelateNote(note);
         },

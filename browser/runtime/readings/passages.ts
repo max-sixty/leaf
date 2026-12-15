@@ -2382,6 +2382,14 @@ const laidOut = Atom.family((target: EventTarget) => eventInvalidation(target, L
  * its shadow tree, says where the walk hears nothing (`followDrawn`). */
 export const followLayout = (get: AtomRead, target: EventTarget) =>
   void get(laidOut(target));
+const laidOutAt = Atom.family((element: Element) =>
+  eventInvalidation(element, LAYOUT, true),
+);
+/** Follows through `get` each time a widget says `element` itself moved (`LAYOUT`
+ * dispatched at it), as one that changes an element's role says there, rather than a
+ * word from below it. */
+export const followLayoutAt = (get: AtomRead, element: Element) =>
+  void get(laidOutAt(element));
 /** Follows through `get` how `element` is put together: what it holds directly, text
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds

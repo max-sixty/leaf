@@ -1796,6 +1796,66 @@ def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
     ).to_have_count(1)
 
 
+def test_pictures_sharing_a_section_give_it_one_response_at_the_first(browser, serve):
+    """Two drawings without ids of their own are both addressed by their section, so
+    the section takes one "Respond to…", which the first drawing's disclosure names;
+    the second disclosure stands no group of its own."""
+    picture = (
+        '<details open><summary>{name}</summary><svg viewBox="0 0 20 20" '
+        'width="40" height="40"><circle cx="10" cy="10" r="{r}"/></svg></details>'
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "shared section",
+                '<h1 id="top">Shared section</h1><section id="figs"><h2 id="figs-h">'
+                "Figures</h2>"
+                + picture.format(name="First", r=8)
+                + picture.format(name="Second", r=6)
+                + "</section>",
+            )
+        ),
+    )
+    expect(page.locator(".lf-visual-action")).to_have_count(1)
+    expect(page.locator(".lf-visual-actions")).to_have_count(1)
+    assert page.evaluate(
+        """() => [...document.querySelectorAll('#figs details')].map(
+          d => (d.ariaDetailsElements ?? []).filter(
+            n => n.matches('.lf-visual-actions')).length)"""
+    ) == [1, 0]
+
+
+def test_a_picture_a_control_comes_to_hold_loses_its_proxy_and_regains_it(
+    browser, serve
+):
+    """An element round a picture that becomes a control takes the picture as its own
+    rendering, so its proxy goes; once the element is a control no longer, the proxy
+    comes back. The widget says it moved, as one does after changing what it holds."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "control round a picture",
+                '<h1 id="top">Control round a picture</h1><div id="wrap">'
+                '<svg id="pic" viewBox="0 0 20 20" width="40" height="40" role="img" '
+                'aria-label="Dot"><circle cx="10" cy="10" r="8"/></svg></div>',
+            )
+        ),
+    )
+    proxies = page.locator(".lf-visual-action")
+    expect(proxies).to_have_count(1)
+    moved = """role => {
+      const wrap = document.querySelector('#wrap');
+      if (role) wrap.setAttribute('role', role); else wrap.removeAttribute('role');
+      wrap.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
+    }"""
+    page.evaluate(moved, "button")
+    expect(proxies).to_have_count(0)
+    page.evaluate(moved, None)
+    expect(proxies).to_have_count(1)
+
+
 def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, serve):
     """Several visuals staged in one declared shadow root share a stable proxy holder.
     Repainting anchors must not detach and blur the control the user is located on."""

@@ -2405,15 +2405,16 @@ function fileRows(
     ];
   });
   const { digits } = rendering;
-  // The block is its source's ring frame (surfaces.css, `.lf-ring-frame`): the ring
-  // stands over the rows the source scrolls, outside its scrollport.
+  // The block is its source's overlay focus face (surfaces.css, `data-lf-focus-face="over"`):
+  // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
-    .class("lf-ring-frame")
+    .attr("data-lf-focus-face", "over")
     .attr("data-overflow", rendering.overflow)
     .children(
       h.code
         .attr("data-code", "")
+        .attr("data-lf-focus-face", "control")
         .class("lf-text-scroller")
         .pipe(asReadingRegion({ name: "" }))
         .attr("role", "region")
@@ -2665,6 +2666,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
           { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
           (press) =>
             press
+              .attr("data-lf-focus-face", "control")
               .attr("inert", folds.length ? undefined : "")
               .on("click", DiffMessage.PressedFoldAll()),
         ),

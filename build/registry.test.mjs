@@ -165,6 +165,22 @@ test("the pane bodies that keep their own size are the runtime's drawings", asyn
   );
 });
 
+test("focusBox mirrors build/styles.mjs PAGE_CONTROL for native choice labels", async () => {
+  const styles = await readFile(`${root}build/styles.mjs`, "utf8");
+  const focusBoxSource = await readFile(
+    `${root}browser/runtime/dom/focus-box.ts`,
+    "utf8",
+  );
+  const [, stylesControl] = styles.match(/const PAGE_CONTROL = "([^"]+)";/) ?? [];
+  const [, excluded] =
+    focusBoxSource.match(/const PAGE_CONTROL_EXCLUDED = \[([\s\S]*?)\] as const;/) ??
+    [];
+  assert.ok(stylesControl, "build/styles.mjs no longer declares PAGE_CONTROL");
+  assert.ok(excluded, "dom/focus-box.ts no longer declares PAGE_CONTROL_EXCLUDED");
+  const parts = [...excluded.matchAll(/"([^"]+)"/g)].map(([, part]) => part);
+  assert.equal(`:not(${parts.join(", ")})`, stylesControl);
+});
+
 test("stylesheets select only the allocation values `$authored` declares", async () => {
   const { allocations } = registry.$authored;
   const sheets = browser.filter((file) => file.endsWith(".css"));

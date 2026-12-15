@@ -593,6 +593,10 @@ function tabKeys(
         id: "tab.activate",
         keys: PRESS,
         title: model.drawerOpen ? "open the tab and close the list" : "open the tab",
+        // A switch made while the strip is pinned opens the panel at its start
+        // (`OpenPanel`), taking the user there as a step does. Each tab is this
+        // command's control, so a click on one says so as the key does.
+        travels: true,
         ...(focused !== null && (focused !== open || model.drawerOpen)
           ? { message: TabsMessage.PressedTab({ id: focused, pointer: false }) }
           : { when: false }),
@@ -1025,18 +1029,17 @@ export const TabSet = Html.component({
     const { walked } = model;
     const ends = [panels[0], panels.at(-1)].map((end) => end && tabId(end.id));
     const tab = (
+      keys                ,
       stops                                           ,
       panel           ,
       index        ,
     ) => {
       const matches = search.open ? (search.counts[index] ?? 0) : 0;
       const activeMatch = search.open && search.active === index;
-      const drawn = Tab(h, panel, panel.id === openId, {
-        side,
-        agent,
-        matches,
-        activeMatch,
-      });
+      const drawn = keys.control(
+        Tab(h, panel, panel.id === openId, { side, agent, matches, activeMatch }),
+        "tab.activate",
+      );
       const [first, last] = ends;
       return walked?.id === panel.id && first && last
         ? stops.stop(drawn, {
@@ -1049,7 +1052,10 @@ export const TabSet = Html.component({
         : drawn;
     };
 
-    const tabsWith = (stops                                           ) =>
+    const tabsWith = (
+      keys                ,
+      stops                                           ,
+    ) =>
       side
         ? runsOf(panels).map((run) =>
             h.div
@@ -1066,10 +1072,10 @@ export const TabSet = Html.component({
                       .attr("data-lf-said", "")
                       .children(run.group)
                   : null,
-                run.panels.map(({ panel, index }) => tab(stops, panel, index)),
+                run.panels.map(({ panel, index }) => tab(keys, stops, panel, index)),
               ),
           )
-        : panels.map((panel, index) => tab(stops, panel, index));
+        : panels.map((panel, index) => tab(keys, stops, panel, index));
 
     const activeIndex =
       openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
@@ -1193,7 +1199,7 @@ export const TabSet = Html.component({
         .attr("data-lf-selection-travel", model.travel ? "" : undefined)
         .children(
           Edge(h, "start"),
-          tabsWith(stops),
+          tabsWith(keys, stops),
           Edge(h, "end"),
           h.span
             .key("selection")
@@ -1232,6 +1238,7 @@ export const TabSet = Html.component({
       return drawSource(h, child, {
         attrs: {
           "data-lf-view": "",
+          "data-lf-focus-face": "control",
           hidden: isOpen ? undefined : "",
           "data-lf-scroll": side ? "panel" : "",
           role: "tabpanel",
@@ -1245,6 +1252,7 @@ export const TabSet = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(SetRef)
+        .attr("data-lf-focus-face", "over")
         .onMount(FollowReveals())
         .children(
           bar,

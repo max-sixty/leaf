@@ -560,7 +560,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * region's end, faded to nothing. The user there already has the platform's
  * scroll affordance. The focus-within mark reads it, since it follows focus out of a
  * vendor control's tree, which `:has()` can't see into. A box mark
- * (element-marks.css: aim, comment, trace, proxy or location ring) also draws outside
+ * (element-marks.css: aim, comment, trace or proxy ring) also draws outside
  * the border box where `mask-image` clips to `border-box`, so it lifts the mask through
  * `--lf-more-mask` too without inheriting into nested scrollers.
  *
@@ -827,8 +827,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * padded by it, so a choice at a clipped toolbar edge keeps all four sides, and so
  * does every mark on it. A list that sets its marks on a heading's edge hangs each
  * face out by that padding, `--lf-choice-pad`. A page's own label around a radio or
- * checkbox takes this face too (above), so the label is the face its mark names
- * (`--lf-focus-box`), and it rings while its mark shows focus: a click focuses the
+ * checkbox takes this face too (above), so the label is its mark's focus face
+ * (`dom/focus-box.js`), and it rings while its mark shows focus: a click focuses the
  * mark too, and rings nothing.
  *
  * The words after the mark form one paragraph, including any inline markup
@@ -888,16 +888,14 @@ input[data-lf-voice="leaf"]::placeholder {
     appearance: auto;
   }
 }
-.lf-choice input:where([type="checkbox"], [type="radio"]) {
-  --lf-focus-box: label;
-}
 .lf-choice input:where([type="checkbox"], [type="radio"]):focus-visible {
   outline: none;
 }
 .lf-choice:has(input:where([type="checkbox"], [type="radio"]):focus-visible) {
   outline: var(--lf-focus-ring);
   clip-path: none;
-  --lf-band-ink: initial;
+  --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: var(--lf-ok);
 }
 /* #endregion */
 
@@ -1211,7 +1209,7 @@ input[data-lf-voice="leaf"]::placeholder {
    standing before the number once the keys stand on it. Its seat shows the + for the
    line under the pointer too, and places it over the gutter's width. The + stands one
    band in from its line's start edge, clear of the band a mark on the line draws just
-   inside it (base.css, "Where it stands"), so the line's brackets show beside it. */
+   inside it (tokens.css, "Where it stands"), so the line's mark shows beside it. */
 .lf-gutter {
   border: 0;
   border-radius: 0;
@@ -1479,7 +1477,7 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 /* The entry of the reading the user stands in and its compact Page Map projection
-   share the user's ink (`--lf-ok`), as the location ring round that reading does.
+   share the user's ink (`--lf-ok`), as the focus ring round that reading does.
    Reuse the entry's existing contour: category still owns its weight, and focus can
    add the one outer ring that says where input will land. */
 .lf-margin-face[data-lf-target-selected] {
@@ -1653,9 +1651,6 @@ input[data-lf-voice="leaf"]::placeholder {
    rings while its `leaf-text` holds focus, which a field's words always show, so the
    field reads the host's own `:focus`, which a shadow host matches, not its
    `:focus-visible`, which a host never does. */
-.lf-compose-field > leaf-text {
-  --lf-focus-box: .lf-compose-field;
-}
 .lf-comment-box leaf-composition-field > .lf-compose-field,
 .lf-response-control,
 .lf-response-face {
@@ -1663,7 +1658,10 @@ input[data-lf-voice="leaf"]::placeholder {
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus),
+.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus) {
+  --lf-ring-at: 0px;
+  border-color: transparent;
+}
 .lf-response-control:is(:focus-visible, leaf-text:focus),
 .lf-response-face:focus-visible {
   outline: var(--lf-focus-ring);
@@ -2015,8 +2013,8 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* Leaf's search field: a light-DOM frame holding a native `<input type="search">`, a
    Clear mark when non-empty, and any trailing reading such as a match count. The frame
-   wears the field's border, ground and focus band (`--lf-focus-box`, base.css) so the
-   editor and its trailing controls share one line (`--lf-line`) and one ring. */
+   wears the field's border, ground and focus band (`data-lf-focus-face`, element-marks.css)
+   so the editor and its trailing controls share one line (`--lf-line`) and one ring. */
 .lf-search-field {
   display: flex;
   align-items: center;
@@ -2034,10 +2032,6 @@ input[data-lf-voice="leaf"]::placeholder {
   font: var(--lf-font-ui);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-.lf-search-field:has(> :is(.lf-search-input, button):focus-visible) {
-  outline: var(--lf-focus-ring);
-  outline-offset: var(--lf-focus-ring-inset);
-}
 .lf-search-field > .lf-search-input {
   flex: 1 1 auto;
   min-inline-size: 0;
@@ -2053,14 +2047,6 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-search-input::-webkit-search-cancel-button {
   appearance: none;
-}
-.lf-search-field > .lf-search-input,
-.lf-search-field > button {
-  --lf-focus-box: .lf-search-field;
-}
-.lf-search-field > .lf-search-input:focus-visible,
-.lf-search-field > .lf-search-clear:focus-visible {
-  outline: none;
 }
 .lf-search-clear {
   flex: none;

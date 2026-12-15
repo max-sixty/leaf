@@ -1315,7 +1315,7 @@ export function createMarginProjection({
     // (features/annotation-inventory.js, `entryPart`).
     const part = entryPart(entry);
     // A Change entry under the pointer or focus outlines its whole change, every block
-    // and its gap, in place of the brackets round its first block (features/margin-bars.js), until
+    // and its gap, in place of the trace round its first block (features/margin-bars.js), until
     // its card stands open over the change. A reading names its own change, as each of
     // two gaps beside one block does.
     const control = pointerHost ? hoveredControl : active;

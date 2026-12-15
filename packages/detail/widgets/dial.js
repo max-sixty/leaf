@@ -248,9 +248,6 @@ const sourceRank = (node               )         => {
 const isSourceClosedDetails = (node               )          =>
   node.tag === "details" && !Object.hasOwn(node.attrs, "open");
 
-const isSourcePhrasing = (node               )          =>
-  phrasing({ localName: node.tag }           );
-
 const isSourceLine = (node               )          => {
   for (const child of node.children) {
     if (typeof child === "string" && /\S/.test(child)) return true;
@@ -259,7 +256,7 @@ const isSourceLine = (node               )          => {
     (child)                         =>
       typeof child !== "string" && !isSourceStands(child),
   );
-  return elements.length > 0 && elements.every(isSourcePhrasing);
+  return elements.length > 0 && elements.every(phrasing);
 };
 
 const sourceEnters = (node               )          =>

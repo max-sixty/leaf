@@ -172,25 +172,15 @@ lf-file-editor {
     height: 100%;
     font-size: var(--lf-code-size);
   }
-  /* The scrollport clips a content outline on every side. Carry its one shared
-   * focus cue inside the editor frame, above the scroller's own stacking context
-   * (its positioned gutters otherwise cover the left edge). Editing focus stays
-   * on the content and the cue never receives pointer input. */
+  /* The scrollport clips a content outline on every side. `.cm-editor` carries
+   * `data-lf-focus-face="over"` and `.cm-content` `data-lf-focus-face="control"`
+   * (widgets/editor.ts), painting the shared inset focus ring above the scroller's
+   * positioned gutters while editing focus stays on the content. */
   :scope .cm-content {
-    --lf-focus-box: .cm-editor;
     padding-block-end: 4px;
   }
-  :scope .cm-content:focus-visible {
-    outline: none;
-  }
-  :scope .cm-editor:has(.cm-content:focus-visible)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  :scope .cm-editor::after {
     z-index: 1;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   /* The editing region keeps the height the host states while typing grows the file. */
   :scope .cm-scroller {

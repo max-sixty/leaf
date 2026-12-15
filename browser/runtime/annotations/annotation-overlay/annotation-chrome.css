@@ -10,7 +10,7 @@
   }
   /* The rail cannot trap a raised item below the page paint it summons. Only the item
      under pointer or focus crosses that paint, and the obligation the user stands in,
-     whose marker stands across the location ring where the decision reaches the rail
+     whose marker stands across the decision's edge where the decision reaches the rail
      (pr-walkthrough's approval at 1280px); the full-page toolbar stays at rest. */
   .lf-margin-projection {
     z-index: auto;
@@ -205,25 +205,18 @@
     filter: none;
     outline: none;
   }
-  /* The box shows its field's focus on the field (`--lf-focus-box`, controls.css). Its
-     ring stands one band inside its edge, in place of its border, drawn on a box laid
-     over what the field holds (surfaces.css, "A focused box whose band something would
-     cover"), since an error about the box covers its words to its edge. */
+  /* The box shows its field's focus on the field (`data-lf-focus-face="over"`,
+     surfaces.css): its ring stands one band inside its edge, in place of its border,
+     over any error cover that reaches its edge. */
   .lf-fab-bar:not([data-lf-presentation="inline"])
     .lf-compose-field:has(> leaf-text.lf-fab-input:focus) {
     border-color: var(--lf-card);
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"])
-    .lf-compose-field:has(> leaf-text.lf-fab-input:focus)::after {
-    content: "";
-    position: absolute;
+  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-field::after {
     inset: -1px;
     z-index: 1;
     border-radius: inherit;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-error {
     inset: 0;
@@ -370,38 +363,16 @@
   .lf-margin-preview[data-lf-grows] {
     transition: none;
   }
-  /* The card is the thread's one frame. The thread fills it with no ground or ring of its
-     own, so focus on the thread rings the card: the ring takes the
-     card's edge in place of its border, inset, since the card stands over the page and
-     nothing outside it is free. Rejected: ringing and tinting the thread inside the
-     card's own border, a frame in a frame with the reply field a third box inside
-     that. The reply field keeps its box, since that is the thing typed into. The ring is
-     still the thread's focus; the card's face only carries it, and its surface while the
-     card moves. A message holding focus, as Next On Me leaves the reply it lands on,
-     rings the card too (below), since the keys it answers act on its thread. */
-  .lf-margin-preview-card :is(.lf-page-thread, .lf-page-thread .lf-msg) {
-    --lf-focus-box: .lf-margin-preview-card;
-  }
-  .lf-margin-preview-card:has(
-    :is(.lf-page-thread, .lf-page-thread .lf-msg):focus-visible
-  ) {
+  /* The card is the thread's one frame (`data-lf-focus-face="over"`, surfaces.css).
+     The thread and its messages delegate their focus (`data-lf-focus-face="control"`)
+     onto the card's ::after, while the reply field owns its own focus face. */
+  .lf-margin-preview-card {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-margin-preview-card:has(
-      :is(.lf-page-thread, .lf-page-thread .lf-msg):focus-visible
-    )::after {
-    content: "";
-    position: absolute;
+  .lf-margin-preview-card::after {
     inset: -1px;
     z-index: 2;
     border-radius: inherit;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
-  }
-  /* So the thread's own ring overlay (surfaces.css) draws nothing in the card. */
-  .lf-margin-thread .lf-page-thread::after {
-    content: none;
   }
   .lf-margin-preview-close {
     flex: none;

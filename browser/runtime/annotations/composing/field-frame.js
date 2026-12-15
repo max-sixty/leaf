@@ -126,6 +126,11 @@ const FrameProps = Schema.Struct({
   // The keys of the box's words, which the editor carries the name of (`box.scope`), and
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
+  // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
+  // (`""` for comment boxes, `"over"` for floating bars, `null` when an enclosing surface
+  // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
+  // rings itself).
+  focusFace: Schema.NullOr(Schema.Literals(["", "over"])),
 });
 
 
@@ -556,6 +561,7 @@ export const CompositionFrame = Html.component({
       h.div
         .class("lf-compose-field")
         .attr(KEY_SCOPE, frame.scope)
+        .attr("data-lf-focus-face", props.focusFace ?? undefined)
         .attr("data-lf-words", props.words ? "" : undefined)
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)

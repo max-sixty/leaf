@@ -257,8 +257,10 @@ CONTROL_ARCHETYPES = (
 # where no carrier wears the ring for it: the panel's own controls and rows among them.
 FLOOR_RING = (
     ":is(:focus-visible, leaf-text:focus)"
-    ":not(body, [data-lf-projected-mark], [data-lf-projected-location])"
+    ':not(body, [data-lf-projected-mark], [data-lf-focus-face="control"], [data-lf-focus-face="over"])'
 )
+FACE_RING = '[data-lf-focus-face=""]'
+OVER_RING = '[data-lf-focus-face="over"]'
 
 
 # The page the chrome's surfaces are sampled on: small, with a board's grips, and served
@@ -282,24 +284,24 @@ RING_CASES = (
             RING_CHROME: (
                 (".lf-grip", FLOOR_RING),
                 (".lf-fp-leaf", FLOOR_RING),
-                # The field's slot wears the ring, so Send in the editor's corner
-                # stays put (floating-panel.css).
+                # The field's slot wears the overlay focus face, so Send in the editor's
+                # corner stays put (floating-panel.css, surfaces.css).
                 (
                     ".lf-fp-field leaf-text",
-                    ".lf-fp-row > .lf-fp-field:has(leaf-text:focus)",
+                    OVER_RING,
                 ),
             ),
             "feature-gallery": (
                 (".lf-tab-btn", ".lf-tab-btn"),
                 (
                     "lf-option .lf-pick",
-                    'lf-option:has(> .lf-pick[role="checkbox"]:focus-visible)',
+                    FACE_RING,
                 ),
                 (
                     any_owner_entry("suggestion", "accept") + ":visible",
                     FLOOR_RING,
                 ),
-                (".lf-draft-edit", "lf-draft:has(.lf-draft-edit:focus)"),
+                (".lf-draft-edit", FACE_RING),
             ),
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
@@ -316,19 +318,19 @@ RING_CASES = (
             ),
             "pr-walkthrough": (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),
-                ("#pr-flow-tab", "[data-lf-views]:has(> lf-tab:focus-visible)"),
+                ("#pr-flow-tab", OVER_RING),
                 (
                     "lf-gloss:visible .lf-gloss-mark",
-                    "lf-gloss:has(.lf-gloss-mark:focus-visible)",
+                    FACE_RING,
                 ),
-                (".lf-diff-search input", ".lf-search-field"),
+                (".lf-diff-search input", FACE_RING),
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),
                 (
                     "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    ".lf-shot-divider-handle:has(.lf-shot-divider-input:focus-visible)",
+                    FACE_RING,
                 ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
@@ -367,7 +369,7 @@ RING_CASES = (
     (
         "an inline thread",
         ("t",),
-        {"ship-review": ((None, ".lf-margin-preview-card:has("),)},
+        {"ship-review": ((None, OVER_RING),)},
     ),
     (
         "passage search",
@@ -396,7 +398,7 @@ RING_CASES = (
     (
         "the response bar",
         ("Tab", "s", "Shift+Tab", "Tab", "Enter"),
-        {RING_CHROME: ((".lf-fab-input", ".lf-compose-field"),)},
+        {RING_CHROME: ((".lf-fab-input", OVER_RING),)},
     ),
     # These controls live behind exact page-owned view states: a settled group's
     # disclosure, and the options it puts away.
@@ -450,7 +452,7 @@ RING_CASES = (
         ("?",),
         {
             RING_CHROME: (
-                (".lf-command-reference-search input:visible", ".lf-search-field"),
+                (".lf-command-reference-search input:visible", FACE_RING),
                 (".lf-command-reference-command", FLOOR_RING),
             )
         },
@@ -476,7 +478,7 @@ RING_CASES = (
         {
             RING_CHROME: (
                 (".lf-page-map-action:visible", FLOOR_RING),
-                (".lf-page-map-search input:visible", ".lf-search-field"),
+                (".lf-page-map-search input:visible", FACE_RING),
             )
         },
     ),

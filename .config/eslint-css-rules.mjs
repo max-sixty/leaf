@@ -1287,6 +1287,52 @@ const preferDvhRule = {
   },
 };
 
+// 14. leaf-css/package-no-focus-outline
+const OUTLINE_PROPS = new Set([
+  "outline",
+  "outline-style",
+  "outline-width",
+  "outline-color",
+]);
+const SUPPRESSED_OUTLINE_RE = /^(?:none|0(?:px)?)$/i;
+
+const packageNoFocusOutlineRule = {
+  meta: {
+    type: "problem",
+    schema: [
+      {
+        type: "object",
+        properties: { allowSelectors: { type: "array", items: { type: "string" } } },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const { sourceCode } = context;
+    const allowed = new Set(context.options[0]?.allowSelectors ?? []);
+    return {
+      Declaration(node) {
+        const prop = node.property.toLowerCase();
+        if (!OUTLINE_PROPS.has(prop)) return;
+        const info = ancestorInfo(node, sourceCode);
+        if (info.inKeyframes) return;
+        if (
+          allowed.size > 0 &&
+          info.selectors.length > 0 &&
+          info.selectors.every((s) => allowed.has(s))
+        )
+          return;
+        const val = declValueText(node, sourceCode);
+        if (prop !== "outline-color" && SUPPRESSED_OUTLINE_RE.test(val)) return;
+        context.report({
+          node,
+          message: `Package stylesheet paints its own \`${prop}: ${val}\`; delegate focus to core via \`data-lf-focus-face\` instead (extending-leaf.md).`,
+        });
+      },
+    };
+  },
+};
+
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
   "theme-colours": themeColoursRule,
@@ -1301,6 +1347,7 @@ export const cssRules = {
   "prefer-dvh": preferDvhRule,
   "kernel-no-package-tag": kernelNoPackageTagRule,
   "kernel-no-coined-class": kernelNoCoinedClassRule,
+  "package-no-focus-outline": packageNoFocusOutlineRule,
 };
 
 export const cssPlugin = { rules: cssRules };

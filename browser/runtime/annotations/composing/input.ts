@@ -659,6 +659,7 @@ export function wireInput(
   // next paint's draw brings into view while the attachment is still the user's latest
   // word (`mayReveal`).
   let revealing: { index: number; mayReveal: () => boolean } | null = null;
+  let ownedControl = false;
   // A frame that fails, or goes with a box that leaves the page, takes its nodes
   // away, so the box's own nodes, the editor with its words among them, go back where
   // the seat stands, which a frame drawn again takes them from.
@@ -823,6 +824,21 @@ export function wireInput(
     };
     const drawn = drawing?.read() ?? null;
     const altWord = typeof altLabel === "function" ? altLabel(readAtom) : altLabel;
+    const inPanelField = Boolean(seat.closest(".lf-fp-field"));
+    const focusFace: "" | "over" | null = inPanelField
+      ? null
+      : seat.closest(".lf-comment-box")
+        ? ""
+        : seat.closest('.lf-fab-bar:not([data-lf-presentation="inline"])')
+          ? "over"
+          : null;
+    if (inPanelField || focusFace !== null) {
+      keeps(ta, "data-lf-focus-face", "control");
+      ownedControl = true;
+    } else if (ownedControl) {
+      keeps(ta, "data-lf-focus-face", null);
+      ownedControl = false;
+    }
     const props: FrameProps = {
       nodes: fieldHolds,
       send: submitIn ? null : sendProps,
@@ -846,6 +862,7 @@ export function wireInput(
       // may place it in a thread after wiring it, as the floating panel's field holds the
       // reply of the thread its view shows.
       keys: { box: boxKeys(inputs.keys), leaves: threadIn(seat) !== null },
+      focusFace,
     };
     // A drawing taken off lets its thumbnail go.
     if (!props.drawing) thumbnail = null;

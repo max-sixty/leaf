@@ -1024,6 +1024,7 @@ export const Draft = Html.component({
               COPY_KEY,
             )
             .ref(DraftRoot)
+            .attr("data-lf-focus-face", "")
             .attr(
               "data-lf-armed",
               armed && !editing && available && submitted === null ? "" : undefined,
@@ -1038,6 +1039,7 @@ export const Draft = Html.component({
                 ? TextField(h)
                     .ref(EditorRef)
                     .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
+                    .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
                     .attr("file", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)

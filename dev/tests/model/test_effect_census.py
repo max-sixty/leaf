@@ -569,3 +569,61 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     assert grown.exit_code == 0
     assert "packages/rows/widgets/lf-rows.ts\tmore\t+1" in grown.output
     assert "Size" not in grown.output
+
+
+EFFECT_FORMS = """\
+import { Command, Effect } from "/vendor/effect-ui.js";
+export const Leave = Command.make("Leave", {}, () =>
+  Effect.sync(() => {
+    // Effect's own form: effect/src/ui/kit/Menu.ts:1532, a read of focus as the act
+    // moves it.
+    const here = document.activeElement;
+    const inside = document.body.contains(here);
+
+    return inside && document.activeElement;
+  }),
+);
+export const Stay = Command.make("Stay", {}, () =>
+  Effect.sync(() => document.activeElement),
+);
+export function fragmentOf(markup: string, wide: boolean) {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = markup;
+  const [first] = parsed.content.childNodes;
+  (wide ? first : parsed).textContent = "";
+  const title = wide ? parsed.content.querySelector("title") : null;
+  title?.remove();
+  return [...parsed.content.children].some((child) => child.matches("code"));
+}
+"""
+
+
+def test_the_census_lists_effect_s_own_forms_apart_and_follows_a_parse(
+    tmp_path, monkeypatch
+):
+    runtime(tmp_path, monkeypatch)
+    widget = tmp_path / "packages/forms/widgets/lf-forms.ts"
+    widget.parent.mkdir(parents=True)
+    widget.write_text(EFFECT_FORMS)
+    # A paragraph a comment marks as Effect's own form, citing the file of Effect's
+    # that does the same, lists its sites apart; the statement after a blank line, and
+    # the same read unmarked, stay. A parse is followed through a conditional, a member
+    # a declaration takes from its list and an iteration's callback.
+    assert run("--write").exit_code == 0
+    inventory = (tmp_path / effect_census.INVENTORY).read_text().splitlines()
+    assert [line for line in inventory if "packages/" in line] == [
+        "dom-read\tpackages/forms/widgets/lf-forms.ts\tLeave\t1",
+        "dom-read\tpackages/forms/widgets/lf-forms.ts\tStay\t1",
+        "detached-parse\tpackages/forms/widgets/lf-forms.ts\tfragmentOf\t7",
+        "effect-form\tpackages/forms/widgets/lf-forms.ts\tLeave\t2",
+    ]
+
+    # A citation of a file Effect doesn't hold fails the census.
+    widget.write_text(
+        EFFECT_FORMS.replace(
+            "effect/src/ui/kit/Menu.ts:1532", "effect/src/ui/kit/Nope.ts:1"
+        )
+    )
+    refused = run("--write")
+    assert refused.exit_code != 0
+    assert "which Effect doesn't hold" in refused.output

@@ -123,9 +123,20 @@ enforces them nor reports their growth:
   `if (!name)` or after an `if` on the name that returns the hit or a value bound from
   it.
 
+- `effect-form`: a site in a paragraph a comment marks as Effect's own form for its job
+  and cites the file of Effect's that does the same, as
+  `// Effect's own form: effect/src/ui/kit/Menu.ts:1532`, where the kit reads where
+  focus stands as it moves it. The paragraph is the statement the comment heads and
+  those after it in its block up to a blank line. A citation of a file or line this
+  checkout's Effect doesn't hold fails the census; whether the cited code does the same
+  job is the reviewer's to check.
+
 A receiver's origin is followed through a function's own bindings, each declared or
 assigned whole, and a parameter of a function or constructor every call in the module
-fills alike, so a helper a Mount alone hands its box to works on the box. A node of a
+fills alike, so a helper a Mount alone hands its box to works on the box. It follows a
+conditional whose branches give one place's nodes or none, a list spread from one
+place's lists, and the members a declaration or an iteration's callback takes from a
+list. A node of a
 parse or a Mount's drawing that the code inserts into a node outside them is no longer
 theirs. What the rule can't follow keeps its site in the old class: a function another
 module may call, as an export is, or one the module hands on; a top-level binding,
@@ -346,7 +357,7 @@ ENFORCED = frozenset(
 )
 
 # The forms the plan names as the end state, which the census lists apart.
-END_STATE = frozenset({"mount-box", "detached-parse", "memo"})
+END_STATE = frozenset({"mount-box", "detached-parse", "memo", "effect-form"})
 
 Entry = tuple[str, str, str]
 

@@ -214,6 +214,9 @@ function drawPlot(bundle: PlotBundle, body: Function, width: number, height: num
   aim.setAttribute("r", "7");
   aim.setAttribute("display", "none");
   marks.append(aim);
+  // The reader's ring, which the chart draws into Plot's drawing, since Plot has no way
+  // to draw one. Effect's own form: effect/ai-docs/src/90_ui/07_browser/10_mounts.ts:30,
+  // the Mount that holds a library's drawing works on it.
   const ring = document.createElementNS(SVG, "g");
   ring.setAttribute("class", "lf-chart-at");
   ring.setAttribute("display", "none");
@@ -221,6 +224,7 @@ function drawPlot(bundle: PlotBundle, body: Function, width: number, height: num
   dot.setAttribute("r", "4");
   const rule = document.createElementNS(SVG, "line");
   ring.append(rule, dot);
+
   drawing.append(marks, ring);
   const reading = points.done();
   // The reach of the reading's point, round its ring and along each line, as wide as
@@ -481,6 +485,8 @@ export class ChartDrawing {
 
   present(at: Point | null, away: Point | null) {
     const { ring, rule, aim, around } = this.nodes;
+    // Effect's own form: effect/ai-docs/src/90_ui/07_browser/10_mounts.ts:30, the Mount
+    // that holds a library's drawing works on it: the reader's ring moves to its point.
     keeps(ring, "display", at ? null : "none");
     if (at) {
       keeps(ring, "transform", `translate(${at.x} ${at.y})`);
@@ -488,6 +494,7 @@ export class ChartDrawing {
       keeps(rule, "x2", String(across ? at.drawn.left - at.x : 0));
       keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
+
     const point = at ?? away;
     keeps(around, "display", point ? null : "none");
     if (point) ringRound(around, point);

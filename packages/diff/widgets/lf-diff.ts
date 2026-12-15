@@ -2006,7 +2006,10 @@ const Connect = Mount.makeStream(
         };
         body.addEventListener("toggle", toggled, true);
         body.addEventListener("beforematch", matched);
-        // The node the user stands on in a file, and the file's path.
+        // The node the user stands on in a file, and the file's path, which a draw that
+        // takes the node away hands the user on from where focus fell to the page.
+        // Effect's own form: effect/src/ui/kit/Dialog.ts:982, the last node focus stood
+        // on, kept so focus that falls to the page with it can be recovered.
         let standing: { node: Element; path: string } | null = null;
         const stopStanding = onCurrentLocation((at, cause) => {
           if (cause === "drop") return;

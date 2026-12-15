@@ -1883,6 +1883,8 @@ const warm = (image: TraceImage) =>
 // parts a gesture lands in are told apart by their classes on the event's path, as the
 // kit's Dismissal tells its inside (`insideSelector`); no recording nests another, so
 // each part on a path through the evidence is its own.
+// Effect's own form: effect/src/ui/kit/Dismissal.ts:191, a part told by the event's
+// path.
 const METADATA = "lf-trace-metadata";
 const IMAGE_VIEWPORT = "lf-trace-image-viewport";
 const IMAGE_TOOLS = "lf-trace-image-tools";

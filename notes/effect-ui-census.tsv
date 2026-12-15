@@ -297,12 +297,8 @@ dom-read	packages/default/widgets/lf-chart.ts	FollowFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
-dom-read	packages/default/widgets/lf-draft.ts	DiscardEdit	2
-dom-read	packages/default/widgets/lf-draft.ts	FocusEditor	1
 dom-read	packages/default/widgets/lf-draft.ts	HostDraft	2
 dom-read	packages/default/widgets/lf-draft.ts	RestOnTools	1
-dom-read	packages/default/widgets/lf-draft.ts	SaveEdit	2
-dom-read	packages/default/widgets/lf-draft.ts	ShowsDraft	1
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
 dom-read	packages/default/widgets/lf-filter.ts	Watch	1
 dom-read	packages/default/widgets/lf-gloss.ts	Card	4
@@ -312,7 +308,6 @@ dom-read	packages/default/widgets/lf-options.ts	ReachAnother	1
 dom-read	packages/default/widgets/lf-options.ts	ShowChoice	3
 dom-read	packages/default/widgets/lf-sample.ts	ShowFullView	1
 dom-read	packages/default/widgets/lf-sample.ts	commanded	1
-dom-read	packages/default/widgets/lf-tabs.ts	FocusDrawer	2
 dom-read	packages/default/widgets/lf-tabs.ts	HideDrawer	1
 dom-read	packages/default/widgets/lf-tabs.ts	OpenPanel	1
 dom-read	packages/default/widgets/lf-tabs.ts	createPanelSearchIndex	5
@@ -346,11 +341,10 @@ dom-read	packages/detail/widgets/dial.ts	prepareTurn	2
 dom-read	packages/detail/widgets/dial.ts	shown	1
 dom-read	packages/diagram/widgets/lf-diagram.ts	Paint	2
 dom-read	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
-dom-read	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	1
 dom-read	packages/diagram/widgets/lf-diagram.ts	namedParts	2
 dom-read	packages/diagram/widgets/lf-diagram.ts	wordsOf	6
 dom-read	packages/diff/widgets/lf-call-diff.ts	FollowFolds	2
-dom-read	packages/diff/widgets/lf-diff.ts	Connect	6
+dom-read	packages/diff/widgets/lf-diff.ts	Connect	3
 dom-read	packages/diff/widgets/lf-diff.ts	FindStep	5
 dom-read	packages/diff/widgets/lf-diff.ts	FocusRow	1
 dom-read	packages/diff/widgets/lf-diff.ts	FoldAll	1
@@ -362,7 +356,6 @@ dom-read	packages/diff/widgets/lf-diff.ts	headerOf	1
 dom-read	packages/diff/widgets/lf-diff.ts	headsIn	1
 dom-read	packages/diff/widgets/lf-diff.ts	pathSizes	5
 dom-read	packages/diff/widgets/pierre.ts	markSyntax	1
-dom-read	packages/diff/widgets/prose-diff.ts	isMathPre	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
@@ -389,14 +382,13 @@ dom-read	packages/playground/widgets/lf-playground.ts	stageOf	1
 dom-read	packages/playground/widgets/lf-playground.ts	tipOf	3
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
-dom-read	packages/playwright/widgets/lf-trace.ts	lands	1
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
 dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	16
 dom-read	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	2
 dom-read	packages/timeline/widgets/lf-timeline.ts	fromDom	1
 dom-write	packages/deck/widgets/lf-deck.ts	Drag	4
-dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
-dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
+dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	12
+dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	26
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-text-document.ts	ListingDrawing	4
@@ -407,10 +399,8 @@ dom-write	packages/default/widgets/lf-toc.ts	MapFit	13
 dom-write	packages/default/widgets/markdown-file.ts	markdownFileFragment	2
 dom-write	packages/default/widgets/shot-component.ts	loadImage	1
 dom-write	packages/default/widgets/shot-component.ts	shotQueries	1
-dom-write	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	1
 dom-write	packages/diff/widgets/lf-diff.ts	pathSizes	2
 dom-write	packages/diff/widgets/pierre.ts	markSyntax	1
-dom-write	packages/diff/widgets/prose-diff.ts	markBlock	1
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
@@ -1228,7 +1218,7 @@ stateful-mount	packages/default/widgets/lf-toc.ts	FollowPosture	2
 stateful-mount	packages/default/widgets/lf-toc.ts	FollowReading	2
 stateful-mount	packages/detail/widgets/dial.ts	DialPage	1
 stateful-mount	packages/diagram/widgets/lf-diagram.ts	Paint	4
-stateful-mount	packages/diff/widgets/lf-diff.ts	Connect	2
+stateful-mount	packages/diff/widgets/lf-diff.ts	Connect	1
 stateful-mount	packages/diff/widgets/lf-diff.ts	Tell	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
@@ -1239,7 +1229,6 @@ stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	MeasureHeader	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	MeasureViewport	1
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ViewPicture	6
-stateful-mount	packages/playwright/widgets/timeline.ts	FollowTimeline	7
 stateful-mount	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	4
 
 end-state form	file	declaration	sites
@@ -1247,9 +1236,19 @@ detached-parse	packages/default/widgets/markdown-file.ts	markdownFileFragment	9
 detached-parse	packages/diff/widgets/lf-diff.ts	extractRendering	9
 detached-parse	packages/diff/widgets/lf-diff.ts	lineFromNode	3
 detached-parse	packages/diff/widgets/prose-diff.ts	bareMarkup	5
-detached-parse	packages/diff/widgets/prose-diff.ts	isMathPre	2
-detached-parse	packages/diff/widgets/prose-diff.ts	markBlock	3
+detached-parse	packages/diff/widgets/prose-diff.ts	isMathPre	3
+detached-parse	packages/diff/widgets/prose-diff.ts	markBlock	4
 detached-parse	packages/diff/widgets/prose-diff.ts	markupOf	2
+effect-form	packages/default/widgets/chart-drawing.ts	ChartDrawing	4
+effect-form	packages/default/widgets/chart-drawing.ts	drawPlot	7
+effect-form	packages/default/widgets/lf-draft.ts	DiscardEdit	2
+effect-form	packages/default/widgets/lf-draft.ts	FocusEditor	1
+effect-form	packages/default/widgets/lf-draft.ts	SaveEdit	2
+effect-form	packages/default/widgets/lf-draft.ts	ShowsDraft	1
+effect-form	packages/default/widgets/lf-tabs.ts	FocusDrawer	2
+effect-form	packages/diff/widgets/lf-diff.ts	Connect	4
+effect-form	packages/playwright/widgets/lf-trace.ts	lands	1
+effect-form	packages/playwright/widgets/timeline.ts	FollowTimeline	7
 memo	packages/diff/widgets/lf-diff.ts	derivations	1
 memo	packages/diff/widgets/lf-diff.ts	heads	1
 memo	packages/diff/widgets/lf-diff.ts	notesCache	1
@@ -1276,6 +1275,6 @@ mount-box	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 mount-box	packages/default/widgets/lf-sample.ts	ShowFullView	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	Paint	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
-mount-box	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	4
+mount-box	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	6
 mount-box	packages/diagram/widgets/lf-diagram.ts	namedParts	1
 mount-box	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	7

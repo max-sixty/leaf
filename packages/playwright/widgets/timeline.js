@@ -886,14 +886,17 @@ const FollowTimeline = Mount.makeStream(
     Stream.callback               ((queue) =>
       Effect.gen(function* () {
         const send = (event               ) => Queue.offerUnsafe(queue, event);
+        // The latest args, the width last reported, the offset a scroll of ours goes
+        // to, the pointer a scrub follows, and where a finger landed.
+        // Effect's own form: effect/src/ui/kit/ScrollArea.ts:417, a gesture's state and
+        // the latest args, held by the Mount that hears the gesture.
         let args = initial;
-        // The width last reported, the offset a scroll of ours goes to, the pointer a
-        // scrub follows, and where a finger landed.
         let width = 0;
         let expected                = null;
         let scrubbing                = null;
         let release                      = null;
         let touched                                              = null;
+
         const scale = () => ({
           duration: args.duration,
           zoom: args.zoom,
@@ -1002,6 +1005,8 @@ const FollowTimeline = Mount.makeStream(
           // undo replaces it under a scrub.
           release = hold(node);
           // Each position the pointer reaches seeks once.
+          // Effect's own form: effect/src/ui/kit/ScrollArea.ts:417, a gesture's state
+          // held by the Mount that hears the gesture.
           let at = event.clientX;
           const seek = (x        ) =>
             send(TimelineEvent.SeekedTimeline({ time: eventTime((at = x)) }));

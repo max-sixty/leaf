@@ -551,6 +551,67 @@ function changedFields(node) {
   return fields;
 }
 
+// A comment that says a paragraph of code is Effect's own form for its job, citing the
+// file of Effect's that does the same: `Effect's own form: effect/src/ui/kit/Menu.ts:1532`.
+// Its paragraph is the statement the comment heads and the statements after it in the
+// same block up to a blank line, and their sites are listed apart (`effect-form`). A
+// citation of a file or line Effect doesn't hold fails the census, so each stays
+// checkable.
+// Effect as this checkout installs it, which a census of a base revision reads too.
+const EFFECT = path.join(import.meta.dirname, "../../../node_modules/effect");
+const EFFECT_FORM = /Effect's own form: effect\/((?:src|ai-docs)\/[\w/.-]+\.ts):(\d+)/;
+const effectLines = new Map();
+const effectFile = (cited) => {
+  if (!effectLines.has(cited)) {
+    let lines = 0;
+    try {
+      lines = readFileSync(path.join(EFFECT, cited), "utf8").split("\n").length;
+    } catch {}
+    effectLines.set(cited, lines);
+  }
+  return effectLines.get(cited);
+};
+// The ranges of the statements each such comment's paragraph holds in `file`.
+function effectForms(file, source, program) {
+  const lines = source.split("\n");
+  const commented = new Set(
+    (program.comments ?? [])
+      .filter((comment) => comment.type === "Line")
+      .map((comment) => comment.loc.start.line),
+  );
+  const heads = new Set();
+  for (const comment of program.comments ?? []) {
+    const cited = EFFECT_FORM.exec(comment.value);
+    if (!cited) continue;
+    if (effectFile(cited[1]) < Number(cited[2]))
+      throw new Error(
+        `${file}:${comment.loc.start.line}: Effect's own form cites effect/${cited[1]}:${cited[2]}, which Effect doesn't hold`,
+      );
+    let first = comment.loc.end.line + 1;
+    while (commented.has(first)) first += 1;
+    heads.add(first);
+  }
+  const ranges = [];
+  if (!heads.size) return ranges;
+  const blankBetween = (from, to) =>
+    lines.slice(from, to - 1).some((line) => line.trim() === "");
+  walk(program, (node) => {
+    const list = node.body ?? node.consequent;
+    if (!Array.isArray(list)) return;
+    list.forEach((head, at) => {
+      if (!heads.has(head.loc.start.line)) return;
+      let last = head;
+      ranges.push(head.range);
+      for (const next of list.slice(at + 1)) {
+        if (blankBetween(last.loc.end.line, next.loc.start.line)) break;
+        ranges.push(next.range);
+        last = next;
+      }
+    });
+  });
+  return ranges;
+}
+
 const sites = [];
 for (const file of modules) {
   const { source, program, scopeManager } = parse(file);
@@ -559,10 +620,17 @@ for (const file of modules) {
       sites.push({ kind: "named", file, declaration: name });
   const text = (node) => source.slice(node.start, node.end);
   const tops = new Set([program, ...bodyFunctions(program).map((fn) => fn.body)]);
+  const forms = effectForms(file, source, program);
   const add = (kind, node) => {
     let statement = node;
     while (!tops.has(statement.parent)) statement = statement.parent;
-    sites.push({ kind, file, declaration: declaration(statement, node) });
+    const [start, end] = node.range;
+    const form = forms.some(([from, to]) => from <= start && end <= to);
+    sites.push({
+      kind: form ? "effect-form" : kind,
+      file,
+      declaration: declaration(statement, node),
+    });
   };
 
   // The variable each reference resolves to.
@@ -1264,6 +1332,20 @@ for (const file of modules) {
       }
       case "AssignmentExpression":
         return node.operator === "=" ? originOf(node.right) : null;
+      // Either branch's node, where both come from one place, or the one branch that
+      // gives a node where the other gives none.
+      case "ConditionalExpression":
+        return same(
+          [node.consequent, node.alternate]
+            .filter((branch) => !(branch.type === "Literal" && branch.value === null))
+            .map(originOf),
+        );
+      // A list spread from one place's lists holds that place's nodes.
+      case "ArrayExpression":
+        return node.elements.length &&
+          node.elements.every((element) => element?.type === "SpreadElement")
+          ? same(node.elements.map((element) => originOf(element.argument)))
+          : null;
       case "MemberExpression":
         return reached(
           originOf(node.object),
@@ -1296,6 +1378,10 @@ for (const file of modules) {
   // declared or assigned, each whole, unless the module holds it at its top, as
   // module state. A node of a parse or a Mount's drawing that the code inserts into a
   // node outside them no longer counts as theirs.
+  const memberOf = (identifier) =>
+    identifier.parent.type === "ArrayPattern" &&
+    identifier.parent.parent.type === "VariableDeclarator" &&
+    identifier.parent.parent.id === identifier.parent;
   const bindingOrigin = (variable) => {
     const def = variable.defs[0];
     const writes = variable.references.filter((reference) => reference.isWrite());
@@ -1304,6 +1390,7 @@ for (const file of modules) {
         const { parent } = identifier;
         return !(
           (parent.type === "VariableDeclarator" && parent.id === identifier) ||
+          memberOf(identifier) ||
           (parent.type === "AssignmentExpression" &&
             parent.left === identifier &&
             parent.operator === "=")
@@ -1311,7 +1398,12 @@ for (const file of modules) {
       })
     )
       return null;
-    const assigned = writes.map((reference) => originOf(reference.writeExpr));
+    // A member a declaration takes out of a list, as `const [first] = nodes` does.
+    const assigned = writes.map((reference) =>
+      memberOf(reference.identifier)
+        ? reached(originOf(reference.writeExpr), "[]")
+        : originOf(reference.writeExpr),
+    );
     let origin = null;
     if (def?.type === "Parameter") {
       const fn = def.node;
@@ -1320,23 +1412,31 @@ for (const file of modules) {
         (param) => param === def.name || param.left === def.name,
       );
       const calls = mountCallbacks.has(fn) ? null : callsOf(fn);
+      // A callback an iteration over a list runs at once takes the list's members.
+      const iterated =
+        index === 0 &&
+        fn.parent.type === "CallExpression" &&
+        fn.parent.arguments[0] === fn &&
+        ITERATIONS.has(fn.parent.callee.property?.name);
       origin =
         index < offset
           ? null
-          : mountCallbacks.has(fn)
-            ? index
-              ? null
-              : `box@${fn.start}`
-            : calls &&
-              same(
-                calls.map(({ arguments: given }) =>
-                  given
-                    .slice(0, index - offset + 1)
-                    .some((arg) => arg.type === "SpreadElement")
-                    ? null
-                    : originOf(given[index - offset]),
-                ),
-              );
+          : iterated
+            ? reached(originOf(fn.parent.callee.object), "[]")
+            : mountCallbacks.has(fn)
+              ? index
+                ? null
+                : `box@${fn.start}`
+              : calls &&
+                same(
+                  calls.map(({ arguments: given }) =>
+                    given
+                      .slice(0, index - offset + 1)
+                      .some((arg) => arg.type === "SpreadElement")
+                      ? null
+                      : originOf(given[index - offset]),
+                  ),
+                );
       if (writes.length) origin = same([origin, ...assigned]);
     } else if (def?.type === "Variable" && !topScopes.has(variable.scope))
       origin = same(assigned);
@@ -1458,7 +1558,7 @@ for (const file of modules) {
               )) ||
             (madeClass && changedFields(madeClass).size)
           )
-            add("stateful-mount", node);
+            add("stateful-mount", def.node);
         }
       }
     }

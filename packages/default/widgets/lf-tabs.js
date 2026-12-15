@@ -418,6 +418,8 @@ export const FocusDrawer = Command.make(
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       const tab =
         id !== null ? Option.getOrNull(yield* refs.lookup(TabRef.at(id))) : null;
+      // Effect's own form: effect/src/ui/kit/internal/presence.ts:75, a read of where
+      // focus stands as the act moves it.
       const inSet = host?.contains(document.activeElement);
       if (strip && tab && inSet && strip.checkVisibility()) {
         focusDestination(tab, "move");

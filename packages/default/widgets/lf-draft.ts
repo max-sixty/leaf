@@ -565,6 +565,8 @@ const ShowsDraft = Mount.makeStream(
         () => send(DraftMessage.TypedInEditor({ text: editor.value })),
         { signal },
       );
+      // Effect's own form: effect/src/ui/kit/internal/presence.ts:75, a read of where
+      // focus stands as the closing that follows moves it.
       return draft(id, "edit").watch(
         (text) =>
           send(
@@ -598,6 +600,8 @@ const SaveEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
+      // Effect's own form: effect/src/ui/kit/internal/presence.ts:75, a read of where
+      // focus stands as the act moves it.
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) {
@@ -632,6 +636,8 @@ const DiscardEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
+      // Effect's own form: effect/src/ui/kit/internal/presence.ts:75, a read of where
+      // focus stands as the act moves it.
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) edit.clear();
@@ -703,6 +709,8 @@ const FocusEditor = Command.make("FocusDraftEditor", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const editor = Option.getOrNull(yield* refs.lookup(EditorRef));
+    // Effect's own form: effect/src/ui/kit/Menu.ts:1532, focus moved to a node only
+    // where it doesn't stand already.
     if (editor && document.activeElement !== editor) focusDestination(editor, "press");
     return Component.noop;
   }),

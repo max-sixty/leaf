@@ -630,7 +630,11 @@ lines is no bar (the maintainer).
       through a ref moves onto the box it fills before the census credits it. A
       reading keyed per widget is one `Atom.family` member keyed by a plain value,
       which `UiAtom.family` takes as Effect UI's guide writes it, so no key cache
-      stands beside it (#9519).
+      stands beside it (#9519). Code written the way Effect's own code does the same
+      job is listed apart too, where a comment beside it cites that code
+      (`effect-form`): a read of focus as an act moves it, a gesture's state in the
+      Mount that hears it, a part told by an event's path, a Mount's work on a
+      library's drawing, and focus recovered from a node a draw took away.
     - **G. The dial's turn**: done (#9509); `packages/detail/widgets/dial.ts`'s header
       holds the contract. The dial reads its page from Source, its turn is a Model
       target that one Mount follows, and the reader's place is held on the turn's own

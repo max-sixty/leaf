@@ -194,6 +194,7 @@ function createApplication({
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
     closeOptions: () => responseSurface.bar.closeOptions(),
+    leaveOptions: () => responseSurface.bar.leaveOptions(),
     react: (emoji) => reactions.reactOnBar(emoji),
   });
   let targets: ReturnType<typeof createTargetPicker>;

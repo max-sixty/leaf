@@ -29,7 +29,6 @@ const composer = selection.createSelectionComposer(
     { get: (given, key) => given[key] ?? (() => null) },
   ),
 );
-composer.mount();
 
 /** A bar drawn on the page, with the composer its box stands in. */
 const bar = () => {

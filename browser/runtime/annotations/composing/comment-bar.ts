@@ -360,11 +360,19 @@ export class CommentBox extends Context.Service<
     pressRest: () => unknown;
     pressSuggest: () => unknown;
     closeOptions: () => unknown;
+    leaveOptions: () => unknown;
     react: (emoji: string) => unknown;
   }>
 >()("leaf/CommentBox") {}
 
-const Press = Schema.Literals(["comment", "rest", "suggest", "react", "close-options"]);
+const Press = Schema.Literals([
+  "comment",
+  "rest",
+  "suggest",
+  "react",
+  "close-options",
+  "leave-options",
+]);
 class PressBar extends Command.Service<PressBar>()("CommentBar.press", {
   args: { press: Press, emoji: Schema.String },
 }) {}
@@ -377,6 +385,7 @@ const pressLayer = PressBar.toLayer(
         else if (press === "rest") box.pressRest();
         else if (press === "suggest") box.pressSuggest();
         else if (press === "close-options") box.closeOptions();
+        else if (press === "leave-options") box.leaveOptions();
         else box.react(emoji);
       });
   }),
@@ -469,6 +478,7 @@ const BarMessage = UiSchema.TaggedEnum({
   PressedSuggest: {},
   PressedReaction: { emoji: Schema.String },
   ClosedOptions: {},
+  LeftOptions: {},
   PressedOptionKey: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 });
 
@@ -650,6 +660,7 @@ const CommentBarNoDeps = Html.component({
     PressedSuggest: ($) => $.run(pressing("suggest")),
     PressedReaction: ($, { emoji }) => $.run(pressing("react", emoji)),
     ClosedOptions: ($) => $.run(pressing("close-options")),
+    LeftOptions: ($) => $.run(pressing("leave-options")),
     // A digit presses its reaction as a pointer would, and an arrow steps on.
     PressedOptionKey: ($, { command, binding }) => {
       if (command === "response.close") return $.run(pressing("close-options"));
@@ -767,9 +778,11 @@ const CommentBarNoDeps = Html.component({
         onEmit: {
           RequestedOpen: () => undefined,
           // The options stay open while the user goes back to the bar's field, and go as
-          // focus leaves the bar (selection.ts, `mount`).
+          // focus leaves the bar (selection.ts, `leaveResponseOptions`).
           RequestedClose: ({ reason }) =>
-            reason === "focus-out" ? undefined : BarMessage.ClosedOptions(),
+            reason === "focus-out"
+              ? BarMessage.LeftOptions()
+              : BarMessage.ClosedOptions(),
           Settled: () => undefined,
         },
         view: (popover) =>

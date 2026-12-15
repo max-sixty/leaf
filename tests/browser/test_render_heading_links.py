@@ -245,7 +245,7 @@ def test_a_headings_link_takes_its_headings_scheme_from_its_first_showing(
     browser, serve
 ):
     """A heading's link stands in Leaf's chrome, so it takes its heading's colour scheme
-    wherever it stands (records/block-controls.js, `standInChrome`), and every colour it
+    wherever it stands (records/block-controls.js, `measure`), and every colour it
     draws with takes that scheme's branch: over a region the page draws dark, the first
     hover shows a dark-scheme link. Taken only when a shown link was revealed again, the
     first showing drew the chrome's light-scheme ink, grey on the dark ground."""

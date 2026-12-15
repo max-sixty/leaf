@@ -11,11 +11,15 @@
  *   with its count of what waits on the user as a badge over its corner and a dot for
  *   threads with news, the row gathered into it where it stands at the row's end. The
  *   user folds it from the leaf's menu or with `.`, or by a pointer with the small round
- *   button that rides the box's top-left corner while the pointer is near it and no
- *   view's head line holds that corner. It folds itself where focus lands on a place
- *   the row alone would hide (`giveWay`). Workspaces start folded to the leaf and
- *   document layouts start as the row; a press on the leaf unfolds it, and either stays
- *   as it was left across pages (`rest`).
+ *   button that rides the box's bottom-left corner while the pointer is near it, on the
+ *   row and on an open view alike. The maintainer accepted the bottom-left corner as a
+ *   stopgap and wants a better place for it: desktop windows keep minimize in a top
+ *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
+ *   view's head line holds its back press at the top-left and its Close at the top-right,
+ *   and the leaf's count badge holds the row's top-right. It folds itself where focus
+ *   lands on a place the row alone would hide (`giveWay`). Workspaces start folded to the
+ *   leaf and document layouts start as the row; a press on the leaf unfolds it, and either
+ *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
@@ -773,25 +777,17 @@ export function createFloatingPanel({
   const opened = shell("opened");
   const stage = shell("stage");
   const head = shell("head");
-  // The fold mark rides the box's top-left corner, where macOS keeps a window's
-  // minimize, at the far end from the leaf it folds to. The user chose it over the
-  // top-right corner, where the leaf's count badge stands since the leaf took the
-  // row's end, and over dropping the mark, which leaves a pointer two presses from a
-  // fold, through the menu's row. That row and `.` provide its keyboard and touch
-  // routes. It shows only while the pointer is near the corner it rides, so the panel
-  // at rest, and under a pointer passing over the field or the leaf, carries no
-  // control the user did not reach for. Near is the box's top-left corner, a mark's
-  // width in and half a row down, or the button itself where it stands out past the
-  // box, and never a draft's pictures, which the panel holds above the box: a pointer
-  // on one shows the picture's own marks and leaves its press to the picture. The
-  // corner moves when the box changes size under a still pointer, as a view opening
-  // above a press on Send carries it up, so nearness is read again then (`follow`): a
-  // button left showing where the pointer no longer is would ride the box's next
-  // change, such as a refused send taking that view back, across the window without
-  // input.
-  const CORNER = { across: 64, down: 24 };
-  const foldMark = shell("minimize");
-  let pointer: { x: number; y: number; onMark: boolean } | null = null;
+  // The fold mark rides the box's bottom-left corner on both the row and open views,
+  // clear of an open view's head controls, the leaf's count badge, and draft pictures
+  // above the box (the module header records the maintainer's caveat on that placement).
+  // The menu's row and `.` provide its keyboard and touch routes. It shows only while
+  // the pointer is within `CORNER` of the bottom-left corner, so the panel at rest, and
+  // under a pointer passing over the field or the leaf, carries no control the user did
+  // not reach for. Nearness is read again when the box changes size under a still pointer
+  // (`follow`), such as expanding or un-expanding a thread or field, so the mark does not
+  // stay shown after its corner moves away.
+  const CORNER = { across: 64, up: 24 };
+  let pointer: { x: number; y: number } | null = null;
   const readCorner = () => {
     if (!pointer) {
       pointerState.set("out");
@@ -799,17 +795,11 @@ export function createFloatingPanel({
     }
     const box = card.getBoundingClientRect();
     const near =
-      (pointer.onMark || (pointer.x >= box.left && pointer.y >= box.top)) &&
-      pointer.x <= box.left + CORNER.across &&
-      pointer.y <= box.top + CORNER.down;
+      pointer.x <= box.left + CORNER.across && pointer.y >= box.bottom - CORNER.up;
     pointerState.set(near ? "corner" : "in");
   };
   host.addEventListener("pointermove", (event) => {
-    pointer = {
-      x: event.clientX,
-      y: event.clientY,
-      onMark: event.target instanceof Node && foldMark.contains(event.target),
-    };
+    pointer = { x: event.clientX, y: event.clientY };
     readCorner();
   });
   host.addEventListener("pointerleave", () => {

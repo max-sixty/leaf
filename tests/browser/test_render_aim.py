@@ -3436,7 +3436,7 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
             )
         ),
     )
-    ring_ink = token_colour(page, "--lf-ok")
+    aim_ink = token_colour(page, "--lf-mark-ink")
     fill = "(text) => getComputedStyle(text).fill"
     outline = "(part) => [getComputedStyle(part).outlineStyle, getComputedStyle(part).outlineColor]"
     stroke = "(shape) => getComputedStyle(shape).stroke"
@@ -3446,25 +3446,25 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
     drawer.hover(position=corner)
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_count(1)
-    assert_drawn_in(drawer, ring_ink, 2)
+    assert_drawn_in(drawer, aim_ink, 1.5)
     assert handle.evaluate(stroke) == "none"
     assert page.locator("#fig-drawer text").evaluate(fill) == "rgb(51, 51, 51)"
     page.keyboard.up("Alt")
     handle.hover()
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_count(1)
-    assert_drawn_in(handle, ring_ink, 2)
+    assert_drawn_in(handle, aim_ink, 1.5)
     assert drawer.evaluate(stroke) == "none"
     page.keyboard.up("Alt")
     page.locator("#fig-arrow polygon").hover()
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_id("fig-arrow")
-    assert_drawn_in(page.locator("#fig-arrow"), ring_ink, 2)
+    assert_drawn_in(page.locator("#fig-arrow"), aim_ink, 1.5)
     page.keyboard.up("Alt")
     page.locator("#fig-key text").hover()
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_id("fig-key")
-    assert page.locator("#fig-key").evaluate(outline) == ["solid", ring_ink]
+    assert page.locator("#fig-key").evaluate(outline) == ["solid", aim_ink]
     assert page.locator("#fig-key text").evaluate(fill) == "rgb(51, 51, 51)"
     page.keyboard.up("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_count(0)
@@ -3472,7 +3472,7 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
     page.locator("#fig-dot use").hover()
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_id("fig-dot")
-    assert page.locator("#fig-dot").evaluate(outline) == ["solid", ring_ink]
+    assert page.locator("#fig-dot").evaluate(outline) == ["solid", aim_ink]
     page.keyboard.up("Alt")
     page.locator("#fig svg > rect").hover()
     page.keyboard.down("Alt")
@@ -3512,13 +3512,13 @@ def test_a_generic_package_gets_nested_hits_and_can_narrow_a_paint_surface(
     page.keyboard.down("Alt")
     # The outer part's surface draws its aim, leaving out its decorative line.
     expect(page.locator("[data-lf-aimed]")).to_have_id("outer-surface")
-    ring_ink = token_colour(page, "--lf-ok")
-    assert_drawn_in(page.locator("#outer-surface"), ring_ink, 2)
+    aim_ink = token_colour(page, "--lf-mark-ink")
+    assert_drawn_in(page.locator("#outer-surface"), aim_ink, 1.5)
     assert (
         page.locator("#outer-decoration").evaluate(
             "line => getComputedStyle(line).stroke"
         )
-        != ring_ink
+        != aim_ink
     )
     page.keyboard.up("Alt")
 
@@ -3526,10 +3526,10 @@ def test_a_generic_package_gets_nested_hits_and_can_narrow_a_paint_surface(
     diamond.hover()
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_count(1)
-    assert_drawn_in(diamond, ring_ink, 2)
+    assert_drawn_in(diamond, aim_ink, 1.5)
     assert (
         page.locator("#inner line").evaluate("line => getComputedStyle(line).stroke")
-        != ring_ink
+        != aim_ink
     )
     page.keyboard.up("Alt")
 
@@ -3568,7 +3568,7 @@ def test_a_part_drawn_in_another_state_stands_on_its_visual_until_travel_reveals
     expect(page.locator("#visual")).not_to_have_attribute(
         "data-lf-mark", re.compile(".*")
     )
-    assert_drawn_in(diamond, token_colour(page, "--lf-ok"), 2)
+    assert_drawn_in(diamond, token_colour(page, "--lf-mark-ink"), 1.5)
 
 
 def test_a_visual_part_replays_its_comment_and_takes_a_new_one_from_a_click(
@@ -3731,14 +3731,14 @@ def test_a_shadow_visual_surface_is_clipped_by_its_host(browser, serve):
 
     page.locator(".lf-margin-marker").first.click()
     expect(surface).to_have_attribute("data-lf-mark", re.compile("."))
-    assert_drawn_in(surface, token_colour(page, "--lf-ok"), 2)
+    assert_drawn_in(surface, token_colour(page, "--lf-mark-ink"), 1.5)
     assert host.evaluate("host => getComputedStyle(host).overflowX") == "hidden"
     assert surface.bounding_box()["width"] > host.bounding_box()["width"] + 10
 
     surface.hover(position={"x": 20, "y": 20})
     page.keyboard.down("Alt")
     expect(page.locator("[data-lf-aimed]")).to_have_id("wide-surface")
-    assert_drawn_in(surface, token_colour(page, "--lf-ok"), 2)
+    assert_drawn_in(surface, token_colour(page, "--lf-mark-ink"), 1.5)
     page.keyboard.up("Alt")
 
 
@@ -3757,7 +3757,7 @@ def test_a_rounded_diagram_part_aim_follows_its_rounded_edge(browser, serve):
     page.keyboard.down("Alt")
     aimed = page.locator("[data-lf-aimed]")
     expect(aimed).to_have_count(1)
-    assert_drawn_in(aimed, token_colour(page, "--lf-ok"), 2)
+    assert_drawn_in(aimed, token_colour(page, "--lf-mark-ink"), 1.5)
     assert (
         rounded.locator("text").first.evaluate("text => getComputedStyle(text).stroke")
         == "none"
@@ -5676,6 +5676,13 @@ def test_the_aim_on_a_list_item_stands_clear_of_its_marker(browser, serve):
             for i in range(0, len(data), 3)
         ]
 
+    ink = [
+        int(channel) for channel in token_colour(page, "--lf-mark-ink")[4:-1].split(",")
+    ]
+
+    def inked(r, g, b):
+        return sum(abs(a - c) for a, c in zip((r, g, b), ink, strict=True)) < 60
+
     for target in ("i", "p", "n"):
         page.locator(f"#{target}").hover(position={"x": 4, "y": 4})
         before = beside(target)
@@ -5684,13 +5691,13 @@ def test_the_aim_on_a_list_item_stands_clear_of_its_marker(browser, serve):
         after = beside(target)
         page.keyboard.up("Alt")
         # The marker is the text's near-black before the aim. The band is the
-        # user's green the aim adds (`--lf-ok`), so the coloured edges of text that a
-        # subpixel-smoothed font draws, green before as after, aren't band.
+        # comment ink the aim adds (`--lf-mark-ink`), so the coloured edges of text
+        # that a subpixel-smoothed font draws, there before as after, aren't band.
         marker = [x for x, r, g, b in before if max(r, g, b) < 110]
         band = [
             x
-            for (x, r, g, _), (_, r0, g0, _) in zip(after, before, strict=True)
-            if g - r > 40 and g0 - r0 <= 40
+            for (x, *now), (_, *was) in zip(after, before, strict=True)
+            if inked(*now) and not inked(*was)
         ]
         assert band and marker, f"#{target}: no band or no marker beside the item"
         assert max(band) < min(marker), (

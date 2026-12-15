@@ -664,25 +664,29 @@ const claiming = (claim       ) =>
   );
 
 // The authored children a view standing in for the widget draws, loading or failed, with
-// `fix` applied to each element Leaf draws among them. A widget Leaf seats stands as it
-// is: its own seat draws it, live, and answers for its own loading and failure.
+// `fix` applied to each element among them that `skips` doesn't hold back, with its
+// descendants.
 const standInSource = (
   nodes                       ,
   fix                                        ,
+  skips                                   = () => false,
 )                        =>
   nodes.map((node) => {
-    if (typeof node === "string" || (!node.opaque && upgrades(node.tag))) return node;
+    if (typeof node === "string" || skips(node)) return node;
     const fixed = fix(node);
-    const children = standInSource(fixed.children, fix);
+    const children = standInSource(fixed.children, fix, skips);
     if (fixed === node && children.every((child, i) => child === node.children[i]))
       return node;
-    return sealed({ ...fixed, children });
+    return sealed({ ...fixed, children: sealed(children) });
   });
 
-// The elements that show another document inside them, and the attributes that name
-// that document.
+// A widget Leaf seats, which its own seat draws.
+const seated = (node               ) => !node.opaque && upgrades(node.tag);
+
+// The elements that show another document inside them, and the attributes that give
+// them one: its address, its markup, and the name a link or form loads one into it by.
 const FRAMES = new Set(["iframe", "object", "embed"]);
-const LOADS = ["src", "srcdoc", "data"];
+const LOADS = ["src", "srcdoc", "data", "name"];
 // A frame's start tag in serialized markup, whose tags are lowercase.
 const FRAME_TAG = new RegExp(`<(?:${[...FRAMES].join("|")})[\\s/>]`);
 
@@ -702,15 +706,16 @@ const markupUnloaded = (markup        ) => {
 };
 
 // An element as a view standing in for the widget draws it, loading or failed. A frame
-// stands without its document, whether the frame is an element of the Source or sits in
-// markup Leaf holds as a string. The widget's draw replaces the frame, and the frame's
-// document with it, and Leaf can't carry what the user did in that document as it
-// carries their words in the page's own fields (records/typed-words.ts). With no
-// document, a frame in a stand-in takes no typing, however the user reaches it: by a
-// field the frame focuses as it loads, which Chromium and WebKit let through `inert`, in
-// a modal dialog, which escapes the inert loading view, or in markup no `inert` or
-// `disabled` of Leaf's reaches. Each frame loads its document once, in the widget's
-// own draw.
+// stands without its document, whether the frame is an element of the Source, sits in
+// markup Leaf holds as a string, or belongs to a widget nested in this one. The widget's
+// draw replaces the frame, and the frame's document with it, nested widgets included,
+// and Leaf can't carry what the user did in that document as it carries their words in
+// the page's own fields (records/typed-words.ts). With no document, a frame in a
+// stand-in takes no typing, however the user reaches it: by a field the frame focuses
+// as it loads, which Chromium and WebKit let through `inert`, in a modal dialog, which
+// escapes the inert loading view, or in a nested widget or markup that no `inert` or
+// `disabled` of Leaf's reaches. Each frame loads its document once, in the widget's own
+// draw.
 const unloaded = (node               )                => {
   const loads =
     FRAMES.has(node.tag) && LOADS.some((name) => Object.hasOwn(node.attrs, name));
@@ -734,7 +739,9 @@ const FIELDS = new Set(["input", "textarea", "select"]);
 // a field `disabled`, which keeps it visible and announced, and a box the author made
 // editable fixed, since the host's own `contenteditable="false"` doesn't reach it. The
 // rest of their prose and links stays readable, usable and announced, and words typed
-// in anything else a drawing replaces are kept (records/typed-words.ts).
+// in anything else a drawing replaces are kept (records/typed-words.ts). A widget Leaf
+// seats stands live (`seated`): its own seat draws it and answers for its own loading
+// and failure.
 const outOfUse = (node               )                => {
   const { contenteditable } = node.attrs;
   const fix = FIELDS.has(node.tag)
@@ -869,7 +876,7 @@ const SeatFailure = Html.component({
         .children(
           drawSource(
             h,
-            standInSource(h.props.children, (node) => outOfUse(unloaded(node))),
+            standInSource(standInSource(h.props.children, unloaded), outOfUse, seated),
           ),
           failureView(h, root.source.tag, reason, {
             below: SeatDrafts(h, {

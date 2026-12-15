@@ -148,31 +148,20 @@ export default defineWidget('lf-source-stage', SourceStage);
     assert drawings == references
 
 
-def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
-    """A widget's authored words read while its module loads, but nothing in them takes
-    the user's focus or typing, which the widget's first draw would take away: not the
-    tab stop a page gives it, as a deck gives the card it shows, nor its loose words
-    where the page around it is editable."""
-    url = serve(
-        leaf_page(
-            "Loading widget",
-            '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1">'
-            "<p>card words</p></lf-slow-view>"
-            '<div contenteditable="true"><lf-slow-view id="loose">loose words'
-            "</lf-slow-view></div>",
-        ),
-        layer_registry={
-            "lf-slow-view": {
-                "description": "A view whose module the test holds.",
-                "attributes": {
-                    "properties": {"tabindex": {"type": "string"}},
-                    "required": ["id"],
-                },
-                "content": "markup",
-            }
-        },
-        layer_widgets={
-            "lf-slow-view.js": """
+# A widget whose module a test holds with `hold_routes`, to read its loading view.
+SLOW_VIEW = {
+    "layer_registry": {
+        "lf-slow-view": {
+            "description": "A view whose module the test holds.",
+            "attributes": {
+                "properties": {"tabindex": {"type": "string"}},
+                "required": ["id"],
+            },
+            "content": "markup",
+        }
+    },
+    "layer_widgets": {
+        "lf-slow-view.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const SlowView = Html.component({
@@ -187,7 +176,24 @@ const SlowView = Html.component({
 });
 export default defineWidget('lf-slow-view', SlowView);
 """
-        },
+    },
+}
+
+
+def test_a_widget_whose_module_loads_takes_no_focus_or_typing(browser, serve):
+    """A widget's authored words read while its module loads, but nothing in them takes
+    the user's focus or typing, which the widget's first draw would take away: not the
+    tab stop a page gives it, as a deck gives the card it shows, nor its loose words
+    where the page around it is editable."""
+    url = serve(
+        leaf_page(
+            "Loading widget",
+            '<h1>Loading widget</h1><lf-slow-view id="card" tabindex="-1">'
+            "<p>card words</p></lf-slow-view>"
+            '<div contenteditable="true"><lf-slow-view id="loose">loose words'
+            "</lf-slow-view></div>",
+        ),
+        **SLOW_VIEW,
     )
     page = browser.new_page()
     card = page.locator("#card")
@@ -214,9 +220,9 @@ export default defineWidget('lf-slow-view', SlowView);
     expect(card).to_have_attribute("data-lf-rendered", "")
 
 
-# The words the field in each frame of `el` holds, null for a frame with no field.
-FRAMED_WORDS = """el => [...el.querySelectorAll('iframe')].map(
-  (frame) => frame.contentDocument?.querySelector('input')?.value ?? null)"""
+# Whether the field in any frame in `el` holds the words "typed".
+TYPED_IN_A_FRAME = """el => [...el.querySelectorAll('iframe')].some(
+  (frame) => frame.contentDocument?.querySelector('input')?.value.includes('typed'))"""
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -226,8 +232,8 @@ def test_a_loading_widget_s_frames_take_no_typing_its_draw_would_lose(
     """A frame in a widget whose module loads takes none of the user's typing, which the
     widget's draw would lose with the frame's document: not by a field the frame focuses
     as it loads, which Chromium and WebKit let through an inert frame, nor in a modal
-    dialog the page opens, which escapes the inert widget. Once the widget draws, each
-    frame shows its document."""
+    dialog the page opens, which escapes the inert widget, in a widget nested in it.
+    Once the widget draws, each frame shows its document."""
     url = serve(
         leaf_page(
             "Loading frames",
@@ -236,34 +242,12 @@ def test_a_loading_widget_s_frames_take_no_typing_its_draw_would_lose(
             '<lf-slow-view id="slow"><p>Frames below.</p>'
             '<iframe id="focusing" srcdoc="<input autofocus aria-label=Focusing>">'
             "</iframe>"
+            '<lf-tabs id="nested"><lf-tab id="nested-tab" label="Nested">'
             '<dialog id="dialog"><iframe id="dialogued"'
             ' srcdoc="<input aria-label=Dialogued>"></iframe></dialog>'
-            "</lf-slow-view>",
+            "</lf-tab></lf-tabs></lf-slow-view>",
         ),
-        layer_registry={
-            "lf-slow-view": {
-                "description": "A view whose module the test holds.",
-                "attributes": {"properties": {}, "required": ["id"]},
-                "content": "markup",
-            }
-        },
-        layer_widgets={
-            "lf-slow-view.js": """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-const SlowView = Html.component({
-  name: 'SlowView',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(drawSource(h, h.props.children ?? []))),
-});
-export default defineWidget('lf-slow-view', SlowView);
-"""
-        },
+        **SLOW_VIEW,
     )
     page = request.getfixturevalue(engine).new_page()
     slow = page.locator("#slow")
@@ -285,7 +269,7 @@ export default defineWidget('lf-slow-view', SlowView);
         box = page.locator("#dialogued").bounding_box()
         page.mouse.click(box["x"] + 20, box["y"] + 15)
         page.keyboard.type("typed")
-        assert "typed" not in slow.evaluate(FRAMED_WORDS)
+        assert not slow.evaluate(TYPED_IN_A_FRAME)
         page.evaluate("document.querySelector('#dialog').close()")
     wait_until_ready(page)
     expect(slow).to_have_attribute("data-lf-rendered", "")
@@ -300,8 +284,8 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     as the failure lasts, readable and announced, and its link usable, but none of it
     takes typing: not its loose words or its alert where the page around it is editable,
     its field, a box or code block its author made editable, nor a frame, whose words its
-    recovery would lose: not one inside a code block, nor by a field the frame focuses as
-    it loads, which Chromium lets through an inert frame."""
+    recovery would lose: not one inside a code block or a widget nested in it, nor by a
+    field the frame focuses as it loads, which Chromium lets through an inert frame."""
     url = serve(
         leaf_page(
             "Failed widget",
@@ -315,6 +299,8 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
             '<iframe id="focusing" srcdoc="<input autofocus aria-label=Focusing>">'
             "</iframe>"
             '<pre>code <iframe srcdoc="<input aria-label=Coded>"></iframe></pre>'
+            '<lf-tabs id="nested"><lf-tab id="nested-tab" label="Nested">'
+            '<iframe srcdoc="<input aria-label=Nested>"></iframe></lf-tab></lf-tabs>'
             '</lf-broken-view></div><h2 id="evidence">Evidence</h2>',
         ),
         layer_registry={
@@ -393,7 +379,7 @@ export default defineWidget('lf-broken-view', BrokenView);
         page.keyboard.type("typed")
     assert broken.inner_text() == written
     expect(textarea).to_have_value("notes")
-    assert "typed" not in broken.evaluate(FRAMED_WORDS)
+    assert not broken.evaluate(TYPED_IN_A_FRAME)
     broken.get_by_role("link", name="evidence").click()
     assert page.evaluate("location.hash") == "#evidence"
 

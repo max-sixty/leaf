@@ -937,8 +937,8 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
     expect(
         playground.get_by_role("button", name="Suggested window")
     ).to_be_in_viewport()
-    pg_inner = playground.evaluate(
-        "el => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight)"
+    pg_inner = preview.evaluate(
+        "el => el.parentElement.clientWidth - parseFloat(getComputedStyle(el).marginLeft) - parseFloat(getComputedStyle(el).marginRight)"
     )
     assert preview.bounding_box()["width"] == pytest.approx(pg_inner, abs=1)
     submit = playground.get_by_role("button", name="Use these settings")
@@ -1221,6 +1221,15 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     ), f"the rail left no complete control row: {bounded['controlsSize']}"
     assert controls.evaluate("body => body.scrollWidth === body.clientWidth"), (
         "native control margins must fit inside the allocated pane width"
+    )
+    # Rail range sliders wrapped beside an `<output>` span the narrow rail column rather
+    # than shrinking to intrinsic width.
+    slider_box = playground.get_by_role(
+        "slider", name="Concurrent release events"
+    ).bounding_box()
+    assert slider_box["width"] >= controls_box["width"] - 56, (
+        slider_box,
+        controls_box,
     )
     presets_top = presets.first.bounding_box()["y"]
     controls.evaluate("body => body.scrollTop = body.scrollHeight")
@@ -2829,12 +2838,17 @@ def test_option_small_tips_and_preset_aim_in_both_modes(browser, serve, controls
   <lf-playground-preset id="preset-bold" label="Bold preset">
     <lf-playground-setting for="style" value="b"></lf-playground-setting>
   </lf-playground-preset>
-  <p>Preview</p>
+  <p>Intro</p>
+  <div>Preview</div>
   <lf-playground-output>Use <output for="style"></output>.</lf-playground-output>
 </lf-playground></lf-group>""",
     )
     page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 720)
+    # Multi-element stages in both layouts keep height tight to content (no phantom grid
+    # row-gaps across `grid-row: 1 / span 100` in rail mode).
+    pg_box = page.locator("#gloss-pg").bounding_box()
+    assert pg_box["height"] < 500, pg_box
     presets_box = page.locator("#gloss-pg header.lf-playground-presets").bounding_box()
     aside_box = page.locator("#gloss-pg aside").bounding_box()
     assert presets_box["y"] + presets_box["height"] <= aside_box["y"] + 1, (

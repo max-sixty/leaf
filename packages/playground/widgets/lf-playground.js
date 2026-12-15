@@ -1610,7 +1610,6 @@ const measuring = (
           const footer = host.querySelector(":scope > footer.lf-playground-actions");
           if (aside) observer.observe(aside);
           if (footer) observer.observe(footer);
-          if (!aside && !footer) observer.observe(host);
         }
       };
       watch(args.children);
@@ -1710,12 +1709,9 @@ const drawAimed = (
   extraAttrs                                     ,
   focusScope                    = null,
 )        => {
-  if (typeof node === "string") return drawSource(h, node);
   const focusFace = (item               , scope                   ) => {
-    if (scope === "fieldset" && isRadioCapsuleLabel(item))
-      return item.attrs["data-lf-focus-face"] ?? "";
-    if (scope === "radio-label" && isRadioInput(item))
-      return item.attrs["data-lf-focus-face"] ?? "control";
+    if (scope === "fieldset" && isRadioCapsuleLabel(item)) return "";
+    if (scope === "radio-label" && isRadioInput(item)) return "control";
     return undefined;
   };
   const holds = (
@@ -1732,24 +1728,29 @@ const drawAimed = (
     const next = childFocusScope(item, scope);
     return item.children.some((child) => holds(child, next, false));
   };
-  if (!holds(node, focusScope, true))
-    return extraAttrs
-      ? drawSource(h, node, { attrs: extraAttrs })
-      : drawSource(h, node);
-  const face = focusFace(node, focusScope);
-  const nextScope = childFocusScope(node, focusScope);
-  return drawSource(h, node, {
-    attrs: {
-      ...extraAttrs,
-      "data-lf-playground-aimed": changes(node) ? "" : undefined,
-      ...(face !== undefined ? { "data-lf-focus-face": face } : {}),
-    },
-    children: node.children.map((child) =>
-      typeof child === "string"
-        ? child
-        : drawAimed(h, child, changes, undefined, nextScope),
-    ),
-  });
+  const walk = (
+    item            ,
+    scope                   ,
+    isRoot         ,
+    attrs                                     ,
+  )        => {
+    if (typeof item === "string") return drawSource(h, item);
+    if (!holds(item, scope, isRoot))
+      return attrs ? drawSource(h, item, { attrs }) : drawSource(h, item);
+    const face = focusFace(item, scope);
+    const nextScope = childFocusScope(item, scope);
+    return drawSource(h, item, {
+      attrs: {
+        ...attrs,
+        "data-lf-playground-aimed": changes(item) ? "" : undefined,
+        ...(face !== undefined ? { "data-lf-focus-face": face } : {}),
+      },
+      children: item.children.map((child) =>
+        typeof child === "string" ? child : walk(child, nextScope, false),
+      ),
+    });
+  };
+  return walk(node, focusScope, true, extraAttrs);
 };
 
 const drawPreset = (
@@ -2328,21 +2329,14 @@ export const Playground = Html.component({
                 "controls",
               );
 
-            const drawDirectChild = (child               ) => {
-              const focusScope                    =
-                child.tag === "form" && child.attrs.method?.toLowerCase() === "dialog"
-                  ? "controls"
-                  : null;
-              return child === singleStageNode
-                ? drawAimed(
-                    h,
-                    child,
-                    changes,
-                    { "data-lf-scroll": "preview" },
-                    focusScope,
-                  )
-                : drawAimed(h, child, changes, undefined, focusScope);
-            };
+            const drawDirectChild = (child               ) =>
+              drawAimed(
+                h,
+                child,
+                changes,
+                child === singleStageNode ? { "data-lf-scroll": "preview" } : undefined,
+                isDialogSourceForm(child) ? "controls" : null,
+              );
 
             const renderedChildren            = [];
             if (rail) {
@@ -2373,13 +2367,15 @@ export const Playground = Html.component({
                 );
               }
             } else {
-              let lastAsideIndex = -1;
-              for (let i = 0; i < authoredNodes.length; i += 1) {
-                const node = authoredNodes[i];
-                if (node && typeof node !== "string" && node.tag === "aside")
-                  lastAsideIndex = i;
-              }
+              const lastAsideIndex = authoredNodes.findLastIndex(
+                (node) => typeof node !== "string" && node.tag === "aside",
+              );
               let emittedPresets = false;
+              const emitPresets = () => {
+                if (emittedPresets || !presetsBar) return;
+                renderedChildren.push(presetsBar);
+                emittedPresets = true;
+              };
               for (let i = 0; i < authoredNodes.length; i += 1) {
                 const child = authoredNodes[i] ;
                 if (typeof child === "string") {
@@ -2387,10 +2383,7 @@ export const Playground = Html.component({
                   continue;
                 }
                 if (child.tag === "lf-playground-preset") {
-                  if (!emittedPresets && presetsBar) {
-                    renderedChildren.push(presetsBar);
-                    emittedPresets = true;
-                  }
+                  emitPresets();
                   continue;
                 }
                 if (child.tag === "lf-playground-output") {
@@ -2399,15 +2392,13 @@ export const Playground = Html.component({
                   continue;
                 }
                 if (child.tag === "aside") {
-                  if (!emittedPresets && presetsBar) {
-                    renderedChildren.push(presetsBar);
-                    emittedPresets = true;
-                  }
+                  emitPresets();
                   renderedChildren.push(drawAside(child, false));
                   if (i === lastAsideIndex && actionsFooter)
                     renderedChildren.push(actionsFooter);
                   continue;
                 }
+                if (isDialogSourceForm(child)) emitPresets();
                 renderedChildren.push(drawDirectChild(child));
               }
               if (lastAsideIndex < 0 && actionsFooter)

@@ -18,6 +18,11 @@ lf-playground {
     (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room)
   );
   --lf-playground-top: var(--lf-top);
+  --lf-playground-choice-bg: color-mix(
+    in srgb,
+    var(--lf-accent-tint) 38%,
+    var(--lf-card)
+  );
   --lf-playground-choice-border: color-mix(
     in srgb,
     var(--lf-accent) 30%,
@@ -86,24 +91,29 @@ lf-playground:not([controls="rail"]) {
     --lf-playground-pad: var(--lf-sp-3);
     --lf-playground-stage-gap: var(--lf-sp-3);
     gap: 0;
-    padding: 0 var(--lf-playground-pad) var(--lf-playground-pad);
+    padding: 0 0 var(--lf-playground-pad);
     border: 1px solid var(--lf-border);
     border-radius: var(--lf-r);
     background: var(--lf-ground);
+  }
+
+  &:has(> form[method="dialog" i], > header.lf-playground-presets):not(
+      :has(> aside)
+    ):has(> footer.lf-playground-actions) {
+    padding-block-end: 0;
   }
 
   /* Presets are bundles of Choices, so they share the accent-tinted Choice surface
    * directly above `<aside>` with no hard band divider between them. */
   & > header.lf-playground-presets {
     order: 1;
-    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
-    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
+    flex: 1 0 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--lf-sp-2) var(--lf-sp-3);
-    padding: 9px var(--lf-playground-pad, 12px);
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
+    padding: 9px var(--lf-playground-pad);
+    --lf-ground: var(--lf-playground-choice-bg);
     background: var(--lf-ground);
     border-start-start-radius: var(--lf-r-in);
     border-start-end-radius: var(--lf-r-in);
@@ -120,12 +130,11 @@ lf-playground:not([controls="rail"]) {
     border-block-end: 0;
     background-image: linear-gradient(
       to right,
-      transparent var(--lf-playground-pad, 12px),
+      transparent var(--lf-playground-pad),
+      color-mix(in srgb, var(--lf-accent) 18%, transparent) var(--lf-playground-pad),
       color-mix(in srgb, var(--lf-accent) 18%, transparent)
-        var(--lf-playground-pad, 12px),
-      color-mix(in srgb, var(--lf-accent) 18%, transparent)
-        calc(100% - var(--lf-playground-pad, 12px)),
-      transparent calc(100% - var(--lf-playground-pad, 12px))
+        calc(100% - var(--lf-playground-pad)),
+      transparent calc(100% - var(--lf-playground-pad))
     );
     background-size: 100% 1px;
     background-position: bottom;
@@ -141,15 +150,14 @@ lf-playground:not([controls="rail"]) {
    * box appears. */
   & > aside {
     order: 2;
-    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
-    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
+    flex: 1 0 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     align-content: start;
     gap: var(--lf-sp-2) 14px;
-    padding: 10px var(--lf-playground-pad, 12px);
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
+    padding: 10px var(--lf-playground-pad);
+    --lf-ground: var(--lf-playground-choice-bg);
     background: var(--lf-ground);
     border-block-end: 1px solid var(--lf-playground-choice-border);
     --lf-holds-edge: 1;
@@ -178,10 +186,8 @@ lf-playground:not([controls="rail"]) {
   }
 
   &:has(> aside) > footer.lf-playground-actions {
-    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
-    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
-    padding: 8px var(--lf-playground-pad, 12px);
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
+    padding: 8px var(--lf-playground-pad);
+    --lf-ground: var(--lf-playground-choice-bg);
     background: var(--lf-ground);
     border-block-end: 1px solid var(--lf-border);
     --lf-holds-edge: 1;
@@ -198,10 +204,8 @@ lf-playground:not([controls="rail"]) {
 
   &:has(> form[method="dialog" i], > header.lf-playground-presets):not(:has(> aside))
     > footer.lf-playground-actions {
-    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
-    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
-    margin-block: var(--lf-playground-pad, 0px) calc(var(--lf-playground-pad, 0px) * -1);
-    padding: 10px var(--lf-playground-pad, 12px);
+    margin-block-start: var(--lf-playground-pad);
+    padding: 10px var(--lf-playground-pad);
     --lf-ground: var(--lf-card);
     background: var(--lf-ground);
     border-block-start: 1px solid var(--lf-border);
@@ -214,9 +218,8 @@ lf-playground:not([controls="rail"]) {
    * ending the control deck with a crisp full-bleed `--lf-border` rule. */
   & > form[method="dialog" i] {
     order: 4;
-    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
-    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
-    padding: 10px var(--lf-playground-pad, 12px);
+    flex: 1 0 100%;
+    padding: 10px var(--lf-playground-pad);
     --lf-ground: var(--lf-card);
     background: var(--lf-ground);
     border-block-end: 1px solid var(--lf-border);
@@ -241,7 +244,9 @@ lf-playground:not([controls="rail"]) {
       )
     ) {
     order: 5;
-    flex: 1 0 100%;
+    flex: 1 1 calc(100% - var(--lf-playground-pad, 0px) * 2);
+    max-inline-size: calc(100% - var(--lf-playground-pad, 0px) * 2);
+    margin-inline: var(--lf-playground-pad, 0px);
     margin-block: var(--lf-playground-stage-gap, 0px) 0;
     isolation: isolate;
     --lf-top: calc(
@@ -277,7 +282,6 @@ lf-playground:not([controls="rail"]) {
      * so both stick together across tall stages. */
     &:has(> aside):has(> footer.lf-playground-actions) > aside {
       flex: 1 1 0%;
-      margin-inline-end: 0;
       border-start-end-radius: 0;
     }
 
@@ -288,7 +292,6 @@ lf-playground:not([controls="rail"]) {
     &:has(> aside) > footer.lf-playground-actions {
       flex: 0 0 auto;
       align-self: stretch;
-      margin-inline-start: 0;
       display: grid;
       grid-template-columns: 1fr auto auto;
       align-content: center;
@@ -296,8 +299,8 @@ lf-playground:not([controls="rail"]) {
       justify-items: end;
       align-items: center;
       gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
-      padding: 10px var(--lf-playground-pad, 12px) 10px 14px;
-      --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
+      padding: 10px var(--lf-playground-pad) 10px 14px;
+      --lf-ground: var(--lf-playground-choice-bg);
       background: var(--lf-ground);
       border-block-end: 1px solid var(--lf-border);
     }
@@ -358,7 +361,7 @@ lf-playground[controls="rail"] {
     container: lf-playground-rail / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     align-content: start;
     gap: 0;
     --lf-ground: var(--lf-card);
@@ -366,27 +369,6 @@ lf-playground[controls="rail"] {
     border-radius: var(--lf-r);
     background: var(--lf-ground);
     overflow: hidden;
-  }
-
-  &
-    > .lf-playground-rail:has(> header.lf-playground-presets):has(> aside):has(
-      > footer
-    ) {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-
-  &
-    > .lf-playground-rail:not(:has(> header.lf-playground-presets)):has(> aside):has(
-      > footer
-    ) {
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  &
-    > .lf-playground-rail:has(> header.lf-playground-presets):has(> aside):not(
-      :has(> footer)
-    ) {
-    grid-template-rows: auto minmax(0, 1fr);
   }
 
   & > .lf-playground-rail > header.lf-playground-presets {
@@ -400,6 +382,7 @@ lf-playground[controls="rail"] {
 
   & > .lf-playground-rail > aside {
     grid-column: 1 / -1;
+    grid-row: 2;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -408,10 +391,6 @@ lf-playground[controls="rail"] {
     min-block-size: 0;
     --lf-top: 0px;
     --lf-holds-edge: 1;
-  }
-
-  & > .lf-playground-rail:has(> header.lf-playground-presets) > aside {
-    grid-row: 2;
   }
 
   @container lf-playground-rail style(--lf-holds-height: 1) {
@@ -424,6 +403,7 @@ lf-playground[controls="rail"] {
 
   & > .lf-playground-rail > footer.lf-playground-actions {
     grid-column: 1 / -1;
+    grid-row: 3;
     padding: 12px 16px;
     border-top: 1px solid var(--lf-rule);
     justify-content: flex-start;
@@ -455,16 +435,10 @@ lf-playground[controls="rail"] {
 
     & > .lf-playground-rail:has(> aside) > footer.lf-playground-actions {
       grid-column: 2;
-      grid-row: 1;
+      grid-row: 2;
       border-top: 0;
       border-inline-start: 1px solid var(--lf-rule);
       align-self: stretch;
-    }
-
-    &
-      > .lf-playground-rail:has(> header.lf-playground-presets):has(> aside)
-      > footer.lf-playground-actions {
-      grid-row: 2;
     }
   }
 
@@ -527,12 +501,14 @@ lf-playground[controls="rail"] {
     }
 
     /* Multi-element stage fallback when the author didn't wrap stage siblings in one
-     * container. */
+     * container. `row-gap` stays 0 so `grid-row: 1 / span 100` creates zero phantom gaps
+     * across empty implicit tracks; stage children carry their own vertical margin. */
     &:not(:has(> [data-lf-scroll="preview"])):has(> .lf-playground-rail) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
       align-items: start;
-      gap: var(--lf-sp-3) var(--lf-sp-4);
+      gap: 0 var(--lf-sp-4);
+      --lf-playground-stage-row-gap: var(--lf-sp-3);
     }
 
     &:not(:has(> [data-lf-scroll="preview"])):has(> .lf-playground-rail)
@@ -540,6 +516,7 @@ lf-playground[controls="rail"] {
       grid-column: 1 / -1;
       grid-row: 1;
       order: 0;
+      margin-block-end: var(--lf-sp-3);
     }
 
     &:not(:has(> [data-lf-scroll="preview"])):has(> .lf-playground-rail)
@@ -563,6 +540,7 @@ lf-playground[controls="rail"] {
       ) {
       grid-column: 1;
       order: 0;
+      margin-block-end: var(--lf-playground-stage-row-gap, 0px);
       --lf-top: var(--lf-playground-top);
     }
 
@@ -790,6 +768,7 @@ lf-playground[controls="rail"] {
   :where(:scope select),
   :where(:scope input:not([type="checkbox"], [type="radio"])),
   :where(:scope textarea) {
+    margin: 0;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
     font: var(--lf-font-status);
     letter-spacing: normal;
@@ -972,6 +951,9 @@ lf-playground[controls="rail"] {
  * when the rail widens into a horizontal bar above a wide preview, they stay compact. */
 @container lf-playground-rail (width <= 22rem) {
   @scope (lf-playground[controls="rail"] > .lf-playground-rail > aside) to (lf-playground) {
+    :where(:scope > :not(fieldset, label:has(> input[type="checkbox"]))) {
+      align-self: stretch;
+    }
     :where(
       :scope
         label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))

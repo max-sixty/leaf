@@ -1,7 +1,7 @@
 Use `lf-playground` when the reader judges a design by operating it:
 tuning settings against a live preview, comparing candidates through
 controls they share, or stepping through states without submitting a
-choice (`explore`, such as above `lf-options`). A choice the reader can
+choice (`explore`). A choice the reader can
 judge from each option's own pictures and words can use `lf-options`
 instead.
 
@@ -28,18 +28,16 @@ The surrounding `lf-group` asks the question. Put controls beside what they
 change. Direct stage children stay unwrapped inside `<lf-playground>`:
 
 - A direct `<aside>` puts shared submitted choices in a sticky top bar by
-  default, with `<lf-playground-preset>` buttons above it and a recessed stage
-  canvas demarcated below the control deck (stage-only card grids without top
-  controls stay frameless). Add `controls="rail"` for a sticky right rail (best
-  for vertical sliders and form-heavy editors); the rail moves above a preview
-  too wide to stand beside it, and a multi-element stage should sit in one
-  wrapper element so it stays in the preview column. A preview that adapts to
-  its width with `@container` gives itself a container.
+  default, with any `<lf-playground-preset>` buttons above it. Add
+  `controls="rail"` for a sticky right rail (best for vertical sliders and
+  form-heavy editors); the rail moves above a preview too wide to stand beside
+  it, and a multi-element stage should sit in one wrapper element so it stays
+  in the preview column. A preview that adapts to its width with `@container`
+  gives itself a container.
 - A direct `<form method="dialog">` puts local scene or inspection switches
-  (such as state, theme, or viewport) in a neutral `Preview` bar right on the
-  lip of the stage (below `Choice`, or at the top in `explore` mode). Place
-  `<aside>` before `<form method="dialog">` in markup so DOM and Tab order match
-  the visual top-to-bottom order.
+  (such as state, theme, or viewport) in a neutral `Preview` bar below `Choice`
+  (or at the top in `explore` mode). Place `<aside>` before
+  `<form method="dialog">` in markup so DOM and Tab order match visual order.
 - For a full-width surface of your own, put controls, preview, and a
   `<button type="submit">` together in the body of the playground.
 
@@ -93,11 +91,8 @@ point to return to.
 
 ## Stateful previews
 
-Because `<lf-playground>` leaves stage elements unwrapped and updates
-`data-lf-playground-field-*` in place, CSS transitions on stage properties
-(using `var(--lf-motion-mark)` and `var(--lf-motion-ease)`, disabled under
-`prefers-reduced-motion: reduce`) animate smoothly between states without
-toggle JavaScript.
+Stage CSS can transition smoothly between field values using `var(--lf-motion-mark)`
+and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
 A preview that computes its results from the fields needs only a page script
 (`references/page-behavior.md`). The script reads each field from its

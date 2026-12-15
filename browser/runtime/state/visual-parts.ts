@@ -197,6 +197,7 @@ export function registeredVisualPartAt(
   target: Element | null,
   admits: (part: VisualPart) => boolean = () => true,
 ) {
+  if (!target || target === source) return null;
   const byElement = new Map(
     registeredVisualParts(source)
       .filter(admits)
@@ -206,7 +207,7 @@ export function registeredVisualPartAt(
     const part = byElement.get(current);
     if (part) return part;
   }
-  return target && target !== source ? namedAt(source, target, admits) : null;
+  return namedAt(source, target, admits);
 }
 
 /** Where Leaf puts the user for part `id`: its element, or the visual itself, settled

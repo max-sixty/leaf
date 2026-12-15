@@ -7,7 +7,8 @@
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
-   its `scope` (`page` vs `message`), and whether it sits inside an `exhibit`.
+   its `scope` (`page` vs `message`), whether it sits inside an `exhibit`, and whether the
+   browser matches its parent's declared `views.members` selector on it (`view`).
 
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
@@ -239,6 +240,7 @@ type MutableSource = {
   opaque?: boolean | undefined;
   ns?: string | undefined;
   code?: true | undefined;
+  view?: true | undefined;
 };
 
 // A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
@@ -320,6 +322,7 @@ export function walkSource(
         ...(extractedShadow && { shadow: extractedShadow.shadow }),
       };
     }
+    const members = declarations[element.localName]?.views?.members;
     const children: (MutableSource | string)[] = [];
     for (const child of element.childNodes) {
       if (child === extractedShadow?.consumedTemplate) continue;
@@ -327,7 +330,9 @@ export function walkSource(
         children.push((child as Text).data);
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const mapped = walkElement(child as Element);
-        if (mapped) children.push(mapped);
+        if (!mapped) continue;
+        if (members && (child as Element).matches(members)) mapped.view = true;
+        children.push(mapped);
       }
     }
     return {
@@ -405,6 +410,7 @@ export function walkSource(
       ...(node.opaque && { opaque: true }),
       ...(node.ns && { ns: node.ns }),
       ...(node.code && { code: true }),
+      ...(node.view && { view: true }),
       scope,
       inExhibit,
     });

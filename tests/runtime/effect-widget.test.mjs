@@ -3712,6 +3712,26 @@ test("a views widget's activeView names no member until one is shown, and keeps 
   }
 });
 
+test("a views widget opens on the member the address names wherever its selector matches the member as CSS does", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Viewer, {
+    decl: { views: { members: ":is(section, article)" } },
+  });
+  const id = `viewer-${tags}`;
+  const before = location.href;
+  history.replaceState(null, "", `#${id}-b`);
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}"><section id="${id}-a">A</section><article id="${id}-b">B</article></${tag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(shown(mountedTree.host.querySelector(tag)), `${id}-b`);
+  } finally {
+    mountedTree.close();
+    history.replaceState(null, "", before);
+  }
+});
+
 test("a views widget's own redraw after it shows the view it opened on never lends its host a tab stop", async () => {
   const { el, id, close } = await viewer();
   try {

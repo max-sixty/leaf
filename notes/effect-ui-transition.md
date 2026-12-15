@@ -64,8 +64,7 @@ that module's header:
   user asked for; seats and the margin report where the page can draw the thread; a
   thread Leaf placed in the panel returns once the page can draw it, carrying reply and
   focus without moving the user, retiring `returnToPage` and `yieldPreview`.
-- Single-tree document rendering (`<template id="lf-source">`) stays; `records/views.ts`'s
-  regex selector matcher retires in 2c via native `Element.matches`.
+- Single-tree document rendering (`<template id="lf-source">`) stays.
 - `dom/css-anchors.ts`'s `keepParts` retires with floating placement.
 
 ## Pre-settled contracts and sequencing
@@ -211,14 +210,12 @@ zoomed-out review below; work continues unless it finds drift.
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
 - **2c. Replace `records/views.ts`'s regex CSS selector matcher with native
-  `Element.matches`:** `browser/registry.json:125` promises arbitrary CSS selectors for
-  `views.members` (exercised by `.view` in `tests/runtime/package-readiness.test.mjs:27`),
-  so keep the public registry schema intact. Delete `matchesSimpleSelector` and
-  `matchesSourceSelector` in `records/views.ts:154–217` (64 lines) by evaluating
-  `views.members` with native `Element.matches` during
-  `readings/authored-tree.ts:263–277,321–338` and carrying membership into
-  `records/views.ts:230–245` and `host/widget-seat.ts:386–387,864–876`, preserving live
-  DOM matching and generated holders.
+  `Element.matches`: done (#PRNUM).** The authored tree matches each holder's declared
+  `views.members` on the authored element as it walks it and carries the answer on
+  each child's `Source` (`view`, `readings/authored-tree.ts`), which the seat's
+  `activeViewId` and loading view read and a revision compares; the drawn page keeps
+  matching natively (`viewMembers`), generated holders included. It deleted
+  `matchesSimpleSelector` and `matchesSourceSelector`.
 
 _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 

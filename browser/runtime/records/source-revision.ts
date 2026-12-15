@@ -134,6 +134,7 @@ export function sameSource(
     (before.ns ?? "") !== (after.ns ?? "") ||
     Boolean(before.opaque) !== Boolean(after.opaque) ||
     Boolean(before.inExhibit) !== Boolean(after.inExhibit) ||
+    Boolean(before.view) !== Boolean(after.view) ||
     (before.markup === undefined) !== (after.markup === undefined) ||
     !sameShadowConfig(before.shadow, after.shadow)
   )

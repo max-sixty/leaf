@@ -195,12 +195,12 @@ def bench(
 ) -> None:
     """Measure what a page costs to load and to answer each input.
 
-    A page's table prints once every size and arm of it is read. With no PAGE, every
-    page is read; the daily `bench` job does that over several hours. At the default
-    sizes, one page beside a base can take half an hour or more, most of it at the
-    largest size. To check one change, name the pages it touches and pass three
-    smaller sizes, the fewest an exponent is fitted from, such as
-    `--sizes 16,32,64`.
+    A page's table prints once every size and arm of it is read. With no PAGE, the
+    browser reads the `AXES` pages and the server the `SERVER_AXES` pages, which the
+    daily `bench` job does over several hours. At the default sizes, one page beside
+    a base can take half an hour or more, most of it at the largest size. To check
+    one change, name the pages it touches and pass three smaller sizes, the fewest
+    an exponent is fitted from, such as `--sizes 16,32,64`.
     """
     if reads:
         chosen = set(reads)

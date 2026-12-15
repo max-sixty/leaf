@@ -111,8 +111,6 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      not bundle with popovers.
    - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
      sequence under Milestone `1b` once the serial proofs land.
-   - `#9697` (`file-editor-typed-words`, draft): standalone SOUL typed-words-lost bug fix
-     off `main` (replaces closed `#9681` under the concrete-user-bug clause).
 
 ## Milestones, failure modes, and gates
 

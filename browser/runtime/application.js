@@ -84,7 +84,7 @@ import {
 
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
-import { publishInputHint } from "./annotations/composing/comment-field.js";
+import { publishInputHint } from "./records/comment-field.js";
 import {
   barAnchor,
   CommentBox,
@@ -131,6 +131,8 @@ import { readPageSourceIndex,                     } from "./state/widget-output.
 import { sourceParentsOf,                    } from "./state/page-source.js";
 import { LayerClient,                     } from "./transport/layer-client.js";
 
+// Leaf's text field, the editor every comment box draws (records/comment-field.js).
+import "./annotations/composing/text-field.js";
 
 
 

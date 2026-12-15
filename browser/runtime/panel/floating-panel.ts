@@ -60,14 +60,14 @@
  *   its end the one press that matters most then (field-readings.js says which, for
  *   how long, and why). No transient message adds a row. A pointer resting on the field
  *   reads its words whole, as its `title`, where the field cuts them short, as it cuts a
- *   long status, which the user asked for (`cuts`, annotations/composing/comment-field.js). Words the field shows whole
+ *   long status, which the user asked for (`cuts`, records/comment-field.js). Words the field shows whole
  *   have no title, since the user rejected a tooltip repeating them over the page. The leaf's menu holds the full status, and the Errors list, where an error
  *   the field has passed or no box stands for waits, with a dot on the leaf and on Errors until the user opens the list
  *   (`errorsList`), each copying with its context. The user asked for Errors to show
  *   in red that it is what the leaf's dot marks, which a count in the accent's ink
  *   leaves unclear.
  *   The keys that send are Send's hover name, where Return sends with
- *   Shift+Return's new line beside it (annotations/composing/comment-field.js).
+ *   Shift+Return's new line beside it (records/comment-field.js).
  * - **Opened**: a view above the same row (On, whose tabs are the menu, On Me,
  *   On <agent>, Threads and the plan; a thread; or All pages), what the user reads or
  *   chooses there, under its head

@@ -12,7 +12,7 @@
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
 import { Atom } from "/vendor/effect-ui.js";
-import { draftAt } from "../annotations/composing/comment-field.js";
+import { draftAt } from "../records/comment-field.js";
 import { loadDraft } from "../records/drafts.js";
 
 import { coarsePointer } from "../base/pointer.js";

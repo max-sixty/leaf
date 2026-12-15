@@ -32,7 +32,7 @@ import { actionPress } from "../../lib/controls.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { ReplyBox } from "./replies.js";
+import { ReplyBox } from "./reply-box.js";
 import { ThreadMessages,                      } from "./transcript.js";
 import { viewHeadingNodes,                         } from "./messages.js";
 import {
@@ -134,7 +134,7 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   // it drew `reopen`.
   RequestedSettlement: { reopen: Schema.Boolean },
   // The words in the reply box changed, and ↑ from it asked to rewrite the message
-  // `id` names (replies.js, `ReplyBox`).
+  // `id` names (reply-box.js, `ReplyBox`).
   ReplyChanged: {},
   RequestedEditLast: { id: Schema.String },
 });

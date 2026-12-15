@@ -349,7 +349,7 @@ export function closeRewrite(id: string, { discard }: { discard: boolean }) {
 // The rewrite's box
 // ---------------------------------------------------------------------------
 
-/** What a rewrite's box says and does (annotations/composing/comment-field.js), drawn
+/** What a rewrite's box says and does (records/comment-field.js), drawn
  *  over the message's body with its Save in the message's head (`seated`): its words
  *  are the rewrite's draft, else the message's own (`blank`), its pictures stand where
  *  the message draws them (`sentMedia`), an emptied box says it deletes the message
@@ -403,7 +403,7 @@ const rewriteWords = (id: string, said: string) =>
 /** What the message already says, exactly, and nothing at all, leave no rewrite to keep,
  *  take back or walk past. Leading and trailing space is part of what a rewrite sends,
  *  as a suggestion's newline is. */
-export const rewriteUnchanged = (id: string, said: string) => {
+const rewriteUnchanged = (id: string, said: string) => {
   const whole = rewriteWords(id, said);
   return !whole.trim() || whole === said;
 };
@@ -411,7 +411,7 @@ export const rewriteUnchanged = (id: string, said: string) => {
 /** The revision the rewrite of message `id` is written over, which the log holds it to:
  *  the one its kept words were written over, else the message as it stands now
  *  (`base`), which the box follows until the user changes its words. */
-export const rewriteBase = (id: string, base: string) => {
+const rewriteBase = (id: string, base: string) => {
   const payload = loadDraft(rewriteContext(id))?.payload;
   return payload && "over" in payload && typeof payload.over === "string"
     ? payload.over

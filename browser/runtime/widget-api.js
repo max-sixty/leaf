@@ -104,7 +104,7 @@ export { answerWordsWith as answerWords } from "./records/obligations/answer.js"
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
 // tells the widget the words as they change and asks it to send them, and Leaf keeps
 // the editing, the errors over the box and the keys that send it.
-export { WidgetField as CommentField } from "./annotations/composing/comment-field.js";
+export { WidgetField as CommentField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";

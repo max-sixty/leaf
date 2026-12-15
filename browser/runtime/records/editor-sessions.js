@@ -109,7 +109,7 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 
 
 /** A session with no upload or dictation running, as one that isn't open reads. */
-export const IDLE_SESSION                 = Object.freeze({
+const IDLE_SESSION                 = Object.freeze({
   uploading: false,
   dictation: Object.freeze({ phase: "idle", status: "", failure: null }),
 });

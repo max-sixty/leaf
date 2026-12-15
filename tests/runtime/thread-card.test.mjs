@@ -692,8 +692,9 @@ test("a card opened again as the last one fades offers the step into it once sho
 });
 
 test("pressing a slotted notice press or row chrome begins no reply, and a press on its editor or beginReplyAt does", async (t) => {
-  const { beginReplyAt, dismissReply, ReplyBox, replyIsEditing } =
+  const { beginReplyAt, dismissReply, replyIsEditing } =
     await import("/runtime/records/thread/replies.js");
+  const { ReplyBox } = await import("/runtime/records/thread/reply-box.js");
 
   // A thread's reply box, as a surface draws it, with a press at its field's end, as
   // the field slots one there (Show on page, Reopen, Undo).

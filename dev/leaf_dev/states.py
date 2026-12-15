@@ -1302,7 +1302,7 @@ def panel_rewrite_grown(page: Page) -> None:
 def panel_dictating(page: Page) -> None:
     """The floating panel's field while Dictate listens. Headless has no microphone, so
     the button takes the state a listening dictation renders on it. Firefox has no
-    speech recognition, so its fields offer no Dictate (annotations/composing/comment-field.js,
+    speech recognition, so its fields offer no Dictate (records/comment-field.js,
     `offersDictation`), and the state says so there at once."""
     if not page.evaluate(
         "() => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)"

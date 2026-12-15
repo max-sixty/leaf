@@ -1,4 +1,4 @@
-/* The comment box's field (annotations/composing/comment-field.js, `CommentField`), drawn
+/* The comment box's field (records/comment-field.js, `CommentField`), drawn
    as its owner draws it (`mountField`): what its Send, microphone, cover and placeholder
    show of its draft, its editing session and where the user is, the readings others
    take of a box, and what a box keeps as those readings change. Its frame alone is
@@ -18,7 +18,7 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 await import("./boot.mjs");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { coveredBox, holdsDraft, publishInputHint, writesIn } =
-  await import("/runtime/annotations/composing/comment-field.js");
+  await import("/runtime/records/comment-field.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { Errors } = await import("/runtime/transport/errors.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");

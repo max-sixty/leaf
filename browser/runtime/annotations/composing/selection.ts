@@ -8,7 +8,7 @@
    Effect UI places a node only in the view that draws it and a widget draws its own
    outlet (the maintainer's pick). One bar stands at a time (`commentBox`). The box's
    words are the draft of the passage it stands on, which the bar's field shows and
-   writes (comment-field.js); what a move keeps besides lives in the comment's editing
+   writes (records/comment-field.js); what a move keeps besides lives in the comment's editing
    session (records/editor-sessions.js), which the composer keeps for the page's life,
    whatever passage the box stands on: the caret and undo history the box that went
    held, an image still uploading and a dictation, which the next bar's field takes up,
@@ -93,7 +93,7 @@ import { EditorSessions } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
-import { holdsDraft } from "./comment-field.js";
+import { holdsDraft } from "../../records/comment-field.js";
 import {
   COMMENT_SESSION,
   composerOpen,
@@ -231,7 +231,7 @@ export function createSelectionComposer({
   const sessions = () => getService(EditorSessions);
   let keptSession: (() => void) | null = null;
   // The comment's words: the draft of the passage the box stands on, which the bar's
-  // field shows and writes (comment-field.js), whether or not a box stands, so a moment
+  // field shows and writes (records/comment-field.js), whether or not a box stands, so a moment
   // with no box, as within the draw that moves the box, reads what the next box shows.
   const composerDraftCtx = () => composerCtx(pendingAnchor.peek());
   const syncComposer = {
@@ -382,7 +382,7 @@ export function createSelectionComposer({
   // attached image is in it and not in the field, plus a drawing, which stands beside the
   // words rather than in them. The sentence a hiding box says about what became of the
   // words asks, and so does the word Escape's row shows; the field's own send asks its
-  // draft and drawing alike (comment-field.js).
+  // draft and drawing alike (records/comment-field.js).
   const composerHolds = (get: AtomRead = readAtom) =>
     !syncComposer.empty(get) || Boolean(get(pendingDrawing.atom));
 
@@ -484,7 +484,7 @@ export function createSelectionComposer({
   // pair. Mirroring another tab takes that same pair rather than only its new text.
   // It says whether the draft moved the box's anchor or its drawing, and whether it
   // changed anything the box holds. The box shows the words of the passage's draft
-  // itself (comment-field.js); words other than those it showed are no seed.
+  // itself (records/comment-field.js); words other than those it showed are no seed.
   function adoptComposerDraft({
     anchor,
     revision,
@@ -633,7 +633,7 @@ export function createSelectionComposer({
         // The box's own save comes back as its draft's reading, with nothing new in it.
         if (!changed) return;
         // Another tab's drawing is where the box's history stands, not a step in it;
-        // its words start the history afresh as the box shows them (comment-field.js).
+        // its words start the history afresh as the box shows them (records/comment-field.js).
         if (redrawn) syncComposer.arrive();
         if (retargeted && composerOpen.peek()) showFab(pendingAnchor.peek());
         syncSuggestMode();

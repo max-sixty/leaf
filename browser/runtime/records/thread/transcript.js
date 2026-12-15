@@ -122,7 +122,7 @@ import {
   saveRewrite,
   sendRewrite,
 } from "./message-edit.js";
-import { CommentField } from "../../annotations/composing/comment-field.js";
+import { CommentField } from "../comment-field.js";
 import { draftAtom, loadDraft, rewriteContext } from "../drafts.js";
 import { errorOver, Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
@@ -844,7 +844,7 @@ const Rewriting = Command.make(
       else if (act === "send") send(value);
       else if (act === "save") {
         // Save on covered words lifts the cover and puts the caret at the words' end,
-        // as a send key there does (comment-field.js).
+        // as a send key there does (records/comment-field.js).
         const ctx = rewriteContext(id);
         if (errorOver(readAtom, ctx)) {
           getService(Errors).passErrorsAt(ctx);

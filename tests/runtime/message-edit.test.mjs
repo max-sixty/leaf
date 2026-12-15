@@ -249,7 +249,7 @@ test("an unchanged rewrite survives surface release while focused and closes whe
   const id = "held-unchanged";
   editing.openRewrite(id, "surface-a", "thread-1");
   // The rewrite's box presents its editing session, as its field's Mount does
-  // (comment-field.js, `AttachEditor`), in an editor this world moves focus into.
+  // (records/comment-field.js, `AttachEditor`), in an editor this world moves focus into.
   const input = document.createElement("textarea");
   document.body.append(input);
   const detach = getService(EditorSessions).attach(rewriteContext(id), {

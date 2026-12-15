@@ -143,8 +143,8 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox } from "./comment-field.js";
-import { takesNoWords } from "./comment-field.js";
+import { coveredBox } from "../../records/comment-field.js";
+import { takesNoWords } from "../../records/comment-field.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
@@ -1605,7 +1605,7 @@ export function createResponseSurface({
     return { box, label: commentKeys(readAtom).join(" ") };
   };
   /** The box `c` enters from where the user is, and while its words cover its
-   *  placeholder, the corner its key is worn in (comment-field.js, `coveredBox`), for the hints
+   *  placeholder, the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
    *  that show the key on the box. */
   const commentBadge = (get: AtomRead) => {
     const { box, onWords } = commentDestination(get);

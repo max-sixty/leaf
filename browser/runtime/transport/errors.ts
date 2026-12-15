@@ -16,7 +16,7 @@
    An error about a text field stands at that field, covering the field's words and
    actions until the user comes back to them, by a key or an image there, a press on
    the cover or Resume writing (`g i`), or the field goes (`passErrorsAt`, `errorOver`;
-   annotations/composing/comment-field.js). An error about a draft's words (`draft`), as
+   records/comment-field.js). An error about a draft's words (`draft`), as
    a refused send's are once they come back, stands the same way at whichever field
    holds that draft, so a field drawn afresh for it takes it up, and outlives the field
    it stood at. While no box on screen holds that draft, the

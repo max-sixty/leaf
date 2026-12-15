@@ -1,4 +1,4 @@
-/* The composition box's frame (annotations/composing/field-frame.js): what its presses
+/* The composition box's frame (records/field-frame.js): what its presses
    ask of its owner and where the pointer stands as to Send, as a story, what it draws
    from its props, as a scene, with no editor, draft or page behind it, and what it
    brings into view once drawn, mounted; and the placeholder the box draws in its
@@ -16,7 +16,7 @@ import {
   BoxHint,
   CompositionFrame,
   FrameProps,
-} from "/runtime/annotations/composing/field-frame.js";
+} from "/runtime/records/field-frame.js";
 
 // The keys of the box's words, which the scenes never read.
 const boxKeys = {

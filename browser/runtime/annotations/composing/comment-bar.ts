@@ -87,9 +87,9 @@ import {
   draftsAtom,
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
-import { CommentField } from "./comment-field.js";
+import { CommentField } from "../../records/comment-field.js";
 import { drawingThumbnail } from "./drawing-context.js";
-import type { ShelfDrawing } from "./field-frame.js";
+import type { ShelfDrawing } from "../../records/field-frame.js";
 
 /** The comment's editing session, which the composer keeps whatever passage the box
  *  stands on (selection.js; records/editor-sessions.js). */
@@ -101,12 +101,12 @@ export const COMMENT_SESSION = commentContext("");
 
 /** The ids of the bar's Other responses and of the quote its field is described by,
  *  which only one bar stands at a time to wear. */
-export const RESPONSE_OPTIONS = "lf-response-options";
+const RESPONSE_OPTIONS = "lf-response-options";
 const COMPOSER = "lf-composer";
 /** The id of the field the user writes the comment in, which Other responses stand
  *  over (selection.ts, `standBox`). */
-export const COMMENT_FIELD = "lf-comment-field";
-export const COMPOSER_QUOTE = "lf-composer-quote";
+const COMMENT_FIELD = "lf-comment-field";
+const COMPOSER_QUOTE = "lf-composer-quote";
 
 // What the page's threads draw of the comment box (`composerDraft`): whether it is
 // open, where it stands, what it is about and its drawing. Each is a state atom, which
@@ -192,7 +192,7 @@ const standsOn = (anchor: Anchor) => {
 };
 /** The name of what `anchor` points at, as the bar says it, read through `get`, without
  *  the section sign a heading's name starts with. */
-export const targetName = (get: AtomRead, anchor: Anchor, about: string | null) =>
+const targetName = (get: AtomRead, anchor: Anchor, about: string | null) =>
   anchorLabelWith(get, anchor, about).replace(/^§\s*/, "");
 /** Other responses on the bar's target, read through `get`: whether any stands, Suggest
  *  where the composer offers it or a reaction once the page offers them, and whether
@@ -260,7 +260,7 @@ const BarReading = Schema.Struct({
   ),
   // Whether the margin raised its reactions for the target (reactions.js).
   raised: Schema.Boolean,
-  // The comment's field (comment-field.js): the draft it writes, the passage's, and
+  // The comment's field (records/comment-field.js): the draft it writes, the passage's, and
   // what it says and sends, which the draft's mode decides; why it takes no picture,
   // as a suggestion takes none; and the second send an outlet's hold offers, which a
   // suggestion and a drawing's comment hold nothing with (`$events`, comment).
@@ -478,7 +478,7 @@ const pressing = (press: typeof Press.Type, words = "") =>
 // ---------------------------------------------------------------------------
 
 // The bar's comment box stands on its composer while the composer is open: the
-// comment's field (comment-field.js), with Other responses' trigger beside its words,
+// comment's field (records/comment-field.js), with Other responses' trigger beside its words,
 // which takes up what the comment held as the last box went, as it presents the
 // comment's editing session. An outlet judges whether it takes the box as the box comes
 // to it, and one that turns it away leaves it at its home (surface.js, `admits`); one
@@ -519,7 +519,7 @@ const StandBox = Mount.make(
 );
 const COMMENT_FIELD_EDITOR = "leaf-text";
 
-// The comment's field (comment-field.js), keyed by the passage's draft, in the comment's
+// The comment's field (records/comment-field.js), keyed by the passage's draft, in the comment's
 // editing session, which the composer keeps for the page's life, so the field each bar
 // draws takes up the caret and history the last held (selection.js, `standBox`): what
 // the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯

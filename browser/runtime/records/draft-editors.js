@@ -432,7 +432,7 @@ export function restoreDraftEditing(editing              , input                
  *  editor of the draft `ctx` until the function given back is called: the editors are
  *  what Resume writing, revision continuity, history and the drafts the user put away
  *  read (`shownIn`, `draftIn`, `findDraftHost`). A comment field registers its own
- *  editor as it stands (annotations/composing/comment-field.js), and follows the draft's
+ *  editor as it stands (records/comment-field.js), and follows the draft's
  *  reading in its view. */
 export function registerDraftEditor(
   ctx        ,

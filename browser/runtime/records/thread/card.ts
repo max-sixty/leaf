@@ -110,7 +110,8 @@ import {
   type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
-import { dismissReply, replyShrink } from "./replies.js";
+import { dismissReply } from "./replies.js";
+import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { settleThread, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
@@ -455,7 +456,7 @@ const CardWork = Mount.makeStream(
             };
             offer(ThreadCardMessage.Acquired({ helpers }));
             // The thread's reply row, which shrinks as a send's words leave it
-            // (replies.ts, `replyShrink`): the card's own, or the panel's field, which
+            // (reply-box.ts, `replyShrink`): the card's own, or the panel's field, which
             // draws the reply to the thread its view shows.
             const replyRow = () =>
               panel

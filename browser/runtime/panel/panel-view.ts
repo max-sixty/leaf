@@ -87,10 +87,10 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
-import { CommentField } from "../annotations/composing/comment-field.js";
-import { HintWordsSchema } from "../annotations/composing/field-frame.js";
+import { CommentField } from "../records/comment-field.js";
+import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
-import { ReplyBox } from "../records/thread/replies.js";
+import { ReplyBox } from "../records/thread/reply-box.js";
 import {
   keepsFocus,
   ListboxRef,
@@ -303,7 +303,7 @@ const MountViewSchema = strictRef<(view: HTMLElement) => () => void>(
   (value): value is (view: HTMLElement) => () => void => typeof value === "function",
 );
 
-// What a box in the field says beside its words (annotations/composing/comment-field.js)
+// What a box in the field says beside its words (records/comment-field.js)
 // and the marks on its editor of whose reading its words are (field-controller.ts).
 const FieldWords = {
   label: Schema.String,

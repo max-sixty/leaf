@@ -24,7 +24,7 @@ import { messageReading, type MessageReading } from "./messages.js";
 import { threadAttention } from "./workflow.js";
 import { ALONE, ThreadMessage } from "./transcript.js";
 import { REPLY_HINT } from "../../base/voice.js";
-import { ReplyBox } from "./replies.js";
+import { ReplyBox } from "./reply-box.js";
 import { keeps } from "../../lib/keeps.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -96,7 +96,7 @@ import type { PartOffer } from "./outlets.js";
    declares that one as its reply, so where the reader draws the thread's reply box,
    Enter or `c` on a message part a walk or a rewrite's Save left the user on writes in
    it, as on a card. A reply part takes the presentation's words for its box and its own
-   landing of a send (replies.js, `ReplyBox`). It stands in a resolved thread too,
+   landing of a send (reply-box.js, `ReplyBox`). It stands in a resolved thread too,
    where a reply reopens the thread, as a card's reply row does.
    The reader's card of a thread and its parts of it are each a place of the thread
    (held-news.ts, `READER` and `PARTS`), which holds back news that would move what the

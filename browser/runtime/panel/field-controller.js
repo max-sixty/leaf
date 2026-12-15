@@ -1,19 +1,19 @@
 /* Compiled from field-controller.ts by build/typescript.mjs; edit that file. */ /* Field reading, editors, and field-end presses for the floating panel
    (`floating-panel.js`): what the panel's two comment boxes say and do, the page's own
    (`general`) and an open thread's reply, which its view draws in the field
-   (panel-view.ts, annotations/composing/comment-field.js), empty-field readings
+   (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
    `stanceClose`), selection-quote pointer handoff, and the `pageComment` comment
    destination. */
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-import { hint } from "../annotations/composing/field-frame.js";
+import { hint } from "../records/field-frame.js";
 import {
   holdsDraft,
   standsAtItsBox,
   writesIn,
 
-} from "../annotations/composing/comment-field.js";
+} from "../records/comment-field.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { readPageControls } from "../base/page-controls.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
@@ -121,7 +121,7 @@ const pressCommand = (id        ) => {
 };
 
 // A notice's press, or a page's own (`pagePress`), stands at the field's end as
-// `pressReading` reads it through `get` (annotations/composing/comment-field.js,
+// `pressReading` reads it through `get` (records/comment-field.js,
 // `enters`): its action's word, its keys (`pressKeys`), and what it does (its own
 // `run`, else the command it names). The user chose that the right side of the box is
 // for shortcuts, so a notice's press stands there with its key, in the face Comment and
@@ -259,7 +259,7 @@ export function createFieldController({
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
   // error about the editor covers it instead, as at any box
-  // (annotations/composing/comment-field.js). A folded panel, or a view with no editor in the
+  // (records/comment-field.js). A folded panel, or a view with no editor in the
   // field, can say none. The editor is the one this paint stands in the field, whether
   // or not it stands there yet: the paint that closes a thread's view reads before it
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
@@ -494,7 +494,7 @@ export function createFieldController({
     // the walk. An open thread's field draws them in its lead (`turnLead`). A stop that
     // joins or leaves on its own slides the words after them a pip's width, which the
     // user chose over pips after the words, where they would jump at each step as the
-    // words before them changed length (`BoxHint`, annotations/composing/field-frame.js).
+    // words before them changed length (`BoxHint`, records/field-frame.js).
     const { walk } = get(statusContextAtom);
     const pips = page && walk ? walkStops(walk) : null;
     const fault = fieldError(get);
@@ -534,7 +534,7 @@ export function createFieldController({
   }
 
   // What stands before an open thread's reply while the field says it, beside the leaf
-  // (annotations/composing/comment-field.js, `hintLead`): a walk's pips where it has them
+  // (records/comment-field.js, `hintLead`): a walk's pips where it has them
   // (`fieldReading`), which stand in for its position's words, the thread's word, as
   // Threads says it, then a walk's position where it has no pips. The thread walk
   // standing on this thread says only its place, "11 of 11", since the view names the
@@ -597,7 +597,7 @@ export function createFieldController({
     ...panelStatusNodes(h, rest),
   ];
 
-  // A field's empty words (annotations/composing/comment-field.js, `hint`), and the
+  // A field's empty words (records/comment-field.js, `hint`), and the
   // marks on its editor of whose reading they are, so the face the theme gives that
   // reading changes in the same draw as the words (floating-panel.css). Words all one
   // speaker says, such as an error or Leaf's own state, mark the editor with that

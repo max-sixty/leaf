@@ -36,7 +36,7 @@ const composer = selection.createSelectionComposer(
 composer.mount();
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
- *  comment field's Mount does (comment-field.js, `AttachEditor`), and stands as the
+ *  comment field's Mount does (records/comment-field.js, `AttachEditor`), and stands as the
  *  bar's box (comment-bar.js, `StandBox`). What it gives back is the bar going. */
 const bar = () => {
   const drawn = document.createElement("div");

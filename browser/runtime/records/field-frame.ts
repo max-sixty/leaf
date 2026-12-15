@@ -29,23 +29,23 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { Adopt } from "../../readings/effect-root.js";
-import { asReadingRegion } from "../../readings/reading-regions.js";
-import { actionPress } from "../../lib/controls.js";
-import { counted } from "../../lib/words.js";
-import { noop } from "../../lib/effect-helpers.js";
-import { isNode } from "../../lib/shadow-tree.js";
-import { restArming } from "../../lib/rest-arming.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
-import { PRESS } from "../../lib/keys.js";
+import { Adopt } from "../readings/effect-root.js";
+import { asReadingRegion } from "../readings/reading-regions.js";
+import { actionPress } from "../lib/controls.js";
+import { counted } from "../lib/words.js";
+import { noop } from "../lib/effect-helpers.js";
+import { isNode } from "../lib/shadow-tree.js";
+import { restArming } from "../lib/rest-arming.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeHere } from "../dom/keyboard/key-scopes.js";
+import { PRESS } from "../lib/keys.js";
 import {
   KeySequence,
   keySequenceModel,
   neutralSteps,
-} from "../../dom/keyboard/key-sequence.js";
-import { spell } from "../../dom/keyboard/bindings.js";
+} from "../dom/keyboard/key-sequence.js";
+import { spell } from "../dom/keyboard/bindings.js";
 
 /** What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it. */
 export const NEW_LINE = "New line";
@@ -223,7 +223,7 @@ export const ArmSend = Mount.makeStream(
 );
 
 /** The submit control's state is the same in a field and in a message heading. */
-export const submitAttributes = (send: SendProps) =>
+const submitAttributes = (send: SendProps) =>
   ({
     "aria-label": send.label,
     "aria-disabled": send.disabled ? "true" : "false",

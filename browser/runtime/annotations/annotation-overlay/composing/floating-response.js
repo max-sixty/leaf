@@ -173,7 +173,7 @@ export function createFloatingResponsePlacement({
     },
   });
   fabBar.append(carry.grip);
-  // The field's frame around the comment's editor (comment-field.js): the box the user
+  // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
   const fabField = () => response.composition()?.field ?? null;
   // The browser's selected Range is a mechanical place even when its durable quote

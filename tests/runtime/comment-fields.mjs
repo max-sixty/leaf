@@ -1,15 +1,14 @@
-/* A comment box's field (annotations/composing/comment-field.js, `CommentField`) drawn on
+/* A comment box's field (records/comment-field.js, `CommentField`) drawn on
    the page as an owner draws it: the owner keeps the words the field edits in the
    field's draft (records/drafts.js), as every owner does, and hears what else the user
    asks of it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import {
-  CommentField,
-  CommentFieldProps,
-} from "/runtime/annotations/composing/comment-field.js";
+import { CommentField, CommentFieldProps } from "/runtime/records/comment-field.js";
 import { saveDraft } from "/runtime/records/drafts.js";
+// The editor every box draws, which the composition root defines on a page.
+import "/runtime/annotations/composing/text-field.js";
 
 const Heard = UiSchema.TaggedEnum({ Heard: { event: Schema.Any } });
 // The field as its owner draws it, telling the owner what the user asked of it.

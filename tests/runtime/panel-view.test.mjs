@@ -5,7 +5,7 @@
    draws search, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
-// The services the field's box reads (annotations/composing/comment-field.js).
+// The services the field's box reads (records/comment-field.js).
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";

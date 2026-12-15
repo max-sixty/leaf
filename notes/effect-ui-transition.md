@@ -109,9 +109,9 @@ Do not add milestones, items, or census classes without maintainer approval.
 Build in dependency order so no PR introduces temporary adapters or dual owners:
 
 - **1a. Item 6 (Comment box component): done.** Every comment box draws one
-  `CommentField` (`annotations/composing/comment-field.ts`, the contract's home), keyed
+  `CommentField` (`records/comment-field.ts`, the contract's home), keyed
   by its draft: the options group's Another option (through widget-api's
-  `CommentField`), a thread's reply (`ReplyBox`, `records/thread/replies.ts`) in a card,
+  `CommentField`), a thread's reply (`ReplyBox`, `records/thread/reply-box.ts`) in a card,
   the panel and the primary reader's reply part, the panel's page box, the comment bar
   (`annotations/composing/comment-bar.ts`) and a message's rewrite (`message-edit.ts`,
   its Save in the message's head). The field reads its draft through `draftAtom`

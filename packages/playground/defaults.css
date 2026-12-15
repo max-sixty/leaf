@@ -245,7 +245,6 @@ lf-playground:not([controls="rail"]) {
     ) {
     order: 5;
     flex: 1 1 calc(100% - var(--lf-playground-pad, 0px) * 2);
-    max-inline-size: calc(100% - var(--lf-playground-pad, 0px) * 2);
     margin-inline: var(--lf-playground-pad, 0px);
     margin-block: var(--lf-playground-stage-gap, 0px) 0;
     isolation: isolate;

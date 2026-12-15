@@ -818,12 +818,16 @@ def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
     label = "Recommended: 6 pages, 1 false, none missed"
+    short_label = "Quiet"
     source = leaf_page(
         "Complete preset labels",
         f"""<h1>Tune alert policy</h1>
 <lf-group id="policy-q" label="Which alert policy?"><lf-playground id="policy">
   <lf-playground-preset id="policy-preset" label="{label}">
     <lf-playground-setting for="threshold" value="6"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-playground-preset id="policy-short" label="{short_label}">
+    <lf-playground-setting for="threshold" value="8"></lf-playground-setting>
   </lf-playground-preset>
   <p>Six minutes catches the incident with time to act.</p>
   <label id="threshold">Threshold <input type="range" name="threshold" min="1" max="10" value="5" /></label>
@@ -833,8 +837,10 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
     page = open_page(browser, serve(source))
     resized(page, 390, 844)
     preset = page.get_by_role("button", name=label, exact=True)
+    short_preset = page.get_by_role("button", name=short_label, exact=True)
     reset = page.get_by_role("button", name="Reset", exact=True)
-    for button in (preset, reset):
+    readings = {}
+    for name, button in (("long", preset), ("short", short_preset), ("reset", reset)):
         reading = button.evaluate("""button => {
           const range = document.createRange();
           range.selectNodeContents(button);
@@ -855,6 +861,14 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
                 <= line["bottom"]
                 <= reading["box"]["bottom"]
             )
+        readings[name] = reading
+    # A wrapped preset starts every line on the same edge as single-line siblings
+    # instead of taking the browser button's centered alignment.
+    assert len(readings["long"]["lines"]) >= 2
+    assert len(readings["short"]["lines"]) == 1
+    short_left = readings["short"]["lines"][0]["left"]
+    for line in readings["long"]["lines"]:
+        assert line["left"] == pytest.approx(short_left, abs=1)
     preset.click()
     expect(page.get_by_role("slider", name="Threshold")).to_have_value("6")
     reset.click()

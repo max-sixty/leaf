@@ -514,6 +514,7 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer-zoom {
     min-width: 4em;
+    text-align: center;
   }
   /* The stage's content box is the image's fit area, which PhotoSwipe's padding reads
      (records/media.js). */

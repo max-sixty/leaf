@@ -1707,6 +1707,9 @@
   }
   .lf-fp-compare {
     font: var(--lf-font-small);
+    /* Holds Compare's width while toggled to Hide (data-lf-room), so centre the
+       shorter label inside that framed pill. */
+    text-align: center;
   }
   /* The panel's own rules. A rule a message holds reads as it does in any thread
      (prose-face.css), so its draft can draw it as it will be sent. */

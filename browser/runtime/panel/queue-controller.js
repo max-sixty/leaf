@@ -408,8 +408,9 @@ export function createQueueController({
   let proxiedWalked                 = null;
   let unwatchWalked                      = null;
   let watchedNode                 = null;
+  const currentFocus = () => focused(readAtom);
   const walkedCardFor = (node         , obscured         ) =>
-    obscured && node === focused(readAtom) && showingQueue() && walkedStop()
+    obscured && node === currentFocus() && showingQueue() && walkedStop()
       ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
       : null;
   function setWalkedProxy(card                ) {
@@ -418,7 +419,7 @@ export function createQueueController({
     paintProxyRing("queue", card);
   }
   function syncWalkedProxy() {
-    const node = focused(readAtom);
+    const node = currentFocus();
     if (!node || !showingQueue() || !walkedStop()) {
       unwatchWalked?.();
       unwatchWalked = null;

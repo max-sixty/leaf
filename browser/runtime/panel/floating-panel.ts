@@ -83,10 +83,15 @@
  *   its tabs, on the row, which its growing view never moves, so a
  *   tab, filter, search or Close the user presses stays under the pointer as the list
  *   fits what it shows; a line for ✕ alone read as a missing name (browser/AGENTS.md,
- *   "A control takes only its own room"). A thread has no foot, so its reply stands
- *   right under its messages. Where a view's presses don't fit beside its ‹, as on a
- *   phone beside Next unread and Show on page, they take a line of their own under its
- *   name, Close still last; a thread's news stands with its name, so its arrival never
+ *   "A control takes only its own room"). The maintainer kept this split for Close as a
+ *   stopgap and wants a better design. Putting Close at the top-right of headered views
+ *   and at the bottom-right of the On view's tabs makes ✕ jump corners as the user moves
+ *   between a list and a thread, so the panel has no single place for closing an open
+ *   view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a thread
+ *   header, diverge from thread cards and dialogs, and still need a permanent control on
+ *   touch. A thread has no foot, so its reply stands right under its messages. Where a
+ *   view's presses don't fit beside its ‹, as on a phone beside Next unread and Show on
+ *   page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
  *   moves them. The user chose
  *   this over a row of controls between a thread and its reply, where Resolve and
  *   Close stand with the way back as ‹ Threads

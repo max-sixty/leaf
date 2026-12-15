@@ -17,7 +17,7 @@
 // import. A named pair's name is a top-level declaration, or `outer.inner` for an
 // `inner` (a binding, function, class member or object key) declared inside the
 // top-level `outer`.
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const root = process.argv[2];
@@ -561,13 +561,15 @@ function changedFields(node) {
 const EFFECT = path.join(import.meta.dirname, "../../../node_modules/effect");
 const EFFECT_FORM = /Effect's own form: effect\/((?:src|ai-docs)\/[\w/.-]+\.ts):(\d+)/;
 const effectLines = new Map();
+// How many lines the file of Effect's at `cited` holds, none where Effect holds no such
+// file.
 const effectFile = (cited) => {
   if (!effectLines.has(cited)) {
-    let lines = 0;
-    try {
-      lines = readFileSync(path.join(EFFECT, cited), "utf8").split("\n").length;
-    } catch {}
-    effectLines.set(cited, lines);
+    const at = path.join(EFFECT, cited);
+    effectLines.set(
+      cited,
+      existsSync(at) ? readFileSync(at, "utf8").split("\n").length : 0,
+    );
   }
   return effectLines.get(cited);
 };

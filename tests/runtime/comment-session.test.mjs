@@ -33,7 +33,6 @@ const composer = selection.createSelectionComposer(
     { get: (given, key) => given[key] ?? (() => null) },
   ),
 );
-composer.mount();
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
  *  comment field's Mount does (records/comment-field.js, `AttachEditor`), and stands as the

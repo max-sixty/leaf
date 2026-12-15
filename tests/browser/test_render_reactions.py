@@ -680,6 +680,30 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     )
 
 
+def test_tab_walks_through_the_other_responses_and_out_of_the_bar(browser, serve):
+    """Tab walks the open choices and on out of the bar, which closes them and leaves
+    the user where Tab went rather than back in the field, which would open them again
+    and hold the keyboard in the bar."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    select_paragraph(page, "#how-cap")
+    bar = page.locator(".lf-fab-bar")
+    options = bar.locator(".lf-response-options")
+    page.keyboard.press("c")
+    page.keyboard.press("Tab")
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    inside = (
+        "() => document.activeElement.closest('.lf-fab-bar, .lf-response-options')"
+        " !== null"
+    )
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if not page.evaluate(inside):
+            break
+    rendered(page)
+    expect(options).to_be_hidden()
+    assert not page.evaluate(inside)
+
+
 @pytest.mark.parametrize(("width", "opener"), [(1440, "click"), (390, "keyboard")])
 def test_reactions_keep_all_six_buttons_on_an_occupied_target(
     browser, serve, width, opener

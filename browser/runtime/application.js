@@ -195,6 +195,7 @@ function createApplication({
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
     closeOptions: () => responseSurface.bar.closeOptions(),
+    leaveOptions: (get) => responseSurface.bar.leaveOptions(get),
     toggleOptions: (method) => responseSurface.bar.toggleOptions(method),
     react: (emoji) => reactions.reactOnBar(emoji),
     save: (value) => responseSurface.bar.save(value),

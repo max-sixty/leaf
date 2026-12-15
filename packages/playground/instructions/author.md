@@ -27,17 +27,19 @@ Give the playground room to work (`data-width="available"` or a workspace).
 The surrounding `lf-group` asks the question. Put controls beside what they
 change. Direct stage children stay unwrapped inside `<lf-playground>`:
 
-- A direct `<form method="dialog">` puts local scene or inspection switches
-  (such as state, theme, or viewport) in a detached neutral `Preview` bar above
-  the playground.
 - A direct `<aside>` puts shared submitted choices in a sticky top bar by
-  default; top-bar playgrounds with `<aside>`, `<form method="dialog">`, or
-  presets sit inside one outer card frame (while stage-only surfaces stay
-  frameless). Add `controls="rail"` for a sticky right rail (best for vertical
-  sliders and form-heavy editors); the rail moves above a preview too wide to
-  stand beside it, and a multi-element stage should sit in one wrapper element
-  so it stays in the preview column. A preview that adapts to its width with
-  `@container` gives itself a container.
+  default, with `<lf-playground-preset>` buttons above it and a recessed stage
+  canvas demarcated below the control deck (stage-only card grids without top
+  controls stay frameless). Add `controls="rail"` for a sticky right rail (best
+  for vertical sliders and form-heavy editors); the rail moves above a preview
+  too wide to stand beside it, and a multi-element stage should sit in one
+  wrapper element so it stays in the preview column. A preview that adapts to
+  its width with `@container` gives itself a container.
+- A direct `<form method="dialog">` puts local scene or inspection switches
+  (such as state, theme, or viewport) in a neutral `Preview` bar right on the
+  lip of the stage (below `Choice`, or at the top in `explore` mode). Place
+  `<aside>` before `<form method="dialog">` in markup so DOM and Tab order match
+  the visual top-to-bottom order.
 - For a full-width surface of your own, put controls, preview, and a
   `<button type="submit">` together in the body of the playground.
 

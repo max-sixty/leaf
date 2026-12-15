@@ -1,120 +1,746 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Playground choice controls</title>
+    <title>Playground: choices, preview states, and presets</title>
     <meta
       name="description"
-      content="Compact native selects and visible radio choices share one playground configuration, presets, Reset and submission."
+      content="Compare keyboard focus-indicator options across live scenes and palettes using presets, submitted choices, local preview controls, and a non-submitting explore playground."
     />
     <style>
-      #job-accelerators {
-        display: table;
+      #focus-playground {
+        --demo-accent: #2c6496;
+        --demo-accent-soft: color-mix(in srgb, #2c6496 28%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #2c6496 8%, transparent);
+        --demo-offset: 2px;
+      }
+
+      #focus-playground[data-lf-playground-field-accent="teal"] {
+        --demo-accent: #1d7a72;
+        --demo-accent-soft: color-mix(in srgb, #1d7a72 28%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #1d7a72 8%, transparent);
+      }
+
+      #focus-playground[data-lf-playground-field-accent="amber"] {
+        --demo-accent: #b36212;
+        --demo-accent-soft: color-mix(in srgb, #b36212 30%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #b36212 9%, transparent);
+      }
+
+      #focus-playground[data-lf-playground-field-accent="plum"] {
+        --demo-accent: #7a3e8c;
+        --demo-accent-soft: color-mix(in srgb, #7a3e8c 28%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #7a3e8c 8%, transparent);
+      }
+
+      #focus-playground[data-lf-playground-field-offset="airy"] {
+        --demo-offset: 4px;
+      }
+
+      /* Side-by-side Today vs Candidate stage */
+      .fi-stage {
+        display: grid;
+        gap: var(--lf-sp-3);
+      }
+
+      .fi-panes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--lf-sp-3);
+      }
+
+      @media (width < 40rem) {
+        .fi-panes {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .fi-pane {
+        --p-bg: #ffffff;
+        --p-surface: #faf9f5;
+        --p-chip: #eeece4;
+        --p-ink: #1c1b18;
+        --p-ink-2: #4a4740;
+        --p-muted: #706b62;
+        --p-border: #d6d2c7;
+        --p-rule: #e6e3da;
+        --p-today: #2563eb;
+        border: 1px solid var(--p-rule);
+        border-radius: var(--lf-r);
+        background: var(--p-surface);
+        color: var(--p-ink);
+        overflow: hidden;
+        transition:
+          background var(--lf-motion-mark) var(--lf-motion-ease),
+          border-color var(--lf-motion-mark) var(--lf-motion-ease),
+          color var(--lf-motion-mark) var(--lf-motion-ease);
+      }
+
+      #focus-playground[data-lf-playground-field-palette="dark"] .fi-pane {
+        --p-bg: #22211d;
+        --p-surface: #181714;
+        --p-chip: #2d2b26;
+        --p-ink: #eceae4;
+        --p-ink-2: #bbb6ab;
+        --p-muted: #8e897e;
+        --p-border: #434039;
+        --p-rule: #312f2a;
+        --p-today: #60a5fa;
+      }
+
+      #focus-playground[data-lf-playground-field-palette="dark"][data-lf-playground-field-accent="blue"] {
+        --demo-accent: #6ea8dc;
+        --demo-accent-soft: color-mix(in srgb, #6ea8dc 34%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #6ea8dc 13%, transparent);
+      }
+
+      #focus-playground[data-lf-playground-field-palette="dark"][data-lf-playground-field-accent="teal"] {
+        --demo-accent: #4ec2b6;
+        --demo-accent-soft: color-mix(in srgb, #4ec2b6 34%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #4ec2b6 13%, transparent);
+      }
+
+      #focus-playground[data-lf-playground-field-palette="dark"][data-lf-playground-field-accent="amber"] {
+        --demo-accent: #e09a4c;
+        --demo-accent-soft: color-mix(in srgb, #e09a4c 34%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #e09a4c 13%, transparent);
+      }
+
+      #focus-playground[data-lf-playground-field-palette="dark"][data-lf-playground-field-accent="plum"] {
+        --demo-accent: #c186d4;
+        --demo-accent-soft: color-mix(in srgb, #c186d4 34%, transparent);
+        --demo-accent-wash: color-mix(in srgb, #c186d4 13%, transparent);
+      }
+
+      .fi-pane-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--lf-sp-2);
+        padding: 7px 12px;
+        border-block-end: 1px solid var(--p-rule);
+        background: var(--p-bg);
+        font: var(--lf-font-small);
+        color: var(--p-muted);
+      }
+
+      .fi-pane-head strong {
+        color: var(--p-ink);
+        font-weight: 600;
+      }
+
+      .fi-scene-stack {
+        display: grid;
+        padding: 24px 18px;
+      }
+
+      .fi-scene {
+        grid-area: 1 / 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-block-size: 92px;
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      #focus-playground[data-lf-playground-field-scene="button"]
+        .fi-scene[data-scene="button"],
+      #focus-playground[data-lf-playground-field-scene="input"]
+        .fi-scene[data-scene="input"],
+      #focus-playground[data-lf-playground-field-scene="card"]
+        .fi-scene[data-scene="card"],
+      #focus-playground[data-lf-playground-field-scene="toolbar"]
+        .fi-scene[data-scene="toolbar"] {
+        visibility: visible;
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      /* Simulated UI specimens (non-input markup so playground form fields stay pure) */
+      .fi-mock-btn {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        padding: 7px 14px;
+        border: 1px solid var(--p-border);
+        border-radius: 6px;
+        background: var(--p-bg);
+        color: var(--p-ink);
+        font: 500 13px / 1.25 var(--lf-sans);
+      }
+
+      .fi-mock-btn-quiet {
+        color: var(--p-muted);
+        border-color: var(--p-rule);
+        background: transparent;
+      }
+
+      .fi-mock-input {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        inline-size: min(100%, 260px);
+        padding: 8px 11px;
+        border: 1px solid var(--p-border);
+        border-radius: 6px;
+        background: var(--p-bg);
+        color: var(--p-ink);
+        font: var(--lf-font-ui);
+      }
+
+      .fi-mock-input span {
+        color: var(--p-muted);
+        font: var(--lf-font-small);
+      }
+
+      .fi-mock-card {
+        position: relative;
+        inline-size: min(100%, 290px);
+        padding: 11px 13px;
+        border: 1px solid var(--p-border);
+        border-radius: 8px;
+        background: var(--p-bg);
+        color: var(--p-ink);
+        font: var(--lf-font-ui);
+      }
+
+      .fi-mock-card small {
+        display: block;
+        margin-top: 3px;
+        color: var(--p-muted);
+        font: var(--lf-font-small);
+      }
+
+      .fi-mock-toolbar {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 3px;
+        border: 1px solid var(--p-rule);
+        border-radius: 8px;
+        background: var(--p-bg);
+      }
+
+      .fi-mock-tool {
+        position: relative;
+        padding: 5px 10px;
+        border-radius: 5px;
+        font: 500 12.5px / 1.2 var(--lf-sans);
+        color: var(--p-ink-2);
+      }
+
+      /* Baseline ("Today"): standard 2px solid outline */
+      .fi-today .fi-focused {
+        outline: 2px solid var(--p-today);
+        outline-offset: 2px;
+      }
+
+      /* Live Candidate indicator styles */
+      .fi-candidate .fi-focused {
+        transition:
+          outline-color var(--lf-motion-mark) var(--lf-motion-ease),
+          outline-offset var(--lf-motion-mark) var(--lf-motion-ease),
+          box-shadow var(--lf-motion-mark) var(--lf-motion-ease),
+          background-color var(--lf-motion-mark) var(--lf-motion-ease),
+          border-color var(--lf-motion-mark) var(--lf-motion-ease);
+      }
+
+      #focus-playground[data-lf-playground-field-model="soft-ring"]
+        .fi-candidate
+        .fi-focused {
+        border-color: var(--demo-accent);
+        outline: 3px solid var(--demo-accent-soft);
+        outline-offset: calc(var(--demo-offset) - 2px);
+      }
+
+      #focus-playground[data-lf-playground-field-model="solid-ink"]
+        .fi-candidate
+        .fi-focused {
+        outline: 2px solid var(--demo-accent);
+        outline-offset: var(--demo-offset);
+        background: var(--demo-accent-wash);
+      }
+
+      #focus-playground[data-lf-playground-field-model="brackets"]
+        .fi-candidate
+        .fi-focused {
+        border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--p-border));
+        background: var(--demo-accent-wash);
+      }
+
+      #focus-playground[data-lf-playground-field-model="brackets"]
+        .fi-candidate
+        .fi-focused::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--demo-offset) * -1 - 2px);
+        pointer-events: none;
+        background:
+          linear-gradient(var(--demo-accent), var(--demo-accent)) top left / 8px 2px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) top left / 2px 8px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) top right / 8px 2px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) top right / 2px 8px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) bottom left / 8px 2px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) bottom left / 2px 8px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) bottom right / 8px 2px
+            no-repeat,
+          linear-gradient(var(--demo-accent), var(--demo-accent)) bottom right / 2px 8px
+            no-repeat;
+      }
+
+      #focus-playground[data-lf-playground-field-model="underline"]
+        .fi-candidate
+        .fi-focused {
+        background: var(--demo-accent-wash);
+        border-color: color-mix(in srgb, var(--demo-accent) 40%, var(--p-border));
+        box-shadow: inset 0 -2.5px 0 0 var(--demo-accent);
+      }
+
+      /* Fixed-height caption stack (zero layout shift across model switches) */
+      .fi-caption-stack {
+        display: grid;
+        padding: 9px 12px;
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r-s);
+        background: var(--lf-card);
+        font: var(--lf-font-small);
+        color: var(--lf-ink-2);
+      }
+
+      .fi-caption-item {
+        grid-area: 1 / 1;
+        visibility: hidden;
+      }
+
+      .fi-caption-item strong {
+        color: var(--lf-ink);
+      }
+
+      #focus-playground[data-lf-playground-field-model="soft-ring"]
+        .fi-caption-item[data-for="soft-ring"],
+      #focus-playground[data-lf-playground-field-model="solid-ink"]
+        .fi-caption-item[data-for="solid-ink"],
+      #focus-playground[data-lf-playground-field-model="brackets"]
+        .fi-caption-item[data-for="brackets"],
+      #focus-playground[data-lf-playground-field-model="underline"]
+        .fi-caption-item[data-for="underline"] {
+        visibility: visible;
+      }
+
+      /* Explore playground: smooth width & outline transitions with zero JS */
+      .ex-window {
+        position: relative;
         width: 100%;
+        max-width: 100%;
+        min-height: 210px;
+        margin-inline: auto;
+        border: 1px solid var(--lf-border);
+        border-radius: var(--lf-r);
+        background: var(--lf-card);
+        box-shadow: var(--lf-raise-1);
+        overflow: hidden;
+        transition: max-width var(--lf-motion-mark) var(--lf-motion-ease);
+      }
+
+      #explore-layout[data-lf-playground-field-viewport="sidecar"] .ex-window {
+        max-width: 620px;
+      }
+
+      #explore-layout[data-lf-playground-field-viewport="phone"] .ex-window {
+        max-width: 360px;
+      }
+
+      .ex-topbar {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 14px;
+        border-block-end: 1px solid var(--lf-rule);
+        background: var(--lf-field);
+        font: var(--lf-font-small);
+        color: var(--lf-ink-2);
+      }
+
+      #explore-layout[data-lf-playground-field-outline="stickybar"] .ex-topbar {
+        display: flex;
+      }
+
+      .ex-body {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 16px 20px;
+        gap: 10px;
+      }
+
+      #explore-layout[data-lf-playground-field-outline="ticks"] .ex-body {
+        padding-inline-start: 40px;
+      }
+
+      .ex-ticks {
+        display: none;
+        position: absolute;
+        inset-block: 18px;
+        inset-inline-start: 12px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 7px;
+      }
+
+      #explore-layout[data-lf-playground-field-outline="ticks"] .ex-ticks {
+        display: flex;
+      }
+
+      .ex-tick {
+        inline-size: 10px;
+        block-size: 2px;
+        border-radius: 2px;
+        background: var(--lf-border);
+      }
+
+      .ex-tick[data-current] {
+        inline-size: 16px;
+        background: var(--lf-accent);
+      }
+
+      .ex-disclosure {
+        display: none;
+        padding: 6px 10px;
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r-s);
+        background: var(--lf-field);
+        font: var(--lf-font-small);
+        color: var(--lf-ink-2);
+      }
+
+      #explore-layout[data-lf-playground-field-outline="inflow"] .ex-disclosure {
+        display: block;
+      }
+
+      .ex-doc {
+        max-width: 48ch;
+        margin-inline: auto;
+        width: 100%;
+      }
+
+      .ex-doc h3 {
+        margin: 0 0 6px;
+        font: 600 15px / 1.3 var(--lf-sans);
+        color: var(--lf-ink);
+      }
+
+      .ex-doc p {
+        margin: 0 0 8px;
+        font: var(--lf-font-small);
+        color: var(--lf-ink-2);
+      }
+
+      .ex-wide-box {
+        padding: 8px 10px;
+        border: 1px dashed var(--lf-border);
+        border-radius: var(--lf-r-s);
+        background: var(--lf-field);
+        font: var(--lf-font-fine);
+        color: var(--lf-muted);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .fi-pane,
+        .fi-candidate .fi-focused,
+        .ex-window {
+          transition: none;
+        }
       }
     </style>
   </head>
   <body>
     <main id="playground-example" class="layout-column">
-      <h1>Try compact choice controls</h1>
+      <h1>Compare UI options across live states</h1>
       <p>
-        Two example training jobs. Change their accelerators and priority, or try the
-        GPU batch preset. Reset restores the starting values. Sending posts these demo
-        settings to this chat.
+        Switch presets or individual choices to compare focus-indicator designs against
+        today's outline, and switch preview scenes and palettes without changing your
+        submitted choice.
       </p>
-      <lf-group id="job-question" label="Training settings">
-        <h2>Training settings</h2>
-        <lf-playground id="job-configuration" submit-label="Send demo settings">
+
+      <lf-group id="focus-question" label="Focus indicator design">
+        <h2>Which focus indicator should interactive controls use?</h2>
+        <lf-playground
+          id="focus-playground"
+          data-width="available"
+          submit-label="Use this focus style"
+        >
+          <lf-playground-preset id="preset-soft" label="Soft outline">
+            <lf-playground-setting
+              for="model"
+              value="soft-ring"
+            ></lf-playground-setting>
+            <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
+            <lf-playground-setting for="accent" value="blue"></lf-playground-setting>
+          </lf-playground-preset>
+          <lf-playground-preset id="preset-brackets" label="Corner brackets">
+            <lf-playground-setting for="model" value="brackets"></lf-playground-setting>
+            <lf-playground-setting for="offset" value="airy"></lf-playground-setting>
+            <lf-playground-setting for="accent" value="teal"></lf-playground-setting>
+          </lf-playground-preset>
+          <lf-playground-preset id="preset-contrast" label="High-contrast ink">
+            <lf-playground-setting
+              for="model"
+              value="solid-ink"
+            ></lf-playground-setting>
+            <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
+            <lf-playground-setting for="accent" value="amber"></lf-playground-setting>
+          </lf-playground-preset>
+
           <aside>
-            <fieldset id="priority">
-              <legend>Scheduling priority</legend>
-              <label id="priority-normal"
-                ><input type="radio" name="priority" value="normal" checked /> Normal
-                <small>Waits for free accelerators, at the base rate.</small></label
-              ><label id="priority-high"
-                ><input type="radio" name="priority" value="high" /> High
+            <fieldset id="focus-model">
+              <legend>Indicator</legend>
+              <label id="focus-model-soft"
+                ><input type="radio" name="model" value="soft-ring" checked /> Soft ring
                 <small
-                  >Starts ahead of normal jobs, at twice the base rate.</small
+                  >Translucent 3px halo; lowest visual weight (3 CSS lines).</small
+                ></label
+              ><label id="focus-model-solid"
+                ><input type="radio" name="model" value="solid-ink" /> Crisp solid
+                <small
+                  >2px solid accent outline with subtle fill; highest contrast (2 CSS
+                  lines).</small
+                ></label
+              ><label id="focus-model-brackets"
+                ><input type="radio" name="model" value="brackets" /> Corner brackets
+                <small
+                  >Four accent corner ticks leaving borders clear (10 CSS lines).</small
+                ></label
+              ><label id="focus-model-underline"
+                ><input type="radio" name="model" value="underline" /> Ink bar
+                <small
+                  >Bottom accent bar plus quiet fill; minimal chrome (4 CSS
+                  lines).</small
                 ></label
               >
             </fieldset>
+
+            <fieldset id="focus-offset">
+              <legend>Offset</legend>
+              <label id="focus-offset-tight"
+                ><input type="radio" name="offset" value="tight" checked /> Tight (2px)
+                <small
+                  >Sits close to the control edge; safe in dense toolbars.</small
+                ></label
+              ><label id="focus-offset-airy"
+                ><input type="radio" name="offset" value="airy" /> Airy (4px)
+                <small
+                  >Extra breathing gap around rounded buttons and cards.</small
+                ></label
+              >
+            </fieldset>
+
+            <label id="focus-accent"
+              >Accent
+              <select name="accent">
+                <option value="blue" selected>Leaf blue</option>
+                <option value="teal">Teal</option>
+                <option value="amber">Amber</option>
+                <option value="plum">Plum</option>
+              </select></label
+            >
           </aside>
-          <lf-playground-preset id="preset-gpu-batch" label="GPU batch">
-            <lf-playground-setting for="embeddings" value="a10"></lf-playground-setting>
-            <lf-playground-setting for="ranking" value="a100"></lf-playground-setting>
-            <lf-playground-setting
-              for="priority"
-              value="normal"
-            ></lf-playground-setting>
-          </lf-playground-preset>
-          <table id="job-accelerators">
-            <thead>
-              <tr>
-                <th>Training job</th>
-                <th>Accelerator</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th>Embeddings</th>
-                <td>
-                  <label id="embeddings"
-                    >Embeddings accelerator
-                    <select name="embeddings">
-                      <option id="embeddings-cpu" value="cpu" selected>CPU</option>
-                      <option id="embeddings-a10" value="a10">A10</option>
-                      <option id="embeddings-a100" value="a100">A100</option>
-                      <option id="embeddings-h100" value="h100">H100</option>
-                    </select></label
-                  >
-                </td>
-              </tr>
-              <tr>
-                <th>Ranking</th>
-                <td>
-                  <label id="ranking"
-                    >Ranking accelerator
-                    <select name="ranking">
-                      <option id="ranking-cpu" value="cpu" selected>CPU</option>
-                      <option id="ranking-a10" value="a10">A10</option>
-                      <option id="ranking-a100" value="a100">A100</option>
-                      <option id="ranking-h100" value="h100">H100</option>
-                    </select></label
-                  >
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <lf-playground-output
-            >Configure embeddings to use <output for="embeddings"></output> and ranking
-            to use <output for="ranking"></output>, both with
-            <output for="priority"></output> scheduling priority. Record these example
-            settings.</lf-playground-output
-          >
-        </lf-playground>
-      </lf-group>
-      <section id="explore-section">
-        <h2>Explore states without an obligation</h2>
-        <p>
-          An <code>explore</code> playground omits Submit, Reset, and
-          <code>lf-playground-output</code> so a reader can compare states without
-          recording a choice.
-        </p>
-        <lf-playground id="preview-explore" explore>
-          <form method="dialog" id="explore-scene">
-            <fieldset id="explore-surface">
-              <legend>Surface</legend>
-              <label id="explore-surface-card"
-                ><input type="radio" name="surface" value="card" checked /> Card</label
-              ><label id="explore-surface-paper"
-                ><input type="radio" name="surface" value="paper" /> Paper</label
+
+          <form method="dialog" id="focus-scene">
+            <fieldset id="scene-axis">
+              <legend>Scene</legend>
+              <label id="scene-button"
+                ><input type="radio" name="scene" value="button" checked />
+                Button</label
+              ><label id="scene-input"
+                ><input type="radio" name="scene" value="input" /> Text input</label
+              ><label id="scene-card"
+                ><input type="radio" name="scene" value="card" /> Selectable card</label
+              ><label id="scene-toolbar"
+                ><input type="radio" name="scene" value="toolbar" /> Toolbar row</label
+              >
+            </fieldset>
+
+            <fieldset id="palette-axis">
+              <legend>Palette</legend>
+              <label id="palette-light"
+                ><input type="radio" name="palette" value="light" checked />
+                Light</label
+              ><label id="palette-dark"
+                ><input type="radio" name="palette" value="dark" /> Dark</label
               >
             </fieldset>
           </form>
-          <div id="explore-stage">
-            <p>
-              Active surface: <output for="surface">card</output>. Switch options above
-              to update <code>data-lf-playground-field-surface</code> locally.
-            </p>
+
+          <div class="fi-stage" id="focus-stage">
+            <div class="fi-panes">
+              <div class="fi-pane fi-today">
+                <div class="fi-pane-head">
+                  <strong>Today</strong>
+                  <span>2px solid outline</span>
+                </div>
+                <div class="fi-scene-stack" aria-hidden="true">
+                  <div class="fi-scene" data-scene="button">
+                    <span class="fi-mock-btn fi-focused">Deploy release</span>
+                    <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
+                  </div>
+                  <div class="fi-scene" data-scene="input">
+                    <div class="fi-mock-input fi-focused">
+                      checkout-service <span>Filter</span>
+                    </div>
+                  </div>
+                  <div class="fi-scene" data-scene="card">
+                    <div class="fi-mock-card fi-focused">
+                      <strong>Rollout phase 2</strong>
+                      <small>18 checks passed · 2m ago</small>
+                    </div>
+                  </div>
+                  <div class="fi-scene" data-scene="toolbar">
+                    <div class="fi-mock-toolbar">
+                      <span class="fi-mock-tool">Overview</span>
+                      <span class="fi-mock-tool fi-focused">Metrics</span>
+                      <span class="fi-mock-tool">Logs</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fi-pane fi-candidate">
+                <div class="fi-pane-head">
+                  <strong>Candidate</strong>
+                  <span>Live from Choice</span>
+                </div>
+                <div class="fi-scene-stack" aria-hidden="true">
+                  <div class="fi-scene" data-scene="button">
+                    <span class="fi-mock-btn fi-focused">Deploy release</span>
+                    <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
+                  </div>
+                  <div class="fi-scene" data-scene="input">
+                    <div class="fi-mock-input fi-focused">
+                      checkout-service <span>Filter</span>
+                    </div>
+                  </div>
+                  <div class="fi-scene" data-scene="card">
+                    <div class="fi-mock-card fi-focused">
+                      <strong>Rollout phase 2</strong>
+                      <small>18 checks passed · 2m ago</small>
+                    </div>
+                  </div>
+                  <div class="fi-scene" data-scene="toolbar">
+                    <div class="fi-mock-toolbar">
+                      <span class="fi-mock-tool">Overview</span>
+                      <span class="fi-mock-tool fi-focused">Metrics</span>
+                      <span class="fi-mock-tool">Logs</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fi-caption-stack" aria-live="polite">
+              <div class="fi-caption-item" data-for="soft-ring">
+                <strong>Soft ring:</strong> replaces the harsh 2px solid outline with a
+                translucent 3px accent halo and matched border (3 CSS lines).
+              </div>
+              <div class="fi-caption-item" data-for="solid-ink">
+                <strong>Crisp solid:</strong> keeps a high-contrast 2px accent ring
+                paired with a subtle tinted fill for quick keyboard scanning (2 CSS
+                lines).
+              </div>
+              <div class="fi-caption-item" data-for="brackets">
+                <strong>Corner brackets:</strong> frames the four corners outside the
+                control edge so existing card borders stay crisp (10 CSS lines).
+              </div>
+              <div class="fi-caption-item" data-for="underline">
+                <strong>Ink bar:</strong> drops the outer ring for an inset bottom
+                accent bar and soft wash, keeping dense toolbars visually calm (4 CSS
+                lines).
+              </div>
+            </div>
+          </div>
+
+          <lf-playground-output
+            >Apply the <output for="model"></output> focus indicator with
+            <output for="offset"></output> offset and
+            <output for="accent"></output> accent across interactive
+            controls.</lf-playground-output
+          >
+        </lf-playground>
+      </lf-group>
+
+      <section id="explore-section">
+        <h2>Explore responsive states without an obligation</h2>
+        <p>
+          Adding <code>explore</code> omits Submit, Reset, and
+          <code>lf-playground-output</code> so readers can inspect states and smooth CSS
+          transitions without adding an On Me item.
+        </p>
+
+        <lf-playground id="explore-layout" explore data-width="available">
+          <form method="dialog" id="explore-controls">
+            <fieldset id="explore-outline">
+              <legend>Outline style</legend>
+              <label id="explore-outline-inflow"
+                ><input type="radio" name="outline" value="inflow" checked /> Inline
+                disclosure</label
+              ><label id="explore-outline-stickybar"
+                ><input type="radio" name="outline" value="stickybar" /> Sticky top
+                bar</label
+              ><label id="explore-outline-ticks"
+                ><input type="radio" name="outline" value="ticks" /> Gutter ticks</label
+              >
+            </fieldset>
+
+            <fieldset id="explore-viewport">
+              <legend>Viewport</legend>
+              <label id="explore-viewport-desktop"
+                ><input type="radio" name="viewport" value="desktop" checked /> Desktop
+                (100%)</label
+              ><label id="explore-viewport-sidecar"
+                ><input type="radio" name="viewport" value="sidecar" /> Sidecar
+                (620px)</label
+              ><label id="explore-viewport-phone"
+                ><input type="radio" name="viewport" value="phone" /> Phone
+                (360px)</label
+              >
+            </fieldset>
+          </form>
+
+          <div class="ex-window" id="explore-stage" aria-hidden="true">
+            <div class="ex-topbar">
+              <strong>Sections · Rollout plan</strong>
+              <span>4 sections ▾</span>
+            </div>
+            <div class="ex-body">
+              <div class="ex-ticks">
+                <span class="ex-tick" data-current></span>
+                <span class="ex-tick"></span>
+                <span class="ex-tick"></span>
+                <span class="ex-tick"></span>
+              </div>
+              <div class="ex-doc">
+                <div class="ex-disclosure">▸ On this page (4 sections)</div>
+                <h3>Move payments to the new primary</h3>
+                <p>
+                  Switch the viewport width above to watch the simulated frame animate
+                  via
+                  <code>transition: max-width var(--lf-motion-mark)</code> with zero
+                  JavaScript.
+                </p>
+                <div class="ex-wide-box">
+                  Wide comparison table / available breakout stays clear of gutter
+                  ticks.
+                </div>
+              </div>
+            </div>
           </div>
         </lf-playground>
       </section>

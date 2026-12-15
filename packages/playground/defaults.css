@@ -39,8 +39,8 @@ lf-playground > :where(:not(form.lf-playground-form)) {
   min-inline-size: 0;
 }
 
-/* Detached neutral Preview/Scene bar (`<form method="dialog">`), shared by top bar and
- * rail layouts. */
+/* Neutral Preview/Scene bar (`<form method="dialog">`), shared by top bar and rail
+ * layouts. */
 lf-playground > form[method="dialog" i] {
   display: flex;
   flex-wrap: wrap;
@@ -81,46 +81,69 @@ lf-playground:not([controls="rail"]) {
   gap: var(--lf-sp-3) 0;
 
   /* Frame top-bar playgrounds inside one outer card shell whenever Leaf draws top
-   * controls or presets, with no `overflow: hidden` so sticky bars still stick and
-   * stage-only card grids stay frameless. */
+   * controls or presets: full-bleed control bands sit at the top above a crisp
+   * `--lf-border` boundary, demarcating the recessed `--lf-field` stage canvas below.
+   * No `overflow: hidden` so sticky Choice bars still stick, and stage-only card grids
+   * without top controls stay frameless. */
   &:has(> aside, > form[method="dialog" i], > header.lf-playground-presets) {
-    --lf-ground: var(--lf-card);
-    padding: var(--lf-sp-3);
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r-l);
+    --lf-ground: var(--lf-field);
+    --lf-playground-pad: var(--lf-sp-4);
+    --lf-playground-stage-gap: var(--lf-sp-4);
+    gap: 0;
+    padding: 0 var(--lf-playground-pad) var(--lf-playground-pad);
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
     background: var(--lf-ground);
   }
 
-  & > form[method="dialog" i] {
-    order: 1;
-    flex: 1 0 100%;
-  }
-
   & > header.lf-playground-presets {
-    order: 2;
-    flex: 1 0 100%;
+    order: 1;
+    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
+    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--lf-sp-2) var(--lf-sp-3);
+    padding: 9px var(--lf-playground-pad, 12px);
+    --lf-ground: var(--lf-card);
+    background: var(--lf-ground);
+    border-start-start-radius: var(--lf-r-in);
+    border-start-end-radius: var(--lf-r-in);
+    border-block-end: 1px solid var(--lf-rule);
+    --lf-holds-edge: 1;
+  }
+
+  &:not(:has(> aside)):not(:has(> form[method="dialog" i]))
+    > header.lf-playground-presets {
+    border-block-end-color: var(--lf-border);
   }
 
   /* Accent-tinted Choice bar (`<aside>`). Absent on stage-card picks so no empty header
    * box appears. */
   & > aside {
-    order: 3;
-    flex: 1 0 100%;
+    order: 2;
+    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
+    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     align-content: start;
     gap: var(--lf-sp-2) 14px;
-    padding: 9px 12px;
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 36%, var(--lf-card));
+    padding: 10px var(--lf-playground-pad, 12px);
+    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
     background: var(--lf-ground);
-    border: 1px solid var(--lf-playground-choice-border);
-    border-radius: var(--lf-r);
+    border-block-end: 1px solid var(--lf-playground-choice-border);
     --lf-holds-edge: 1;
+  }
+
+  &:not(:has(> header.lf-playground-presets)) > aside {
+    border-start-start-radius: var(--lf-r-in);
+    border-start-end-radius: var(--lf-r-in);
+  }
+
+  &:not(:has(> footer.lf-playground-actions)):not(:has(> form[method="dialog" i]))
+    > aside {
+    border-block-end-color: var(--lf-border);
   }
 
   & > aside::before {
@@ -130,13 +153,47 @@ lf-playground:not([controls="rail"]) {
   }
 
   & > footer.lf-playground-actions {
-    order: 4;
+    order: 3;
     flex: 1 0 100%;
     justify-content: flex-end;
   }
 
+  &:has(> aside) > footer.lf-playground-actions {
+    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
+    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
+    padding: 8px var(--lf-playground-pad, 12px);
+    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
+    background: var(--lf-ground);
+    border-block-end: 1px solid var(--lf-border);
+    --lf-holds-edge: 1;
+  }
+
+  &:has(> aside):has(> form[method="dialog" i]) > footer.lf-playground-actions {
+    border-block-end-color: var(--lf-playground-choice-border);
+  }
+
   &:not(:has(> aside)) > footer.lf-playground-actions {
     order: 6;
+    margin-block-start: var(--lf-sp-3);
+  }
+
+  /* Preview/State bar sits directly on the lip of the stage below Choice/Presets,
+   * ending the control deck with a crisp full-bleed `--lf-border` rule. */
+  & > form[method="dialog" i] {
+    order: 4;
+    flex: 1 0 calc(100% + var(--lf-playground-pad, 0px) * 2);
+    margin-inline: calc(var(--lf-playground-pad, 0px) * -1);
+    padding: 9px var(--lf-playground-pad, 12px);
+    --lf-ground: var(--lf-card);
+    background: var(--lf-ground);
+    border-block-end: 1px solid var(--lf-border);
+    --lf-holds-edge: 1;
+  }
+
+  &:not(:has(> aside)):not(:has(> header.lf-playground-presets))
+    > form[method="dialog" i] {
+    border-start-start-radius: var(--lf-r-in);
+    border-start-end-radius: var(--lf-r-in);
   }
 
   &
@@ -152,7 +209,7 @@ lf-playground:not([controls="rail"]) {
     ) {
     order: 5;
     flex: 1 0 100%;
-    margin-block: 0;
+    margin-block: var(--lf-playground-stage-gap, 0px) 0;
     isolation: isolate;
     --lf-top: calc(
       var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
@@ -173,18 +230,32 @@ lf-playground:not([controls="rail"]) {
   }
 
   @container lf-playground (width >= 34rem) {
-    /* Dock actions on the right of `<aside>` inside the same accent-bordered Choice bar
+    /* Force a flex line break after the side-by-side Choice + Actions row so a
+     * max-width-bounded stage child (such as `<p>` in a wide workspace) never shares
+     * that row. */
+    &:has(> aside):has(> footer.lf-playground-actions)::after {
+      content: "";
+      order: 3;
+      flex: 1 0 100%;
+      block-size: 0;
+    }
+
+    /* Dock actions on the right of `<aside>` inside the same edge-to-edge Choice band
      * so both stick together across tall stages. */
     &:has(> aside):has(> footer.lf-playground-actions) > aside {
       flex: 1 1 0%;
-      border-inline-end: 0;
+      margin-inline-end: 0;
       border-start-end-radius: 0;
-      border-end-end-radius: 0;
+    }
+
+    &:has(> aside):not(:has(> form[method="dialog" i])) > aside {
+      border-block-end-color: var(--lf-border);
     }
 
     &:has(> aside) > footer.lf-playground-actions {
       flex: 0 0 auto;
       align-self: stretch;
+      margin-inline-start: 0;
       display: grid;
       grid-template-columns: 1fr auto auto;
       align-content: center;
@@ -192,15 +263,19 @@ lf-playground:not([controls="rail"]) {
       justify-items: end;
       align-items: center;
       gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
-      padding: 9px 12px 9px 14px;
-      --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 36%, var(--lf-card));
+      padding: 10px var(--lf-playground-pad, 12px) 10px 14px;
+      --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
       background: var(--lf-ground);
-      border: 1px solid var(--lf-playground-choice-border);
-      border-inline-start: 0;
-      border-start-start-radius: 0;
-      border-end-start-radius: 0;
-      border-start-end-radius: var(--lf-r);
-      border-end-end-radius: var(--lf-r);
+      border-block-end: 1px solid var(--lf-border);
+    }
+
+    &:has(> aside):not(:has(> header.lf-playground-presets))
+      > footer.lf-playground-actions {
+      border-start-end-radius: var(--lf-r-in);
+    }
+
+    &:has(> aside):has(> form[method="dialog" i]) > footer.lf-playground-actions {
+      border-block-end-color: var(--lf-playground-choice-border);
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-submit {
@@ -838,6 +913,18 @@ lf-playground[controls="rail"] {
       white-space: nowrap;
     }
   }
+  @media print, (hover: none) {
+    :where(:scope fieldset > label:has(> input[type="radio"]):has(> small)) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 11px;
+    }
+    :where(:scope fieldset > label:has(> input[type="radio"])) > small {
+      font: var(--lf-font-small);
+      color: var(--lf-muted);
+    }
+  }
   @media (hover: hover) {
     :where(:scope fieldset > label:has(> input[type="radio"]:not(:checked))):hover,
     :where(:scope button[aria-pressed="false"]):hover {
@@ -901,6 +988,28 @@ lf-playground[controls="rail"] {
 lf-playground-preset {
   display: inline-flex;
   justify-self: start;
+}
+
+lf-playground-preset > .lf-playground-preset {
+  padding: 3px 10px;
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r-s);
+  background: var(--lf-field);
+  color: var(--lf-ink-2);
+  font: var(--lf-font-choice);
+}
+
+@media (hover: hover) {
+  lf-playground-preset > .lf-playground-preset:hover {
+    border-color: var(--lf-accent);
+    color: var(--lf-ink);
+  }
+}
+
+lf-playground-preset > .lf-playground-preset[aria-pressed="true"] {
+  border-color: var(--lf-accent);
+  background: var(--lf-accent-tint);
+  color: var(--lf-accent);
 }
 
 lf-playground-setting {

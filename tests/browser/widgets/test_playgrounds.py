@@ -2165,7 +2165,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     submit_box = submit.bounding_box()
     cutoff_box = playground.locator("#tb-cutoff").bounding_box()
     assert head_box["width"] + actions_box["width"] == pytest.approx(
-        preview_box["width"], abs=2
+        pg_box["width"] - 2, abs=2
     )
     assert head_box["y"] == pytest.approx(actions_box["y"], abs=1)
     assert head_box["y"] + head_box["height"] <= preview_box["y"]
@@ -2175,13 +2175,14 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     )
     assert submit_box["x"] >= cutoff_box["x"] + cutoff_box["width"]
 
-    # `<form method="dialog">` stays a full-width Preview bar inside the outer playground
-    # shell, above the Choice bar, with neutral selected capsules distinct from submitted
-    # options' accent capsules and zero width shift on toggle.
+    # `<form method="dialog">` spans the full inner card width right on the lip of the
+    # stage (below the Choice band, above the inset stage well) with neutral selected
+    # capsules distinct from submitted options' accent capsules and zero width shift.
     assert playground.evaluate("node => getComputedStyle(node).borderTopWidth") == "1px"
-    assert lens_box["width"] == pytest.approx(preview_box["width"], abs=2)
-    assert lens_box["x"] > pg_box["x"]
-    assert lens_box["y"] + lens_box["height"] <= head_box["y"] - 2
+    assert lens_box["width"] == pytest.approx(pg_box["width"] - 2, abs=2)
+    assert head_box["y"] + head_box["height"] <= lens_box["y"] + 1
+    assert lens_box["y"] + lens_box["height"] <= preview_box["y"] - 2
+    assert preview_box["x"] > pg_box["x"] + 8
     assert choice_head.evaluate("node => node.scrollWidth <= node.clientWidth")
 
     for legend_sel, first_sel in (
@@ -2357,36 +2358,42 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
     page = open_page(clocked(browser), serve(named_source("playground")))
     resized(page, 1280, 720)
     tip = page.locator(PREVIEW)
-    normal, high = page.locator("#priority-normal"), page.locator("#priority-high")
-    high_words = "Starts ahead of normal jobs, at twice the base rate."
-    expect(high.locator("small")).to_have_css("clip-path", "inset(50%)")
-    expect(high).to_have_css("text-decoration-line", "underline")
-    expect(page.get_by_role("radio", name=f"High {high_words}")).to_have_count(1)
+    soft = page.locator("#focus-model-soft")
+    solid = page.locator("#focus-model-solid")
+    soft_words = "Translucent 3px halo; lowest visual weight (3 CSS lines)."
+    solid_words = (
+        "2px solid accent outline with subtle fill; highest contrast (2 CSS lines)."
+    )
+    expect(solid.locator("small")).to_have_css("clip-path", "inset(50%)")
+    expect(solid).to_have_css("text-decoration-line", "underline")
+    expect(page.get_by_role("radio", name=f"Crisp solid {solid_words}")).to_have_count(
+        1
+    )
 
-    high.hover()
+    solid.hover()
     dwelt(page)
-    expect(tip).to_have_text(high_words)
-    option = high.bounding_box()
+    expect(tip).to_have_text(solid_words)
+    option = solid.bounding_box()
     assert tip.bounding_box()["y"] >= option["y"] + option["height"]
     tip.hover()
     dwelt(page)
-    expect(tip).to_have_text(high_words)
-    normal.hover()
-    expect(tip).to_have_text("Waits for free accelerators, at the base rate.")
+    expect(tip).to_have_text(solid_words)
+    soft.hover()
+    expect(tip).to_have_text(soft_words)
 
-    high.click()
-    expect(high.locator("input")).to_be_checked()
+    solid.click()
+    expect(solid.locator("input")).to_be_checked()
     expect(tip).to_have_count(0)
 
     page.mouse.move(0, 0)
     dwelt(page)
-    page.locator("#job-configuration .lf-playground-reset").focus()
+    page.locator("#focus-offset-tight input").focus()
     page.keyboard.press("Shift+Tab")
-    expect(high.locator("input")).to_be_focused()
-    expect(tip).to_have_text(high_words)
+    expect(solid.locator("input")).to_be_focused()
+    expect(tip).to_have_text(solid_words)
     page.keyboard.press("ArrowLeft")
-    expect(normal.locator("input")).to_be_checked()
-    expect(tip).to_have_text("Waits for free accelerators, at the base rate.")
+    expect(soft.locator("input")).to_be_checked()
+    expect(tip).to_have_text(soft_words)
     page.keyboard.press("Escape")
     expect(tip).to_have_count(0)
 

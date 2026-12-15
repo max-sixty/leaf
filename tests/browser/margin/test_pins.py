@@ -11,7 +11,6 @@ from render_cases_interaction import PANEL_PAGE
 from render_harness import (
     CHROME_ROOT,
     PANEL,
-    consume_browser_errors,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -645,16 +644,26 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
             else:
                 if arrival == "jump":
                     page.mouse.move(old["seat"]["left"] + old["seat"]["width"] / 2, 220)
-                # The page hears a script's jump at the next rendering update, so the
-                # seat is read in that update's frame callback, before it paints.
+                # The page hears a script's jump in the next rendering update's scroll
+                # step and schedules layout for that same frame's callbacks, before paint.
                 read = marker.evaluate(
                     f"""async (marker, {{id, top}}) => {{
+                      let sameFrame;
                       if (id === 'focus') marker.focus({{preventScroll: true}});
                       else {{
+                        let frame;
+                        requestAnimationFrame((time) => {{ frame = time; }});
                         scrollTo({{top, behavior: 'instant'}});
-                        await new Promise((done) => requestAnimationFrame(done));
+                        const afterLayout = await new Promise((done) =>
+                          document.addEventListener(
+                            'scroll',
+                            () => requestAnimationFrame(done),
+                            {{once: true}},
+                          ),
+                        );
+                        sameFrame = afterLayout === frame;
                       }}
-                      return ({read_seat})(marker, id);
+                      return {{...({read_seat})(marker, id), sameFrame}};
                     }}""",
                     {
                         "id": arrival,
@@ -670,12 +679,8 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
                 assert read["focused"] and read["scroll"] == old["scroll"], read
             else:
                 assert read["pressable"], read
-            if arrival == "wheel" and engine == "firefox_browser" and page.lf_errors:
-                # Gecko flags the positioning writes when the wheel brings a stale
-                # seat into reach. The geometry above checks the resulting placement.
-                consume_browser_errors(
-                    page, "This site appears to use a scroll-linked positioning effect."
-                )
+                if arrival == "jump":
+                    assert read["sameFrame"], read
 
 
 # A widget that draws in a shadow root of its own, its words shown through the root's slot.

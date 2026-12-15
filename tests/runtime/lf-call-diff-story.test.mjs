@@ -7,13 +7,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Navigate } from "/runtime/effect-widget.js";
+import { Announce, Kept, Navigate } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
-import { watchNativeContent } from "/runtime/records/native-content.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
 
@@ -87,14 +86,21 @@ const mountCallDiff = (id, source) => {
   };
 };
 
-test("the fold Expand all or Collapse all made is announced", () => {
+test("the fold Expand all or Collapse all made is announced and kept", () => {
   story((s) => {
-    s.send(CallDiffMessage.Folded({ open: false }))
-      .expectExact(Announce.make({ words: "Collapsed all call trees" }))
-      .resolve(Announce, Component.noop);
-    s.send(CallDiffMessage.Folded({ open: true }))
-      .expectExact(Announce.make({ words: "Expanded all call trees" }))
-      .resolve(Announce, Component.noop);
+    const allClosed = Kept.set(
+      { id: "calls", name: "closed", scope: undefined },
+      s.model.capture.groups.map(({ root }) => root.key),
+    );
+    const allOpen = Kept.set({ id: "calls", name: "closed", scope: undefined }, []);
+    s.send(CallDiffMessage.ClickedToggleAll())
+      .expectExact(Announce.make({ words: "Collapsed all call trees" }), allClosed)
+      .resolve(Announce, Component.noop)
+      .resolve(allClosed, Component.noop);
+    s.send(CallDiffMessage.ClickedToggleAll())
+      .expectExact(Announce.make({ words: "Expanded all call trees" }), allOpen)
+      .resolve(Announce, Component.noop)
+      .resolve(allOpen, Component.noop);
   });
 });
 
@@ -132,8 +138,10 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
     ]);
   try {
     assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
-    // The reader folds one root, and presses before the browser's `toggle` arrives.
     roots()[0].open = false;
+    roots()[0].dispatchEvent(new Event("toggle"));
+    await drawSettled();
+    assert.equal(control().getAttribute("aria-label"), "Expand all 2 call trees");
     control().click();
     await drawSettled();
     assert.deepEqual(
@@ -151,12 +159,11 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
   } finally {
     mounted.tree.close();
     mounted.host.remove();
+    sessionStorage.clear();
   }
 });
 
 test("a root the reader closed stays closed when the element leaves and comes back", async () => {
-  // Leaf keeps a keyed fold from the arrival watch its runtime starts.
-  watchNativeContent();
   adoptCallDiff();
   await setCallData("returning-source", value);
   let mounted = mountCallDiff("returning-calls", "returning-source");
@@ -168,6 +175,7 @@ test("a root the reader closed stays closed when the element leaves and comes ba
   try {
     const [first] = roots();
     first.open = false;
+    first.dispatchEvent(new Event("toggle"));
     await drawSettled();
     // A thread view that closes takes the element away; one that opens again, in a
     // later task, mounts the widget back, and its root draws anew.
@@ -210,6 +218,7 @@ test("a root the reader closed stays closed when the element leaves and comes ba
   } finally {
     mounted.tree.close();
     mounted.host.remove();
+    sessionStorage.clear();
   }
 });
 

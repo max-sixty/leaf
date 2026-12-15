@@ -8,9 +8,9 @@
  * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting obligations:
  *   the blocks the page breaks into, which of them Skim keeps, and the runs it folds.
  *   `DialReading` reads what in the dial asks the user something, and derives the plan
- *   for it as it stands, with each depth's time from the words and pictures its blocks
- *   show; at Skim the view plans again over the questions it snapshotted as it turned
- *   there, so a question answered at Skim stays in view until the reader turns the dial.
+ *   for it as it stands (or for the questions snapshotted on turning to Skim, so a
+ *   question answered at Skim stays in view until the reader turns the dial), with each
+ *   depth's time from the words and pictures its blocks show.
  * - At Skim, folded blocks receive `data-lf-dial-folded` and `hidden="until-found"`, a
  *   `beforematch` on any of them opens its whole gap, and `.lf-dial-more` buttons render
  *   inline after each gap's last block in its box. At Everything (`all`),
@@ -21,18 +21,21 @@
  *   in the Model (`turn`) that `DialPage` follows: it reads the place being read and
  *   where each drawn block stands, and tells `update` to make the turn, which records
  *   it as `turned`. Once its args show the turn made, which the draw that commits it
- *   delivers, the Mount puts the place back (`holdPlace`) and glides the blocks. */
+ *   delivers, the Mount puts the place back (`holdPlace`) and glides the blocks.
+ *
+ * Rejected simpler alternatives (maintainer decision):
+ * - Replacing the hanging miniature wireframe sheets with plain buttons, or dropping the
+ *   FLIP `glide()`, was rejected: both are deliberate parts of the dial's UX (sheets
+ *   align via CSS Anchor Positioning). Revisit `glide()` if CSS view-transitions or
+ *   layout animations handle multi-block folds cleanly. */
 import {
   Atom,
   Command,
-  Component,
   Effect,
   Html,
   HtmlSubscription,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -53,13 +56,12 @@ import {
   holdPlace,
   motion,
   phrasing,
-  readAtom,
+
   readObligations,
   shownWindow,
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -136,11 +138,19 @@ const rowsOf = (bars                ) => bars.reduce((sum, bar) => sum + bar.row
 
 
 
-const dialKeyFor = (props                   )          => ({
+
+const dialKeyFor = (
+  model                                                                            ,
+  props                   ,
+)          => ({
   id: props.id ?? props.attrs?.id ?? "",
   scope: props.scope ?? "",
   children: props.children ?? EMPTY_CHILDREN,
+  skimAwaiting: model.depth === "skim" ? model.skimAwaiting : null,
 });
+
+const sameKeys = (a                   , b                   ) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 function collectAskingKeys(
   get                 ,
@@ -199,8 +209,12 @@ export const DialReading = UiAtom.family(
   Atom.family((key         ) =>
     Atom.make((get)                   => {
       const { phase, awaiting } = awaitingIn(get, key);
-      const plan = planSkim(key.children, new Set(awaiting), key.id);
-      return { phase, awaiting, plan, sizes: sizesOf(plan) };
+      const standing = planSkim(key.children, new Set(awaiting), key.id);
+      const plan =
+        key.skimAwaiting && !sameKeys(key.skimAwaiting, awaiting)
+          ? planSkim(key.children, new Set(key.skimAwaiting), key.id)
+          : standing;
+      return { phase, awaiting, plan, sizes: sizesOf(standing) };
     }),
   ),
   { name: "Dial.reading" },
@@ -290,9 +304,22 @@ const outermostSourceHeadingNames = (blocks                          )          
 
 const gapPrefixOf = (dialId        ) => `${encodeURIComponent(dialId)}:`;
 
+const DialRun = Schema.Struct({
+  token: Schema.String,
+  after: Schema.NullOr(Schema.String),
+  first: Schema.String,
+});
+const DialLayout = Schema.Struct({
+  blocks: Schema.Array(Schema.String),
+  entered: Schema.Array(Schema.String),
+  runs: Schema.Array(DialRun),
+});
+
+
 /** Skim's plan of the governed children: the blocks they break into, in order, which of
  *  them Skim keeps (`kept`), the boxes laid out in place to reach them (`entered`), the
- *  runs it folds, and the authored-closed disclosures Everything opens. */
+ *  runs it folds, the authored-closed disclosures Everything opens, and the plain key
+ *  layout `DialPage` matches against drawn nodes. */
 
 
 
@@ -302,10 +329,6 @@ const gapPrefixOf = (dialId        ) => `${encodeURIComponent(dialId)}:`;
 
 
 
-const SkimPlanRef = strictRef          (
-  (value)                    =>
-    typeof value === "object" && value !== null && "blocks" in value,
-);
 
 export function planSkim(
   children                       ,
@@ -444,6 +467,15 @@ export function planSkim(
     runs,
     closedDetails,
     parentOf,
+    layout: {
+      blocks: blocks.map((block) => block.key),
+      entered: [...entered].map((node) => node.key),
+      runs: runs.map((run) => ({
+        token: run.token,
+        after: run.after?.key ?? null,
+        first: run.blocks[0] .key,
+      })),
+    },
   };
 }
 
@@ -544,32 +576,34 @@ function sizesOf({ blocks, kept }          )        {
 // own blocks, never a box around a kept one.
 const shown = (block         ) => block.isConnected && !block.hasAttribute(FOLDED);
 
+
+
 function positions(blocks                    ) {
   const { top, bottom } = shownWindow();
   const span = bottom - top;
-  const at = new Map                 ();
+  const at = new Map                    ();
   for (const block of blocks) {
     if (at.size >= MOVING) break;
     if (!shown(block)) continue;
     const box = block.getBoundingClientRect();
-    if (box.bottom > top - span && box.top < bottom + span) at.set(block, box.top);
+    if (box.bottom > top - span && box.top < bottom + span)
+      at.set(block, { top: box.top, bottom: box.bottom });
   }
   return at;
 }
 
-function glide(blocks                    , before                      ) {
+function glide(blocks                    , before                                 ) {
   const duration = motionTime("--lf-motion-fold");
   const window = shownWindow();
-  for (const [node, top] of positions(blocks)) {
-    const box = node.getBoundingClientRect();
+  for (const [node, box] of positions(blocks)) {
     if (box.bottom < window.top || box.top > window.bottom) continue;
-    const was = before.get(node);
+    const was = before.get(node)?.top;
     if (was === undefined) motion(node, [{ opacity: 0 }, { opacity: 1 }], duration);
-    else if (Math.abs(was - top) >= 1)
+    else if (Math.abs(was - box.top) >= 1)
       motion(
         node,
         [
-          { translate: `0 ${was - top}px`, overflowAnchor: "none" },
+          { translate: `0 ${was - box.top}px`, overflowAnchor: "none" },
           { translate: "0 0", overflowAnchor: "none" },
         ],
         duration,
@@ -577,17 +611,18 @@ function glide(blocks                    , before                      ) {
   }
 }
 
-// The drawn element of each of `plan`'s blocks, by the Source it was drawn from, found
-// through the boxes the plan enters.
-function drawnBlocks(host         , plan          )                              {
-  const drawn = new Map                        ();
-  const blocks = new Set(plan.blocks);
+// The drawn element of each block in `layout`, by the Source key it was drawn from,
+// found through the boxes the plan enters.
+function drawnBlocks(host         , layout            )                       {
+  const drawn = new Map                 ();
+  const blocks = new Set(layout.blocks);
+  const entered = new Set(layout.entered);
   const visit = (box         ) => {
     for (const child of box.children) {
       const source = drawnFrom(child);
       if (!source) continue;
-      if (blocks.has(source)) drawn.set(source, child);
-      else if (plan.entered.has(source)) visit(child);
+      if (blocks.has(source.key)) drawn.set(source.key, child);
+      else if (entered.has(source.key)) visit(child);
     }
   };
   visit(host);
@@ -598,20 +633,20 @@ function drawnBlocks(host         , plan          )                             
 // it back once the turn has drawn: the place being read, held with each folded block's
 // run standing for it (the kept block before the run, else the dial), and each block
 // gliding from where it stood. A gap's press moves focus to the gap's first block.
-function prepareTurn(host             , plan          , turn      )             {
-  const drawn = drawnBlocks(host, plan);
+function prepareTurn(host             , layout            , turn      )             {
+  const drawn = drawnBlocks(host, layout);
   const blocks = [...drawn.values()];
   const before = positions(blocks);
   if (turn._tag === "Gap") {
-    const run = plan.runs.find(({ token }) => token === turn.gap);
-    const first = run && drawn.get(run.blocks[0] );
+    const run = layout.runs.find(({ token }) => token === turn.gap);
+    const first = run && drawn.get(run.first);
     return () => {
       if (first instanceof HTMLElement) focusDestination(first, "return");
       glide(blocks, before);
     };
   }
   const standIns = new Map                 ();
-  for (const run of plan.runs)
+  for (const run of layout.runs)
     standIns.set(run.token, (run.after && drawn.get(run.after)) || host);
   const hold = holdPlace(host, (node) => {
     const token = node.closest(`[${FOLDED}]`)?.getAttribute(FOLDED);
@@ -623,16 +658,10 @@ function prepareTurn(host             , plan          , turn      )             
   };
 }
 
-const BarRef = Html.ref("Dial.bar", "div");
-const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
-
 // ---------------------------------------------------------------------------
 // Messages & Commands
 // ---------------------------------------------------------------------------
 
-const Column = Schema.Struct({ left: Schema.Number, width: Schema.Number });
-const emptyColumn = { left: 0, width: 0 };
-const Preview = Schema.Struct({ depth: Depth, columns: Schema.Array(Column) });
 // A turn `DialPage` makes once it has read the page: to a depth, or opening a gap. Each
 // new `seq` is a new turn; one the Mount hasn't reached gives way to a newer one.
 const Turn = Schema.Union([
@@ -651,7 +680,7 @@ const DialMessage = UiSchema.TaggedEnum({
   GapOpened: { seq: Schema.Number, gap: Schema.String },
   Pointed: { depth: Depth },
   PointedAtOnce: { depth: Depth },
-  Hung: { preview: Preview },
+  Hung: { depth: Depth },
   PointedAway: {},
   Pressed: {},
 });
@@ -661,26 +690,11 @@ const Message = DialMessage;
 // How long a pointer holds still on a depth before its sheets hang, so one crossing the
 // depths hangs none.
 const SETTLE = 80;
-// Hangs the sheets for `depth`, under the depths as they stand now, once a pointer that
-// came onto it has stayed `wait` ms.
+// Waits `SETTLE` ms before hanging the sheets for `depth`.
 const Hang = Command.make(
   "HangDialSheets",
-  { args: { depth: Depth, wait: Schema.Number }, mode: "switch" },
-  ({ depth, wait }) =>
-    Effect.gen(function* () {
-      if (wait) yield* Effect.sleep(wait);
-      const refs = yield* Renderer.Refs;
-      const bar = Option.getOrNull(yield* refs.lookup(BarRef));
-      if (!bar) return Component.noop;
-      const from = bar.getBoundingClientRect().left;
-      const columns                         = [];
-      for (const each of DEPTHS) {
-        const radio = Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(each)));
-        const box = radio?.getBoundingClientRect();
-        columns.push(box ? { left: box.left - from, width: box.width } : emptyColumn);
-      }
-      return Message.Hung({ preview: { depth, columns } });
-    }),
+  { args: { depth: Depth }, mode: "switch" },
+  ({ depth }) => Effect.sleep(SETTLE).pipe(Effect.as(Message.Hung({ depth }))),
 );
 
 const isDepth = Schema.is(Depth);
@@ -691,7 +705,7 @@ const isDepth = Schema.is(Depth);
 
 const DialPage = Mount.makeStream(
   "PresentDialPage",
-  { args: { turn: Turn, turned: Schema.Number, plan: SkimPlanRef } },
+  { args: { turn: Turn, turned: Schema.Number, layout: DialLayout } },
   (host             , _first, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
@@ -713,7 +727,7 @@ const DialPage = Mount.makeStream(
         // The turn the Mount told `update` to make, and what puts the page back once
         // the args show it made.
         let told                                                               = null;
-        yield* Stream.runForEach(changes, ({ turn, turned, plan }) =>
+        yield* Stream.runForEach(changes, ({ turn, turned, layout }) =>
           Effect.sync(() => {
             if (told && turned === told.seq) {
               const { finish } = told;
@@ -721,7 +735,7 @@ const DialPage = Mount.makeStream(
               finish();
             }
             if (turn.seq === turned || turn.seq === told?.seq) return;
-            told = { seq: turn.seq, finish: prepareTurn(host, plan, turn) };
+            told = { seq: turn.seq, finish: prepareTurn(host, layout, turn) };
             send(
               turn._tag === "Gap"
                 ? Message.GapOpened({ seq: turn.seq, gap: turn.gap })
@@ -739,27 +753,20 @@ const DialPage = Mount.makeStream(
 
 const plainClick = ({ button, alt, ctrl, meta, shift }                     ) =>
   button === 0 && !alt && !ctrl && !meta && !shift;
-const sizeHang = (
-  h             ,
-  sizes       ,
-  depth       ,
-  preview                     ,
-) => {
-  const frame = preview.columns[DEPTHS.indexOf(depth)] ?? emptyColumn;
+const sizeHang = (h             , sizes       , depth       , preview       ) => {
   const sheet = rowsOf(sizes.bars[depth]) * ROW + 10;
   return h.span
     .class("lf-dial-hang")
     .style({ "--tall": `${rowsOf(sizes.bars.all) * ROW}px` })
     .children(
-      DEPTHS.map((name, i) => {
-        const { left, width } = preview.columns[i] ?? emptyColumn;
-        return h.span
+      DEPTHS.map((name) =>
+        h.span
           .class("lf-dial-hang-column")
           .key(name)
-          .attr("data-lf-pointed", name === preview.depth ? "" : undefined)
-          .style({ insetInlineStart: `${left}px`, inlineSize: `${width}px` })
+          .attr("data-lf-dial", name)
+          .attr("data-lf-pointed", name === preview ? "" : undefined)
           .on("pointermove", () =>
-            name === preview.depth ? undefined : Message.PointedAtOnce({ depth: name }),
+            name === preview ? undefined : Message.PointedAtOnce({ depth: name }),
           )
           .children(
             h.span
@@ -775,13 +782,12 @@ const sizeHang = (
                     ),
                   ),
               ),
-          );
-      }),
-      h.span.class("lf-dial-hang-frame").style({
-        insetInlineStart: `${frame.left}px`,
-        inlineSize: `${frame.width}px`,
-        "--sheet": `${sheet}px`,
-      }),
+          ),
+      ),
+      h.span
+        .class("lf-dial-hang-frame")
+        .attr("data-lf-dial", depth)
+        .style({ "--sheet": `${sheet}px` }),
     );
 };
 
@@ -899,13 +905,13 @@ const Dial = Html.component({
     turn: Turn,
     // The `seq` of the last turn `update` made.
     turned: Schema.Number,
-    preview: Schema.NullOr(Preview),
+    preview: Schema.NullOr(Depth),
   }),
   message: Message,
   reads: {
     reading: {
       provider: DialReading,
-      select: (_model, props) => dialKeyFor(props),
+      select: (model, props) => dialKeyFor(model, props),
       onChange: () => Message.ReadingChanged(),
     },
   },
@@ -958,21 +964,18 @@ const Dial = Html.component({
       const reading = $.reads.reading;
       const id = $.props.id ?? $.props.attrs?.id ?? "";
       const { preview } = $.model;
-      // The sheets follow the choice while they hang, as an arrow key moves it, and
-      // Hang measures the depths again under it.
+      // The sheets follow the choice while they hang, as an arrow key moves it.
       const next = $.evolve({
         depth,
         openGaps: [],
         skimAwaiting: depth === "skim" ? [...reading.awaiting] : null,
         settledReady: reading.phase === "ready",
         turned: seq,
-        preview: preview && { ...preview, depth },
+        preview: preview ? depth : null,
       });
-      const commands = [
-        ...(id ? [Kept.set({ id, name: "depth", scope: $.props.scope }, depth)] : []),
-        ...(preview ? [Hang.make({ depth, wait: 0 })] : []),
-      ];
-      return commands.length ? next.run(...commands) : next;
+      return id
+        ? next.run(Kept.set({ id, name: "depth", scope: $.props.scope }, depth))
+        : next;
     },
     GapPressed: ($, { gap }) =>
       $.evolve({ turn: { _tag: "Gap", seq: $.model.turn.seq + 1, gap } }),
@@ -989,34 +992,31 @@ const Dial = Html.component({
       }),
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
-      depth === $.model.preview?.depth
+      depth === $.model.preview
         ? $
-        : $.run(Hang.make({ depth, wait: $.model.preview ? 0 : SETTLE })),
-    PointedAtOnce: ($, { depth }) => $.run(Hang.make({ depth, wait: 0 })),
-    Hung: ($, { preview }) => $.evolve({ preview }),
+        : $.model.preview
+          ? $.evolve({ preview: depth }).run(Command.interrupt(Hang))
+          : $.run(Hang.make({ depth })),
+    PointedAtOnce: ($, { depth }) =>
+      $.evolve({ preview: depth }).run(Command.interrupt(Hang)),
+    Hung: ($, { depth }) => $.evolve({ preview: depth }),
     PointedAway: ($) => $.evolve({ preview: null }).run(Command.interrupt(Hang)),
     // A press stops the sheets the pointer was waiting for, and keeps those that hang.
     Pressed: ($) => $.run(Command.interrupt(Hang)),
   },
   view: (h, model) => {
-    const { depth, openGaps, skimAwaiting, turn, turned, preview } = model;
-    const dialId = h.props.id ?? h.props.attrs?.id ?? "";
+    const { depth, openGaps, turn, turned, preview } = model;
     const children = h.props.children ?? EMPTY_CHILDREN;
-    const { plan: standing, sizes } = h.reads.reading;
-    // At Skim the view keeps the questions it snapshotted as it turned there.
-    const plan =
-      depth === "skim" && skimAwaiting
-        ? planSkim(children, new Set(skimAwaiting), dialId)
-        : standing;
+    const { plan, sizes } = h.reads.reading;
     const partial = openGaps.length > 0;
-    const drawing = governed(plan, depth, openGaps, preview?.depth ?? null);
+    const drawing = governed(plan, depth, openGaps, preview);
 
 
     const drawGoverned = (nodes                       )                  => {
       const out                  = [];
       for (const child of nodes) {
         if (typeof child === "string") {
-          out.push(child);
+          out.push(drawSource(h, child));
           continue;
         }
         const attrs = drawing.attrs.get(child);
@@ -1036,7 +1036,6 @@ const Dial = Html.component({
     };
 
     const bar = h.div
-      .ref(BarRef)
       .class("lf-dial-bar")
       .attr("data-lf-gen", "1")
       .attr("data-lf-root-header", "")
@@ -1053,7 +1052,7 @@ const Dial = Html.component({
           onPick: (name) => Message.Chosen({ depth: name }),
           render: (button, name, { checked }) =>
             button
-              .ref(DepthRadioRef.at(name))
+              .attr("data-lf-dial", name)
               .attr(PARTIAL, checked && partial ? "" : undefined)
               .attr("aria-description", PREVIEWS[name])
               .on("pointermove", ({ pointerType }) =>
@@ -1086,7 +1085,7 @@ const Dial = Html.component({
 
     return drawRoot(h, (root) =>
       root
-        .onMount(DialPage({ turn, turned, plan }))
+        .onMount(DialPage({ turn, turned, layout: plan.layout }))
         .children(bar, drawGoverned(children)),
     );
   },

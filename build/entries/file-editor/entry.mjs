@@ -28,7 +28,6 @@ export {
   HighlightStyle,
   StreamLanguage,
   bracketMatching,
-  indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
 export { Tag } from "@lezer/highlight";
@@ -38,9 +37,4 @@ export {
   getOriginalDoc,
   originalDocChangeEffect,
 } from "@codemirror/merge";
-export {
-  autocompletion,
-  closeBrackets,
-  closeBracketsKeymap,
-  completionKeymap,
-} from "@codemirror/autocomplete";
+export { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";

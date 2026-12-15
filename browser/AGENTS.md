@@ -661,11 +661,13 @@ reactive query, a Subscription and a Mount. In Leaf:
   it as one, and the component's header says how a repeated, newer or already-standing
   target behaves (Effect UI's "Who owns the state",
   `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
-- The view draws what its nodes say from props and Model, and leaves Leaf's marks, such
-  as `data-lf-mark`, to Leaf and a native disclosure's fold to the browser. A
-  registration Leaf needs on a node the view drew runs from a Mount on that node
-  (`beforeCommit` where it must precede the draw's focus), as Page Map's `PresentRow`
-  does.
+- The view draws what its nodes say from props and Model, leaving Leaf's marks, such as
+  `data-lf-mark`, to Leaf. A native disclosure's fold is the browser's, and
+  `data-lf-open-key` keeps it for the tab, unless the Model draws from it (as Expand all
+  does): then the view binds it with `.open()`, follows `toggle`, and keeps it with
+  `Kept`. A registration Leaf needs on a node the view drew runs from a Mount on
+  that node (`beforeCommit` where it must precede the draw's focus), as Page Map's
+  `PresentRow` does.
 - The view's handler (`on`), where it has the payload and timing the event needs, or a
   reported key row sends a message and decides nothing else, apart from filtering the
   event and cancelling its default. A widget reports its key rows with `withKeys` and

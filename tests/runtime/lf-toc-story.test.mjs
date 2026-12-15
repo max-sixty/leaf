@@ -18,10 +18,9 @@ import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   EMPTY_TOC_SEARCH,
-  FitMap,
-  FollowPosture,
-  FollowReading,
+  FollowOutline,
   Toc,
+  TocMessage,
   TocOutlineAtom,
   TocSearch,
 } from "../../packages/default/widgets/lf-toc.js";
@@ -122,9 +121,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     const hrefs = ["#title", "#s1", "#s2"];
     const keys = ["start", "#s1", "#s2"];
-    scene.expectMount(FollowReading({ maxLevel: 6, hrefs, keys }));
-    scene.expectMount(FollowPosture());
-    scene.expectMount(FitMap({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
+    scene.expectMount(FollowOutline({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
 
     const markerStates = () =>
       scene
@@ -139,7 +136,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     assert.deepEqual(itemStates(), ["match", "active"]);
 
     // Dropping section 2 off the map rolls its matches and active state up to section 1.
-    scene.mounted(FitMap, [2]);
+    scene.mounted(FollowOutline, TocMessage.Fitted({ offMap: [2] }));
     assert.deepEqual(markerStates(), ["match", "active", undefined]);
     assert.deepEqual(itemStates(), ["active", undefined]);
 

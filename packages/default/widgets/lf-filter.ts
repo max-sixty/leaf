@@ -35,7 +35,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { asSearchField } from "/runtime/widget-api.js";
-import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import {
   offerAttributes,
   pressAttributes,
@@ -48,8 +48,11 @@ import { FilterReport, FilterShare } from "./filter-share.js";
 
 export { FilterShare };
 
+const FilterReports = Schema.Array(FilterReport);
+const sameReports = Schema.toEquivalence(FilterReports);
+
 const ScopeMessage = UiSchema.TaggedEnum({
-  Collected: { reports: Schema.Array(FilterReport) },
+  Collected: { reports: FilterReports },
 });
 
 const FilterScope = Html.component({
@@ -101,7 +104,7 @@ const Message = UiSchema.TaggedEnum({
   ToggleValue: { field: Schema.String, value: Schema.String },
   ClearField: { field: Schema.String },
   Found: { key: Schema.String },
-  Reported: { key: Schema.String, reports: Schema.Array(FilterReport) },
+  Reported: { key: Schema.String, reports: FilterReports },
 });
 type Msg = typeof Message.Type;
 
@@ -285,15 +288,28 @@ const nextHeldHidden = (
   );
 };
 
+const FilterProps = Schema.Struct(widgetProps);
+const FilterModel = Schema.Struct({
+  criteria: Criteria,
+  revealed: Schema.Array(Schema.String),
+  reports: Schema.Record(Schema.String, FilterReports),
+  heldHidden: Schema.NullOr(Schema.Array(Schema.String)),
+});
+type FilterStep = Component.Step<typeof FilterModel.Type, Msg, never> & {
+  readonly props: typeof FilterProps.Type;
+};
+
+const applyCriteria = ($: FilterStep, criteria: Criteria) => {
+  const heldHidden = nextHeldHidden($.props.children, $.model.reports, criteria.state);
+  return $.evolve({ criteria, revealed: [], heldHidden }).run(
+    keptCriteria($.props, criteria),
+  );
+};
+
 const Filter = Html.component({
   name: "FilterWidget",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({
-    criteria: Criteria,
-    revealed: Schema.Array(Schema.String),
-    reports: Schema.Record(Schema.String, Schema.Array(FilterReport)),
-    heldHidden: Schema.NullOr(Schema.Array(Schema.String)),
-  }),
+  props: FilterProps,
+  model: FilterModel,
   message: Message,
 }).make({
   init: ({ props }) => ({
@@ -303,16 +319,7 @@ const Filter = Html.component({
     heldHidden: null,
   }),
   update: {
-    Changed: ($, { criteria }) => {
-      const heldHidden = nextHeldHidden(
-        $.props.children,
-        $.model.reports,
-        criteria.state,
-      );
-      return $.evolve({ criteria, revealed: [], heldHidden }).run(
-        keptCriteria($.props, criteria),
-      );
-    },
+    Changed: ($, { criteria }) => applyCriteria($, criteria),
     ToggleValue: ($, { field, value }) => {
       const prev = $.model.criteria.fields[field] ?? [];
       const nextVals = prev.includes(value)
@@ -323,15 +330,7 @@ const Filter = Html.component({
         [field]: nextVals,
       };
       if (!nextVals.length) delete nextFields[field];
-      const criteria: Criteria = { ...$.model.criteria, fields: nextFields };
-      const heldHidden = nextHeldHidden(
-        $.props.children,
-        $.model.reports,
-        criteria.state,
-      );
-      return $.evolve({ criteria, revealed: [], heldHidden }).run(
-        keptCriteria($.props, criteria),
-      );
+      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
     },
     ClearField: ($, { field }) => {
       if (!$.model.criteria.fields[field]?.length) return $.model;
@@ -339,26 +338,15 @@ const Filter = Html.component({
         ...$.model.criteria.fields,
       };
       delete nextFields[field];
-      const criteria: Criteria = { ...$.model.criteria, fields: nextFields };
-      const heldHidden = nextHeldHidden(
-        $.props.children,
-        $.model.reports,
-        criteria.state,
-      );
-      return $.evolve({ criteria, revealed: [], heldHidden }).run(
-        keptCriteria($.props, criteria),
-      );
+      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
     },
     Found: ($, { key }) =>
       $.model.revealed.includes(key)
         ? $.model
         : $.evolve({ revealed: [...$.model.revealed, key] }),
     Reported: ($, { key, reports }) => {
-      if (
-        key in $.model.reports &&
-        JSON.stringify($.model.reports[key]) === JSON.stringify(reports)
-      )
-        return $.model;
+      const prev = $.model.reports[key];
+      if (prev !== undefined && sameReports(prev, reports)) return $.model;
       const nextReports = { ...$.model.reports, [key]: reports };
       const heldHidden =
         $.model.heldHidden === null
@@ -614,7 +602,7 @@ const Filter = Html.component({
     });
 
     return drawRoot(h, (root) =>
-      root.onMount(Watch()).children(tools, contents(h, renderedChildren)),
+      root.onMount(Watch()).children(tools, renderedChildren),
     );
   },
 });

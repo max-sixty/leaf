@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { Busy, Kept } from "/runtime/effect-widget.js";
+import { Busy, Kept, ShowFailure } from "/runtime/effect-widget.js";
+import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
@@ -134,22 +135,15 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.equal(reads("mask"), "/revised.png");
     story.loaded("reading", reading).loaded("mask", mask);
 
-    // A refused pair is reported as the widget's failure, and nothing reads it.
+    // A refused pair draws no frames and nothing reads it.
     story.props(props(undefined, "slider", attrs("/wide.png")));
     story.loadFailed("capture", "before is 600px wide and after is 1200px");
-    const report = story.pending.find(
-      ({ command }) => command.name === "ReportShotRefusal",
-    );
-    assert.equal(
-      report?.command.args.reason,
-      "before is 600px wide and after is 1200px",
-    );
-    story.resolve(report.command, Component.noop);
     assert.equal(reads("reading"), null);
     story.send({ _tag: "ViewChosen", view: "slider" });
     settleKept(story, {});
 
-    // In Scene, Busy stays in view while capture or active mask is waiting.
+    // In Scene, Busy stays in view while capture or active mask is waiting, and a
+    // refused pair reports through ShowFailure.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
@@ -165,6 +159,14 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("reading", reading).loaded("mask", mask);
     assert.deepEqual(Scene.children(scene.view, Busy), []);
+    scene.expectMount(ReadingRegion({ name: "before" }));
+    scene.expectMount(ReadingRegion({ name: "after" }));
+    scene.props(props(undefined, "pixels", attrs("/wide.png")));
+    scene.loadFailed("capture", "before is 600px wide and after is 1200px");
+    assert.deepEqual(
+      Scene.children(scene.view, ShowFailure).map(({ props }) => props),
+      [{ reason: "before is 600px wide and after is 1200px" }],
+    );
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>

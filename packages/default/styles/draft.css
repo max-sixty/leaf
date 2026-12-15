@@ -100,11 +100,6 @@ lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
 }
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
-/* The editor's room draws nothing of its own: the editor stands in the draft's grid
- * (lf-draft.js). */
-.lf-draft-room {
-  display: contents;
-}
 lf-draft > pre {
   white-space: pre-line;
   background: none;

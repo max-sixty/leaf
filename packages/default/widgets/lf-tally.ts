@@ -79,7 +79,7 @@ const TallyMessage = UiSchema.TaggedEnum({ ClickedNext: {} });
 export const Tally = Html.component({
   name: "Tally",
   props: TallyProps,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   message: TallyMessage,
   reads: {
     reading: {
@@ -91,7 +91,7 @@ export const Tally = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedNext: ($) => {
       const region = $.reads.reading.region;

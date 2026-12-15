@@ -889,7 +889,7 @@ const FollowTimeline = Mount.makeStream(
         let args = initial;
         // The width last reported, the offset a scroll of ours goes to, the pointer a
         // scrub follows, and where a finger landed.
-        let width = 0;
+        let width = -1;
         let expected                = null;
         let scrubbing                = null;
         let release                      = null;
@@ -906,7 +906,13 @@ const FollowTimeline = Mount.makeStream(
           );
         const measureBox = () => {
           const at = node.clientWidth;
-          if (!at || at === width) return;
+          if (!at) {
+            if (width === 0) return;
+            width = 0;
+            send(TimelineEvent.MeasuredTimeline({ width: 0, font: "" }));
+            return;
+          }
+          if (at === width) return;
           width = at;
           // Labels are set in the track's family at the labels' weight; their box adds
           // padding, a border and the 2px staff.
@@ -930,7 +936,7 @@ const FollowTimeline = Mount.makeStream(
         const scrolled = (event       ) => {
           if (event.target !== node) return;
           // A clamp from a width change waits for the resize to restore the place.
-          if (node.clientWidth !== width) return;
+          if (!width || node.clientWidth !== width) return;
           if (expected !== null && Math.abs(node.scrollLeft - expected) < 1.5) {
             expected = null;
             return;

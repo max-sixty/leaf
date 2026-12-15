@@ -50,9 +50,7 @@ const switchCard = (s, next, reason) => {
   assert.deepEqual([move.next, move.reason], [at(next), reason]);
   // The motion measures the departing card before it tells the model to switch.
   assert.notEqual(s.model.open, at(next));
-  s.send(
-    Msg.SwitchedCard({ id: move.id, leaving: false, leaveTop: null, settling: false }),
-  );
+  s.send(Msg.SwitchedCard({ id: move.id, leaving: false, settling: false }));
   assert.equal(s.model.open, at(next));
   return move.id;
 };
@@ -123,7 +121,7 @@ test("A native reveal supersedes a move without starting motion for the reveal",
     assert.equal(command.name, "ShowDeckCards");
     assert.equal(command.args.route, "revealed");
     s.resolve(command, Component.noop);
-    s.send(Msg.SwitchedCard({ id, leaving: false, leaveTop: null, settling: false }));
+    s.send(Msg.SwitchedCard({ id, leaving: false, settling: false }));
     assert.equal(s.model.open, at(1));
   }));
 

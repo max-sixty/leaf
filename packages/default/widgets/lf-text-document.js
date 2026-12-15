@@ -1895,6 +1895,7 @@ export const TextDocument = Html.component({
             .attr("data-lf-views", "")
             .attr("data-lf-rendered", "")
             .attr("data-lf-view-members", "lf-tab")
+            .attr("data-lf-focus-face", "over")
             .onMount(SyncPreviewTabs({ id, activeTab }))
             .children(
               // The keys work on the strip, which scrolls from a part's layer beside it.
@@ -1963,6 +1964,7 @@ export const TextDocument = Html.component({
                 .attr("aria-label", "Preview")
                 .attr("aria-labelledby", previewTabId)
                 .attr("data-lf-view", "")
+                .attr("data-lf-focus-face", "control")
                 .pipe(asReadingRegion({ name: "", bound }))
                 .attr("tabindex", isPreview ? "0" : "-1")
                 .children(
@@ -1989,6 +1991,7 @@ export const TextDocument = Html.component({
                 .attr("aria-label", "Source")
                 .attr("aria-labelledby", sourceTabId)
                 .attr("data-lf-view", "")
+                .attr("data-lf-focus-face", "control")
                 .pipe(asReadingRegion({ name: "", bound }))
                 .attr("tabindex", isPreview ? "-1" : "0")
                 .attr(

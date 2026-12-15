@@ -177,16 +177,14 @@ lf-code {
    boxes as it had notes; over notes in a column beside their lines, which drift from
    their lines where notes crowd and narrow the code; and over notes listed after the
    block, which leave the reader matching numbers. */
-/* The card: the note's own `<lf-note>` box, drawn directly under its line with
-   `data-lf-authored` (`lf-code-note`). Its block spacing is its own padding and the card
-   is drawn inside it, so frame-edge margin trimming cannot change the box. The line's
-   indent is the card's inline-start margin rather than part of its box, stopping where a
-   wrapped line's hang does so a deep note in a narrow frame keeps room for its words. A
-   note with no line to stand under, at the block's foot, takes an unindented line's
-   hang, 2, and so stands at the code's first column. The card fits its words, up to a
-   measure that keeps a long note readable at its size, so a short note is a short card.
-   `display: block` on `<lf-note>` itself keeps Firefox's native selection ending with a
-   line break between the note and the next line. */
+/* The card: the `[data-lf-authored]` wrapper holding `<lf-note>` under its line
+   (`.lf-code-note`). Its block spacing is the note's padding and the card is drawn
+   inside it, so frame-edge margin trimming cannot change the box. The line's indent is
+   the card's inline-start margin rather than part of its box, stopping where a wrapped
+   line's hang does so a deep note in a narrow frame keeps room for its words. A note
+   with no line to stand under, at the block's foot, takes an unindented line's hang, 2,
+   and so stands at the code's first column. The card fits its words, up to a measure
+   that keeps a long note readable at its size, so a short note is a short card. */
 .lf-code-note {
   --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
@@ -201,13 +199,18 @@ lf-code {
   );
   margin: 0;
   margin-inline-start: var(--lf-code-note-indent);
-  padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
-    calc(var(--lf-code-note-at) + 12px);
   color: var(--lf-code-ink);
   font: var(--lf-font-small);
   white-space: normal;
   --lf-block-frame: 1;
   --lf-code-inline-size: 94%;
+}
+/* Firefox ends the note's native selection text with a line break when the authored
+   element itself is a block. */
+.lf-code-note > lf-note {
+  display: block;
+  padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
+    calc(var(--lf-code-note-at) + 12px);
 }
 .lf-code-note::before {
   content: "";

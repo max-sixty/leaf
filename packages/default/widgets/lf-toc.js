@@ -1002,6 +1002,7 @@ const TocProps = Schema.Struct({
 
 const TocModel = Schema.Struct({
   open: Schema.Boolean,
+  openForFocus: Schema.Boolean,
   current: Schema.Number,
   offMap: Schema.Array(Schema.Number),
 });
@@ -1010,6 +1011,8 @@ export const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number },
   Fitted: { offMap: Schema.Array(Schema.Number) },
   Folded: { open: Schema.Boolean },
+  FocusedList: {},
+  BlurredList: {},
   SelectedUnided: { index: Schema.Number },
 });
 
@@ -1084,8 +1087,32 @@ export const FollowOutline = Mount.makeStream(
         const reading = new Reading((current) =>
           Queue.offerUnsafe(queue, TocMessage.Read({ current })),
         );
+        const controller = new AbortController();
+        const { signal } = controller;
+        if (rows && nav) {
+          rows.addEventListener(
+            "focusin",
+            () => Queue.offerUnsafe(queue, TocMessage.FocusedList()),
+            { signal },
+          );
+          rows.addEventListener(
+            "focusout",
+            (event) => {
+              if (
+                event.relatedTarget instanceof Node &&
+                rows.contains(event.relatedTarget)
+              )
+                return;
+              const summary = nav.querySelector(":scope > details > summary");
+              if (summary && getComputedStyle(summary).display === "none")
+                Queue.offerUnsafe(queue, TocMessage.BlurredList());
+            },
+            { signal },
+          );
+        }
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            controller.abort();
             map?.close();
             reading.close();
           }),
@@ -1170,6 +1197,7 @@ export const Toc = Html.component({
     const fold = kept === "open" || kept === "closed" ? kept : "";
     return {
       open: fold ? fold === "open" : authoredOpen,
+      openForFocus: false,
       current: 0,
       offMap: [],
     };
@@ -1177,12 +1205,16 @@ export const Toc = Html.component({
   update: {
     Read: ($, { current }) => $.evolve({ current }),
     Fitted: ($, { offMap }) => $.evolve({ offMap }),
+    FocusedList: ($) =>
+      $.model.open ? $ : $.evolve({ open: true, openForFocus: true }),
+    BlurredList: ($) =>
+      $.model.openForFocus ? $.evolve({ open: false, openForFocus: false }) : $,
     Folded: ($, { open }) => {
       if (open === $.model.open) return $;
       const authoredOpen = Object.hasOwn($.props.attrs ?? {}, "open");
       const fold = open === authoredOpen ? "" : open ? "open" : "closed";
       const id = $.props.id ?? $.props.attrs?.id ?? "";
-      const next = $.evolve({ open });
+      const next = $.evolve({ open, openForFocus: false });
       return id
         ? next.run(
             Kept.set({ id, name: "fold", scope: $.props.scope }, fold || undefined),

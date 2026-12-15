@@ -354,6 +354,11 @@ const DriveStudy = Mount.makeStream(
           let maxDuration = 0;
           let complete = true;
           for (const video of list) {
+            // Keep direct and nested-widget `<video>` elements locked to the shared clock.
+            if (video.autoplay) video.autoplay = false;
+            if (video.loop) video.loop = false;
+            if (video.controls) video.controls = false;
+            if (!video.playsInline) video.playsInline = true;
             // Keep the live `muted` property synced across browsers whose `defaultMuted`
             // attribute alone does not re-mute a reused `<video>`.
             if (!video.muted) video.muted = true;

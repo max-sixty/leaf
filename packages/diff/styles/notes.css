@@ -1,5 +1,5 @@
 /* Authored remarks keep their prose face beside the authored patch and docked under
-   their rows, where the diff's view places each in place (`drawNote`). A note is a
+   their rows, where the diff's view places each in an outlet of its own. A note is a
    small card under its source row, as an lf-code note is (default package, code.css):
    its left edge at the code's first column, a caret pointing up at it, and its words a
    size smaller than the code's. The code column is the rows' gutter and sign in the
@@ -43,7 +43,7 @@ lf-diff-note::after {
   border-radius: var(--lf-r);
   background: var(--lf-code-chrome);
 }
-lf-diff-note:not([data-lf-unmatched])::before {
+:not([data-lf-unmatched]) > lf-diff-note::before {
   content: "";
   position: absolute;
   inset-block-start: 1px;
@@ -60,8 +60,8 @@ lf-diff-note code {
   background: var(--lf-pre-bg);
 }
 /* A note whose line is gone says which address it lost, at its card's head, which
-   the note states (lf-diff.ts, `drawNote`). */
-lf-diff-note[data-lf-unmatched]::before {
+   its outlet states (lf-diff.ts, `drawNote`). */
+[data-lf-unmatched] > lf-diff-note::before {
   content: var(--lf-diff-unmatched);
   display: block;
   color: var(--lf-muted);

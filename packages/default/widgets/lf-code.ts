@@ -7,9 +7,10 @@
  *
  * Single-tree Effect UI: `Code` reads `widgetProps` (`id`, `attrs`, `children`, `kept`,
  * `scope`), `value` (from `content: data`), and `playhead` (from `inputs.playhead`).
- * Authored `<lf-note>` children are drawn directly inline between lines via `drawSource`
- * with `data-lf-authored`, `wrap` and `notesShown` persist via `Kept.set`, and the view
- * draws `<lf-code>` itself (`drawRoot`), with the keys and the toolbar on it. */
+ * Authored `<lf-note>` children are drawn inline between lines via `drawSource` inside
+ * `[data-lf-authored]` spans (zero `Outlet`), `wrap` and `notesShown` persist via
+ * `Kept.set`, and the view draws `<lf-code>` itself (`drawRoot`), with the keys and
+ * the toolbar on it. */
 import {
   AsyncResult,
   Command,
@@ -338,7 +339,7 @@ function drawRow(
     return [
       drawn.attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`).children(
         quiet,
-        noteIndices.map((idx) => drawNote(h, "caption", notes[idx]?.node)),
+        noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
       ),
     ];
   }
@@ -355,34 +356,27 @@ function drawRow(
         ),
         "\n",
       ),
-    ...noteIndices.map((idx) => drawNote(h, "note", notes[idx]?.node, inset)),
+    ...noteIndices.map((idx) => drawNote(h, idx, "note", notes[idx]?.node, inset)),
   ];
 }
 
-// An authored `<lf-note>` drawn directly in place via `drawSource`, keeping any
-// authored classes or inline styles while marking it authored inside `<pre data-lf-gen>`.
+// An authored `<lf-note>` drawn inside its `[data-lf-authored]` docked wrapper via
+// `drawSource`. Keeping the wrapper keeps `data-lf-authored` on a generated container
+// rather than on `<lf-note>` itself so `authoredHolder` and `passages.ts` never treat
+// the first note's words as `<lf-code>`'s own label.
 function drawNote(
   h: Html.H<Msg>,
+  index: number,
   kind: "note" | "caption",
   note: SourceElement | undefined,
   inset?: string,
 ) {
-  if (!note) return null;
-  const cls = note.attrs.class
-    ? `${note.attrs.class} lf-code-${kind}`
-    : `lf-code-${kind}`;
-  const style = inset
-    ? note.attrs.style
-      ? `${inset};${note.attrs.style}`
-      : inset
-    : undefined;
-  return drawSource(h, note, {
-    attrs: {
-      class: cls,
-      "data-lf-authored": "",
-      ...(style !== undefined && { style }),
-    },
-  });
+  return h.span
+    .key(`note-${index}`)
+    .class(`lf-code-${kind}`)
+    .attr("data-lf-authored", "")
+    .attr("style", inset)
+    .children(note ? drawSource(h, note) : null);
 }
 
 export const Code = Html.component({
@@ -548,7 +542,7 @@ export const Code = Html.component({
                   markedAny ||= at;
                   return drawRow(h, row, index, highlighted(row.from, to), mark, notes);
                 }),
-                foot.map((index) => drawNote(h, "note", notes[index]?.node)),
+                foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
               ),
             // Notes first, then Copy, last in the block's toolbar.
             h.div

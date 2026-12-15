@@ -757,6 +757,7 @@ const sizeHang = (h: Html.H<Msg>, sizes: Sizes, depth: Depth, preview: Depth) =>
         h.span
           .class("lf-dial-hang-column")
           .key(name)
+          .attr("data-lf-dial", name)
           .attr("data-lf-pointed", name === preview ? "" : undefined)
           .on("pointermove", () =>
             name === preview ? undefined : Message.PointedAtOnce({ depth: name }),
@@ -777,10 +778,10 @@ const sizeHang = (h: Html.H<Msg>, sizes: Sizes, depth: Depth, preview: Depth) =>
               ),
           ),
       ),
-      h.span.class("lf-dial-hang-frame").style({
-        "--col": String(DEPTHS.indexOf(depth)),
-        "--sheet": `${sheet}px`,
-      }),
+      h.span
+        .class("lf-dial-hang-frame")
+        .attr("data-lf-dial", depth)
+        .style({ "--sheet": `${sheet}px` }),
     );
 };
 
@@ -1045,6 +1046,7 @@ const Dial = Html.component({
           onPick: (name) => Message.Chosen({ depth: name }),
           render: (button, name, { checked }) =>
             button
+              .attr("data-lf-dial", name)
               .attr(PARTIAL, checked && partial ? "" : undefined)
               .attr("aria-description", PREVIEWS[name])
               .on("pointermove", ({ pointerType }) =>

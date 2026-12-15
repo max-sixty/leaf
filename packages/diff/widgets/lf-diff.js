@@ -78,12 +78,13 @@
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
- * Notes. The view places each authored `<lf-diff-note>` in place via `drawSource` with
- * `data-lf-authored`, reading note addresses directly from `props.children`. A closed file
- * keeps its notes in its disclosure until its source rows exist. A note whose coordinate
- * is missing stays readable at the file's foot, or the diff's foot when the file itself is
- * absent, under the address that could not be placed, which the note states. Author notes
- * use the same coordinate resolver as cross-widget navigation.
+ * Notes. The view places each authored `<lf-diff-note>` in a `.lf-diff-note-outlet`
+ * wrapper (`data-lf-authored`) under its line via `drawSource`, reading note addresses
+ * directly from `props.children`. A closed file keeps its notes in its disclosure until
+ * its source rows exist. A note whose coordinate is missing stays readable at the file's
+ * foot, or the diff's foot when the file itself is absent, under the address that could
+ * not be placed, which its outlet states. Author notes use the same coordinate resolver
+ * as cross-widget navigation.
  *
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
@@ -1067,6 +1068,19 @@ function lineFromAttrs(
   };
 }
 
+function hasNestedLine(
+  nodes                        ,
+  attributeFor                              ,
+)          {
+  for (const node of nodes) {
+    if (node.type !== "element") continue;
+    for (const [key, value] of Object.entries(node.properties))
+      if (attributeFor(key, value)?.name === "data-line") return true;
+    if (hasNestedLine(node.children, attributeFor)) return true;
+  }
+  return false;
+}
+
 function extractRendering(
   source              ,
   overflow          ,
@@ -1083,11 +1097,18 @@ function extractRendering(
   const gapsByHunk = new Map(fileGaps(file).map((gap) => [gap.hunkIndex, gap]));
   const unifiedHunks = highlighted.hunkData.filter((hunk) => hunk.type === "unified");
   let sepIndex = 0;
+  let lineCount = 0;
+  let matchedHeads = 0;
   const rows        = [];
   for (const { content: node } of highlighted.columns.unified ?? []) {
+    if (hasNestedLine(node.children, attributeFor))
+      throw new Error(`Pierre nested a line of ${file.name}`);
     const attrs = rowAttrs(node.properties, attributeFor);
     if ("data-line" in attrs) {
       const line = lineFromAttrs(attrs, file.name);
+      const head = headSet.has(line.key);
+      if (head) matchedHeads++;
+      lineCount++;
       const text = hastText(node.children);
       markSyntax(node.children, foreground);
       rows.push({
@@ -1096,7 +1117,7 @@ function extractRendering(
         side: line.side,
         oldLine: line.oldLine,
         newLine: line.newLine,
-        head: headSet.has(line.key),
+        head,
         // The diff keeps CSS's default tab stops, every 8 columns.
         hang: hangColumns(text, 8),
         attrs,
@@ -1133,6 +1154,17 @@ function extractRendering(
       attrs,
       html: hastToHtml(node.children),
     });
+  }
+  if (matchedHeads !== headSet.size)
+    throw new Error(
+      `Pierre matched ${matchedHeads} hunk heads for ${file.name}; expected ${headSet.size}`,
+    );
+  if (file.isPartial) {
+    const expected = sourceLines(file).length;
+    if (lineCount !== expected)
+      throw new Error(
+        `Pierre returned ${lineCount} source lines for ${file.name}; expected ${expected}`,
+      );
   }
   const { fileKey, shown } = source;
   return { fileKey, shown, overflow, expandedKey, digits, rows };
@@ -2234,20 +2266,22 @@ function threadOutlet(h   , key        ) {
     .children(ThreadCards(h, { key: `cards:${key}`, props: { datum: key } }));
 }
 
-// Decorate an authored `<lf-diff-note>` in place: `data-lf-authored` stops
-// `diff-drawn.css`'s `@scope` at the note boundary so author prose keeps its own face,
-// and where the note's line or file is absent, `data-lf-unmatched` states the address
-// it lost (notes.css).
+// The wrapper of an authored `<lf-diff-note>` under its line or at a foot. Keeping
+// `data-lf-authored` on the generated outlet rather than on `<lf-diff-note>` itself
+// stops `diff-drawn.css`'s `@scope` without making `authoredHolder` or `passages.ts`
+// treat the first note's words as `<lf-diff>`'s own label. Where the note's line or file
+// is absent, the wrapper states the address it lost, which heads the note's card (notes.css).
 const drawNote = (h   , node               , unmatched                = null) =>
-  drawSource(h, node, {
-    attrs: {
-      "data-lf-authored": "",
-      ...(unmatched !== null && {
-        "data-lf-unmatched": unmatched,
-        style: `${node.attrs.style ? `${node.attrs.style}; ` : ""}--lf-diff-unmatched: ${cssString(unmatched)}`,
-      }),
-    },
-  });
+  h.div
+    .key(`note:${node.key}`)
+    .class("lf-diff-note-outlet")
+    .attr("data-lf-authored", "")
+    .attr("data-lf-unmatched", unmatched ?? undefined)
+    .attr(
+      "style",
+      unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
+    )
+    .children(drawSource(h, node));
 const noteNodeAt = (
   children                                   ,
   place        ,

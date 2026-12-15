@@ -685,16 +685,16 @@
 }
 
 /* Author prose follows a source row without taking its code face or change tint. Like
-   conversations, its width and sideways position belong to the reader: a note placed
-   under its row (lf-diff.ts, `drawNote`) spans the code's visible width while the rows
-   scroll beneath. */
-.lf-diff-rows > lf-diff-note {
+   conversations, its width and sideways position belong to the reader: the outlet the
+   view draws for a note under its row (lf-diff.ts, `drawNote`) holds it across the
+   code's visible width while the rows scroll beneath. */
+.lf-diff-rows > .lf-diff-note-outlet {
   position: sticky;
   inset-inline-start: 0;
   inline-size: 100cqw;
 }
 @media print {
-  .lf-diff-rows > lf-diff-note {
+  .lf-diff-rows > .lf-diff-note-outlet {
     position: static;
     inline-size: 100%;
   }

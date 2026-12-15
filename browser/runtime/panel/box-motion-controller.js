@@ -10,7 +10,7 @@
      `transport/notifications.js` emits a moment.
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
-   - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage click and
+   - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage press and
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
      heights while news arrives. */
 import { afterScript, afterSettling } from "../base/rendering.js";
@@ -23,6 +23,7 @@ import { createHeightTransition, playMotion, tweenMotion } from "../dom/motion.j
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { pressRecords } from "../dom/press.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
@@ -594,33 +595,43 @@ export function createBoxMotionController({
 
   // The press being judged: the control pressed, where it stood in the view's content,
   // how tall the view and what it holds stood, and its hold on screen
-  // (readings/user-place.js, `holdPlaceOf`). Once what the press changed has drawn,
-  // after the press's own handlers, and before the frame shows it, the press is put back
-  // where it stood on screen. A change below it would carry it as the view grows or
-  // shrinks from its top edge, so the view holds the height it stood at. A change above
-  // it, as progress opening over the answer whose head holds its disclosure, leaves it
-  // in place as far as the view's height takes the change up, so the view keeps growing
+  // (readings/user-place.js, `holdPlaceOf`), kept against the press itself
+  // (dom/press.js, `pressRecords`). Once its click has drawn what it changed, after the
+  // press's own handlers, and before the frame shows it, the press is put back where it
+  // stood on screen. A change below it would carry it as the view grows or shrinks from
+  // its top edge, so the view holds the height it stood at. A change above it, as
+  // progress opening over the answer whose head holds its disclosure, leaves it in
+  // place as far as the view's height takes the change up, so the view keeps growing
   // or shrinking as it would, and scrolls by the rest. A press that changes the view
-  // leaves its opening, so the next view judges nothing (`pressed`).
-  function pressAt(node                    ) {
+  // leaves its opening, so the next view judges nothing.
+  const pressed = pressRecords
+
+
+
+
+
+
+    ();
+  function pressAt(event              ) {
     const top = getTop();
     const view = openView();
+    const node = event.target;
     if (!top?.thread || !view || !(node instanceof Element)) return;
     if (!renderedUnder(node, view)) return;
-    getOpening().pressed = {
+    pressed.keep(event, {
+      opening: getOpening(),
       node,
       at: contentTop(node, view),
       height: heightOf(view),
       holds: holding(view),
       keep: holdPlaceOf(node),
-    };
+    });
   }
   function judgePress() {
-    const opening = getOpening();
-    const press = opening.pressed;
-    opening.pressed = null;
+    const press = pressed.kept();
     const view = openView();
-    if (!press || !view || !press.node.isConnected) return;
+    if (!press || press.opening !== getOpening() || !view || !press.node.isConnected)
+      return;
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
     if (Math.abs(above) < 0.5) {
@@ -630,13 +641,17 @@ export function createBoxMotionController({
     press.keep();
   }
   stage.addEventListener("click", judgePress);
-  // Reads where a click on the head line or in the view stood, before the views' own
-  // handlers draw what it changes, which they do in the press's task (`headPress`,
-  // `pressAt`); the panel hears it ahead of those handlers (floating-panel.js).
-  const beforeClick = (event       ) => {
+  // A pointer's press on the head line or in the view is read as it begins, before its
+  // click reaches the views' handlers, which draw what it changes in the click's task
+  // (`headPress`, `pressAt`). Its pointerdown comes before that click whichever Effect
+  // UI root draws the panel, so the reading needs no place in the order of the root's
+  // listeners. The holds keep a pointer's next press on what it pressed, so a key's
+  // press, which carries focus with the control it presses, holds nothing.
+  const beginPress = (event              ) => {
+    if (event.button !== 0) return;
     const target = event.target;
     if (target instanceof Node && head.contains(target)) headPress(target);
-    else pressAt(target);
+    else pressAt(event);
   };
 
   // A modal over the panel, such as the image viewer opened from a rewrite's attachment,
@@ -724,10 +739,10 @@ export function createBoxMotionController({
   function mount() {
     follow.observe(card);
     addEventListener("resize", announceReach);
+    host.addEventListener("pointerdown", beginPress, { capture: true });
   }
 
   return {
-    beforeClick,
     fadeMs,
     gestureLeaf,
     streamSend,

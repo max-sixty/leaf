@@ -140,14 +140,6 @@ export const threadTitle = (key        , state             ) => {
   return thread ? threadName(thread) : "this thread";
 };
 
-
-
-
-
-
-
-
-
 // What one opening of the view over the row keeps, from the change that opens it to
 // the one that puts it away, by its route's key (`transition`): a change of key,
 // closing included, starts a fresh opening, so nothing one view held reaches the
@@ -165,13 +157,11 @@ export const threadTitle = (key        , state             ) => {
 
 
 
-
 export function createOpening(id        )          {
   return {
     id,
     drawn: false,
     room: null,
     rewriting: false,
-    pressed: null,
   };
 }

@@ -280,7 +280,7 @@ import {
   currentLocationIn,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { onPressAway, pressRecords } from "../dom/press.js";
+import { claimReleaseClick, onPressAway, pressRecords } from "../dom/press.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
@@ -682,57 +682,9 @@ export function createFloatingPanel({
   const panelPropsAtom = Atom.make((get) =>
     get(mountedAtom.atom) ? panelProps(get) : initialProps,
   );
-  // A press that changes the view brings other controls under a pointer that hasn't
-  // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
-  // menu's Undo comes. No control in the panel means anything by a second click, so a
-  // click that goes on a run of clicks presses nothing and takes no focus where it lands
-  // on another control than the run's last press did and the panel has drawn since that
-  // press began: a double-click on ‹ goes back once. Clicks repeated on one control, as
-  // Next match, each press it. The run is the browser's, which counts every press into it,
-  // one whose click never came included, so the panel hears each press as it begins
-  // rather than the clicks it receives.
-  const pressed = (event: Event) =>
-    event.target instanceof Element ? event.target.closest("button") : null;
-  // The control a press lands on and how many times the panel has drawn as it began
-  // (`draws`): this press's, and the last one's it pressed. A press refused leaves the
-  // run judged by the press before it, so a triple click's third presses nothing either.
+  // How many times the panel has drawn, which the judge of a run of clicks reads
+  // (`runOfClicks`).
   let draws = 0;
-  let pressNow: RunPress | null = null;
-  let pressBefore: RunPress | null = null;
-  mountPoint.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (pressNow && !pressNow.refused) pressBefore = pressNow;
-      const control = pressed(event);
-      pressNow = { control: control && new WeakRef(control), draws, refused: false };
-    },
-    { capture: true },
-  );
-  const runOfClicks = (event: MouseEvent) => {
-    const control = pressed(event);
-    if (
-      event.detail > 1 &&
-      control &&
-      control !== pressBefore?.control?.deref() &&
-      pressNow?.draws !== pressBefore?.draws
-    ) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (pressNow) pressNow.refused = true;
-    }
-  };
-  mountPoint.addEventListener("mousedown", runOfClicks, { capture: true });
-  mountPoint.addEventListener("click", runOfClicks, { capture: true });
-  // Where a click on an open thread's head line or in its view stood, read before the
-  // views' handlers draw what it changes (box-motion-controller.ts, `beforeClick`).
-  let beforeClick: ((event: Event) => void) | null = null;
-  mountPoint.addEventListener("click", (event) => beforeClick?.(event), {
-    capture: true,
-  });
-  // Effect UI delivers the views' handlers from its own capture listeners on `mountPoint`,
-  // and listeners on one node run in the order they were added, so the judge of a run
-  // of clicks listens before `mountChrome` mounts: a press it refuses reaches no
-  // view's handler.
   let committedOpeningId = 0;
   let pendingLeaveReply: UserIntent | null = null;
   // The panel's root collects the outlets its views draw for Leaf's reader
@@ -762,6 +714,49 @@ export function createFloatingPanel({
   if (!(rawHost instanceof HTMLElement))
     throw new Error("Floating panel root did not render its host element");
   const host: HTMLElement = rawHost;
+  // A press that changes the view brings other controls under a pointer that hasn't
+  // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
+  // menu's Undo comes. No control in the panel means anything by a second click, so a
+  // click that goes on a run of clicks presses nothing and takes no focus where it lands
+  // on another control than the run's last press did and the panel has drawn since that
+  // press began: a double-click on ‹ goes back once. Clicks repeated on one control, as
+  // Next match, each press it. The run is the browser's, which counts every press into it,
+  // one whose click never came included, so the panel hears each press as it begins
+  // rather than the clicks it receives.
+  const pressed = (event: Event) =>
+    event.target instanceof Element ? event.target.closest("button") : null;
+  // The control a press lands on and how many times the panel has drawn as it began
+  // (`draws`): this press's, and the last one's it pressed. A press refused leaves the
+  // run judged by the press before it, so a triple click's third presses nothing either.
+  let pressNow: RunPress | null = null;
+  let pressBefore: RunPress | null = null;
+  host.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (pressNow && !pressNow.refused) pressBefore = pressNow;
+      const control = pressed(event);
+      pressNow = { control: control && new WeakRef(control), draws, refused: false };
+    },
+    { capture: true },
+  );
+  // The press is judged as its mousedown comes, which carries the run's count, and its
+  // click goes unheard where dom/press.js refuses a claimed click: on the document,
+  // ahead of the handlers of whichever Effect UI root draws the panel, so the judge
+  // needs no place in their order.
+  const runOfClicks = (event: MouseEvent) => {
+    const control = pressed(event);
+    if (
+      event.detail > 1 &&
+      control &&
+      control !== pressBefore?.control?.deref() &&
+      pressNow?.draws !== pressBefore?.draws
+    ) {
+      event.preventDefault();
+      claimReleaseClick();
+      if (pressNow) pressNow.refused = true;
+    }
+  };
+  host.addEventListener("mousedown", runOfClicks, { capture: true });
   const panelFocusedAtom = Atom.make((get) => currentLocationIn(get, host));
   const shell = (name: string) => {
     const node = host.querySelector(`.lf-fp-${name}`);
@@ -1319,7 +1314,6 @@ export function createFloatingPanel({
   // ---------- motion: CSS container transitions and leaf gestures ----------
   let deferHeightCount = 0;
   const {
-    beforeClick: heardBeforeClick,
     fadeMs,
     gestureLeaf,
     streamSend,
@@ -1347,7 +1341,6 @@ export function createFloatingPanel({
     readCorner,
     onRoomHeld: () => fitOpened(),
   });
-  beforeClick = heardBeforeClick;
   function transition(
     before: PanelRoute | null | undefined,
     {

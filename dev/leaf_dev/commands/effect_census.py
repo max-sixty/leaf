@@ -33,8 +33,10 @@ Effect UI anti-idioms:
 
 `effect_census.mjs` scans the TypeScript AST using the repository's Babel TypeScript
 parser and ESLint scope analysis. Without `--check`, the command prints the current
-table; `--check` compares each class's total against `EFFECT_CENSUS_BASE` (the pull
-request's base commit in CI, else `HEAD`) on the fly, with no committed inventory file.
+table; `--check` compares each class's total against `EFFECT_CENSUS_BASE` on the fly,
+with no committed inventory file. CI sets it to the pull request's base commit; by
+default it is where the branch left `origin/main`, so a local check covers every commit
+on the branch rather than only uncommitted changes.
 """
 
 import json
@@ -122,7 +124,13 @@ def effect_census(check: bool) -> None:
     if not check:
         click.echo(render(current), nl=False)
         return
-    grown = growth(census_at(os.environ.get("EFFECT_CENSUS_BASE") or "HEAD"), current)
+    base = os.environ.get("EFFECT_CENSUS_BASE") or subprocess.run(
+        ["git", "-C", str(ROOT), "merge-base", "HEAD", "origin/main"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    grown = growth(census_at(base), current)
     if grown:
         raise click.ClickException(
             "Imperative bridges and Effect UI anti-idioms cannot grow, and this "

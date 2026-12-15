@@ -318,7 +318,7 @@ def chosen_window(own: Window, viewport: Window | None, touch: bool | None) -> W
 
 
 # The style `screenshot` adds to the page and its open shadow roots for the shot.
-HELD = """:root { caret-animation: manual; }
+HELD = """* { caret-animation: manual !important; }
 @supports not (caret-animation: manual) {
   * { caret-color: transparent !important; }
 }"""
@@ -339,9 +339,10 @@ def screenshot(page) -> bytes:
     - A caret is drawn steadily where the engine can stop its blink, as Chromium can
       (`caret-animation: manual`), and hidden where it can't: Playwright's WebKit
       (build 2370) fades it in and out, and its Firefox (build 1555) draws none.
-      Both declarations are inherited, so they reach the caret inside Leaf's text
-      field, whose closed shadow root takes the caret's colour from its host
-      (`runtime/annotations/composing/text-field.js`).
+      Each is declared on every element, since Leaf's chrome starts from initial
+      values rather than inheriting the page's (`all: initial`, runtime/chrome.css),
+      and reaches the caret inside Leaf's text field, whose closed shadow root
+      inherits both from its host (`runtime/annotations/composing/text-field.js`).
     - An overlay scrollbar, such as a Mac's, starts to fade half a second after its
       box scrolls. The Chromium shell `launch` opens keeps it shown until the pointer
       passes over it and leaves, as a reader sees it while scrolling; Playwright's

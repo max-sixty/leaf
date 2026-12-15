@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 from PIL import Image
+from selenium.webdriver.remote.webdriver import WebDriver
 
 from leaf_dev import visits
 from leaf_dev.arms import Arm
@@ -305,18 +306,24 @@ def test_the_run_opens_each_state_in_its_own_window_unless_told_another(
 def test_a_state_the_engine_cannot_reach_fails_before_its_page_is_built(
     stills_catalogue, monkeypatch
 ):
+    """Safari on the iOS simulator takes no input and holds no request, so a state with
+    an input, or one shown before its widgets upgrade, fails there unbuilt."""
     monkeypatch.setattr(
         stills,
         "STATES",
-        (State("held", "fixture", activated=False), stills_catalogue.states[-1]),
+        (State("held", "fixture", upgraded=False), stills_catalogue.states[-1]),
     )
-    firefox = SimpleNamespace(browser_type=SimpleNamespace(name="firefox"))
-    monkeypatch.setattr(stills, "launch", lambda engine, scheme: nullcontext(firefox))
+    simulator = WebDriver.__new__(WebDriver)
+    monkeypatch.setattr(stills, "launch", lambda engine, scheme: nullcontext(simulator))
 
-    result = CliRunner().invoke(stills.stills, ["--browser", "firefox"])
+    result = CliRunner().invoke(stills.stills, ["--browser", "ios"])
 
     assert result.exit_code == 1, result.output
-    refusal = "only Chromium shows a page whose runtime is held"
-    assert f"failed  held on base: {refusal}" in result.output
-    assert stills_catalogue.served == ["healthy", "healthy"]
-    assert stills_catalogue.compared == ["healthy"]
+    assert "failed  held on base: Safari on the iOS simulator can't show" in (
+        result.output
+    )
+    assert "failed  healthy on base: Safari on the iOS simulator takes no input" in (
+        result.output
+    )
+    assert stills_catalogue.served == []
+    assert stills_catalogue.compared == []

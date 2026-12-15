@@ -127,11 +127,11 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   before the home releases the box, and the port sequences against Item 2's popovers
   (`selection.ts` options). Delete `wireInput` once `field-controller.ts`,
   `card.ts:488` (`replaceChildren(reply.node)`), and `primary-reader.ts` leave it.
-  - *Failure modes:* Losing typed words on surface move or refused send; breaking IME
+  - _Failure modes:_ Losing typed words on surface move or refused send; breaking IME
     composition; dropping `pagehide` resend or unload prompts when a failed save
     outlives its editor; breaking Tab-into vs. Tab-within an empty reply. Note
     `test_reply_sessions.py:36` disables `shift_watch` by default; verify shifts too.
-  - *Test first:* A failed save that outlives its editor keeps retrying and keeps the
+  - _Test first:_ A failed save that outlives its editor keeps retrying and keeps the
     unload prompt and `pagehide` resend; a refused Send returns its words without
     displacing the next draft; Tab into an empty reply is distinguished from Tab within
     it.
@@ -146,10 +146,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
   seat jump and held-news double-press on Shelf) and replace `inline.ts`'s `Reach` /
   `FocusAsked` counter prop with `surfaceFocusTarget`.
-  - *Failure modes:* Regressing margin card `max-height` fitting (`thread-preview.ts`
+  - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
-  - *Test first:* `More`'s `aria-controls` names a labelled group; a contribution
+  - _Test first:_ `More`'s `aria-controls` names a labelled group; a contribution
     control works inside a message.
 - **1c. Item 10 (Floating panel, status, and sample commands — depends on 1a for `card.ts:488`):**
   **Feasibility proof first:** `floating-panel.ts:682–716` intercepts clicks before
@@ -173,10 +173,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   return. Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root
   popovers need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView`
   keeps its root. Verify Chromium + Firefox keyboard journeys locally before merge.
-  - *Test first:* A window resize places chrome in the same frame; badge and legend work
+  - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
 
-*Gate 1:* Stop and check in with the maintainer once the serial proof lands, and again
+_Gate 1:_ Stop and check in with the maintainer once the serial proof lands, and again
 when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, and spend.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
@@ -192,7 +192,7 @@ when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, a
   `data-version` mark and `shift_watch` take the `Busy` report directly rather than
   reading `aria-busy` back off the DOM. Do not run a blanket `getService` sweep across
   runtime modules unrelated to these surfaces.
-  - *Failure modes:* Ordering races between revision arrival, lazy widget loading,
+  - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.
 - **2b. Remaining Item 13/14 glue:** Move version comparison (`features/version.ts`,
@@ -205,7 +205,7 @@ when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, a
   retire `watchReadingContinuity` and `dom/reach.ts`'s `watchArrivals` once unused
   (`dom/scrolling.ts`'s `watchLayout` keeps its `watchOwner` release so any scrolled box
   is tracked without a view owning it).
-  - *Test first:* Views in holders without an `id`; each part of `lfCheckpoint` (line,
+  - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
 - **2c. Replace `views.members` regex CSS selector matcher:** Replace the freeform CSS
@@ -214,7 +214,7 @@ when Milestone 1 finishes, reporting owners retired, remaining ratchet counts, a
   deleting `matchesSimpleSelector` and `matchesSourceSelector` in
   `records/views.ts:154–217` (64 lines).
 
-*Gate 2:* Stop and check in with the maintainer when Milestone 2 finishes.
+_Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
 
 ## Out of scope
 

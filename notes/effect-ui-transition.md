@@ -118,13 +118,14 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 Build in dependency order so no PR introduces temporary adapters or dual owners:
 
-- **1a. Item 6 (Comment box component):** Settle the keyed draft `Atom` reading first
-  so views never read mutable `loadDraft(context)` (`records/drafts.ts`) and mirror
-  updates via `watchDraft`, and keep `#9628`'s refused-reply regression tests
+- **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
+  views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
+  (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
+  now subscribes to it. Keep `#9628`'s refused-reply regression tests
   (`tests/browser/drafts/test_sending.py:609–699`) passing. Move the comment box
   (`BoxHint`, `CompositionFrame`, replies, and rewrites keyed by comment) under the
-  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts`,
-  `drafts.ts` listener tables, and `message-edit.ts` editor copies. Collapsed
+  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts` and
+  `message-edit.ts` editor copies. Collapsed
   comment-bar presses get Leaf's tooltip via `actionPress` (Item 3), outlet refusal is
   judged in the seat's reading before the home releases the box, and the port sequences
   against Item 2's popovers (`selection.ts` options). Delete `wireInput` once

@@ -744,7 +744,10 @@ test("a widget whose view or update fails keeps its authored children beside .lf
   const mountedTree = mountMarkup(
     `<${brokenTag} id="broken-${tags}">loose words<p>authored</p>` +
       `<p><a href="#evidence">Evidence</a> <textarea>notes</textarea></p>` +
-      `<div class="box" contenteditable="true">box words</div></${brokenTag}>`,
+      `<div class="box" contenteditable="true">box words</div>` +
+      `<iframe srcdoc="<input>"></iframe><div class="shade">` +
+      `<template shadowrootmode="open"><iframe srcdoc="<input>"></iframe></template>` +
+      `</div></${brokenTag}>`,
   );
   mountedTree.host.addEventListener("error", onError);
   try {
@@ -767,6 +770,16 @@ test("a widget whose view or update fails keeps its authored children beside .lf
     assert.equal(
       el.querySelector(".lf-error")?.getAttribute("contenteditable"),
       "false",
+    );
+    // Each frame, in the authored words or a shadow root they declare, stands without
+    // the document the recovery would reload.
+    const frames = [
+      el.querySelector("iframe"),
+      el.querySelector(".shade")?.shadowRoot?.querySelector("iframe"),
+    ];
+    assert.deepEqual(
+      frames.map((frame) => frame?.hasAttribute("srcdoc")),
+      [false, false],
     );
   } finally {
     mountedTree.host.removeEventListener("error", onError);

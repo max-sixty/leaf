@@ -1010,7 +1010,13 @@ const BindEditor = Mount.makeStream(
             }
             if (current.adoptions !== next.adoptions) {
               for (const [binding, adoption] of Object.entries(next.adoptions)) {
-                if (current.adoptions[binding] === adoption) continue;
+                // A file read again unchanged adopts what the editor took last time.
+                // Effect holds back args equal to the last it gave, so that adoption
+                // can arrive with a later, unrelated change, after the reader has typed
+                // past it; taking it then would put the file's old words over theirs.
+                const taken = current.adoptions[binding];
+                if (taken?.text === adoption.text && taken.kind === adoption.kind)
+                  continue;
                 if (shown === binding) {
                   if (adoption.kind === "follow") editor.follow(adoption.text);
                   else editor.value = adoption.text;

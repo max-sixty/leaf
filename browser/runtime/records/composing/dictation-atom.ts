@@ -1,4 +1,4 @@
-/* Compiled from dictation-atom.ts by build/typescript.mjs; edit that file. */ /* A box's dictation (dictation.js, `createDictation`) as an atom its box reads: where
+/* A box's dictation (dictation.js, `createDictation`) as an atom its box reads: where
    it stands (`phase`), what it says meanwhile (`status`), the error it last failed with,
    and the acts the box asks of it (`slot`). The recognition module loads only as the
    user first dictates. A dictation writes into the box it began in while that box
@@ -12,30 +12,30 @@ import { getService } from "../../base/document-context.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { Notifications } from "../../transport/notifications.js";
+import type { createDictation } from "./dictation.js";
 
-
-
+type DictationPhase = ReturnType<typeof createDictation>["phase"];
 // What a dictation reads of a box and writes into it.
-
-
-
-
+type DictatedField = HTMLElement & {
+  readonly value: string;
+  edit: (text: string) => void;
+};
 
 export function makeDictationAtom() {
   return Atom.make((get) => {
-    const fields = new Set               ();
-    let target                       = null;
-    let dictation                                            = null;
+    const fields = new Set<DictatedField>();
+    let target: DictatedField | null = null;
+    let dictation: ReturnType<typeof createDictation> | null = null;
     let loading = false;
     let generation = 0;
     let loadingFailure = "";
-    let stopRevision                      = null;
+    let stopRevision: (() => void) | null = null;
     let writingNow = false;
     let lastWords = "";
 
-    const phase = ()                 =>
+    const phase = (): DictationPhase =>
       loading ? "starting" : (dictation?.phase ?? "idle");
-    const activeField = ()                       => {
+    const activeField = (): DictatedField | null => {
       if (target?.isConnected) return target;
       const current = focused(readAtom);
       for (const field of fields)
@@ -60,7 +60,7 @@ export function makeDictationAtom() {
       dictation?.cancel();
       if (dirty) notify();
     };
-    const activate = async (field               ) => {
+    const activate = async (field: DictatedField) => {
       const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
       if (!Recognition) return;
       target = field;
@@ -124,18 +124,21 @@ export function makeDictationAtom() {
     const slot = {
       // Whether the dictation writes now, or `words` are the words it last wrote, as
       // another view of the draft hears them after it wrote them.
-      writing: (words         ) =>
+      writing: (words?: string) =>
         writingNow || (words !== undefined && words === lastWords),
       activate,
       edited,
       cancel,
-      attach: (field               ) => fields.add(field),
-      release: (field               ) => {
+      attach: (field: DictatedField) => fields.add(field),
+      release: (field: DictatedField) => {
         fields.delete(field);
         if (target === field) target = null;
       },
     };
     const snapshot = () => ({
+      // Whether the platform recognises speech: Firefox doesn't, and WebKit does only
+      // under its prefix.
+      offered: Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition),
       phase: phase(),
       status: loading
         ? "Starting microphone…"
@@ -152,4 +155,4 @@ export function makeDictationAtom() {
 // its editor remounts on another surface (records/thread/replies.js). The atom's
 // finalizer cancels recognition automatically once no surface or presentation pass holds
 // a subscription.
-export const sharedDictationAtom = Atom.family((_key        ) => makeDictationAtom());
+export const sharedDictationAtom = Atom.family((_key: string) => makeDictationAtom());

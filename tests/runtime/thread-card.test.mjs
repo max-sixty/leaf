@@ -701,7 +701,7 @@ test("pressing a reply's own press or its row leaves the session closed, and a p
   const { beginReplyAt, dismissReply, holdReplyCompositions, replyIsEditing } =
     await import("/runtime/records/thread/replies.js");
   const { sharedDictationAtom } =
-    await import("/runtime/annotations/composing/dictation-atom.js");
+    await import("/runtime/records/composing/dictation-atom.js");
   const press = (node) =>
     node.dispatchEvent(
       new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),

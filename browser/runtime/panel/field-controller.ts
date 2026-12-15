@@ -5,8 +5,8 @@
    the `pageComment` comment destination. */
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-import { hint } from "../annotations/composing/field-frame.js";
-import { standsAtItsBox, writesIn } from "../annotations/composing/comment-field.js";
+import { hint } from "../records/composing/field-frame.js";
+import { standsAtItsBox, writesIn } from "../records/composing/comment-field.js";
 import {
   holdsDraftWith,
   wireInput,
@@ -497,7 +497,7 @@ export function createFieldController({
     // the walk. An open thread's field draws them in its lead (`turnLead`). A stop that
     // joins or leaves on its own slides the words after them a pip's width, which the
     // user chose over pips after the words, where they would jump at each step as the
-    // words before them changed length (`BoxHint`, annotations/composing/field-frame.js).
+    // words before them changed length (`BoxHint`, records/composing/field-frame.js).
     const { walk } = get(statusContextAtom);
     const pips = page && walk ? walkStops(walk) : null;
     const fault = fieldError(get);

@@ -15,7 +15,7 @@
    frame's padding stands its actions that much further in from its end and its foot
    (`--lf-compose-action-end`, `--lf-compose-action-foot`, below), so they keep their
    place in the frame. */
-/* The box's frame (annotations/composing/field-frame.js) stands in a seat its owner
+/* The box's frame (records/composing/field-frame.js) stands in a seat its owner
    places where the editor stood, and takes no box of its own, so a rule reaches the
    frame from the box around its seat as a descendant. */
 leaf-composition-field,

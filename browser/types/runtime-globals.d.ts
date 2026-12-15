@@ -154,8 +154,8 @@ interface CloseWatcher extends EventTarget {
 declare var CloseWatcher: { prototype: CloseWatcher; new (): CloseWatcher };
 
 interface Window {
-  SpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
-  webkitSpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
+  SpeechRecognition?: new () => import("../runtime/records/composing/dictation.js").Recognition;
+  webkitSpeechRecognition?: new () => import("../runtime/records/composing/dictation.js").Recognition;
 }
 
 interface ShadowRootEventMap {

@@ -18,7 +18,7 @@ import {
   BoxHint,
   CompositionFrame,
   HoldsUpload,
-} from "/runtime/annotations/composing/field-frame.js";
+} from "/runtime/records/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
 // The keys of the box's words, which the scenes never read.

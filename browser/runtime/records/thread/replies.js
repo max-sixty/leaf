@@ -28,7 +28,7 @@
    Tab preserves the row's session independently of focus.
 
    Each surface drawing a thread draws its own `ReplyBox`, a `CommentField`
-   (annotations/composing/comment-field.js) on the thread's reply draft. Per-context
+   (records/composing/comment-field.js) on the thread's reply draft. Per-context
    state here holds the session's owner surface (whose `<leaf-text>` retains its caret
    and CodeMirror undo/redo history even after disconnecting); the box's dictation is
    the draft's, so it keeps listening across remounts. When a
@@ -76,10 +76,11 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { heightTransitionOf } from "../../dom/motion.js";
 import { offerAttributes } from "../../lib/controls.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { CommentField } from "../../annotations/composing/comment-field.js";
-import { sharedDictationAtom } from "../../annotations/composing/dictation-atom.js";
-import { HintWordsSchema } from "../../annotations/composing/field-frame.js";
+import { CommentField } from "../composing/comment-field.js";
+import { sharedDictationAtom } from "../composing/dictation-atom.js";
+import { HintWordsSchema } from "../composing/field-frame.js";
 import { ThreadActions } from "./actions.js";
+
 
 
 
@@ -523,6 +524,19 @@ const HeardReply = Command.make(
 // to whichever box now holds the thread's reply. The row shrinks back as the thread's
 // answer settles (answers.js), from the height it stood at as it sent. A box whose
 // owner lands the send itself (`landsItself`), as the panel's does, says it was sent.
+// Escape from the box goes back to the thread it answers (landing.js, `leaveBox`).
+class LeaveReply extends Command.Service            ()("ReplyBox.leave", {}) {}
+const leaveReplyLayer = LeaveReply.toLayer(
+  Effect.gen(function* () {
+    const { commands } = yield* ThreadActions;
+    return () =>
+      Effect.gen(function* () {
+        const box = yield* lookUp;
+        if (box) commands.reply.leaveBox(box.editor);
+      });
+  }),
+);
+
 class SendReply extends Command.Service           ()("ReplyBox.send", {
   args: { thread: Schema.String, raw: Schema.String, landsItself: Schema.Boolean },
   success: Schema.Boolean,
@@ -614,6 +628,7 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
   Pressed: {},
   PressedKey: { command: Schema.String },
   PressedRest: {},
+  PressedLeave: {},
   Opened: {},
 });
 
@@ -622,7 +637,7 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
  *  send was made where the owner lands it itself (`Sent`); ↑ from the empty box asks
  *  for the user's last words in the thread (`EditLast`); and the press the box offers
  *  at rest was pressed (`PressedRest`). */
-export const ReplyBoxEvent = UiSchema.TaggedEnum({
+const ReplyBoxEvent = UiSchema.TaggedEnum({
   Changed: {},
   Sent: {},
   EditLast: {},
@@ -684,6 +699,7 @@ const ReplyBoxNoDeps = Html.component({
         ReplyBoxEvent.Changed(),
       ),
     Pressed: ($) => $.run(BeginReply.make({ thread: $.props.thread })),
+    PressedLeave: ($) => $.run(LeaveReply.make().pipe(Command.asNoop)),
     PressedKey: ($, { command }) =>
       command === "message.edit.last" ? $.emit(ReplyBoxEvent.EditLast()) : $,
     PressedRest: ($) => $.emit(ReplyBoxEvent.PressedRest()),
@@ -734,10 +750,14 @@ const ReplyBoxNoDeps = Html.component({
             PressedKey: ({ command }) => ReplyBoxMessage.PressedKey({ command }),
             PressedRest: () => ReplyBoxMessage.PressedRest(),
             PressedWords: () => ReplyBoxMessage.Pressed(),
+            PressedLeave: () => ReplyBoxMessage.PressedLeave(),
             Heard: ({ value }) => ReplyBoxMessage.Heard({ value }),
           },
         }),
       );
   },
 });
-export const ReplyBox = Component.provide(ReplyBoxNoDeps, [sendReplyLayer]);
+export const ReplyBox = Component.provide(ReplyBoxNoDeps, [
+  sendReplyLayer,
+  leaveReplyLayer,
+]);

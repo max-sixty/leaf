@@ -47,7 +47,7 @@
 
 /** Words of the owner's own, which the placeholder draws with `view` and compares as
  *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
- *  together (annotations/composing/field-frame.js). */
+ *  together (records/composing/field-frame.js). */
 
 /** Words a box's placeholder says: plain words, or the owner's own. */
 

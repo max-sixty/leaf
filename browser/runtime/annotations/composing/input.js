@@ -110,7 +110,7 @@ import {
   CompositionFrame,
   NEW_LINE,
   submitAttributes,
-} from "./field-frame.js";
+} from "../../records/composing/field-frame.js";
 
 
 
@@ -151,8 +151,14 @@ import {
 
 } from "../../records/composition-input.js";
 
-import { makeDictationAtom, sharedDictationAtom } from "./dictation-atom.js";
-import { enteringHintAt, publishEnteringHint } from "./comment-field.js";
+import {
+  makeDictationAtom,
+  sharedDictationAtom,
+} from "../../records/composing/dictation-atom.js";
+import {
+  enteringHintAt,
+  publishEnteringHint,
+} from "../../records/composing/comment-field.js";
 
 
 

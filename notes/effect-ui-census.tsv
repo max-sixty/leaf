@@ -1,6 +1,5 @@
 class	file	declaration	sites
 atom-pump	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2
-atom-pump	browser/runtime/annotations/composing/dictation-atom.ts	makeDictationAtom	1
 atom-pump	browser/runtime/annotations/composing/input.ts	wireInput	1
 atom-pump	browser/runtime/annotations/reactions.ts	createReactionController	1
 atom-pump	browser/runtime/base/reading-continuity.ts	watchReadingContinuity	1
@@ -14,6 +13,7 @@ atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
 atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
+atom-pump	browser/runtime/records/composing/dictation-atom.ts	makeDictationAtom	1
 atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	1
 atom-pump	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	1
 atom-pump	browser/runtime/records/thread/address.ts	createThreadAddress	1
@@ -29,7 +29,6 @@ atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	create
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
 atom-read	browser/runtime/annotations/composing/aim.ts	createAim	6
 atom-read	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
-atom-read	browser/runtime/annotations/composing/dictation-atom.ts	makeDictationAtom	1
 atom-read	browser/runtime/annotations/composing/drawing.ts	createDrawingController	3
 atom-read	browser/runtime/annotations/composing/engagement.ts	createEngagement	3
 atom-read	browser/runtime/annotations/composing/input.ts	wireInput	30
@@ -133,6 +132,7 @@ atom-read	browser/runtime/readings/references.ts	referencedWidget	2
 atom-read	browser/runtime/readings/user-place.ts	focusPlace	1
 atom-read	browser/runtime/readings/user-place.ts	holdUserPlace	3
 atom-read	browser/runtime/records/carry.ts	captureCarry	1
+atom-read	browser/runtime/records/composing/dictation-atom.ts	makeDictationAtom	1
 atom-read	browser/runtime/records/current-target.ts	<module>	2
 atom-read	browser/runtime/records/current-target.ts	locations	2
 atom-read	browser/runtime/records/draft-editors.ts	captureDraftEditing	1
@@ -415,7 +415,6 @@ draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-resp
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
 draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	3
-draw-wait	browser/runtime/annotations/composing/field-frame.ts	HoldsUpload	1
 draw-wait	browser/runtime/annotations/composing/text-field.ts	LeafText	1
 draw-wait	browser/runtime/application.ts	createApplication	2
 draw-wait	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
@@ -435,6 +434,7 @@ draw-wait	browser/runtime/host/widget-seat.ts	replayWidgets	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
 draw-wait	browser/runtime/readings/effect-root.ts	mountChrome	2
+draw-wait	browser/runtime/records/composing/field-frame.ts	HoldsUpload	1
 draw-wait	browser/runtime/records/leaf-root.ts	runHeadScripts	2
 draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	2
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
@@ -547,9 +547,6 @@ module-state	browser/runtime/annotations/composing/comment-bar.ts	refusedSeats	1
 module-state	browser/runtime/annotations/composing/comment-bar.ts	restingOn	1
 module-state	browser/runtime/annotations/composing/comment-bar.ts	suggestOffered	1
 module-state	browser/runtime/annotations/composing/comment-bar.ts	suggesting	1
-module-state	browser/runtime/annotations/composing/comment-field.ts	boxes	1
-module-state	browser/runtime/annotations/composing/comment-field.ts	enteringHint	1
-module-state	browser/runtime/annotations/composing/dictation.ts	active	1
 module-state	browser/runtime/annotations/composing/field-editor-reading.ts	lastRead	1
 module-state	browser/runtime/annotations/composing/field-editor-reading.ts	recentlyShown	1
 module-state	browser/runtime/annotations/composing/field-editor.ts	loaded	1
@@ -880,6 +877,9 @@ module-state	browser/runtime/readings/target-paint.ts	aimed	1
 module-state	browser/runtime/readings/target-paint.ts	refreshFrame	1
 module-state	browser/runtime/readings/user-place.ts	standing	1
 module-state	browser/runtime/readings/widget-primitives.ts	nextDrawing	1
+module-state	browser/runtime/records/composing/comment-field.ts	boxes	1
+module-state	browser/runtime/records/composing/comment-field.ts	enteringHint	1
+module-state	browser/runtime/records/composing/dictation.ts	active	1
 module-state	browser/runtime/records/current-target.ts	cursor	1
 module-state	browser/runtime/records/current-target.ts	flightHandle	1
 module-state	browser/runtime/records/current-target.ts	heldPlace	1
@@ -1102,7 +1102,6 @@ service-bridge	browser/leaf.ts	boot	2
 service-bridge	browser/runtime/annotations/anchor-controls.ts	createAnchorControls	1
 service-bridge	browser/runtime/annotations/annotation-layer.ts	toggleAnnotations	1
 service-bridge	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
-service-bridge	browser/runtime/annotations/composing/dictation-atom.ts	makeDictationAtom	2
 service-bridge	browser/runtime/annotations/composing/drawing.ts	createDrawingController	10
 service-bridge	browser/runtime/annotations/composing/engagement.ts	createEngagement	1
 service-bridge	browser/runtime/annotations/composing/input.ts	wireInput	13
@@ -1150,6 +1149,7 @@ service-bridge	browser/runtime/readings/passages.ts	pageWalk	1
 service-bridge	browser/runtime/readings/reading-place.ts	geometry	1
 service-bridge	browser/runtime/readings/syntax.ts	highlightBlocks	1
 service-bridge	browser/runtime/records/carry.ts	userInputs	1
+service-bridge	browser/runtime/records/composing/dictation-atom.ts	makeDictationAtom	2
 service-bridge	browser/runtime/records/current-target.ts	stepWalk	1
 service-bridge	browser/runtime/records/draft-delivery.ts	sendDraft	2
 service-bridge	browser/runtime/records/draft-delivery.ts	sendMessage	3

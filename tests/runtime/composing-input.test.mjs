@@ -13,7 +13,7 @@ import {
   wireInput,
   writesInWith,
 } from "/runtime/annotations/composing/input.js";
-import { coveredBox } from "/runtime/annotations/composing/comment-field.js";
+import { coveredBox } from "/runtime/records/composing/comment-field.js";
 import { syncInput } from "/runtime/records/composition-input.js";
 import { Errors } from "/runtime/transport/errors.js";
 import { getService } from "/runtime/base/document-context.js";

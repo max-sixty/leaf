@@ -15,10 +15,9 @@
    document root, which alone writes the document's head: `head: true`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
-   with the services the component's type still asks for and the Scope the root stands
-   until it closes. The root draws its first view as the Effect runs, and a later
-   `setProps` or `send` in Effect UI's flush, a microtask later and before the browser's
-   next frame. Each root provides:
+   with the Scope the root stands until it closes. The root draws its first view as the
+   Effect runs, and a later `setProps` or `send` in Effect UI's flush, a microtask later
+   and before the browser's next frame. Each root provides:
 
    - Leaf's `Html.Host` (`Component.provide(component, leafHost)`), so `HtmlCommand.focus`
      on an `Html.ref` puts the user on the node as `focusDestination(node, "move")` does,
@@ -31,9 +30,11 @@
      hundred in one task: microtasks of the task that asked, so they too run before the
      browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
      posts them through its time-sliced HtmlScheduler, as later tasks.
-   - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
-     `UiAtom` readers and writers across chrome roots and widgets share one reactive
-     graph per document.
+   - The document's published context (`documentContextFor`): its shared
+     `AtomRegistry` (`documentRuntimeFor(doc).layer`), so `UiAtom` readers and writers
+     across chrome roots and widgets share one reactive graph per document, and the
+     services the page's layers publish there, such as `Errors` or the thread acts a
+     reply box sends through, which the component's Commands ask for.
    - Any optional `DevTools.layer()` context composed into the root Layer
      (`browser/leaf.ts`), supplying `MessageLog` and `BrowserHost.Controllables`.
 
@@ -82,10 +83,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
-
-
-
-
 import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { TooltipDismissal } from "../dom/tooltip-keys.js";
 import { focusDestination } from "../dom/focus.js";
@@ -122,10 +119,6 @@ export const withDevToolsFrame =    (
     }),
   ).pipe(Layer.provideMerge(layer));
 
-// The document's services a chrome view's Commands may ask for, which the shared document
-// context holds once the page's layers stand (`mountChrome`).
-
-
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events, `fallback` draws in the root's place where it fails and `head` says
@@ -160,10 +153,9 @@ export const mountRoot =                               (
       },
     ).pipe(
       Effect.provideContext(
-        Context.merge(
-          documentContextFor                (container.ownerDocument),
-          outer,
-        ).pipe(Context.add(Scheduler.Scheduler, syncScheduler)),
+        Context.merge(documentContextFor   (container.ownerDocument), outer).pipe(
+          Context.add(Scheduler.Scheduler, syncScheduler),
+        ),
       ),
     ),
   );
@@ -231,6 +223,8 @@ let chromeMounts = 0;
 
 
 
+// A chrome view, which may ask for any of the page's services the document's context
+// publishes (`R`, `mountRoot`).
 
 
 
@@ -259,8 +253,8 @@ let chromeMounts = 0;
  *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
  *  value, keeps focus across each update where `keep` says how (`keepAcross`), runs `latest` once
  *  the latest draw commits, and exposes `send`, `committed`, and `close`. */
-export function mountChrome                           (
-  component                                            ,
+export function mountChrome                                      (
+  component                                               ,
   container         ,
   props                  ,
   { onFailure, keep, latest, onEmit }                             = {},

@@ -53,7 +53,7 @@ import {
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
 import { composeThread as openThreadComposer } from "./records/thread/surfaces.js";
-import { landInThread, landSent } from "./records/thread/landing.js";
+import { landInThread, landSent, leaveBox } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
 import { threadList } from "./records/thread/state.js";
 import {
@@ -493,6 +493,7 @@ function createApplication({
     wireInput,
     landSent,
     landInThread,
+    leaveBox,
   };
   const settlementView = {
     pendingEntries,

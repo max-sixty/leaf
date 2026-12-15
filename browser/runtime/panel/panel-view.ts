@@ -89,7 +89,7 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
-import { HintWordsSchema } from "../annotations/composing/field-frame.js";
+import { HintWordsSchema } from "../records/composing/field-frame.js";
 import { ReplyBox } from "../records/thread/replies.js";
 import {
   keepsFocus,

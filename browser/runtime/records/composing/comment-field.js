@@ -1,4 +1,4 @@
-/* The comment box's field: the editor a user writes a comment, reply, rewrite or a
+/* Compiled from comment-field.ts by build/typescript.mjs; edit that file. */ /* The comment box's field: the editor a user writes a comment, reply, rewrite or a
    widget's words in, with its frame, its Send and its microphone (`CommentField`). Its
    owner draws it as a child where the box stands and gives it what the box says and
    offers as props; the field tells its owner what the user asked of it (`events`): the
@@ -72,43 +72,38 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import { ariaKeys, spell, submitBindings } from "../../dom/keyboard/bindings.js";
 import { inScope, KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
+import { KeyRow,               } from "../../dom/keyboard/key-reading.js";
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import {
   readAttachedMedia,
   scopedMediaUrl,
   uploadImages,
   writeAttachedMedia,
-} from "../../records/media.js";
-import {
-  draftIn,
-  rememberWriting,
-  shownIn,
-  watchDraft,
-} from "../../records/draft-editors.js";
-import { draftHasContent, draftsAtom } from "../../records/drafts.js";
-import { INPUT_DRAFT, type InputSync } from "../../records/composition-input.js";
+} from "../media.js";
+import { draftIn, rememberWriting, shownIn, watchDraft } from "../draft-editors.js";
+import { draftHasContent, draftsAtom } from "../drafts.js";
+import { INPUT_DRAFT,                } from "../composition-input.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
-import { errorOver, Errors, type RaisedError } from "../../transport/errors.js";
+import { errorOver, Errors,                  } from "../../transport/errors.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { standsFor } from "../../dom/press.js";
-import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
+import { followBoxGrowth, readBoxPlace } from "../thread/reply-landing.js";
 import { sharedDictationAtom } from "./dictation-atom.js";
-import { leaveBox } from "../../records/thread/landing.js";
 import {
   BoxHint,
   CompositionFrame,
   HintWordsSchema,
   NEW_LINE,
-  type HintProps,
-  type SendProps,
+
+
 } from "./field-frame.js";
-import "./text-field.js";
 
 // Leaf's text field, which takes its words and whether it takes typing as properties,
-// and says before an edit lands, as its caret moves, and as Return asks for a line.
+// and says before an edit lands, as its caret moves, and as Return asks for a line. The
+// runtime defines the element (annotations/composing/text-field.js) before any box
+// draws, as the entry that hands the box to packages does (widget-api.js).
 const TextField = Html.customElement({
   tag: "leaf-text",
   properties: { value: Schema.String, readOnly: Schema.Boolean },
@@ -118,8 +113,8 @@ const TextField = Html.customElement({
     "lf-edit-return": Schema.Struct({}),
   },
 });
-type Editor = HTMLElementTagNameMap["leaf-text"];
-const EditorRef = Renderer.ref<Editor>("CommentField.editor");
+
+const EditorRef = Renderer.ref        ("CommentField.editor");
 
 // The one press a box offers at rest in its placeholder's place: its word and the keys
 // of the command that makes it (`enters`).
@@ -169,8 +164,7 @@ const CommentFieldProps = Schema.Struct({
   emptyKeys: Schema.optional(Schema.Array(KeyRow)),
   extraSubmitKeys: Schema.optional(Schema.Array(Schema.String)),
   oneLine: Schema.optional(Schema.Boolean),
-  // Whether Escape leaves the box for the thread it stands in (records/thread/
-  // landing.js, `leaveBox`).
+  // Whether Escape leaves the box for the thread it stands in (`PressedLeave`).
   leaves: Schema.optional(Schema.Boolean),
   // How the box stands among its draft's editors (records/draft-editors.js,
   // `watchDraft`): one of several views of a thread's reply (`mirrored`), and one that
@@ -178,7 +172,7 @@ const CommentFieldProps = Schema.Struct({
   mirrored: Schema.optional(Schema.Boolean),
   retained: Schema.optional(Schema.Boolean),
 });
-type Props = typeof CommentFieldProps.Type;
+
 
 const FieldModel = Schema.Struct({
   // The draft's words and its pictures' paths, as the field shows them.
@@ -195,10 +189,10 @@ const FieldModel = Schema.Struct({
   // The name of the scope the box's words stand in, which the frame reports.
   scope: Schema.String,
 });
-type Model = typeof FieldModel.Type;
+
 
 const BlobSchema = Schema.declare(
-  (value): value is Blob => value instanceof window.Blob,
+  (value)                => value instanceof window.Blob,
 );
 
 const FieldMessage = UiSchema.TaggedEnum({
@@ -223,7 +217,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   PressedDictate: {},
   Ignored: {},
 });
-type Msg = (typeof FieldMessage)["Type"];
+
 
 /** What the user asked of the box, which its owner decides on. */
 const CommentFieldEvent = UiSchema.TaggedEnum({
@@ -244,18 +238,21 @@ const CommentFieldEvent = UiSchema.TaggedEnum({
   Heard: { value: Schema.NullOr(Schema.String) },
   // A press on the words, or a dictation begun in them: the user's own act in the box.
   PressedWords: {},
+  // Escape from a box that stands in a thread (`leaves`), which its owner takes back to
+  // the thread (records/thread/landing.js, `leaveBox`).
+  PressedLeave: {},
 });
 
 // The error over the box's words: the newest one about its draft not yet passed.
 const DraftError = UiAtom.family(
-  (draft: string) => Atom.make((get) => errorOver(get, null, draft)?.message ?? null),
+  (draft        ) => Atom.make((get) => errorOver(get, null, draft)?.message ?? null),
   { name: "CommentField.error" },
 );
 
 /** Whether an error stands at a box, read through `get`, which says it there on the
  *  cover its frame draws: the box it is about, or the box on screen holding the draft
  *  it is about. The panel's dot marks only those that stand nowhere. */
-export const standsAtItsBox = (get: AtomRead, error: RaisedError) => {
+export const standsAtItsBox = (get          , error             ) => {
   const box =
     error.subject ?? (error.draft === null ? null : shownIn(error.draft, get));
   return Boolean(box?.closest(".lf-compose-field")) && !error.passed;
@@ -263,7 +260,7 @@ export const standsAtItsBox = (get: AtomRead, error: RaisedError) => {
 
 /** Whether the user writes in the box `editor` stands in, read through `get`: focus in
  *  the box, or its dictation running (dictation-atom.js). */
-export const writesIn = (get: AtomRead, editor: Element | null) => {
+export const writesIn = (get          , editor                ) => {
   if (!editor) return false;
   const seat = editor.closest(".lf-compose-seat");
   const draft = draftIn(editor, get);
@@ -274,18 +271,18 @@ export const writesIn = (get: AtomRead, editor: Element | null) => {
 };
 
 // The box `c` enters from where the user is, and the key that enters it, which the
-// application reads with the geometry its repaint reads (surface.js, `commentHint`); the
+// application reads with the geometry its repaint reads (annotations/composing/surface.js, `commentHint`); the
 // box it names says the key as the key that enters it (`enteringHint`).
-const enteringHint = createStateAtom<{ box: Element | null; label: string }>({
+const enteringHint = createStateAtom                                        ({
   box: null,
   label: "",
 });
 export const publishEnteringHint = (
-  hint: { box: Element | null; label: string } | null,
+  hint                                               ,
 ) => enteringHint.set({ box: hint?.box ?? null, label: hint?.label ?? "" });
 /** The key that enters `box` where it is the comment key's destination now, read
  *  through `get`. */
-export const enteringHintAt = (get: AtomRead, box: Element) => {
+export const enteringHintAt = (get          , box         ) => {
   const hint = get(enteringHint.atom);
   return hint.box === box ? hint.label : "";
 };
@@ -297,9 +294,9 @@ export const enteringHintAt = (get: AtomRead, box: Element) => {
  *  the key gives way to words that reach it, over a key chip hung on the box's corner or
  *  a column kept for it beside Send. This is the box's frame and the key it lends the
  *  key hints while its words cover its placeholder and the caret isn't in them, read
- *  through `get` (surface.js, `commentBadge`). */
-export const coveredBox = (get: AtomRead, box: Element | null | undefined) => {
-  const wired = (box as (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined)?.[
+ *  through `get` (annotations/composing/surface.js, `commentBadge`). */
+export const coveredBox = (get          , box                            ) => {
+  const wired = (box                                                                )?.[
     INPUT_DRAFT
   ];
   if (wired) return wired.covered(get);
@@ -307,14 +304,14 @@ export const coveredBox = (get: AtomRead, box: Element | null | undefined) => {
   const draft = draftIn(box, get);
   get(draftsAtom);
   if (draft === null || !draftHasContent(draft)) return null;
-  const field = box.closest<HTMLElement>(".lf-compose-field");
-  const key = field?.querySelector<HTMLElement>(":scope > .lf-compose-key");
+  const field = box.closest             (".lf-compose-field");
+  const key = field?.querySelector             (":scope > .lf-compose-key");
   return field && key ? { frame: field, key } : null;
 };
 
 // The key that enters the box whose words stand in the key scope `scope`.
 const EnteringHint = UiAtom.family(
-  (scope: string) =>
+  (scope        ) =>
     Atom.make((get) => {
       const { box, label } = get(enteringHint.atom);
       return box?.getAttribute(KEY_SCOPE) === scope ? label : "";
@@ -325,15 +322,15 @@ const EnteringHint = UiAtom.family(
 // Where the user stands in the box whose words carry the key scope `scope`: in its
 // words, elsewhere in its frame, as on its microphone or Send, or out of it.
 const StandsIn = UiAtom.family(
-  (scope: string) =>
-    Atom.make((get): "words" | "frame" | null =>
+  (scope        ) =>
+    Atom.make((get)                           =>
       get(inScope(scope)) ? "words" : get(inScope(`${scope}.frame`)) ? "frame" : null,
     ),
   { name: "CommentField.standsIn" },
 );
 
 // An owner's attributes on the editor, one null where the owner draws none.
-const drawnAttrs = (attrs: Props["attrs"]) =>
+const drawnAttrs = (attrs                ) =>
   Object.fromEntries(
     Object.entries(attrs ?? {}).flatMap(([name, value]) =>
       value === null ? [] : [[name, value]],
@@ -345,30 +342,30 @@ const drawnAttrs = (attrs: Props["attrs"]) =>
 // key there is the box's the user is in.
 let boxes = 0;
 
-const valueOf = (model: Pick<Model, "text" | "media">) =>
+const valueOf = (model                               ) =>
   writeAttachedMedia(model.text, model.media);
-const hasContent = (props: Props, raw: string) =>
+const hasContent = (props       , raw        ) =>
   props.sendable === "any"
     ? true
     : props.sendable === "words"
       ? Boolean(raw.trim())
       : Boolean(raw);
-const sendBindings = (props: Props) => [
+const sendBindings = (props       ) => [
   ...(props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings()),
   ...(props.extraSubmitKeys ?? []),
 ];
-const sendKey = (props: Props) => sendBindings(props).slice(0, 1).map(spell).join("");
+const sendKey = (props       ) => sendBindings(props).slice(0, 1).map(spell).join("");
 // Where Return sends a box that holds lines, Shift+Return makes one.
-const lineKeyOf = (props: Props, sendKeys: string) =>
+const lineKeyOf = (props       , sendKeys        ) =>
   sendKeys === spell("Enter") && !props.oneLine ? spell("Shift+Enter") : "";
 
 // ---------------------------------------------------------------------------
 // What the field does beyond its view
 // ---------------------------------------------------------------------------
 
-const withEditor = <A>(
-  then: (editor: Editor) => A,
-): Effect.Effect<A | null, never, Renderer.Refs> =>
+const withEditor =    (
+  then                       ,
+)                                                =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const editor = Option.getOrNull(yield* refs.lookup(EditorRef));
@@ -378,7 +375,7 @@ const withEditor = <A>(
 // The user coming back to the box passes what covers it; a send key on covered words
 // lifts the cover and sends nothing, and puts the caret at the words' end, where Enter
 // from the frame puts it too.
-class PassErrors extends Command.Service<PassErrors>()("CommentField.passErrors", {
+class PassErrors extends Command.Service            ()("CommentField.passErrors", {
   args: { draft: Schema.String },
 }) {}
 const ToWordsEnd = Command.make("CommentField.toWordsEnd", {}, () =>
@@ -407,20 +404,12 @@ const BackToWords = Command.make("CommentField.backToWords", {}, () =>
   }),
 );
 
-class Announce extends Command.Service<Announce>()("CommentField.announce", {
+class Announce extends Command.Service          ()("CommentField.announce", {
   args: { words: Schema.String },
 }) {}
-class RefuseMedia extends Command.Service<RefuseMedia>()("CommentField.refuseMedia", {
+class RefuseMedia extends Command.Service             ()("CommentField.refuseMedia", {
   args: { draft: Schema.String, words: Schema.String },
 }) {}
-
-// Escape from the box goes to the thread it stands in.
-const Leave = Command.make("CommentField.leave", {}, () =>
-  Effect.gen(function* () {
-    yield* withEditor((editor) => leaveBox(editor));
-    return Component.noop;
-  }),
-);
 
 // Removing a picture is the user's own change, which keeps their place in the box.
 const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
@@ -437,7 +426,7 @@ const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
 // there and decoded, since one decoding after its tile draws grows the tile from its
 // empty size and moves the shelf without input: their paths, or null where they
 // didn't all get there. Attaching is the user coming back to the box, as an edit is.
-class Upload extends Command.Service<Upload>()("CommentField.upload", {
+class Upload extends Command.Service        ()("CommentField.upload", {
   args: { draft: Schema.String, images: Schema.Array(BlobSchema) },
   success: Schema.NullOr(Schema.Array(Schema.String)),
 }) {}
@@ -476,7 +465,7 @@ const fieldServices = Layer.mergeAll(
           return yield* Effect.promise(async () => {
             try {
               const paths = await uploadImages(images, uploadMedia);
-              if (!paths.every((path): path is string => path !== null)) return null;
+              if (!paths.every((path)                 => path !== null)) return null;
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -507,8 +496,8 @@ const FieldEditor = Mount.makeStream(
       dictation: Schema.String,
     },
   },
-  (editor: Editor, { draft, mirrored, retained, dictation }) =>
-    listenEvents<Msg>((send, signal) => {
+  (editor        , { draft, mirrored, retained, dictation }) =>
+    listenEvents     ((send, signal) => {
       // A press on the editor itself, not on a press of the box's own slotted into it,
       // as the press at rest is.
       editor.addEventListener(
@@ -626,7 +615,7 @@ const StopDictating = Command.make(
 const StandsWhereFocused = Mount.make(
   "CommentField.restPress",
   {},
-  (press: HTMLElement) =>
+  (press             ) =>
     Effect.sync(() => {
       standsFor(press, () => focused(readAtom));
       return Component.noop;
@@ -638,14 +627,14 @@ const StandsWhereFocused = Mount.make(
 // ---------------------------------------------------------------------------
 
 // The draft the field opens on, or takes up from elsewhere: its words and pictures.
-const opened = (value: string) => {
+const opened = (value        ) => {
   const { text, paths } = readAttachedMedia(value);
   return { text, media: paths };
 };
 
 // The draft changed by the user: it goes to the owner, which keeps it.
-type FieldStep = Component.Step<Model, Msg, (typeof CommentFieldEvent)["Type"]>;
-const edited = ($: FieldStep, props: Props, next: Pick<Model, "text" | "media">) => {
+
+const edited = ($           , props       , next                               ) => {
   const value = valueOf(next);
   return $.evolve({ ...next, own: hasContent(props, value) }).emit(
     CommentFieldEvent.Edited({ value }),
@@ -654,18 +643,16 @@ const edited = ($: FieldStep, props: Props, next: Pick<Model, "text" | "media">)
 
 // Whether a press of the box's microphone would do nothing now: while a dictation
 // finishes, an image uploads or the box is held.
-const held = (props: Props, model: Model, error: string | null, phase: string) =>
+const held = (props       , model       , error               , phase        ) =>
   phase === "stopping" || Boolean(props.busy) || model.uploading || error !== null;
 
 // The key the box's dictation goes by: its draft's, so a reply keeps listening as its
 // thread moves between surfaces (dictation-atom.js).
-const dictationKey = (props: Props) => props.draft;
-// Whether the box offers dictation: where the platform recognises speech and the box
-// sends, rather than adding or saving. Firefox lacks speech recognition; WebKit has it
-// only under its prefix.
-const dictates = (props: Props) =>
-  Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition) &&
-  (props.action ?? "send") === "send";
+const dictationKey = (props       ) => props.draft;
+// Whether the box offers dictation: where the platform recognises speech (`offered`,
+// dictation-atom.js) and the box sends, rather than adding or saving.
+const dictates = (props       , offered         ) =>
+  offered && (props.action ?? "send") === "send";
 const Dictation = UiAtom.family(sharedDictationAtom, {
   name: "CommentField.dictation",
 });
@@ -674,10 +661,10 @@ const Dictation = UiAtom.family(sharedDictationAtom, {
 // says the nothing out loud, since silence reads as a send that happened. A send key on
 // covered words only lifts the cover, so nothing is sent unseen.
 const sending = (
-  $: FieldStep,
-  props: Props,
-  error: string | null,
-  alternate: boolean,
+  $           ,
+  props       ,
+  error               ,
+  alternate         ,
 ) => {
   const raw = valueOf($.model);
   if (error !== null)
@@ -803,7 +790,7 @@ const CommentFieldNoDeps = Html.component({
       command === "text.send"
         ? sending($, $.props, $.reads.error, false)
         : $.emit(CommentFieldEvent.PressedKey({ command })),
-    PressedLeave: ($) => $.run(Leave.make()),
+    PressedLeave: ($) => $.emit(CommentFieldEvent.PressedLeave()),
     PressedEnter: ($) => $.run(ToWordsEnd.make()),
     PressedRest: ($) => $.emit(CommentFieldEvent.PressedRest()),
     // A press of the microphone does nothing while a dictation finishes, an upload
@@ -857,7 +844,7 @@ const CommentFieldNoDeps = Html.component({
         : word;
     const parts = status ? null : (props.hintParts ?? null);
     const lead = status ? "" : (props.hintLead ?? "");
-    const hint: HintProps = {
+    const hint            = {
       rich: Boolean(((suffix || pressShown) && !status) || parts !== null || lead),
       lead,
       words: parts ?? word,
@@ -870,9 +857,11 @@ const CommentFieldNoDeps = Html.component({
       !props.busy && !model.uploading && error === null && hasContent(props, raw);
     const corner = (props.cornerAtRest ?? true) || writing;
     const micShown =
-      dictates(props) && !closed && (phase !== "idle" || (!hasWords && corner));
+      dictates(props, dictation.offered) &&
+      !closed &&
+      (phase !== "idle" || (!hasWords && corner));
     const bindings = sendBindings(props);
-    const send: SendProps = {
+    const send            = {
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
@@ -885,7 +874,7 @@ const CommentFieldNoDeps = Html.component({
       composing: model.composing,
     };
     const scope = model.scope;
-    const box: KeyScope = {
+    const box           = {
       scope,
       title: "In a text box",
       stands: "around",
@@ -899,7 +888,7 @@ const CommentFieldNoDeps = Html.component({
         },
         ...(props.keys ?? []),
         ...(props.emptyKeys ?? []).map((row) =>
-          raw === "" ? row : { ...row, does: "unavailable" as const },
+          raw === "" ? row : { ...row, does: "unavailable"          },
         ),
       ],
     };
@@ -913,7 +902,7 @@ const CommentFieldNoDeps = Html.component({
           words: hasWords,
           sentMedia: false,
           uploading: model.uploading,
-          dictation: dictates(props)
+          dictation: dictates(props, dictation.offered)
             ? {
                 phase,
                 failure: dictation.failure,

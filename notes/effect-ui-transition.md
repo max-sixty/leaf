@@ -324,7 +324,7 @@ lines is no bar (the maintainer).
    - A refused Send returns its words without displacing the next draft. This is a defect
      on main, fixed first in a PR of its own (#9628).
    - The box itself becomes a component its owner draws as a child (`CommentField`,
-     `annotations/composing/comment-field.ts`, whose header holds the contract), landing
+     `records/composing/comment-field.ts`, whose header holds the contract), landing
      one surface per PR, each moving its surface's callers off `wireInput`
      (`annotations/composing/input.ts`), which stays the old home until the last:
      - A. the options group's Another option field: done (#9659);

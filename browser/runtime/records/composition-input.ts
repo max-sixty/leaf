@@ -47,7 +47,7 @@ export type BoxPress = { word: string; keys: readonly string[]; run: () => unkno
 export type HintView<D> = (h: Html.H<never>, data: D) => View.Input<never>;
 /** Words of the owner's own, which the placeholder draws with `view` and compares as
  *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
- *  together (annotations/composing/field-frame.js). */
+ *  together (records/composing/field-frame.js). */
 export type Hint = { readonly view: HintView<unknown>; readonly data: unknown };
 /** Words a box's placeholder says: plain words, or the owner's own. */
 export type HintWords = string | Hint;

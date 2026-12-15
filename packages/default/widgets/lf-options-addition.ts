@@ -194,6 +194,7 @@ export const AnotherOption = Html.component({
           PressedRest: () => undefined,
           PressedWords: () => undefined,
           Heard: () => undefined,
+          PressedLeave: () => undefined,
         },
       });
     },

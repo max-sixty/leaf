@@ -110,14 +110,14 @@ import {
   CompositionFrame,
   NEW_LINE,
   submitAttributes,
-} from "./field-frame.js";
+} from "../../records/composing/field-frame.js";
 import type {
   FrameEventType,
   FrameProps,
   HintProps,
   SendProps,
   ThumbnailContext,
-} from "./field-frame.js";
+} from "../../records/composing/field-frame.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import {
@@ -151,8 +151,14 @@ import {
   type PendingUpload,
 } from "../../records/composition-input.js";
 import type { DraftDrawing } from "../../../types/domain.js";
-import { makeDictationAtom, sharedDictationAtom } from "./dictation-atom.js";
-import { enteringHintAt, publishEnteringHint } from "./comment-field.js";
+import {
+  makeDictationAtom,
+  sharedDictationAtom,
+} from "../../records/composing/dictation-atom.js";
+import {
+  enteringHintAt,
+  publishEnteringHint,
+} from "../../records/composing/comment-field.js";
 type Drawing = DraftDrawing;
 type WiredInput = InputField & {
   [INPUT_DRAFT]?: InputSync;

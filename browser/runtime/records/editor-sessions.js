@@ -172,7 +172,6 @@ export const engagedAtom                                 = engagements;
 
 
 
-
 export class EditorSessions extends Context.Service
 
 
@@ -188,14 +187,12 @@ export class EditorSessions extends Context.Service
       // The sessions open now, by key, which plain readers ask: each is added by its
       // session's acquisition and taken out by its release.
       const live = new Map                     ();
-      let made = 0;
       const sessions = yield* RcMap.make({
         lookup: (key            ) =>
           Effect.acquireRelease(
             Effect.sync(() => {
               const session          = {
                 key,
-                id: ++made,
                 fields: [],
                 last: null,
                 in: false,
@@ -230,6 +227,7 @@ export class EditorSessions extends Context.Service
       const runHolder = yield* FiberMap.runtime(holders)       ().pipe(
         Effect.map(unhandledKeyedRunner),
       );
+      const runUpload = yield* FiberMap.runtimePromise(holders)       ();
       const runTask = yield* FiberSet.makeRuntime       ().pipe(
         Effect.map(unhandledRunner),
       );
@@ -245,8 +243,13 @@ export class EditorSessions extends Context.Service
       const letGoOf = (holder        ) => runTask(FiberMap.remove(holders, holder));
       let holds = 0;
 
+      // The field presenting the session, which the user writes in: the one they came
+      // into or acted in last among those standing, else the one standing longest.
+      // Another field that comes meanwhile, as a surface drawing the thread again does,
+      // shows the words and stands behind it until the user comes into it or the
+      // presenting field goes.
       const presenting = (session         ) => session.fields.at(-1) ?? null;
-      // A field the user writes in takes up what the field that presented the session
+      // A field coming to present the session takes up what the field that presented it
       // held, where it shows the same words, as a draft saved meanwhile from another tab
       // would not.
       const carry = (from            , to            ) => {
@@ -262,6 +265,7 @@ export class EditorSessions extends Context.Service
         if (at >= 0) session.fields.splice(at, 1);
         session.fields.push(field);
         session.last = field;
+        session.released = false;
       };
       const publish = (session         ) => invalidateKeys([session.key]);
 
@@ -272,8 +276,8 @@ export class EditorSessions extends Context.Service
           holding(key, (session) =>
             Effect.acquireRelease(
               Effect.sync(() => {
-                present(session, field);
-                session.released = false;
+                if (presenting(session)) session.fields.unshift(field);
+                else present(session, field);
                 const listening = new AbortController();
                 const { signal } = listening;
                 field.field.addEventListener(
@@ -307,6 +311,7 @@ export class EditorSessions extends Context.Service
                   if (session.last === field && next) {
                     carry(field.field, next.field);
                     session.last = next;
+                    session.released = false;
                   }
                   stopUnshown(session);
                 }),
@@ -382,10 +387,8 @@ export class EditorSessions extends Context.Service
       // decoding after its tile draws grows the tile and moves the shelf without input,
       // unless another draft came to the field since (`arrive`).
       const upload = (key            , images                 ) => {
-        const { promise, resolve } = Promise.withResolvers         ();
         const mayReveal = retainUserIntent();
-        let attached = false;
-        runHolder(
+        return runUpload(
           `upload:${++holds}`,
           holding(key, (session) =>
             Effect.gen(function* () {
@@ -423,7 +426,7 @@ export class EditorSessions extends Context.Service
                 ),
                 Effect.orElseSucceed(() => null),
               );
-              if (!paths?.every((path)                 => path !== null)) return;
+              if (!paths?.every((path)                 => path !== null)) return false;
               yield* Effect.promise(() =>
                 Promise.all(
                   paths.map((path) => {
@@ -438,19 +441,18 @@ export class EditorSessions extends Context.Service
                   "Image not added — the comment moved before it finished uploading",
                   { subject: subject() },
                 );
-                return;
+                return false;
               }
               const field = presenting(session) ?? session.last;
-              if (!field) return;
+              if (!field) return false;
               field.land(paths, mayReveal);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
-              attached = true;
+              return true;
             }),
-          ).pipe(Effect.ensuring(Effect.sync(() => resolve(attached)))),
+          ),
         );
-        return promise;
       };
       const arrive = (key            ) => {
         const session = live.get(key);
@@ -495,11 +497,14 @@ export class EditorSessions extends Context.Service
         dictation.recognizer?.cancel();
         if (dirty) changed(session);
       }
-      const dictate = async (key            ) => {
+      const dictate = async (key            , from            ) => {
         const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
         const session = live.get(key);
-        const field = session && shown(session);
-        if (!Recognition || !session || !field) return;
+        const pressed = session?.fields.find(({ field }) => field === from);
+        if (!Recognition || !session || !pressed) return;
+        present(session, pressed);
+        const field = shown(session);
+        if (!field) return;
         const { dictation } = session;
         dictation.words = field.value;
         if (dictation.loading) return cancelDictation(session);

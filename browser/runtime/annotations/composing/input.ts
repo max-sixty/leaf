@@ -1014,7 +1014,7 @@ export function wireInput(
     dictationPhase() === "stopping" || sending || uploading() || held(get);
   const activateDictation = () => {
     if (!offersDictation || dictationHeld(readAtom)) return Promise.resolve();
-    return presented?.dictate(sessionKey) ?? Promise.resolve();
+    return presented?.dictate(sessionKey, ta) ?? Promise.resolve();
   };
   const submit = async (alternate = false) => {
     if (sending || uploading() || held(readAtom)) return;

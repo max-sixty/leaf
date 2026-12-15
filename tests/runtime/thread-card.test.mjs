@@ -8,25 +8,10 @@ import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
-import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
+import { mountCard, serveThreads, turns, wireInput } from "./seated-threads.mjs";
 
 // A task later, the draws queued now have committed.
 const drawn = () => new Promise((committed) => setTimeout(committed));
-
-// Every card draws its reply box; this stands in for the box's input wiring, which
-// composing-input.test.mjs covers.
-// It names the box's editing session on the box, as the wiring does.
-const wireInput = (input, { session } = {}) => {
-  if (input && session) input.setAttribute("data-lf-session", session);
-  return Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    closed: () => false,
-    cancelDictation() {},
-    writingAtom: Atom.make(false),
-  });
-};
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {

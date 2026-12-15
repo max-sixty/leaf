@@ -480,26 +480,32 @@ def test_words_typed_after_the_tab_returns_twice_reach_the_file(
     }""")
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
+    # Retry, hidden while nothing failed, says the editor is busy while a request on
+    # the file is out, and stops saying so once the editor has taken its answer in.
+    retry = widget.locator(".lf-file-editor-retry")
     expect(editor).to_contain_text("Notes.")
+    expect(retry).not_to_have_attribute("aria-disabled", "true")
     editor.click()
     for _ in range(2):
         page.evaluate("""() => { window.lfShown = "hidden";
           document.dispatchEvent(new Event("visibilitychange"));
           window.dispatchEvent(new Event("blur")); }""")
-        rendered(page)
         with page.expect_response(
             lambda response: (
                 "/api/files/notes" in response.url and response.request.method == "GET"
             )
-        ) as read:
+        ):
             page.evaluate("""() => { window.lfShown = "visible";
               document.dispatchEvent(new Event("visibilitychange"));
               window.dispatchEvent(new Event("focus")); }""")
-        read.value.finished()
-        rendered(page)
+        expect(retry).not_to_have_attribute("aria-disabled", "true")
     page.keyboard.type("DRAFT")
+    # The text says the keys that work in it while the reader is there, and stops as
+    # they leave; the editor takes that change with whatever else its draw changed.
+    shortcuts = editor.get_attribute("aria-keyshortcuts")
+    assert shortcuts
     page.locator("h1").click()
-    rendered(page)
+    expect(editor).not_to_have_attribute("aria-keyshortcuts", shortcuts)
     # Read at once: a later read of the file can put the words back, until the reader's
     # next keystroke writes the loss to disk.
     assert "DRAFT" in editor.text_content()

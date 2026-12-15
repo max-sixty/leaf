@@ -166,9 +166,13 @@ const OpenFile = Schema.Struct({
   recovering: Schema.Boolean,
   generation: Schema.Number,
 });
+// Text the editor is to take in once, as `returned` and `jump` are requests it acts on
+// once: each adoption has an id of its own, so one with the same text as the last
+// reaches the editor as it is made rather than with a later change.
 const Adoption = Schema.Struct({
   text: Schema.String,
   kind: Schema.Literals(["replace", "follow"]),
+  id: Schema.Number,
 });
 
 
@@ -496,7 +500,7 @@ function ended(
   $        ,
   file          ,
   next          ,
-  adoption                       ,
+  adoption                                   ,
 ) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
@@ -537,11 +541,14 @@ function ended(
     );
   }
   let updated = withFile(model, settled);
-  if (adoption)
+  if (adoption) {
+    const id = updated.sequence + 1;
     updated = {
       ...updated,
-      adoptions: { ...updated.adoptions, [file.binding]: adoption },
+      sequence: id,
+      adoptions: { ...updated.adoptions, [file.binding]: { ...adoption, id } },
     };
+  }
   if (file.binding === props.bindings[0]) updated = { ...updated, initialRead: "done" };
   if (open) {
     updated = {
@@ -668,7 +675,7 @@ export const FileEditor = Html.component({
       adoptions: Object.fromEntries(
         Object.entries(drafts).map(([key, { text }]) => [
           key,
-          { kind: "replace", text },
+          { kind: "replace", text, id: 0 },
         ]),
       ),
       returned: null,
@@ -802,7 +809,7 @@ export const FileEditor = Html.component({
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       let next          ;
-      let adoption                                  ;
+      let adoption                                              ;
       if (
         !file.base ||
         (!file.recovering &&
@@ -833,7 +840,7 @@ export const FileEditor = Html.component({
       if (!file?.request) return $;
       const { replace, lost, owedBefore } = file.request;
       let next           = { ...file, sent: null, failure: null };
-      let adoption                                  ;
+      let adoption                                              ;
       if (!("refused" in saved)) {
         next = { ...next, base: saved, latest: null };
       } else if (saved.current) {
@@ -928,7 +935,7 @@ export const FileEditor = Html.component({
         typing: false,
         adoptions: {
           ...$.model.adoptions,
-          [open.binding]: { kind: "replace", text: taken.text },
+          [open.binding]: { kind: "replace", text: taken.text, id: sequence + 1 },
         },
         returned: sequence + 1,
         sequence: sequence + 1,
@@ -1010,7 +1017,7 @@ const BindEditor = Mount.makeStream(
             }
             if (current.adoptions !== next.adoptions) {
               for (const [binding, adoption] of Object.entries(next.adoptions)) {
-                if (current.adoptions[binding] === adoption) continue;
+                if (current.adoptions[binding]?.id === adoption.id) continue;
                 if (shown === binding) {
                   if (adoption.kind === "follow") editor.follow(adoption.text);
                   else editor.value = adoption.text;

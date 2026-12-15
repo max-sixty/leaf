@@ -100,13 +100,8 @@ export function beginStep                     (
       outcome: { kind: "empty" },
     };
   }
-  if (
-    state.tag === "stepping" &&
-    state.chaining &&
-    state.walk === walk &&
-    stops.includes(state.target)
-  ) {
-    const at = stops.indexOf(state.target);
+  const at = state.tag === "stepping" ? stops.indexOf(state.target) : -1;
+  if (state.tag === "stepping" && state.chaining && state.walk === walk && at >= 0) {
     const next = stops[ListNavigation.step(at, stops.length - 1, dir)] ;
     if (next === state.target) {
       return {

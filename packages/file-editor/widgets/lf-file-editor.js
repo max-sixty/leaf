@@ -89,6 +89,7 @@ import {
   Html,
   HtmlCommand,
   HtmlSubscription,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -884,15 +885,11 @@ export const FileEditor = Html.component({
     },
     ChoiceFocused: ($, { index }) => $.evolve({ choice: index }),
     MoveChoice: ($, { key }) => {
-      const { choice } = $.model;
-      const next =
-        key === "Home"
-          ? 0
-          : key === "End"
-            ? 2
-            : key === "ArrowUp"
-              ? Math.max(0, choice - 1)
-              : Math.min(2, choice + 1);
+      const next = ListNavigation.target(key, {
+        at: $.model.choice,
+        last: 2,
+        loop: "none",
+      }) ;
       return $.evolve({ choice: next }).run(focusChoice(next));
     },
     CloseMenu: ($) => $.run(CloseChoices.make({ restore: true })),

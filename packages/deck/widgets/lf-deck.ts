@@ -909,15 +909,10 @@ function requestMove(
 // The move one stop back or on from the open card, through the deck's cards and then
 // the Summary at index `cards.length`, which `keyAt` names as null. A step past either
 // end stays put, and `requestMove` ignores a move to the card already open.
-function stepMove(
-  $: DeckStep,
-  cards: readonly SourceElement[],
-  direction: 1 | -1,
-  reason: typeof MoveReason.Type = "step",
-) {
+function stepMove($: DeckStep, cards: readonly SourceElement[], direction: 1 | -1) {
   const at = indexOfKey(cards, $.model.open) ?? cards.length;
   const to = ListNavigation.step(at, cards.length, direction, "none");
-  return requestMove($, cards, to, reason);
+  return requestMove($, cards, to, direction < 0 ? "back" : "step");
 }
 
 function followReading(
@@ -1061,7 +1056,7 @@ export const Deck = Html.component({
         ? $.evolve({ move: { ...move, aimed } })
         : $;
     },
-    Back: ($) => stepMove($, cardNodesOf($.props.children), -1, "back"),
+    Back: ($) => stepMove($, cardNodesOf($.props.children), -1),
     Forward: ($) => stepMove($, cardNodesOf($.props.children), 1),
     Review: ($) =>
       requestMove(

@@ -1496,10 +1496,10 @@ export const FloatingPanelView = Html.component({
     SteppedTab: ($, { direction, fromTab }) => {
       const tabs = $.props.controls?.tabs;
       if (!tabs?.length) return $.model;
-      const ids = tabs.map((tab) => tab.id);
       const from = fromTab ?? tabs.find((tab) => tab.current)?.id ?? null;
       if (from === null) return $.model;
-      const to = ids[ListNavigation.step(ids.indexOf(from), ids.length - 1, direction)];
+      const at = tabs.findIndex((tab) => tab.id === from);
+      const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
       if (to === undefined) return $.model;
       const emitted = $.emit(
         FloatingPanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),

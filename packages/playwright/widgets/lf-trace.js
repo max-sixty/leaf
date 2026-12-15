@@ -97,6 +97,7 @@ import {
   Html,
   HtmlCommand,
   HtmlSubscription,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -1205,10 +1206,10 @@ function step(ctx         , model       , delta        )        {
   if (delta < 0 && cursorTime !== null && place.point)
     if (place.point.timestamp - place.scope.bounds.start < cursorTime)
       return navigate(ctx, model, place.point.id);
-  const next = Math.max(
-    0,
-    Math.min(items.length - 1, positionOf(place, model) + delta),
-  );
+  // A step of 0 stands on the capture shown again.
+  const at = positionOf(place, model);
+  const by = delta < 0 ? -1 : 1;
+  const next = delta ? ListNavigation.step(at, items.length - 1, by, "none") : at;
   return navigate(ctx, model, items[next]?.id ?? null);
 }
 

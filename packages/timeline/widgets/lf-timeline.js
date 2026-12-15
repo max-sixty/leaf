@@ -41,7 +41,6 @@ import {
   Announce,
   declare,
   defineWidget,
-
   drawRoot,
   Kept,
   quietWord,
@@ -391,68 +390,45 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node             ) =>
   }),
 );
 
-/** The step each of the timeline's keys goes to from `current`, staying put at either
- * end (`ListNavigation.target`). */
-const destinations = (current        , last        ) => {
-  const to = (key        ) =>
-    ListNavigation.target(key, {
+/** The timeline's keys at the step `current`, each row with the step its press goes to
+ * (`ListNavigation.target`, staying put at either end), and available only where that
+ * step is another, so an empty timeline's keys go nowhere. The Previous and Next rows
+ * also drive the widget's own buttons, which wear their keys on their corners and stand
+ * `aria-disabled` while unavailable. Stepping while focused on a step row moves focus to
+ * the destination row via `HtmlCommand.focus`. */
+const timelineKeys = (current        , last        ) => {
+  const row = (action        , title        , key        ) => {
+    const step = ListNavigation.target(key, {
       at: current,
       last,
       orientation: "horizontal",
       loop: "none",
     }) ;
+    return {
+      id: `timeline.${action}`,
+      title,
+      keys: [key],
+      ...(key.startsWith("Arrow") && { repeat: true }),
+      when: step >= 0 && step !== current,
+      message: TimelineMessage.PressedStepControl({ step }),
+    };
+  };
+  const previous = row("previous", "Previous step", "ArrowLeft");
+  const next = row("next", "Next step", "ArrowRight");
   return {
-    previous: to("ArrowLeft"),
-    next: to("ArrowRight"),
-    first: to("Home"),
-    last: to("End"),
+    title: "On a timeline",
+    at: "host"         ,
+    rows: [
+      previous,
+      next,
+      row("first", "First step", "Home"),
+      row("last", "Last step", "End"),
+    ],
+    previous,
+    next,
   };
 };
 
-/** The timeline's keys at the step `current`, which the view draws. Previous and Next
- * press the widget's own buttons, which wear their keys on their corners, and stand
- * unavailable at either end, as the view marks the buttons `aria-disabled`. Home and End
- * send the step their press goes to; stepping while focused on a step row moves focus to
- * the destination row via `HtmlCommand.focus`. */
-const timelineKeys = (
-  current        ,
-  to                                 ,
-)                             => ({
-  title: "On a timeline",
-  at: "host",
-  rows: [
-    {
-      id: "timeline.previous",
-      title: "Previous step",
-      keys: ["ArrowLeft"],
-      repeat: true,
-      when: current > 0,
-      message: TimelineMessage.PressedStepControl({ step: to.previous }),
-    },
-    {
-      id: "timeline.next",
-      title: "Next step",
-      keys: ["ArrowRight"],
-      repeat: true,
-      when: current < to.last,
-      message: TimelineMessage.PressedStepControl({ step: to.next }),
-    },
-    {
-      id: "timeline.first",
-      title: "First step",
-      keys: ["Home"],
-      when: current > 0,
-      message: TimelineMessage.PressedStepControl({ step: to.first }),
-    },
-    {
-      id: "timeline.last",
-      title: "Last step",
-      keys: ["End"],
-      when: current < to.last,
-      message: TimelineMessage.PressedStepControl({ step: to.last }),
-    },
-  ],
-});
 
 /** The timeline's events as visual parts (`lfParts`), on `<lf-timeline>`, and the
  * reading's problems as its `error`s. It declares them on each draw that moves the
@@ -606,7 +582,7 @@ export const Timeline = Html.component({
     const reading = readingOf(h.props);
     const label = h.props.attrs?.["aria-label"] ?? "Timeline";
     const current = clamp(model.current, reading);
-    const to = destinations(current, reading.steps.length - 1);
+    const steps = timelineKeys(current, reading.steps.length - 1);
     const now = reading.steps[current]?.time ?? 0;
     const along = (ms        ) => String(ms / reading.duration);
     const layout = model.ruler
@@ -615,12 +591,7 @@ export const Timeline = Html.component({
     const position = reading.steps.length
       ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(now, reading.start)}`
       : "No events";
-    const stepButton = (
-      keys            ,
-      action                     ,
-      step        ,
-      available         ,
-    ) =>
+    const stepButton = (keys            , action                     , row         ) =>
       actionPress(
         h,
         "symbol",
@@ -629,10 +600,10 @@ export const Timeline = Html.component({
         { action, key: action },
         (press) =>
           keys
-            .control(press, `timeline.${action}`)
-            .attr("aria-disabled", available ? undefined : "true")
-            .on("click", TimelineMessage.PressedStepControl({ step }))
-            .children(keys.badge(h.span, `timeline.${action}`)),
+            .control(press, row.id)
+            .attr("aria-disabled", row.when ? undefined : "true")
+            .on("click", row.message)
+            .children(keys.badge(h.span, row.id)),
       );
     // Compared runs each take a column of the step list, named once in the list's
     // head, so a row shows every run at its moment without repeating a run's name. A
@@ -680,14 +651,14 @@ export const Timeline = Html.component({
         .attr("tabindex", h.props.attrs?.tabindex ?? "-1")
         .onMount(DeclareTimeline({ reading, ruler: model.ruler }))
         .children(
-          withKeys(h, timelineKeys(current, to), (keys) => [
+          withKeys(h, steps, (keys) => [
             h.div
               .attrs(offerAttributes("div", "lf-timeline-controls"))
               .attr("role", "group")
               .attr("aria-label", label)
               .children(
-                stepButton(keys, "previous", to.previous, current > 0),
-                stepButton(keys, "next", to.next, current < to.last),
+                stepButton(keys, "previous", steps.previous),
+                stepButton(keys, "next", steps.next),
                 h.span
                   .attrs(offerAttributes("span", "lf-timeline-position"))
                   .children(position),

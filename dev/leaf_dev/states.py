@@ -3751,7 +3751,7 @@ def playground_controls(page: Page) -> None:
     control = page.get_by_role("slider", name="Concurrent release events")
     control.focus()
     control.press("ArrowRight")
-    page.locator(".lf-playground-controls-region").scroll_into_view_if_needed()
+    page.locator("#notification-playground aside").scroll_into_view_if_needed()
 
 
 def playground_explanation(page: Page) -> None:
@@ -3780,7 +3780,7 @@ def playground_instruction(page: Page) -> None:
 
 def playground_tall_stage(page: Page) -> None:
     """The last alert's last choice, pressed far down a stage taller than the window."""
-    choice = page.locator(".lf-playground-stage label:has(> input[type=radio])").last
+    choice = page.locator("#alert-board label:has(> input[type=radio])").last
     choice.scroll_into_view_if_needed()
     choice.get_by_role("radio").click()
     page.mouse.move(0, 0)

@@ -23,11 +23,7 @@
       </p>
       <lf-group id="job-question" label="Training settings">
         <h2>Training settings</h2>
-        <lf-playground
-          id="job-configuration"
-          controls="toolbar"
-          submit-label="Send demo settings"
-        >
+        <lf-playground id="job-configuration" submit-label="Send demo settings">
           <aside>
             <fieldset id="priority">
               <legend>Scheduling priority</legend>
@@ -96,6 +92,32 @@
           >
         </lf-playground>
       </lf-group>
+      <section id="explore-section">
+        <h2>Explore states without an obligation</h2>
+        <p>
+          An <code>explore</code> playground omits Submit, Reset, and
+          <code>lf-playground-output</code> so a reader can compare states without
+          recording a choice.
+        </p>
+        <lf-playground id="preview-explore" explore>
+          <form method="dialog" id="explore-scene">
+            <fieldset id="explore-surface">
+              <legend>Surface</legend>
+              <label id="explore-surface-card"
+                ><input type="radio" name="surface" value="card" checked /> Card</label
+              ><label id="explore-surface-paper"
+                ><input type="radio" name="surface" value="paper" /> Paper</label
+              >
+            </fieldset>
+          </form>
+          <div id="explore-stage">
+            <p>
+              Active surface: <output for="surface">card</output>. Switch options above
+              to update <code>data-lf-playground-field-surface</code> locally.
+            </p>
+          </div>
+        </lf-playground>
+      </section>
     </main>
   </body>
 </html>

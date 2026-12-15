@@ -950,7 +950,7 @@ const Message = UiSchema.TaggedEnum({
   ...TIMELINE_EVENTS,
   PressedFirst: {},
   PressedLast: {},
-  Stepped: { delta: Schema.Number },
+  Stepped: { delta: Schema.Literals([-1, 1]) },
   SteppedEvent: { delta: Schema.Number },
   PressedZoom: { kind: Schema.Literals(["in", "out", "fit"]) },
   PressedPlay: { pointerId: Schema.Number },
@@ -1206,10 +1206,8 @@ function step(ctx         , model       , delta        )        {
   if (delta < 0 && cursorTime !== null && place.point)
     if (place.point.timestamp - place.scope.bounds.start < cursorTime)
       return navigate(ctx, model, place.point.id);
-  // A step of 0 stands on the capture shown again.
   const at = positionOf(place, model);
-  const by = delta < 0 ? -1 : 1;
-  const next = delta ? ListNavigation.step(at, items.length - 1, by, "none") : at;
+  const next = ListNavigation.step(at, items.length - 1, delta, "none");
   return navigate(ctx, model, items[next]?.id ?? null);
 }
 

@@ -322,6 +322,9 @@ const ReplyBoxProps = Schema.Struct({
   releases: Schema.optional(Schema.Boolean),
   // Whether the surface lands a send itself (`Sent`), as the floating panel's view does.
   lands: Schema.optional(Schema.Boolean),
+  // What draws the box's focus ring (comment-field.js, `ring`): the box's own frame, or a
+  // surface around it, as the floating panel's field.
+  ring: Schema.optional(Schema.Literals(["box", "surface"])),
 });
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
@@ -404,6 +407,7 @@ const ReplyBoxNoDeps = Html.component({
       mirrored: true,
       releases: Boolean(props.releases),
       ...(props.marks && { marks: props.marks }),
+      ...(props.ring && { ring: props.ring }),
       // ↑ from an empty box reaches back to the user's own last words in the thread.
       rows: [
         {

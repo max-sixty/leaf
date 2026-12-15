@@ -701,6 +701,7 @@ const fieldBoxes = (h   , field                 , callbacks                     
                 sendClass: "lf-fp-send",
                 cuts: true,
                 marks: page.marks,
+                ring: "surface",
                 rows: [
                   {
                     command: "comment.page.draft",
@@ -744,6 +745,7 @@ const fieldBoxes = (h   , field                 , callbacks                     
                     cornerAtRest: false,
                     marks: reply.marks,
                     lands: true,
+                    ring: "surface",
                   },
                   onEmit: {
                     Changed: () => undefined,

@@ -124,12 +124,15 @@ def effect_census(check: bool) -> None:
     if not check:
         click.echo(render(current), nl=False)
         return
-    base = os.environ.get("EFFECT_CENSUS_BASE") or subprocess.run(
-        ["git", "-C", str(ROOT), "merge-base", "HEAD", "origin/main"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
+    base = (
+        os.environ.get("EFFECT_CENSUS_BASE")
+        or subprocess.run(
+            ["git", "-C", str(ROOT), "merge-base", "HEAD", "origin/main"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
     grown = growth(census_at(base), current)
     if grown:
         raise click.ClickException(

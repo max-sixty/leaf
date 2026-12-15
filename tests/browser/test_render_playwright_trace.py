@@ -1577,4 +1577,3 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
     assert panned["width"] == pytest.approx(pinched["width"], abs=1)
     assert panned["x"] - pinched["x"] == pytest.approx(24, abs=3)
     assert panned["y"] - pinched["y"] == pytest.approx(18, abs=3)
-    context.close()

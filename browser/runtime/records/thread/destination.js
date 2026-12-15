@@ -567,7 +567,10 @@ export function createThreadDestinations({
     };
     // The registered primary reader, asked to show the thread: `last` says nothing on the
     // page will show it if the reader declines.
-    function inPrimary({ selected, thread }                             , last         ) {
+    function inPrimary(
+      { selected, thread }                             ,
+      last         ,
+    ) {
       activeOpen.peek()?.abort.abort();
       const abort = new AbortController();
       const open = { abort, key: thread.key };

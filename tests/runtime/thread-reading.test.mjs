@@ -643,7 +643,8 @@ function placingRouter({
       }
       // As the floating panel, it takes a message of the thread its view shows.
       const shownMessage = request.part === "message" && shown;
-      if (!request.last && takes && !takes(readAtom, key) && !shownMessage) return false;
+      if (!request.last && takes && !takes(readAtom, key) && !shownMessage)
+        return false;
       if (throwing()) throw new Error("the reader failed");
       if (!opening) {
         shown = true;

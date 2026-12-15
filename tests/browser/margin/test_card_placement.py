@@ -459,7 +459,9 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     if opened == "show on page":
         card.get_by_role("button", name="Open in panel", exact=True).click()
         expect(card).to_be_hidden()
-        page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+        page.locator(PANEL).get_by_role(
+            "button", name="Show on page", exact=True
+        ).click()
         expect(card).to_be_visible()
     reply = text_field(card, name="Reply", exact=True)
     reply.click()

@@ -84,18 +84,15 @@ repos:
         entry: uv run leaf-dev generate record-types --check
         pass_filenames: false
         files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
-      # The move onto Effect UI retires the old imperative owners and bridges of the runtime
-      # and the widget modules; a change may retire entries of their census but never add
-      # one to an enforced class.
+      # The Effect UI transition retires the imperative bridges and anti-idioms defined
+      # in effect_census.py; changes may retire them but never add more.
       - id: effect-census
         stages: [manual]
-        name: census of the old architecture
+        name: Effect UI bridge and anti-idiom ratchet
         language: system
         entry: uv run leaf-dev effect-census --check
         pass_filenames: false
-        # Prints the reviewed classes' growth, which passes, for the PR's reviewer.
-        verbose: true
-        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|notes/effect-ui-census\.tsv|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
+        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
       # Claude Code re-attaches only a skill's first 20,000 characters after a
       # compaction, so past that a session loses the skill's tail without knowing.
       # These are the skills long sessions load.

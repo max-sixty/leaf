@@ -89,11 +89,12 @@ under a key that changes when the value should reset, as the menu's head keeps t
 counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value several components
 or owners read is a selection of `applicationState` (`selectPart`) or an Effect Atom, and
 a value derived from those is an atom that reads them through `get` (`Atom.make((get) =>
-…)`, with `Atom.family` for one atom per key). Read such a value inside the component or
-atom that draws or derives from it; `readAtom`, a one-time read outside both, stays only
-in owners that `../../notes/effect-ui-transition.md` retires. Code that changes such a
-value publishes the state or sets the atom and calls no renderer, and work that needs the
-DOM the change leads to runs in a component as `../AGENTS.md`, "Renderers", says.
+…)`, with `Atom.family` for one atom per key). Read such a value inside the component,
+atom, or `Layer.effect` host service that uses it; `readAtom`, a one-time read outside
+them, stays only in owners that `../../notes/effect-ui-transition.md` retires. Code that
+changes such a value publishes the state or sets the atom and calls no renderer; work
+that reacts to the change runs in a component or a `Layer.effect` host service as
+`../AGENTS.md`, "Renderers", says.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
 log and out of atoms and live on their DOM node; a reading that follows one reads its

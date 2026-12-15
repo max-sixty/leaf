@@ -397,6 +397,12 @@ const authoredDir = (dir        ) => HtmlHead.dir(dir                 );
  *  panel's badge show one number. */
 const tabTitle = (waiting        , title        ) =>
   waiting > 0 ? `(${waiting}) ${title}`.trim() : title;
+/** The page's own title in one its script wrote over the tab's, as by appending to the
+ *  title it reads: the words after the count the root drew there, if they follow it. */
+const scriptsTitle = (waiting        , written        ) => {
+  const count = waiting > 0 ? `(${waiting}) ` : "";
+  return written.startsWith(count) ? written.slice(count.length) : written;
+};
 
 /** A title other than `shown`, the one the root draws, as the page's own script sets it
  *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
@@ -464,10 +470,12 @@ const LeafDocument = Html.component({
     Counted: ($, { waiting }) => $.evolve({ waiting }),
     // The page's own title from then on, with what waits on the user still counted in
     // front of it.
-    TitleWritten: ($, { title }) =>
-      title === $.model.authored.title
+    TitleWritten: ($, { title: written }) => {
+      const title = scriptsTitle($.model.waiting, written);
+      return title === $.model.authored.title
         ? $.model
-        : $.run(AuthoredRootShare.set({ ...$.model.authored, title })),
+        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
+    },
     Framed: ($, { window }) =>
       $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
   },

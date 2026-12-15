@@ -171,9 +171,12 @@ def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
     page.evaluate("document.title = 'Scripted'")
     expect(page).to_have_title("(1) Scripted")
     assert page.evaluate(NAME_OF_PAGE) == "Scripted"
+    # A script that adds to the title it reads adds to the page's title, not the count.
+    page.evaluate("document.title += ' *'")
+    expect(page).to_have_title("(1) Scripted *")
     page.locator("#lk-two .lf-pick").click()
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
-    expect(page).to_have_title("Scripted")
+    expect(page).to_have_title("Scripted *")
     # A title the script comes back to is its title again, also while the tab shows it
     # alone, so the count is in front of it once the question opens again.
     for title in ("One", "Two", "One"):

@@ -142,6 +142,12 @@ test("an element whose words are its own is named by them, cut short", () => {
     "Some plain words.",
   );
   assert.equal(labelled('<pre id="it">cart:{user_id}\n</pre>'), "cart:{user_id}");
+  assert.equal(
+    labelled(
+      '<section><h2>Limits</h2><table><tbody><tr id="it"><th scope="row">Free</th><td>60/min</td></tr></tbody></table></section>',
+    ),
+    "Free 60/min",
+  );
   const label = labelled(`<li id="it">${"word ".repeat(40)}</li>`);
   assert.ok(label.length <= 60 && label.endsWith("…"), label);
 });
@@ -157,6 +163,12 @@ test("an element whose words are its members' takes the nearest enclosing name",
   assert.equal(
     labelled('<section><h3>Export lag</h3><div id="it"><svg></svg></div></section>'),
     "Export lag",
+  );
+  assert.equal(
+    labelled(
+      '<section><h2>Captures</h2><table><tbody><tr id="it"><td><img alt=""></td></tr></tbody></table></section>',
+    ),
+    "Captures",
   );
   assert.equal(addressableLabelWith(readAtom, null), "");
 });

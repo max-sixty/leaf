@@ -106,7 +106,7 @@ jobs:
         id: lint
         background: true
         env:
-          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
         run: |
           git worktree add --detach "$RUNNER_TEMP/lint"
           cd "$RUNNER_TEMP/lint"

@@ -2175,10 +2175,12 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     )
     assert submit_box["x"] >= cutoff_box["x"] + cutoff_box["width"]
 
-    # `<form method="dialog">` stays a detached full-width Preview bar above the Choice
-    # bar with neutral selected capsules, distinct from submitted options' accent capsules,
-    # with zero width shift on toggle.
-    assert lens_box["width"] == pytest.approx(pg_box["width"], abs=2)
+    # `<form method="dialog">` stays a full-width Preview bar inside the outer playground
+    # shell, above the Choice bar, with neutral selected capsules distinct from submitted
+    # options' accent capsules and zero width shift on toggle.
+    assert playground.evaluate("node => getComputedStyle(node).borderTopWidth") == "1px"
+    assert lens_box["width"] == pytest.approx(preview_box["width"], abs=2)
+    assert lens_box["x"] > pg_box["x"]
     assert lens_box["y"] + lens_box["height"] <= head_box["y"] - 2
     assert choice_head.evaluate("node => node.scrollWidth <= node.clientWidth")
 
@@ -2777,7 +2779,8 @@ def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, s
 def test_option_small_gloss_underlines_and_tips_in_both_modes(browser, serve, controls):
     """Radio options with `<small>` wear `lf-gloss`'s accent underline cue, hide
     `<small>` visually while keeping it in the accessible name, show Leaf's tooltip on
-    hover, and still select the option on click in both top-bar and `controls="rail"`."""
+    hover, and still select the option on click in both top-bar and `controls="rail"`,
+    while presets sit senior to `<aside>` in both layouts."""
     rail = ' controls="rail"' if controls == "rail" else ""
     source = leaf_page(
         "Option gloss",
@@ -2790,12 +2793,21 @@ def test_option_small_gloss_underlines_and_tips_in_both_modes(browser, serve, co
       <label id="style-b"><input type="radio" name="style" value="b" /> Bold <small>Accent border and wash.</small></label>
     </fieldset>
   </aside>
+  <lf-playground-preset id="preset-bold" label="Bold preset">
+    <lf-playground-setting for="style" value="b"></lf-playground-setting>
+  </lf-playground-preset>
   <p>Preview</p>
   <lf-playground-output>Use <output for="style"></output>.</lf-playground-output>
 </lf-playground></lf-group>""",
     )
     page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 720)
+    presets_box = page.locator("#gloss-pg header.lf-playground-presets").bounding_box()
+    aside_box = page.locator("#gloss-pg aside").bounding_box()
+    assert presets_box["y"] + presets_box["height"] <= aside_box["y"] + 1, (
+        presets_box,
+        aside_box,
+    )
     bold = page.locator("#style-b")
     tip = page.locator(PREVIEW)
     expect(bold.locator("small")).to_have_css("clip-path", "inset(50%)")

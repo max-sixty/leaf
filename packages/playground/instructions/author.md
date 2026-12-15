@@ -1,8 +1,9 @@
 Use `lf-playground` when the reader judges a design by operating it:
-tuning settings against a live preview, or comparing candidates through
-controls they share, such as stepping every candidate through the same
-states. A choice the reader can judge from each option's own pictures
-and words can use `lf-options` instead.
+tuning settings against a live preview, comparing candidates through
+controls they share, or stepping through states without submitting a
+choice (`explore`, such as above `lf-options`). A choice the reader can
+judge from each option's own pictures and words can use `lf-options`
+instead.
 
 ## What the reader is deciding
 
@@ -30,7 +31,9 @@ change. Direct stage children stay unwrapped inside `<lf-playground>`:
   (such as state, theme, or viewport) in a detached neutral `Preview` bar above
   the playground.
 - A direct `<aside>` puts shared submitted choices in a sticky top bar by
-  default. Add `controls="rail"` for a sticky right rail (best for vertical
+  default; top-bar playgrounds with `<aside>`, `<form method="dialog">`, or
+  presets sit inside one outer card frame (while stage-only surfaces stay
+  frameless). Add `controls="rail"` for a sticky right rail (best for vertical
   sliders and form-heavy editors); the rail moves above a preview too wide to
   stand beside it, and a multi-element stage should sit in one wrapper element
   so it stays in the preview column. A preview that adapts to its width with
@@ -84,6 +87,12 @@ to the chosen settings. That keeps the design visible and gives Reset a known
 point to return to.
 
 ## Stateful previews
+
+Because `<lf-playground>` leaves stage elements unwrapped and updates
+`data-lf-playground-field-*` in place, CSS transitions on stage properties
+(using `var(--lf-motion-mark)` and `var(--lf-motion-ease)`, disabled under
+`prefers-reduced-motion: reduce`) animate smoothly between states without
+toggle JavaScript.
 
 A preview that computes its results from the fields needs only a page script
 (`references/page-behavior.md`). The script reads each field from its

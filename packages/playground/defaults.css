@@ -80,15 +80,35 @@ lf-playground:not([controls="rail"]) {
   align-items: stretch;
   gap: var(--lf-sp-3) 0;
 
+  /* Frame top-bar playgrounds inside one outer card shell whenever Leaf draws top
+   * controls or presets, with no `overflow: hidden` so sticky bars still stick and
+   * stage-only card grids stay frameless. */
+  &:has(> aside, > form[method="dialog" i], > header.lf-playground-presets) {
+    --lf-ground: var(--lf-card);
+    padding: var(--lf-sp-3);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r-l);
+    background: var(--lf-ground);
+  }
+
   & > form[method="dialog" i] {
     order: 1;
     flex: 1 0 100%;
   }
 
+  & > header.lf-playground-presets {
+    order: 2;
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2) var(--lf-sp-3);
+  }
+
   /* Accent-tinted Choice bar (`<aside>`). Absent on stage-card picks so no empty header
    * box appears. */
   & > aside {
-    order: 2;
+    order: 3;
     flex: 1 0 100%;
     display: flex;
     flex-wrap: wrap;
@@ -110,22 +130,13 @@ lf-playground:not([controls="rail"]) {
   }
 
   & > footer.lf-playground-actions {
-    order: 3;
+    order: 4;
     flex: 1 0 100%;
     justify-content: flex-end;
   }
 
   &:not(:has(> aside)) > footer.lf-playground-actions {
     order: 6;
-  }
-
-  & > header.lf-playground-presets {
-    order: 4;
-    flex: 1 0 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--lf-sp-2) var(--lf-sp-3);
   }
 
   &

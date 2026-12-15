@@ -2337,6 +2337,10 @@ export const Playground = Html.component({
                   continue;
                 }
                 if (child.tag === "aside") {
+                  if (!emittedPresets && presetsBar) {
+                    renderedChildren.push(presetsBar);
+                    emittedPresets = true;
+                  }
                   renderedChildren.push(drawAside(child, false));
                   if (i === lastAsideIndex && actionsFooter)
                     renderedChildren.push(actionsFooter);

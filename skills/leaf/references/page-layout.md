@@ -5,10 +5,10 @@
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
 Layout-less `main`, or on a child inside each view of a page-level view set ("Page views"):
 
-| Class              | The page                                                  |
-| ------------------ | --------------------------------------------------------- |
-| `layout-column`    | the reading column, with wide blocks breaking out of it   |
-| `layout-workspace` | a screen filling the window: `header`, one body, `footer` |
+| Class              | The page                                                                  |
+| ------------------ | ------------------------------------------------------------------------- |
+| `layout-column`    | the reading column on a wider stage, with `available` blocks breaking out |
+| `layout-workspace` | a screen filling the window: `header`, one body, `footer`                 |
 
 Content standing beside `main` in `body` (such as site-wide chrome) takes no Layout,
 gutter, or `data-width`; lay it out with your own CSS, and keep the page's title and a
@@ -73,9 +73,9 @@ takes the room the column's wide blocks would break into, and with two or three 
 of the side list stays empty.
 
 When every view is a reading column under a top bar, put a `flow="page"` view set in
-`<main class="layout-column">`, so the title, tabs and prose share one left edge. Where
-views hold `wide` or `available` blocks, use a Layout-less `<main>` as above, so the
-title row and tab bar span the window above them.
+`<main class="layout-column">`, so the title, tabs and prose share one left edge and any
+`wide` blocks stay under the tab strip. Where views hold `available` blocks, use a
+Layout-less `<main>` as above, so the title row and tab bar span the window above them.
 
 Where text can't say what a list entry should show, such as a file's name in code type
 over a coloured diffstat, open any tab with a `<template>` holding that markup. The list
@@ -85,12 +85,13 @@ control.
 
 ## Document flow
 
-A `layout-column` is ordinary block flow at the reading measure, centered, with both
-margins available to wide blocks; column blocks' margins collapse normally and floats
-stand beside the prose. `section`, `article`, `details` and `figure` pass that breakout
-space to descendants at any depth unless they carry a Layout of their own, even when the
-page styles them as a grid. Other wrappers (`div`, lists, callouts) contain their children,
-so put a grid of your own on a `div`:
+A `layout-column` is ordinary block flow on a centered 960px stage (`--lf-wide`): prose
+and ordinary blocks stay at the 720px reading measure (`--lf-col`) along the start edge,
+`wide` blocks fill the stage, and `available` blocks break out into both margins. Column
+blocks' margins collapse normally and floats stand beside the prose. `section`, `article`,
+`details` and `figure` pass that breakout space to descendants at any depth unless they
+carry a Layout of their own, even when the page styles them as a grid. Other wrappers
+(`div`, lists, callouts) contain their children, so put a grid of your own on a `div`:
 
 ```html
 <main class="layout-column">
@@ -103,26 +104,25 @@ so put a grid of your own on a `div`:
 </main>
 ```
 
-Because `section` passes breakout space through, a wide block inside a framed `section`
-runs over the frame's border and padding: draw framed boxes on a `div` to contain wide
-children, or put `data-width` on the frame itself. Placement alone does not choose a tab
-set's visual flow: give it `flow="page"` to share the document's breakout space without a
-frame, or omit it for a framed tab set.
+Because `section` passes breakout space through, an `available` block inside a framed
+`section` runs over the frame's border and padding: draw framed boxes on a `div` to
+contain `available` children, or put `data-width` on the frame itself. Placement alone
+does not choose a tab set's visual flow: give it `flow="page"` to share the document's
+breakout space without a frame, or omit it for a framed tab set.
 
-To hang a short note in the margin beside the passage it qualifies, float it there with
-the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that passage
-so their tops line up. Where the column's container (the page, or a page view) is
-narrower than the column's width plus twice the note's room, the note stands in the
-column instead:
+To hang a short note beside the passage it qualifies, float it into the stage's side
+band with the page's own CSS, and write it just before that passage so their tops line
+up. Where the stage has no room beside the prose (`width < 62rem`), the note stands in
+the column instead:
 
 ```css
 .sidenote {
   float: inline-end;
   clear: inline-end;
   inline-size: 12rem;
-  margin-inline-end: -14rem;
+  margin-inline-end: calc(100% - var(--lf-measure) - 13.5rem);
 }
-@container (width < 75rem) {
+@container (width < 62rem) {
   .sidenote {
     float: none;
     inline-size: auto;
@@ -237,12 +237,12 @@ while the reader is at the end. Set its height with `max-block-size` or `--lf-bo
 (default `28rem`).
 
 `data-width` widens a block on a column page, overriding its widget default; put it on
-the block itself (`table`, `lf-code`, playground). Leaf widens the block through its own
-width and inline margins, so set neither in page CSS (even `inline-size: 100%` holds it
-to the column's width), and space it with `margin-block`:
+the block itself (`table`, `lf-code`, playground). Leaf widens an `available` block
+through its own width and inline margins, so set neither in page CSS, and space widened
+blocks with `margin-block`:
 
-- `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
-  `--lf-wide` (good for an `lf-code` listing or 3 option cards).
+- `data-width="wide"` spans the 960px stage (`--lf-wide`) from the prose's start edge
+  (good for an `lf-code` listing or 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
   boards, large drawings, or playgrounds).
 

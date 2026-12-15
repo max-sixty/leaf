@@ -65,12 +65,13 @@ def test_a_held_marker_keeps_the_keyboard_when_the_rail_falls(browser, serve):
 def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
     browser, serve, touch
 ):
-    """The rail claims nothing: its markers stand in it wherever the room between a
-    centred column and the shell's right edge holds it, and as pins on their blocks
-    everywhere else, so the column keeps its measure at every width. A finger's larger
-    entries widen the rail, so each pointer flips at its own width: the column's box
-    (720 and 2 x 24 of padding) and a rail on each side. The sweep walks down through
-    that width and reads where the markers stand."""
+    """The rail claims nothing: its markers stand in it wherever the room between the
+    prose and the shell's right edge holds it, and as pins on their blocks everywhere
+    else, so the prose keeps its measure at every width. A finger's larger entries widen
+    the rail, so each pointer flips at its own width: while the 960px stage fills the
+    window (up to 1008px), prose starts at the 24px padding edge and ends at 744px, so
+    the rail flips at 720 + 24 + rail. The sweep walks down through that width and reads
+    where the markers stand."""
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, has_touch=touch
     )
@@ -82,7 +83,7 @@ def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
         """() => parseFloat(getComputedStyle(document.querySelector('main'))
              .getPropertyValue('--lf-rail'))"""
     )
-    floor = 720 + 2 * rail
+    floor = 720 + 24 + rail
     places = set()
     for width in range(round(floor) + 30, round(floor) - 30, -6):
         resized(page, width, 900)

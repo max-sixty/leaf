@@ -1788,23 +1788,23 @@ def test_a_table_granted_room_stands_on_the_prose_axis(
       };
     }""")
     prose = at["prose"]
+    room = at["room"]
     start = "left" if direction == "ltr" else "right"
     assert at["narrow"][start] == pytest.approx(prose[start], abs=1), at
     width = lambda box: box["right"] - box["left"]
     over = width(at["wide"]) - width(prose)
-    assert 0 < over <= width(at["room"]) - width(prose) + 1, at
-    free_left = prose["left"] - at["room"]["left"]
-    free_right = at["room"]["right"] - prose["right"]
-    grown = max(max(0, over - free_right), min(over / 2, free_left))
-    assert at["wide"]["left"] == pytest.approx(prose["left"] - grown, abs=1), at
-    assert at["wide"]["centre"] == pytest.approx(prose["centre"], abs=1), at
+    assert 0 < over <= width(room) - width(prose) + 1, at
+    # An `available` table wider than the stage centres on the stage/room axis.
+    assert at["wide"]["centre"] == pytest.approx(room["centre"], abs=1), at
+    assert (
+        at["wide"]["left"] >= room["left"] - 1
+        and at["wide"]["right"] <= room["right"] + 1
+    ), at
     # A `wide` table grows only from the prose's start edge, toward the end side.
     assert at["edge"][start] == pytest.approx(prose[start], abs=1), at
-    free_end = free_right if direction == "ltr" else free_left
     wide = wide_width(page)
-    if width(prose) + free_end >= wide:
-        expected = min(wide, width(at["wide"]))
-        assert width(at["edge"]) == pytest.approx(expected, abs=1), at
+    expected = min(wide, width(at["wide"]))
+    assert width(at["edge"]) == pytest.approx(expected, abs=1), at
     for edge in ("left", "right"):
         assert at["turned"][edge] == pytest.approx(at["wide"][edge], abs=1), at
         for kept in ("celled", "itemed"):
@@ -2794,7 +2794,7 @@ def test_a_wide_widget_keeps_its_margins_and_its_comment_lands_on_it(browser, se
     url = serve(RAIL_BAND_PAGE)
     page = open_page(browser, url)
 
-    for width in (1000, 1200, 1400, 1600):
+    for width in (1000, 1120, 1200, 1400, 1600):
         resized(page, width, 900)
         margins_laid_out(page)
         at = page.evaluate(RAIL_BANDS)
@@ -2809,7 +2809,10 @@ def test_a_wide_widget_keeps_its_margins_and_its_comment_lands_on_it(browser, se
         )
         for name in ("plan", "later"):
             b = at[name]
-            assert b["left"] < at["column"]["left"] - 1, (width, name, at)
+            if width > 1008:
+                assert b["left"] < at["column"]["left"] - 1, (width, name, at)
+            else:
+                assert b["left"] <= at["column"]["left"] + 1, (width, name, at)
             assert b["right"] > at["column"]["right"] + 1, (
                 f"at {width}px the {name} board is held to the column's right edge, so "
                 f"a row in the margin took room from the page's content: {at}"

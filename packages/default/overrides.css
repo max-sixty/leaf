@@ -1,0 +1,4 @@
+/* A page-flow tab strip spans its tab set so wide blocks stay under the strip. */
+lf-tabs[flow="page"] > .lf-tabstrip {
+  max-inline-size: none;
+}

@@ -37,6 +37,9 @@ table {
   table {
     min-inline-size: min(100%, var(--lf-col));
   }
+  table[data-lf-space="available"] {
+    min-inline-size: 100%;
+  }
 }
 /* #endregion */
 

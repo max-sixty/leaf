@@ -169,9 +169,9 @@ def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
 
 
 def test_a_column_contents_draws_its_map_only_with_gutter_room(browser, serve):
-    """Below 880px the reading column lacks start-gutter room for the fixed spine, so
-    the contents stays an in-flow disclosure; at 880px and above it stands fixed in the
-    gutter without pushing the prose."""
+    """Below 1120px (70rem) the 960px reading stage lacks start-gutter room for the
+    fixed spine, so the contents stays an in-flow disclosure; at 1120px and above it
+    stands fixed in the gutter without pushing the prose."""
     sections = "".join(
         f'<section id="s{n}"><h2>Section {n}</h2><p>{"Words. " * 80}</p></section>'
         for n in range(1, 5)
@@ -182,7 +182,7 @@ def test_a_column_contents_draws_its_map_only_with_gutter_room(browser, serve):
         layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
-    for width, expect_map in [(800, False), (879, False), (880, True), (1440, True)]:
+    for width, expect_map in [(800, False), (1119, False), (1120, True), (1440, True)]:
         resized(page, width, 900)
         reading = page.evaluate("""() => {
           const toc = document.getElementById('contents');
@@ -208,9 +208,9 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     browser, serve, direction
 ):
     """A contents map in a reading column fixes itself in the start gutter in either
-    direction while the prose stays centred in the window. At rest the map lays nothing
-    over the prose, and pointing at its spine shows its labels over the page past the
-    spine, inside the window. On paper, where nothing points at it, the outline reads
+    direction while the 960px stage stays centred in the window. At rest the map lays
+    nothing over the prose, and pointing at its spine shows its labels over the page past
+    the spine, inside the window. On paper, where nothing points at it, the outline reads
     whole in flow."""
     source = leaf_page(
         "contents spine",
@@ -223,6 +223,7 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     geometry = page.evaluate("""() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
       const toc = box('#contents'), prose = box('section p'), rows = box('#contents .lf-toc-rows');
+      const stage = box('main');
       const rtl = getComputedStyle(document.body).direction === 'rtl';
       return {
         forward: rtl ? -1 : 1,
@@ -230,7 +231,7 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
         tocEnd: rtl ? toc.left : toc.right,
         tocBeforeProse: rtl ? toc.left >= prose.right : toc.right <= prose.left,
         proseStart: rtl ? prose.right : prose.left,
-        proseOffCentre: Math.round((prose.left + prose.right) / 2 - innerWidth / 2),
+        stageOffCentre: Math.round((stage.left + stage.right) / 2 - innerWidth / 2),
         proseY: prose.top + prose.height / 2,
         spine: rtl ? rows.right : rows.left,
         rowsY: rows.top + rows.height / 2,
@@ -240,7 +241,7 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     assert forward == (-1 if direction == "rtl" else 1)
     assert geometry["tocWidth"] <= 64, geometry
     assert geometry["tocBeforeProse"], geometry
-    assert abs(geometry["proseOffCentre"]) <= 1, geometry
+    assert abs(geometry["stageOffCentre"]) <= 1, geometry
     covered = page.evaluate(
         """([forward, proseStart, y]) => {
           const toc = document.getElementById('contents');
@@ -470,7 +471,7 @@ def test_the_revealed_contents_spine_covers_every_box_the_body_paints(browser, s
         layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
-    resized(page, 960, 900)
+    resized(page, 1160, 900)
     rows = page.locator("#contents .lf-toc-rows").bounding_box()
     page.mouse.move(rows["x"] + 2, rows["y"] + rows["height"] / 2)
     expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")

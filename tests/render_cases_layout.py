@@ -363,14 +363,13 @@ PHONE_SQUEEZED_TABLE = """
 </table>
 """
 
-# A block wider than the column and narrower than the window: 65% of 1280px is
-# 832px against a 720px column, so it stands 112px out in the margin with
-# the body not scrolling by a pixel. In vw rather than px because the static lint
-# counts pixels and would have caught it before a browser ever saw it.
-# 65vw passes the 720px column at the desktop viewport, and falls short of scrolling the
-# page sideways at every width the gate sweeps: it would from about 2400px.
+# A block wider than the 768px body and narrower than the 1280px window: 65% of 1280px
+# is 832px, so it stands out past the column's room while the body doesn't scroll by a
+# pixel. In vw rather than px because the static lint counts pixels and would have caught
+# it before a browser ever saw it; `max-width: none` opts past the column's measure cap.
 SPILLING_PAGE = LONG_PAGE.replace(
-    "</main>", "<div id='too-wide' style='width: 65vw'>Wide.</div>\n</main>"
+    "</main>",
+    "<div id='too-wide' style='width: 65vw; max-width: none'>Wide.</div>\n</main>",
 )
 # Two wrappers that generate no box, differing only in whether anything inside them
 # does. `#veiled` is a shape any page can write in a line — it is the control: the gate

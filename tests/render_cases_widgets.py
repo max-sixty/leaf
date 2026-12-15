@@ -673,13 +673,16 @@ graph LR
 """,
 )
 
-# Where each drawing sits against the column it explains and the controls it must not
-# reach. The axis is the column's, because that is the line the prose is centred on and
-# the one an exhibit off it reads as having slipped.
+# Where each drawing sits against the column's stage axis and the controls it must not
+# reach. Centered drawings align to the 960px stage axis (symmetric in the window).
 DRAWING_PLACEMENT = """() => {
     const prose = document.querySelector('main h1').getBoundingClientRect();
     const col = { left: prose.left, right: prose.right };
-    col.axis = (col.left + col.right) / 2;
+    const main = document.querySelector('main'), ms = getComputedStyle(main);
+    const mb = main.getBoundingClientRect();
+    const stageLeft = mb.left + parseFloat(ms.paddingLeft);
+    const stageRight = mb.right - parseFloat(ms.paddingRight);
+    col.axis = (stageLeft + stageRight) / 2;
     const acts = document.querySelector('[data-lf-margin-for="sug-copy"]');
     // The drawing's own rect and the box's. A drawing wider than its box keeps a rect
     // that runs on past it — the layout's answer, not the user's — so what is painted

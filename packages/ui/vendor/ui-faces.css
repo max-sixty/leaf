@@ -969,6 +969,9 @@ table {
   table {
     min-inline-size: min(100%, var(--lf-col));
   }
+  table[data-lf-space="available"] {
+    min-inline-size: 100%;
+  }
 }
 
 /* A native caption joins the table's grid at the columns' full width; as a sticky

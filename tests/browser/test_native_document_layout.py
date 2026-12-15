@@ -106,7 +106,7 @@ def test_a_questions_words_keep_the_column_beside_a_wider_block(browser, serve):
           return [el.id, [Math.round(box.left), Math.round(box.right)]];
         }))""")
     column = boxes["prose"]
-    assert column == [504, 1224]
+    assert column == [384, 1104]
     for question_id in ("plain", "holds", "wrapped", "kept"):
         for part in ("head", "premise", "options"):
             assert boxes[f"{question_id}-{part}"] == column, (question_id, part, boxes)
@@ -132,9 +132,9 @@ def test_a_questions_words_keep_the_column_beside_a_wider_block(browser, serve):
 def test_a_flow_written_the_other_way_grows_toward_the_room(browser, serve, direction):
     """A question or section written in the other direction from the page takes the
     same room as the page's own blocks: an available block reaches the page's room, and
-    a wide one grows from the prose toward its own end, within the room. A flow that
-    placed its blocks by the page's direction would start the available block at the
-    prose's other edge, past the window's edge."""
+    a wide one fills the 960px stage while prose inside the reversed flow aligns to the
+    stage's opposite start edge. A flow that placed its blocks by the page's direction
+    would start the available block at the stage's other edge, past the window's edge."""
     other = "rtl" if direction == "ltr" else "ltr"
     options = '<lf-options id="{id}-o"><lf-option id="{id}-y">Yes</lf-option>'
     question = (
@@ -155,20 +155,36 @@ def test_a_flow_written_the_other_way_grows_toward_the_room(browser, serve, dire
     ).replace('<html lang="en">', f'<html lang="en" dir="{direction}">', 1)
     page = open_page(browser, serve(source))
     resized(page, 1726, 900)
-    boxes = page.evaluate("""() => Object.fromEntries(
-      [...document.querySelectorAll('main [id]')].map(el => {
-        const box = el.getBoundingClientRect();
-        return [el.id, [Math.round(box.left), Math.round(box.right)]];
-      }))""")
-    prose, room = boxes["prose"], boxes["room"]
-    assert room != prose and 0 <= room[0] and room[1] <= 1726, boxes
+    boxes = page.evaluate("""() => {
+      const main = document.querySelector('main'), ms = getComputedStyle(main);
+      const mb = main.getBoundingClientRect();
+      return {
+        stage: [
+          Math.round(mb.left + parseFloat(ms.paddingLeft)),
+          Math.round(mb.right - parseFloat(ms.paddingRight)),
+        ],
+        ...Object.fromEntries(
+          [...document.querySelectorAll('main [id]')].map(el => {
+            const box = el.getBoundingClientRect();
+            return [el.id, [Math.round(box.left), Math.round(box.right)]];
+          })),
+      };
+    }""")
+    prose, stage, room = boxes["prose"], boxes["stage"], boxes["room"]
+    assert room != stage and 0 <= room[0] and room[1] <= 1726, boxes
     for block in ("reaches-block", "reaches", "section-block"):
         assert boxes[block] == room, (block, boxes)
-    widens, start = boxes["widens-block"], 0 if other == "ltr" else 1
+    widens = boxes["widens-block"]
     assert widens != prose and room[0] <= widens[0] and widens[1] <= room[1], boxes
-    assert widens[start] == prose[start] and boxes["widens"] == widens, boxes
+    assert widens == stage and boxes["widens"] == stage, boxes
+    measure = prose[1] - prose[0]
+    other_prose = (
+        [stage[0], stage[0] + measure]
+        if other == "ltr"
+        else [stage[1] - measure, stage[1]]
+    )
     for held in ("reaches-h", "widens-h"):
-        assert boxes[held] == prose, (held, boxes)
+        assert boxes[held] == other_prose, (held, boxes)
 
 
 def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):

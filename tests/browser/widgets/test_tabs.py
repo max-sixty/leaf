@@ -787,6 +787,9 @@ def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
     assert twins("desktop") == first
     # Wider than the reading column, which a workspace's prose does not keep.
     assert first["in-wide"]["width"] > 720, first
+    strip = page.locator("#root-tabs > .lf-tabstrip").bounding_box()
+    assert round(strip["x"]) == first["in-wide"]["left"], (strip, first)
+    assert round(strip["width"]) >= first["in-wide"]["width"], (strip, first)
     open_threads(page)
     twins("threads open")
     resized(page, 390, 800)

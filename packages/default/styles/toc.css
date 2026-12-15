@@ -1,7 +1,7 @@
 /* lf-toc: the page's route. Its form follows the box it sits in. In ordinary flow, as
  * on a narrow screen or under touch, it is a native disclosure. In a reading column
  * (`--lf-allocates-space: 1`) on a screen at least 30rem tall under a mouse, with room
- * in the start gutter (`width >= 55rem`), it is a fixed reading map: each section's
+ * in the start gutter (`width >= 70rem`), it is a fixed reading map: each section's
  * marker stands at the section's place on the document's scale (`--lf-toc-at`,
  * lf-toc.js), and the lens on the spine shows the band currently in view. Crowded labels bend that scale just enough
  * to stay distinct, and a route too long for its labels leaves its deepest levels off
@@ -247,7 +247,7 @@ lf-toc .lf-toc-start-says {
 }
 
 /* In a reading column (`--lf-allocates-space: 1`) with room in its start gutter
- * (`width >= 55rem`, giving at least 80px beside the 720px column) on a screen at least
+ * (`width >= 70rem`, giving at least 80px beside the 960px stage) on a screen at least
  * 30rem tall under a mouse, the map fixes itself into the gutter.
  * `inset-inline-start: auto` retains the column's static start edge (including inside
  * `<lf-tab>`), and the negative start margin shifts the 40px spine to
@@ -259,7 +259,7 @@ lf-toc .lf-toc-start-says {
  * they never clip behind a breakout mid-fade. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
   @container style(--lf-allocates-space: 1) {
-    @container (width >= 55rem) {
+    @container (width >= 70rem) {
       lf-toc {
         --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;
@@ -267,7 +267,8 @@ lf-toc .lf-toc-start-says {
         inset-inline-start: auto;
         margin-block: 0;
         margin-inline: calc(
-            var(--lf-sp-4) + var(--lf-focus-region-room) - (100cqi - var(--lf-col)) / 2
+            var(--lf-sp-4) + var(--lf-focus-region-room) -
+              (100cqi - max(var(--lf-wide), var(--lf-col))) / 2
           )
           0;
         inline-size: 40px;

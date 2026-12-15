@@ -4403,7 +4403,7 @@ def test_an_obligation_spanning_its_block_is_a_breakout(browser, serve):
 {item.format(id="sized-ask")}
 <div id="bare" style="margin: 0 -600px; padding: 0 600px; text-indent: -600px">Out.</div>
 <div id="tinted" style="margin: 0 -600px; padding: 0 600px; background: #eee">Tint.</div>
-<div id="sized" style="width: calc(100% + 600px); background: #eee; --lf-block-frame: 1">
+<div id="sized" style="width: calc(100% + 600px); max-width: none; background: #eee; --lf-block-frame: 1">
   <figure data-width="wide"><p>Evidence that fills the box.</p></figure>
 </div>
 """,

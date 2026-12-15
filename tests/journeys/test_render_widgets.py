@@ -518,16 +518,17 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     padding = nav.evaluate(
         "node => parseFloat(getComputedStyle(node).paddingBlockStart)"
     )
-    # The map stands fixed in the start gutter, and the prose stays centred in the window.
+    # The map stands fixed in the start gutter, and the 960px stage stays centred in the window.
     placed = page.evaluate("""() => {
       const toc = document.getElementById('contents').getBoundingClientRect();
       const title = document.querySelector('main h1').getBoundingClientRect();
+      const stage = document.querySelector('main').getBoundingClientRect();
       return {tocWidth: toc.width, tocRight: toc.right, titleLeft: title.left,
-              prose: (title.left + title.right) / 2, layout: innerWidth / 2};
+              stage: (stage.left + stage.right) / 2, layout: innerWidth / 2};
     }""")
     assert placed["tocWidth"] <= 64, placed
     assert placed["tocRight"] <= placed["titleLeft"], placed
-    assert placed["prose"] == pytest.approx(placed["layout"], abs=1), placed
+    assert placed["stage"] == pytest.approx(placed["layout"], abs=1), placed
     assert nav_box["y"] == pytest.approx(toc_box["y"], abs=1)
     assert nav_box["y"] + nav_box["height"] == pytest.approx(
         toc_box["y"] + toc_box["height"], abs=1

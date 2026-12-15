@@ -117,11 +117,12 @@
     min-width: 0;
     margin: 0;
   }
-  /* The column is ordinary block flow: a box `--lf-col` wide around the prose, centred by
-   * auto margins, so its blocks' margins collapse and floats, auto margins and the edge
-   * trim behave as on any page. A page's own CSS sizes it as any box, and its text keeps
-   * the measure from the box's start edge (base.css). Ordinary boxes contain their
-   * children, so a list item, custom grid or frame needs no geometry policing.
+  /* The column is ordinary block flow: a stage `max(--lf-wide, --lf-col)` wide on
+   * screen (`--lf-col` on paper), centred by auto margins, so its blocks' margins
+   * collapse and floats, auto margins and the edge trim behave as on any page. Prose
+   * and blocks that state no width keep `--lf-measure` along the stage's start edge
+   * while `wide` blocks, bare tables, code blocks and flows reaching round them
+   * (`data-lf-reach`) fill the stage. Ordinary boxes contain their children.
    *
    * Rejected: the column as a grid of named lines (`prose`, `wide`,
    * `full`), each flow in it a subgrid, which placed every breakout where this does
@@ -131,14 +132,14 @@
    * margin entries moved up with it. Restoring them would take a rule for each kind of
    * block that can open a section.
    *
-   * The room past the gutter on each side of the column is what a block declaring a
-   * wider space breaks into (Breakouts, below). Only a page Layout box
+   * The room past the gutter on each side of the stage is what an `available` block
+   * breaks into (Breakouts, below). Only a page Layout box
    * (`data-lf-layout-box`, above) has room: it stands in a size container as wide as its
    * shell, so it resolves the shell's width (`--lf-shell-width`) and states the room on
    * each side as half of that width less its own content's, which a block in its flow
-   * resolves against its own 100% (`--lf-free`). So the room follows the column's width
-   * however the page sizes it, though it takes the column to stand centred in its
-   * shell: a page that moves the column off centre, or sets it in a grid track of its
+   * resolves against its own 100% (`--lf-free`). So the room follows the stage's width
+   * however the page sizes it, though it takes the stage to stand centred in its
+   * shell: a page that moves the stage off centre, or sets it in a grid track of its
    * own, gets its breakouts placed as for a centred one, and the render check reports
    * any that leave the window. Any other column, such as one in a tab's panel, gives
    * none. The lengths inherit, since WebKit left one passed down with `inherit` stale
@@ -207,6 +208,11 @@
     --lf-prose-measure: var(--lf-col);
     --lf-free: 0px;
   }
+  @media screen {
+    .layout-column {
+      max-inline-size: max(var(--lf-wide), var(--lf-col));
+    }
+  }
   [data-lf-layout-box].layout-column {
     --lf-shell-width: 100cqi;
     --lf-room-length: calc(var(--lf-shell-width) - 2 * var(--lf-col-pad));
@@ -220,8 +226,8 @@
    * (`data-width`) is a block that takes the room itself, so its children use the room
    * inside it; neither is a flow. A flow shares the room of the column's flow it stands
    * in, at any depth; one in any other box has none to share. A section that draws a frame is a flow all
-   * the same: its box grows round a wide block in it (the reach, below), which runs over
-   * the frame's border and padding, as the render check reports (`outside-frame`).
+   * the same: an `available` breakout in it runs over the frame's border and padding, as
+   * the render check reports (`outside-frame`).
    *
    * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
    * entry's `flow` holds, and on a section, article, disclosure or figure that has
@@ -247,13 +253,13 @@
   }
   @container style(--lf-allocates-space: 1) {
     [data-lf-space="wide"] {
-      max-inline-size: min(100%, var(--lf-wide));
+      max-inline-size: min(100%, max(var(--lf-wide), var(--lf-col)));
     }
   }
-  /* Breakouts. A `wide` block keeps the prose's start edge and grows into the room
-   * after it, to --lf-wide at most; an `available` one takes the room on both sides. A
+  /* Breakouts. A `wide` block fills the stage (`max(--lf-wide, --lf-col)`) directly; an
+   * `available` one takes the room on both sides past the stage. A
    * block that states its width this way overrides the width a box of its own would take (a
-   * table, an iframe). One that reaches before the prose starts there by a negative
+   * table, an iframe). One that reaches before the stage starts there by a negative
    * start margin, so its box in flow is where it is drawn. A relative offset or a
    * translate would leave its place in flow past the window, which Firefox counts into
    * the page's width once a style change re-reads its holder, as a focus ring on a
@@ -262,7 +268,7 @@
    * block then spills past the window, which the render check reports. A box wider
    * than its holder stands at the holder's start edge whatever its own direction, so
    * the margin is on the holder's start side. A sheet has no window margin to borrow,
-   * so on paper every block keeps the prose's measure.
+   * so on paper `.layout-column` keeps the prose's measure (`--lf-col`).
    *
    * Each rule below is about a block standing in the column or in a flow. */
   .layout-column,
@@ -281,30 +287,31 @@
         inline-size: max-content;
       }
       @media screen {
-        > [data-lf-space="wide"] {
-          inline-size: min(var(--lf-wide), 100% + var(--lf-free));
-          max-inline-size: none;
-          --lf-breakout: 1;
-        }
         /* A code block that states no width is as wide as its longest line, and a table
          * that states no width or `wide` is as wide as its columns need, each up to the
-         * wide room, so a line wraps and a table scrolls only past that room. A code
-         * block is never narrower than the prose's measure. Their flow reaches round
-         * them as round a wide block (`declared-marks.ts`), so a comment's card beside
-         * the flow stands clear of the block. A table that states no width sizes so
-         * only in a flow that shares the column's measure (`--lf-prose-measure`), where
-         * the reading face keeps it at least the column wide (prose-face.css); in a
-         * flow a wrapper holds, it keeps its block's width. */
+         * stage's `--lf-wide` room, so a line wraps and a table scrolls only past that
+         * room. A code block is never narrower than the prose's measure. A table that
+         * states no width sizes so only in a flow that shares the column's measure
+         * (`--lf-prose-measure`), where the reading face keeps it at least the column
+         * wide (prose-face.css); in a flow a wrapper holds, it keeps its block's width. */
         > pre:not([data-lf-space]),
         > table:not([data-lf-space="available"]) {
-          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
+          max-inline-size: 100%;
         }
         > pre:not([data-lf-space]) {
           box-sizing: border-box;
           inline-size: max-content;
-          min-inline-size: 100%;
+          min-inline-size: min(100%, var(--lf-col));
         }
         @container not style(--lf-prose-measure: 0px) {
+          /* Blocks without a declared width keep the prose measure so frames, questions
+           * and plain wrappers align with prose and stay clear of the rail; border-box
+           * keeps padded frames to that edge. Gated on `--lf-prose-measure` so flows
+           * inside cards or plain wrappers leave their own children untouched. */
+          > :where(:not([data-lf-space], [data-lf-reach], pre, table)) {
+            box-sizing: border-box;
+            max-inline-size: min(100%, var(--lf-measure));
+          }
           > table:not([data-lf-space]) {
             inline-size: max-content;
           }
@@ -337,20 +344,14 @@
           right: calc(50% + var(--lf-free));
           translate: 50%;
         }
-        /* A flow's box grows into the room on each side as far as the blocks in it
-         * break out, so its focus ring and every mark drawn round it enclose them.
+        /* A flow's box grows into the room on each side round `available` blocks in it,
+         * so its focus ring and every mark drawn round it enclose them.
          * Padding grows the box and an equal negative margin keeps the content box at
-         * the prose, so the blocks in it resolve their room as before. A wide block
-         * reaches a width from the prose's start edge, within the room. A block breaks
+         * the stage, so the blocks in it resolve their room as before. A block breaks
          * out only where it stands directly in a flow, so a flow counts its own children
          * and those of the flows standing in it, and not a block a plain wrapper keeps
          * in the column. The runtime paints that reach on the flow as `data-lf-reach`
          * (`computeDeclaredMarks` in `browser/runtime/readings/declared-marks.ts`). */
-        > [data-lf-reach="wide"] {
-          margin-inline: 0
-            calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free))));
-          padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-free)));
-        }
         > [data-lf-reach="available"] {
           margin-inline: calc(-1 * max(0px, var(--lf-free)));
           padding-inline: max(0px, var(--lf-free));
@@ -365,7 +366,7 @@
     html[data-lf-startup-error]:not([data-lf-interactive]) & > [data-lf-space] {
       position: static;
       inline-size: 100%;
-      max-inline-size: 100%;
+      max-inline-size: var(--lf-measure);
       margin-inline: 0;
       translate: none;
       --lf-breakout: 0;

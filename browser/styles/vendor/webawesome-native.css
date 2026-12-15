@@ -87,7 +87,6 @@
 :where(.lf-btn), :where(.lf-icon-action) {
   height: var(--wa-form-control-height);
   padding: 0 var(--wa-form-control-padding-inline);
-  vertical-align: middle;
   white-space: nowrap;
   border-style: var(--wa-border-style);
   border-width: max(1px, var(--wa-form-control-border-width));
@@ -190,7 +189,6 @@
   height: var(--wa-form-control-height);
   padding: 0 var(--wa-form-control-padding-inline);
   color: var(--wa-form-control-value-color);
-  vertical-align: middle;
   background-color: var(--wa-form-control-background-color);
   border-color: var(--wa-form-control-border-color);
   border-style: var(--wa-form-control-border-style);

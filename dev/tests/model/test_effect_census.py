@@ -48,7 +48,7 @@ def run(*args: str):
 def runtime(root, monkeypatch):
     """A minimal runtime committed as the base the census compares against."""
     monkeypatch.setattr(effect_census, "ROOT", root)
-    monkeypatch.delenv("EFFECT_CENSUS_BASE", raising=False)
+    monkeypatch.setenv("EFFECT_CENSUS_BASE", "HEAD")
     module = root / "browser/runtime/owner.ts"
     module.parent.mkdir(parents=True)
     module.write_text(OWNER)

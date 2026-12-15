@@ -772,6 +772,12 @@
     /* Each stop's share of the strip: 18px, less where more stops than fit in 180px
        share it (`--lf-stops`, their count). */
     --lf-stop-pitch: min(18px, calc(180px / var(--lf-stops)));
+    /* Each mark's ink, which its pips and a long walk's track take. */
+    --lf-stop-ink-user: var(--lf-ok);
+    --lf-stop-ink-thread: var(--lf-accent);
+    --lf-stop-ink-draft: var(--lf-draft);
+    --lf-stop-ink-settled: var(--lf-muted);
+    --lf-stop-ink-plain: var(--lf-muted);
     display: inline-flex;
     align-items: center;
     gap: calc(var(--lf-stop-pitch) * 0.45);
@@ -795,17 +801,28 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--lf-accent);
+    background: var(--lf-stop-ink);
   }
-  .lf-fp-field .lf-stop[data-lf-stop="user"]::before {
-    background: var(--lf-ok);
+  .lf-fp-field .lf-stop {
+    --lf-stop-ink: var(--lf-stop-ink-thread);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="user"] {
+    --lf-stop-ink: var(--lf-stop-ink-user);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="draft"] {
+    --lf-stop-ink: var(--lf-stop-ink-draft);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="settled"] {
+    --lf-stop-ink: var(--lf-stop-ink-settled);
+  }
+  /* A stop with no standing, as a search's match or a widget's stop is, takes the
+     muted ink, so it reads as a place and not as a kind of stop. */
+  .lf-fp-field .lf-stop[data-lf-stop="plain"] {
+    --lf-stop-ink: var(--lf-stop-ink-plain);
   }
   .lf-fp-field .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"])::before {
     background: none;
-    box-shadow: inset 0 0 0 1.5px var(--lf-draft);
-  }
-  .lf-fp-field .lf-stop[data-lf-stop="settled"]::before {
-    box-shadow: inset 0 0 0 1.5px var(--lf-muted);
+    box-shadow: inset 0 0 0 1.5px var(--lf-stop-ink);
   }
   .lf-fp-field .lf-stop[data-lf-current] {
     inline-size: 22px;
@@ -813,11 +830,50 @@
   /* A hollow stop the user is at stays hollow in its own ink, drawn heavier so it
      holds among its neighbours: the user found a fill in another colour read as
      another kind of stop. */
-  .lf-fp-field .lf-stop[data-lf-current][data-lf-stop="draft"]::before {
-    box-shadow: inset 0 0 0 2px var(--lf-draft);
+  .lf-fp-field
+    .lf-stop[data-lf-current]:is(
+      [data-lf-stop="draft"],
+      [data-lf-stop="settled"]
+    )::before {
+    box-shadow: inset 0 0 0 2px var(--lf-stop-ink);
   }
-  .lf-fp-field .lf-stop[data-lf-current][data-lf-stop="settled"]::before {
-    box-shadow: inset 0 0 0 2px var(--lf-muted);
+  /* A walk of more stops than the strip draws a pip each for (panel-helpers.ts,
+     `StopPips`) draws one track, faded as the pips the user isn't at are and coloured
+     by its stops' marks, with the stop the user is at on it at full strength and the
+     place in figures after it. Track and figures together take about the room the
+     most pips do, so the words after them keep theirs; the track's width is fixed, so
+     the place gaining a digit moves the words and not the stop. */
+  .lf-fp-field .lf-stops[data-lf-track] {
+    gap: 0.5em;
+  }
+  .lf-fp-field .lf-stops-track {
+    position: relative;
+    inline-size: 120px;
+    block-size: 10px;
+  }
+  .lf-fp-field .lf-stops-track::before {
+    content: "";
+    position: absolute;
+    inset-block: 2px;
+    inset-inline: 0;
+    border-radius: var(--lf-r-s);
+    background: var(--lf-track-fill);
+    opacity: 0.4;
+  }
+  .lf-fp-field .lf-stops-track:dir(rtl)::before {
+    scale: -1 1;
+  }
+  .lf-fp-field .lf-stops-track > .lf-stop {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: clamp(
+      0px,
+      calc(var(--lf-stop-at) * 100% - 11px),
+      calc(100% - 22px)
+    );
+  }
+  .lf-fp-field .lf-stops-place {
+    font-variant-numeric: tabular-nums;
   }
   /* News's dot stands off its stop's corner, and shrinks with the stop's share until a
      long walk, where it would read as noise between the stops, draws none; Threads

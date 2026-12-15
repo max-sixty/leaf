@@ -25,7 +25,7 @@ import {
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { authoredRootOf, pageSourceAtom } from "./runtime/state/page-source.js";
+import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import {
@@ -298,7 +298,7 @@ async function boot() {
     // A live sample's root draws what its host offered with the port, so it mounts once
     // the host has (bootstrap.js).
     const start = {
-      authored: authoredRootOf(initialDocument.source.ownerDocument.documentElement),
+      authored: deliveredRoot,
       connection: await window.lfSampleConnection,
     };
     if (!offlineInteractive) {

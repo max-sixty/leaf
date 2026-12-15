@@ -1,5 +1,8 @@
-Use `lf-playground` to let someone try changes on a live preview and send
-the settings they want. A fixed choice can use `lf-options` instead.
+Use `lf-playground` when the reader judges a design by operating it:
+tuning settings against a live preview, or comparing candidates through
+controls they share, such as stepping every candidate through the same
+states. A choice the reader can judge from each option's own pictures
+and words can use `lf-options` instead.
 
 ## What the reader is deciding
 
@@ -28,8 +31,9 @@ preview and a submit button together in the body of the playground.
 
 Let the reader compare alternatives together and inspect one closely.
 For tall candidates, let them switch between a scaled overview and
-actual size. Give each alternative its own radio and show the selection
-on the design itself with `:has(:checked)`. Clicking the body of a card
+actual size. Give each alternative its own radio in its card, so the
+reader picks it where they see it, and show the selection on the design
+itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
 Name each option in a few words, and say what it means and costs in a

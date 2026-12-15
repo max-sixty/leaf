@@ -21,9 +21,12 @@
    the walk stands where it landed after its step's moment, as On Me's ring and the
    place before an open thread's Reply show.
 
-   A walk whose stops have marks draws them as pips at the start of the panel's fields
-   for as long as it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and
-   `turnLead`), in place of its position's words, which name the pips for a listener.
+   Every walk draws its stops as pips at the start of the panel's fields for as long as
+   it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and `turnLead`), in
+   place of its position's words, which name the pips for a listener: each stop marked
+   by its standing where the walk's stops have one, as the thread walk's and On Me's do,
+   and plain where they don't, as a comparison's changes, a search's matches and a
+   widget's stops are. The user asked that every walk show its place this one way.
    After them the field says what it would without the walk, so the pips lead the
    field, still, while the user steps, and leave it to the status once the user leaves
    the stop. The folded leaf's peek still says the position for its step's moment. The
@@ -88,11 +91,11 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
  *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
- *  the agent's or no one's, a draft the user hasn't sent, or a settled thread a draft
- *  keeps on the walk; whether it holds news the user hasn't read; and whether the agent
- *  works on it now. */
+ *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
+ *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
+ *  whether it holds news the user hasn't read; and whether the agent works on it now. */
 export type StopMark = {
-  readonly mark: "user" | "thread" | "draft" | "settled";
+  readonly mark: "user" | "thread" | "draft" | "settled" | "plain";
   readonly unread: boolean;
   readonly working: boolean;
 };
@@ -160,15 +163,20 @@ export function listWalkPosition<T>(
   return { target, position: index + 1, total: items.length, qualifier };
 }
 
-/** The walk's stops as pips, where they have marks (header). */
+const PLAIN: StopMark = Object.freeze({ mark: "plain", unread: false, working: false });
+/** The walk's stops as pips, each marked by its standing where the walk's stops have
+ *  one, else plain (header). */
 export const walkStops = (walk: {
   readonly marks: readonly StopMark[] | null;
   readonly position: number;
+  readonly total: number;
   readonly text: string;
-}): WalkStops | null =>
-  walk.marks
-    ? Object.freeze({ stops: walk.marks, at: walk.position - 1, label: walk.text })
-    : null;
+}): WalkStops =>
+  Object.freeze({
+    stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
+    at: walk.position - 1,
+    label: walk.text,
+  });
 
 export function walkPosition() {
   if (!walking) return null;

@@ -262,7 +262,7 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
   let chart: Scales | null = null;
   // What each mark that says its values drew in each facet it drew, by the facet's
   // number: the shape that is a datum's bar, cell or dot (`drawnOf`), and the path that
-  // is a run's area (`areaOf`). The number is Plot's own (`index.fi`), which its
+  // is a run's line or area (`runOf`). The number is Plot's own (`index.fi`), which its
   // types don't declare, so a mark drawn twice under one number, as every facet would
   // be without it, names no drawing there.
   const boxes = [Plot.BarX, Plot.BarY, Plot.Cell, Plot.Rect];
@@ -597,13 +597,21 @@ const holds = (node: Element, i: number) => {
   );
 };
 
-/** The path an area mark drew through `point`, or null. */
-export function areaOf({ rendered }: Reading, { order, i, drawn }: Point) {
+/** The path a line or an area mark drew through `point`, with the mark's kind, or
+ * null. */
+export function runOf({ rendered }: Reading, { order, i, drawn }: Point) {
   const facet = rendered[order]?.get(drawn.fi);
-  if (!facet?.node || facet.kind !== "area") return null;
+  if (!facet?.node || (facet.kind !== "line" && facet.kind !== "area")) return null;
   for (const path of facet.node.querySelectorAll("path"))
-    if (holds(path, i)) return path;
+    if (holds(path, i)) return { path, kind: facet.kind };
   return null;
+}
+
+/** Each line a mark that says its values drew, in the facets it drew. */
+export function* linesOf({ rendered }: Reading) {
+  for (const facets of rendered)
+    for (const { node, kind } of facets.values())
+      if (kind === "line" && node) yield* node.querySelectorAll("path");
 }
 
 /** Each datum's shape under a mark's drawing, or null for a datum two shapes hold. */

@@ -11,7 +11,7 @@
  * names the datum of a bar or cell it is inside, or else the point the tooltip reads
  * while the pointer is on what Plot drew for it, a dot or an area, filled or not, or
  * within its reach: a circle round its ring and a band along its line, as wide as
- * `--lf-aim-floor` (chart-drawing.js). A pointer on an axis, a legend entry or a text
+ * `--lf-aim-floor` (chart.css). A pointer on an axis, a legend entry or a text the
  * the chart draws names that part (chart-drawing.js). Anywhere else in the chart the
  * pointer names the whole chart, and so does `c` after a click there. The tooltip
  * reaches farther, by Plot's pointer rule, so the reader can read a value from
@@ -44,6 +44,7 @@ import {
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -255,22 +256,13 @@ const ChartSurface = Mount.makeStream(
           send(Message.Settled());
         };
         const draw = () => Queue.offerUnsafe(redraw, undefined);
-        const print = matchMedia("print");
         const room = sizeObserver(([entry]) => {
           const box = entry?.contentRect;
           const next = Math.round(box?.width ?? 0);
-          if (
-            !box ||
-            !next ||
-            next === width ||
-            (!drawing &&
-              (print.matches || !node.checkVisibility({ contentVisibilityAuto: true })))
-          )
-            return;
+          if (!box || !next || next === width) return;
           width = next;
           if (drawing) draw();
           else {
-            if (!settled) send(Message.StartedDrawing());
             // The box holds the height the chart states, or 400px (chart.css).
             height = box.height || 400;
             // The first drawing releases the reserved height.
@@ -278,16 +270,6 @@ const ChartSurface = Mount.makeStream(
             frame = nextRender(draw);
           }
         });
-        print.addEventListener(
-          "change",
-          () => {
-            if (!drawing && !print.matches) {
-              room.unobserve(node);
-              room.observe(node);
-            }
-          },
-          { signal },
-        );
         const legend = sizeObserver(([entry]) => {
           if (!drawing || !entry?.contentRect.height) return;
           const extra = Math.max(
@@ -461,11 +443,19 @@ const ChartSurface = Mount.makeStream(
           }),
         );
 
-        // Observe the box immediately; if the chart is currently hidden, release the
-        // initial presentation hold until it shows and reports a box.
-        room.observe(node);
-        if (print.matches || !node.checkVisibility({ contentVisibilityAuto: true }))
-          send(Message.Settled());
+        // Register drawing work before an offscreen sample can report arrival; if the
+        // chart is currently hidden, release the initial presentation hold until it shows.
+        queueMicrotask(() => {
+          if (signal.aborted) return;
+          let immediate = false;
+          measure(node, () => {
+            immediate = true;
+            if (signal.aborted) return;
+            if (!settled) send(Message.StartedDrawing());
+            room.observe(node);
+          });
+          if (!immediate && !settled) send(Message.Settled());
+        });
 
         let compiled                                                ;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
@@ -521,7 +511,6 @@ const Model = Schema.Struct({
   waiting: Schema.Boolean,
   info: Schema.NullOr(PlotInfo),
   said: Schema.NullOr(Said),
-  seq: Schema.Number,
   action: Schema.NullOr(Action),
 });
 
@@ -560,7 +549,6 @@ export const Chart = Html.component({
     waiting: true,
     info: null,
     said: null,
-    seq: 0,
     action: null,
   }),
   update: {
@@ -571,16 +559,16 @@ export const Chart = Html.component({
       sameSaid($.model.said, said) ? $ : $.evolve({ said }),
     Stepped: ($, { key }) => {
       if (!$.model.info?.lengths.length) return $;
-      const seq = $.model.seq + 1;
-      return $.evolve({ seq, action: { seq, kind: "step"         , key } });
+      const seq = ($.model.action?.seq ?? 0) + 1;
+      return $.evolve({ action: { seq, kind: "step"         , key } });
     },
     SteppedTo: ($, { said, words }) => {
       const next = sameSaid($.model.said, said) ? $ : $.evolve({ said });
       return words ? next.run(Announce.make({ words })) : next;
     },
     Dismissed: ($) => {
-      const seq = $.model.seq + 1;
-      return $.evolve({ said: null, seq, action: { seq, kind: "dismiss"          } });
+      const seq = ($.model.action?.seq ?? 0) + 1;
+      return $.evolve({ said: null, action: { seq, kind: "dismiss"          } });
     },
   },
   view: (h, { waiting, info, said, action }) => {

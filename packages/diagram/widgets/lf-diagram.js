@@ -35,10 +35,6 @@ import {
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
-// Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
-// classic track consume this same padding, retaining 1px around the marks.
-const drawingPadding = 16;
-
 // Every diagram awaits the one promise the first load made, since in Chromium and Firefox
 // an `import()` call resumes its caller a task later even once the bundle has loaded.
 let rendererReady                                                           ;
@@ -271,7 +267,7 @@ const Paint = Mount.makeStream(
           fontFamily: style.getPropertyValue("--lf-sans").trim(),
           fontFamilyMono: style.getPropertyValue("--lf-mono").trim(),
           fontSize: 14,
-          padding: drawingPadding,
+          padding: parseFloat(style.getPropertyValue("--lf-diagram-padding")) || 0,
           responsive: false,
           links: false,
           images: false,

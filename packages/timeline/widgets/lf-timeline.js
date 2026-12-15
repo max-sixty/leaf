@@ -26,15 +26,13 @@
  * ruler reports as it connects and whenever its width or the page's fonts change
  * (`MeasureRuler`); stepping changes states and the playhead, never geometry. */
 import {
-  Command,
   Component,
   Effect,
   Html,
+  HtmlCommand,
   ListNavigation,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -53,13 +51,12 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { textWidth } from "/runtime/lib/text-width.js";
@@ -282,27 +279,12 @@ const TimelineProps = Schema.Struct(widgetProps);
 
 const TimelineModel = Schema.Struct({
   current: Schema.Number,
+  focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
 
 const NO_CHILDREN                        = [];
 const StepRow = Html.ref("Timeline.step", "span");
-
-const FollowStepFocus = Command.make(
-  "TimelineFollowStepFocus",
-  { args: { ref: Renderer.Ref } },
-  ({ ref }) =>
-    Effect.gen(function* () {
-      const active = document.activeElement;
-      if (active?.matches(".lf-timeline-step")) {
-        const refs = yield* Renderer.Refs;
-        const row = Option.getOrNull(yield* refs.lookup(ref));
-        if (row instanceof HTMLElement && row.closest("lf-timeline")?.contains(active))
-          focusDestination(row, "move");
-      }
-      return Component.noop;
-    }),
-);
 
 /** The time of the step the timeline stands at, which the tab keeps (`kept: ["time"]`),
  *  and nothing while it has no step. */
@@ -321,6 +303,8 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
   RevealedEvent: { step: Schema.Number },
+  FocusedStep: { step: Schema.Number },
+  BlurredStep: { step: Schema.Number },
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
 });
 
@@ -492,12 +476,14 @@ function selectStep($                , target        , announce         ) {
   const events = selected.events
     .map((index) => describe(reading, reading.events[index] ))
     .join("; ");
-  return step.run(
+  const announced = step.run(
     Announce.make({
       words: `Step ${current + 1} of ${reading.steps.length}. ${events}`,
     }),
-    FollowStepFocus.make({ ref: StepRow.at(current) }),
   );
+  return $.model.focusedStep !== null
+    ? announced.run(HtmlCommand.focus(StepRow.at(current), noop))
+    : announced;
 }
 
 export const Timeline = Html.component({
@@ -514,6 +500,7 @@ export const Timeline = Html.component({
         0,
         reading.steps.findIndex((step) => step.time === props.kept?.time),
       ),
+      focusedStep: null,
       ruler: null,
     };
   },
@@ -524,6 +511,10 @@ export const Timeline = Html.component({
         ? $.model
         : $.evolve({ ruler: { width, font } });
     },
+    FocusedStep: ($, { step }) =>
+      $.model.focusedStep === step ? $.model : $.evolve({ focusedStep: step }),
+    BlurredStep: ($, { step }) =>
+      $.model.focusedStep === step ? $.evolve({ focusedStep: null }) : $.model,
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
     RevealedEvent: ($, { step }) => selectStep($, step, false),
@@ -737,6 +728,8 @@ export const Timeline = Html.component({
                       .attr("tabindex", "0")
                       .attr("aria-current", index === current ? "step" : undefined)
                       .attr("data-lf-ahead", index > current ? "" : undefined)
+                      .on("focus", TimelineMessage.FocusedStep({ step: index }))
+                      .on("blur", TimelineMessage.BlurredStep({ step: index }))
                       .on("click", TimelineMessage.PickedStep({ step: index }), {
                         preventDefault: "always",
                       })

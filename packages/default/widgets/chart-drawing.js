@@ -26,13 +26,14 @@
 
 import { keeps } from "/runtime/lib/keeps.js";
 import {
-  areaOf,
   boxPoint,
   datumOf,
   datumPoint,
   drawnOf,
+  linesOf,
   nearest,
   readPoints,
+  runOf,
   sayPoint,
   shapeOf,
   written,
@@ -69,31 +70,12 @@ const said = (text         ) => {
 const PAD = 2;
 const EDGE = 1;
 
-// Whether `x`, `y` in the window falls in `shape`'s fill.
-function inFill(shape                    , x        , y        ) {
+// Whether `x`, `y` in the window falls in `shape`'s fill, or its stroke.
+function within(shape                    , x        , y        , stroke         ) {
   const screen = shape.getScreenCTM();
   if (!screen) return false;
-  return shape.isPointInFill(new DOMPoint(x, y).matrixTransform(screen.inverse()));
-}
-
-// Squared distance from (px, py) to segment (ax, ay)–(bx, by) in SVG coordinates.
-function segmentDistanceSq(
-  px        ,
-  py        ,
-  ax        ,
-  ay        ,
-  bx        ,
-  by        ,
-) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-  const t = lenSq
-    ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq))
-    : 0;
-  const ex = px - (ax + t * dx);
-  const ey = py - (ay + t * dy);
-  return ex * ex + ey * ey;
+  const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
+  return stroke ? shape.isPointInStroke(at) : shape.isPointInFill(at);
 }
 
 export const pointWords = (point       ) => {
@@ -236,7 +218,28 @@ function drawPlot(bundle            , body          , width        , height     
   ring.append(rule, dot);
   drawing.append(marks, ring);
   const reading = points.done();
-  return { built, svg: drawing, reading, marks, aim, ring, dot, rule };
+  // The reach of the reading's point, round its ring and along each line, as wide as
+  // the smallest box a user aims at (chart.css): shapes that draw nothing and take no
+  // pointer, which the browser asks whether the pointer is within. A line's copy
+  // stands in the line's own transforms.
+  const reach = document.createElementNS(SVG, "g");
+  reach.setAttribute("class", "lf-chart-reach");
+  const around = document.createElementNS(SVG, "circle");
+  around.setAttribute("display", "none");
+  reach.append(around);
+  const copies = new WeakMap                         ();
+  for (const line of linesOf(reading)) {
+    const copy = document.createElementNS(SVG, "path");
+    copy.setAttribute("d", line.getAttribute("d") ?? "");
+    const moves = [];
+    for (let at                 = line; at && at !== drawing; at = at.parentElement)
+      moves.unshift(at.getAttribute("transform") ?? "");
+    copy.setAttribute("transform", moves.join(" ").trim());
+    copies.set(line, copy);
+    reach.append(copy);
+  }
+  drawing.append(reach);
+  return { built, svg: drawing, reading, marks, aim, ring, dot, rule, around, copies };
 }
 
 
@@ -283,36 +286,19 @@ export class ChartDrawing {
 
   // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
   // box Plot drew as the node, or else `near`, the reading's point, where the pointer
-  // is within its reach (`--lf-aim-floor / 2`) round its ring or along its line, or
-  // within what Plot drew for it (a dot filled or not, or an area through it).
+  // is within what Plot drew for it, a dot filled or not or an area through it, or
+  // within its reach round its ring or along its line.
   pointAt(node         , x        , y        , near              ) {
     const boxed = boxPoint(this.reading, node);
     if (boxed || !near) return boxed;
-    const screen = this.nodes.svg.getScreenCTM();
-    if (!screen) return null;
-    const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
-    const radius =
-      (parseFloat(
-        getComputedStyle(this.nodes.svg).getPropertyValue("--lf-aim-floor"),
-      ) || 24) / 2;
-    const reachSq = radius * radius;
-    if ((at.x - near.x) ** 2 + (at.y - near.y) ** 2 <= reachSq) return near;
-    const kind = this.reading.rendered[near.order]?.get(near.drawn.fi)?.kind;
-    if (kind === "line") {
-      const series = this.reading.series[near.series] ?? [];
-      for (let i = 1; i < series.length; i++) {
-        const a = series[i - 1] ;
-        const b = series[i] ;
-        if (segmentDistanceSq(at.x, at.y, a.x, a.y, b.x, b.y) <= reachSq) return near;
-      }
-    }
     const shape = drawnOf(this.reading, near);
-    const area = kind === "area" ? areaOf(this.reading, near) : null;
-    return [shape, area].some(
-      (drawn) => drawn instanceof SVGGeometryElement && inFill(drawn, x, y),
-    )
-      ? near
-      : null;
+    const run = runOf(this.reading, near);
+    const area = run?.kind === "area" ? run.path : null;
+    const copy = run?.kind === "line" ? this.nodes.copies.get(run.path) : null;
+    const on = [shape, area, this.nodes.around].some(
+      (drawn) => drawn instanceof SVGGeometryElement && within(drawn, x, y, false),
+    );
+    return on || (copy && within(copy, x, y, true)) ? near : null;
   }
 
   // Find only the marks a comment or a series' endpoints need. Plot may have
@@ -458,7 +444,7 @@ export class ChartDrawing {
   }
 
   present(at              , away              ) {
-    const { ring, rule, aim } = this.nodes;
+    const { ring, rule, aim, around } = this.nodes;
     keeps(ring, "display", at ? null : "none");
     if (at) {
       keeps(ring, "transform", `translate(${at.x} ${at.y})`);
@@ -467,6 +453,8 @@ export class ChartDrawing {
       keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
     const point = at ?? away;
+    keeps(around, "display", point ? null : "none");
+    if (point) ringRound(around, point);
     const ringed = point && !shapeOf(this.reading, point) ? point : null;
     keeps(aim, "display", ringed ? null : "none");
     if (ringed) ringRound(aim, ringed);

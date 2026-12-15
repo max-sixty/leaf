@@ -11,9 +11,8 @@
  * playing, duration, reduced }` and report readiness or draw failures. Child `<video>`
  * attributes (`muted`, `playsinline`, omitting `autoplay`, `loop`, `controls`) are
  * normalized declaratively through `drawSource` overrides. Recordings are driven after
- * commit by one mount on `<lf-motion>` (`DriveStudy`), which caches the video list per
- * `children` revision, seeks, plays and pauses them, and reports what the page tells it
- * back as messages.
+ * commit by one mount on `<lf-motion>` (`DriveStudy`), which seeks, plays and pauses
+ * them, and reports what the page tells it back as messages.
  *
  * Descendant videos play on their native media clocks. The study normalizes child
  * `<video>` elements for the shared transport (muted, inline, and without native
@@ -295,10 +294,8 @@ function drawPreview     (h             , node            , nested = false)     
   if (
     node.opaque ||
     node.markup !== undefined ||
-    node.tag === "lf-motion" ||
     node.tag === "template" ||
-    node.tag.includes("-") ||
-    !node.children.some((child) => typeof child !== "string")
+    node.tag.includes("-")
   )
     return drawSource(h, node);
   return drawSource(h, node, {
@@ -314,10 +311,10 @@ function drawPreview     (h             , node            , nested = false)     
 
 
 
-// What the previews show, after each commit: child recordings, which it caches per
-// `children` revision, seeks while the clock stands, plays while it runs and reads on
-// every animation frame meanwhile. It reports what it read and what failed, and pauses
-// playback on user input inside the previews or on `lf-inspect`.
+// What the previews show, after each commit: child recordings, which it seeks while the
+// clock stands, plays while it runs and reads on every animation frame meanwhile. It
+// reports what it read and what failed, and pauses playback on user input inside the
+// previews or on `lf-inspect`.
 const DriveStudy = Mount.makeStream(
   "DriveStudy",
   {
@@ -341,9 +338,11 @@ const DriveStudy = Mount.makeStream(
         const inControls = (target                    ) =>
           target instanceof Element &&
           target.closest(`.${CONTROLS}`)?.parentElement === host;
-        // Cached recordings owned by this study, refreshed only on mount and `children`
-        // revisions rather than scanned every animation frame.
-        let list                     = [];
+        // The recordings owned by this study, queried live so late-inserted videos join too.
+        const videos = ()                     =>
+          [...host.querySelectorAll("video")].filter(
+            (video) => video.closest("lf-motion") === host,
+          );
         let last                       ;
         let frame                = null;
         let found                     ;
@@ -351,6 +350,7 @@ const DriveStudy = Mount.makeStream(
         let lastComplete                     ;
 
         const report = () => {
+          const list = videos();
           let maxDuration = 0;
           let complete = true;
           for (const video of list) {
@@ -376,41 +376,36 @@ const DriveStudy = Mount.makeStream(
           lastDuration = maxDuration;
           lastComplete = complete;
         };
-        const rescan = () => {
-          list = [...host.querySelectorAll("video")].filter(
-            (video) => video.closest("lf-motion") === host,
-          );
-          report();
-        };
         // Every video is sought once any is off the time: a seek lands on the media's
         // own precision (Chromium truncates to whole microseconds), so a video left
         // unsought could stand a microsecond from the ones moved to the same time.
         const seek = (time        ) => {
-          const seeks = list.map((video) => ({
+          const seeks = videos().map((video) => ({
             video,
             at: Math.min(time / 1000, video.duration || Infinity),
           }));
           if (seeks.every(({ video, at }) => video.currentTime === at)) return;
           for (const { video, at } of seeks) video.currentTime = at;
         };
-        const read = (videos                    ) => ({
-          time: Math.max(...videos.map((video) => video.currentTime * 1000)),
-          ended: videos.every((video) => video.ended),
+        const read = (list                    ) => ({
+          time: Math.max(...list.map((video) => video.currentTime * 1000)),
+          ended: list.every((video) => video.ended),
         });
         const stop = () => {
           if (frame !== null) cancelAnimation(frame);
           frame = null;
-          for (const video of list) video.pause();
+          for (const video of videos()) video.pause();
         };
         const tick = () => {
           frame = nextAnimation(tick);
           // A study detached from the document stops, as the browser pauses its
           // recordings there.
           if (!host.isConnected) return interrupt();
+          const list = videos();
           if (list.length) send(MotionMessage.ReadVideos(read(list)));
         };
         const play = () => {
-          for (const video of list)
+          for (const video of videos())
             video.play().catch((error       ) => {
               // A pause or seek may interrupt the browser's pending play request.
               if (error.name === "AbortError") return;
@@ -424,20 +419,15 @@ const DriveStudy = Mount.makeStream(
           const before = last;
           last = args;
           const revised = before !== undefined && args.children !== before.children;
-          if (revised) rescan();
+          if (revised) report();
           const moved = args.time !== before?.time;
           const started = args.playing && !before?.playing;
-          const stopped = !args.playing && Boolean(before?.playing);
-          const rateChanged = args.rate !== before?.rate;
-          // During steady playback, echoed `time` frames need no DOM work.
-          if (args.playing && !started && !rateChanged && !revised) return;
-          if (rateChanged || started || revised) {
-            for (const video of list)
-              if (video.playbackRate !== args.rate) video.playbackRate = args.rate;
-          }
-          if (stopped) {
+          for (const video of videos())
+            if (video.playbackRate !== args.rate) video.playbackRate = args.rate;
+          if (!args.playing && before?.playing) {
             stop();
             // Paused where the recordings stand rather than at the last frame read.
+            const list = videos();
             if (!moved && list.length) {
               const { time } = read(list);
               seek(time);
@@ -493,7 +483,7 @@ const DriveStudy = Mount.makeStream(
           { capture: true, signal },
         );
         yield* Effect.addFinalizer(() => Effect.sync(stop));
-        rescan();
+        report();
         yield* Stream.runForEach(changes, (args) =>
           Effect.sync(() => apply(args)),
         ).pipe(Effect.forkScoped);

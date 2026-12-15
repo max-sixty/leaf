@@ -3904,14 +3904,15 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
 
 
 # A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
-# among three stops whose first and last are the paragraphs `ends` names by id. Each
-# stands until the page goes, as a part some other widget still applies would.
-SAY_PLACE = """async ([stop, position, ends]) => {
+# among `total` stops (three unless given) whose first and last are the paragraphs
+# `ends` names by id. Each stands until the page goes, as a part some other widget
+# still applies would.
+SAY_PLACE = """async ([stop, position, ends, total = 3]) => {
   const { Effect, Mount } = await import('/vendor/effect-ui.js');
   const { WalkStop } = await import('/runtime/effect-widget.js');
   Effect.runFork(Effect.scoped(Mount.run(WalkStop, {
     node: document.getElementById(stop),
-    args: { noun: 'Stop', position, total: 3, step: 1, list: ends },
+    args: { noun: 'Stop', position, total, step: 1, list: ends },
     send: () => Effect.void,
   })));
 }"""
@@ -3941,6 +3942,25 @@ def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, 
     )
     expect(pips).to_have_count(0)
     assert page.evaluate(walk) is None
+
+
+def test_a_walk_too_long_for_pips_draws_a_track_with_its_place_in_figures(
+    browser, serve
+):
+    """A walk of more stops than the strip draws a pip each for draws one track
+    coloured by its stops' marks, with the stop the user is at on it and the place in
+    figures after it, since a step moves that stop by less than a pixel. A mark with no
+    ink of its own would void the track's whole fill, so the fill is read as drawn."""
+    page = floating(clocked(browser), serve(LONG_PAGE))
+    pips = page.locator(".lf-fp-field .lf-stops")
+    page.evaluate(SAY_PLACE, ["p0", 37, ["p0", "p59"], 240])
+    expect(pips).to_have_attribute("aria-label", "Stop 37 of 240")
+    expect(pips.locator(".lf-stops-place")).to_have_text("37 of 240")
+    track = pips.locator(".lf-stops-track")
+    expect(track.locator(".lf-stop[data-lf-current]")).to_have_count(1)
+    expect(pips.locator(".lf-stop")).to_have_count(1)
+    fill = track.evaluate("t => getComputedStyle(t, '::before').backgroundImage")
+    assert fill.startswith("linear-gradient"), fill
 
 
 def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, serve):

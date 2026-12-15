@@ -37,14 +37,14 @@
  * one up.
  *
  * Rejected simpler alternatives (maintainer decision):
- * - Keeping the ⌘-hover armed ring (`data-lf-armed`, ~45 LOC): CSS lacks a `:modifier`
- *   pseudo-class and macOS swallows `keyup` on ⌘-Tab, so 4 hover-scoped document/window
- *   subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are required until
- *   CSS exposes modifier state.
- * - Keeping `RestOnTools` (~60 LOC, reusing `lib/rest-arming.js`) and the pointer
- *   Discard height fold (~25 LOC): the sticky toolbar sits inside line 1's corner, so
- *   hover dwell prevents clicks aimed at covered words from hitting Discard. Revisit
- *   `RestOnTools` only if the toolbar moves outside the text box. */
+ * - Dropping the ⌘-hover armed ring (`data-lf-armed`, ~45 LOC) was rejected: CSS lacks a
+ *   `:modifier` pseudo-class and macOS swallows `keyup` on ⌘-Tab, so 4 hover-scoped
+ *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
+ *   required until CSS exposes modifier state.
+ * - Dropping `RestOnTools` (~60 LOC, reusing `lib/rest-arming.js`) or the pointer
+ *   Discard height fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's
+ *   corner, so hover dwell prevents clicks aimed at covered words from hitting Discard.
+ *   Revisit `RestOnTools` only if the toolbar moves outside the text box. */
 import {
   Atom,
   Command,

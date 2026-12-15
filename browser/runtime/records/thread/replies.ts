@@ -44,6 +44,7 @@ import { REPLY_HINT } from "../../base/voice.js";
 import {
   draftHasContent,
   loadDraft,
+  readActiveDraft,
   replyContext,
   saveDraft,
   tellDraft,
@@ -649,6 +650,12 @@ const ReplyBoxEvent = UiSchema.TaggedEnum({
  *  empty words say (the thread's own reply words where it says nothing), whether ↑
  *  reaches the user's last words (`editsLast`), whether the box takes words, and
  *  whether it lands a send itself (`landsItself`). */
+// The words the thread's reply draft holds, which a box opens on.
+const KeptReply = UiAtom.family(
+  (context: string) => Atom.make((get) => readActiveDraft(get, context)?.text ?? ""),
+  { name: "ReplyBox.kept" },
+);
+
 const ReplyBoxNoDeps = Html.component({
   name: "ReplyBox",
   props: Schema.Struct({
@@ -676,6 +683,10 @@ const ReplyBoxNoDeps = Html.component({
       provider: ReplyOpen,
       select: (_model, props) => props.thread,
       onChange: () => ReplyBoxMessage.Opened(),
+    },
+    kept: {
+      provider: KeptReply,
+      select: (_model, props) => replyContext(props.thread),
     },
   },
 }).make({
@@ -720,7 +731,8 @@ const ReplyBoxNoDeps = Html.component({
           key: "field",
           props: {
             draft: context,
-            initialValue: loadDraft(context)?.text ?? "",
+            initialValue: h.reads.kept,
+            scope: `text-box:${h.id("keys")}`,
             name: "reply",
             label: props.label ?? "Reply",
             attrs: props.attrs ?? {},

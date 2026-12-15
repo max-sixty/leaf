@@ -74,11 +74,7 @@ import { ariaKeys, spell, submitBindings } from "../../dom/keyboard/bindings.js"
 import { inScope, KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js";
-import {
-  readAttachedMedia,
-  scopedMediaUrl,
-  writeAttachedMedia,
-} from "../media.js";
+import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "../media.js";
 import { draftIn, rememberWriting, shownIn, watchDraft } from "../draft-editors.js";
 import { draftHasContent, draftsAtom, loadDraft, widgetDraft } from "../drafts.js";
 import { INPUT_DRAFT, type InputSync } from "../composition-input.js";
@@ -126,6 +122,10 @@ const CommentFieldProps = Schema.Struct({
   // The draft the field writes (records/drafts.js), and what it holds as the field opens.
   draft: Schema.String,
   initialValue: Schema.String,
+  // The key scope the box's words stand in, which the frame reports: one per box its
+  // owner draws (`h.id`), since two may stand for one draft at once, as a thread's reply
+  // in its seat and in the panel, and a key there is the box's the user is in.
+  scope: Schema.String,
   // The editor's name, classes and other attributes, and its accessible name.
   name: Schema.String,
   className: Schema.optional(Schema.String),
@@ -185,8 +185,6 @@ const FieldModel = Schema.Struct({
   composing: Schema.Boolean,
   // Whether an image is uploading into the box.
   uploading: Schema.Boolean,
-  // The name of the scope the box's words stand in, which the frame reports.
-  scope: Schema.String,
 });
 type Model = typeof FieldModel.Type;
 
@@ -335,11 +333,6 @@ const drawnAttrs = (attrs: Props["attrs"]) =>
     ),
   );
 
-// The boxes drawn so far, which number each box's key scope (`scope`): two boxes may
-// stand for one draft at once, as a thread's reply in its seat and in the panel, and a
-// key there is the box's the user is in.
-let boxes = 0;
-
 const valueOf = (model: Pick<Model, "text" | "media">) =>
   writeAttachedMedia(model.text, model.media);
 const hasContent = (props: Props, raw: string) =>
@@ -466,7 +459,9 @@ const fieldServices = Layer.mergeAll(
           return yield* Effect.promise(async () => {
             try {
               // Interim until the upload moves into the draft session (#9692, D).
-              const paths = await Promise.all(images.map((image) => uploadMedia(image)));
+              const paths = await Promise.all(
+                images.map((image) => uploadMedia(image)),
+              );
               if (!paths.every((path): path is string => path !== null)) return null;
               await Promise.all(
                 paths.map((path) => {
@@ -502,10 +497,9 @@ const FieldEditor = Mount.makeStream(
       draft: Schema.String,
       mirrored: Schema.Boolean,
       retained: Schema.Boolean,
-      dictation: Schema.String,
     },
   },
-  (editor: Editor, { draft, mirrored, retained, dictation }) =>
+  (editor: Editor, { draft, mirrored, retained }) =>
     listenEvents<Msg>((send, signal) => {
       // A press on the editor itself, not on a press of the box's own slotted into it,
       // as the press at rest is.
@@ -517,7 +511,7 @@ const FieldEditor = Mount.makeStream(
         { signal },
       );
       // The box's dictation writes into it while it stands, and stops as the page goes.
-      const dictating = readAtom(sharedDictationAtom(dictation)).slot;
+      const dictating = readAtom(sharedDictationAtom(draft)).slot;
       dictating.attach(editor);
       window.addEventListener("pagehide", dictating.cancel, { signal });
       editor.addEventListener(
@@ -642,9 +636,6 @@ const edited = ($: FieldStep, props: Props, next: Pick<Model, "text" | "media">)
 const held = (props: Props, model: Model, error: string | null, phase: string) =>
   phase === "stopping" || Boolean(props.busy) || model.uploading || error !== null;
 
-// The key the box's dictation goes by: its draft's, so a reply keeps listening as its
-// thread moves between surfaces (dictation-atom.js).
-const dictationKey = (props: Props) => props.draft;
 // Whether the box offers dictation: where the platform recognises speech (`offered`,
 // dictation-atom.js) and the box sends, rather than adding or saving.
 const dictates = (props: Props, offered: boolean) =>
@@ -668,7 +659,7 @@ const sending = (
       ToWordsEnd.make(),
     );
   if (props.busy || $.model.uploading) return $;
-  const stopped = $.run(StopDictating.make({ key: dictationKey(props) }));
+  const stopped = $.run(StopDictating.make({ key: props.draft }));
   if (!hasContent(props, raw))
     return stopped.run(
       Announce.make({ words: `Nothing to ${props.sends} — the box is empty` }).pipe(
@@ -696,12 +687,12 @@ const CommentFieldNoDeps = Html.component({
     error: { provider: DraftError, select: (_model, props) => props.draft },
     shortcuts: {
       provider: ScopeBindings,
-      select: (model) => ({ scope: model.scope }),
+      select: (_model, props) => ({ scope: props.scope }),
     },
     advertises: AdvertisesKeys,
-    dictation: { provider: Dictation, select: (_model, props) => dictationKey(props) },
-    entering: { provider: EnteringHint, select: (model) => model.scope },
-    stands: { provider: StandsIn, select: (model) => model.scope },
+    dictation: { provider: Dictation, select: (_model, props) => props.draft },
+    entering: { provider: EnteringHint, select: (_model, props) => props.scope },
+    stands: { provider: StandsIn, select: (_model, props) => props.scope },
   },
 }).make({
   init: ($) => {
@@ -712,7 +703,6 @@ const CommentFieldNoDeps = Html.component({
       own: hasContent($.props, $.props.initialValue),
       composing: false,
       uploading: false,
-      scope: `text-box:${++boxes}`,
     };
   },
   update: {
@@ -722,17 +712,18 @@ const CommentFieldNoDeps = Html.component({
     // a step in it; a value the box already holds is left as it is. Words a dictation
     // writes elsewhere for this draft keep it listening; any others stop it.
     LoadedDraft: ($, { value, dictated }) => {
-      const heard = $.emit(CommentFieldEvent.Heard({ value }));
       const loaded = value ?? "";
+      // Words the box already holds, as its own edit told back to it, are no news to its
+      // owner; a draft sent or put away (null) is, even where the box stands empty.
+      if (value !== null && loaded === valueOf($.model)) return $;
+      const heard = $.emit(CommentFieldEvent.Heard({ value }));
       if (loaded === valueOf($.model)) return heard;
       const next = opened(loaded);
       const step = heard.evolve({
         ...next,
         own: loaded ? $.model.own && $.reads.stands !== null : false,
       });
-      return dictated
-        ? step
-        : step.run(StopDictating.make({ key: dictationKey($.props) }));
+      return dictated ? step : step.run(StopDictating.make({ key: $.props.draft }));
     },
     PressedWords: ($) =>
       $.props.closed ? $ : $.emit(CommentFieldEvent.PressedWords()),
@@ -754,7 +745,7 @@ const CommentFieldNoDeps = Html.component({
         );
       return passed
         .evolve({ uploading: true })
-        .run(StopDictating.make({ key: dictationKey($.props) }))
+        .run(StopDictating.make({ key: $.props.draft }))
         .run(
           Upload.make({ draft: $.props.draft, images }).pipe(
             Command.map((paths) =>
@@ -796,7 +787,7 @@ const CommentFieldNoDeps = Html.component({
     PressedDictate: ($) =>
       held($.props, $.model, $.reads.error, $.reads.dictation.phase)
         ? $
-        : $.run(Dictate.make({ key: dictationKey($.props) })).emit(
+        : $.run(Dictate.make({ key: $.props.draft })).emit(
             CommentFieldEvent.PressedWords(),
           ),
     Ignored: ($) => $,
@@ -871,7 +862,7 @@ const CommentFieldNoDeps = Html.component({
       line: advertises ? lineKeyOf(props, sendKey(props)) : "",
       composing: model.composing,
     };
-    const scope = model.scope;
+    const scope = props.scope;
     const box: KeyScope = {
       scope,
       title: "In a text box",
@@ -979,7 +970,6 @@ const CommentFieldNoDeps = Html.component({
                   draft: props.draft,
                   mirrored: props.mirrored ?? false,
                   retained: props.retained ?? false,
-                  dictation: dictationKey(props),
                 }),
               )
               .children(
@@ -1029,14 +1019,22 @@ export const WidgetField = <Msg>(
     onEmit,
   }: {
     key: string;
-    props: Omit<Props, "draft" | "initialValue"> & { widget: string; verb: string };
+    props: Omit<Props, "draft" | "initialValue" | "scope"> & {
+      widget: string;
+      verb: string;
+    };
     onEmit: Component.ChildOptions<Props, typeof CommentFieldEvent.Type, Msg>["onEmit"];
   },
 ) => {
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key,
-    props: { ...props, draft, initialValue: loadDraft(draft)?.text ?? "" },
+    props: {
+      ...props,
+      draft,
+      initialValue: loadDraft(draft)?.text ?? "",
+      scope: `text-box:${h.id("keys", key)}`,
+    },
     onEmit,
   });
 };

@@ -676,13 +676,21 @@ FACE = (
     ".map(p => [p, getComputedStyle(el)[p]]))"
 )
 
+# Where an element's first words stand: their box's top and height. Words of one face
+# stand on one baseline exactly when their boxes share a top.
+WORDS = (
+    "el => { const r = document.createRange(); r.selectNodeContents(el.firstChild);"
+    " const box = r.getBoundingClientRect(); return [box.top, box.height]; }"
+)
+
 
 @pytest.mark.parametrize("reading", [True, False])
 def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, reading):
     """Where the page's theme turns on markup's reading face, a bare button, a submit
     button, a pressed submit button and a text field the page writes wear the faces of
     Leaf's own word, commit, pressed commit and field (controls.css, "The faces of
-    Leaf's control roles"), so the page's controls and Leaf's read as one set, and a
+    Leaf's control roles"), so the page's controls and Leaf's read as one set, a label's
+    words stand on the line beside them in their face and on their baseline, and a
     label holding a checkbox at any depth is a choice whose ring stands on the label;
     a page that takes no theme keeps the browser's. A page taking these faces only by
     writing Leaf's class names, `lf-btn`, `lf-btn lf-commit`, `lf-field` and
@@ -697,7 +705,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
                 '<p><button id="own" type="button">Run all</button>'
                 ' <button id="own-submit" type="submit">Generate</button>'
                 ' <button id="own-done" type="submit" aria-pressed="true">Done</button>'
-                ' <input id="own-field" type="text" aria-label="Name"></p>'
+                ' <label id="own-caption">Name <input id="own-field" type="text"></label>'
+                ' <select id="own-choice"><option>Draft</option></select></p>'
                 '<p><label id="own-direct"><input type="checkbox">Include notes</label>'
                 ' <label id="own-nested"><span><input id="own-mark" type="checkbox">'
                 "</span>Include images</label></p>",
@@ -737,6 +746,19 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
     if not reading:
         assert mark.evaluate(style, "appearance") == "auto"
         return
+    press, caption = (
+        page.locator(own).evaluate(WORDS) for own in ("#own", "#own-caption")
+    )
+    assert caption == pytest.approx(press, abs=0.1)
+    # A select as tall as the button beside it stands level with it, its value on the
+    # same baseline. Chromium sets a text field's value 0.65px low in its box, so the
+    # field's box rises that much above the button's.
+    button, field = (
+        page.locator(own).bounding_box() for own in ("#own", "#own-choice")
+    )
+    assert [field["y"], field["height"]] == pytest.approx(
+        [button["y"], button["height"]], abs=0.1
+    )
     assert mark.evaluate(style, "appearance") == "none"
     nested, direct = page.locator("#own-nested"), page.locator("#own-direct")
     assert nested.evaluate(style, "paddingLeft") == direct.evaluate(

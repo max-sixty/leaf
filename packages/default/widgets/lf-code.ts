@@ -40,7 +40,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
+import { onUserInput, scrollerFor } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import {
@@ -302,7 +302,7 @@ export const RefreshCodeLayout = Command.make(
 
 function follow(row: HTMLSpanElement, id: string | null) {
   if (!row.checkVisibility()) return;
-  const [scroller] = scrollersOf(row);
+  const scroller = scrollerFor(row);
   if (!scroller || scroller === document.scrollingElement) return;
   const root = row.getRootNode();
   const followed =

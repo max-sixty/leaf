@@ -56,8 +56,6 @@ export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
-export { scrollersOf } from "./readings/scroll-containers.js";
-export { setRenderedChildren } from "./dom/dom-children.js";
 export { langForPath } from "./state/registry.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use

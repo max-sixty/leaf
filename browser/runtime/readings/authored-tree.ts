@@ -36,6 +36,7 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Renderer,
   Schema,
   Stream,
@@ -66,6 +67,7 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
@@ -530,11 +532,18 @@ const DeclaredShadow = Mount.make(
         // Element cannot host a shadow root or already hosts a closed one.
       }
     }
-    // The layers the page opens in it, which stay in its tree, are heard there.
-    const listening = root ? hearLayers(root) : () => {};
-    return Stream.runForEach(changes, ({ markup }) =>
-      Effect.sync(() => root?.setHTMLUnsafe(markup)),
-    ).pipe(Effect.ensuring(Effect.sync(listening)), Effect.as(Component.noop));
+    return Effect.gen(function* () {
+      // The layers the page opens in it, which stay in its tree, are heard there, and
+      // so are the words the user types in it, which a redraw carries.
+      const inputs = Option.getOrNull(yield* Effect.serviceOption(UserInputs));
+      const hearing = root ? [hearLayers(root), inputs?.hearIn(root)] : [];
+      return yield* Stream.runForEach(changes, ({ markup }) =>
+        Effect.sync(() => root?.setHTMLUnsafe(markup)),
+      ).pipe(
+        Effect.ensuring(Effect.sync(() => hearing.forEach((stop) => stop?.()))),
+        Effect.as(Component.noop),
+      );
+    });
   },
 );
 

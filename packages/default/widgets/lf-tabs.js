@@ -1238,6 +1238,7 @@ export const TabSet = Html.component({
       return drawSource(h, child, {
         attrs: {
           "data-lf-view": "",
+          "data-lf-focus-face": "control",
           hidden: isOpen ? undefined : "",
           "data-lf-scroll": side ? "panel" : "",
           role: "tabpanel",
@@ -1251,6 +1252,7 @@ export const TabSet = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(SetRef)
+        .attr("data-lf-focus-face", "over")
         .onMount(FollowReveals())
         .children(
           bar,

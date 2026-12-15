@@ -30,6 +30,7 @@ export type ScrollPlacement = {
 export type Arrival = {
   where: LandingTarget;
   focus?: FocusDestination | null | false;
+  focusVisible?: boolean;
   caret?: Caret | null;
   selection?: { range: Range; backward: boolean } | null;
   reveal?: readonly Element[];

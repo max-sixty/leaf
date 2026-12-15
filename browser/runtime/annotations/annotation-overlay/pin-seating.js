@@ -386,10 +386,10 @@ function coverIn(
         if (shown) cover.push(shown);
         if (shown && control) {
           controls.push(shown);
-          // A direct press whose focus a box around it shows (`--lf-focus-box`,
-          // base.css), as an `lf-option` tile shows its checkbox mark's, keeps pins off
+          // A direct press whose focus a box around it shows (`data-lf-focus-face`,
+          // dom/focus-box.js), as an `lf-option` tile shows its checkbox mark's, keeps pins off
           // that whole box, its face: the ring tells the user that box is the control.
-          // A ring frame (surfaces.css) is the face of any press it rings. Narrowing to
+          // An overlay focus face (surfaces.css) is the face of any press it rings. Narrowing to
           // `DIRECT_PRESSES` (control-selectors.js) leaves disclosures (`summary` ->
           // `<details>`) and focusable regions out. Reading `getClientRects()` keeps
           // inline faces such as wrapped `lf-gloss` tight to their lines.

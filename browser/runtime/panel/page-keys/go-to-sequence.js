@@ -972,7 +972,7 @@ export function createGoToSequence({
         if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
         // A transparent control is unseen, though it takes the pointer, as a message's
         // controls do until the pointer or focus is on the message, unless it delegates
-        // its visual box to a visible `--lf-focus-box` face (as `.lf-fp-chooser > select`
+        // its visual box to a visible `data-lf-focus-face` face (as `.lf-fp-chooser > select`
         // sits invisibly over the panel's Arrange icon).
         const opaque = member.checkVisibility({
           opacityProperty: true,

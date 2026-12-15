@@ -97,7 +97,7 @@ function ring() {
   if (target === ringed && (!target || target.isConnected)) return;
   ringed = target;
   const part = target && visualAt(target, { unclaimed: false })?.part;
-  paintProxyRing(target, part?.element === target ? part.surface : target);
+  paintProxyRing("shelf", target, part?.element === target ? part.surface : target);
 }
 onCurrentLocation((node) => {
   if (node && noteOf(node)?.presents && standsFor(node)) {

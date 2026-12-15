@@ -239,7 +239,7 @@ def test_the_margin_reply_outside_the_transcript_shows_its_whole_ring(
     [ring] = [
         ring
         for ring in rings_drawn(page)
-        if ring["sample"] and ".lf-compose-field" in ring["rule"]
+        if ring["sample"] and "lf-compose-field" in ring["who"]
     ]
     assert ring["cuts"] == []
     # The scrollport keeps the last message's half-gap band flush above the reply row,
@@ -280,8 +280,8 @@ def test_a_margin_card_is_one_frame_that_rings_for_its_thread(browser, serve):
     drawn = rings_drawn(page)
     worn = [(seen["who"].split(" ")[0], seen["rule"]) for seen in drawn if seen["here"]]
     assert [who for who, _rule in worn] == ["div.lf-margin-preview-card"], drawn
-    # The card reads its thread's keyboard focus and wears the ring for it.
-    assert ".lf-margin-preview-card:has(" in worn[0][1], drawn
+    # The card reads its thread's keyboard focus via `data-lf-focus-face="over"` and wears the ring for it.
+    assert '[data-lf-focus-face="over"]' in worn[0][1], drawn
     assert not (faults := ring_faults(drawn, "on a card the keyboard opened")), (
         "\n".join(faults)
     )
@@ -387,7 +387,7 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     page.keyboard.press("m")
     options = page.locator(".lf-margin-preview lf-options#merge")
     expect(options).to_be_focused()
-    expect(options).to_have_attribute("data-lf-projected-location", "")
+    expect(options).to_have_attribute("data-lf-obligation", "1")
     drawn = rings_drawn(page)
     assert any(seen["who"] == options.evaluate(NAMED) for seen in drawn), drawn
     assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (

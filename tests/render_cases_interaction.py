@@ -932,14 +932,6 @@ WRAP_TOP = """() => { const r = document.createRange();
 # that matched in width and not in colour would be two rings that look like one.
 RING = """(el) => { const s = getComputedStyle(el);
     return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }"""
-# The location ring round the decision `el` (readings/target-paint.js, `paintLocation`), which
-# `el` draws as its own outline while it wears `data-lf-projected-location`, read as RING
-# reads an outline: its band's style, width and colour, or "none" where `el` stands in
-# no ring.
-LOCATION_RING = """(el) => { if (!el.hasAttribute('data-lf-projected-location'))
-      return ['none'];
-    const s = getComputedStyle(el);
-    return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }"""
 # Tasks whose status the agent reports, one parent over two leaves.
 REPORT_PAGE = leaf_page(
     "reports",

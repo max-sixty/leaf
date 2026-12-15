@@ -455,14 +455,17 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply. A focus-ring
-rule on a `--lf-focus-box` face also sets `clip-path: none; --lf-band-ink: initial`, so
-marks keep its ring. `--lf-block-frame` trims the box's first and last children and follows a
-bare wrapper or a `drawAuthored(h, ...)` outlet there. A widget drawing a part beside
-authored blocks trims the adjacent block's top margin in its own sheet (for example,
-`lf-tag > .part + * { margin-block-start: 0 }`). Disable hover and active styling under
-`[data-lf-exhibit]`. When a theme supports both colour schemes (such as `reading`), check
-both in the screenshots `page check --render` saves
+(`--lf-block-frame`, `--lf-holds-edge`) where they apply. To delegate a focus ring from
+an inner control to an enclosing widget frame, stamp `data-lf-focus-face=""` (outline
+face) or `data-lf-focus-face="over"` (inset `::after` overlay over positioned or scrolled
+content) on the frame and `data-lf-focus-face="control"` on the inner control; core
+paints the ring and outranks Tier 2 reference marks automatically so light-DOM package
+stylesheets do not write `outline` rules. `--lf-block-frame` trims the box's first and
+last children and follows a bare wrapper or a `drawAuthored(h, ...)` outlet there. A
+widget drawing a part beside authored blocks trims the adjacent block's top margin in
+its own sheet (for example, `lf-tag > .part + * { margin-block-start: 0 }`). Disable
+hover and active styling under `[data-lf-exhibit]`. When a theme supports both colour
+schemes (such as `reading`), check both in the screenshots `page check --render` saves
 ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome

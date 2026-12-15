@@ -1655,7 +1655,7 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
 
 def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
-    selector beside `PRESSABLE` and respects `--lf-focus-box` for transparent controls
+    selector beside `PRESSABLE` and respects `data-lf-focus-face` for transparent controls
     like On Me's Arrange `<select>`, without double-hinting `<label>` wrappers or
     admitting read-only text fields."""
     page = open_page(
@@ -1741,7 +1741,7 @@ def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     go_to_address(page, "Control", "aria-switch")
     expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
 
-    # On Me's Arrange `<select>` (opacity: 0 over `--lf-focus-box: .lf-fp-chooser`) gets
+    # On Me's Arrange `<select>` (opacity: 0 inside `data-lf-focus-face` `.lf-fp-chooser`) gets
     # a Go-to hint and focuses when taken.
     page.keyboard.press("g")
     page.keyboard.press("Shift+M")

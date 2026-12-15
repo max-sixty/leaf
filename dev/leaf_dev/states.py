@@ -3374,7 +3374,7 @@ def card_choice_by_keyboard(page: Page) -> None:
 
 def card_ask_by_keyboard(page: Page) -> None:
     """The agent's ask in a thread, reached by Next On Me (`m`), which focuses the ask,
-    so the location ring stands round it inside the transcript of the thread's card, or
+    so its focus ring stands round it inside the transcript of the thread's card, or
     of the floating panel's view of it on a phone."""
     page.keyboard.press("m")
     page.wait_for_function(
@@ -3549,7 +3549,7 @@ def all_pages(page: Page) -> None:
 
 
 def obligation_marker_by_keyboard(page: Page) -> None:
-    """An obligation's margin marker and the location ring it projects onto the page."""
+    """An obligation's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
     marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]').first
     for _ in range(400):
         page.keyboard.press("Tab")
@@ -3750,9 +3750,8 @@ def draft_hover(page: Page) -> None:
 
 
 def draft_aim(page: Page) -> None:
-    """A draft under the pointer while Alt is held: the aim's brackets round the draft,
-    which clip the band they take along its top and bottom edges, beside its toolbar
-    of marks."""
+    """A draft under the pointer while Alt is held: the aim's 1.5px violet open brackets
+    round the draft, beside its toolbar of marks."""
     draft_hover(page)
     page.keyboard.down("Alt")
     expect(page.locator("#rn-cli[data-lf-aimed]")).to_have_count(1)

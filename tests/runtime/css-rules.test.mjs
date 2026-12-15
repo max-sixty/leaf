@@ -561,3 +561,20 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   });
   assert.deepEqual(separateRule.gaps, []);
 });
+
+test("package-no-focus-outline allows outline suppression and refuses painted outlines", () => {
+  const good = `
+    .ok:focus-visible { outline: none; }
+    .zero { outline: 0; outline-width: 0px; outline-style: none; }
+  `;
+  assert.deepEqual(reports("package-no-focus-outline", good), []);
+
+  const bad = `
+    .ring:focus-visible { outline: var(--lf-focus-ring); }
+    .custom { outline: 1px solid var(--lf-accent); }
+    .color { outline-color: var(--lf-ok); }
+    .style { outline-style: solid; }
+    .width { outline-width: 2px; }
+  `;
+  assert.equal(reports("package-no-focus-outline", bad).length, 5);
+});

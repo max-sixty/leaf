@@ -79,7 +79,12 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 
 import { coarsePointer } from "../base/pointer.js";
-import { landOn, listWalkPosition, walkTarget } from "../records/walk-position.js";
+import {
+  landOn,
+  listWalkPosition,
+  walkKeys,
+  walkTarget,
+} from "../records/walk-position.js";
 import {
   CaretSchema,
   EntryPlaceSchema,
@@ -637,20 +642,7 @@ const searchPressed = ({ command }                     , first              ) =>
 // walk over the rows, `/` to return to the search, and Escape, which clears the search's
 // words before it closes the dialog.
 const MAP_KEYS = "page-map";
-const WALK                                                 = [
-  ["map.previous", "ArrowUp", "Previous entry"],
-  ["map.next", "ArrowDown", "Next entry"],
-  ["map.first", "Home", "First entry"],
-  ["map.last", "End", "Last entry"],
-];
-const WALK_ROWS                    = WALK.map(([command, key, title]) => ({
-  command,
-  keys: [key],
-  title,
-  does: "runs",
-  travels: true,
-  ...(key.startsWith("Arrow") && { repeat: true }),
-}));
+const WALK_ROWS = walkKeys({ id: "map", noun: "Entry" });
 const mapKeys = (query        )           => ({
   scope: MAP_KEYS,
   stands: "around",
@@ -678,8 +670,8 @@ const mapKeys = (query        )           => ({
   ],
 });
 const mapPressed = ({ command }                     ) => {
-  const step = WALK.find(([walk]) => walk === command);
-  if (step) return PageMapMessage.Walked({ binding: step[1] });
+  const walk = WALK_ROWS.find((row) => row.command === command);
+  if (walk?.keys[0]) return PageMapMessage.Walked({ binding: walk.keys[0] });
   return command === "map.search.focus"
     ? PageMapMessage.FocusedSearch()
     : command === "map.search.clear"

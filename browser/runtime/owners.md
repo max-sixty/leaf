@@ -79,7 +79,8 @@ where a package answers with the browser's own call instead.
 | Holding what the reader reads across a module's own change that hides it                              | `readings/user-place.js` `holdPlace`                                                   |
 | Whether a click came from the keyboard                                                                | `base/pointer.js` `pressIsKeyboardActivation`                                          |
 | Whether a press is a plain primary-button press with no modifier                                      | `lib/keys.js` `plainPress`                                                             |
-| Which arrow means back along a row, in its text direction                                             | `lib/keys.js` `rowArrows`                                                              |
+| Which arrow means back along a row, given its text direction                                          | Effect UI's `ListNavigation.arrowKeys`                                                 |
+| Which arrow means back along a row, in the text direction of the node it lays out in                  | `lib/keys.js` `rowArrows`                                                              |
 | Whether any of a node is in front of the user                                                         | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |
 | Whether a box, one with no height included, stands wholly above or below the window                   | `dom/geometry.js` `outOfWindow`                                                        |
 | What the user sees of a node where the glides under way leave it, or as they carry it toward the view | `readings/scroll-containers.js` `seenGlided`, `seenLanded`, `seenAhead`                |

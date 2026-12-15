@@ -754,13 +754,15 @@ input[data-lf-voice="leaf"]::placeholder {
  *
  * A word keeps Leaf's muted ink and its ui weight, the library's quiet ink and action
  * weight being darker and heavier than controls that stay secondary to the work
- * should be (the user's direction). Its label is a line of inline
- * content, as an arrow after "Next unchecked" is, where the library's flex box would
- * set the arrow apart as an item and drop the space before it, and it wraps as the
- * words around it do, where the library's stands a line tall on one line; controls
- * that require one line declare it locally. The block padding stands one line of words a
- * line tall (`--lf-line`), less the 1px border, and a finger's floor is the button's
- * reach (surfaces.css), so a rule restating the padding restates the line with it. A
+ * should be (the user's direction). Its label is a line of inline content, as an arrow
+ * after "Next unchecked" is, where the library's flex box would set the arrow apart as
+ * an item and drop the space before it. It wraps as the words around it do, each line
+ * starting on its start edge, where the library's stands one line tall and the browser
+ * centres a button's lines. A commit keeps the centred label, and a control that needs
+ * one line or centres a short label in reserved width declares it locally. The block
+ * padding stands one line of words a line tall (`--lf-line`), less the 1px border, and
+ * a finger's floor is the button's reach (surfaces.css), so a rule restating the
+ * padding restates the line with it. A
  * finger leaves the last control it tapped matching :hover until the next tap
  * elsewhere, so the library's hover fill waits for a pointer that hovers; under a
  * finger the press shows its result instead. The fill stands in for the shadow the
@@ -793,6 +795,9 @@ input[data-lf-voice="leaf"]::placeholder {
   height: auto;
   padding-block: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
   white-space: inherit;
+}
+:where(.lf-btn:not(.lf-commit)) {
+  text-align: start;
 }
 @media not (hover: hover) {
   :where(.lf-btn:hover),
@@ -2173,10 +2178,10 @@ input[data-lf-voice="leaf"]::placeholder {
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
    so a list's own tint shows through it; a listbox's selected option is the keys'
-   target, as in the command reference. The row the list stands on (the selected tab
-   in a tablist, `aria-current` elsewhere) wears the accent's tint and a stripe at
-   its start. Every row keeps the stripe's room as a transparent border, so marking
-   the current row moves no words. The wash under the border never hides the stripe.
+   target, as in the command reference. The current item (`aria-current`) has a
+   stripe and tint. A selected tab uses a stronger tint alone, so it stands out
+   beside a hovered tab. In forced colours the tint disappears, so the stripe
+   marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
    one over six ways of drawing rows, two hovers and four current rows (weight in
@@ -2233,10 +2238,16 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row[data-lf-band] {
   color: inherit;
 }
-.lf-row:is(
-  [aria-current]:not([aria-current="false"]),
-  [role="tab"][aria-selected="true"]
-) {
+.lf-row[role="tab"] {
+  --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
+  &[aria-selected="true"] {
+    background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    @media (forced-colors: active) {
+      border-inline-start-color: CanvasText;
+    }
+  }
+}
+.lf-row[aria-current]:not([aria-current="false"]) {
   border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);

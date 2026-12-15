@@ -28,6 +28,7 @@ import {
   Component,
   Effect,
   Html,
+  ListNavigation,
   Mount,
   Option,
   Renderer,
@@ -558,21 +559,14 @@ function runsOf(panels                      ) {
 }
 
 // A step past either end comes round to the other; from no open tab, it takes the
-// end it faces.
+// end it faces (`ListNavigation.step`).
 function stepPanelId(
   panels                      ,
   from               ,
   by        ,
 )                     {
-  if (panels.length === 0) return undefined;
-  const at = from === null ? -1 : panels.findIndex((panel) => panel.id === from);
-  return panels[
-    at < 0
-      ? by > 0
-        ? 0
-        : panels.length - 1
-      : (at + by + panels.length) % panels.length
-  ]?.id;
+  const at = panels.findIndex((panel) => panel.id === from);
+  return panels[ListNavigation.step(at, panels.length - 1, by)]?.id;
 }
 
 /** The keys on a tab, which step from the tab focus is on, as in the ARIA tabs
@@ -588,8 +582,10 @@ function tabKeys(
   const step = (by        ) => stepPanelId(panels, from, by);
   const to = (id                    ) =>
     id === undefined ? {} : { message: TabsMessage.SteppedToTab({ id }) };
-  const back = model.rtl ? "ArrowRight" : "ArrowLeft";
-  const ahead = model.rtl ? "ArrowLeft" : "ArrowRight";
+  const { previous: back, next: ahead } = ListNavigation.arrowKeys(
+    "horizontal",
+    model.rtl,
+  );
   return {
     title: "On a tab",
     rows: [

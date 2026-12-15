@@ -52,7 +52,10 @@ import {
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
-const unframed = { authored: { lang: null, dir: null }, connection: undefined };
+const unframed = {
+  authored: { lang: null, dir: null, title: "" },
+  connection: undefined,
+};
 import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {

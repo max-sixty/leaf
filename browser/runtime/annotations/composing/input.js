@@ -977,6 +977,9 @@ export function wireInput(
   // back (lib/keeps.js says what such a write costs). `boxInputsAtom` asks when focus,
   // hints or errors change, and `refresh` asks for caller, dictation or draft changes.
   // The box subscribes only while it is in the document, and paints as it comes back.
+  // A lasting box, whose views stay mounted out of the document, paints what `refresh`
+  // asks for wherever it stands, so an upload that ends while it is away ends the
+  // rendering its frame holds (field-frame.js, `HoldsUpload`).
   let connected = false;
   let asked = false;
   let painting = false;
@@ -987,7 +990,7 @@ export function wireInput(
     // the batch that says so still to run, so this runs it (dom/arrivals.js): the box
     // follows nothing until it comes back, and its return follows again.
     if (connected && !seat.isConnected) connectOwner(seat);
-    if (!connected) return;
+    if (!connected && !lasting) return;
     painting = true;
     try {
       paint();
@@ -997,7 +1000,7 @@ export function wireInput(
   };
   const ask = () => {
     invalidate(boxMoved);
-    if (asked || !connected) return;
+    if (asked || !(connected || lasting)) return;
     asked = true;
     queueMicrotask(repaint);
   };

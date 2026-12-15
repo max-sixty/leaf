@@ -293,12 +293,17 @@ const ToWordsEnd = Command.make("CommentField.toWordsEnd", {}, () =>
 
 // A press on Send is the send key pressed from the box, so it leaves the user where
 // Enter does: wherever the send hands them on to, or else in the box, never on the
-// control, where the next letters would fall on nothing.
+// control or wherever a press that takes no focus left them, as a press on Send in
+// Firefox and Safari does, where the next letters would fall elsewhere. The command
+// starts before its owner's send, which a component's update issues after its own
+// commands, so where the user stood at the press is where they stand as it starts.
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>
   Effect.gen(function* () {
+    const from = focused(readAtom);
+    // After the owner's send, which may hand the user on.
+    yield* Effect.yieldNow;
     yield* withEditor((editor) => {
-      const at = focused(readAtom);
-      if (at !== editor && at?.closest(".lf-compose-field")?.contains(editor))
+      if (from !== editor && focused(readAtom) === from)
         focusDestination(editor, "return");
     });
     return Component.noop;
@@ -440,7 +445,15 @@ const FieldEditor = Mount.makeStream(
       );
       return watchDraft(
         draft,
-        (value) => send(FieldMessage.LoadedDraft({ value: value ?? "" })),
+        (value, _payload, prepended) => {
+          // Words put ahead of the box's own, as a refusal gives its words back ahead of
+          // those typed since (records/drafts.js, `tellDraft`), go in ahead of them,
+          // leaving the caret, a selection and the history where the user had them;
+          // the view then writes words the editor already holds.
+          if (prepended && value && opened(value).text === prepended + editor.value)
+            editor.putAhead(prepended);
+          send(FieldMessage.LoadedDraft({ value: value ?? "" }));
+        },
         { input: editor, box: () => editor.closest(".lf-compose-seat") },
       );
     }),

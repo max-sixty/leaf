@@ -6336,6 +6336,29 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
     assert after[0] == pytest.approx(before[0], abs=1), (before, after)
 
 
+def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_thread(
+    browser, serve
+):
+    """The page's field stays mounted while an open thread's view takes its place, out of
+    the document. A picture still uploading into it when the thread opens ends the
+    rendering it holds as its upload ends, so the page settles rather than waiting for
+    the user to come back to the page's field."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    field(page).click()
+    dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted image")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    rendered(page)
+
+
 def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve):
     """A pasted image's thumbnail is drawn first at its picture's own size, however
     late the picture's bytes come back, so the shelf above the panel never steps as

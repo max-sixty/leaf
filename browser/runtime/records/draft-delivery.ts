@@ -432,9 +432,6 @@ function whereRefusedWordsStand(returned: readonly string[], held: number) {
 export const draft = (widget: string, verb: string) => {
   const ctx = widgetDraft(widget, verb);
   return {
-    // The draft's name among the page's drafts, which a field on it takes
-    // (records/composing/comment-field.js, `draft`).
-    context: ctx,
     read: () => loadDraft(ctx),
     save: (text: string, payload?: DraftPayload) => saveDraft(ctx, text, payload),
     clear: () => clearDraft(ctx),

@@ -8,11 +8,12 @@ import {
   Effect,
   Equal,
   Html,
+  ListNavigation,
   Schema,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { cycledRow, savedReadingSettled,           } from "../dom/keyboard/bindings.js";
+import { savedReadingSettled,           } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope,             } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -209,7 +210,7 @@ const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
 const NEXT_THREAD = Object.freeze({ action: "next-thread", command: "thread.next" });
 
 // t/T walk the stops in page order, coming round from either end to the other
-// (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
+// (`ListNavigation.step`). A thread's stop opens the thread (`arriveAtThread`). A comment's
 // opens its box beside its passage or element, holding its words, and stands the user
 // on the box without putting the caret in it (records/draft-resume.js, `showDraft`), so the next `t`
 // walks on and `c` puts the caret after the words, as `c` opens a thread's reply box
@@ -268,7 +269,7 @@ function stepThread(
           destinations.threadAtCurrentLocation(readAtom, settled.node));
       const atTarget = targetId && keys.includes(targetId) ? targetId : null;
       const next = current
-        ? cycledRow(keys, current, dir)
+        ? keys[ListNavigation.step(keys.indexOf(current), keys.length - 1, dir)]
         : stepFrom(keys, settled, dir, placeOf, atTarget);
       return { current, next };
     },

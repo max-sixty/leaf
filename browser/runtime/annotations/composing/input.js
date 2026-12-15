@@ -96,7 +96,6 @@ import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import {
   readAttachedMedia,
   scopedMediaUrl,
-  uploadImages,
   writeAttachedMedia,
 } from "../../records/media.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
@@ -139,6 +138,7 @@ import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { standsFor } from "../../dom/press.js";
 import { errorOver, Errors } from "../../transport/errors.js";
+import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
 
@@ -796,7 +796,6 @@ export function wireInput(
       alternate: altWord ? { word: altWord, disabled: !canSend(), composing } : null,
       drawing: drawn && mediaActions ? thumbnailOf(drawn, mediaActions.target()) : null,
       media: attachedMedia.map((path) => scopedMediaUrl(path)),
-      uploading: upload !== null,
       // Whether the box stands in a thread, which Escape leaves it for (records/thread/
       // landing.js, `leaveBox`), read where the box stands as it paints, since its owner
       // may place it in a thread after wiring it, as the floating panel's field holds the
@@ -1042,7 +1041,7 @@ export function wireInput(
   // composer moves to another passage before its bytes reach the server.
   // Attaching is the user coming back to the box, as an edit is. The upload and the
   // thumbnail it ends in belong to the rendering of the gesture that attached them
-  // (field-frame.js, `HoldsUpload`), so the box moves for the thumbnail as for the
+  // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
   // user's own change rather than for news.
   sync.addMedia = (images                 ) => {
     if (images.length) passHere();
@@ -1061,11 +1060,12 @@ export function wireInput(
       images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
     );
     const { uploadMedia } = getService(LayerClient);
+    const release = holdRendering();
     const { promise, resolve } = Promise.withResolvers         ();
     const started                = {
-      paths: uploadImages(images, uploadMedia),
+      paths: Promise.all(images.map((image) => uploadMedia(image))),
       mayReveal: retainUserIntent(),
-      landed: promise,
+      landed: promise.finally(release),
       settle: resolve,
       moved: false,
     };
@@ -1086,6 +1086,14 @@ export function wireInput(
       const paths = await pending.paths;
       if (!holds()) return;
       if (!paths.every((path)                 => path !== null)) return;
+      await Promise.all(
+        paths.map((path) => {
+          const picture = document.createElement("img");
+          picture.src = scopedMediaUrl(path);
+          return picture.decode().catch(() => {});
+        }),
+      );
+      if (!holds()) return;
       if (pending.moved) {
         getService(Errors).raiseError(
           "Image not added — the comment moved before it finished uploading",

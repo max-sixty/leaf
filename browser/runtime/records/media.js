@@ -77,7 +77,6 @@ import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
 
@@ -103,6 +102,7 @@ import {
   Exit,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -181,27 +181,6 @@ export function writeAttachedMedia(text        , paths                   ) {
   const images = paths.map((path) => `![${ATTACHED_IMAGE_ALT}](${path})`).join("\n\n");
   if (!text) return images;
   return text + "\n\n" + images;
-}
-
-/** Uploads `images` to the page's media and decodes each, so its tile in a box's shelf
- *  draws at its size rather than growing from its empty size and moving the shelf
- *  without input: their paths, null for one the server didn't take. The box's frame
- *  holds the page's rendering open until it draws them (field-frame.js,
- *  `HoldsUpload`). */
-export async function uploadImages(
-  images                 ,
-  uploadMedia                                         ,
-) {
-  const paths = await Promise.all(images.map((image) => uploadMedia(image)));
-  await Promise.all(
-    paths.map((path) => {
-      if (path === null) return;
-      const picture = document.createElement("img");
-      picture.src = scopedMediaUrl(path);
-      return picture.decode().catch(() => {});
-    }),
-  );
-  return paths;
 }
 
 // ---------------------------------------------------------------------------
@@ -838,7 +817,9 @@ export const MediaViewer = Html.component({
     // From the image the last press asked for, wrapping at the ends; from an image a
     // revision replaced, at the first or the last.
     Stepped: ($, { by }) => {
-      const to = cycledRow($.reads.gallery, $.model.asked.image.from, by);
+      const { gallery } = $.reads;
+      const at = gallery.indexOf($.model.asked.image.from);
+      const to = gallery[ListNavigation.step(at, gallery.length - 1, by)];
       return to && to !== $.model.asked.image.from
         ? $.run(ReadImage.make({ from: to }))
         : $.model;

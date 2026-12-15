@@ -77,11 +77,10 @@ import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js"
 import {
   readAttachedMedia,
   scopedMediaUrl,
-  uploadImages,
   writeAttachedMedia,
 } from "../media.js";
 import { draftIn, rememberWriting, shownIn, watchDraft } from "../draft-editors.js";
-import { draftHasContent, draftsAtom } from "../drafts.js";
+import { draftHasContent, draftsAtom, loadDraft, widgetDraft } from "../drafts.js";
 import { INPUT_DRAFT, type InputSync } from "../composition-input.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
@@ -191,9 +190,8 @@ const FieldModel = Schema.Struct({
 });
 type Model = typeof FieldModel.Type;
 
-const BlobSchema = Schema.declare(
-  (value): value is Blob => value instanceof window.Blob,
-);
+// A picture pasted into the box.
+const Picture = Schema.instanceOf(window.Blob);
 
 const FieldMessage = UiSchema.TaggedEnum({
   TypedInEditor: { text: Schema.String },
@@ -203,7 +201,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   PressedWords: {},
   StartedComposing: {},
   EndedComposing: {},
-  PastedImages: { images: Schema.Array(BlobSchema) },
+  PastedImages: { images: Schema.Array(Picture) },
   LandedImages: { paths: Schema.Array(Schema.String) },
   EndedUpload: {},
   CameBack: {},
@@ -390,14 +388,17 @@ const ToWordsEnd = Command.make("CommentField.toWordsEnd", {}, () =>
 
 // A press on Send is the send key pressed from the box, so it leaves the user where
 // Enter does: wherever the send hands them on to, or else in the box, never on the
-// control, where the next letters would fall on nothing.
+// control or wherever a press that takes no focus left them, as a press on Send in
+// Firefox and Safari does, where the next letters would fall elsewhere. The command
+// starts before its owner's send, which a component's update issues after its own
+// commands, so where the user stood at the press is where they stand as it starts.
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>
   Effect.gen(function* () {
+    const from = focused(readAtom);
     // After the owner's send, which may hand the user on.
     yield* Effect.yieldNow;
     yield* withEditor((editor) => {
-      const at = focused(readAtom);
-      if (at !== editor && at?.closest(".lf-compose-field")?.contains(editor))
+      if (from !== editor && focused(readAtom) === from)
         focusDestination(editor, "return");
     });
     return Component.noop;
@@ -427,7 +428,7 @@ const KeepPlace = Command.make("CommentField.keepPlace", {}, () =>
 // empty size and moves the shelf without input: their paths, or null where they
 // didn't all get there. Attaching is the user coming back to the box, as an edit is.
 class Upload extends Command.Service<Upload>()("CommentField.upload", {
-  args: { draft: Schema.String, images: Schema.Array(BlobSchema) },
+  args: { draft: Schema.String, images: Schema.Array(Picture) },
   success: Schema.NullOr(Schema.Array(Schema.String)),
 }) {}
 
@@ -464,8 +465,16 @@ const fieldServices = Layer.mergeAll(
           );
           return yield* Effect.promise(async () => {
             try {
-              const paths = await uploadImages(images, uploadMedia);
+              // Interim until the upload moves into the draft session (#9692, D).
+              const paths = await Promise.all(images.map((image) => uploadMedia(image)));
               if (!paths.every((path): path is string => path !== null)) return null;
+              await Promise.all(
+                paths.map((path) => {
+                  const picture = document.createElement("img");
+                  picture.src = scopedMediaUrl(path);
+                  return picture.decode().catch(() => {});
+                }),
+              );
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -538,19 +547,6 @@ const FieldEditor = Mount.makeStream(
         "compositionend",
         () => send(FieldMessage.EndedComposing()),
         { signal },
-      );
-      editor.addEventListener(
-        "paste",
-        (event) => {
-          const images = [...(event.clipboardData?.items ?? [])]
-            .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-            .map((item) => item.getAsFile())
-            .filter((file) => file !== null);
-          if (!images.length) return;
-          event.preventDefault();
-          send(FieldMessage.PastedImages({ images }));
-        },
-        { capture: true, signal },
       );
       const unwatch = watchDraft(
         draft,
@@ -901,7 +897,6 @@ const CommentFieldNoDeps = Html.component({
           send,
           words: hasWords,
           sentMedia: false,
-          uploading: model.uploading,
           dictation: dictates(props, dictation.offered)
             ? {
                 phase,
@@ -965,6 +960,18 @@ const CommentFieldNoDeps = Html.component({
               .on("lf-edit-return", FieldMessage.Ignored(), {
                 preventDefault: returnSends ? "always" : false,
               })
+              // A pasted picture is the box's to take, ahead of the editor reading the
+              // paste as text; a paste of words alone is the editor's.
+              .on(
+                "paste",
+                ({ files }) => {
+                  const images = files.filter((file) => file.type.startsWith("image/"));
+                  return images.length
+                    ? FieldMessage.PastedImages({ images })
+                    : undefined;
+                },
+                { preventDefault: true },
+              )
               .onMount(
                 FieldEditor({
                   draft: props.draft,
@@ -1008,3 +1015,26 @@ const CommentFieldNoDeps = Html.component({
 });
 
 export const CommentField = Component.provide(CommentFieldNoDeps, [fieldServices]);
+
+/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
+ *  in the draft it names for them (records/drafts.js, `widgetDraft`), which the field
+ *  opens on, so a package names no draft of its own (widget-api.js). */
+export const WidgetField = <Msg>(
+  h: Html.H<Msg>,
+  {
+    key,
+    props: { widget, verb, ...props },
+    onEmit,
+  }: {
+    key: string;
+    props: Omit<Props, "draft" | "initialValue"> & { widget: string; verb: string };
+    onEmit: Component.ChildOptions<Props, typeof CommentFieldEvent.Type, Msg>["onEmit"];
+  },
+) => {
+  const draft = widgetDraft(widget, verb);
+  return CommentField(h, {
+    key,
+    props: { ...props, draft, initialValue: loadDraft(draft)?.text ?? "" },
+    onEmit,
+  });
+};

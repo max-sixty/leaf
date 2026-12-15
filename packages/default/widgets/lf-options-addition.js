@@ -11,7 +11,7 @@ import {
   Command,
   Component,
   Effect,
-  FiberSet,
+  Fiber,
   Html,
   Schema,
   UiSchema,
@@ -39,7 +39,6 @@ const AdditionMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
   Chose: { picked: Schema.Array(Schema.String) },
   Sent: { text: Schema.String },
-  Settled: {},
 });
 
 // The words being written keep the pick they were written beside, so a resend after a
@@ -114,27 +113,23 @@ const submitLayer = Submit.toLayer(
         // starts, which takes the generation out of the draft's reading; one it didn't
         // claim, as during a delivery reload, still stands there, and a pick sent then
         // would name an option the group never gets.
-        const sending = yield* FiberSet.make();
-        yield* FiberSet.run(
-          sending,
+        const adding = yield* Effect.forkChild(
           record({
             verb: "add",
             detail: { option, text },
             says: `Added “${text}”`,
             attempt,
           }),
+          { startImmediately: true },
         );
         if (kept.read()?.attempt !== attempt)
-          yield* FiberSet.run(
-            sending,
-            record({
-              verb: "choose",
-              detail: { value: [...picked] },
-              says: `Chose “${text}”`,
-            }),
-          );
-        yield* FiberSet.awaitEmpty(sending);
-      }).pipe(Effect.scoped);
+          yield* record({
+            verb: "choose",
+            detail: { value: [...picked] },
+            says: `Chose “${text}”`,
+          });
+        yield* Fiber.join(adding);
+      });
   }),
 );
 
@@ -143,11 +138,11 @@ const submitLayer = Submit.toLayer(
 export const AnotherOption = Html.component({
   name: "AnotherOption",
   props: AdditionProps,
-  model: Schema.Struct({ sending: Schema.Boolean }),
+  model: Schema.Null,
   message: AdditionMessage,
 })
   .make({
-    init: () => ({ sending: false }),
+    init: () => null,
     update: {
       Edited: ($, { value }) =>
         $.run(
@@ -156,25 +151,19 @@ export const AnotherOption = Html.component({
       Chose: ($, { picked }) =>
         $.run(Remember.make({ group: $.props.group, text: null, picked })),
       Sent: ($, { text }) =>
-        $.evolve({ sending: true }).run(
-          Submit.make({ addition: $.props, text }).pipe(
-            Command.map(() => AdditionMessage.Settled()),
-          ),
-        ),
-      Settled: ($) => $.evolve({ sending: false }),
+        $.run(Submit.make({ addition: $.props, text }).pipe(Command.asNoop)),
     },
     onPropsChange: (props, previous) =>
       props.chose !== null && props.chose.join(" ") !== previous.chose?.join(" ")
         ? AdditionMessage.Chose({ picked: props.chose })
         : undefined,
-    view: (h, model) => {
+    view: (h) => {
       const { group, canChoose } = h.props;
-      const kept = draft(group, "add");
       return CommentField(h, {
         key: "field",
         props: {
-          draft: kept.context,
-          initialValue: kept.read()?.text ?? "",
+          widget: group,
+          verb: "add",
           name: "option",
           label: ANOTHER,
           hint: "Add another option…",
@@ -182,20 +171,17 @@ export const AnotherOption = Html.component({
           action: "add",
           sendClass: "lf-option-add",
           refusesMedia: "Images can be added to comments, not options",
-          busy: !canChoose || model.sending,
+          busy: !canChoose || h.isRunning(Submit),
           sendable: "words",
           // An option's title is one line, so Return adds it from a phone's keyboard too.
           oneLine: true,
         },
-        onEmit: {
-          Edited: ({ value }) => AdditionMessage.Edited({ value }),
-          RequestedSend: ({ text }) => AdditionMessage.Sent({ text }),
-          PressedKey: () => undefined,
-          PressedRest: () => undefined,
-          PressedWords: () => undefined,
-          Heard: () => undefined,
-          PressedLeave: () => undefined,
-        },
+        onEmit: (event) =>
+          event._tag === "Edited"
+            ? AdditionMessage.Edited({ value: event.value })
+            : event._tag === "RequestedSend"
+              ? AdditionMessage.Sent({ text: event.text })
+              : undefined,
       });
     },
   })

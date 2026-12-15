@@ -748,6 +748,42 @@ def test_an_option_refused_while_another_is_written_comes_back_to_the_field(
     consume_browser_errors(page, http_error_console(400))
 
 
+@pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
+def test_a_refused_option_keeps_the_place_the_user_has_in_the_next_one(
+    held_events, serve, select
+):
+    """An option the log refuses comes back to the add field ahead of the option the
+    user has begun since, and leaves the caret or selection in their own words though
+    both begin alike, so the next key lands where they were and the draft holds both
+    (skills/leaf/SOUL.md, "Leaf drops words the user typed only when it knows they no
+    longer want them")."""
+    browser, held = held_events
+    page = open_page(browser, serve(OBLIGATION_PAGE))
+    form = page.locator("#jobs .lf-another")
+    field = text_field(form, name="Another option", exact=True)
+    add = form.get_by_role("button", name="Add and select option", exact=True)
+    write(field, "Move the heater")
+    add.click(no_wait_after=True)
+    holding(page, held, 1, "the first option")
+    expect(field).to_have_js_property("value", "")
+    write(field, "Move the chairs")
+    # A selection of the option's first word, or a caret inside it.
+    field.evaluate(
+        f"box => box.setSelectionRange({0 if select else 2}, {4 if select else 2})"
+    )
+
+    refuse(page, held)
+    # The field holds one line, so it shows the two options' words on it, first to last.
+    expect(field).to_have_js_property("value", "Move the heater  Move the chairs")
+    page.keyboard.type("X")
+    typed = "X the chairs" if select else "MoXve the chairs"
+    expect(field).to_have_js_property("value", f"Move the heater  {typed}")
+    assert [draft["text"] for draft in stored_drafts(page).values()] == [
+        f"Move the heater  {typed}"
+    ]
+    consume_browser_errors(page, http_error_console(400))
+
+
 def test_a_reply_held_by_a_twice_refused_comment_is_the_one_last_written(
     held_events, serve
 ):

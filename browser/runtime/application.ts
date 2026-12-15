@@ -814,6 +814,15 @@ function createApplication({
   }
   const composeThread = (caller: WidgetIdentity, datum?: string) =>
     openThreadComposer(caller, datum, threadSurfaceCommands);
+  // The page's thread acts, which its widgets and Leaf's own views ask for.
+  const threadActs = Layer.succeed(ThreadActions, {
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    startThread,
+    threadActions,
+    commands: inlineView,
+  });
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -891,6 +900,7 @@ function createApplication({
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
+      threadActs,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -1015,14 +1025,7 @@ function createApplication({
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
-    Layer.succeed(ThreadActions, {
-      readThreads: readThreadsWithComposing,
-      composeThread,
-      registerThreadPresentation: threadPresenter.registerThreadPresentation,
-      startThread,
-      threadActions,
-      commands: inlineView,
-    }),
+    threadActs,
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     Layer.succeed(CommandDispatch, {

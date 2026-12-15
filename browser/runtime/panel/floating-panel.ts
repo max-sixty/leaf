@@ -245,7 +245,7 @@ import type { createQueueWalk } from "./queue-walk.js";
 import { statusEntryAtom } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
-import type { createThreadActions } from "../records/thread/actions.js";
+import { type createThreadActions, ThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
@@ -276,7 +276,10 @@ import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
 import { holdPagePlace } from "../records/current-target.js";
-import { gestureAtom, noticeWords } from "../transport/notifications.js";
+import { gestureAtom, noticeWords, Notifications } from "../transport/notifications.js";
+import { Errors } from "../transport/errors.js";
+import { LayerClient } from "../transport/layer-client.js";
+import { getService } from "../base/document-context.js";
 import { stanceSays } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import {
@@ -389,6 +392,9 @@ export type FloatingPanelOptions = {
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What the comment box's bar in the panel's row acts by (comment-bar.js).
   commentBox: Layer.Layer<CommentBox>;
+  // The page's thread acts, which the open thread's reply box sends through
+  // (records/thread/replies.js, `ReplyBox`).
+  threadActs: Layer.Layer<ThreadActions>;
 };
 
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
@@ -407,6 +413,7 @@ export function createFloatingPanel({
   showsOnPage,
   resumeDraft,
   commentBox,
+  threadActs,
 }: FloatingPanelOptions) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -758,6 +765,12 @@ export function createFloatingPanel({
         panelThread,
         commentBox,
         Layer.succeed(PanelReplyOutlet, { declare: (outlet) => declareReply(outlet) }),
+        // The reply box's field saves, sends and refuses through the page's own
+        // services, and its reply through the thread acts.
+        threadActs,
+        Layer.succeed(Errors, getService(Errors)),
+        Layer.succeed(Notifications, getService(Notifications)),
+        Layer.succeed(LayerClient, getService(LayerClient)),
       ),
     ),
     mountPoint,

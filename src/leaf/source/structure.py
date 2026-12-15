@@ -256,26 +256,26 @@ def element_attrs(element) -> dict:
     }
 
 
-def delivered_elements(tree):
-    """Every element a parsed document delivers, in document order: its own, those
-    in each template's contents, and those in each declarative shadow root, which
-    delivery serializes. Delivery's rewrite (`revision_delivery.rebase_document`)
-    walks this, and so does every reader of the CSS it rewrites
-    (`delivered_sheets`), so they meet the same sheets."""
-    roots = [tree]
-    for root in roots:
-        for element in root.find_all(True):
-            if element.shadow_root is not None:
-                roots.append(element.shadow_root)
-            yield element
+def delivered_tree(source: str) -> turbohtml.Document:
+    """`source` as delivery's rewrite walks it (`revision_delivery.rebase_document`),
+    and as every reader of the CSS that rewrite delivers reads it (`delivered_sheets`),
+    so they meet the same sheets. Each declared shadow root stays a template, whose
+    contents the walk meets as any template's, whatever its mode: a parse that attached
+    a closed root would drop what it holds, and delivery opens it."""
+    return turbohtml.parse(
+        source,
+        scripting=True,
+        source_locations=True,
+        allow_declarative_shadow_roots=False,
+    )
 
 
 def delivered_sheets(document: "SourceDocument"):
-    """Each stylesheet delivery rewrites in `document` (`delivered_elements`), as its
+    """Each stylesheet delivery rewrites in `document` (`delivered_tree`), as its
     CSS, the name its author finds it by, and whether it is a style attribute's
     declarations: each `<style>` element's text and each `style` attribute."""
     index = source_index(document.html)
-    for element in delivered_elements(document.tree):
+    for element in document.delivered.find_all(True):
         location = element.source_location
         if location is None:
             continue
@@ -431,6 +431,7 @@ class SourceDocument:
         # `passages.enclosing_ids`.
         self.holders = {}
         self._source = source
+        self._fragment = fragment
         # The record of each lf-* element, by where its start tag begins, for the
         # authoring walk: the parser hands out a new object per visit of an element.
         self._records = {}
@@ -451,6 +452,12 @@ class SourceDocument:
     def authoring(self) -> "Authoring":
         """What a check, delivery or capture reads beyond the element index."""
         return Authoring(self)
+
+    @cached_property
+    def delivered(self) -> turbohtml.Document:
+        """This document as delivery walks it (`delivered_tree`). A fragment's own
+        parse already keeps each declared shadow root a template."""
+        return self.tree if self._fragment else delivered_tree(self.html)
 
     @cached_property
     def _source_index(self):

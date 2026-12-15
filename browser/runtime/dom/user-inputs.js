@@ -179,18 +179,13 @@ const groupOf = (node         )                        => {
 
 
 
-
-
-
-
 /** What the user changed in this document, heard until the document's scope closes.
 
     The controls the user has changed (`changed`), whose state a reload's arrival leaves
     as they left it (features/version-continuity.js, `installArrival`), and whose words a
     reload or a revision carries (records/carry.js, `captureTyped`): a field or box a
-    trusted `beforeinput` or `input` came from, one in a closed shadow root Leaf drew
-    included (`hearIn`), seen as it starts, whatever the page's own handlers do with
-    it, and a disclosure whose summary took a trusted `click`,
+    trusted `beforeinput` or `input` came from, seen as it starts, whatever the page's
+    own handlers do with it, and a disclosure whose summary took a trusted `click`,
     which the browser fires for a press, a tap or a key that activates it, and for no
     right-click or cancelled press. A control in an exclusive group counts as changed
     where the user changed any member (`edited`), since HTML keeps the group to one
@@ -255,28 +250,19 @@ export class UserInputs extends Context.Service                               ()
         const details = summary instanceof HTMLElement ? summary.parentElement : null;
         if (details instanceof HTMLDetailsElement) noteChange(details);
       };
-      const listen = (at             , signal             ) => {
-        for (const type of [
-          "pointerdown",
-          "keydown",
-          "wheel",
-          "touchstart",
-          "beforeinput",
-          "input",
-          "click",
-        ])
-          at.addEventListener(type, hear, { capture: true, passive: true, signal });
-      };
-      listen(window, signal);
+      for (const type of [
+        "pointerdown",
+        "keydown",
+        "wheel",
+        "touchstart",
+        "beforeinput",
+        "input",
+        "click",
+      ])
+        window.addEventListener(type, hear, { capture: true, passive: true, signal });
       return UserInputs.of({
         changed,
         secret,
-        hearIn(root) {
-          if (root.mode === "open") return () => {};
-          const hearing = new AbortController();
-          listen(root, AbortSignal.any([signal, hearing.signal]));
-          return () => hearing.abort();
-        },
         edited(node) {
           if (changed.has(node)) return true;
           const group = groupOf(node);

@@ -350,35 +350,31 @@ def test_a_field_a_fresh_revision_makes_a_file_input_leaves_its_words_behind(
 def test_words_typed_in_a_closed_shadow_root_outlast_the_revision_that_redraws_it(
     browser, serve
 ):
-    """A field in a closed declared shadow root hides from the page around it, yet the
-    words typed in it outlast a revision that redraws the root: they join the page's own
-    draft, as words do from a field no revision keeps."""
+    """A declared shadow root its author wrote closed draws on the first load, its field
+    keeps every letter typed in it, and the words outlast a revision that redraws the
+    root: they join the page's own draft, as words do from a field no revision keeps."""
 
-    def page_with(porch):
+    def page_with(words):
         return leaf_page(
-            "Porch", f'<h1 id="subject">Porch</h1><div id="porch">{porch}</div>'
-        )
-
-    def sealed(words):
-        return (
+            "Porch",
+            '<h1 id="subject">Porch</h1><div id="porch">'
             '<template shadowrootmode="closed">'
-            '<input id="shade" aria-label="Shade" autocomplete="off"'
-            f' style="display: block"><p>{words}</p></template>'
+            '<input id="shade" aria-label="Shade" autocomplete="off">'
+            f"<p>{words}</p></template></div>",
         )
 
-    # A revision draws the root: a first load shows none, since the browser attaches a
-    # closed root inside the source template, where Leaf can't read it.
-    page = open_page(browser, live_url(serve(page_with(""))))
-    stamp_page(serve.page_dir, page_with(sealed("Which shade?")), "Ask on the porch")
+    page = open_page(browser, live_url(serve(page_with("Which shade?"))))
+    expect(page.get_by_text("Which shade?")).to_be_visible()
+    page.get_by_label("Shade").click()
+    page.keyboard.type("awning")
+    expect(page.get_by_label("Shade")).to_have_value("awning")
+    stamp_page(serve.page_dir, page_with("Which shade, again?"), "Ask again")
     wait_for_revision(page, 2)
-    # Nothing outside the root reaches the field, so a press on its place focuses it.
-    # Leaf reads focus there as the host's and takes letters as its keys, so the words
-    # arrive as pasted words do.
-    page.locator("#porch").click(position={"x": 4, "y": 4})
-    page.keyboard.insert_text("awning")
-    stamp_page(serve.page_dir, page_with(sealed("Which shade, again?")), "Ask again")
-    wait_for_revision(page, 3)
+    expect(page.get_by_text("Which shade, again?")).to_be_visible()
     expect(panel_field(page)).to_have_js_property("value", "Shade: awning")
+    # The draft holds the words after their field's label, where the words watch
+    # doesn't follow them.
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "awning"})
 
 
 def test_a_reload_after_staying_at_a_revision_s_reload_keeps_the_words_typed_since(

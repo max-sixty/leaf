@@ -6,7 +6,7 @@
    A stateless Effect UI view (`queueView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
    in `queue-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
-   ticks stay subscribed and folded Done groups skip row derivation). Asked-message
+   ticks stay subscribed and folded groups skip row derivation). Asked-message
    `.lf-fp-asked.lf-fp-outlet` divs, each reported as an outlet (records/thread/outlets.js,
    `OutletReport`), stay empty of drawn children so Leaf's reader can mount
    `ThreadMessage` roots into them without Effect UI clearing them on redraw.
@@ -23,21 +23,17 @@
      description as a tooltip so it never reads as one more choice. Rejected: rendering
      the option's whole card (tags and picture let one choice fill a phone screen) and
      showing the name alone (left the user picking blind on a phone).
-   - No kind word on On Me cards: a card shows only where its item stands when its band
-     does not already say it, and keeps that place once answered so answering moves
-     nothing; its question and answers already say what it is. Chosen over putting a kind
-     word before every card's place.
+   - The question leads. A recorded answer stays in place with the delivery
+     status of the update that exact answer created, while it is owed.
    - Running line on agent rows: an agent line shows its running step under its name (one
-     line folded, whole when opened). Chosen over showing name and stage alone, which hid
+     line per step, wrapping with the text). Chosen over showing name and stage alone, which hid
      the work until opened and showed only the newest running item in page status.
    - Band for every group: every group renders its band (`BandedGroups`), including a
      group with one card, so the list keeps one shape regardless of group size. Chosen
      over a heading only for groups of two or more with a lone card naming its group over
      its place.
-   - Done fold: finished items sit folded behind one `Done` band row, unfolded into lines
-     while the panel stays open. Chosen over search-only resolved items (leaving nothing
-     to browse) and over showing the newest three resolved items with the rest behind a
-     row. */
+   - The latest outcome is visible until history opens. The plan can be inspected
+     across owners without taking the place of the queue. */
 import { OutletReport } from "../records/thread/outlets.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/obligations/source.js";
@@ -112,6 +108,13 @@ const PlanCardProps = Schema.Struct({
 });
 export type PlanCardProps = typeof PlanCardProps.Type;
 
+const LatestResult = Schema.Struct({
+  title: Schema.String,
+  outcome: VoiceWord,
+  detail: Schema.NullOr(Schema.String),
+  ended: Schema.NullOr(AgeProps),
+});
+
 const WorkSummaryProps = Schema.Struct({
   inHandCount: Schema.Number,
   longest: Schema.NullOr(AgeProps),
@@ -123,12 +126,7 @@ const WorkSummaryProps = Schema.Struct({
       total: Schema.Number,
     }),
   ),
-  lastDone: Schema.NullOr(
-    Schema.Struct({
-      title: Schema.String,
-      ended: Schema.NullOr(AgeProps),
-    }),
-  ),
+  lastDone: Schema.NullOr(LatestResult),
 });
 export type WorkSummaryProps = typeof WorkSummaryProps.Type;
 
@@ -180,6 +178,7 @@ const ItemAnswersProps = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("answered"),
+    handoff: Schema.NullOr(VoiceWord),
     ending: Schema.Array(VoiceWord),
     canUndo: Schema.Boolean,
     waitingThreadKey: Schema.NullOr(Schema.String),
@@ -230,6 +229,8 @@ const QueueItemProps = Schema.Struct({
   discussThreadKey: Schema.NullOr(Schema.String),
   end: LineEndProps,
   runningLine: Schema.NullOr(VoiceWord),
+  result: Schema.NullOr(Schema.String),
+  state: Schema.String,
   previewAt: Schema.NullOr(Schema.String),
 });
 export type QueueItemProps = typeof QueueItemProps.Type;
@@ -237,8 +238,8 @@ export type QueueItemProps = typeof QueueItemProps.Type;
 const QueueGroupProps = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
-  items: Schema.Array(QueueItemProps),
-  count: Schema.Number,
+  items: Schema.Array(Schema.Union([QueueItemProps, PlanCardProps])),
+  count: Schema.Union([Schema.Number, Schema.String]),
   folds: Schema.Boolean,
   open: Schema.Boolean,
 });
@@ -251,7 +252,7 @@ export const QueueViewProps = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("list"),
-    plans: Schema.Array(PlanCardProps),
+    latest: Schema.NullOr(LatestResult),
     // Whether the list's reading is still on its way, which the list says to a
     // listener (`aria-busy`).
     loading: Schema.Boolean,
@@ -364,6 +365,22 @@ const planCardView = <Msg>(h: Html.H<Msg>, goal: PlanCardProps, onEvent: Emit<Ms
             .children(goal.steps.map((step) => planStepView(h, step, onEvent))),
         );
 
+const latestView = <Msg>(h: Html.H<Msg>, result: typeof LatestResult.Type) =>
+  h.div
+    .key("latest")
+    .class("lf-fp-latest")
+    .children(
+      h.div
+        .class("lf-fp-result-head")
+        .children(
+          "Latest result · ",
+          voicedNodes(h, result.outcome),
+          result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
+        ),
+      h.div.class("lf-fp-result-title").children(result.title),
+      result.detail ? h.div.class("lf-fp-result-detail").children(result.detail) : null,
+    );
+
 const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummaryProps) => {
   const first: View.Children<Msg, never> = summary.inHandCount
     ? [
@@ -384,39 +401,27 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummaryProps) => {
           summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do right now.",
         ),
       );
-  return h.div.class("lf-fp-work-summary").children(
-    h.p.children(
-      first,
-      summary.now
-        ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
-        : [],
-    ),
-    summary.progress
-      ? h.p.children(
-          voicedNodes(
-            h,
-            leafSays(
-              `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
+  return h.div
+    .class("lf-fp-work-summary")
+    .children(
+      h.p.children(
+        first,
+        summary.now
+          ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
+          : [],
+      ),
+      summary.progress
+        ? h.p.children(
+            voicedNodes(
+              h,
+              leafSays(
+                `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
+              ),
             ),
-          ),
-        )
-      : null,
-    summary.lastDone
-      ? h.p.children(
-          voicedNodes(h, [leafSays("Last done: "), agentSays(summary.lastDone.title)]),
-          summary.lastDone.ended
-            ? [
-                ...voicedNodes(h, leafSays(", ")),
-                PanelAge(h, summary.lastDone.ended, {
-                  key: "last-done",
-                  spoken: true,
-                }),
-              ]
-            : [],
-          voicedNodes(h, leafSays(".")),
-        )
-      : null,
-  );
+          )
+        : null,
+      summary.lastDone ? latestView(h, summary.lastDone) : null,
+    );
 };
 
 const showButton = <Msg>(h: Html.H<Msg>, key: string, onEvent: Emit<Msg>) =>
@@ -468,6 +473,14 @@ const answersNodes = <Msg>(
     const waiting = answers.waitingThreadKey;
     return [
       h.span.key("said").class("lf-fp-said").children(voicedNodes(h, answers.ending)),
+      ...(answers.handoff
+        ? [
+            h.span
+              .key("handoff")
+              .class("lf-fp-handoff")
+              .children("→ ", voicedNodes(h, answers.handoff)),
+          ]
+        : []),
       ...(answers.canUndo
         ? [
             actionPress(
@@ -680,10 +693,6 @@ const queueItemView = <Msg>(
   const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
     const parts: View.Content<Msg>[] = [];
-    if (item.where)
-      parts.push(
-        h.p.key("place").class("lf-fp-on-place lf-rows-head").children(item.where),
-      );
     if (item.message) {
       if (item.title)
         parts.push(
@@ -715,19 +724,20 @@ const queueItemView = <Msg>(
       .attr(KEY_SCOPE, askedHere(item))
       .attr("data-lf-walk-key", `card:${item.key}`)
       .attr("data-lf-card", "")
+      .attr("data-lf-answered", item.answered ? "" : undefined)
       .attr("data-lf-list", item.list)
       .attr("data-lf-key", item.key)
       .attr("data-lf-obligation-id", item.obligationId ?? undefined)
       .attr("data-lf-walked", item.walked ? "" : undefined)
       .children(
-        // A card that names its place, as every grouping but By place has it do, leads
-        // its head with the place, so a regroup that adds or drops the place draws the
-        // card a new head rather than swapping the lead of the row it keeps for one of
-        // another height.
         h.div
-          .key(item.where ? "head:place" : "head")
+          .key("head")
           .class("lf-fp-on-head")
-          .children(first, show),
+          .children(
+            first,
+            item.where ? h.span.class("lf-fp-on-place").children(item.where) : null,
+            show,
+          ),
         rest,
         item.carried.flatMap((carried, index) =>
           carried.kind === "outlet"
@@ -773,6 +783,7 @@ const queueItemView = <Msg>(
     .class("lf-fp-on-item")
     .attr(KEY_SCOPE, askedHere(item))
     .attr("data-lf-list", item.list)
+    .attr("data-lf-state", item.state)
     .attr("data-lf-key", item.key)
     .attr("data-lf-obligation-id", item.obligationId ?? undefined)
     .attr("data-lf-open", item.opened ? "" : undefined)
@@ -798,6 +809,9 @@ const queueItemView = <Msg>(
                 h.span.class("lf-fp-label").children(headingNodes(h, item.name)),
                 end,
               ),
+            item.result
+              ? h.span.class("lf-fp-result-detail").children(item.result)
+              : null,
             item.runningLine
               ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))
               : null,
@@ -831,7 +845,7 @@ export const queueWalkStops = (props: QueueViewProps): string[] => {
     if (group.folds) stops.push(`group:${group.key}`);
     if (!group.folds || group.open) {
       for (const item of group.items) {
-        stops.push(`${item.card ? "card" : "line"}:${item.key}`);
+        if ("card" in item) stops.push(`${item.card ? "card" : "line"}:${item.key}`);
       }
     }
   }
@@ -844,13 +858,12 @@ export const queueView = <Msg>(
   onEvent: Emit<Msg>,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
-  const { plans, loading, empty, groups } = props;
+  const { loading, empty, groups, latest } = props;
   return h.div
     .key("queue")
     .class("lf-fp-queue")
     .attr("aria-busy", loading ? "true" : undefined)
     .children(
-      plans.map((goal) => planCardView(h, goal, onEvent)),
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       h.div
         .key("list")
@@ -859,9 +872,13 @@ export const queueView = <Msg>(
           BandedGroups(
             h,
             groups,
-            (item) => queueItemView(h, item, onEvent),
+            (item) =>
+              "steps" in item
+                ? planCardView(h, item, onEvent)
+                : queueItemView(h, item, onEvent),
             (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
           ),
         ),
+      latest ? latestView(h, latest) : null,
     );
 };

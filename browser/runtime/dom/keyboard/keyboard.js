@@ -28,6 +28,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
+import { MODIFIER_KEYS } from "../control-selectors.js";
 import { QuickShortcuts, bindingEnabledFor, parsed } from "./bindings.js";
 import { hearHandedKeys } from "../../base/field-keys.js";
 import { KEY_SCOPE, KeyLocationShare } from "./key-location.js";
@@ -157,7 +158,7 @@ export const keyboardProviders = [ReportedKeys, Keyboard, PressedKeys]         ;
 // ---------------------------------------------------------------------------
 
 const ListenerMessage = UiSchema.TaggedEnum({
-  PressedKey: { binding: Schema.String, to: KeyAddress },
+  PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
   // A key held down on a command that runs once: the press is Leaf's, so the browser
   // doesn't answer it either, and it does nothing more.
   HeldKey: {},
@@ -202,8 +203,9 @@ const shortcuts = (bindings                       ) =>
     );
 
 // A printed key, as a binding names it, for the command that takes misses: a letter in its
-// lower case with the Shift that made it, any other character as it is.
-const printed = ({ key, shift, ctrl, meta, alt }                 ) => {
+// lower case with the Shift that made it, any other character as it is. Null for any
+// other key, which a miss names no binding for.
+const printedKey = ({ key, shift, ctrl, meta, alt }                 ) => {
   if ([...key].length !== 1 || ctrl || meta || alt) return null;
   const letter = key.toLowerCase() !== key.toUpperCase();
   return letter ? `${shift ? "Shift+" : ""}${key.toLowerCase()}` : key;
@@ -222,11 +224,14 @@ const KeyListener = Html.component({
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
     misses: Schema.NullOr(KeyAddress),
+    // Which keys no row binds this listener hears as misses: the printed ones, which it
+    // keeps from the browser, or every other, which the browser answers as well.
+    printed: Schema.Boolean,
     // The keys the focused control answers itself, as Space presses a button, which a
     // miss leaves to it.
     spares: Schema.Array(Schema.String),
-    // A miss stands in for a printed key no row binds, so the quick shortcuts preference
-    // that turns off printed bindings turns off their misses too.
+    // A printed miss stands in for a printed key no row binds, so the quick shortcuts
+    // preference that turns off printed bindings turns off those misses too.
     quick: Schema.Boolean,
   }),
   model: Schema.Null,
@@ -238,13 +243,19 @@ const KeyListener = Html.component({
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, misses, spares, quick } }) => {
+  subscriptions: ({ props: { bindings, misses, printed, spares, quick } }) => {
     const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
     const hear = (press                                                 ) => {
       const bound = table(press);
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
-      const binding = printed(press);
-      if (!binding || spares.includes(binding) || !bindingEnabledFor(binding, quick))
+      // A modifier alone is half a press: the Shift that capitalizes G comes ahead of it.
+      if (MODIFIER_KEYS.includes(press.key)) return undefined;
+      const binding = printedKey(press);
+      if (
+        (binding !== null) !== printed ||
+        spares.includes(binding ?? press.key) ||
+        (binding !== null && !bindingEnabledFor(binding, quick))
+      )
         return undefined;
       return press.repeat
         ? ListenerMessage.HeldKey()
@@ -451,6 +462,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => !native),
           misses,
+          printed: true,
           spares: input.location.control.presses,
           quick: h.reads.quick,
         },
@@ -459,8 +471,9 @@ export const Keys = Html.component({
         key: "native",
         props: {
           bindings: bindings.filter(({ native }) => native),
-          misses: null,
-          spares: [],
+          misses,
+          printed: false,
+          spares: input.location.control.presses,
           quick: h.reads.quick,
         },
       }),

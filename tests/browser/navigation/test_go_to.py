@@ -594,35 +594,43 @@ CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
   })"""
 
 
-def test_an_arrow_under_go_to_scrolls_the_page_and_go_to_stands(browser, serve):
-    """Go-to binds no arrow, so an arrow scrolls the page as it would without Go-to, and
-    Go-to stays: its chips ride with the links they name and stand on what the page
-    shows once it rests, and a code typed then takes its link. A printed key no chip
-    or row answers still puts Go-to away and runs nothing."""
-    page = open_page(browser, serve(DENSE_LINKS))
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_key_go_to_has_no_use_for_takes_it_down(engine, request, serve):
+    """Every key is Go-to's while it stands. One it has no use for that the browser
+    answers takes Go-to down quietly and keeps that answer: F2 leaves the page where it
+    is, and ↓ scrolls it. A printed key no chip or row answers puts Go-to away, runs
+    nothing, and says so."""
+    page = open_page(request.getfixturevalue(engine), serve(DENSE_LINKS))
     resized(page, 1280, 900)
+    body = page.locator("body")
     chips = page.locator(CHIPS)
+    field = page.locator(".lf-fp-field leaf-text")
 
-    def arrow_under_go_to():
+    def go_to():
         page.keyboard.press("g")
         expect(chips.first).to_be_visible()
         rendered(page)
-        at = page.evaluate("scrollY")
-        page.keyboard.press("ArrowDown")
-        page.wait_for_function("(at) => scrollY > at", arg=at)
-        scroll_settled(page)
+        return page.evaluate("scrollY")
 
-    arrow_under_go_to()
-    page.keyboard.type(address_code(page, "Link", "lk8"))
-    page.wait_for_url(re.compile(r"#top$"))
-
-    arrow_under_go_to()
-    page.keyboard.press(";")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    at = go_to()
+    page.keyboard.press("F2")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
     expect(chips).to_have_count(0)
-    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile(r"No g ; shortcut here")
-    )
+    rendered(page)
+    assert page.evaluate("scrollY") == at
+    expect(field).not_to_have_attribute("placeholder", re.compile(r"No g"))
+
+    at = go_to()
+    page.keyboard.press("ArrowDown")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    page.wait_for_function("(at) => scrollY > at", arg=at)
+    scroll_settled(page)
+
+    go_to()
+    page.keyboard.press(";")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    expect(field).to_have_attribute("placeholder", re.compile(r"No g ; shortcut here"))
 
 
 def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):

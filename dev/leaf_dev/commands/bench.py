@@ -10,12 +10,8 @@ a fixed amount of the rest, or an authored example or the corpus (`named_source`
 A generated page is measured at each of `--sizes`. Root `AGENTS.md`, "Responsiveness",
 sets the rule the sizes check: no cost grows faster than the page, and an input's
 should hardly grow at all.
-With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`.
-A page's table prints once every size and arm of it is read. At the default sizes,
-which the daily `bench` job reads for every page over several hours, one page beside a
-base can take half an hour or more, most of it at the largest size. To check one
-change, name the pages it touches and start from three smaller `--sizes`, the fewest an
-exponent is fitted from (`FIT_SIZES`).
+With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`. What a run costs,
+and how to check one change cheaply, is in `bench`'s docstring, which `--help` prints.
 
 Each page is served from each arm: a copy of this working tree taken as the run starts,
 so an edit made after it doesn't reach the Leaf the run measures, and with `--base` the
@@ -197,7 +193,15 @@ def bench(
     authored: bool,
     profile: bool,
 ) -> None:
-    """Measure what a page costs to load and to answer each input."""
+    """Measure what a page costs to load and to answer each input.
+
+    A page's table prints once every size and arm of it is read. With no PAGE, the
+    browser reads the `AXES` pages and the server the `SERVER_AXES` pages, which the
+    daily `bench` job does over several hours. At the default sizes, one page beside
+    a base can take half an hour or more, most of it at the largest size. To check
+    one change, name the pages it touches and pass three smaller sizes, the fewest
+    an exponent is fitted from, such as `--sizes 16,32,64`.
+    """
     if reads:
         chosen = set(reads)
     elif engine != "chromium":

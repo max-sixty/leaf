@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  LEAST_CAPPED_HEIGHT,
   LEAST_HEIGHT,
   commentBoundary,
   commentPlacement,
@@ -711,7 +712,7 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   // the room holds there.
   assert.deepEqual(await stands(wide, 208, "rtl"), ["bottom", "left", 8]);
   // On the whole paragraph it starts at the paragraph's left edge when at least
-  // cardMinimum() clears it, and ends at the room's right edge when cramped.
+  // LEAST_CAPPED_HEIGHT clears it, and ends at the room's right edge when cramped.
   assert.deepEqual(await stands(wide), ["bottom", "left", 40]);
   const cramped = block(40, 1240, 180, 700);
   assert.deepEqual(await stands(cramped), ["bottom", "right", 972]);
@@ -721,7 +722,7 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   assert.deepEqual(await stands(null), ["bottom", "left", 8]);
 });
 
-test("under or over caps height to clear room when at least cardMinimum fits, even after scroll", async () => {
+test("under or over caps height to clear room when at least LEAST_CAPPED_HEIGHT fits, even after scroll", async () => {
   const ui = await import("/vendor/floating-ui.esm.js");
   const held = { name: "held", fn: ({ rects }) => ({ data: rects.floating }) };
   const placeAt = async (card, room, clear, floatingHeight) => {
@@ -769,15 +770,27 @@ test("under or over caps height to clear room when at least cardMinimum fits, ev
   const scrolledUp = await placeAt(card, tallRoom, block(120, 720, 775, 1184), 501);
   assert.equal(scrolledUp.offeredHeight, 501);
 
-  // In a 726px-tall room over the same 409px block (clearHeight = 301 < 320), the card
-  // is offered the full room height uncapped.
+  // Right at LEAST_CAPPED_HEIGHT (clearHeight = 320), the card caps; 1px tighter, it is
+  // offered the full room height uncapped and aligns to the room's right edge.
+  const atFloorHeight = 409 + 16 + LEAST_CAPPED_HEIGHT;
+  const atFloor = await placeAt(
+    commentPlacement(),
+    windowBoundary(8, 8, 1264, atFloorHeight),
+    block(280, 720, 196, 605),
+    LEAST_CAPPED_HEIGHT,
+  );
+  assert.equal(atFloor.offeredHeight, LEAST_CAPPED_HEIGHT);
+  assert.equal(atFloor.x, 280);
+
+  const tightHeight = atFloorHeight - 1;
   const tight = await placeAt(
     commentPlacement(),
-    windowBoundary(8, 8, 1264, 726),
+    windowBoundary(8, 8, 1264, tightHeight),
     block(280, 720, 196, 605),
-    726,
+    tightHeight,
   );
-  assert.equal(tight.offeredHeight, 726);
+  assert.equal(tight.offeredHeight, tightHeight);
+  assert.equal(tight.x, 1272 - 592);
 });
 
 test("a surface under words near a line's end crosses a sideways scroll with them", async () => {

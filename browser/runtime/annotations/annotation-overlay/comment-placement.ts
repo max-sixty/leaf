@@ -88,7 +88,7 @@
    whose top has scrolled away, it stands in the window's plane. Arrival and departure use this same attachment
    limit, including the first placement: an offscreen target carries its surface into
    view as scrolling approaches it. Under or over, where the boundary is at least
-   `--lf-thread-card-min` taller than `extent` and the gap (`clearHeight`), `fit` is
+   `LEAST_CAPPED_HEIGHT` taller than `extent` and the gap (`clearHeight`), `fit` is
    offered no more than that difference at every placement. So a scroll that shows more
    room never grows the card, and `makeRoom` can always scroll a card that tall clear of
    its subject. The comment box takes its whole room either way
@@ -191,7 +191,7 @@
    `thread-preview.js`: the comment box's unpainted card-sized frame, typing-width growth
    and slim-to-wide card widening (`size-width`), split growth around the reply box
    (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
-   under/over height capping when at least `--lf-thread-card-min` clears the subject with
+   under/over height capping when at least `LEAST_CAPPED_HEIGHT` clears the subject with
    right-edge alignment otherwise (`place-under-or-over`, `size-grows-away`). That approval
    covers the user-visible outcome, not the implementation; a simpler design that
    preserves the same behavior can replace this code.
@@ -450,6 +450,10 @@ const NO_ROOM: MarkRoom = { left: 0, top: 0, right: 0, bottom: 0 };
 // and its controls over a few lines, which the room under the words must reach for a
 // touch screen to prefer it, and a reading region must show for a surface to stand in it.
 export const LEAST_HEIGHT = 96;
+// The least clear height under or over a subject that a thread card caps to rather than
+// taking the room's full height (and aligning a whole-element surface to the room's
+// right edge): enough to show a card header, message content, and the reply box.
+export const LEAST_CAPPED_HEIGHT = 320;
 const AXES: readonly ("x" | "y")[] = ["x", "y"];
 
 // The room both surfaces stand in: the part of the window the page shows, within the
@@ -958,7 +962,7 @@ export function commentPlacement() {
       across && !unanchored
         ? boundary.height - (extent ?? clear).height - gap
         : Infinity;
-    const cramped = clearHeight < cardMinimum();
+    const cramped = clearHeight < LEAST_CAPPED_HEIGHT;
     const rightEdge = column === null && cramped;
     const start = column ?? (rightEdge ? boundary.right : box.left);
     const inlineStart = (scale: { x: number }) =>

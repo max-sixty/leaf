@@ -25,7 +25,9 @@
    carries distant document rows with their subjects. Focus in a carried row refreshes
    its seat synchronously. Native Tab scrolls toward the old seat, then the focus
    reader corrects it in the same task before it paints. A scroll into a stale band
-   refreshes it when Leaf hears the scroll. A browser scroll off the main thread,
+   refreshes it in the frame pass of the update that delivers the scroll, before it
+   paints; a pass inside the scroll event's dispatch would trip Gecko's scroll-linked
+   positioning warning. A browser scroll off the main thread,
    such as End, Home or a scrollbar drag, can cross the band and paint before that
    pass. So can a native focus scroll during an animation-frame callback, and another
    script's write in a frame callback or resize delivery, which Leaf hears only by its
@@ -540,8 +542,9 @@ export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
   hearTargetChanges(document);
   watchScrolls((source) => {
     if (!source) return;
-    if (source === pageScroller) afterScript(refreshWindow);
-    else if (!inChrome(source)) pageMoved = pass;
+    if (source === pageScroller) {
+      if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
+    } else if (!inChrome(source)) pageMoved = pass;
   });
   watchScrollEnds((box) => {
     if (inChrome(box)) return;
@@ -943,18 +946,6 @@ const pushes = new Map<HTMLElement, number>();
 // by final rectangles already seated: news moves nothing already seated.
 let pass = 0;
 let came = new Map<Node, number>();
-
-// Read a stale band when `watchScrolls` hears a scroll into it, which may come after the
-// browser has painted that scroll (the header).
-function refreshWindow() {
-  const top = scrollY;
-  if (
-    (pending && pageMoved === pass) ||
-    top < readWindow.top ||
-    top > readWindow.bottom
-  )
-    layoutMarginRows();
-}
 
 export function layoutMarginRows() {
   // Face changes this pass would otherwise take back with its own writes.

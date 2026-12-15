@@ -238,7 +238,7 @@ lf-playground[controls="rail"] {
     order: 2;
     container: lf-playground-rail / inline-size;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr);
     align-content: start;
     gap: 0;
@@ -271,6 +271,8 @@ lf-playground[controls="rail"] {
   }
 
   & > .lf-playground-rail > header.lf-playground-presets {
+    grid-column: 1 / -1;
+    grid-row: 1;
     display: grid;
     gap: var(--lf-sp-2);
     padding: 12px 16px;
@@ -278,13 +280,19 @@ lf-playground[controls="rail"] {
   }
 
   & > .lf-playground-rail > aside {
+    grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--lf-sp-3);
     padding: 14px 16px 16px;
     min-block-size: 0;
     --lf-top: 0px;
     --lf-holds-edge: 1;
+  }
+
+  & > .lf-playground-rail:has(> header.lf-playground-presets) > aside {
+    grid-row: 2;
   }
 
   @container lf-playground-rail style(--lf-holds-height: 1) {
@@ -296,6 +304,7 @@ lf-playground[controls="rail"] {
   }
 
   & > .lf-playground-rail > footer.lf-playground-actions {
+    grid-column: 1 / -1;
     padding: 12px 16px;
     border-top: 1px solid var(--lf-rule);
     justify-content: flex-start;
@@ -305,23 +314,12 @@ lf-playground[controls="rail"] {
     margin-inline-start: auto;
   }
 
-  /* When the rail takes a full row (narrow stack, or wrapped above a wide preview), lay
-   * fields horizontally and place the actions at the bar's end. */
-  @container lf-playground-rail (width > 22rem) {
-    & > .lf-playground-rail:has(> aside):has(> footer) {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: minmax(0, 1fr);
-    }
-
-    &
-      > .lf-playground-rail:has(> header.lf-playground-presets):has(> aside):has(
-        > footer
-      ) {
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-
+  /* When the rail takes a wide full row (stacked at 34rem–43.5rem, or wrapped above a
+   * wide preview), lay fields horizontally and dock actions into column 2 purely in CSS
+   * (no self-query on `.lf-playground-rail`, since its 2-column grid collapses column 2
+   * to 0px while items span `1 / -1`). */
+  @container lf-playground-rail (width >= 34rem) {
     & > .lf-playground-rail > header.lf-playground-presets {
-      grid-column: 1 / -1;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -329,6 +327,7 @@ lf-playground[controls="rail"] {
     }
 
     & > .lf-playground-rail > aside {
+      grid-column: 1;
       flex-direction: row;
       flex-wrap: wrap;
       align-items: flex-end;
@@ -337,9 +336,16 @@ lf-playground[controls="rail"] {
 
     & > .lf-playground-rail:has(> aside) > footer.lf-playground-actions {
       grid-column: 2;
+      grid-row: 1;
       border-top: 0;
       border-inline-start: 1px solid var(--lf-rule);
       align-self: stretch;
+    }
+
+    &
+      > .lf-playground-rail:has(> header.lf-playground-presets):has(> aside)
+      > footer.lf-playground-actions {
+      grid-row: 2;
     }
   }
 
@@ -652,6 +658,14 @@ lf-playground[controls="rail"] {
   :where(:scope > label:has(> input[type="checkbox"])) {
     align-self: flex-end;
     min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+  }
+  :where(
+    lf-playground[controls="rail"]
+      > .lf-playground-rail
+      > aside:scope
+      > label:has(> input[type="checkbox"])
+  ) {
+    align-self: flex-start;
   }
   :where(:scope select),
   :where(:scope input:not([type="checkbox"], [type="radio"])),

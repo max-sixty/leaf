@@ -959,10 +959,7 @@ const ownFormOf = (host             ) =>
 
 function inControls(host             , node         ) {
   for (let at                 = node; at && at !== host; at = at.parentElement) {
-    if (
-      at.parentElement === host &&
-      at.matches("aside, form, lf-playground-preset, [data-lf-gen]")
-    )
+    if (at.parentElement === host && at.matches("aside, form, [data-lf-gen]"))
       return true;
   }
   return false;
@@ -1539,7 +1536,11 @@ const showing = (host             , args          , changes                     
 /* Measures the sticking controls bar so stage sticky headers and keyboard landings
  * clear it (`--lf-playground-controls-height`), and detects when `controls="rail"` has
  * wrapped above a stage too wide to sit beside it (`data-lf-playground-rail="above"`). */
-const measuring = (host             , changes                         ) =>
+const measuring = (
+  host             ,
+  args          ,
+  changes                         ,
+) =>
   Stream.callback     ((queue) =>
     Effect.gen(function* () {
       let lastHeight                = null;
@@ -1548,6 +1549,7 @@ const measuring = (host             , changes                         ) =>
         [...host.children].find(
           (el)                    =>
             el instanceof HTMLElement &&
+            !el.hidden &&
             !el.matches(
               'form.lf-playground-form, form[method="dialog" i], aside, [data-lf-gen]',
             ),
@@ -1594,24 +1596,29 @@ const measuring = (host             , changes                         ) =>
         (obs) => Effect.sync(() => obs.disconnect()),
       );
 
-      const watch = () => {
+      let lastChildren                              = null;
+      const watch = (nextChildren                      ) => {
+        if (nextChildren === lastChildren) return;
+        lastChildren = nextChildren;
         observer.disconnect();
-        observer.observe(host);
-        for (const selector of [
-          ":scope > .lf-playground-rail",
-          ":scope > aside",
-          ":scope > footer.lf-playground-actions",
-        ]) {
-          const target = host.querySelector(selector);
-          if (target) observer.observe(target);
+        const railEl = host.querySelector(":scope > .lf-playground-rail");
+        if (railEl) {
+          observer.observe(railEl);
+          const stage = firstStage();
+          if (stage) observer.observe(stage);
+        } else {
+          const aside = host.querySelector(":scope > aside");
+          const footer = host.querySelector(":scope > footer.lf-playground-actions");
+          if (aside) observer.observe(aside);
+          if (footer) observer.observe(footer);
+          if (!aside && !footer) observer.observe(host);
         }
-        const stage = firstStage();
-        if (stage) observer.observe(stage);
-        measure();
       };
-      watch();
+      watch(args.children);
 
-      yield* Stream.runForEach(changes, () => Effect.sync(watch));
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => watch(next.children)),
+      );
     }),
   );
 
@@ -1624,7 +1631,7 @@ const Show = Mount.makeStream(
     args.interactive
       ? Stream.merge(
           Stream.merge(showing(host, args, changes), hearing(host, args, changes)),
-          measuring(host, changes),
+          measuring(host, args, changes),
         )
       : showing(host, args, changes),
 );

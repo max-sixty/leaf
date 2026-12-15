@@ -22,7 +22,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
 const control = {
@@ -171,7 +171,7 @@ test("a discard made while no undo list is held is ordered once the list arrives
 
 // ⌘Z pressed where the user stands, as the keyboard hears it, and what it runs done.
 const pressUndo = async () => {
-  hearKey(
+  handKey(
     new window.KeyboardEvent("keydown", { key: "z", ctrlKey: true, cancelable: true }),
   );
   await setImmediate();

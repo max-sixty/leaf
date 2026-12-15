@@ -115,15 +115,6 @@ type SourceLike = {
   readonly children: readonly SourceLike[];
 };
 
-const fromDom = (el: Element): SourceLike => ({
-  tag: el.localName,
-  id: el.id,
-  attr: (name) => el.getAttribute(name),
-  get children() {
-    return [...el.children].map(fromDom);
-  },
-});
-
 const fromSourceElement = (node: SourceElement): SourceLike => ({
   tag: node.tag,
   id: node.attrs.id ?? "",
@@ -135,30 +126,21 @@ const fromSourceElement = (node: SourceElement): SourceLike => ({
   },
 });
 
-/** Authored runs, lanes and events become the timeline's one ordered reading. Accepts
- *  either a DOM host element or single-tree `{ attrs, children }` props. */
-export function readTimeline(
-  source:
-    | Element
-    | {
-        readonly attrs?: Readonly<Record<string, string>> | undefined;
-        readonly children?: readonly SourceNode[] | undefined;
-      },
-): TimelineReading {
-  const root: SourceLike =
-    source instanceof Element
-      ? fromDom(source)
-      : {
-          tag: "lf-timeline",
-          id: source.attrs?.id ?? "",
-          attr: (name) =>
-            source.attrs && Object.hasOwn(source.attrs, name)
-              ? source.attrs[name]!
-              : null,
-          children: (source.children ?? [])
-            .filter((child): child is SourceElement => typeof child !== "string")
-            .map(fromSourceElement),
-        };
+/** Authored runs, lanes and events, from the widget's `{ attrs, children }` props, become
+ *  the timeline's one ordered reading. */
+export function readTimeline(source: {
+  readonly attrs?: Readonly<Record<string, string>> | undefined;
+  readonly children?: readonly SourceNode[] | undefined;
+}): TimelineReading {
+  const root: SourceLike = {
+    tag: "lf-timeline",
+    id: source.attrs?.id ?? "",
+    attr: (name) =>
+      source.attrs && Object.hasOwn(source.attrs, name) ? source.attrs[name]! : null,
+    children: (source.children ?? [])
+      .filter((child): child is SourceElement => typeof child !== "string")
+      .map(fromSourceElement),
+  };
   const problems: string[] = [];
   const runs: TimelineRun[] = [];
   const lanes: TimelineLane[] = [];

@@ -114,7 +114,7 @@ import {
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
 import { getService } from "../base/document-context.js";
-import { readActiveDraft, widgetDraft } from "../records/drafts.js";
+import { draftAtom, widgetDraft } from "../records/drafts.js";
 import {
   activeViewId,
   matchesSourceSelector,
@@ -702,8 +702,8 @@ const SeatDraftsFamily = UiAtom.family(
     Atom.make((get): readonly string[] =>
       id
         ? Object.keys(registry[tag]?.verbs ?? {}).flatMap((verb) => {
-            const words = readActiveDraft(get, widgetDraft(id, verb))?.text;
-            return words ? [words] : [];
+            const reading = get(draftAtom(widgetDraft(id, verb)));
+            return reading?.text && !reading.sending ? [reading.text] : [];
           })
         : [],
     ).pipe(Atom.withEquality(Equal.equals)),

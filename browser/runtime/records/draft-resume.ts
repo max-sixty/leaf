@@ -32,7 +32,6 @@ import {
   noticeDraftKept,
   pageDraftContext,
   saveDraft,
-  tellDraft,
 } from "./drafts.js";
 import {
   editorsForContext,
@@ -75,7 +74,6 @@ function moveToPage(ctx: string) {
     selection: [start + shift, end + shift, ...direction],
     generation: randomId(),
   });
-  tellDraft(PAGE_DRAFT, moved);
   return true;
 }
 
@@ -90,9 +88,7 @@ export function keepOnPage(records: readonly TypedWords[]) {
     )
     .join("\n\n");
   if (!words) return;
-  const text = onPage(words);
-  saveDraft(PAGE_DRAFT, text);
-  tellDraft(PAGE_DRAFT, text);
+  saveDraft(PAGE_DRAFT, onPage(words));
   noticeDraftKept();
 }
 
@@ -122,7 +118,6 @@ function promoteSavedPageDraft(
   const parked = parkPageDraft(currentSelection);
   const moved = moveDraft(ctx, PAGE_DRAFT, source.text);
   if (moved === null) return null;
-  tellDraft(PAGE_DRAFT, moved);
   const place: WritingPlace = {
     context: PAGE_DRAFT,
     selection: selection ?? [moved.length, moved.length],

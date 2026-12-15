@@ -115,15 +115,6 @@ const time = (value               ) =>
 
 
 
-const fromDom = (el         )             => ({
-  tag: el.localName,
-  id: el.id,
-  attr: (name) => el.getAttribute(name),
-  get children() {
-    return [...el.children].map(fromDom);
-  },
-});
-
 const fromSourceElement = (node               )             => ({
   tag: node.tag,
   id: node.attrs.id ?? "",
@@ -135,30 +126,21 @@ const fromSourceElement = (node               )             => ({
   },
 });
 
-/** Authored runs, lanes and events become the timeline's one ordered reading. Accepts
- *  either a DOM host element or single-tree `{ attrs, children }` props. */
-export function readTimeline(
-  source
+/** Authored runs, lanes and events, from the widget's `{ attrs, children }` props, become
+ *  the timeline's one ordered reading. */
+export function readTimeline(source
 
 
-
-
-       ,
-)                  {
-  const root             =
-    source instanceof Element
-      ? fromDom(source)
-      : {
-          tag: "lf-timeline",
-          id: source.attrs?.id ?? "",
-          attr: (name) =>
-            source.attrs && Object.hasOwn(source.attrs, name)
-              ? source.attrs[name]
-              : null,
-          children: (source.children ?? [])
-            .filter((child)                         => typeof child !== "string")
-            .map(fromSourceElement),
-        };
+ )                  {
+  const root             = {
+    tag: "lf-timeline",
+    id: source.attrs?.id ?? "",
+    attr: (name) =>
+      source.attrs && Object.hasOwn(source.attrs, name) ? source.attrs[name]  : null,
+    children: (source.children ?? [])
+      .filter((child)                         => typeof child !== "string")
+      .map(fromSourceElement),
+  };
   const problems           = [];
   const runs                = [];
   const lanes                 = [];

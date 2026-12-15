@@ -262,9 +262,9 @@ export function createSelectionComposer({
   // draw that moves the box, reads and changes what the next box takes up.
   const syncComposer = {
     value: () => commentBox()?.sync.value() ?? session.peek().value,
-    load: (value        , prepended         ) => {
+    load: (value        , ahead         ) => {
       const standing = commentBox();
-      if (standing) standing.sync.load(value, prepended);
+      if (standing) standing.sync.load(value, ahead);
       else if (value !== session.peek().value)
         session.set({ ...session.peek(), held: null, value });
     },
@@ -476,8 +476,9 @@ export function createSelectionComposer({
   // Every view adopts the complete draft here. A fresh capture supplies its own
   // anchor/revision while taking existing words and modes; Resume supplies the saved
   // pair. Mirroring another tab takes that same pair rather than only its new text.
-  // It says whether the draft moved the box's anchor or its drawing. Words put ahead of
-  // the box's own (`prepended`, records/drafts.js, `tellDraft`) go in ahead of them.
+  // It says whether the draft moved the box's anchor or its drawing, and whether it
+  // changed anything the box holds. Words put ahead of the box's own (`ahead`,
+  // records/drafts.js, `DraftReading`) go in ahead of them.
   function adoptComposerDraft(
     {
       anchor,
@@ -487,18 +488,21 @@ export function createSelectionComposer({
       about,
       drawing,
     }                                            ,
-    prepended         ,
+    ahead         ,
   ) {
-    if (syncComposer.value() !== text) {
-      syncComposer.load(text, prepended);
+    const typed = syncComposer.value() !== text;
+    if (typed) {
+      syncComposer.load(text, ahead);
       seededQuote = "";
     }
     const retargeted = pendingAnchor.set(anchor);
+    const revised = pendingRevision !== revision;
     pendingRevision = revision;
-    pendingAbout.set(about ?? null);
+    const reframed = pendingAbout.set(about ?? null);
     const redrawn = pendingDrawing.set(drawing ?? null);
-    suggesting.set(Boolean(suggest));
-    return { retargeted, redrawn };
+    const remoded = suggesting.set(Boolean(suggest));
+    const changed = typed || retargeted || revised || reframed || redrawn || remoded;
+    return { retargeted, redrawn, changed };
   }
   // A new passage defaults to the mode current at the open — a composer opened in
   // design mode is about design — and a restored draft passes its saved modes. A pointing
@@ -612,7 +616,7 @@ export function createSelectionComposer({
     composerWatch?.();
     composerWatch = watchDraft(
       composerCtx(pendingAnchor.peek()),
-      (value, _payload, prepended) => {
+      (value, _payload, ahead) => {
         // Settled, not discarded. A send masks its generation and leaves the record
         // in place, because a refusal has to give the words back; discarding here would
         // tombstone them first and there would be nothing left to give.
@@ -620,11 +624,13 @@ export function createSelectionComposer({
         const record = composerRecord(composerCtx(pendingAnchor.peek()));
         if (!record) return settleComposer();
         const typed = syncComposer.value() !== record.text;
-        const { retargeted, redrawn } = adoptComposerDraft(record, prepended);
+        const { retargeted, redrawn, changed } = adoptComposerDraft(record, ahead);
+        // The box's own save comes back as its draft's reading, with nothing new in it.
+        if (!changed) return;
         if (retargeted && composerOpen.peek()) showFab(pendingAnchor.peek());
         // Another tab's change is the draft this box takes up, not a step it can take
         // back; words put ahead of the box's own leave its history to the user.
-        if ((typed && !prepended) || redrawn) syncComposer.arrive();
+        if ((typed && !ahead) || redrawn) syncComposer.arrive();
         syncSuggestMode();
       },
       {
@@ -637,9 +643,12 @@ export function createSelectionComposer({
   // either way: a marked passage with no composer on screen points at nothing.
   const hideComposer = () => showComposer(false);
   function leaveComposer(discard         ) {
-    if (discard) clearDraft(composerCtx(pendingAnchor.peek())); // before the anchor goes: the key is the anchor
+    // The composer stops following its draft before discarding it. Otherwise it would
+    // hear its own discard as a settlement (`settleComposer`) and let go of the bar
+    // while this call is still taking it down.
     composerWatch?.();
     composerWatch = null;
+    if (discard) clearDraft(composerCtx(pendingAnchor.peek())); // before the anchor goes: the key is the anchor
     syncComposer.load(""); // the whole draft, so an attached image does not outlive its send
     seededQuote = "";
     suggesting.set(false);

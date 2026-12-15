@@ -76,38 +76,53 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
 1. **Keyed lifetimes inside `Layer.effect` host services.** Follow `browser/AGENTS.md`,
    "Renderers"; when a host service owns per-key browser resources, use Effect's
    `FiberMap` or `RcMap` instead of a manual map of finalizers.
-2. **Thread opening, availability, and focus restoration across surfaces.** The editor
-   (Item 6), margin (Item 9), and floating panel (Item 10) form a cycle today: margin
-   decides fit and yields cards back, `destination.ts` tracks forced openings, and
-   `presentation.ts:287–307` restores reply focus after margin commit. The first PR in
-   Milestone 1 settles the opening/availability state from #9669 and proves one complete
-   thread move in both directions (covering `test_threads_in_panel.py:367–386,695–718`
-   and `test_card_placement.py:507–546`) before parallel chrome ports start.
+2. **Thread opening, availability, and focus restoration across surfaces (serial gate
+   before 1b/1c fan-out).** The editor (Item 6), margin (Item 9), and floating panel
+   (Item 10) form a cycle today: margin decides fit and yields cards back,
+   `destination.ts` tracks forced openings, and `presentation.ts:287–307` restores reply
+   focus after margin commit. Item 6 (`1a`: `#9659` followed by `leaf.item6-reply`)
+   proceeds serially first because it unblocks `1c`'s `card.ts:488` without touching
+   thread placement; before margin (`1b`) and floating-panel (`1c`) ports fan out in
+   parallel, a dedicated serial proof PR settles `#9669`'s opening/availability state
+   and proves one complete two-way thread move (covering
+   `test_threads_in_panel.py:367–386,695–718` and `test_card_placement.py:507–546`).
 3. **Editing session lifetime independent of any single field.** Keep caret, undo
    history, and dictation in the session (`records/thread/replies.ts:139–168,226–306`),
    and keep save-refusal and `pagehide` resend on the document (`records/drafts.ts:604–668`).
    Retire `wireInput` only when its last caller leaves (`field-controller.ts:667`,
    `card.ts:461–488`, and `primary-reader.ts:589–614`).
 4. **In-flight PR disposition:**
-   - `#9659` (CommentField, Item 6A): reuse as the first consumer proof only after
-     resolving its `draft().context` package-interface addition, dictation wiring, and
-     editing-session lifetime.
-   - `#9661` (document keyboard, Item 2): review independently before changing capture
+   - `#9659` (`item6-box`, Item 6A) and `leaf.item6-reply` (Item 6B): `#9659` is `1a`'s
+     first `CommentField` consumer proof once its `draft().context` package-interface
+     addition, dictation wiring, and editing-session lifetime settle; `leaf.item6-reply`
+     sequences right behind `#9659` to retire `input.ts`'s two roots, `wireInput`, and
+     `card.ts:488`.
+   - `#9661` (`item2-keys`, Item 2): review independently before changing capture
      ownership (`base/field-keys.ts` still decides browser defaults synchronously); do
      not bundle with popovers.
-   - `#9666` (document title, Item 10a): independent revision/head change; evaluate on
-     its own merits.
-   - `#9671` (anchor controls, Item 9): introduces two `ref-escape` sites
-     (`comment-notes.ts:135`, `visual-actions.ts:172`) to relate generated controls to
-     authored elements; settle that boundary with the maintainer before landing.
-   - `#9678` (trace settle, Item 15): keep only settling once per delivery if needed;
-     drop the comparison PubSub channel rewrite.
-   - `#9679` (widget IDs & dead code, Item 15): straightforward cleanup with zero
+   - `#9666` (`floating-panel` title, Item 10a): independent revision/head change;
+     evaluate on its own merits.
+   - `#9671` (`item9-controls`, Item 9): introduces two `elementRef()` sites
+     (`comment-notes.ts:135` `block`, `visual-actions.ts:172` `seat`). Ask the builder
+     for an idiomatic form without `elementRef()` first (such as a Mount on the authored
+     element itself now that the document tree draws authored blocks); escalate to the
+     maintainer only with what each handle is for and what a user would lose without it.
+   - `#9678` (`trace-settle`), `#9683` (`trace-viewer`), `#9685` (`item15-diff-search`):
+     close (Item 15 Mount/view churn; `#9678`'s head already dropped PubSub and broke
+     replay alignment, settling once fixes no user bug, and `#9685` triggers the global
+     `Renderer.onFlush` overhead).
+   - `#9679` (`item15-ids`, Item 15): straightforward dead-code cleanup with zero
      ratchet growth; handle outside transition scope rather than closing blindly.
-   - `#9681` (`widget-editors`), `#9682` (`item15-focus`), `#9683` (`trace-viewer`),
-     `#9684` (`ListNavigation` walk): opened under the old Item 15 scope. Triage against
-     the new boundary — keep only standalone behavioral fixes or zero-ratchet cleanups,
-     and close pure widget Mount/Query rewrites without dispatching replacements.
+   - `#9681` (`widget-editors`, Item 15): close the widget-editor Mount/Query rewrite,
+     but land a standalone fix with a regression test off `main` for the SOUL
+     typed-words-lost defect reproduced on `main` (focused file editor loses typed words
+     after switching tabs twice and clicking outside, and the next save overwrites
+     without them), allowed under the out-of-scope concrete-user-bug clause.
+   - `#9682` (`item15-focus`, Item 15): drop its `notes/effect-ui-transition.md` line
+     and land the two focus tests independently (zero ratchet growth).
+   - **Separate non-transition work (do not triage as Item 15):** `#9684` (`ListNavigation`
+     keyboard walks) and `#9676` (floating-panel walk pips) are a separate maintainer
+     request owned by another session.
 
 ## Milestones, failure modes, and gates
 
@@ -242,13 +257,25 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
 - **One overview session; one fresh builder per subsystem PR.** Keep one overview
   session holding the map, dispatch one fresh builder session per cohesive subsystem PR,
   and retire the builder on merge.
-- **Whole subsystems, no standalone `Plan:` PRs.** Update this file only at gates or
-  maintainer decisions. Judge each PR by the owner, writer, or round trip it deletes
-  (use large net line growth only to screen for an old owner kept beside a new one).
-- **Fast PR CI, focused local verification.** Leave `.github/workflows/ci.yaml`
-  unchanged. Builders run the focused browser tests for the subsystem they touched
-  locally (`tests/AGENTS.md`, "Selecting checks"), run `leaf-dev bench` only when
-  changing shared runtime paths, rely on Tend for routine PR review, and reserve
+- **Whole subsystems, updated inside landing PRs (no standalone `Plan:` PRs).** A PR
+  that lands an item or milestone updates its entry here in the same PR (outcome,
+  contract home, and PR number) so this file stays current on `main` without standalone
+  `Plan:`-only PRs; update outside landing PRs only on maintainer decisions or gates.
+  Judge each PR by the owner, writer, or round trip it deletes (use large net line
+  growth only to screen for an old owner kept beside a new one).
+- **Design discipline, review severity, and rechecks.** No item builds an intermediate
+  form that a later item must take apart. A request to a child is state the child reads
+  (or an act of its own controls, keys, Subscriptions, or parts), never a counter prop
+  (`05_state/10_who-owns-the-state.ts`). Review findings cite file and line and hold
+  merge only for what a user meets in ordinary use (a rarer fault gets a line; a cut no
+  user notices goes in before landing). A recheck asks only whether each fix addresses
+  its finding and broke nothing.
+- **Fast PR CI, focused local verification, and `leaf-dev bench`.** Leave
+  `.github/workflows/ci.yaml` unchanged. Builders run the focused browser tests for the
+  subsystem they touched locally (`tests/AGENTS.md`, "Selecting checks"), answer for
+  growth with `leaf-dev bench` base beside head on the generated pages and inputs the
+  change can reach (fixing any new `!` or raised order before landing, per root
+  `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
   cross-harness Codex review for contract moves only.
 - **Stop and escalate to the maintainer immediately when any trigger fires:**
   1. **Before the second dependent port:** Do not dispatch parallel builders on a shared
@@ -267,8 +294,8 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
      surviving consumers, and permitted shared-contract changes; stop if another live
      subsystem must change to land it. At dispatch and each review return, aggregate
      API-equivalent spend across overview, builder, and review transcripts by unique
-     `message.id` (`accounts sessions`), and stop before allocating work that would
-     cross the budget agreed with the maintainer.
+     `message.id` (`accounts sessions`), and stop before crossing $2,500 through Gate 1
+     or $4,500 total across Milestones 1–2 (adjustable by the maintainer at any gate).
 
 ## Completed items
 
@@ -310,4 +337,4 @@ _Gate 2:_ Stop and check in with the maintainer when Milestone 2 finishes.
     (`internal/dom.ts`, `showDialog`; `lf-sample` sets the `open` attribute instead).
   - `Renderer.onFlush` firing on every tree write, forcing a FLIP `Mount` in a one-tree
     app to measure on unrelated draws (`lf-board.ts`'s `MoveCards` caches each card's
-    last box instead).
+    last box instead; `#9685` hit the same cost measuring diff boxes on every flush).

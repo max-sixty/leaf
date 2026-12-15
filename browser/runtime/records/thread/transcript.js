@@ -126,6 +126,7 @@ import {
   authoredMessage,
   drawWords,
   editedWords,
+  messageLinks,
 } from "./messages.js";
 import {
   RevealReactions,
@@ -148,7 +149,8 @@ import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 import {
-  MissingSections,
+  MissingLinks,
+  linksKey,
   missingReference,
   pageLink,
   withMissingLinks,
@@ -1042,11 +1044,7 @@ const partKeys = (
     },
   });
 
-function wordsView(
-  h          ,
-  message                ,
-  missing                           ,
-) {
+function wordsView(h          , message                , missing                   ) {
   const { body, edited } = message;
   if (body.kind === "deleted")
     return [
@@ -1069,9 +1067,7 @@ function wordsView(
     h.div
       .key("words")
       .class("lf-msg-text")
-      .onMount(
-        MarkdownWords({ markup: body.html, missing: body.links.filter(missing) }),
-      ),
+      .onMount(MarkdownWords({ markup: body.html, missing })),
     body.codeBlocks.length
       ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
       : null,
@@ -1116,7 +1112,10 @@ const ThreadMessageNoDeps = Html.component({
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
     // Which of its links name places the shown version lacks (message-links.js).
-    missing: MissingSections,
+    missing: {
+      provider: MissingLinks,
+      select: (_model, { message }) => linksKey(messageLinks(message)),
+    },
   },
 }).make({
   init: () => ({

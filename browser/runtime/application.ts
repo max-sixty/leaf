@@ -41,6 +41,7 @@ import { createProjectionPresentation } from "./records/projection/presentation.
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
+import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import {
@@ -109,7 +110,6 @@ import {
   visualActionsLayer,
 } from "./annotations/visual-actions.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
-import { commentNotesLayer } from "./annotations/comment-notes.js";
 import { createDesignMode } from "./annotations/design.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
@@ -1002,6 +1002,14 @@ function createApplication({
     };
   }
 
+  const threadActionsLayer = Layer.succeed(ThreadActions, {
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    startThread,
+    threadActions,
+    commands: inlineView,
+  });
   const layer = Layer.mergeAll(
     trafficWatchLayer,
     dataProjectionLayer,
@@ -1012,17 +1020,10 @@ function createApplication({
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
-    Layer.succeed(ThreadActions, {
-      readThreads: readThreadsWithComposing,
-      composeThread,
-      registerThreadPresentation: threadPresenter.registerThreadPresentation,
-      startThread,
-      threadActions,
-      commands: inlineView,
-    }),
+    threadActionsLayer,
+    openThreadLayer.pipe(Layer.provide(threadActionsLayer)),
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
-    commentNotesLayer(openPageThread),
     visualActionsLayer((target) => responseSurface.commentOnTarget(target)),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,

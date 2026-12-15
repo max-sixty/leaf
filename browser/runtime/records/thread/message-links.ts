@@ -4,12 +4,15 @@
    where the message draws it: `drawWords` writes `linkMarks` on the words it draws, and
    an authored message's Source takes them before its view draws it (`withMissingLinks`).
    A press on it says why rather than following it (transcript.js, `MessageNode`).
-   Whether a place stands is a reading of the page's filings (`MissingSections`), through
-   `get`, so a revision that brings the section back, or takes it away, redraws the link. */
+   Whether a place stands is a reading through `get` of the ids the walk files
+   (`MissingLinks`), so a revision that brings the section back, or takes it away,
+   redraws the link. */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { fragmentId } from "../../base/anchor-coordinate.js";
-import { fragmentTarget } from "../../readings/anchor-resolution.js";
-import { followFiling } from "../../readings/passages.js";
+import { fragmentAddress } from "../../readings/anchor-resolution.js";
+import { elementByIdWith, settledAway } from "../../readings/passages.js";
+import { pageLinks } from "../page-markdown.js";
+import type { MarkdownLinks } from "../../lib/markdown.js";
 import {
   sealed,
   type SourceElement,
@@ -24,18 +27,35 @@ export const missingReference = (href: string) =>
 export const pageLink = (href: string | null | undefined): href is string =>
   Boolean(href?.startsWith("#"));
 
-// Whether a link names a place the page doesn't hold, as the page's filings stand: each
-// link asked once for each filing.
-const missingAtom = Atom.make((get) => {
-  followFiling(get);
-  const known = new Map<string, boolean>();
-  return (href: string) => {
-    let missing = known.get(href);
-    if (missing === undefined) known.set(href, (missing = !fragmentTarget(href)));
-    return missing;
-  };
+/** The page's links (`pageLinks`), noting in `links` each place on the page that a
+ *  rendering's links name, as the rendering writes it. */
+export const collectingLinks = (links: string[]): MarkdownLinks => ({
+  ...pageLinks,
+  link: (href) => {
+    if (pageLink(href)) links.push(href);
+    return pageLinks.link?.(href);
+  },
 });
-export const MissingSections = UiAtom.share(missingAtom, { name: "MissingSections" });
+
+// Which of a message's links (`messageLinks`, one key for all of them) name a place
+// the shown version doesn't hold, as a fragment's arrival reads it (`fragmentAddress`):
+// an element by the whole id first, else a widget and a key, each looked up through
+// `get` as the walk files ids and settles content away.
+const missingLinks = Atom.family((links: string) =>
+  Atom.make((get) => {
+    const named = (id: string) => {
+      const element = elementByIdWith(get, id);
+      return element && !settledAway(get, element) ? element : null;
+    };
+    return links
+      .split("\n")
+      .filter((href) => href && !fragmentAddress(href, { named, shown: null }));
+  }),
+);
+/** The links among a message's (`linksKey`) to places the shown version lacks. */
+export const MissingLinks = UiAtom.family(missingLinks, { name: "MissingLinks" });
+/** The key `MissingLinks` reads a message's links by. */
+export const linksKey = (links: readonly string[]) => links.join("\n");
 
 /** What a link to a missing place wears: muted ink and a dashed underline
  *  (`data-lf-detached`), its press refused, and its title saying why to a resting
@@ -51,13 +71,15 @@ export const linkMarks = (href: string): Readonly<Record<string, string>> => ({
 // Source where none is, so a message linking to no missing place draws nothing anew.
 export function withMissingLinks(
   nodes: readonly SourceNode[],
-  missing: (href: string) => boolean,
+  links: readonly string[],
 ): readonly SourceNode[] {
+  if (!links.length) return nodes;
+  const missing = new Set(links);
   const mark = (node: SourceNode): SourceNode => {
     if (typeof node === "string") return node;
     const children = node.children.map(mark);
     const href = node.tag === "a" ? node.attrs.href : undefined;
-    const missed = pageLink(href) && missing(href);
+    const missed = pageLink(href) && missing.has(href);
     if (!missed && children.every((child, at) => child === node.children[at]))
       return node;
     return sealed<SourceElement>({

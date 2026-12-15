@@ -1723,6 +1723,54 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     )
 
 
+def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
+    browser, serve
+):
+    """A script that draws a commented picture anew, saying nothing of it, leaves the
+    new picture naming both its comment note and its responses, as the old one did."""
+    url = serve(
+        leaf_page(
+            "replaced picture",
+            '<h1 id="rp-h">Pictures</h1>'
+            '<svg id="pic" viewBox="0 0 20 20" role="img" aria-label="Square">'
+            '<rect width="20" height="20"/></svg>',
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c-pic",
+            "author": "user",
+            "revision": 1,
+            "text": "Why square?",
+            "anchor": {"section": "pic"},
+        },
+    )
+    page = open_page(browser, url)
+    named = """() => (document.querySelector('#pic').ariaDetailsElements ?? [])
+      .map(node => node.className).sort()"""
+    page.wait_for_function(f"({named})().length === 2")
+    before = page.evaluate(named)
+    page.evaluate(
+        """() => {
+          const old = document.querySelector('#pic');
+          window.__lfOldPicture = old;
+          const drawn = old.cloneNode(true);
+          drawn.querySelector('rect').setAttribute('width', '18');
+          old.replaceWith(drawn);
+        }"""
+    )
+    page.wait_for_function(
+        f"""() => document.querySelector('#pic') !== window.__lfOldPicture
+          && ({named})().length === 2"""
+    )
+    assert page.evaluate(named) == before
+    expect(
+        page.locator(".lf-visual-action").filter(has_text=re.compile("^Respond to"))
+    ).to_have_count(1)
+
+
 def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, serve):
     """Several visuals staged in one declared shadow root share a stable proxy holder.
     Repainting anchors must not detach and blur the control the user is located on."""

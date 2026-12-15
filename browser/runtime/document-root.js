@@ -62,7 +62,9 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
-import { CommentNotes,               } from "./annotations/comment-notes.js";
+import { CommentNotes } from "./annotations/comment-notes.js";
+import { ShelfRelations } from "./features/details-shelf.js";
+
 import {                 VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
@@ -410,6 +412,7 @@ const LeafDocument = Html.component({
   subscriptions: () => [
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    ShelfRelations,
     ReadingPlace,
   ],
   head: ({ model: { authored, sample } }) => [

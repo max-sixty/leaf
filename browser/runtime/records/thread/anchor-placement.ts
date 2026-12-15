@@ -261,7 +261,7 @@ function createAnchorPlacement(
   }
 
   // Every placement as the page stands now, which its readers take through `get`
-  // (`placedThread`, `pendingPlacement`), and whether anchoring was ready to place them.
+  // (`placedThread`, `pendingPlacement`).
   // The presentation making it follows what the page's words are read from, the
   // settlements and the document presented, so it places again as either moves
   // (records/thread/presentation.js).
@@ -273,8 +273,8 @@ function createAnchorPlacement(
     threads: readonly Thread[];
     draft: ThreadDraft;
     saved: readonly { context: string; anchor: Anchor }[];
-  }): boolean {
-    if (!anchoringIsReady()) return false;
+  }) {
+    if (!anchoringIsReady()) return;
     // What the walk holds unheard is heard first, so `hear` places nothing this reading
     // goes on to place from the page as it stands.
     walk.drain();
@@ -341,7 +341,6 @@ function createAnchorPlacement(
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
     if (pendingChanged) again.add(DRAFT);
     moved(again);
-    return true;
   }
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came

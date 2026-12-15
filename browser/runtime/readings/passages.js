@@ -158,11 +158,13 @@ import {
 } from "../base/ui-marks.js";
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import {
+  eventInvalidation,
   followKeys,
   invalidateKeys,
   readAtom,
 
 } from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { afterScript } from "../base/rendering.js";
 import { objectIds } from "../base/ids.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
@@ -2372,6 +2374,14 @@ export const followDrawn = (get          , node      ) => {
   while (at && !isElement(at)) at = readingParent(at);
   if (at) followKeys(get, [at]);
 };
+// A widget's word that what it holds moved (`lf-layout`, lib/widget-events.js), heard
+// at the element it bubbles to.
+const laidOut = Atom.family((target             ) => eventInvalidation(target, LAYOUT));
+/** Follows through `get` each time a widget at or under `target` says what it holds
+ * moved (`LAYOUT`), as one that keeps its parts' labels in properties, or stages them in
+ * its shadow tree, says where the walk hears nothing (`followDrawn`). */
+export const followLayout = (get          , target             ) =>
+  void get(laidOut(target));
 /** Follows through `get` how `element` is put together: what it holds directly, text
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds

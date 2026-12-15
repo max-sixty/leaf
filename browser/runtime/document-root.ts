@@ -62,7 +62,9 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
-import { CommentNotes, type OpenNote } from "./annotations/comment-notes.js";
+import { CommentNotes } from "./annotations/comment-notes.js";
+import { ShelfRelations } from "./features/details-shelf.js";
+import type { OpenThread } from "./host/leaf-services.js";
 import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
@@ -410,6 +412,7 @@ const LeafDocument = Html.component({
   subscriptions: () => [
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    ShelfRelations,
     ReadingPlace,
   ],
   head: ({ model: { authored, sample } }) => [
@@ -574,7 +577,7 @@ export const pageInputsLayer = Layer.mergeAll(
  *  what the delivered `<html>` says of its `lang` and `dir`. */
 export async function mountDocument<A>(
   rootLayer: Layer.Layer<
-    Errors | PressMapItem | OpenNote | RespondTo | A,
+    Errors | PressMapItem | OpenThread | RespondTo | A,
     never,
     AtomRegistry.AtomRegistry
   >,

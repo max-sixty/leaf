@@ -21,9 +21,9 @@
  * of them. Writing the relation leaves the content attribute empty, so an attribute that
  * is anything else was written by the page: first as authored, or by a revision that
  * keeps the element and patches its attributes to the new source, which takes the
- * relation off with it. `shelve` is therefore asked on every pass rather than once, and
- * the value it finds is the authored one to keep ahead of the notes and to restore when
- * the last of them goes.
+ * relation off with it. So each element names its notes again once a revision of the
+ * page's source has drawn (`ShelfRelations`), and the value it finds is the authored one
+ * to keep ahead of the notes and to restore when the last of them goes.
  *
  * Nothing on the shelf is a Tab stop: from the chrome it would come after the whole
  * page, away from the element it is about, so each owner takes its controls out of the
@@ -41,6 +41,14 @@
  * false`). The shelf stands fixed, so the focus moves the page no other way
  * (chrome.css).
  */
+import {
+  type Atom,
+  AtomRegistry,
+  Component,
+  Effect,
+  Mount,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { move } from "../dom/dom-move.js";
@@ -55,6 +63,8 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { standsAt } from "../readings/user-place.js";
 import { reveal } from "../dom/widget-elements.js";
 import { offer } from "../lib/controls.js";
+import { flushSubscription } from "../readings/authored-tree.js";
+import { pageSourceAtom } from "../state/page-source.js";
 
 type ShelfRecord = { notes: Element[]; authored: string | null };
 type StandsFor = (node: Element) => Element | null;
@@ -154,11 +164,10 @@ export function shelve(
   relateNote(element, note, standsFor, { presents });
 }
 
-// Have `element` name `note`, which a view draws on a shelf of its own
-// (`.lf-details-shelf`, as annotations/comment-notes.js draws its notes), as `shelve`
-// does for the notes it stands on this module's shelf. Asked again as the element or
-// the document presented changes, it names the note anew under the element it is given.
-export function relateNote(
+// Have `element` name `note`: one `shelve` stands on this module's shelf, or one a view
+// draws on a shelf of its own (`relatedNote`). Asked again under another element, it
+// names the note there instead.
+function relateNote(
   element: Element,
   note: Element,
   standsFor: StandsFor = () => null,
@@ -177,17 +186,64 @@ export function relateNote(
   ring();
 }
 
-// Take `note` off the shelf and out of `element`'s relation.
-export function unshelve(element: Element, note: Element) {
-  unrelateNote(element, note);
+// Take `note` off the shelf and out of its element's relation.
+export function unshelve(note: Element) {
+  unrelateNote(note);
   note.remove();
 }
 
-// Take `note` out of `element`'s relation, leaving the node to the view that draws it.
-export function unrelateNote(element: Element, note: Element) {
-  forget(element, note);
+// Take `note` out of its element's relation, leaving the node to whoever drew it.
+function unrelateNote(note: Element) {
+  const owner = owners.get(note);
+  if (owner) forget(owner.element, note);
   owners.delete(note);
 }
+
+/** Has the element a view's note stands for name it, for as long as the note stands
+ *  (`relateNote`): the element `elementAt` reads for the note's key, anew as that reading
+ *  changes. `standsFor` reads what a node in the note stands for where that is not the
+ *  element itself. */
+export const relatedNote = (
+  name: string,
+  elementAt: (key: string) => Atom.Atom<Element | null>,
+  standsFor?: StandsFor,
+) =>
+  Mount.make(name, { args: { key: Schema.String } }, (note: Element, { key }) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const stop = registry.subscribe(
+        elementAt(key),
+        (element) =>
+          element ? relateNote(element, note, standsFor) : unrelateNote(note),
+        { immediate: true },
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          stop();
+          unrelateNote(note);
+        }),
+      );
+      return Component.noop;
+    }),
+  );
+
+/** Each element names its notes again once a revision of the page's source has drawn,
+ *  since a revision writing the element's `aria-details` takes the relation off. */
+export const ShelfRelations = flushSubscription(
+  "leaf/DetailsShelf",
+  () => {
+    let revised = false;
+    return {
+      before: (revising) => {
+        revised = revising;
+      },
+      after: () => {
+        if (revised) for (const [element, record] of records) name(element, record);
+      },
+    };
+  },
+  pageSourceAtom,
+);
 
 // Take `note` out of `element`'s relation. The element's authored `aria-details` comes
 // back with its last note.

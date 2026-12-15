@@ -490,7 +490,11 @@ lines is no bar (the maintainer).
     every widget whose tag declares inputs has finished its outstanding work, tasks
     included; withdrawing that wait is the maintainer's call. Boot's hand-run Effects
     (`browser/leaf.ts`) go once its steps are Layers the entry launches
-    (`01_basics/10_entry-module.ts:36-42`).
+    (`01_basics/10_entry-module.ts:36-42`). The details shelf's proxy ring
+    (`features/details-shelf.ts`, `ring`) becomes a reading of what the focused proxy
+    stands for: asked today only on focus moves and relations, it stays on a part a
+    drawing replaced while the user stands on that part's proxy, as a diagram redrawn
+    at a new width does, until focus moves.
 
 13. _After item 8:_ **History, views and the thread address** (`records/history.ts`,
     `records/thread/address.ts`, `records/views.ts`), and the

@@ -18,7 +18,7 @@ import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
-import { linkMarks, pageLink } from "./message-links.js";
+import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
 import {
   renderAuthoredMarkdown,
   renderMarkdown,
@@ -118,9 +118,10 @@ export function drawWords(
 ) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
-  for (const link of parsed.content.querySelectorAll("a[href]")) {
+  const marked = new Set(missing);
+  for (const link of marked.size ? parsed.content.querySelectorAll("a[href]") : []) {
     const href = link.getAttribute("href");
-    if (href !== null && missing.includes(href))
+    if (href !== null && marked.has(href))
       for (const [name, value] of Object.entries(linkMarks(href)))
         link.setAttribute(name, value);
   }
@@ -141,7 +142,8 @@ type ProseReading = {
   codeBlocks: readonly string[];
   mediaHtml: string;
   plainText: string;
-  // The places on the page its links name (message-links.js).
+  // The places on the page its links name, as its words render them (message-links.js,
+  // `collectingLinks`).
   links: readonly string[];
 };
 
@@ -162,14 +164,13 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
   ) {
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
-    const html = renderMarkdown(pasted.text, pageLinks, true, () => {
+    const links: string[] = [];
+    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);
     });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
-    const parsed = document.createElement("template");
-    parsed.innerHTML = html;
     reading = Object.freeze({
       id: message.id,
       edited,
@@ -177,10 +178,7 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       html,
       codeBlocks,
       mediaHtml,
-      links: [...parsed.content.querySelectorAll("a[href]")].flatMap((link) => {
-        const href = link.getAttribute("href");
-        return pageLink(href) ? [href] : [];
-      }),
+      links,
       // An image counts as the thread names it, its alt text (`renderedWords`).
       plainText: renderedWords(html + mediaHtml, true),
     });
@@ -504,6 +502,8 @@ type PreparedAuthoredMessage = {
   descriptors: ReturnType<typeof stageWidgetDescriptors>;
   sourceBox: HTMLDivElement;
   sourceNodes: readonly SourceNode[];
+  // The places on the page its links name, raw HTML's among them (message-links.js).
+  links: readonly string[];
   sourceIndex: ReadonlyMap<string, unknown>;
   indexToken: symbol | null;
 };
@@ -609,6 +609,10 @@ export function prepareAuthoredMessage(
       descriptors,
       sourceBox,
       sourceNodes,
+      links: [...sourceBox.querySelectorAll("a[href]")].flatMap((link) => {
+        const href = link.getAttribute("href");
+        return pageLink(href) ? [href] : [];
+      }),
       sourceIndex: indexSourceById(sourceNodes),
       indexToken: null,
     };
@@ -636,6 +640,16 @@ export const authoredMessage = (message: {
     throw new Error("authored message presentation preceded semantic preparation");
   return prepared;
 };
+/** The places on the page a message's links name, as its words or its authored markup
+ *  hold them: none for an authored wording not yet prepared. */
+export const messageLinks = (message: {
+  key: string;
+  markdown: string | null;
+  body: { authored: boolean; links: readonly string[] };
+}) =>
+  message.body.authored
+    ? (authoredMessages.get(message.key)?.get(message.markdown ?? "")?.links ?? [])
+    : message.body.links;
 // What the message said before its last rewrite, as its mark's title says it, and when
 // it was rewritten.
 export const editedWords = (edited: { word: string; ts: string; was: string }) => {

@@ -19,7 +19,8 @@
    pattern is covered by keeping it rather than by being named. Which way a disclosure
    stands, and which way its words run, are facts of where the user is
    (dom/keyboard/key-location.ts), which follows its attribute as it toggles. */
-import { arrowsFor, PRESS } from "../../lib/keys.js";
+import { ListNavigation } from "/vendor/effect-ui.js";
+import { PRESS } from "../../lib/keys.js";
 
 
 /** The keys the disclosure the user is on answers. */
@@ -28,6 +29,6 @@ export const DISCLOSE = ({
   rtl,
 }                        )                    => {
   if (expanded === null) return PRESS;
-  const [back, ahead] = arrowsFor(rtl);
-  return [...PRESS, expanded ? back : ahead];
+  const { previous, next } = ListNavigation.arrowKeys("horizontal", rtl);
+  return [...PRESS, expanded ? previous : next];
 };

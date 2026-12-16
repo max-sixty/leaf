@@ -319,7 +319,9 @@ type GripBounds = Parameters<typeof surfaceGrip>[0]["bounds"];
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
 type RailView = ReturnType<typeof createMarginRail>["MarginRail"];
 /** The margin's chrome layer, as the card composes it with the rail. */
-export type ThreadPreviewChrome = ReturnType<ReturnType<typeof createThreadPreview>["chrome"]>;
+export type ThreadPreviewChrome = ReturnType<
+  ReturnType<typeof createThreadPreview>["chrome"]
+>;
 
 const ShownCard = Schema.NullOr(
   Schema.declare((value): value is ShownCardProps => isObject(value)),
@@ -1736,7 +1738,10 @@ export function createThreadPreview({
     return MarginChrome.toLayer(
       Component.provide(
         MarginChromeView,
-        Layer.merge(Layer.succeed(FloatingThread, { endNewsMoves, placements }), follows),
+        Layer.merge(
+          Layer.succeed(FloatingThread, { endNewsMoves, placements }),
+          follows,
+        ),
       ),
     ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
   };

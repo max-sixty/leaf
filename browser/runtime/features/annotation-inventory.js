@@ -784,7 +784,7 @@ export function createAnnotationInventory({
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
-        // (margin-projection.js, `markerName`).
+        // (margin-rail.js, `markerName`).
         subject: labelWords(account),
         workflowFace: Object.freeze({
           ...KINDS[face.kind],

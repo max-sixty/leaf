@@ -321,12 +321,7 @@ export function createMarginRoving({
   }
 
   onCurrentLocation((node) => {
-    if (
-      node &&
-      revealed &&
-      !revealed.contains(node) &&
-      !under(node, revealedTarget())
-    )
+    if (node && revealed && !revealed.contains(node) && !under(node, revealedTarget()))
       revealHost(null);
   });
 

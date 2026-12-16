@@ -294,8 +294,7 @@ export function createMarginProjection({
     return (element && rowsByElement.get(element)) || null;
   };
   // The rows in the inventory's order, which the walk and the rail's way in read.
-  const rowsInOrder = () =>
-    railNow().keys.flatMap((key) => rows.get(key) ?? []);
+  const rowsInOrder = () => railNow().keys.flatMap((key) => rows.get(key) ?? []);
   // Whether the layout stands the row for `key` folded (`foldedRowsAtom`).
   const foldedAt = (get          , key        ) => get(foldedRow(key));
   // Whether the layout stands one row folded, which follows the layout's folded rows
@@ -351,7 +350,10 @@ export function createMarginProjection({
   function postLanding(
     entry        ,
     to               ,
-    { intent = retainUserIntent(), control }                                            = {},
+    {
+      intent = retainUserIntent(),
+      control,
+    }                                            = {},
   ) {
     const asked          = Object.freeze({ entry, to, ...(control && { control }) });
     pendingLanding = { landing: asked, intent };
@@ -559,7 +561,11 @@ export function createMarginProjection({
       const place = entryPlace(entry);
       const column = marginColumn().getBoundingClientRect();
       const position =
-        target && place && !skipped(target) && !readingRegionFor(target) && column.height
+        target &&
+        place &&
+        !skipped(target) &&
+        !readingRegionFor(target) &&
+        column.height
           ? Math.round(
               ((place.getBoundingClientRect().top - column.top) / column.height) * 100,
             )
@@ -1863,7 +1869,10 @@ export function createMarginProjection({
         if (hidden) {
           const holding = rowOf(focused(readAtom));
           const target = holding?.target;
-          if (holding?.element.getAttribute("data-lf-place") === "pin" && target?.isConnected)
+          if (
+            holding?.element.getAttribute("data-lf-place") === "pin" &&
+            target?.isConnected
+          )
             focusDestination(target, "return");
           if (previewOpen()) closePreview();
           awaitingRow = null;
@@ -1894,7 +1903,9 @@ export function createMarginProjection({
           rows.get(prevIntent.entryKey)?.target ??
           null;
         const prevControl =
-          lastOpener?.id != null ? (controls.get(`${lastOpener.entry}|${lastOpener.id}`) ?? null) : null;
+          lastOpener?.id != null
+            ? (controls.get(`${lastOpener.entry}|${lastOpener.id}`) ?? null)
+            : null;
         const prevPosture               = currentLocationIn(readAtom, preview())
           ? "in-card"
           : prevControl !== null && focused(readAtom) === prevControl
@@ -1923,14 +1934,21 @@ export function createMarginProjection({
                 : withheld
                   ? thread
                   : null;
-            return { state: control ? "ready" : "unavailable", changed: changed(control) };
+            return {
+              state: control ? "ready" : "unavailable",
+              changed: changed(control),
+            };
           }
           // The thread's entry stands drawn: the marker, or an option within the budget.
           const drawnThread =
             thread === MARKER ||
-            (thread !== null && Boolean(faces?.cluster.options.visible.some(
-              (item) => item.kind === "reading" && readingId(item.choice) === thread,
-            )));
+            (thread !== null &&
+              Boolean(
+                faces?.cluster.options.visible.some(
+                  (item) =>
+                    item.kind === "reading" && readingId(item.choice) === thread,
+                ),
+              ));
           const control = drawnThread ? thread : null;
           if (
             control &&
@@ -1957,7 +1975,8 @@ export function createMarginProjection({
             inventory: nextInventory,
             targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
             seated: readAtom(seatedThreadsAtom),
-            standing: threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
+            standing:
+              threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
             editing: replyIsEditing(readAtom, prevIntent.threadKey),
             room,
             accompaniesOnMove: (entry) => {

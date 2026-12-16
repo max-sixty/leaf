@@ -321,6 +321,8 @@ const isObject = (value         )                  =>
 /** The margin's chrome layer, as the card composes it with the rail. */
 
 
+
+
 const ShownCard = Schema.NullOr(
   Schema.declare((value)                          => isObject(value)),
 );
@@ -1736,7 +1738,10 @@ export function createThreadPreview({
     return MarginChrome.toLayer(
       Component.provide(
         MarginChromeView,
-        Layer.merge(Layer.succeed(FloatingThread, { endNewsMoves, placements }), follows),
+        Layer.merge(
+          Layer.succeed(FloatingThread, { endNewsMoves, placements }),
+          follows,
+        ),
       ),
     ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
   };

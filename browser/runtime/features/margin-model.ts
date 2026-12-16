@@ -242,7 +242,7 @@ export const choosePrimary = <O extends Offer>(entry: MarginEntry<O>) =>
   entry.controls[0] ?? null;
 export const entryHasMarginHost = <O extends Offer>(entry: MarginEntry<O>) =>
   entry.hasMarginHost;
-export const readingKey = (entry: Pick<MarginGroup, "key">, choice: ReadingChoice) =>
+const readingKey = (entry: Pick<MarginGroup, "key">, choice: ReadingChoice) =>
   JSON.stringify([entry.key, choice.key]);
 const deriveReadingChoices = (
   items: readonly AnnotationItem[],

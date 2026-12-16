@@ -242,7 +242,7 @@ export const choosePrimary =                  (entry                ) =>
   entry.controls[0] ?? null;
 export const entryHasMarginHost =                  (entry                ) =>
   entry.hasMarginHost;
-export const readingKey = (entry                          , choice               ) =>
+const readingKey = (entry                          , choice               ) =>
   JSON.stringify([entry.key, choice.key]);
 const deriveReadingChoices = (
   items                           ,

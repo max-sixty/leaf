@@ -221,10 +221,7 @@ function syncContributionAgentWorkflow(
   paintAgentDescription(control);
 }
 
-export function syncContributionSelection(
-  control         ,
-  selected                     ,
-) {
+function syncContributionSelection(control         , selected                     ) {
   control.toggleAttribute("data-lf-target-selected", Boolean(selected));
 }
 

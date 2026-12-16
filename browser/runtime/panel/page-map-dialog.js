@@ -226,7 +226,10 @@ const SpilledSchema = Schema.Union([
     key: Schema.String,
     owner: Schema.String,
   }),
-  Schema.Struct({ kind: Schema.Literal("reading"), items: Schema.Array(Schema.String) }),
+  Schema.Struct({
+    kind: Schema.Literal("reading"),
+    items: Schema.Array(Schema.String),
+  }),
 ]);
 
 /** One opening of the map: the entry to bring into view and put the user on, by its
@@ -913,9 +916,7 @@ export const PageMap = Html.component({
       captured: false,
       returnTo: null,
       closing: false,
-    }).run(
-      CaptureMap.make({ invoker: $.props.opening.invoker }),
-    ),
+    }).run(CaptureMap.make({ invoker: $.props.opening.invoker })),
   update: {
     // Once read, the map draws, bringing the entry it opened on into view at once, so
     // focus lands on a row in view: on the row the opening names, else on the first

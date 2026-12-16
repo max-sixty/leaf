@@ -184,7 +184,7 @@ export type RailHost<Registered = unknown> = {
 // The name a row's key scope carries, which a reading of where the user is reads
 // (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
 // can't.
-export const rowScope = (key: string) => `margin-cluster-${encodeURIComponent(key)}`;
+const rowScope = (key: string) => `margin-cluster-${encodeURIComponent(key)}`;
 const optionsId = (key: string) => `lf-margin-options-${encodeURIComponent(key)}`;
 
 // Each control of a row, by an id the row's readings and landings share: the marker,
@@ -248,7 +248,7 @@ export function threadControl(entry: Entry, faces: ReturnType<typeof rowFaces>) 
 // every target's box on each such change, a cost in every comment's send that grows with
 // the page. A listener hears the place as they land on a marker, by any route; one
 // reading the markers without moving focus hears each one's subject alone.
-export function markerName(entry: Entry, place: Place | null) {
+function markerName(entry: Entry, place: Place | null) {
   const choice = primaryReading(entry);
   const face = markerFace(entry).face;
   const count = choice?.items.length ?? 0;
@@ -806,7 +806,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               agent,
             }),
           )
-          .children(...entryFace(h, record, parts.face));
+          .children(entryFace(h, record, parts.face));
       };
 
       const direct = cluster.direct.map((item, index) =>
@@ -852,7 +852,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             agent,
           }),
         )
-        .children(...entryFace(h, markerRecord, markerParts.face));
+        .children(entryFace(h, markerRecord, markerParts.face));
 
       const toggle = cluster.toggle;
       const moreRecord = contributionEntry({
@@ -889,7 +889,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             agent,
           }),
         )
-        .children(...entryFace(h, moreRecord));
+        .children(entryFace(h, moreRecord));
 
       const spill = cluster.options.spill;
       const spillRecord = spill
@@ -913,7 +913,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           hidden: cluster.options.hidden ? "" : undefined,
         })
         .children(
-          ...cluster.options.visible.map((item) =>
+          cluster.options.visible.map((item) =>
             item.kind === "contribution"
               ? contribution(item, false, "options")
               : readingOption(item.choice),
@@ -942,7 +942,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                     agent,
                   }),
                 )
-                .children(...entryFace(h, spillRecord))
+                .children(entryFace(h, spillRecord))
             : null,
         );
 
@@ -962,11 +962,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
         .onMount(RowMount({ key }))
-        .children(
-          ...direct,
-          marker,
-          ...(cluster.folded ? [options, more] : [more, options]),
-        );
+        .children(direct, marker, cluster.folded ? [options, more] : [more, options]);
     },
   });
 
@@ -1008,7 +1004,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             .class("lf-margin-seats")
             .style({ display: "contents" })
             .children(
-              ...[...keys].sort().map((key) =>
+              [...keys].sort().map((key) =>
                 h.div
                   .key(key)
                   .class("lf-margin-seat")

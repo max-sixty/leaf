@@ -665,12 +665,14 @@
   /* The empty field's words read dimmer than anything written in it, in every empty
      box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
      and, once the caret is in, the field's word. A passing notice is news, so it reads
-     a step brighter until it passes. While the agent works,
-     its status carries the sheen that marks work under way (surfaces.css), from its own
-     dim face to ink and back. The face is the field's placeholder part, so it holds
-     whether the words come with a key drawn beside them or alone. Whose reading the
-     words are is the editor's own `data-lf-says`, written in the paint that writes the
-     words (panel/field-controller.ts, `saying`), so no face stands over another reading's words
+     a step brighter until it passes. While the agent works, its status carries the sheen
+     that marks work under way (surfaces.css), from its own dim face to ink and back.
+     The status's faces and its sheen are set on its words
+     (`.lf-compose-placeholder-words`) rather than on the field's placeholder part, so
+     the word and key that enter the field after them keep their quiet face and stand
+     still. Whose reading the words are is the
+     editor's own `data-lf-says`, written in the paint that writes the words
+     (panel/field-controller.ts, `saying`), so no face stands over another reading's words
      for a frame, as the notice's weight would over the status, carrying it sideways.
 
      Once the caret is in, the field's word stands dim with the key that sends them and
@@ -686,12 +688,11 @@
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The word naming what entering the field does, after the agent's or Leaf's words
-     (records/comment-field.js, `enters`), or the press the field's end offers in its place,
-     such as a Resolve's Next thread, keeps that face whatever ink the words before it
-     wear, in Leaf's italic whatever voice theirs is. */
+     (records/comment-field.js, `enters`), and a quiet hint press at the field's end
+     (such as Close in a stance) stay in Leaf's italic whatever voice the words before
+     them wear. */
   .lf-fp-field
     :is(.lf-compose-placeholder-enters, [data-lf-hint] .lf-compose-press-word) {
-    color: var(--lf-quiet);
     font-style: italic;
   }
   .lf-fp-field
@@ -717,13 +718,13 @@
       visibility: hidden;
     }
   }
-  .lf-fp-field leaf-text[data-lf-says="notice"]::part(placeholder) {
+  .lf-fp-field leaf-text[data-lf-says="notice"] .lf-compose-placeholder-words {
     color: var(--lf-muted);
   }
   /* An error the field says stands in its status's place, in the danger's ink, until
      the user's first edit (transport/errors.js). One about the field's editor covers it as at any
      box (response.css, `.lf-compose-error`), on one line here, cut short where long. */
-  .lf-fp-field leaf-text[data-lf-says="error"]::part(placeholder) {
+  .lf-fp-field leaf-text[data-lf-says="error"] .lf-compose-placeholder-words {
     color: var(--lf-danger-ink);
   }
   .lf-fp-field .lf-compose-error {
@@ -735,16 +736,14 @@
   .lf-fp-field .lf-compose-error > span {
     text-overflow: ellipsis;
   }
-  /* The shared reduced-motion guard (state.css) stops at the field's closed tree. */
-  @media (prefers-reduced-motion: no-preference) {
-    .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
-      .lf-fp-field
-      leaf-text[data-lf-says="status"]::part(placeholder) {
-      /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
-      --lf-sheen-rest: 0.62;
-      --lf-sheen-ink: var(--lf-ink);
-      animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
-    }
+  .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
+    .lf-fp-field
+    leaf-text[data-lf-says="status"]
+    .lf-compose-placeholder-words {
+    /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
+    --lf-sheen-rest: 0.62;
+    --lf-sheen-ink: var(--lf-ink);
+    animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
   }
   /* A status that asks the user to act reads in its tone's ink, the leaf's colour made
      legible as words, so a request stands apart from a report. It stays quiet, at the
@@ -752,13 +751,18 @@
      medium-weight green bold for a line that stands at rest. */
   .lf-floating-panel[data-lf-asks]
     .lf-fp-field
-    leaf-text[data-lf-says="status"]::part(placeholder) {
+    leaf-text[data-lf-says="status"]
+    .lf-compose-placeholder-words {
     color: color-mix(in srgb, var(--lf-fp-asks) 84%, transparent);
   }
   /* Where the user stands, before the status (panel/field-controller.ts, `fieldHint`), keeps
-     the empty field's quiet face whatever ink the status wears: the user's own choices
-     ask nothing of them. */
-  .lf-fp-field leaf-text[data-lf-says="status"] .lf-fp-standing {
+     the empty field's quiet face when the status wears an asks or blocked ink: the user's
+     own choices ask nothing of them. Under the working sheen it takes the status's face,
+     since the sheen's mask would dim the quiet ink a second time. */
+  .lf-floating-panel:is([data-lf-asks], [data-lf-tone="blocked"])
+    .lf-fp-field
+    leaf-text[data-lf-says="status"]
+    .lf-fp-standing {
     color: var(--lf-quiet);
   }
   /* A walk's stops as pips at the start of the panel's fields (panel-helpers.ts,
@@ -949,7 +953,8 @@
      words agree with the leaf, and dim, since the page retries on its own. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
     .lf-fp-field
-    leaf-text[data-lf-says="status"]::part(placeholder) {
+    leaf-text[data-lf-says="status"]
+    .lf-compose-placeholder-words {
     color: color-mix(in srgb, var(--lf-danger-ink) 62%, transparent);
   }
   /* Leaf's words are set in italic, as a stage direction stands apart from the lines

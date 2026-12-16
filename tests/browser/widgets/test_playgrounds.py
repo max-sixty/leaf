@@ -1655,11 +1655,13 @@ TILE_TOOL_REGISTRY = {
 }
 TILE_TOOL_WIDGET = """
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const Msg = UiSchema.TaggedEnum({
   Grew: {},
+  Choose: {},
+  Reset: {},
   Sync: {},
 });
 
@@ -1678,6 +1680,7 @@ const TileTool = Html.component({
       optional: true,
       onChange: () => Msg.Sync(),
       report: () => ({
+        actions: true,
         slices: { tile: { default: { size: 2 }, editor: "tile-tools" } },
       }),
     },
@@ -1692,6 +1695,8 @@ const TileTool = Html.component({
         PlaygroundMessage.SetValues({ values: { tile: { size: size + 1 } } }),
       );
     },
+    Choose: ($) => $.send(PlaygroundShare, PlaygroundMessage.Choose()),
+    Reset: ($) => $.send(PlaygroundShare, PlaygroundMessage.Reset()),
     Sync: ($) => {
       const size = $.reads.playground?.values?.tile?.size;
       if (!size) return $.model;
@@ -1701,7 +1706,10 @@ const TileTool = Html.component({
     },
   },
   view: (h) => {
-    const size = h.reads.playground?.values?.tile?.size ?? 2;
+    const shared = h.reads.playground;
+    const size = shared?.values?.tile?.size ?? 2;
+    const chosen = Boolean(shared?.chosen);
+    const choosable = Boolean(shared?.choosable);
     return drawRoot(h, (root) => root.children(h.div
       .attr("id", "tile-tools")
       .attr("data-lf-gen", "1")
@@ -1709,7 +1717,22 @@ const TileTool = Html.component({
       .attr("data-size", String(size))
       .children(
         h.button.attr("type", "button").on("click", Msg.Grew()).children("Grow"),
-        drawAuthored(h, h.props.children ?? []),
+        h.props.exhibit
+          ? null
+          : h.button
+              .attr("type", "button")
+              .class("tile-save")
+              .attr("data-lf-playground-choose", "")
+              .attr("data-lf-room", "Keep this size\\nUndo choice")
+              .attr("aria-disabled", choosable ? undefined : "true")
+              .on("click", Msg.Choose())
+              .children(h.span.children(chosen ? "Undo choice" : "Keep this size")),
+        h.props.exhibit
+          ? null
+          : h.button
+              .attr("type", "button")
+              .on("click", Msg.Reset())
+              .children("Reset"),
       )));
   },
 });
@@ -1723,8 +1746,7 @@ PAGE_ACTIONS_PAGE = leaf_page(
 <style>lf-tile-tool button { font-size: 19px; }</style>
 <lf-group id="tile-ask" label="Choose the tile size"><h1 id="tile-ask-h">Choose the tile size</h1>
 <lf-playground id="tile-config">
-  <lf-tile-tool id="tile-tool"><button type="submit" class="tile-save">Keep this size</button>
-    <button type="reset">Reset</button></lf-tile-tool>
+  <lf-tile-tool id="tile-tool"></lf-tile-tool>
   <lf-playground-output>Keep the tile size.</lf-playground-output>
 </lf-playground></lf-group>
 """,
@@ -2399,13 +2421,16 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
         "2px solid accent outline with subtle fill; highest contrast (2 CSS lines)."
     )
     expect(solid.locator("small")).to_have_css("clip-path", "inset(50%)")
-    expect(solid).to_have_attribute("data-lf-focus-face", "")
-    expect(solid.locator("input")).to_have_attribute("data-lf-focus-face", "control")
-    scene_opt = page.locator('#focus-playground form[method="dialog"] label').first
-    expect(scene_opt).to_have_attribute("data-lf-focus-face", "")
-    expect(scene_opt.locator("input")).to_have_attribute(
-        "data-lf-focus-face", "control"
-    )
+    expect(page.locator("#focus-playground #focus-model")).to_have_css("gap", "0px")
+    expect(
+        page.locator('#focus-playground form[method="dialog"] fieldset').first
+    ).to_have_css("gap", "0px")
+    expect(soft.locator("input")).to_have_css("opacity", "0")
+    expect(
+        page.locator(
+            '#focus-playground form[method="dialog"] input[type="radio"]'
+        ).first
+    ).to_have_css("opacity", "0")
     # Choice and Preview align their legends and controls identically (zero offset on select).
     indicator_legend = page.locator(
         "#focus-playground #focus-model > legend"
@@ -2442,6 +2467,8 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
     page.locator("#focus-offset-tight input").focus()
     page.keyboard.press("Shift+Tab")
     expect(solid.locator("input")).to_be_focused()
+    expect(solid).to_have_css("outline-style", "solid")
+    expect(solid.locator("input")).to_have_css("outline-style", "none")
     expect(tip).to_have_text(solid_words)
     page.keyboard.press("ArrowLeft")
     expect(soft.locator("input")).to_be_checked()
@@ -2883,8 +2910,8 @@ def test_option_small_tips_and_preset_aim_in_both_modes(browser, serve, controls
     expect(bold.locator("input")).not_to_have_attribute("data-lf-playground-aimed", "")
     tip = page.locator(PREVIEW)
     expect(bold.locator("small")).to_have_css("clip-path", "inset(50%)")
-    expect(bold).to_have_attribute("data-lf-focus-face", "")
-    expect(bold.locator("input")).to_have_attribute("data-lf-focus-face", "control")
+    expect(page.locator("#style")).to_have_css("gap", "0px")
+    expect(bold.locator("input")).to_have_css("opacity", "0")
     expect(
         page.get_by_role("radio", name="Bold Accent border and wash.")
     ).to_have_count(1)
@@ -2894,3 +2921,101 @@ def test_option_small_tips_and_preset_aim_in_both_modes(browser, serve, controls
     bold.click()
     expect(bold.locator("input")).to_be_checked()
     expect(tip).to_have_count(0)
+
+
+def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, serve):
+    """Kernel `fieldset.lf-radio-group` draws native radio capsules with zero shift and
+    delegated keyboard focus on `<label>` anywhere on a page (including inside a
+    playground stage), while a plain `<fieldset>` keeps native radio marks."""
+    source = leaf_page(
+        "Kernel radio capsules",
+        """<h1>Kernel radio capsules</h1>
+<fieldset id="standalone" class="lf-radio-group">
+  <legend>Palette</legend>
+  <label id="pal-light"><input type="radio" name="palette" value="light" checked> Light</label>
+  <label id="pal-dark"><input type="radio" name="palette" value="dark"> Dark</label>
+</fieldset>
+<lf-playground id="stage-pg" explore>
+  <div id="stage-wrap">
+    <fieldset id="stage-capsule" class="lf-radio-group">
+      <legend>Density</legend>
+      <label id="dens-cozy"><input type="radio" name="density" value="cozy" checked> Cozy</label>
+      <label id="dens-compact"><input type="radio" name="density" value="compact"> Compact</label>
+    </fieldset>
+    <fieldset id="stage-native">
+      <legend>Native</legend>
+      <label id="nat-a"><input type="radio" name="native" value="a" checked> A</label>
+      <label id="nat-b"><input type="radio" name="native" value="b"> B</label>
+    </fieldset>
+  </div>
+</lf-playground>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 720)
+    light = page.locator("#pal-light")
+    dark = page.locator("#pal-dark")
+    before = (light.bounding_box(), dark.bounding_box())
+    expect(light.locator("input")).to_have_css("opacity", "0")
+    expect(page.locator("#dens-cozy input")).to_have_css("opacity", "0")
+    expect(page.locator("#nat-a input")).to_have_css("opacity", "1")
+
+    dark.click()
+    expect(dark.locator("input")).to_be_checked()
+    after = (light.bounding_box(), dark.bounding_box())
+    assert abs(before[0]["width"] - after[0]["width"]) <= 0.5
+    assert abs(before[1]["width"] - after[1]["width"]) <= 0.5
+
+    # Keyboard focus rings the capsule label and hides the visually-hidden input's outline.
+    page.locator("#standalone legend").click()
+    page.keyboard.press("Tab")
+    expect(dark.locator("input")).to_be_focused()
+    expect(dark).to_have_css("outline-style", "solid")
+    expect(dark.locator("input")).to_have_css("outline-style", "none")
+
+
+def test_top_bar_workspace_playground_with_aside_keeps_stage_height(browser, serve):
+    """A top-bar `<lf-playground>` with `<aside>` and a single stage inside
+    `.layout-workspace` (`--lf-full-height: 1`) gives the stage a bounded `1fr` track so
+    `contain: size` never collapses it to 0px."""
+    rows = "".join(f"<p>Stage item {i}</p>" for i in range(40))
+    source = leaf_page(
+        "Workspace top-bar playground",
+        f"""<header><h1>Workspace top-bar</h1></header>
+<lf-group id="ws-ask" label="Pick a density">
+  <h2>Pick a density</h2>
+  <lf-playground id="ws-pg" submit-label="Apply density">
+    <aside>
+      <fieldset id="ws-dens">
+        <legend>Density</legend>
+        <label><input type="radio" name="density" value="cozy" checked> Cozy</label>
+        <label><input type="radio" name="density" value="compact"> Compact</label>
+      </fieldset>
+    </aside>
+    <form method="dialog">
+      <fieldset id="ws-scene">
+        <legend>Scene</legend>
+        <label><input type="radio" name="scene" value="light" checked> Light</label>
+        <label><input type="radio" name="scene" value="dark"> Dark</label>
+      </fieldset>
+    </form>
+    <div id="ws-stage">{rows}</div>
+    <lf-playground-output>Use <output for="density"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 720)
+    stage = page.locator("#ws-stage")
+    aside = page.locator("#ws-pg > aside")
+    footer = page.locator("#ws-pg > footer.lf-playground-actions")
+    stage_box = stage.bounding_box()
+    aside_box = aside.bounding_box()
+    footer_box = footer.bounding_box()
+    assert stage_box["height"] >= 250, stage_box
+    assert abs(aside_box["y"] - footer_box["y"]) <= 1, (aside_box, footer_box)
+    assert stage_box["y"] >= aside_box["y"] + aside_box["height"] - 1, (
+        stage_box,
+        aside_box,
+    )
+    assert stage.evaluate("el => el.scrollHeight > el.clientHeight")

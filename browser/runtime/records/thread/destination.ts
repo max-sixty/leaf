@@ -90,9 +90,10 @@
    thread the reading puts in it, and the panel's view only the thread the reading puts
    in the primary, so a `t` walk doesn't leave the panel's thread open under a card. The
    user chose this. The primary's view of a thread the reading moves to the page stands
-   until the user has landed on the page's drawing of it (`handedOn`), so they are never
-   left on nothing between the two, and the panel keeps the thread where the card
-   cannot place; no route lands on that view meanwhile (`threadFocusTarget`).
+   until the user has landed on the page's drawing of it (`handedOn`), so they
+   are never left on nothing between the two, and the panel keeps the thread where the
+   card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
+   user closing that view lets the move finish without closing the thread (`leave`).
    The optional preview supplies physical
    opening, placement proof, current focus node and target accompaniment; it owns
    no destination policy. A command retains its original intent through placement
@@ -545,6 +546,14 @@ export function createThreadDestinations({
   const release = (key: string) => {
     if (opening.peek()?.key === key) opening.set(null);
   };
+  // The primary's view the user closes lets go of the thread `key` it draws: one the
+  // reading puts in the primary closes (`release`); one the reading has moved to the page
+  // stays open there, and the view stops standing for the move (`handOn`).
+  const leave = (key: string) => {
+    const now = drawnNow();
+    if (now?.key === key && now.at !== "primary") handOn();
+    else release(key);
+  };
   // The reader of the view that shows the thread now (`reader: "standing"`).
   const standingReader = (id: string): ThreadReader => {
     const shown = threadFocusTarget(id, { part: "thread" });
@@ -849,9 +858,9 @@ export function createThreadDestinations({
             return null;
         } else {
           // The primary's view of the thread a route to the page alone moves stands
-          // until the user has left it (panel/panel-thread-controller.js,
-          // `followReading`), so focus moves to the page's drawing before that view goes,
-          // and the panel keeps the thread where the card cannot place.
+          // until the user has left it (`handedOn`), so focus moves to the
+          // page's drawing before that view goes, and the panel keeps the thread where
+          // the card cannot place.
           if (!(await opened.presented) || !mayPresent()) return null;
           if (
             focus !== false &&
@@ -894,8 +903,7 @@ export function createThreadDestinations({
     const shown = await onPage();
     // A route to the page alone (`reader: "page"`), as Show on page is, draws the
     // thread on the page; once the user has landed there, the primary's view of it goes
-    // (`handOn`; panel/floating-panel.js, `followReading`), handing on the reply being
-    // written there.
+    // (`handOn`), handing on the reply being written there.
     // Where the page shows the thread's place but draws no view of it, as a phone-width
     // window does (margin-projection.js), a route that travels brings that
     // place into view and lands on the margin control standing for the thread, whose
@@ -1337,11 +1345,17 @@ export function createThreadDestinations({
     primaryChanged,
     layer,
     drawn,
+    // The owner of the reader that is primary now, read through `get`.
+    primaryOwner: (get: AtomRead) => {
+      get(primaryMoved);
+      return primaryPresentation()?.owner ?? null;
+    },
     // Whether the primary still draws the thread the reading has moved to the page,
     // which it does until the user has landed there (`handedOn`).
     handedOn: (get: AtomRead) => get(handedOn.atom),
     record,
     release,
+    leave,
     advance,
     openPageThread,
     openThreadSubject,

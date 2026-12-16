@@ -166,10 +166,17 @@ export const threadTitle = (key        , state             ) => {
 
 
 
+
+
+
+
+
 export function createOpening(id        )          {
   return {
     id,
     drawn: false,
+    arrived: false,
+    landed: false,
     room: null,
     rewriting: false,
     pressed: null,

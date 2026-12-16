@@ -1,10 +1,5 @@
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  drawRoot,
-  drawSource,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const L = (x, y, blur, spread, opacity) => ({ x, y, blur, spread, opacity });
@@ -79,6 +74,8 @@ const Msg = UiSchema.TaggedEnum({
   AddedLayer: {},
   ChangedLayer: { key: SliderKey, value: Schema.Number },
   ChangedColour: { colour: Schema.String },
+  Choose: {},
+  Reset: {},
   SyncInstruction: {},
 });
 
@@ -109,6 +106,7 @@ const ShadowWorkshop = Html.component({
       optional: true,
       onChange: () => Msg.SyncInstruction(),
       report: () => ({
+        actions: true,
         slices: {
           scale: { default: DEFAULT_SCALE, editor: "shadow-inspector" },
         },
@@ -164,6 +162,8 @@ const ShadowWorkshop = Html.component({
         PlaygroundMessage.SetValues({ values: { scale: { ...scale, colour } } }),
       );
     },
+    Choose: ($) => $.send(PlaygroundShare, PlaygroundMessage.Choose()),
+    Reset: ($) => $.send(PlaygroundShare, PlaygroundMessage.Reset()),
     SyncInstruction: ($) => {
       const shared = $.reads.playground;
       const scale = shared?.values?.scale;
@@ -175,14 +175,11 @@ const ShadowWorkshop = Html.component({
     },
   },
   view: (h, model) => {
-    const scale = h.reads.playground?.values?.scale ?? DEFAULT_SCALE;
-    const actionNodes = (h.props.children ?? []).filter(
-      (node) =>
-        typeof node !== "string" &&
-        node.tag === "button" &&
-        (node.attrs.type === "reset" || node.attrs.type === "submit"),
-    );
-    const chosen = canonical(scale);
+    const shared = h.reads.playground;
+    const scale = shared?.values?.scale ?? DEFAULT_SCALE;
+    const chosenScale = canonical(scale);
+    const chosen = Boolean(shared?.chosen);
+    const choosable = Boolean(shared?.choosable);
     const [, currentName, currentRole] = LEVELS.find(([key]) => key === model.level);
     const layers = scale[model.level];
     const activeLayer = Math.min(model.layer, layers.length - 1);
@@ -220,18 +217,31 @@ const ShadowWorkshop = Html.component({
           .class("ws-inspector")
           .attr("data-lf-said", "")
           .children(
-            h.div
-              .class("ws-inspector-head")
-              .children(
-                h.div.children(
-                  h.div.class("ws-eyebrow").children(currentRole),
-                  h.h3.class("ws-title").children(currentName),
-                ),
-                h.div
-                  .class("ws-actions")
-                  .attr("data-lf-authored", "")
-                  .children(drawSource(h, actionNodes)),
+            h.div.class("ws-inspector-head").children(
+              h.div.children(
+                h.div.class("ws-eyebrow").children(currentRole),
+                h.h3.class("ws-title").children(currentName),
               ),
+              h.props.exhibit
+                ? null
+                : h.div.class("ws-actions").children(
+                    h.button
+                      .attr("type", "button")
+                      .class("ws-reset")
+                      .on("click", Msg.Reset())
+                      .children("Reset"),
+                    h.button
+                      .attr("type", "button")
+                      .class("ws-save")
+                      .attr("data-lf-playground-choose", "")
+                      .attr("data-lf-room", "Save decision\nUndo choice")
+                      .attr("aria-disabled", choosable ? undefined : "true")
+                      .on("click", Msg.Choose())
+                      .children(
+                        h.span.children(chosen ? "Undo choice" : "Save decision"),
+                      ),
+                  ),
+            ),
             h.div
               .class("ws-presets")
               .attr("role", "group")
@@ -243,7 +253,7 @@ const ShadowWorkshop = Html.component({
                     .key(preset.name)
                     .attr("type", "button")
                     .class("ws-preset")
-                    .attr("aria-pressed", String(preset.canonical === chosen))
+                    .attr("aria-pressed", String(preset.canonical === chosenScale))
                     .on("click", Msg.SelectedPreset({ name: preset.name }))
                     .children(preset.name),
                 ),

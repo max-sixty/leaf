@@ -27,6 +27,18 @@ function served(kind, changes) {
 export const servedThread = (msgs, changes = {}) =>
   served("thread", { id: msgs[0].id, msgs, ...changes });
 
+/** A message as the server sends it: the agent's reply `id`, which says its id, but for
+ *  what `extra` changes. */
+export const servedMessage = (id, extra = {}) => ({
+  id,
+  kind: "reply",
+  author: "agent",
+  text: id,
+  seq: 1,
+  ts: "2026-03-01T12:00:00Z",
+  ...extra,
+});
+
 // A workflow for a message the agent has not picked up yet.
 export const servedWorkflow = (changes = {}) => served("workflow", changes);
 

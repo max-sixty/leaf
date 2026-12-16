@@ -338,9 +338,9 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
 /** The timeline's keys at the step `current`, each row with the step its press goes to
  * (`ListNavigation.target`, staying put at either end), and available only where that
  * step is another, so an empty timeline's keys go nowhere. The Previous and Next rows
- * also drive the widget's own buttons, which wear their keys on their corners and stand
- * `aria-disabled` while unavailable. Stepping while focused on a step row moves focus to
- * the destination row via `HtmlCommand.focus`. */
+ * also drive the widget's own buttons, which stand `aria-disabled` while unavailable.
+ * Stepping while focused on a step row moves focus to the destination row via
+ * `HtmlCommand.focus`. */
 const timelineKeys = (current: number, last: number) => {
   const row = (action: string, title: string, key: string) => {
     const step = ListNavigation.target(key, {
@@ -543,8 +543,7 @@ export const Timeline = Html.component({
           keys
             .control(press, row.id)
             .attr("aria-disabled", row.when ? undefined : "true")
-            .on("click", row.message)
-            .children(keys.badge(h.span, row.id)),
+            .on("click", row.message),
       );
     // Compared runs each take a column of the step list, named once in the list's
     // head, so a row shows every run at its moment without repeating a run's name. A

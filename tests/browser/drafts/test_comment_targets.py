@@ -15,6 +15,7 @@ from render_harness import (
     leaf_page,
     open_page,
     open_threads,
+    resized,
     select_words,
     selection_field,
     sending,
@@ -257,12 +258,18 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
         "<p id='p40'>", '<p id="p40"><a id="later-link" href="#p41">Later item</a> '
     )
     page = open_page(browser, serve(source))
+    # A window too narrow for the box beside the column, so it stands under its
+    # passage and rides with it through every scroll (comment-placement.js).
+    resized(page, 880, 900)
     words = "Unfinished words that stay with the paragraph they are about."
     choose_comment_target(page, "#p3")
     write(page.locator(".lf-fab-input"), words)
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     rendered(page)
+    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+        "data-lf-placement", re.compile("^bottom")
+    )
     earlier = page.locator(".lf-fab-input")
     earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")

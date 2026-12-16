@@ -1,13 +1,16 @@
-/* Canonical state and transition rules for the user's open margin card place: which
-   thread the card shows and where focus lands after a reading.
+/* Canonical state and transition rules for the open margin card's place: where the card
+   stands for the thread the open thread's reading puts in it
+   (records/thread/destination.js, `drawnAtom`), and where focus lands after a reading.
 
-   Only the user's intent (`CardIntent`) is stored: which thread they asked to read
-   (`threadKey`, constant across optimistic pending -> canonical server ID upgrades and
-   across revisions that move the thread to another margin row), plus the row/index it
-   stood at so resolving or withdrawing it advances to the next thread at the same place.
-   No inventory reading, thread record, or DOM node is stored in state; everything about
-   where the thread stands now is derived from the live inventory (`resolveCard`), and
-   `decideCardTransition` decides both the card's next intent and where focus lands.
+   Only the card's place (`CardIntent`) is stored: the thread it was set for (`threadKey`,
+   constant across optimistic pending -> canonical server ID upgrades and across
+   revisions that move the thread to another margin row), plus the row/index it stood at
+   so resolving or withdrawing it advances to the next thread at the same place. Which
+   thread the card shows is the reading's; a step to the next thread moves the opening on
+   with the place. No inventory reading, thread record, or DOM node is stored in state;
+   everything about where the thread stands now is derived from the live inventory
+   (`resolveCard`), and `decideCardTransition` decides both the card's next place and
+   where focus lands.
 
    Resolve moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
@@ -216,10 +219,11 @@ export function advanceCardIntent(
 
 /** Single decision owner for what an open margin card shows and where focus lands after a
  *  reading: stay (in place or moved to another row), advance to the next thread at the
- *  same passage/target, unfold a folded owner, yield (keep the intent on a thread the
- *  card can't stand here, at phone width or when it leaves the margin while the user is
- *  in the card or editing a reply, which the thread's destination owner hands to the
- *  floating panel; records/thread/destination.js, `placement`), or close. */
+ *  same passage/target, unfold a folded owner, yield (leave the thread open where the
+ *  card can't stand it, at phone width, in a widget's seat, or when it leaves the margin
+ *  while the user is in the card or editing a reply, which the reading of where the open
+ *  thread is drawn then puts in a seat or the floating panel;
+ *  records/thread/destination.js, `drawnAtom`), or close. */
 export function decideCardTransition({
   prev,
   posture,
@@ -286,8 +290,7 @@ export function decideCardTransition({
     };
   }
 
-  const isSeated = Boolean(standing && seated.has(standing.id));
-  if (isSeated) return { kind: "close", landing: "none" };
+  if (standing && seated.has(standing.id)) return { kind: "yield" };
   if (standing && (!standing.resolved || editing)) {
     if (!carriedByPass && (posture === "in-card" || editing)) return { kind: "yield" };
     return { kind: "close", landing: closeLanding };

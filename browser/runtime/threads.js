@@ -278,10 +278,8 @@ const PrimaryReaderMount = Mount.makeStream(
 
 
 
-
              ,
           ) {
-            if (request.page) return false;
             const token = ++nextToken;
             Queue.offerUnsafe(queue, {
               _tag: "Open",

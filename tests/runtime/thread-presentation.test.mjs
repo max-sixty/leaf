@@ -506,12 +506,14 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
       return true;
     },
   });
+  // A primary that takes no thread about a passage by its own choice, as the floating
+  // panel under the cards choice.
   const primaryRequests = [];
   const primary = {
     owner: panel,
-    open: (_key, request) => {
-      primaryRequests.push(request.last);
-      return false;
+    takes: () => false,
+    open: (key) => {
+      primaryRequests.push(key);
     },
     reader: {
       update: () => Promise.resolve(),
@@ -543,5 +545,5 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
   });
   assert.equal(landed, null);
   assert.equal(travelled, 1);
-  assert.deepEqual(primaryRequests, [false]);
+  assert.deepEqual(primaryRequests, []);
 });

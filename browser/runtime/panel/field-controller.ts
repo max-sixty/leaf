@@ -209,9 +209,11 @@ export interface FieldControllerOptions {
   hasPointerAtom: Atom.Atom<boolean>;
   hasActiveSearch: (get?: AtomRead) => boolean;
   streamSend: () => void;
-  open: (
-    route: PanelRoute,
-    options?: { replace?: boolean; part?: "reply" | "thread"; travel?: boolean },
+  // Opens a thread in the panel by the panel's own act, as a page comment's send
+  // starts one, and lands the user there.
+  showThread: (
+    key: string,
+    options: { part: "reply" | "thread"; focus?: boolean },
   ) => unknown;
   openPageField: () => void;
   writeOnPage: () => void;
@@ -232,7 +234,7 @@ export function createFieldController({
   hasPointerAtom,
   hasActiveSearch,
   streamSend,
-  open,
+  showThread,
   openPageField,
   writeOnPage,
   whenCommitted,
@@ -695,7 +697,7 @@ export function createFieldController({
   function sendPage(raw: string) {
     streamSend();
     const viewing = sectionsInView();
-    let route: PanelRoute | null = null;
+    let started: string | null = null;
     const handle = sendMessage(
       PAGE_DRAFT,
       () => loadDraft(PAGE_DRAFT)?.text === raw,
@@ -706,18 +708,18 @@ export function createFieldController({
           ...(viewing.length && { viewing }),
         })?.delivery,
       // A refusal takes back the thread the send drew, which the server never held, and
-      // its view closes with it (`missingThreadAtom`); the words go back to the page's
-      // draft. Unless the user has opened another view since, the field stands for the
-      // page again holding them, and the user who has done nothing since in it
-      // (records/draft-delivery.js, `sendMessage`).
+      // its view closes with it (floating-panel.js, `followReading`); the words go back
+      // to the page's draft. Unless the user has opened another view since, the field
+      // stands for the page again holding them, and the user who has done nothing since
+      // in it (records/draft-delivery.js, `sendMessage`).
       () => {
-        if (getTrailLength() && getTop() !== route) return;
+        if (getTrailLength() && getTop()?.thread !== started) return;
         focusPageField(document.documentElement);
       },
     );
     if (!handle) return;
-    route = { view: "thread", thread: handle.attempt };
-    open(route, { replace: true, part: "thread", travel: false });
+    started = handle.attempt;
+    showThread(started, { part: "thread" });
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

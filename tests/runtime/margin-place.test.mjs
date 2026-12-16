@@ -206,7 +206,8 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.deepEqual(seatedInOutlet, { kind: "close", landing: "none" });
+  // A widget's seat takes the thread, which stays open there.
+  assert.deepEqual(seatedInOutlet, { kind: "yield" });
 
   const closedLastFromCard = decideCardTransition({
     prev: intentFor("e1", "t1", 0),

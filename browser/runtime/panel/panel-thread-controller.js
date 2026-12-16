@@ -37,7 +37,6 @@ import { ON_CARD } from "../records/obligations/view-elements.js";
 import { openingPart } from "../records/thread/focus.js";
 import {                readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
-import { releaseReplyIn } from "../records/thread/replies.js";
 import { chromeParts } from "../records/thread/outlets.js";
 import { showHeld } from "../records/thread/held-news.js";
 import { settleThreadAt } from "../records/thread/card.js";
@@ -109,6 +108,10 @@ import {
 
 
 
+
+
+
+
 export function createPanelThreadController({
   host,
   head,
@@ -127,6 +130,7 @@ export function createPanelThreadController({
   getTrail,
   getOpening,
   open,
+  showThread,
   back,
   close,
   clearQuery,
@@ -465,7 +469,7 @@ export function createPanelThreadController({
     )
       return Promise.resolve(false);
     if (wanted) {
-      open({ view: "thread", thread: wanted.key }, { reopen: true, focus: false });
+      showThread(wanted.key, { part: "thread", focus: false });
     } else {
       Atom.batch(() => {
         clearQuery();
@@ -508,19 +512,17 @@ export function createPanelThreadController({
     const place = placedThread(readAtom, thread.id)?.place;
     if (place) reveal(place, intent);
     // The route reads where the user is before anything moves, so Back returns to this
-    // view, then draws the thread on the page and has this view put away, handing the
-    // reply box the field drew to the page's drawing. Where the page draws no view of
-    // the thread, as a phone-width window does, it lands on the thread's
-    // place (records/thread/destination.js, `reader: "page"`) and the view goes once it has,
-    // keeping its reply's words as a close does. A route that lands nowhere leaves the
-    // view where the user was.
-    void threadActions
-      .open(key, { part: openingPart({ moved: key }), intent, reader: "page" })
-      .then((landed) => {
-        if (!landed || !intent()) return;
-        if (threadOf(getTrail().at(-1), readAtom(threadStateAtom))?.key === key)
-          close();
-      });
+    // view, then draws the thread on the page, and this view goes once the user has
+    // landed there, the reply box the field drew handed to the page's drawing. Where the
+    // page draws no view of the thread, as a phone-width window does, it lands on the
+    // thread's place (records/thread/destination.js, `reader: "page"`) and the thread
+    // closes, keeping its reply's words as a close does. A route that lands nowhere
+    // leaves the view where the user was.
+    void threadActions.open(key, {
+      part: openingPart({ moved: key }),
+      intent,
+      reader: "page",
+    });
   }
 
   // A live revision carries the thread open here, and where its view was read to,
@@ -621,43 +623,14 @@ export function createPanelThreadController({
       // it on the page too: the threads this panel takes by its own choice (`takes`).
       // Under the cards choice one about a passage opens beside it, where the page
       // draws it, widgets in its messages included, and here only where nothing on the
-      // page shows it, as on a page drawing no margin or a phone-width window, the
-      // destination's last resort (`request.last`), or for one of its messages while
-      // the view already shows it, so a walk to an ask in it leaves the user where they
-      // read. Declining (`request.page` false) leaves any open view standing so a last-
-      // resort fallback transitions directly or stays put on the same thread. Once the
-      // page commits to showing a thread, Leaf calls again with `request.page` set; the
-      // panel then closes its thread view so only one thread stands open, and where the
-      // page took the thread shown here, releases its reply and keeps the session alive
-      // (`handedOn`), so the user goes on writing in the page's reply box, with its
-      // words, caret and undo history (records/thread/replies.js, `release`). Where the
-      // user lands in it is the route's (`request.part`), which Leaf's destinations
-      // take them to once it is drawn: the reply, a message, or the thread itself, the
-      // view, where the `t` walk goes on from.
+      // page shows it, as on a page drawing no margin or a phone-width window: Leaf's
+      // placement, which ends once the page can draw it. The view shows the thread the
+      // reading of where the open thread is drawn puts here (floating-panel.js,
+      // `followReading`); asked to open it, the panel draws it, and the user lands in it
+      // where the route takes them once it is drawn (`request.part`): the reply, a
+      // message, or the thread itself, the view, where the `t` walk goes on from.
       takes,
-      reveal: ((key, { part, last, page }) => {
-        const thread = threadByKey(key, readAtom(threadStateAtom));
-        if (!thread) return false;
-        const top = getTrail().at(-1);
-        const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
-        if (page) {
-          if (top?.thread) {
-            const outlet = replyOutlet();
-            if (shown && outlet) releaseReplyIn(outlet);
-            close({ handedOn: shown });
-          }
-          return false;
-        }
-        if (!takes(readAtom, thread.key) && !(part === "message" && shown) && !last)
-          return false;
-        open(
-          { view: "thread", thread: thread.key },
-          // A thread opened as a send's last resort keeps the page mode, unlike every
-          // other reading surface, and closes before it (dom/keyboard/AGENTS.md, "Escape").
-          { reopen: true, focus: false, keepMode: Boolean(last) },
-        );
-        return present({ release: true });
-      })                      ,
+      reveal: (() => present({ release: true }))                      ,
     });
   }
 

@@ -2038,6 +2038,30 @@ def test_a_thread_on_a_diff_line_follows_its_file_to_the_margin_and_back(
     expect(entry).to_have_count(0)
 
 
+def test_a_thread_read_in_a_seat_opens_nowhere_once_the_user_has_left_its_file(
+    serve, browser
+):
+    """A seat holds its thread while its widget draws it, and has no close of its own,
+    so a walk that put the user in a diff line's thread leaves nothing open once they
+    have moved on. Folding the file later takes the thread to the margin and opens it
+    in no view: the floating panel coming up on a thread the user left long ago would
+    take the window from what they are doing."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    page.keyboard.press("Shift+t")
+    expect(inline).to_be_focused()
+    page.locator("#title").click()
+    summary = page.locator("lf-diff .lf-diff-file > details > summary").first
+    summary.click()
+    expect(inline).to_have_count(0)
+    expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(1)
+    rendered(page)
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("written", ["comment", "reply"])
 def test_a_box_written_in_a_widget_taken_off_the_page_keeps_its_words_and_the_user(

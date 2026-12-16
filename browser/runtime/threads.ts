@@ -277,11 +277,9 @@ const PrimaryReaderMount = Mount.makeStream(
             request: {
               part: "thread" | "message" | "reply" | null;
               message: string | null;
-              page: boolean;
               signal: AbortSignal;
             },
           ) {
-            if (request.page) return false;
             const token = ++nextToken;
             Queue.offerUnsafe(queue, {
               _tag: "Open",

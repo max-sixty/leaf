@@ -92,7 +92,6 @@ export type PanelEntry = Readonly<{
   back: Readonly<{
     row: string | null;
     left: string | null;
-    leaf: boolean;
     rowTop: number | null;
     scroll: number | null;
   }> | null;

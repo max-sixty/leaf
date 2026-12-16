@@ -96,7 +96,6 @@ import {
 
 
 
-
 /** What the act entering a list knows of it (`PanelEntry`), which the store stamps with
  *  the list it shows. */
 

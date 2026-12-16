@@ -580,7 +580,6 @@ export function createFloatingPanel({
       // `/` in a list: Menu searches its rows, Threads finds a thread.
       case "PressedFind":
         if (getTrail().at(-1)?.view === "threads") findThreads();
-        else focusDestination(searchInput, "move");
         return;
       case "PressedMinimize":
         pageControls()
@@ -808,8 +807,14 @@ export function createFloatingPanel({
       onEmit: heardPanel,
       keep: {
         key: "data-lf-key",
+        // The user a draw took off their node lands on the view the same opening still
+        // shows, else, where they left a thread's reply for no view, on the leaf.
         standIns: [
           () => (store.peek().opening === committedOpening ? shownView() : null),
+          () =>
+            pendingLeaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch()
+              ? leaf
+              : null,
         ],
       },
       latest: afterCommit,
@@ -1066,9 +1071,6 @@ export function createFloatingPanel({
     threads: {
       title: () => "Threads",
       quiet: () => true,
-      // It opens on its first thread, so Enter there opens a conversation whether or
-      // not Drafts stands over it.
-      at: ".lf-fp-thread",
       listed: inventoried,
     },
     thread: {
@@ -1086,7 +1088,6 @@ export function createFloatingPanel({
     versions: {
       title: () => "Versions",
       launcher: true,
-      at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
     },
     errors: {
@@ -1211,7 +1212,7 @@ export function createFloatingPanel({
     });
     if (place && next.trail.at(-2) === before) places.set(before, place);
     openLayer(host);
-    transition(before, { focus });
+    transition(before);
   }
   // Asking to write is asking for the field, so a folded panel unfolds, and the field
   // stands for the page again, with nothing open above it.
@@ -1235,7 +1236,7 @@ export function createFloatingPanel({
       registry.set(chromeRest, "row");
       store.dispatch({ _tag: "ClearRow" });
     });
-    transition(before, { focus: false });
+    transition(before);
   }
   // The page's field is asked for; the view lands in it where the field stands for the
   // page (panel-view.js, `PageFieldAsked`).
@@ -1269,8 +1270,6 @@ export function createFloatingPanel({
     const before = getTrail().at(-1);
     const after = getTrail().at(-2);
     const kept = place ?? (after && places.get(after)) ?? null;
-    const leaveReply = pendingLeaveReply;
-    pendingLeaveReply = null;
     // The thread the way back leaves, whose row it returns to where the user stood on
     // none.
     const left = threadOf(before, readAtom(threadStateAtom));
@@ -1280,14 +1279,13 @@ export function createFloatingPanel({
         ...entering({
           row: kept?.row ?? null,
           left: before ? panelRouteKey(before) : null,
-          leaf: Boolean(leaveReply?.()),
           rowTop: kept?.rowTop ?? null,
           scroll: kept?.scroll ?? null,
         }),
         stood: left?.key ?? null,
       },
     });
-    return transition(before, { focus: false });
+    return transition(before);
   }
   // A press that puts the view away, the leaf's or a door's, takes a user standing in
   // it back to the page, as Escape does (the `floating panel` rung), rather than
@@ -1348,10 +1346,7 @@ export function createFloatingPanel({
     readCorner,
     onRoomHeld: () => fitOpened(),
   });
-  function transition(
-    before: PanelRoute | null | undefined,
-    { focus = true }: { focus?: boolean } = {},
-  ) {
+  function transition(before: PanelRoute | null | undefined) {
     const after = getTrail().at(-1);
     const reading = [before, after].some((route) => route?.thread);
     const changed =
@@ -1360,7 +1355,6 @@ export function createFloatingPanel({
     // fade in as the card transitions to its new height.
     if (changed) extendViewMotion();
     const targetOpening = getOpening();
-    const intent = retainUserIntent();
     let deferred = changed && reading;
     const releaseDeferred = (play: boolean) => {
       if (!deferred) return;
@@ -1391,7 +1385,6 @@ export function createFloatingPanel({
           releaseDeferred(false);
           throw error;
         }
-        if (focus && after?.thread && intent()) focusThread(after, presented);
         if (deferred) {
           void Promise.resolve(presented).finally(() => releaseDeferred(true));
         }
@@ -1645,10 +1638,10 @@ export function createFloatingPanel({
 
   // ---------- the head and the controls: the view's name, and its presses ----------
   // Threads' own search, which its search button and `/` in Threads open: a fresh
-  // search the first time, and the one standing, words kept, after that.
+  // search the first time, and the one standing, words kept, after that. The view lands
+  // the user in its field (panel-view.js, `Found`).
   function findThreads() {
     if (store.dispatch({ _tag: "OpenThreadsSearch" }).changed) refit();
-    focusSearch();
   }
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
@@ -1776,7 +1769,7 @@ export function createFloatingPanel({
     Atom.batch(() => {
       registry.set(chromeRest, rest);
       store.dispatch({ _tag: "SetRest", rest });
-      transition(before, { focus: false });
+      transition(before);
     });
     if (inside) focusDestination(leaf, "return");
   }
@@ -1784,10 +1777,7 @@ export function createFloatingPanel({
   function afterCommit() {
     draws += 1;
     committedOpening = store.peek().opening;
-    const leaveReply = pendingLeaveReply;
     pendingLeaveReply = null;
-    if (leaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch())
-      focusDestination(leaf, "return");
     syncRoom();
     holdRoom({ fit: false });
     if (deferHeightCount === 0) playPendingHeight();
@@ -1973,7 +1963,7 @@ export function createFloatingPanel({
       if (place) places.set(parent, place);
     }
     openLayer(host);
-    return transition(parent, { focus: false });
+    return transition(parent);
   }
   // A thread the panel's own act opens here, as a page comment's send starts one or a
   // live sample's host shows one: the opening records it in the primary, the view draws

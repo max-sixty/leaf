@@ -468,7 +468,6 @@ export function createQueueController({
     toggleOpenItem(key);
     fitting = true;
     fitIntent = retainUserIntent();
-    return fitIntent;
   }
 
   // The open item still drawn by the current list, or null when it has left the list.

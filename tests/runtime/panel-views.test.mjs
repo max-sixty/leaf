@@ -554,6 +554,7 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     message: null,
     carried: [{ kind: "outlet", threadKey: "t-carry", messageKey: "m-2" }],
     canShow: true,
+    commentTarget: "cache-q",
     answered: false,
     answers: {
       kind: "choices",
@@ -597,6 +598,7 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     message: { threadKey: "t-2", messageKey: "m-1" },
     carried: [],
     canShow: false,
+    commentTarget: null,
     answered: true,
     answers: {
       kind: "answered",
@@ -655,6 +657,8 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
       });
       s.click(HtmlLocator.role("button", { name: "Discuss" }));
       s.emitted({ _tag: "PressedDiscuss", threadKey: "t-1" });
+      s.click(HtmlLocator.role("button", { name: "Comment" }));
+      s.emitted({ _tag: "PressedComment", key: "ob-1", target: "cache-q" });
       s.click(HtmlLocator.role("button", { name: "Show" }));
       s.emitted({ _tag: "PressedShow", key: "ob-1" });
       s.click(HtmlLocator.role("button", { name: "Undo" }));
@@ -739,6 +743,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
               message: null,
               carried: [],
               canShow: true,
+              commentTarget: null,
               answered: false,
               answers: { kind: "none" },
               discussThreadKey: null,
@@ -864,6 +869,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
     message: null,
     carried: [],
     canShow: false,
+    commentTarget: null,
     answered: false,
     answers: { kind: "choices", choices },
     discussThreadKey: null,

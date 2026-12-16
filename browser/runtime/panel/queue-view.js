@@ -243,6 +243,7 @@ const QueueItemProps = Schema.Struct({
   message: Schema.NullOr(MessageOutletProps),
   carried: Schema.Array(CarriedItemProps),
   canShow: Schema.Boolean,
+  commentTarget: Schema.NullOr(Schema.String),
   answered: Schema.Boolean,
   answers: ItemAnswersProps,
   discussThreadKey: Schema.NullOr(Schema.String),
@@ -286,6 +287,7 @@ export const QueueViewEvents = UiSchema.TaggedEnum({
   ToggledGroup: { key: Schema.String },
   ToggledItem: { key: Schema.String },
   PressedDiscuss: { threadKey: Schema.String },
+  PressedComment: { key: Schema.String, target: Schema.String },
   PressedShow: { key: Schema.String },
   PressedUndo: { key: Schema.String },
   PressedChoice: {
@@ -444,6 +446,22 @@ const workSummaryView =      (h             , summary                  ) => {
       summary.lastDone ? latestView(h, summary.lastDone) : null,
     );
 };
+
+const commentButton =      (
+  h             ,
+  key        ,
+  target        ,
+  onEvent           ,
+) =>
+  actionPress(
+    h,
+    "symbol",
+    "lf-fp-comment",
+    undefined,
+    { action: "comment", key: `comment:${key}` },
+    (press) =>
+      press.on("click", onEvent(QueueViewEvents.PressedComment({ key, target }))),
+  );
 
 const showButton =      (h             , key        , onEvent           ) =>
   actionPress(
@@ -713,6 +731,9 @@ const queueItemView =      (
   const discuss = item.discussThreadKey
     ? discussButton(h, item.discussThreadKey, onEvent)
     : null;
+  const comment = item.commentTarget
+    ? commentButton(h, item.key, item.commentTarget, onEvent)
+    : null;
   const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
     const parts                        = [];
@@ -763,6 +784,7 @@ const queueItemView =      (
             item.where
               ? h.span.class("lf-fp-on-place").children(drawInline(h, item.where))
               : null,
+            comment,
             show,
           ),
         rest,

@@ -248,7 +248,11 @@ import { createPanelStore,                   } from "./panel-state.js";
 import { contentTop, createBoxMotionController } from "./box-motion-controller.js";
 import { createMenuController } from "./menu-controller.js";
 import { createThreadsController } from "./threads-controller.js";
-import { createQueueController, tabLabel } from "./queue-controller.js";
+import {
+  createQueueController,
+
+  tabLabel,
+} from "./queue-controller.js";
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
@@ -399,6 +403,7 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
+
 export function createFloatingPanel({
   pageSearchOpen,
   searchPageText,
@@ -414,6 +419,7 @@ export function createFloatingPanel({
   resumeDraft,
   commentBox,
   messageCommands,
+  commentOnTarget,
 }                      ) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -1669,6 +1675,7 @@ export function createFloatingPanel({
     queueActions,
     withdraw,
     onMe,
+    commentOnTarget,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
     getOpenItem: (get = readAtom) => get(store.atom).openItem,

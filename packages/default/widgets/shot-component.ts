@@ -82,6 +82,8 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { ComposeThread } from "/runtime/threads.js";
+import { Commentable, commentMark } from "./comment-mark.js";
 import {
   asReadingRegion,
   Busy,
@@ -184,6 +186,7 @@ const Message = UiSchema.TaggedEnum({
   DividerRead: { position: Schema.Number },
   DividerPressed: {},
   SliderClicked: {},
+  PressedComment: {},
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
@@ -628,6 +631,12 @@ export const Shot = Html.component({
   props: ShotProps,
   model: ShotModel,
   message: Message,
+  reads: {
+    commentable: {
+      provider: Commentable,
+      select: (_model, props) => props.id ?? "",
+    },
+  },
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
   // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
@@ -732,6 +741,7 @@ export const Shot = Html.component({
         ),
       );
     },
+    PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h, model) => {
     // The options popover, named by an id no other shot gives its own.
@@ -852,7 +862,7 @@ export const Shot = Html.component({
         })
         .style(style)
         .children(
-          toolbar(h, model, shown, optionsId, geometry, h.props),
+          toolbar(h, model, shown, optionsId, geometry, h.props, h.reads.commentable),
           // The stage's own mount measures it, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
@@ -1054,6 +1064,7 @@ function toolbar(
   optionsId: string,
   geometry: ShotGeometry | null,
   props: Props,
+  commentable: boolean,
 ) {
   const metadata = metadataOf(shown, props);
   const stacked = model.view === "pair" && geometry?.layout === "stack";
@@ -1146,6 +1157,14 @@ function toolbar(
         render: (button, view) => button.children(views[view]),
       }),
       h.div.attrs(offer("div", "lf-shot-tools")).children(
+        commentMark(h, {
+          commentable,
+          exhibit: props.exhibit,
+          surface: props.surface,
+          role: "symbol",
+          className: "lf-shot-comment",
+          onPress: Message.PressedComment(),
+        }),
         actionPress(
           h,
           "symbol",

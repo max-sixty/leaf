@@ -16,7 +16,9 @@ import { retainUserIntent,                 } from "../dom/user-intent.js";
 
 import { inlineText } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
+import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { elementById } from "../readings/passages.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
 import {
@@ -24,7 +26,11 @@ import {
   obligationEndingWith,
 } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
-import { obligationsAtom, readObligations } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  obligationsAtom,
+  readObligations,
+} from "../records/obligations/place.js";
 import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
 import {
   messageReading,
@@ -33,7 +39,7 @@ import {
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep } from "../records/thread/workflow.js";
-import { runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/presence.js";
 import { clockTime } from "../lib/clock-time.js";
 import { planAtom, queuesAtom,             } from "../state/queue-api.js";
@@ -286,11 +292,13 @@ const walkedStop = (get           = readAtom) => {
 
 
 
+
 export function createQueueController({
   stage,
   queueActions,
   withdraw,
   onMe,
+  commentOnTarget,
   getQueueTab,
   selectQueueTab,
   getOpenItem,
@@ -568,6 +576,17 @@ export function createQueueController({
       case "PressedDiscuss":
         openRow(event.threadKey);
         return;
+      case "PressedComment": {
+        const route = getTop();
+        void queueActions.open(event.key).then((arrived) => {
+          if (!arrived || getTop() !== route) return;
+          const node = elementById(event.target);
+          const target = node ? aimTargetAt(node) : null;
+          close();
+          if (target) commentOnTarget(target);
+        });
+        return;
+      }
       case "PressedShow": {
         const route = getTop();
         void queueActions.open(event.key).then((arrived) => {
@@ -689,6 +708,17 @@ export function createQueueController({
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);
+    const commentPlace =
+      !offlineInteractive &&
+      card &&
+      list === "you" &&
+      canShow &&
+      record &&
+      record.thread === null &&
+      record.source.kind === "widget"
+        ? obligationPlace(record, obligations ?? get(obligationsAtom), null, get)
+        : null;
+    const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
     let answers                            = { kind: "none" };
     let discussHere = true;
     const ending =
@@ -805,6 +835,7 @@ export function createQueueController({
             },
       ),
       canShow,
+      commentTarget,
       answered,
       answers,
       discussThreadKey: discussHere && conversation ? conversation.key : null,

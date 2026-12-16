@@ -3274,3 +3274,166 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
     )
     for shape in ("element", "paragraph"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
+
+
+def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, serve):
+    """Bare-label `<lf-options across>` gives each option its intrinsic column share so
+    a longer recommended label fits on one line beside short options, while still
+    stacking all-or-nothing below `--lf-options-row-width` and keeping spanning cells
+    full width; titled cards laid `across` keep equal column widths."""
+    source = leaf_page(
+        "proportional options across",
+        '<div id="pane">'
+        '<lf-group id="bare-q" label="Disposition">'
+        '<h2 id="bare-h">Disposition</h2>'
+        '<lf-options id="bare" across closed>'
+        '<lf-option id="b-fix">Fix</lf-option>'
+        '<lf-option id="b-escalate" recommended>Escalate to engineering</lf-option>'
+        '<lf-option id="b-refund">Refund</lf-option>'
+        '<lf-option id="b-close">Close</lf-option>'
+        "</lf-options></lf-group>"
+        '<lf-group id="open-q" label="Actions">'
+        '<h2 id="open-h">Actions</h2>'
+        '<lf-options id="open" across multiple>'
+        '<lf-option id="o-fix">Fix</lf-option>'
+        '<lf-option id="o-escalate" recommended>Escalate to engineering</lf-option>'
+        '<lf-option id="o-refund">Refund</lf-option>'
+        '<lf-option id="o-close">Close</lf-option>'
+        "</lf-options></lf-group>"
+        '<lf-group id="cards-q" label="Approach">'
+        '<h2 id="cards-h">Approach</h2>'
+        '<lf-options id="cards" across closed>'
+        '<lf-option id="c-fix" label="Fix"><strong>Fix</strong> Patch it.</lf-option>'
+        '<lf-option id="c-escalate" label="Escalate to engineering" recommended>'
+        "<strong>Escalate to engineering</strong> Hand it to the owning team.</lf-option>"
+        '<lf-option id="c-close" label="Close"><strong>Close</strong> Resolve now.</lf-option>'
+        "</lf-options></lf-group>"
+        '<lf-group id="seven-q" label="Many">'
+        '<h2 id="seven-h">Many</h2>'
+        '<lf-options id="seven" across closed>'
+        + "".join(f'<lf-option id="s-{i}">Opt {i}</lf-option>' for i in range(1, 8))
+        + "</lf-options></lf-group>"
+        "</div>",
+        head="<style>#pane { width: 800px; max-width: 100%; }</style>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    read_group = """(id) => {
+      const group = document.getElementById(id);
+      const gr = group.getBoundingClientRect();
+      const gs = getComputedStyle(group);
+      const innerWidth = gr.width - parseFloat(gs.borderLeftWidth) - parseFloat(gs.borderRightWidth);
+      const opts = [...group.querySelectorAll(':scope > lf-option:not([data-lf-added])')].map((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        const text = el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild
+          ?? [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return {
+          id: el.id,
+          x: Math.round(r.x),
+          y: Math.round(r.y),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
+          radii: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius]
+            .map((v) => parseFloat(v)),
+        };
+      });
+      const spanning = [...group.querySelectorAll(':scope > lf-option[data-lf-added], :scope > [part~="cell"]')]
+        .map((el) => ({
+          tag: el.localName,
+          part: el.getAttribute('part'),
+          width: Math.round(el.getBoundingClientRect().width),
+          x: Math.round(el.getBoundingClientRect().x),
+        }));
+      return { width: Math.round(gr.width), innerWidth: Math.round(innerWidth), opts, spanning };
+    }"""
+
+    resized(page, 1280, 900)
+    bare = page.evaluate(read_group, "bare")
+    assert bare["width"] == pytest.approx(800, abs=2), bare
+    assert len({o["y"] for o in bare["opts"]}) == 1, bare
+    assert [o["x"] for o in bare["opts"]] == sorted({o["x"] for o in bare["opts"]}), (
+        bare
+    )
+    fix, escalate, refund, close = bare["opts"]
+    assert escalate["lines"] == 1, bare
+    assert escalate["height"] == pytest.approx(fix["height"], abs=1), bare
+    assert (
+        escalate["width"] > max(fix["width"], refund["width"], close["width"]) + 50
+    ), bare
+    # Joined corners in a row: first owns start corners, last owns end corners.
+    assert fix["radii"][0] > 0 and fix["radii"][3] > 0, fix
+    assert fix["radii"][1] == 0 and fix["radii"][2] == 0, fix
+    assert close["radii"][1] > 0 and close["radii"][2] > 0, close
+    assert close["radii"][0] == 0 and close["radii"][3] == 0, close
+
+    # Spanning cells (Another option, Done, and a long user-added option) stay full width
+    # and never disturb the authored options' column widths.
+    open_before = page.evaluate(read_group, "open")
+    assert len({o["y"] for o in open_before["opts"]}) == 1, open_before
+    assert open_before["opts"][1]["lines"] == 1, open_before
+    assert open_before["opts"][1]["width"] > open_before["opts"][0]["width"] + 50, (
+        open_before
+    )
+    for cell in open_before["spanning"]:
+        assert cell["width"] == pytest.approx(open_before["innerWidth"], abs=2), cell
+    field = text_field(
+        page.locator("#open .lf-another"), name="Another option", exact=True
+    )
+    write(
+        field,
+        "A long user-added option sentence that would exceed the row width if it sized the columns",
+    )
+    page.keyboard.press("Enter")
+    round_trip(page)
+    open_after = page.evaluate(read_group, "open")
+    assert len(open_after["spanning"]) == 3, open_after
+    for cell in open_after["spanning"]:
+        assert cell["width"] == pytest.approx(open_after["innerWidth"], abs=2), cell
+    assert [(o["x"], o["width"]) for o in open_after["opts"]] == [
+        (o["x"], o["width"]) for o in open_before["opts"]
+    ], (open_before, open_after)
+
+    # Titled cards laid across keep equal column widths.
+    cards = page.evaluate(read_group, "cards")
+    assert len({o["y"] for o in cards["opts"]}) == 1, cards
+    card_widths = [o["width"] for o in cards["opts"]]
+    assert max(card_widths) - min(card_widths) <= 2, cards
+
+    # Seven or more bare-label options always stack at full width without implicit columns.
+    seven = page.evaluate(read_group, "seven")
+    assert len({o["x"] for o in seven["opts"]}) == 1, seven
+    assert [o["y"] for o in seven["opts"]] == sorted({o["y"] for o in seven["opts"]}), (
+        seven
+    )
+    for opt in seven["opts"]:
+        assert opt["width"] == pytest.approx(seven["innerWidth"], abs=2), opt
+
+    # Below 44rem (~704px), all 4 bare-label options stack all-or-nothing into 1 column
+    # (at 600px, 3 of 4 would fit if columns wrapped piecemeal).
+    resized(page, 600, 900)
+    narrow_bare = page.evaluate(read_group, "bare")
+    assert len({o["x"] for o in narrow_bare["opts"]}) == 1, narrow_bare
+    assert [o["y"] for o in narrow_bare["opts"]] == sorted(
+        {o["y"] for o in narrow_bare["opts"]}
+    ), narrow_bare
+    for opt in narrow_bare["opts"]:
+        assert opt["width"] == pytest.approx(narrow_bare["innerWidth"], abs=2), opt
+    # Stacked corners: first owns top corners, last owns bottom corners.
+    first_radii = narrow_bare["opts"][0]["radii"]
+    last_radii = narrow_bare["opts"][-1]["radii"]
+    assert first_radii[0] == first_radii[1] > 0, first_radii
+    assert first_radii[2] == 0 and first_radii[3] == 0, first_radii
+    assert last_radii[0] == 0 and last_radii[1] == 0, last_radii
+    assert last_radii[2] == last_radii[3] > 0, last_radii
+
+    narrow_open = page.evaluate(read_group, "open")
+    assert len({o["x"] for o in narrow_open["opts"]}) == 1, narrow_open
+    for cell in narrow_open["spanning"]:
+        assert cell["width"] == pytest.approx(narrow_open["innerWidth"], abs=2), cell
+
+    narrow_cards = page.evaluate(read_group, "cards")
+    assert len({o["x"] for o in narrow_cards["opts"]}) == 1, narrow_cards

@@ -684,13 +684,20 @@ lf-option > [part~="mark"]:focus-visible {
    * and its arrival ring cut through the third card; and a card holding a picture
    * needs more than the 18rem a card of words does, which only the author sees.
    *
-   * Each column's floor chooses between the two. While the width holds every option at
-   * its minimum width (`--lf-options-cell-min`), the floor is one option's share of the
-   * width less its share of the gaps between cells (`--lf-option-count`), so all fit one
-   * row; otherwise it is the whole width, so each takes a row. The clamp's middle term
-   * multiplies the width's shortfall from that row by 999, which pushes it past one bound
-   * or the other. `auto-fit` keeps a column the spanning Add and Done cells stand in, so
-   * the count, not the cells, sets the floor.
+   * Titled cards share equal columns: each column's floor chooses between one card's
+   * share of the width less gaps (`--lf-option-count`) while every card gets at least
+   * `--lf-options-cell-min`, and 100% otherwise, with the shortfall multiplied by 999
+   * to push `clamp()` past one bound or the other. `auto-fit` keeps a column the
+   * spanning Add and Done cells stand in, so the count, not the cells, sets the floor.
+   *
+   * Bare-label options instead take proportional tracks (`repeat(k, minmax(0, auto))`,
+   * with `--lf-across-cols` tracking `k = 2..6` and `1` otherwise), so a longer option
+   * or `recommended` chip fits beside short labels while remaining space distributes to
+   * fill the row and long tokens still stay inside the box. Below
+   * `--lf-options-row-width`, `--lf-option-in-row` flips to 0 and each authored option
+   * spans all `k` tracks, stacking all-or-nothing with the same threshold corner
+   * rounding reads. Spanning cells (`[data-lf-added]`, Add, Done) contain their inline
+   * size so their words never widen or shift the authored row's tracks.
    *
    * The row holds the author's options. An option the user adds spans a row below
    * them, as the Add field it was typed in does, so it keeps that field's box and the
@@ -703,10 +710,8 @@ lf-option > [part~="mark"]:focus-visible {
   @scope (lf-options) {
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *) {
       --lf-option-count: 99;
+      --lf-across-cols: 1;
       --lf-options-cell-min: 11rem;
-      &:has(> lf-option:where([label])) {
-        --lf-options-cell-min: 14rem;
-      }
       --lf-options-row-width: calc(
         var(--lf-option-count) * (var(--lf-options-cell-min) + var(--lf-cell-gap)) -
           var(--lf-cell-gap)
@@ -716,41 +721,61 @@ lf-option > [part~="mark"]:focus-visible {
       }
       &:has(> lf-option:nth-of-type(2):not([data-lf-added])) {
         --lf-option-count: 2;
+        --lf-across-cols: 2;
       }
       &:has(> lf-option:nth-of-type(3):not([data-lf-added])) {
         --lf-option-count: 3;
+        --lf-across-cols: 3;
       }
       &:has(> lf-option:nth-of-type(4):not([data-lf-added])) {
         --lf-option-count: 4;
+        --lf-across-cols: 4;
       }
       &:has(> lf-option:nth-of-type(5):not([data-lf-added])) {
         --lf-option-count: 5;
+        --lf-across-cols: 5;
       }
       &:has(> lf-option:nth-of-type(6):not([data-lf-added])) {
         --lf-option-count: 6;
+        --lf-across-cols: 6;
       }
       &:has(> lf-option:nth-of-type(7):not([data-lf-added])) {
         --lf-option-count: 99;
+        --lf-across-cols: 1;
       }
       & > lf-option[data-lf-added] {
         grid-column: 1 / -1;
       }
-      grid-template-columns: repeat(
-        auto-fit,
-        minmax(
-          clamp(
-            (100% + var(--lf-cell-gap)) / var(--lf-option-count) - var(--lf-cell-gap),
-            (var(--lf-options-row-width) - 100%) * 999,
-            100%
-          ),
-          1fr
-        )
-      );
+      &:has(> lf-option:where([label])) {
+        --lf-options-cell-min: 14rem;
+        grid-template-columns: repeat(
+          auto-fit,
+          minmax(
+            clamp(
+              (100% + var(--lf-cell-gap)) / var(--lf-option-count) - var(--lf-cell-gap),
+              (var(--lf-options-row-width) - 100%) * 999,
+              100%
+            ),
+            1fr
+          )
+        );
+      }
+      &:not(:has(> lf-option:where([label]))) {
+        grid-template-columns: repeat(var(--lf-across-cols), minmax(0, auto));
+        & > lf-option:not([data-lf-added]) {
+          grid-column-end: span
+            calc(1 + (var(--lf-across-cols) - 1) * (1 - var(--lf-option-in-row)));
+        }
+        & > lf-option[data-lf-added],
+        & > [part~="cell"] {
+          contain: inline-size;
+        }
+      }
       max-inline-size: none;
     }
   }
   /* Whether each of the author's options sits in an `across` row rather than stacked,
-   * read by corner rounding and card chip alignment. */
+   * read by bare-label stacking, corner rounding, and card chip alignment. */
   @scope (lf-options) {
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *):has(
         > lf-option:nth-of-type(2):not([data-lf-added])

@@ -71,10 +71,10 @@ queues), entry summaries, grouping, and custom entry templates.
 A `layout-column` is ordinary block flow at the reading measure (`--lf-col`), positioned
 so its `--lf-wide` band is centered, leaving both margins available to breakouts; column
 blocks' margins collapse normally and floats stand beside the prose. `section`, `article`,
-`details`, `figure` and a widget declaring `flow` pass that breakout space to descendants
-at any depth unless they carry a Layout of their own, even when the page styles them as a
-grid. Other wrappers (`div`, lists, callouts) contain their children, so put a grid of
-your own on a `div`:
+`details`, and `figure` pass that breakout space to descendants at any depth unless they
+carry a Layout or `data-width` of their own, even when the page styles them as a grid.
+Widgets declaring `flow` do the same unless they carry a Layout. Other wrappers (`div`,
+lists, callouts) contain their children, so put a grid of your own on a `div`:
 
 ```html
 <main class="layout-column">
@@ -194,9 +194,11 @@ with the regions in its first view and the secondary material in another. When t
 is an asking widget such as a playground, make its question's `reading-role: group`
 element (such as `lf-group`; `authoring-on-me.md`, "On the page") the body.
 
-Aim to keep each region's evidence and decision reachable on a ~720px-tall laptop window.
-Stacked panes share the remaining height while the workspace is bounded and grow with
-content when it flows; each pane's body scrolls independently when long.
+Keep each region's primary evidence and active decision visible on a ~720px-tall laptop
+window (`authoring-on-me.md`, "On the page"). While the workspace fills the window, a
+workspace or pane `<footer>` stays pinned as long bodies scroll, stacked panes share the
+remaining height, and each pane's body scrolls independently; when it flows, panes grow
+with content.
 
 For a queue of items decided one at a time, make the body a side-list view set (such as
 `lf-tabs list="side"` with an `lf-tab` per item; see their registry entries for summaries
@@ -228,6 +230,10 @@ to the column's width), and space it with `margin-block`:
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
   boards, large drawings, or playgrounds).
 
+Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<details>`
+around an `available`-width child, because `data-width="wide"` on the wrapper stops
+breakout pass-through and caps the child at `wide`.
+
 Without a `data-width`, a `table` in the column or a flow widens to what its columns need
 and a `pre` to its longest line, up to `wide`, so neither needs `data-width="wide"`.
 `data-width="available"` lets a table keep the prose's start edge and widen toward the
@@ -239,11 +245,15 @@ A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 
-On a page whose content reaches the window's right edge, such as one laying out `main`
-with its own grid, `data-rail="right"` on `body` narrows the page to keep a rail for
-comment markers at that edge. `data-rail="none"` gives a column page's right margin to
-the page's own content. A workspace has no rail; comments there show as pins on their
-blocks.
+Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),
+comment and On Me markers sit as pins on their blocks when content reaches the right edge,
+leaving the full viewport width to the page. On `layout-column`, markers sit in the free
+right margin; a workspace has no rail and pins markers on their blocks.
+
+Reserve `data-rail="right"` on `body` for custom-layout prose or review pages that
+intentionally give up ~120px of viewport width for a dedicated right margin strip. Set
+`data-rail="none"` on `body` to give a column page's right margin to the page's own
+content instead.
 
 ## Page-owned annotations
 

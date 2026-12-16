@@ -494,10 +494,16 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
     assert {provider["label"] for provider in providers} == {
         "claude-code/head",
         "claude-code/html",
+        "judge/codex",
     }
     assert len({provider["id"] for provider in providers}) == 1
+    author_providers = [
+        provider
+        for provider in providers
+        if provider["label"].startswith("claude-code/")
+    ]
     records = []
-    for index, provider in enumerate(providers):
+    for index, provider in enumerate(author_providers):
         provider["config"]["model"] = f"recorded-model-{index}"
         records.append(
             {
@@ -512,7 +518,7 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
             }
         )
     monkeypatch.setitem(module.MODELS, "claude-code", "a-new-default")
-    head = next(p for p in providers if p["label"] == "claude-code/head")
+    head = next(p for p in author_providers if p["label"] == "claude-code/head")
     records.append(
         {
             "id": "authoring",
@@ -537,11 +543,13 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
     assert authoring_execution["author"] == {
         "harness": "claude-code",
         "model": head["config"]["model"],
+        "requested_model": head["config"]["model"],
+        "observed_model": None,
     }
     assert authoring_execution["kind"] == "authoring"
     assert authoring_execution["requested_viewports"] == ["desktop"]
     columns = reported["configuration"]
-    for index, provider in enumerate(providers):
+    for index, provider in enumerate(author_providers):
         execution = columns[provider["label"]][0]["execution_metadata"]
         assert execution["author"]["model"] == f"recorded-model-{index}"
         assert execution["kind"] == "workflow"
@@ -1752,3 +1760,512 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
         assert woken[-1]["result"] == "Handled."
     finally:
         child.raw.close()
+
+
+def test_reader_eval_follows_judge_selection_without_duplicating_authors(
+    tmp_path, monkeypatch
+):
+    """Judge-only `reader_eval` cases run once under the resolved screenshot judge
+    (`judge/<harness>`), accept `--harness codex` and `--harness all`, ignore
+    `--base`, and allow `--judge-harness` alone (with `--model` overriding the judge)."""
+    from leaf_dev import reader_eval, scenario_provider
+
+    login = tmp_path / "login"
+    login.mkdir()
+    (login / "auth.json").write_text("{}")
+    monkeypatch.setenv("CODEX_HOME", str(login))
+    reader_cases = module.select_cases(
+        ("dashboard/reader-seeded", "dashboard/reader-clean")
+    )
+
+    # `--harness codex` and `--harness all` with `--base` both run once on `judge/codex`.
+    for harnesses in (("codex",), arms.HARNESSES):
+        config = module.prepare(
+            reader_cases,
+            {"base": tmp_path / "base", "head": tmp_path / "head"},
+            tmp_path / f"scratch-{'-'.join(harnesses)}",
+            harnesses,
+            ("leaf",),
+            tmp_path / "samples",
+        )
+        assert [p["label"] for p in config["providers"]] == ["judge/codex"]
+        provider = config["providers"][0]["config"]
+        assert provider["harness"] is None
+        assert provider["model"] is None
+        assert provider["judge_harness"] == "codex"
+        assert provider["judge_model"] == arms.JUDGE_MODELS["codex"]
+        assert provider["payload"] == str(tmp_path / "head")
+        assert [t["providers"] for t in config["tests"]] == [
+            ["judge/codex"],
+            ["judge/codex"],
+        ]
+
+    # `--harness antigravity` routes to `judge/antigravity`; `--judge-harness` overrides.
+    agy = module.prepare(
+        reader_cases,
+        {"head": tmp_path / "head"},
+        tmp_path / "scratch-agy",
+        ("antigravity",),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    assert [p["label"] for p in agy["providers"]] == ["judge/antigravity"]
+    assert (
+        agy["providers"][0]["config"]["judge_model"] == arms.JUDGE_MODELS["antigravity"]
+    )
+
+    override = module.prepare(
+        reader_cases,
+        {"head": tmp_path / "head"},
+        tmp_path / "scratch-cc",
+        ("codex",),
+        ("leaf",),
+        tmp_path / "samples",
+        judge_harness="claude-code",
+    )
+    assert [p["label"] for p in override["providers"]] == ["judge/claude-code"]
+
+    # CLI accepts `--judge-harness` alone on judge-only cases and passes `--model` to
+    # the judge; mixed or author-only selections still require `--harness`.
+    promptfoo = tmp_path / "promptfoo"
+    promptfoo.write_text("#!/bin/sh\nexit 0\n")
+    promptfoo.chmod(0o755)
+    built_refs: list[str | None] = []
+
+    def build_arm(ref, destination, *, paths=arms.PAYLOAD):
+        built_refs.append(ref)
+        (destination / "skills" / "leaf").mkdir(parents=True)
+        return "0123456789abcdef"
+
+    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setattr(arms, "build_arm", build_arm)
+    monkeypatch.setattr(arms, "ensure_typescript", lambda root: None)
+
+    missing = CliRunner().invoke(
+        module.eval, ["document", "dashboard/reader-clean", "--judge-harness", "codex"]
+    )
+    assert missing.exit_code != 0 and "Missing option '--harness'" in missing.output
+
+    judge_only = CliRunner().invoke(
+        module.eval,
+        [
+            "dashboard/reader-seeded",
+            "dashboard/reader-clean",
+            "--judge-harness",
+            "antigravity",
+            "--model",
+            "gemini-4-neon-xhigh",
+            "--base",
+            "HEAD",
+        ],
+    )
+    assert judge_only.exit_code == 0, judge_only.output
+    assert built_refs == [None]
+    saved_cfg = json.loads(
+        next((tmp_path / "runs").glob("*/promptfooconfig.json")).read_text()
+    )
+    assert [p["label"] for p in saved_cfg["providers"]] == ["judge/antigravity"]
+    assert saved_cfg["providers"][0]["config"]["judge_model"] == "gemini-4-neon-xhigh"
+    for test in saved_cfg["tests"]:
+        (rubric,) = (a for a in test["assert"] if a["type"].endswith("agent-rubric"))
+        assert rubric["provider"]["config"]["model"] == "gemini-4-neon-xhigh"
+
+    # `scenario_provider` invokes `reader_eval.execute_scenario` without `harness`.
+    called: list[dict] = []
+
+    def stub_reader(case, payload, work, *, shots, condition="leaf"):
+        called.append({"case": case, "condition": condition, "shots": shots})
+        return {"output": "ok", "metadata": {"checks": {"completed": True}}}
+
+    monkeypatch.setattr(reader_eval, "execute_scenario", stub_reader)
+    response = scenario_provider.call_api(
+        "dashboard/reader-clean",
+        {"config": saved_cfg["providers"][0]["config"]},
+        {"test": saved_cfg["tests"][0]},
+    )
+    assert response["output"] == "ok" and len(called) == 1
+
+
+def test_definition_cache_avoids_reparsing_and_isolates_mutations():
+    """`definition()` parses each workflow YAML once and returns fresh copies so
+    callers mutating catalog entries cannot poison cached definitions."""
+    from leaf_dev import eval_cases
+
+    eval_cases._load_definition.cache_clear()
+    first = module.catalog()
+    after_first = eval_cases._load_definition.cache_info()
+    second = module.catalog()
+    after_second = eval_cases._load_definition.cache_info()
+    assert after_first.misses <= 10
+    assert after_first.hits > after_first.misses
+    assert after_second.misses == after_first.misses
+    assert after_second.hits > after_first.hits
+    assert first == second
+
+    first["dashboard/reader-clean"]["assert"].append(
+        {"type": "contains", "value": "mutated"}
+    )
+    doc = eval_cases.definition("reader_eval")
+    doc["cases"]["clean"]["assert"].clear()
+    fresh = module.catalog()
+    assert (
+        fresh["dashboard/reader-clean"]["assert"]
+        == second["dashboard/reader-clean"]["assert"]
+    )
+    assert len(eval_cases.definition("reader_eval")["cases"]["clean"]["assert"]) == 1
+
+
+def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path):
+    """`eval_records` and `report` prefer recorded observed models over provider
+    pins, mark fixed-answer controls and judge calibrations without false author
+    models, and retain `not-llm-rubric` / `not-agent-rubric` verdicts."""
+    from leaf_dev.commands.eval import report as eval_report
+
+    run = tmp_path / "website-and-reader"
+    run.mkdir()
+    providers = [
+        {
+            "id": "file://scenario_provider.py",
+            "label": "codex/head",
+            "config": {
+                "harness": "codex",
+                "model": "gpt-6.2-sol",
+                "condition": "leaf",
+                "viewports": ["desktop"],
+            },
+        },
+        {
+            "id": "file://scenario_provider.py",
+            "label": "judge/antigravity",
+            "config": {
+                "harness": None,
+                "model": None,
+                "judge_harness": "antigravity",
+                "judge_model": "gemini-4-neon-high",
+                "condition": "leaf",
+                "viewports": ["desktop"],
+            },
+        },
+    ]
+    results = [
+        # Hosted website reply where provider config requested Sol but adapter ran Luna.
+        {
+            "id": "hosted-luna",
+            "provider": {"id": "file://scenario_provider.py", "label": "codex/head"},
+            "testCase": {
+                "description": "Hosted website replies",
+                "metadata": {
+                    "case": "website-replies",
+                    "executor": "leaf_dev.website_eval",
+                    "condition": "leaf",
+                },
+            },
+            "response": {
+                "output": json.dumps({"model": "gpt-6-luna", "turns": []}),
+                "metadata": {
+                    "model": "gpt-6-luna",
+                    "checks": {"completed": True, "replied": True},
+                    "work": str(run / "samples" / "sample-luna"),
+                },
+            },
+            "gradingResult": {
+                "componentResults": [
+                    {
+                        "pass": True,
+                        "reason": "Answers both parts.",
+                        "assertion": {
+                            "type": "llm-rubric",
+                            "metric": "answers-user",
+                            "value": "Pass only if answered.",
+                        },
+                    }
+                ]
+            },
+        },
+        # Fixed-answer control with negated text rubric; provider generation was skipped.
+        {
+            "id": "control-internal",
+            "provider": {"id": "file://scenario_provider.py", "label": "codex/head"},
+            "testCase": {
+                "description": "Hosted website replies",
+                "providerOutput": '{"turns":[],"progress":[{"text":"My assignment..."}]}',
+                "metadata": {
+                    "case": "website-replies/grader-internal",
+                    "executor": "leaf_dev.website_eval",
+                    "condition": "leaf",
+                },
+            },
+            "response": {
+                "output": '{"turns":[],"progress":[{"text":"My assignment..."}]}',
+            },
+            "gradingResult": {
+                "componentResults": [
+                    {
+                        "pass": True,
+                        "reason": "Rejected internal assignment phrasing.",
+                        "assertion": {
+                            "type": "not-llm-rubric",
+                            "metric": "opening-addresses-user",
+                            "value": "Reject internal planning.",
+                        },
+                    }
+                ]
+            },
+        },
+        # Judge-only reader calibration with negated screenshot rubric.
+        {
+            "id": "reader-seeded",
+            "provider": {
+                "id": "file://scenario_provider.py",
+                "label": "judge/antigravity",
+            },
+            "testCase": {
+                "description": "Release rollout dashboard",
+                "vars": {"prompt": "dashboard/reader-seeded"},
+                "metadata": {
+                    "case": "dashboard/reader-seeded",
+                    "executor": "leaf_dev.reader_eval",
+                    "condition": "leaf",
+                },
+            },
+            "response": {
+                "output": "<request>triage</request>",
+                "metadata": {
+                    "checks": {"completed": True},
+                    "work": str(run / "samples" / "sample-reader"),
+                },
+            },
+            "gradingResult": {
+                "componentResults": [
+                    {
+                        "pass": True,
+                        "reason": "8 does not equal 7.",
+                        "assertion": {
+                            "type": "not-agent-rubric",
+                            "metric": "count-defect-detected",
+                            "value": "Pass only if total equals cards.",
+                        },
+                    }
+                ]
+            },
+        },
+    ]
+    (run / "results.json").write_text(
+        json.dumps(
+            {"config": {"providers": providers}, "results": {"results": results}}
+        )
+    )
+
+    found = run_samples((run,))
+    hosted = found["website-replies"]["codex/head"][0]
+    control = found["website-replies/grader-internal"]["codex/head"][0]
+    reader = found["dashboard/reader-seeded"]["judge/antigravity"][0]
+
+    assert hosted["execution_metadata"]["author"] == {
+        "harness": "codex",
+        "model": "gpt-6-luna",
+        "requested_model": "gpt-6.2-sol",
+        "observed_model": "gpt-6-luna",
+    }
+    assert control["execution_metadata"]["kind"] == "control"
+    assert control["execution_metadata"]["author"] is None
+    assert reader["execution_metadata"]["kind"] == "judge"
+    assert reader["execution_metadata"]["author"] is None
+    assert reader["execution_metadata"]["judge"] == {
+        "harness": "antigravity",
+        "model": "gemini-4-neon-high",
+    }
+
+    assert eval_report.grade_summary(control) == "Opening addresses user: passed"
+    assert eval_report.grade_summary(reader) == "Count defect detected: passed"
+    assert len(eval_report.quality_results(control)) == 1
+    assert len(eval_report.quality_results(reader)) == 1
+
+    table = eval_report.overview(found)
+    assert "gpt-6-luna (requested gpt-6.2-sol)" in table
+    assert "Fixed-answer control" in table
+    assert "Judge calibration · gemini-4-neon-high" in table
+    assert "No individual assessment" not in table
+
+    # Comparison sections also render negated rubrics with an explicit rejection label.
+    reader["diagnostics"] = {
+        "condition": "leaf",
+        "comparison": {
+            "brief": "triage",
+            "phases": {"": "1"},
+            "widths": {},
+        },
+        "phases": {},
+    }
+    section = eval_report.sample_section(
+        tmp_path / "report", reader, "judge/antigravity", None
+    )
+    assert "Criterion (expects rejection):" in section
+    assert "Judge calibration · gemini-4-neon-high." in section
+
+    # Regrading a run with controls/judges recovers its harness without crashing on author=None.
+    regrade_scratch = tmp_path / "regrade-scratch"
+    regrade_scratch.mkdir()
+    regraded = module.saved_config(
+        (run,),
+        ("dashboard/reader-seeded",),
+        None,
+        tmp_path / "regrade-out",
+        regrade_scratch,
+    )
+    assert (
+        regraded["defaultTest"]["options"]["provider"]["config"]["model"]
+        == arms.JUDGE_MODELS["antigravity"]
+    )
+
+
+def test_prepare_reports_excluded_and_skipped_cases_before_spending(tmp_path, capsys):
+    """Harness and condition exclusions print selected and excluded addresses grouped
+    by restriction, and all-excluded selections report those reasons in the error."""
+    selected = module.select_cases(("document", "website-replies", "turn-end-check"))
+
+    module.prepare(
+        selected,
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch-agy",
+        ("antigravity",),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    out = capsys.readouterr().out
+    assert "selected (1): document" in out
+    assert "excluded (harnesses: claude-code): turn-end-check" in out
+    assert "excluded (harnesses: codex): website-replies" in out
+
+    module.prepare(
+        selected,
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch-mixed",
+        ("claude-code", "antigravity"),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    mixed_out = capsys.readouterr().out
+    assert "selected (2): document, turn-end-check" in mixed_out
+    assert (
+        "skipped on antigravity (harnesses: claude-code): turn-end-check" in mixed_out
+    )
+    assert "excluded (harnesses: codex): website-replies" in mixed_out
+
+    # Nothing extra is printed when every selected case matches every requested harness.
+    module.prepare(
+        module.select_cases(("document",)),
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch-clean",
+        ("antigravity",),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    assert capsys.readouterr().out == ""
+
+    with pytest.raises(click.BadParameter) as failure:
+        module.prepare(
+            module.select_cases(("website-replies", "turn-end-check")),
+            {"head": tmp_path / "arm"},
+            tmp_path / "scratch-none",
+            ("antigravity",),
+            ("leaf",),
+            tmp_path / "samples",
+        )
+    message = str(failure.value)
+    assert "excluded (harnesses: claude-code): turn-end-check" in message
+    assert "excluded (harnesses: codex): website-replies" in message
+
+
+def test_local_login_evals_scrub_all_ambient_api_keys(tmp_path, monkeypatch):
+    """`arms.scrub_api_keys` is shared by `eval run` and `website_eval`, scrubbing
+    every ambient provider API key (including `GEMINI_API_KEY`)."""
+    from contextlib import contextmanager
+
+    from leaf_dev import website_eval
+
+    for key in (*arms.API_KEY_VARIABLES, "CLAUDE_CONFIG_DIR", "VIRTUAL_ENV"):
+        monkeypatch.setenv(key, f"ambient-{key}")
+
+    original = {key: "secret" for key in arms.API_KEY_VARIABLES} | {"KEEP": "yes"}
+    scrubbed = arms.scrub_api_keys(original, "EXTRA")
+    assert scrubbed == {"KEEP": "yes"}
+    assert set(original) == {*arms.API_KEY_VARIABLES, "KEEP"}
+
+    # Verify `eval run` strips every API key and CLAUDE_CONFIG_DIR before Promptfoo.
+    seen_env = tmp_path / "promptfoo-env.json"
+    promptfoo = tmp_path / "promptfoo"
+    promptfoo.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os\n"
+        f"open({str(seen_env)!r}, 'w').write(json.dumps(dict(os.environ)))\n"
+    )
+    promptfoo.chmod(0o755)
+    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setattr(
+        arms,
+        "build_arm",
+        lambda ref, dest, *, paths=arms.PAYLOAD: (
+            (dest / "skills" / "leaf").mkdir(parents=True) or "0123456789abcdef"
+        ),
+    )
+    monkeypatch.setattr(arms, "ensure_typescript", lambda root: None)
+    ran = CliRunner().invoke(module.eval, ["--harness", "codex", "patch-review"])
+    assert ran.exit_code == 0, ran.output
+    promptfoo_env = json.loads(seen_env.read_text())
+    for key in (*arms.API_KEY_VARIABLES, "CLAUDE_CONFIG_DIR"):
+        assert key not in promptfoo_env
+
+    # Verify `website_eval` uses the same scrubber (including GEMINI_API_KEY).
+    captured_envs: list[dict[str, str]] = []
+    payload = tmp_path / "payload"
+    (payload / "worker").mkdir(parents=True)
+    (payload / "worker" / "codex-config.toml").write_text("")
+    work = tmp_path / "work"
+    work.mkdir()
+
+    @contextmanager
+    def fake_serving(*args, **kwargs):
+        yield "http://127.0.0.1:1234/?t=test"
+
+    class FakePopen:
+        returncode = 0
+
+        def __init__(self, args, *, env, **kwargs):
+            captured_envs.append(env)
+            (work / "result.json").write_text(
+                json.dumps({"output": "{}", "metadata": {"checks": {}}})
+            )
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def communicate(self, *args, **kwargs):
+            return ("", "")
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(website_eval, "build_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(website_eval, "codex_home", lambda dest, *args, **kwargs: dest)
+    monkeypatch.setattr(website_eval, "codex_program", lambda: Path("/usr/bin/true"))
+    monkeypatch.setattr(
+        website_eval,
+        "install_codex_plugin",
+        lambda *args, env, **kwargs: captured_envs.append(env),
+    )
+    monkeypatch.setattr(website_eval, "serving", fake_serving)
+    monkeypatch.setattr(website_eval.subprocess, "Popen", FakePopen)
+
+    website_eval.execute_scenario("question", payload, work)
+    assert len(captured_envs) == 2
+    for env in captured_envs:
+        for key in (*arms.API_KEY_VARIABLES, "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
+            assert key not in env

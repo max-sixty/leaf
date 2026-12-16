@@ -1,6 +1,6 @@
 # Leaf evals
 
-Each `evals/<task>/case.yaml` is a Promptfoo test that runs on Claude Code, Codex and Antigravity.
+Each `evals/<task>/case.yaml` is a Promptfoo test. Most cases run on Claude Code, Codex and Antigravity; a few pin one harness in `metadata.harnesses` for harness-specific hooks (`fork_eval`) or hosted adapters (`website_eval`), and judge-only calibrations (`reader_eval`) run once under the run's screenshot judge (`judge/<harness>`).
 `leaf-dev eval run` builds the Leaf arms, turns the selected cases into a Promptfoo
 config, and runs `promptfoo eval`; Promptfoo does the rest.
 
@@ -40,13 +40,19 @@ pnpm run eval:view
   with no default. Author models use `MODELS` in `dev/leaf_dev/arms.py`; judging uses the
   separate `JUDGE_MODELS` pins. Runs on `--harness antigravity` alone default their text,
   screenshot, live and simulated-user agents to Antigravity; mixed runs use one shared
-  judge and simulated-user instrument across all columns. `--judge-harness HARNESS`
+  judge and simulated-user instrument across all columns. When `--harness` or `--condition`
+  filters out any matched case, `leaf-dev eval run` prints both the selected cases and the
+  excluded or skipped ones grouped by their restriction before running Promptfoo.
+  Judge-only calibrations (`reader_eval`) follow the run's screenshot judge
+  (`judge/<harness>`) rather than author `--harness` or `--base`, so they run once per
+  judge even under `--harness all`, and accept `--judge-harness` without `--harness`
+  (with `--model` overriding the judge model). `--judge-harness HARNESS`
   overrides the judge harness on any run or `--from` regrade (for example
   `--from RUN --judge pair --judge-harness antigravity --model gemini-4-neon-xhigh`, or
   `--judge-harness codex` to cross-check with `JUDGE_MODELS["codex"]`). The
   hill-climbing playbook owns judge selection. `--model MODEL` overrides the author model
-  (or the judge model when passed with `--from`), for example
-  `--harness claude-code --model claude-fable-5-2` or
+  (or the judge model when passed with `--from` or a judge-only `--judge-harness` run),
+  for example `--harness claude-code --model claude-fable-5-2` or
   `--from RUN --judge discovery --model gpt-6.2-sol`.
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
@@ -255,7 +261,11 @@ run whose link is gone, so removing a worktree removes its runs.
 Each result's `provider.label` joins `config.providers[].label`; provider ids alone
 are shared by multiple arms and models. That provider's `config` records the
 requested author `model`, `harness`, `condition`, runtime `payload` and selected
-`viewports`. Reports read these saved values, never the current model pins. A copied
+`viewports`. When an executor records the model that actually answered in
+`response.metadata.model` (as hosted `website_eval` does), reports attribute the sample
+to that observed model while keeping the requested model alongside it; fixed-answer
+controls (`providerOutput`) and judge-only calibrations (`reader_eval`) carry no author
+model. Reports read these saved values, never the current model pins. A copied
 or recovered run index retains the provider configurations its results name.
 
 The result's `testCase.metadata` distinguishes `authoring` from an `executor` workflow.

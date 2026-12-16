@@ -100,8 +100,8 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     """Every thread gets a title without asking the agent for `--title` on `thread
     reply`. Where nothing titled a user's thread earlier (as on an unclaimed page),
     an `--ephemeral` progress reply leaves it untitled, while a substantive answer
-    stamps a deterministic fallback title from the opening comment or anchored quote
-    fitted to `title_limit()`. Passing `--title` on `thread reply` is rejected, and
+    stamps a deterministic fallback title from the opening comment or anchored quote.
+    Passing `--title` on `thread reply` is rejected, and
     failure receipts leave an untitled thread untitled."""
 
     def titles() -> dict:

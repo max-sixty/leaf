@@ -513,7 +513,6 @@ class SourceDocument:
                     "parent": parent.tag
                     if isinstance(parent, turbohtml.Element)
                     else None,
-                    "direct": [],
                     "children": [],
                     "data_bodies": 0,
                     "non_body_children": [],
@@ -546,14 +545,12 @@ class SourceDocument:
         for child in element.children:
             if isinstance(child, turbohtml.Element):
                 record["children"].append(child.tag)
-                record["direct"].append(child.tag)
                 if is_data_body_element(child):
                     record["data_bodies"] += 1
                 else:
                     record["non_body_children"].append(child.tag)
             elif isinstance(child, turbohtml.Text) and child.data.strip():
                 record["text"] = True
-                record["direct"].append("#text")
         if (body := pre_body(element)) is not None:
             record["body"] = body
 
@@ -742,9 +739,6 @@ class Authoring:
         # but the kernel's idioms (`AUTHORED_CLASSES`). The prefix reserves names the
         # runtime may coin later, without another list.
         self.reserved_markers = []
-        # (tag, line, name) per `language-…` class, the name a block of code gives its
-        # language (syntax-tokens.js, `codeLanguage`).
-        self.code_languages = []
         # The same parse retains ordinary HTML, exact text, and construction locations
         # for inspection. Widget validation keeps its specialized index; content is one
         # tree, with no reconstructed HTML or parent objects.
@@ -914,11 +908,6 @@ class Authoring:
         )
         if markers:
             self.reserved_markers.append((tag, line, markers))
-        self.code_languages += [
-            (tag, line, name.removeprefix("language-"))
-            for name in (attrs.get("class") or "").split()
-            if name.startswith("language-") and name != "language-"
-        ]
         references = [
             (name, value[start:end])
             for name, value in attrs.items()
@@ -933,9 +922,6 @@ class Authoring:
             path, _suffix = resolved
             if path.startswith(f"/{MEDIA_DIR}/"):
                 self.media_refs.add(path)
-
-        if tag == "noscript":
-            self.errors.append(Finding("noscript", "<noscript>", {"line": line}))
 
     def _note_aim(self, element, attrs: dict, line: int) -> None:
         """Record a pointable block with no id of its own (`bare_blocks`). On the way

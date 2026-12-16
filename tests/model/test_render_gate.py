@@ -90,17 +90,6 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
             ],
             "covered": [],
             "labels": {"threshold_px": 10, "drawings": drawings},
-            "broken": [
-                {
-                    "code": "broken-name",
-                    "at": "<table id=n>",
-                    "place": {"id": "n", "steps": []},
-                    "count": 1,
-                    "names": ["x-awaits"],
-                }
-            ]
-            if width >= 1200
-            else [],
             "squeezed": [
                 {
                     "code": "squeezed-table",
@@ -138,7 +127,6 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
     )
     squeezed = render_gate_readings.squeezed_advice(readings)
     assert [(f.code, f.at, f.widths, f.severity) for f in squeezed] == [
-        ("broken-name", "<table id=n>", (1200, 1920), "advice"),
         ("squeezed-table", "<table id=u>", (520, 560), "advice"),
         ("squeezed-table", "<table id=t>", (360, 400), "advice"),
     ]
@@ -260,13 +248,19 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
         Finding("no-such-code")
     # A refusing code's words end with the guarantee its declaration names: input
     # a check refuses, or a page the browser's check fails. Only such a code refuses.
-    tiny = Finding("tiny-boxes", values={"boxes": [{"at": "<lf-x>"}]})
-    assert (tiny.severity, str(tiny)) == (
+    unmarkable = Finding("unmarkable", "<div id=ghost>", {"w": 40, "h": 18})
+    assert (unmarkable.severity, str(unmarkable)) == (
         "error",
-        'widgets rendered with no usable size: [{"at": "<lf-x>"}] (fails the check so'
-        " that the user sees the page's widgets and scripts work as written)",
+        "<div id=ghost> shows 40x18px of words, but neither it nor anything inside it"
+        " draws a box; put the words in an element that takes a box (fails the check so"
+        " that each comment marks and reaches the element or part it anchors to)",
     )
-    assert tiny.said == 'widgets rendered with no usable size: [{"at": "<lf-x>"}]'
+    assert unmarkable.said == (
+        "<div id=ghost> shows 40x18px of words, but neither it nor anything inside it"
+        " draws a box; put the words in an element that takes a box"
+    )
+    tiny = Finding("tiny-boxes", values={"boxes": [{"at": "<lf-x>"}]})
+    assert tiny.severity == "advice"
     duplicate = Finding("duplicate-ids", values={"ids": ["a"]})
     assert str(duplicate).endswith(
         "(refused so that each id names one element for comments and commands to reach)"

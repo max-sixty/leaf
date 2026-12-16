@@ -1,5 +1,4 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { colourableAs, colouredAs, inPage } from "/runtime/check-api.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
 import { labelWords } from "/runtime/lib/words.js";
@@ -418,22 +417,6 @@ export function unreadSyntax() {
     }
   }
   return [...found.values()];
-}
-
-// The page's own code blocks that declare a language Leaf colours and go uncoloured,
-// since no reading face reaches them (readings/syntax.js), as on a page that selects no theme.
-// Nothing else says so: the block reads as text, and its author learns only from the
-// render, while a reader can take the plain block for a broken one. It is advice,
-// since a page of its own design may leave its code the colour of its ink. A widget's
-// own tree is held out, since its sheet decides how its code reads.
-export function uncolouredCode() {
-  return [...document.querySelectorAll("pre > code[class]")]
-    .filter((code) => inPage(code) && colourableAs(code) && !colouredAs(code))
-    .map((code) => ({
-      code: "uncoloured-code",
-      at: at(code),
-      language: colourableAs(code),
-    }));
 }
 
 // The smallest size the drawing idiom sets its labels at, in viewBox units

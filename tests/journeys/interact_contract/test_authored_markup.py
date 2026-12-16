@@ -1,6 +1,5 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-import pytest
 from interact_support import (
     PAGE,
     PAGE_GROUP,
@@ -73,45 +72,6 @@ def test_check_advises_an_allocation_leaf_ignores_where_it_stands(page_dir):
         ("<main>", "data-width", "content", "advice"),
         ("<lf-tabs id=page-tabs>", "data-width", "flow", "advice"),
     ]
-
-
-@pytest.mark.parametrize(
-    "items,advised",
-    [
-        ("<section id=open-items>{}</section>", True),
-        ("<section id=open-items hidden=until-found>{}</section>", True),
-        ("<section id=open-items hidden>{}</section>", False),
-        ("<dialog id=open-items open>{}</dialog>", False),
-    ],
-)
-def test_check_advises_a_workspace_to_keep_one_body(page_dir, items, advised):
-    """A workspace's bodies share the window's height evenly, so a list written between
-    its header and its regions halves them and leaves blank space under its own lines,
-    with nothing out of reach for the render check to see. A body that takes no room
-    takes no share, as a script, a dialog or one the page hides does, while one hidden
-    until found keeps its box."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<main>",
-            '<main class="layout-workspace"><header><h1>Plan</h1></header>'
-            + items.format("<ul><li>Merge it</li></ul>")
-            + "<script>void 0</script>",
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    tag = items[1 : items.index(" ")]
-    assert [
-        (f.at, f.values["line"], f.values["bodies"], f.severity)
-        for f in found(findings, "workspace-bodies")
-    ] == [
-        (
-            "<main>",
-            7,
-            [f"<{tag} id=open-items>", "<lf-group id=plan-questions>"],
-            "advice",
-        )
-    ] * advised
 
 
 def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_dir):

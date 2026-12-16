@@ -1,10 +1,8 @@
 """Shared structural and authored-markup validation rules."""
 
-import json
 from collections import Counter
 
 from leaf.base.findings import Finding, element_at
-from leaf.base.schema import ASSETS
 from leaf.source.passages import markdown_dialect
 from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
@@ -33,45 +31,6 @@ def reserved_marker_errors(parser) -> list[Finding]:
     return [
         Finding("reserved-markers", element_at(tag), {"line": line, "markers": markers})
         for tag, line, markers in parser.authoring.reserved_markers
-    ]
-
-
-# Each name a `language-…` class may give a language Leaf colours, mapped to its
-# grammar: each grammar's name and Shiki's aliases for it, which build/vendor.mjs writes
-# into the library's table as one line of JSON (`syntaxLanguageNames`), and
-# syntax-tokens.js reads a class by.
-_NAMES_LINE = "export const syntaxLanguageNames = "
-COLOURED_LANGUAGES: dict[str, str] = next(
-    json.loads(line.removeprefix(_NAMES_LINE).removesuffix(";"))
-    for line in (ASSETS / "runtime" / "lib" / "syntax-languages.js")
-    .read_text(encoding="utf-8")
-    .splitlines()
-    if line.startswith(_NAMES_LINE)
-)
-# The language a formula's LaTeX is written in, as GitHub's and remark-math's Markdown
-# name it: the browser typesets a `<code>` naming it rather than colouring it
-# (runtime/readings/formulas.js), and leaves a widget naming it uncoloured.
-FORMULA_LANGUAGE = "math"
-
-
-def language_advice(parser) -> list[Finding]:
-    """Each `language-…` class, on any element, naming a language Leaf neither colours
-    nor typesets, so its code stays the colour of its ink. Advice, not a gate: the name
-    may be a misspelling, which nothing else on the page says, or a language Leaf has
-    no grammar for, which the class still names truly to any other reader."""
-    return [
-        Finding(
-            "uncoloured-language",
-            element_at(tag),
-            {
-                "line": line,
-                "language": name,
-                "names": sorted(set(COLOURED_LANGUAGES.values())),
-            },
-        )
-        for tag, line, name in parser.authoring.code_languages
-        if name not in COLOURED_LANGUAGES
-        and (name != FORMULA_LANGUAGE or tag != "code")
     ]
 
 
@@ -134,12 +93,11 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
 
 def markup_advice(parser) -> list[Finding]:
     """The advice any authored markup takes that reads only the markup
-    (`instances.markup_findings`): a class naming a language Leaf doesn't colour
-    (`language_advice`) and Markdown an HTML element shows as typed
+    (`instances.markup_findings`): Markdown an HTML element shows as typed
     (`markdown_advice`). Which blocks a comment can aim at (`unpointable_blocks`)
     and where an allocation holds (`instances.inert_allocation_advice`) are a
     page's alone."""
-    return [*language_advice(parser), *markdown_advice(parser)]
+    return markdown_advice(parser)
 
 
 def id_errors(parser) -> list[Finding]:
@@ -212,8 +170,8 @@ def repair_errors(parser: SourceDocument) -> list[Finding]:
 
 
 def structure_errors(parser: SourceDocument) -> list[Finding]:
-    """The parser's complaints about the markup: an unnamed sample, a `<noscript>`,
-    and its repairs (`repair_errors`)."""
+    """The parser's complaints about the markup: an unnamed sample and its repairs
+    (`repair_errors`)."""
     return [*parser.authoring.errors, *repair_errors(parser)]
 
 

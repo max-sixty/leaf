@@ -74,12 +74,11 @@ schema, which Claude Code and Pi are told at the end of the system prompt
 (`inference.base.answering`). The request runs beside the agent's work and never delays
 it.
 
-The title is fitted to one line and the title limit (`fit_title`), and written
-as the session that holds the page's claim, and only while the thread is still
-untitled (`name_untitled`), so a name written first stands. When inference fails
-or no inference harness can answer, Leaf falls back to a deterministic title
-from the opening message's words or anchored quote (`fallback_title`) and still
-reports model failures to the caller's `record`.
+The title is collapsed to one line and written as the session that holds the page's
+claim, and only while the thread is still untitled (`name_untitled`), so a name
+written first stands. When inference fails or no inference harness can answer, Leaf
+falls back to a deterministic excerpt from the opening message's words or anchored
+quote (`fallback_title`) and still reports model failures to the caller's `record`.
 """
 
 import threading
@@ -98,8 +97,7 @@ from leaf.log.interaction_log import append_interactions
 from leaf.log.thread_context import thread_names
 from leaf.records.event_contracts import append_admitted
 from leaf.records.transaction import PageTransaction
-from leaf.source.passages import fitted
-from leaf.source.registry.kernel import title_limit
+from leaf.source.passages import collapse, fitted
 from leaf.source.revision_artifact import active_enclosing
 
 INSTRUCTIONS = (
@@ -138,9 +136,9 @@ _IN_FLIGHT: set[tuple[Path, str]] = set()
 _IN_FLIGHT_LOCK = threading.Lock()
 
 
-def fit_title(words: str) -> str:
-    """`words` as a thread title, fitted to `title_limit`."""
-    return fitted(words, title_limit())
+# Maximum characters taken from an opening message or quote when falling back
+# without model title inference (`fallback_title`).
+FALLBACK_TITLE_CHARS = 80
 
 
 def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
@@ -170,13 +168,13 @@ def name_untitled(page, thread: str, title: str, identity: dict) -> dict | None:
 
 def fallback_title(thread: dict) -> str | None:
     """Deterministic title for `thread` derived from its opening message's first words
-    or anchored quote, fitted to `title_limit()`. None when the thread has neither."""
+    or anchored quote. None when the thread has neither."""
     opening = next((m for m in spoken_turns(thread) if m.get("text")), None)
     for raw in (
         opening["text"] if opening is not None else None,
         (thread["root"].get("anchor") or {}).get("quote"),
     ):
-        if raw and (title := fit_title(raw)):
+        if raw and (title := fitted(raw, FALLBACK_TITLE_CHARS)):
             return title
     return None
 
@@ -234,15 +232,14 @@ def title_generator(infer: Callable[..., dict]) -> Generate:
 
 
 def write_title(page_dir: Path, thread: str, title: str, session_id: str) -> bool:
-    """Name `thread` `title`, fitted to a title (`fit_title`), as the page's
-    claimant, unless it has a name or another claimant; whether the name was
-    written."""
+    """Name `thread` `title` on one line as the page's claimant, unless it has a name
+    or another claimant; whether the name was written."""
     with PageTransaction(page_dir) as page:
         claim = page.active_claim
         if claim is None or claim["id"] != session_id:
             return False
         identity = {"agent": claim["agent"], "session": claim["id"]}
-        return name_untitled(page, thread, fit_title(title), identity) is not None
+        return name_untitled(page, thread, collapse(title), identity) is not None
 
 
 def _safe_fallback(page_dir: Path, thread_id: str, session_id: str) -> None:

@@ -683,7 +683,8 @@ def progress_completions(thread: dict) -> dict[str, dict]:
     after waits for the agent's next message that is more than a step, so a step said
     below the user's message leaves the one above it standing. So the thread holds at
     most one step it hasn't superseded between two of the user's messages, its newest,
-    and a step never moves the user's message by ending above it. The turn that wrote a step can end it too, which the log doesn't say
+    and a step never moves the user's message by ending above it. Ending its start or
+    session generation can end a step too, which the log doesn't say
     (`served_state.thread.progress_ends`)."""
     pending = None
     spoken_after: list[str] = []

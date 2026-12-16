@@ -15,12 +15,12 @@ they need for their next move? Check the result against the original request
 and evidence, including after changing a default.
 
 Inspect the captures in `browser.screens` at the sizes and colour schemes the
-check tried. Desktop and phone captures cover up to eight screens down; the
-widest window and alternate colour scheme take one top screen, and arrangement
-breakpoints up to three widths, so check the end of a longer page yourself.
-Follow navigation by pointer and keyboard on desktop and check it on a phone.
-For On Me items, review the first eight `m` stops against `authoring-on-me.md`,
-"On the page".
+check tried. Desktop and phone captures cover up to eight screens down, so
+check the end of a longer page yourself. The widest window and alternate
+colour scheme take one top screen, and arrangement breakpoints capture up to
+three widths. Follow navigation by pointer and keyboard on desktop and check
+it on a phone. For On Me items, review the first eight `m` stops against
+`authoring-on-me.md`, "On the page".
 
 Keep test gestures out of the user’s log. For recorded actions, use `leaf
 page init` with the same packages in a fresh directory, copy the authored

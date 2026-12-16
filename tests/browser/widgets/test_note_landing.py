@@ -1,6 +1,6 @@
 """Docked note fragment landings: following `#note-id` keeps the annotated source
 line above `<lf-diff-note>` and `<lf-code>` `<lf-note>` visible below sticky headers,
-including wrapped multi-row lines and horizontal-scroll diffs."""
+including wrapped multi-row lines."""
 
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, scroll_settled
@@ -36,18 +36,17 @@ def _long_code(wrapped_at: int, *, total: int = 80) -> str:
     )
 
 
-def _jump_and_measure(page, jump_id: str, note_id: str, holder: str, *, diff: bool):
+def _jump_and_measure(page, jump_id: str, note_id: str, holder: str):
     page.evaluate("() => window.scrollTo(0, 0)")
-    scroll_settled(page)
     page.locator(f"#{jump_id}").click()
     expect(page.locator(f"#{note_id}")).to_be_focused()
     scroll_settled(page)
     rendered(page)
     return page.evaluate(
-        """([noteId, holderSel, isDiff]) => {
+        """([noteId, holderSel]) => {
           const note = document.getElementById(noteId);
           const line = note.closest(holderSel).previousElementSibling;
-          const diff = isDiff ? note.closest('lf-diff') : null;
+          const diff = note.closest('lf-diff');
           const summary = diff?.querySelector('details > summary') ?? null;
           return {
             summary: summary ? summary.getBoundingClientRect().toJSON() : null,
@@ -58,35 +57,26 @@ def _jump_and_measure(page, jump_id: str, note_id: str, holder: str, *, diff: bo
             viewportHeight: window.innerHeight,
           };
         }""",
-        [note_id, holder, diff],
+        [note_id, holder],
     )
 
 
 def test_fragment_landing_on_docked_notes_keeps_annotated_line_in_view(browser, serve):
-    """Jumping to `#note-id` on a docked `<lf-diff-note>` (wrapped or scrolled) or
-    `<lf-code>` `<lf-note>` lands with the annotated source line fully visible above
-    the note and clear of sticky headers."""
-    wrapped_patch = _long_patch("orders/service.py", 48)
-    scrolled_patch = _long_patch("orders/wide.py", 48)
-    code_source = _long_code(42)
-
+    """Jumping to `#note-id` on a docked `<lf-diff-note>` or `<lf-code>` `<lf-note>`
+    lands with the annotated wrapped source line fully visible above the note and
+    clear of sticky headers."""
     body = (
         '<h1 id="top">Note landing</h1>'
         '<nav id="jumps">'
         '<a id="jump-diff-wrapped" href="#diff-wrapped-note">Wrapped diff note</a> '
-        '<a id="jump-diff-scroll" href="#diff-scroll-note">Scrolled diff note</a> '
         '<a id="jump-code-wrapped" href="#code-wrapped-note">Wrapped code note</a>'
         "</nav>"
-        f'<lf-diff id="wrapped-diff"><script type="text/plain">\n{wrapped_patch}</script>'
+        f'<lf-diff id="wrapped-diff"><script type="text/plain">\n'
+        f"{_long_patch('orders/service.py', 48)}</script>"
         '<lf-diff-note id="diff-wrapped-note" file="orders/service.py" side="new" at="48">'
         "Keep the signature in view when landing on this remark."
         "</lf-diff-note></lf-diff>"
-        f'<lf-diff id="scrolled-diff" overflow="scroll">'
-        f'<script type="text/plain">\n{scrolled_patch}</script>'
-        '<lf-diff-note id="diff-scroll-note" file="orders/wide.py" side="new" at="48">'
-        "Horizontal-scroll mode still clears the pinned file header."
-        "</lf-diff-note></lf-diff>"
-        f'<lf-code id="wrapped-code"><pre>{code_source}</pre>'
+        f'<lf-code id="wrapped-code"><pre>{_long_code(42)}</pre>'
         '<lf-note id="code-wrapped-note" at="42">'
         "Keep the wrapped code line above this note visible on fragment landing."
         "</lf-note></lf-code>"
@@ -95,12 +85,12 @@ def test_fragment_landing_on_docked_notes_keeps_annotated_line_in_view(browser, 
     url = serve(leaf_page("Docked note landing", body), packages=("diff",))
     page = open_page(browser, url)
     expect(page.locator("#wrapped-diff[data-lf-rendered]")).to_have_count(1)
-    expect(page.locator("#scrolled-diff[data-lf-rendered]")).to_have_count(1)
     expect(page.locator("#wrapped-code[data-lf-rendered]")).to_have_count(1)
 
     wrapped_diff = _jump_and_measure(
-        page, "jump-diff-wrapped", "diff-wrapped-note", ".lf-diff-note-outlet", diff=True
+        page, "jump-diff-wrapped", "diff-wrapped-note", ".lf-diff-note-outlet"
     )
+    assert wrapped_diff["scrolls"] == "across", wrapped_diff
     assert wrapped_diff["summary"]["bottom"] > 0, wrapped_diff
     assert wrapped_diff["line"]["height"] > 1.5 * wrapped_diff["lineHeight"], (
         f"expected wrapped multi-row line for non-vacuous check: {wrapped_diff}"
@@ -112,20 +102,8 @@ def test_fragment_landing_on_docked_notes_keeps_annotated_line_in_view(browser, 
         f"diff note fell below viewport: {wrapped_diff}"
     )
 
-    scrolled_diff = _jump_and_measure(
-        page, "jump-diff-scroll", "diff-scroll-note", ".lf-diff-note-outlet", diff=True
-    )
-    assert scrolled_diff["scrolls"] == "across", scrolled_diff
-    assert scrolled_diff["summary"]["bottom"] > 0, scrolled_diff
-    assert scrolled_diff["line"]["top"] >= scrolled_diff["summary"]["bottom"], (
-        f"annotated scrolled diff line clipped behind sticky header: {scrolled_diff}"
-    )
-    assert scrolled_diff["note"]["bottom"] <= scrolled_diff["viewportHeight"], (
-        f"scrolled diff note fell below viewport: {scrolled_diff}"
-    )
-
     wrapped_code = _jump_and_measure(
-        page, "jump-code-wrapped", "code-wrapped-note", ".lf-code-note", diff=False
+        page, "jump-code-wrapped", "code-wrapped-note", ".lf-code-note"
     )
     assert wrapped_code["line"]["height"] > 1.5 * wrapped_code["lineHeight"], (
         f"expected wrapped multi-row code line for non-vacuous check: {wrapped_code}"

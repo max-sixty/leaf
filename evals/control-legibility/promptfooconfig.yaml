@@ -1,8 +1,9 @@
-# What does each control in a view do, to someone who has only seen it? README.md
-# says how to capture the views this reads (`tests.json`) and run it.
+# Do first-time users read Leaf's real controls in place as what they do, and can they
+# locate the right control on an unannotated screen? README.md says how to capture the
+# views (`views.py`) and run it.
 description: Control legibility
 prompts:
-  - "{{context}}"
+  - "{{mode}}: {{context}}"
 providers:
   - id: file://provider.mjs
 defaultTest:

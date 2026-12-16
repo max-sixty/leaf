@@ -1063,6 +1063,9 @@ function createApplication({
 
   return {
     layer,
+    // The margin's chrome the overlay draws (annotations/margin-chrome.js), which needs
+    // the services `layer` provides.
+    marginChrome: overlay?.chrome ?? null,
     post,
     withdraw: undo.withdraw,
     overlay,

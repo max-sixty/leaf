@@ -233,10 +233,14 @@ async function boot() {
 
     const baseAndEnv = Context.merge(coreContext, envContext);
     const app = mountApplication({ initialDocument, annotationRenderer });
-    const appWithSeats = Layer.mergeAll(
+    const withSeats = Layer.mergeAll(
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
+    // The margin's chrome draws threads, and so the widgets their messages hold.
+    const appWithSeats = app.marginChrome
+      ? app.marginChrome.pipe(Layer.provideMerge(withSeats))
+      : withSeats;
     const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );

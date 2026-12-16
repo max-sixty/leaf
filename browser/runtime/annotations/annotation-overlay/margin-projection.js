@@ -77,7 +77,7 @@ import {
 } from "./margin-place.js";
 import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import { onPageModeEnter } from "../../dom/page-modes.js";
-import { windowHoldsCard } from "../../readings/content-layout.js";
+import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
@@ -320,6 +320,7 @@ export function createMarginProjection({
     openPageThread,
     openInPanel,
     onClose: closedPreview,
+    dismiss: () => closePreview(landOnEntry),
     drawn,
     opening,
   });
@@ -979,9 +980,6 @@ export function createMarginProjection({
       document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
   }
 
-  // Whether the window held cards when the margin last drew (`renderNow`), which a card
-  // standing for a thread reads through `marginDrawn` (`standsCard`).
-  let cardRoom = windowHoldsCard();
   function renderNow(nextInventory                  ) {
     // Layout reads and prior-card snapshot before this render removes dead hosts or mutates DOM.
     const room = windowHoldsCard();
@@ -1178,7 +1176,6 @@ export function createMarginProjection({
     // and `MarginCard` never observe a transient `null` across row moves or Resolve.
     Atom.batch(() => {
       inventoryAtom.set(nextInventory);
-      cardRoom = room;
       invalidate(marginDrawn);
       if (!prevIntent || card.preparing()) return;
       const decision = decideCardTransition({
@@ -1221,19 +1218,11 @@ export function createMarginProjection({
           return;
         case "stay":
         case "advance":
-          card.setIntent(
-            decision.intent,
-            decision.kind === "stay"
-              ? {
-                  resetPlacement: decision.resetPlacement,
-                  clearHeightCap: decision.moved,
-                }
-              : undefined,
-          );
+          card.setIntent(decision.intent);
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
-            if (decision.landing === "card") card.focusThread();
+            if (decision.landing === "card") card.landOnThread();
             else if (decision.landing === "opener") {
               const opener = card.opener(readAtom);
               if (opener) focusDestination(opener, "return");
@@ -1681,9 +1670,8 @@ export function createMarginProjection({
   // in the floating panel keeps it there. The reading of where the open thread is drawn
   // reads it through `get` (records/thread/destination.js, `drawnAtom`).
   const standsCard = (get          , key        ) => {
-    get(marginDrawn);
-    if (!cardRoom || designModeActive(get)) return false;
-    const found = findThreadEntry(get(inventoryAtom.atom), key);
+    if (!windowHoldsCardWith(get) || designModeActive(get)) return false;
+    const found = findThreadEntry(get(inventory.atom).entries, key);
     if (!found) return false;
     if (card.placeFor(get) === key) return true;
     const target = targetFor(found.entry);
@@ -1715,7 +1703,7 @@ export function createMarginProjection({
 
       = {},
   ) {
-    const found = findThreadEntry(pageInventory(), resolvedThreadId(id));
+    const found = findThreadEntry(inventory.read(), resolvedThreadId(id));
     if (!found || designModeActive()) return null;
     const { entry, choice, item } = found;
     const marker = unfold ? null : shownEntryControl(entry);
@@ -2105,7 +2093,6 @@ export function createMarginProjection({
       if (!keepsView && previewOpen()) closePreview();
     });
     mountMarginLayer(toolbar, nav);
-    card.mount(() => closePreview(landOnEntry));
     let onMarker                     = null;
     documentRuntime.registry.subscribe(focusedMarker, (row) => {
       for (const marker of [onMarker, row]) {
@@ -2157,6 +2144,9 @@ export function createMarginProjection({
     mapFocusTarget: (entry       ) => hosts.get(entry.key)?.marker ?? null,
     targetFor,
     paint: renderNow,
+    // The margin's chrome, its thread card, which the document's root draws
+    // (annotations/margin-chrome.js).
+    chrome: card.chrome,
     flushLayout: flushMarginLayout,
     scheduleThreadPreviewPosition: card.schedulePosition,
     marginTargetAt,

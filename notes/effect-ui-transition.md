@@ -201,11 +201,12 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     the same reading. It deleted `followReading`, the trail's stored thread level, the
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
   - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
-    carried message draws as a part of its thread (`records/thread/message-part.ts`,
-    `MessagePart`, the contract's home) in the queue view, acting by the thread's
-    commands (`partCommands`), and the On Me list measures each thread's news once
+    carried message draws once as a part of its thread (`records/thread/message-part.ts`,
+    `MessagePart`, the contract's home) in the queue view, every part acting by one set
+    of commands (`partCommands`), and the On Me list measures each thread's news once
     across every part it draws (`MeasureParts`, the parts place, with the one movement
-    test `partsMove` the primary reader shares). A primary reader measures only the
+    test `partsMove` the primary reader shares), showing what a thread holds as it takes
+    up a thread or a new message of one. A primary reader measures only the
     threads its outlets offer or it draws. It deleted `ChromeOutlets`, `chromeParts`,
     On Me's empty outlets and their reports, `seatOnItems`/`presentQueue`,
     `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'

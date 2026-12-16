@@ -965,15 +965,24 @@ def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
     the answer: taking up a message of a thread it draws shows what the thread holds,
     as taking up a thread does."""
     url = serve(LONG_PAGE)
-    asked = panel_comment(
-        serve.page_dir, "Which build should ship?", author="agent", obligation=True
-    )
+    root = panel_comment(serve.page_dir, "Ship the release notes today.")
+    asked = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": root,
+            "responds": root,
+            "revision": 1,
+            "text": "Which build should ship?",
+            "obligation": True,
+        },
+    )["id"]
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
-    item = page.locator(
-        ".lf-fp-on-item", has=page.locator(f'[data-lf-part-of="{asked}"]')
-    )
-    expect(item.locator(".lf-msg")).to_have_count(1)
+    item = page.locator(".lf-fp-on-item", has_text="Ship the release notes today.")
+    expect(item.locator(".lf-msg", has_text="Which build should ship?")).to_be_visible()
     answer = append_carried_log_record(
         serve.page_dir,
         {
@@ -994,14 +1003,12 @@ def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
             "parent": answer,
             "responds": answer,
             "revision": 1,
-            "text": "Friday's build is signed. Which should ship?",
+            "text": "Which build ships, then?",
             "obligation": [f"message:{asked}"],
         },
     )
     told(page)
-    expect(
-        page.locator(".lf-fp-on-item .lf-msg", has_text="Friday's build is signed")
-    ).to_be_visible()
+    expect(item.locator(".lf-msg", has_text="Which build ships, then?")).to_be_visible()
 
 
 def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, serve):

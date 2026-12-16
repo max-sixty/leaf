@@ -1163,6 +1163,9 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       const preview = playground.querySelector('.notification-stage');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
+      // `named` is an Inline: a string, or an array when the words hold markup.
+      const text = (inline) => typeof inline === 'string' ? inline
+        : inline.map((node) => typeof node === 'string' ? node : text(node.children)).join('');
       const railBox = playground.querySelector('.lf-playground-controls').getBoundingClientRect();
       const controlsBox = controls.getBoundingClientRect();
       const previewBox = preview.getBoundingClientRect();
@@ -1187,7 +1190,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         controlsSize: [controls.clientHeight, controls.scrollHeight],
         pageScrolls: document.scrollingElement.scrollHeight > innerHeight,
         obligationDisplay: getComputedStyle(document.querySelector('#notification-ask')).display,
-        authoredWords: leaf.named(leaf.readAtom, playground).includes('Concurrent release events'),
+        authoredWords: text(leaf.named(leaf.readAtom, playground)).includes('Concurrent release events'),
         spokenWords: leaf.says(leaf.readAtom, playground).includes('Concurrent release events'),
       };
     }"""

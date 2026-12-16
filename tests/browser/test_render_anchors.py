@@ -66,6 +66,7 @@ from render_harness import (
     comparison_view,
     consume_browser_errors,
     dwelt,
+    expect_design_mode,
     expect_open_threads,
     expect_panel_says,
     hold_selection,
@@ -3228,8 +3229,8 @@ def test_a_press_on_a_mark_opens_the_thread_under_the_point(browser, serve):
 
     From two doors, they would disagree. The hover hit-tests the pointer record the
     runtime keeps, and a click reading its own clientX and clientY — a `click` is a
-    legacy mouse event, so those arrive rounded to a whole pixel, while markAt measures
-    against getClientRects, whose edges are floats — would, within a pixel of a mark's
+    legacy mouse event, so those arrive rounded to a whole pixel, while the mark's hit
+    test measures against getClientRects, whose edges are floats — would, within a pixel of a mark's
     edge, answer a different thread: a quote lights up under the hand and the press on
     it opens the neighbour's thread.
 
@@ -3402,6 +3403,28 @@ def test_taking_words_inside_a_mark_keeps_them_and_a_press_still_opens_the_threa
         f"the 💬 is about {pending_text(page)!r} rather than the words that were taken"
     )
 
+    page.mouse.click(*mark_point(page, "lf-mark"))
+    opened = thread_a_press_opened(page)
+    assert opened and "About the retry." in opened, opened
+
+
+def test_a_press_on_marked_words_in_design_mode_comments_on_their_block(browser, serve):
+    """Design mode changes what a plain click on the page means, marked words included:
+    a press on them comments on the block they stand in and opens no thread. Once the
+    mode ends, the same press opens the thread, so the two never both answer one press."""
+    page = mark_the_first_sentence(browser, serve)
+    resized(page, 1920, 900)
+    page.keyboard.press("l")
+    expect_design_mode(page)
+    page.mouse.click(*mark_point(page, "lf-mark"))
+    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator("#lf-composer-quote")).to_contain_text("design")
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+
+    page.keyboard.press("Escape")
+    page.keyboard.press("l")
+    expect_design_mode(page, on=False)
     page.mouse.click(*mark_point(page, "lf-mark"))
     opened = thread_a_press_opened(page)
     assert opened and "About the retry." in opened, opened

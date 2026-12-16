@@ -7,11 +7,11 @@ Someone choosing a typeface could try each face on their own words at the
 size they’ll print them. Someone checking a service all day needs to spot
 the one thing that changed without hunting for it each time.
 
-Give that experience the best space on the page. A title, an introduction
-and navigation each take room the reader could use for the work itself.
-Choose type, colour, spacing and tone that belong to the subject. A draft
-or screenshot can tell you exactly what the page must hold while leaving
-its whole design open.
+Give that experience the best space on the page. Keep titles, introductions,
+callouts, and navigation compact so the first screen on desktop shows the
+main finding, visual, comparison, or decision controls. Choose type,
+colour, spacing and tone that belong to the subject. A draft or screenshot can
+tell you exactly what the page must hold while leaving its whole design open.
 
 ## Show the subject
 
@@ -88,11 +88,14 @@ are `--lf-serif`, `--lf-sans` and `--lf-mono`. The vocabulary lists the
 available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
-On `main`, `layout-column` gives a document a reading measure with room
-for wide figures. `layout-workspace` keeps a header and footer visible
-while regions scroll independently. You can also write your own layout.
-Leaf’s panel floats over the foot of the window and reserves no space.
-See `page-layout.md` for geometry and styling controls.
+On `main`, `layout-column` suits prose-led documents with a reading measure and
+room for wide figures; `layout-workspace` suits dashboards and tools with
+independently scrolling regions and a pinned header and footer. You can also
+omit a Layout and write your own wider layout, or stay on `layout-column` and
+give wide comparisons, charts, or diagrams `data-width="available"`
+(`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
+the window and reserves no space. See `page-layout.md` for geometry and styling
+controls.
 
 ## Markup
 

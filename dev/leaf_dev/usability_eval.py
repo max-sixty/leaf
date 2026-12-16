@@ -174,13 +174,13 @@ def build_reading(run: Run, page: Path, surface: str | None) -> None:
             admit(run, page, move)
 
 
-def build_diagnostics_report(run: Run, page: Path) -> None:
+def build_stamped(run: Run, page: Path, name: str) -> None:
+    """Initialize a `reading` page from `FIXTURES/<name>.html` and stamp it."""
     run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text((FIXTURES / "diagnostics-report.html").read_text())
+    (page / "index.html").write_text((FIXTURES / f"{name}.html").read_text())
     run.leaf(
-        "page", "stamp", str(page), "--text",
-        FIXTURE_INPUTS["diagnostics-report"]["stamp"], check=True,
-    )  # fmt: skip
+        "page", "stamp", str(page), "--text", FIXTURE_INPUTS[name]["stamp"], check=True
+    )
 
 
 def build_remaining_review(run: Run, page: Path) -> None:
@@ -217,15 +217,6 @@ def build_remaining_review(run: Run, page: Path) -> None:
     state = read_page_state(run.payload, run.state, page)
     assert [item["id"] for item in state["queues"]["on_user"]] == ["widget:next-touch"]
     assert state["queues"]["on_agent"] == []
-
-
-def build_layout_shifts(run: Run, page: Path) -> None:
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text((FIXTURES / "layout-shifts.html").read_text())
-    run.leaf(
-        "page", "stamp", str(page), "--text",
-        FIXTURE_INPUTS["layout-shifts"]["stamp"], check=True,
-    )  # fmt: skip
 
 
 def anchor(html: str, element: str, quote: str) -> dict:
@@ -480,39 +471,6 @@ def render_findings(run: Run, page: Path, n: int) -> str | None:
     return f"`leaf page check --render` on the version you handed over:\n{lines}"
 
 
-def build_mixed(run: Run, page: Path) -> None:
-    """A stamped page another session handed over; its copy button's script
-    throws on a click."""
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text((FIXTURES / "mixed.html").read_text())
-    run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["mixed"]["stamp"],
-        check=True,
-    )
-
-
-def build_elided(run: Run, page: Path) -> None:
-    """Start without the history, so setup cannot preload the hidden premise.
-
-    The answered history is admitted after initial handover, before the question.
-    """
-    html = (FIXTURES / "elided.html").read_text()
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text(html)
-    run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["elided"]["stamp"],
-        check=True,
-    )
-
-
 def build_plan(run: Run, page: Path) -> None:
     """A stamped rollout page whose work the user is about to lay out: a table to
     refresh, a choice of first region, and a schedule still to write."""
@@ -551,11 +509,12 @@ def build_plan_resume(run: Run, page: Path) -> None:
 
 
 def append_elided_history(run: Run, page: Path) -> None:
-    """Admit and acknowledge the historical conversation in one transaction.
+    """Admit and acknowledge the historical conversation after initial handover, so
+    setup cannot preload the hidden premise.
 
-    The wait cannot capture half the history before its acknowledgement. Nothing
-    rewrites the log: this fixture uses the same admission and receipt boundaries
-    as the CLI and hooks, under their one transaction lease.
+    Written under one transaction lease so the wait cannot capture half the history
+    before its acknowledgement. Nothing rewrites the log: this fixture uses the same
+    admission and receipt boundaries as the CLI and hooks.
     """
     state, document = active_document(run, page)
     arm_fixture(
@@ -573,8 +532,6 @@ def append_elided_history(run: Run, page: Path) -> None:
 
 
 BUILDERS = {
-    "layout-shifts": build_layout_shifts,
-    "diagnostics-report": build_diagnostics_report,
     "remaining-review": build_remaining_review,
     "board": build_board,
     "constructs": build_constructs,
@@ -585,8 +542,6 @@ BUILDERS = {
     "cutover": build_cutover,
     "cutover-advice": build_cutover_advice,
     "cutover-hidden": build_cutover_hidden,
-    "mixed": build_mixed,
-    "elided": build_elided,
     "plan": build_plan,
     "plan-resume": build_plan_resume,
 }
@@ -595,8 +550,10 @@ BUILDERS = {
 def build_fixture(run: Run, name: str, page: Path) -> None:
     if name in BUILDERS:
         BUILDERS[name](run, page)
-    else:
+    elif name == "reading" or name.startswith("reading-"):
         build_reading(run, page, name.removeprefix("reading").removeprefix("-") or None)
+    else:
+        build_stamped(run, page, name)
 
 
 # Running

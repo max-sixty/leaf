@@ -664,7 +664,6 @@ lf-playground[controls="rail"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
-    align-content: start;
     gap: var(--lf-sp-3);
     scrollbar-gutter: stable;
   }
@@ -680,9 +679,6 @@ lf-playground[controls="rail"] {
       inline-size: 100%;
       gap: var(--lf-sp-1);
     }
-    :where(:scope > label:has(> input[type="checkbox"])) {
-      justify-self: start;
-    }
     :where(:scope input:not([type="checkbox"], [type="radio"])),
     :where(:scope select),
     :where(:scope textarea) {
@@ -694,7 +690,6 @@ lf-playground[controls="rail"] {
   lf-playground > .lf-playground-controls > footer.lf-playground-actions {
     display: grid;
     grid-template-columns: auto auto 1fr;
-    align-items: center;
     gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
 
     & > .lf-playground-submit {
@@ -702,26 +697,20 @@ lf-playground[controls="rail"] {
       grid-row: 1;
       inline-size: 100%;
       margin-inline-start: 0;
-      padding-inline: calc(var(--lf-key-badge-size) + var(--lf-sp-2) + var(--lf-sp-1));
+
+      &:has(> .lf-key-badge:not(:empty)) {
+        padding-inline: calc(
+          var(--lf-key-badge-size) + var(--lf-sp-2) + var(--lf-sp-1)
+        );
+      }
 
       & > .lf-key-badge {
-        top: 0;
-        bottom: 0;
+        inset-block: 0;
         left: auto;
         inset-inline-end: var(--lf-sp-2);
         translate: none;
         margin: auto 0;
       }
-    }
-
-    & > .lf-playground-reset {
-      grid-column: 1;
-      grid-row: 2;
-    }
-
-    & > .lf-playground-reveal {
-      grid-column: 2;
-      grid-row: 2;
     }
 
     & > .lf-playground-unavailable {

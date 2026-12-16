@@ -3148,10 +3148,8 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
 
 
 def test_an_obligation_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk lights the digit a widget draws on its answer's control, on that
-    control's corner and over no other control. In the notification playground at
-    1024px its Create button wraps under Reset and Copy, 8px below them, so a digit
-    standing above the button's corner would cover theirs."""
+    """The walk lights the digit a widget draws on its answer's control, touching that
+    control and covering no neighbouring button."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 1024, 768)
     digit = page.locator('[data-lf-key-for="playground.choose"]')

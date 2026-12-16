@@ -74,6 +74,10 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
+import { CommentNotes } from "./annotations/comment-notes.js";
+import { ShelfRelations } from "./features/details-shelf.js";
+
+import {                 VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -358,6 +362,8 @@ export const ChromeRoot = Html.component({
         LinkPreview(h, {}),
         WordsPreview(h, {}),
         CommentMarks(h, {}),
+        CommentNotes(h, {}),
+        VisualActions(h, {}),
       ),
 });
 
@@ -487,6 +493,7 @@ const LeafDocument = Html.component({
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    ShelfRelations,
     ReadingPlace,
   ],
   // The tab's title is drawn from the first draw on, which writes nothing while it is
@@ -655,7 +662,11 @@ export const pageInputsLayer = Layer.mergeAll(
  *  content and the notice of the fault), and reloads if the root fails. `authored` is
  *  what the document delivery wrote says of its `lang`, `dir` and title. */
 export async function mountDocument   (
-  rootLayer                                                                          ,
+  rootLayer
+
+
+
+   ,
   {
     authored,
     connection,

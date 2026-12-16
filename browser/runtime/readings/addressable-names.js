@@ -2,7 +2,7 @@
  * (`addressableSays`), the name the authoring contract gives it (`addressableName`),
  * the element a heading titles by that contract (`titledElement`), the label every
  * surface shows for it away from the page (`addressableLabel`), and the word and label
- * an anchor on it shows (`sectionLabel`). Each reads authored words through the passage
+ * an anchor on it shows (`sectionLabelWith`). Each reads authored words through the passage
  * reader, so generated chrome never names anything. The word for an element's kind is
  * its widget module's where it gives one (`kindWord`), else the library's
  * (lib/element-word.js, `addressableWord`).
@@ -401,5 +401,3 @@ export const sectionLabelWith = (
   [kindWordWith(get, addressable), addressableLabelWith(get, addressable)]
     .filter(Boolean)
     .join(" · ");
-export const sectionLabel = (addressable                            ) =>
-  sectionLabelWith(readAtom, addressable);

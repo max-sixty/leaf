@@ -421,7 +421,7 @@ export function createMarginBars() {
         if (!empty.has(change)) {
           gaps.delete(change);
           const proxy = proxies.get(change);
-          if (proxy) unshelve(change.at, proxy);
+          if (proxy) unshelve(proxy);
           proxies.delete(change);
           changed = true;
         }

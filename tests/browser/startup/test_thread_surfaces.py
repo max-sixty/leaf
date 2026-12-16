@@ -300,9 +300,9 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
         assert page.lf_errors.count(retired_words) == 1, page.lf_errors
         page.lf_errors.remove(retired_words)
     elif activation == "pointer":
-        # The user stood on the thread as its outlet went, so the thread pass carries
-        # them to where the thread stands now, its margin card, which shows the draft
-        # (records/thread/focus.js, `holdThreadPlace`).
+        # The user stood on the thread as its outlet went, so they go on with it where
+        # it stands now, its margin card, which shows the draft
+        # (records/thread/destination.js, `seatWork`).
         assert not page.evaluate(editing, roots[0])
         assert retired_words not in page.lf_errors, page.lf_errors
     else:

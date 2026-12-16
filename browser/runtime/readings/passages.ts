@@ -160,6 +160,7 @@ import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import {
   eventInvalidation,
   followKeys,
+  weakFamily,
   invalidateKeys,
   readAtom,
   type AtomRead,
@@ -2638,13 +2639,13 @@ export const followDrawn = (get: AtomRead, node: Node) => {
 };
 // A widget's word that what it holds moved (`lf-layout`, lib/widget-events.js), heard
 // at the element it bubbles to.
-const laidOut = Atom.family((target: EventTarget) => eventInvalidation(target, LAYOUT));
+const laidOut = weakFamily((target: EventTarget) => eventInvalidation(target, LAYOUT));
 /** Follows through `get` each time a widget at or under `target` says what it holds
  * moved (`LAYOUT`), as one that keeps its parts' labels in properties, or stages them in
  * its shadow tree, says where the walk hears nothing (`followDrawn`). */
 export const followLayout = (get: AtomRead, target: EventTarget) =>
   void get(laidOut(target));
-const laidOutAt = Atom.family((element: Element) =>
+const laidOutAt = weakFamily((element: Element) =>
   eventInvalidation(element, LAYOUT, true),
 );
 /** Follows through `get` each time a widget says `element` itself moved (`LAYOUT`

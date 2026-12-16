@@ -90,6 +90,19 @@ export function stateOf<T, W = T>(
    something else is a string that says what it names. */
 export type Invalidation = Atom.Writable<number>;
 
+/** One atom per object, as `Atom.family` gives one per argument, holding each object
+ *  weakly. `Atom.family` holds its arguments until the garbage collector has taken the
+ *  atom and its finalizer has run, so an element it keys outlives its removal from the
+ *  page by a collection at least; this family's atom goes with its element. */
+export function weakFamily<K extends object, A>(make: (key: K) => A) {
+  const made = new WeakMap<K, A>();
+  return (key: K): A => {
+    let atom = made.get(key);
+    if (atom === undefined) made.set(key, (atom = make(key)));
+    return atom;
+  };
+}
+
 /** A new invalidation, which nothing follows until a reading reads it through `get`. */
 export const invalidation = (): Invalidation => Atom.make(0);
 

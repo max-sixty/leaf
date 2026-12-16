@@ -104,7 +104,12 @@ import {
 } from "../lib/inline.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { followKeys, invalidateKeys, readAtom } from "../base/state-atom.js";
+import {
+  followKeys,
+  invalidateKeys,
+  readAtom,
+  weakFamily,
+} from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
@@ -387,7 +392,7 @@ const stepsFrom = (from: Element) => {
 // The images a step from `from` reaches, read again each time what the walk reads where
 // `from` stands changes (readings/passages.js, `followDrawn`), for the place, the keys
 // and the step alike.
-const galleryOf = Atom.family((from: Element) =>
+const galleryOf = weakFamily((from: Element) =>
   Atom.make((get) => {
     const surface = surfaceOf(from);
     if (surface) followDrawn(get, surface === document ? document.body : surface);

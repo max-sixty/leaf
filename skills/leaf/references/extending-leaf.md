@@ -161,15 +161,14 @@ state, or input data settles (read whether the widget is drawn or not):
 
 ### Connection and Effect lifetimes
 
-Leaf draws the page as one Effect UI tree in `<body>`, mounting one `Seat` per declared
-widget with `widgetProps` and each declared input's reading. Your `view` draws `<tag>`
-via `drawRoot(h, (root) => root…)`, which attaches Leaf's attributes (authored
-attributes, recorded values, `data-lf-rendered` or `data-lf-failed`). Add your own
-attributes, classes, styles, handlers, `Mount`, and children on `root` (pass arrays as
-`.children(rows)` without spreading; Effect UI flattens array arguments); authored inline styles win. While loading or failed, Leaf draws `<tag>` itself
-(inert while loading; authored children plus the failure on error), replacing the DOM
-element once it resolves. Emit documented events from `<tag>` via the widget's
-`Command`.
+Leaf draws the page as one Effect UI tree in `<body>`, mounting a `Seat` per declared
+widget with `widgetProps` and declared input readings. Draw `<tag>` via
+`drawRoot(h, (root) => root…)`, which attaches authored attributes, recorded values, and
+`data-lf-rendered`/`data-lf-failed`. Add attributes, classes, styles, handlers, `Mount`,
+and children on `root` (pass arrays as `.children(rows)` without spreading); authored
+inline styles win. While loading or failed, Leaf draws `<tag>` itself (inert while
+loading; authored children plus failure on error), replacing the node once resolved.
+Emit documented events from `<tag>` via `Command`.
 
 - **Resources**: scope native listeners, observers, third-party libraries, and timers in a
   `Mount` (`Mount.make` or `Mount.makeStream` with `Effect.acquireRelease`). Use
@@ -266,11 +265,9 @@ reads: {
 Asked: ($, { id, key }) => $.evolve({ open: key, shown: () => ({ id, at: key }) }),
 ```
 
-Each reveal request is `{ id, key }`. In `update`, draw the place and report `{ id, at }`
-once drawn (`at` is its datum key, `data-lf-address`, or `null` if absent); Leaf waits
-for that report, then goes there. Derive the report from what is drawn or store it in
-Model (`shown` above). Give non-datum targets (such as a heading in a drawn file)
-`data-lf-address` set to their key.
+Each request is `{ id, key }`. Draw the place in `update` and report `{ id, at }`
+(`datum` key, `data-lf-address`, or `null` if absent) from Model or drawn state; Leaf
+waits for it, then navigates. Set `data-lf-address` to the key on non-datum targets.
 
 A verb recording user-typed text declares `record: { kind: "body" }` or `creates.words`.
 Store unsent words in `draft(id, verb)`: a `<textarea>` calls `save(value)` on input and
@@ -302,30 +299,24 @@ with `data-lf-said`. When a widget renders a generated view holder
 reads only its active view. Quotes that name no datum resolve only in its first view,
 while explicit `datum` anchors still resolve in any view.
 
-For a page-wide work list, read `const { phase, work } = readObligations(get)`.
-Wait for `phase` to be `ready` before showing counts. In `work`:
+For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
+for `phase === "ready"` before showing counts. In `work`:
 
-- `questions` groups the prompts at each destination in On Me order. The first
-  obligation leads, the rest need their own answers. Count groups to match the
-  panel. `answered` lists the reader's past decisions, including withdrawals.
-- `agent` lists open work with active tasks first. `finished` lists earlier
-  results. Each entry has its `obligation`, a `status` in Leaf's words, and
-  the current step or result in `detail` when available. An open update's
-  `question` is the obligation whose answer it delivers, or null. A reply
-  answering several questions links to the first.
-- `plan` can be null. Its nested `steps` give the order and goals across both
-  lists. Match `step.item?.id` to an obligation without assuming every task
-  belongs to a plan.
+- `questions`: prompts grouped by destination in On Me order (first obligation leads;
+  count groups to match the panel). `answered`: past decisions, withdrawals included.
+- `agent`: open work (active tasks first); `finished`: earlier results. Each carries
+  `obligation`, `status` (Leaf's words), and optional `detail` (current step or result).
+  An open update's `question` is the obligation it answers (first, if several), or null.
+- `plan`: nullable; nested `steps` give order and goals across both lists (match
+  `step.item?.id` to an obligation; not every task belongs to a plan).
 
-Use `Navigate` with `to: { obligation: id }` for a destination on the page.
-A page-wide to-do has no destination.
+Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).
 
-For the pages All pages lists besides this one, read `readLivePages(get)` from
-`/runtime/widget-api.js`. The array is empty while no other page is live; each entry
-holds `page_key`, `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items`
-(`id`, `kind`, `title`, `target`, `thread`), `threads` (`open`, `unread`), and
-`unread_threads` (`id`, `title`). Link to a page target with `#<target>` on `url`, or
-open a thread with `thread=<id>` in its query string.
+For other live pages (All pages' list), read `readLivePages(get)` from
+`/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,
+`title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`,
+`title`, `target`, `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`,
+`title`). Link to a target with `#<target>` on `url`, or a thread with `?thread=<id>`.
 
 ## Keyboard commands, focus, and input
 
@@ -498,7 +489,6 @@ chrome.
 
 ## Pages without Leaf
 
-A widget's module runs only with Leaf's runtime: on a page Leaf serves, or in a copy
-exported with the runtime. For a copy of a page that opens without Leaf, such as a file
-to attach or put on another site, export it without the runtime (`leaf page export`;
-`serving-pages.md`, "Exported files"); it keeps what each widget drew.
+Widget modules run only with Leaf's runtime (served pages or exports including it). For
+a standalone copy without Leaf (to attach or host elsewhere), run `leaf page export`
+(`serving-pages.md`, "Exported files"); it preserves what each widget drew.

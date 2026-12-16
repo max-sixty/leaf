@@ -33,7 +33,7 @@ from leaf.serving.served_state import browser as served_browser
 from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state.context import PageRead, read_page
 from leaf.serving.served_state.document import browser_document
-from leaf.serving.served_state.thread import thread_counts
+from leaf.serving.served_state.thread import thread_counts, unread_open_threads
 from leaf.source import page_inputs
 from leaf.source.data import read_data
 from leaf.source.passages import collapse
@@ -228,16 +228,15 @@ def _on_user_items(view: dict) -> list[dict]:
 
 
 def _unread_threads(threads: list[dict]) -> list[dict]:
-    """Open threads holding words the user hasn't read, each carrying its id and
-    collapsed title when titled, so neighbors can deep-link into `?thread=<id>`
-    without carrying message bodies."""
+    """Open threads holding words the user hasn't read (`unread_open_threads`),
+    each carrying its id and collapsed title when titled, so neighbors can
+    deep-link into `?thread=<id>` without carrying message bodies."""
     return [
         {
             "id": thread["id"],
             "title": collapse(thread["title"]) if thread["title"] else None,
         }
-        for thread in threads
-        if not thread["resolved"] and thread["unread"]
+        for thread in unread_open_threads(threads)
     ]
 
 

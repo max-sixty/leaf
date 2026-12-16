@@ -1659,21 +1659,24 @@ export function createMarginProjection({
   // again on closing; a cluster the page withholds shows no card.
   // A package's reading names its id only within its contribution, so a thread is
   // found among an entry's threads alone.
-  // Whether a card can stand for the thread `key` names as the margin last drew: on a
-  // window that held cards, out of Design mode, from an entry the drawn inventory holds
-  // for the thread (thread-preview.js, `shownCardAtom`); the reading asks it only of a
-  // thread no widget seats. The card
-  // keeps a thread it stands for while the document hides its passage, withheld until it
-  // is drawn again (thread-preview.js), and a resolved thread it holds for a reply or
-  // draft (replies.js, `standsOnPage`); it takes a thread up only beside a drawn
-  // passage, and only an open one, so writing in a resolved thread where Leaf placed it
-  // in the floating panel keeps it there. The reading of where the open thread is drawn
-  // reads it through `get` (records/thread/destination.js, `drawnAtom`).
+  // Whether a card can stand for the thread `key` names: on a window that holds cards,
+  // out of Design mode, for a thread the page's inventory holds (features/
+  // annotation-inventory.js), as it stands now rather than as the margin last drew it;
+  // the reading asks it only of a thread no widget seats. The card keeps a thread it
+  // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
+  // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
+  // the card goes on to the next thread at its passage; so it keeps one whose passage
+  // the document hides, withheld until it is drawn again (thread-preview.js), and a
+  // resolved one it holds for a reply or draft (replies.js, `standsOnPage`). It takes a
+  // thread up only beside a drawn passage, and only an open one, so writing in a resolved
+  // thread where Leaf placed it in the floating panel keeps it there. The reading of
+  // where the open thread is drawn reads it through `get` (records/thread/destination.js,
+  // `drawnAtom`).
   const standsCard = (get          , key        ) => {
     if (!windowHoldsCardWith(get) || designModeActive(get)) return false;
+    if (card.placeFor(get) === key) return true;
     const found = findThreadEntry(get(inventory.atom).entries, key);
     if (!found) return false;
-    if (card.placeFor(get) === key) return true;
     const target = targetFor(found.entry);
     return (
       !found.item.thread.resolved &&

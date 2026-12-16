@@ -57,7 +57,8 @@ that module's header:
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint` (typed words return into
   fields with `id` or Leaf's editors, otherwise move once to the page draft). Back and
-  Forward stay whole in `records/history.ts` until `Effect-TS/effect#11899` ships (#9665).
+  Forward stay whole in `records/history.ts` until `Effect-TS/effect#11909`, a Router
+  step that leaves scrolling to the app, ships (#9665).
 - Each widget draws its own `<tag>` via `drawRoot`, draws its own Copy and spoken
   prefix, and keeps no Leaf part on `<tag>`.
 - Forced thread return (#9669): the opening records which thread and optional reader the
@@ -97,9 +98,8 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      `release`, `advance`) and `drawnAtom` (derived: primary, seat or card, and whether
      Leaf `placed` it), in `records/thread/destination.ts`, whose header is the
      contract. The card draws the reading's thread at its own place (row, index), the
-     panel's thread level follows the reading (`followReading`), and the primary's view
-     of a thread the reading moves to the page stands until the user has landed there
-     (`handedOn`). One host service (`carry`, `Atom.toStream` +
+     panel's view draws it too (1c), and the primary's view of a thread the reading
+     moves to the page stands until the user has landed there (`handedOn`). One host service (`carry`, `Atom.toStream` +
      `Stream.switchMap`) lands a user whom a move Leaf makes into or out of the primary
      carries across. It deleted `placement`, `move` and the `latest`/`moving` chain,
      `cardIntent` as the owner of the card's thread, routes writing the panel's trail,
@@ -179,13 +179,42 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   `test_the_field_s_ring_stands_over_what_covers_its_words` at `:7060`) before porting
   the rest of
   `floating-panel.ts`, `page-status.ts`, menu rows (`base/page-controls.ts`), and
-  `host/sample-child.ts` commands. Share one settlement operation between the panel head
-  line's Resolve/Reopen and `ThreadCard`'s `SettleThread`, preserving held height,
-  held-news release, and next-thread/Back landing. The panel's view draws the thread
-  `drawnAtom` puts in the primary (today through `followReading`'s trail level, and
-  `handedOn` while the user lands on a thread moved to the page), so its trail keeps
-  only the lists under it. Retires
-  the panel's `mountChrome` root and `tests/write_watch.js`'s `panelBodyKeyFlip`.
+  `host/sample-child.ts` commands. Retires the panel's `mountChrome` root and
+  `tests/write_watch.js`'s `panelBodyKeyFlip`.
+  - **Done: the panel's view draws the reading's thread, with one settlement (#9797).**
+    The panel's store holds what its own acts leave; the thread whose view stands over
+    its lists is composed from the reading as the store is read (`panel/panel-state.ts`,
+    `composed`, the contract's home): the thread `drawnAtom` puts in the primary while
+    the panel is the primary, or the one that arrived in the view that the reading has
+    moved to the page until the page takes the move on (`handedOn` changes since the
+    arrival). A thread arriving through a route or the panel's own send is a fresh
+    opening and takes the lists standing under it (`arrive`), so its going closes them
+    as a `Close` does; the panel's
+    acts that take the view away let go of it through `leave`
+    (`records/thread/destination.ts`), which closes one the reading puts in the primary
+    and hands on one it has moved to the page, so Back during a move no longer closes
+    the thread, and record the reading they let go of (`left`), so an act in a batch
+    reads its result before the reading catches up. One operation settles a thread as a
+    press of its settlement means (`records/thread/card.ts`, `settle`): a card's press
+    and the head line's run it through `SettleThread`, which reads the panel's card and
+    landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
+    the same reading. It deleted `followReading`, the trail's stored thread level, the
+    panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
+  - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
+    carried message draws once as a part of its thread (`records/thread/message-part.ts`,
+    `MessagePart`, the contract's home) in the queue view, every part acting by one set
+    of commands (`partCommands`), and the On Me list measures each thread's news once
+    across every part it draws (`MeasureParts`, the parts place, with the one movement
+    test `partsMove`, the watch on held parts and the handling of arrivals in them the
+    primary reader shares), showing what a thread holds as it takes up a thread or a
+    new message of one. A primary reader measures only the
+    threads its outlets offer or it draws, and a thread it stops measuring leaves the
+    parts place. It deleted `ChromeOutlets`, `chromeParts`,
+    On Me's empty outlets and their reports, `seatOnItems`/`presentQueue`,
+    `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
+    `drawsThreads`; a package's reader keeps its own root for parts it places
+    (`partView`).
+  - Open: the panel drawn under the document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
@@ -228,7 +257,7 @@ zoomed-out review below; work continues unless it finds drift.
 - **2b. Remaining Item 13/14 glue:** Move version comparison (`features/version.ts`,
   `features/version-comparison.ts`, `panel/change-walk.ts`) onto one `Command.Service`
   (`mode: "switch"`) with fetches (including `dom/shadow.ts`) over `HttpClient`; move
-  revision admission (`annotations/composing/engagement.ts`) onto `draftOf`/reply-draft
+  revision admission (`annotations/composing/engagement.ts`) onto `draftAtom`/reply-draft
   atoms and `UserInputs.edited` so heartbeat rechecks and `whenNotTyping` retire; build
   the `Faults` queue in the runtime Layer (`base/effect-runtime.ts`) once `reportFault`
   has no non-Effect caller. Move `reading-regions.ts` listeners to a root provider, and
@@ -270,7 +299,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   lifetimes (`#9656` was an undo fix); `Atom.family` + `Atom.keepAlive` keys are bounded
   per document (use `Atom.setIdleTTL` only if key churn reproduces); `CommentMarkSurface`
   is already a `Layer.effect`, and `browser/AGENTS.md` plus the ratchet stop new copies.
-- **Back and Forward Router migration** while blocked on `Effect-TS/effect#11899` (#9665).
+- **Back and Forward Router migration** while blocked on `Effect-TS/effect#11909` (#9665).
 - **Item 17 frame-pass and test-harness rewrite.**
 
 ## Execution rules and escalation triggers
@@ -356,7 +385,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   state (#9752), one reading of where the open thread is drawn (#9782).
 - **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
   (#9657), marks opening their threads (#9788).
-- **10 (Partial — tab title):** document root tab title (#9666).
+- **10 (Partial — tab title and the panel's thread):** document root tab title
+  (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
@@ -372,8 +402,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
-  `#11899`. Standalone-reproduced `Works around Effect:` entries go upstream in
-  maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
+  `#11909`, and `#11931` (merged, not yet released), which restores scroll between
+  same-URL history entries. Standalone-reproduced `Works around Effect:` entries go
+  upstream in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 - **Unverified upstream Effect defect candidates:**
   - Deeper Effect Atom reading a stale parent in a diamond (4.2.x).
   - `HtmlSubscription.keySequences` delivering a key bound on two nested components to

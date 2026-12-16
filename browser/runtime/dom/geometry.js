@@ -1051,6 +1051,28 @@ function markedOf(
 // clears them before they show.
 export const markedBox = (target         )             =>
   union(shownParts(target).map((part) => markedOf(part)));
+// Where the band of a mark on `target` ends, round each shown part, for a surface that
+// names the mark and stands on it, as the design label does. A band narrower than the
+// focus ring's ends inside the room `markedBox` keeps, and the engine snaps an
+// outline's width and offset to device pixels (a 1.5px band draws 1px wide at one
+// device pixel per CSS pixel), so the edge is read from what the part draws: its
+// outline, its border image beside a list marker (`--lf-band-edge`), or else the room,
+// as round a drawing's part, whose band follows its shapes.
+export const drawnMarkBox = (target         )             =>
+  union(
+    shownParts(target).map((part) => {
+      const style = getComputedStyle(part);
+      const px = (value        ) => Number.parseFloat(value) || 0;
+      if (style.outlineStyle !== "none")
+        return markedOf(
+          part,
+          Math.max(0, px(style.outlineOffset) + px(style.outlineWidth)),
+        );
+      if (part.hasAttribute(RUNTIME_PAINT_ATTRIBUTE.besideMarker))
+        return markedOf(part, px(style.getPropertyValue("--lf-band-edge")));
+      return markedOf(part);
+    }),
+  );
 // An item's bounds, held to what the page shows of them: the rect a box in the chrome's
 // layer is drawn from, for the aim's box and the legend's alike. The layer is one no
 // ancestor's clip can reach — that is the point of it — so the box owes the clips an

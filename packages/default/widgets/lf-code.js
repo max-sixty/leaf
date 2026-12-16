@@ -343,9 +343,15 @@ function drawRow(
       ),
     ];
   }
+  const noteIds =
+    noteIndices
+      .map((idx) => notes[idx]?.node.attrs.id)
+      .filter((id)               => Boolean(id))
+      .join(" ") || undefined;
   return [
     drawn
       .attr("data-lf-line", String(from))
+      .attr("aria-details", noteIds)
       .attr("style", inset)
       .children(
         quiet,

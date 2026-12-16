@@ -890,7 +890,6 @@ function createApplication({
       searchPageText: (value) => targets.search(value),
       read,
       threadActions,
-      settlement: settlementView,
       registerChromeThreadPresentation:
         threadPresenter.registerChromeThreadPresentation,
       queueActions,
@@ -903,6 +902,7 @@ function createApplication({
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
+      messageCommands: inlineView,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;

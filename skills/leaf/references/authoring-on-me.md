@@ -123,7 +123,7 @@ action, stating the exact action and backing evidence in the group's heading and
 <lf-group id="publish-report-question">
   <h2>Publish this report to the team workspace?</h2>
   <p>The report shown above, including the revised cost estimate.</p>
-  <lf-options id="publish-report">
+  <lf-options id="publish-report" closed>
     <lf-option id="publish-report-keep" label="Keep it private"
       ><strong>Keep it private</strong></lf-option
     >

@@ -521,7 +521,7 @@ Leaf's browser code takes one of two forms:
   `Mount`).** Services that drive non-HTML browser registries or state (`CSS.highlights`,
   live `Range`, `Selection`, `scrollTop`, `focus()`, storage, history), read or annotate
   post-layout geometry on nodes owned by another renderer (`getBoundingClientRect()`),
-  host a third-party DOM engine (CodeMirror, Observable Plot, Viewer.js, Pierre Trees),
+  host a third-party DOM engine (CodeMirror, Observable Plot, Pierre Trees),
   or own a lifetime tied to the document or an atom rather than to one rendered HTML
   element. Write these as plain TypeScript `Layer.effect` services (using `FiberMap` or
   `RcMap` for keyed lifetimes and normal mutable state inside the service scope) or a

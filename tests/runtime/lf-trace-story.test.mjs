@@ -1,7 +1,7 @@
 /* The recording's update as stories (`Story`, effect/ui/testing): how a step, a
    moment and a zoom move the playhead and the timeline's window, how playback's clock
    runs while the Model plays and waits on the image on screen, and what the tab keeps;
-   and, on an element, what a recording taken out and put back keeps. Viewer's pixels,
+   and, on an element, what a recording taken out and put back keeps. The image's pixels,
    the timeline's gestures and the acts on the drawn nodes are the browser suites'
    (tests/browser/test_render_playwright_trace.py, tests/journeys/). */
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import test from "node:test";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
-import { Component, Effect, Mount, Schema } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Busy, Kept } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
@@ -196,10 +196,10 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     s.send({ _tag: "Ticked", delta: 300 });
     assert.equal(here(s.model).cursorTime, 410);
     assert.ok(
-      s.subscriptions.some((/** @type {string} */ key) => /^frame:.*i3$/.test(key)),
+      s.subscriptions.some((/** @type {string} */ key) => /^picture:.*i3$/.test(key)),
     );
-    s.send({ _tag: "DecodedFrame", id: "i3", decoded: true });
-    assert.equal(s.model.frame, "i3");
+    s.send({ _tag: "CommittedPicture", id: "i3", viewed: true });
+    assert.equal(s.model.shown, "i3");
     s.send({ _tag: "Ticked", delta: 2000 });
     settleKept(s);
     assert.equal(here(s.model).cursorTime, 1110);
@@ -209,9 +209,6 @@ test("playback runs while the Model plays, waits on the image on screen, and end
   });
 
   // In Scene, Busy holds until `CommittedPicture` clears the pending image.
-  const ViewPicture = Mount.make("ViewTracePicture", { args: Schema.Any }, () =>
-    Effect.succeed(Component.noop),
-  );
   const withUrls = {
     ...recording,
     images: recording.images.map((entry) => ({
@@ -224,23 +221,58 @@ test("playback runs while the Model plays, waits on the image on screen, and end
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, Busy).length, 1);
-  scene.mounted(ViewPicture, {
-    _tag: "CommittedPicture",
-    id: "i1",
-    viewed: true,
-  });
+  scene.given((model) => ({ ...model, shown: "i1", viewed: true }));
   assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
-test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
+test("a frame that fails to decode takes no capture's place during playback, and commits as unavailable at rest", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 300 });
-    s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
-    assert.equal(s.model.frame, null);
+    s.send({ _tag: "CommittedPicture", id: "i3", viewed: false });
+    assert.equal(s.model.shown, "i1");
+    assert.equal(s.model.viewed, true);
+    assert.equal(s.model.failed, "i3");
     s.send({ _tag: "Ticked", delta: 300 });
     assert.equal(here(s.model).cursorTime, 710);
+    // At rest, a failed decode commits as unavailable so the error status shows.
+    s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
+    settleKept(s);
+    s.send({ _tag: "CommittedPicture", id: "i3", viewed: false });
+    assert.equal(s.model.shown, "i3");
+    assert.equal(s.model.viewed, false);
+  }));
+
+test("image zoom, pan, actual size, fit, and direct inspection derive from the measured canvas", () =>
+  story((s) => {
+    s.send({ _tag: "MeasuredCanvas", canvas: { width: 200, height: 100 } });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
+    assert.equal(here(s.model).image, null);
+    // Actual size on a 100x50 image inside a 200x100 canvas is width fraction 0.5, centered.
+    s.send({ _tag: "PressedScale", scale: "actual" });
+    s.pending
+      .filter(({ command }) => !JSON.stringify(command).includes("Kept"))
+      .forEach(({ command }) => s.resolve(command, Component.noop));
+    settleKept(s);
+    assert.deepEqual(here(s.model).image, { width: 0.5, x: 0.25, y: 0.125 });
+    // Panning moves x and y in canvas-width fractions.
+    s.send({ _tag: "PannedImage", x: 20, y: -10 });
+    settleKept(s);
+    assert.deepEqual(here(s.model).image, { width: 0.5, x: 0.35, y: 0.075 });
+    // Direct pointer inspection stores the view directly and pauses playback.
+    s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
+    s.send({ _tag: "InspectedPicture", view: { width: 1.5, x: -0.2, y: -0.1 } });
+    settleKept(s);
+    assert.equal(s.model.playing, false);
+    assert.deepEqual(here(s.model).image, { width: 1.5, x: -0.2, y: -0.1 });
+    // Fit clears the inspected view back to null.
+    s.send({ _tag: "PressedScale", scale: "fit" });
+    s.pending
+      .filter(({ command }) => !JSON.stringify(command).includes("Kept"))
+      .forEach(({ command }) => s.resolve(command, Component.noop));
+    settleKept(s);
+    assert.equal(here(s.model).image, null);
   }));
 
 test("pausing keeps where playback stood for the tab", () =>

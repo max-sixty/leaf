@@ -34,6 +34,7 @@ import {
   registerPageControl,
 } from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
+import { FloatingPanel } from "/runtime/panel/panel-host.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import {
@@ -313,6 +314,10 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     press: () => {},
   });
 
+  // The document's root draws the panel (panel-host.js); a chrome root stands for it here.
+  const container = document.createElement("div");
+  document.body.append(container);
+  const view = mountChrome(FloatingPanel, container, Atom.make({}));
   const panel = createFloatingPanel({
     pageSearchOpen: () => false,
     searchPageText: () => {},
@@ -341,21 +346,17 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
       leave: () => {},
     },
     resumeDraft: () => Promise.resolve(),
-    // No comment box stands in the panel's row here (comment-bar.js).
-    commentBox: Layer.empty,
     commentOnTarget: () => {},
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
-  const container = document.createElement("div");
-  document.body.append(container);
   t.after(() => {
-    panel.host.remove();
+    view.close();
     container.remove();
     window.lfChrome = originalChrome;
   });
 
-  panel.mount(container);
+  panel.mount();
   await new Promise((resolve) => setTimeout(resolve));
   panel.host.querySelector(".lf-fp-leaf")?.click();
   await new Promise((resolve) => setTimeout(resolve));

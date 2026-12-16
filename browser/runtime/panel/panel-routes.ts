@@ -114,8 +114,6 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  // Whether it draws outlets Leaf's reader draws threads or messages in.
-  drawsThreads?: true;
   at?: string;
   listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;

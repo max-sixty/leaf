@@ -72,8 +72,7 @@ const isPart = (offer: ThreadOutlet): offer is PartOffer => "part" in offer;
 const isSeat = (offer: ThreadOutlet): offer is SeatOffer => !isPart(offer);
 
 /** The outlets a view's subtree draws, which an outlet reports to: a page widget's seat
- *  (`SeatOutlets`), or a root of the chrome's own that draws a primary reader's outlets
- *  (`ChromeOutlets`). */
+ *  (`SeatOutlets`). */
 export const ThreadOutlets = Component.sharedKey({
   name: "ThreadOutlets",
   schema: Schema.Null,
@@ -185,41 +184,6 @@ export const SeatOutlets = Html.component({
         ]
       : [],
   parts: () => ({}),
-});
-
-// The outlets a root of the chrome's own draws for the primary reader, as the floating
-// panel's view does (`ChromeOutlets`).
-const NO_PARTS: readonly PartOffer[] = Object.freeze([]);
-const chromeOutlets = Atom.make(NO_PARTS).pipe(Atom.keepAlive);
-const ChromeParts = UiAtom.share(chromeOutlets, { name: "ChromeParts" });
-/** The outlets of parts of threads the floating panel draws now, read through `get`. */
-export const chromeParts = (get: AtomRead) => get(chromeOutlets);
-/** Collects the outlets a root of the chrome's own draws for the primary reader, as the
- *  floating panel's root does, until the item that moves the panel into the document's
- *  root has its seat draw them (notes/effect-ui-transition.md, item 10). */
-export const ChromeOutlets = Component.define({
-  name: "ThreadOutlets",
-  model: Schema.Null,
-  message: OutletsMessage,
-  shares: {
-    key: ThreadOutlets,
-    value: () => null,
-    schema: Schema.Null,
-    collects: { schema: ThreadOutlet, onChange: () => OutletsMessage.Reported() },
-  },
-}).make({
-  init: () => null,
-  update: { Reported: ($) => $.run(ChromeParts.set($.collected.filter(isPart))) },
-  // A root that closes takes its outlets with it.
-  subscriptions: () => [
-    Subscription.make("outlets", [], () =>
-      Stream.callback<never>(() =>
-        Effect.addFinalizer(() =>
-          Effect.sync(() => documentRuntime.registry.set(chromeOutlets, NO_PARTS)),
-        ),
-      ),
-    ),
-  ],
 });
 
 /** Reports an outlet a view draws beside it, by the id its element wears (`outlet`), and

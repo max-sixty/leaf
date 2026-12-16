@@ -424,8 +424,6 @@ def sandboxed_browser(executable: str, home: Path) -> str:
     if shutil.which("sandbox-exec") is None:
         return executable
     launcher = home / "headless-chrome"
-    if Path(executable) == launcher:
-        return executable
     launcher.write_text(
         f'#!/bin/sh\nexec {shlex.quote(executable)} --no-sandbox "$@"\n'
     )

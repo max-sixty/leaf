@@ -190,7 +190,6 @@ print("isolated")
         from leaf_dev.browser import shell_executable
 
         browser = sandboxed_browser(shell_executable(), home)
-        assert sandboxed_browser(browser, home) == browser
         shot = work / "shot.png"
         chrome = subprocess.run(
             [

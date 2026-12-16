@@ -40,13 +40,16 @@
  * so it misses a question nested in an option. The group's view draws the author's
  * children and its own cells directly inside `<lf-options>`, as an option (`lf-option`)
  * draws its parts and authored children directly inside `<lf-option>`, which option
- * rules name the same way (`lf-option > …`). `:scope` stands for the widget's tag, so a
+ * rules name the same way (`lf-option > …`), except where a rule reaches authored
+ * descendants through the option's named container (`lf-option`) and stops at
+ * `:scope [data-lf-gen]`. `:scope` stands for the widget's tag, so a
  * rule weighs a class more and an element less than the tag would make it. A `:scope`
  * that asks `:has()` names the tag too, at no weight (`:scope:where(lf-options):has(…)`,
  * `leaf-css/has-named-anchor`). */
 /* Whether an option shares a row with its siblings, which it does only in a group laid
  * across that is wide enough to hold them all (`--lf-options-row-width`). Each option
- * computes it against its group's width and its children read it. */
+ * computes it against its group's width and names itself `lf-option` so descendants read
+ * it through a named style query. */
 @property --lf-option-in-row {
   syntax: "<integer>";
   inherits: false;
@@ -89,6 +92,7 @@ lf-options:has(> lf-option:where([label])) {
 lf-option {
   display: block;
   position: relative;
+  container-name: lf-option;
 }
 lf-option > .lf-option-words {
   white-space: normal;
@@ -767,7 +771,8 @@ lf-option > [part~="mark"]:focus-visible {
     }
   }
   /* Whether each of the author's options sits in an `across` row rather than stacked,
-   * read by bare-label stacking, corner rounding, and card chip alignment. */
+   * read by bare-label stacking, corner rounding, card chip alignment, and media height
+   * capping. */
   @scope (lf-options) {
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *):has(
         > lf-option:nth-of-type(2):not([data-lf-added])
@@ -807,6 +812,20 @@ lf-option > [part~="mark"]:focus-visible {
       > lf-option
       > strong:first-of-type {
       clear: both;
+    }
+  }
+  /* Pictures in options laid across are at most 60% of the window's height, leaving
+   * the rest for each card's title and summary; author width rules keep their aspect
+   * ratio through `object-fit: contain`. Stopping at `:scope [data-lf-gen]` leaves
+   * pictures a widget draws, such as a chart's, at the widget's own size. */
+  @container lf-option style(--lf-option-in-row: 1) {
+    @scope (lf-option) to (:scope [data-lf-gen]) {
+      img,
+      svg:where(:not([data-lf-icon])),
+      video {
+        max-block-size: 60dvh;
+        object-fit: contain;
+      }
     }
   }
   /* The add cell stands its inset ring on its own edge via `data-lf-focus-face`. */

@@ -141,27 +141,26 @@
    * wider space breaks into (Breakouts, below). Only a page Layout box
    * (`data-lf-layout-box`, above) on screen has room: it stands in a size container as
    * wide as its shell, resolves the shell's width (`--lf-shell-width`) and states the
-   * start margin (`--lf-start-room`, registered `<length>` so it computes once in the
-   * column's own font and container), its private breakout copy (`--lf-breakout-start`),
-   * and the end room (`--lf-breakout-end`, registered `*` so each reader resolves `100%`
-   * against its own containing block). So the room follows the column's width however
-   * the page sizes it, though it assumes the column stands at `--lf-start-room` from its
-   * shell's start edge: a page that moves the column elsewhere (such as setting
-   * `margin-inline: auto` on `main`, or placing it in a grid track of its own) still
-   * gets its breakouts placed for `--lf-start-room`, and the render check reports any
-   * that leave the window. A flow written in the opposite HTML `dir` from the column
-   * zeroes its breakout room and keeps its blocks at the prose measure rather than
-   * overflowing mismatched margins. Any
+   * start margin (`--lf-breakout-start`, registered `<length>` so it computes once in
+   * the column's own font and container) and the end room (`--lf-breakout-end`,
+   * registered `*` so each reader resolves `100%` against its own containing block). So
+   * the room follows the column's width however the page sizes it, though it assumes the
+   * column stands at `--lf-breakout-start` from its shell's start edge: a page that
+   * moves the column elsewhere (such as setting `margin-inline: auto` on `main`, or
+   * placing it in a grid track of its own) still gets its breakouts placed for
+   * `--lf-breakout-start`, and the render check reports any that leave the window. A
+   * flow written in the opposite HTML `dir` from the column zeroes its breakout room and
+   * keeps its blocks at the prose measure rather than overflowing mismatched margins. Any
    * other column, such as one in a tab's panel, gives no room. The room properties
    * inherit, since WebKit left one passed down with `inherit` stale after a resize
    * (browser/browser-support.md).
    *
    * The column resolves every length in its room on itself, in registered `<length>`
-   * properties (`--lf-room-length` does not inherit; `--lf-start-room` and
-   * `--lf-breakout-start` inherit once resolved), so each unit resolves there: the
-   * shell's `cqi`, and, for a standalone column, a page's `--lf-col` or `--lf-col-pad`
-   * stated in `ch` or `em`, in the column's font. `--lf-room-length` is the shell less
-   * the column's gutters. `--lf-breakout-end` stays registered `*`,
+   * properties (`--lf-room-length` does not inherit; `--lf-breakout-start` inherits once
+   * resolved), so each unit resolves there: the shell's `cqi`, and, for a standalone
+   * column, a page's `--lf-col` or `--lf-col-pad` stated in `ch` or `em`, in the column's
+   * font. `--lf-room-length` is the shell less the column's gutters. `--lf-breakout-end`
+   * stays registered `*`,
    * as an expression of lengths and a percentage that each reader resolves against its
    * own containing block. Registered `<length-percentage>`, a room mixing a length with
    * a percentage counted as changed on every restyle of the column in Chromium 158
@@ -177,11 +176,6 @@
   @property --lf-room-length {
     syntax: "<length>";
     inherits: false;
-    initial-value: 0px;
-  }
-  @property --lf-start-room {
-    syntax: "<length>";
-    inherits: true;
     initial-value: 0px;
   }
   @property --lf-breakout-start {
@@ -213,11 +207,8 @@
   /* Only a block standing directly in a column or flow reads breakout room, so every
    * other box sets the breakout properties back to zero, and a flow inside a plain
    * wrapper, such as a `div`, stays within the wrapper rather than breaking out as one
-   * standing in the column does. `--lf-start-room` stays inherited across wrappers so a
-   * column's start gutter remains readable from wrapped markup (such as a `<header>` or
-   * `<aside>` holding `lf-toc`), resetting only on a nested `.layout-column`. Stated
-   * before `.layout-column` so the column's own room rules win by source order at
-   * `(0, 1, 0)`. */
+   * standing in the column does. Stated before `.layout-column` so the column's own room
+   * rules win by source order at `(0, 1, 0)`. */
   :not(.layout-column, [data-lf-flow]) > * {
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
@@ -232,7 +223,6 @@
     --lf-measure: var(--lf-col);
     --lf-allocates-space: 1;
     --lf-prose-measure: var(--lf-col);
-    --lf-start-room: 0px;
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
@@ -241,14 +231,16 @@
       anchor-name: --lf-column;
       --lf-shell-width: 100cqi;
       --lf-room-length: calc(var(--lf-shell-width) - 2 * var(--lf-col-pad));
-      --lf-start-room: max(
+      --lf-breakout-start: max(
         0px,
         (var(--lf-room-length) - var(--lf-wide)) / 2,
         min((var(--lf-room-length) - var(--lf-col)) / 2, 56px)
       );
-      --lf-breakout-start: var(--lf-start-room);
-      --lf-breakout-end: max(0px, var(--lf-room-length) - 100% - var(--lf-start-room));
-      margin-inline-start: var(--lf-start-room);
+      --lf-breakout-end: max(
+        0px,
+        var(--lf-room-length) - 100% - var(--lf-breakout-start)
+      );
+      margin-inline-start: var(--lf-breakout-start);
     }
     [data-lf-layout-box].layout-column:dir(ltr) [data-lf-flow]:dir(rtl),
     [data-lf-layout-box].layout-column:dir(rtl) [data-lf-flow]:dir(ltr) {

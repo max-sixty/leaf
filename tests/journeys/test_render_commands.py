@@ -207,6 +207,12 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     passes = {"desktop-1280px-1.png", "widest-1920px.png", "phone-390px-1.png"}
     assert passes <= set(names)
     assert "widest-1920px-2.png" not in names
+    assert Image.open(into / "desktop-1280px-1.png").size == (1280, 720)
+    assert Image.open(into / "widest-1920px.png").size == (1920, 1080)
+    arrangements = [name for name in names if name.endswith("-arrangement.png")]
+    assert arrangements and all(
+        Image.open(into / name).size[1] == 720 for name in arrangements
+    ), arrangements
     assert {
         "1280px-obligation-1.png",
         "1280px-obligation-2.png",

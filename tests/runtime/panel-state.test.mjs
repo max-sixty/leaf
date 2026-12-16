@@ -11,11 +11,22 @@ import { createBoxMotionController } from "/runtime/panel/box-motion-controller.
 import { createOpening } from "/runtime/panel/panel-routes.js";
 import {
   INITIAL_PANEL_STATE,
+  composed,
   createPanelStore,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
 import { FloatingPanelView } from "/runtime/panel/panel-view.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
+
+// No thread is drawn.
+const NO_READING = { drawn: null, handedOn: null, primary: true };
+// The reading of the thread `key` drawn at `at`, and the panel as the primary reader.
+const drawnAt = (key, at = "primary") => ({ key, id: key, at, placed: false });
+const primaryReading = (key) => ({
+  drawn: drawnAt(key),
+  handedOn: null,
+  primary: true,
+});
 
 const err = (id) => ({
   id,
@@ -249,28 +260,19 @@ test("queryEdit advances on each change to the query, including a change back to
 });
 
 test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or queue-tab transitions", () => {
-  // OfferUnread ignores a stale openingId, holds once offered, and resets as the
-  // opening changes.
-  const t1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "thread", thread: "t-1" },
-  });
+  // OfferUnread ignores a stale opening, holds once offered, and resets as the view's
+  // opening changes, a thread the reading puts there included.
+  const t1 = composed(INITIAL_PANEL_STATE, primaryReading("t-1"));
   assert.equal(t1.unreadSeat, false);
-  assert.equal(
-    reducePanel(t1, { _tag: "OfferUnread", openingId: t1.openingId - 1 }),
-    t1,
-  );
-  const t2 = reducePanel(t1, { _tag: "OfferUnread", openingId: t1.openingId });
+  assert.equal(reducePanel(t1, { _tag: "OfferUnread", opening: "0:t-1" }), t1);
+  const t2 = reducePanel(t1, { _tag: "OfferUnread", opening: t1.opening });
   assert.equal(t2.unreadSeat, true);
-  assert.equal(reducePanel(t2, { _tag: "OfferUnread", openingId: t2.openingId }), t2);
-  const tNext = reducePanel(t2, {
-    _tag: "Open",
-    route: { view: "thread", thread: "t-2" },
-    replace: true,
-  });
+  assert.equal(reducePanel(t2, { _tag: "OfferUnread", opening: t2.opening }), t2);
+  assert.equal(composed(t2, primaryReading("t-1")).unreadSeat, true);
+  const tNext = composed(t2, primaryReading("t-2"));
   assert.equal(tNext.unreadSeat, false);
   assert.equal(
-    reducePanel(tNext, { _tag: "OfferUnread", openingId: t2.openingId }),
+    reducePanel(tNext, { _tag: "OfferUnread", opening: t2.opening }),
     tNext,
     "an offer for the opening left behind is ignored",
   );
@@ -300,7 +302,7 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
 test("createPanelStore backs state in documentRuntime.registry and keeps trailAtom selective", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
-  const store = createPanelStore(doc);
+  const store = createPanelStore(doc, { reading: () => NO_READING, letGo: () => {} });
   let atomRuns = 0;
   let trailAtomRuns = 0;
   const stopAtom = runtime.registry.subscribe(store.atom, () => {
@@ -340,10 +342,183 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
     store.dispatch({ _tag: "Open", route: { view: "menu" } });
     assert.equal(store.peek().trail.length, 1);
     runtime.registry.reset();
-    assert.equal(store.peek(), INITIAL_PANEL_STATE);
+    assert.deepEqual(store.peek(), INITIAL_PANEL_STATE);
   } finally {
     stopAtom();
     stopTrailAtom();
+    runtime.registry.reset();
+  }
+});
+
+// The panel's view of a thread is the thread the reading puts in the primary, which
+// stands over the list it arrived over, or Threads; it takes the lists it stood over
+// with it as the reading takes it elsewhere, and only the panel's way back returns to
+// them, letting go of the thread. A thread the reading moves to the page stands in the
+// view until the primary has handed it on.
+test("the reading's thread stands over the panel's lists, and goes with them unless the way back keeps them", () => {
+  const doc = document.implementation.createHTMLDocument("panel-thread");
+  const runtime = documentRuntimeFor(doc);
+  const reading = Atom.make(NO_READING).pipe(Atom.keepAlive);
+  const let_go = [];
+  const store = createPanelStore(doc, {
+    reading: (get) => get(reading),
+    // Letting go closes a thread the reading puts in the primary, and hands on one it
+    // has moved to the page (destination.js, `leave`).
+    letGo: (key) => {
+      let_go.push(key);
+      const { drawn } = runtime.registry.get(reading);
+      if (drawn?.key !== key) return;
+      runtime.registry.set(
+        reading,
+        drawn.at === "primary" ? NO_READING : { drawn, handedOn: drawn, primary: true },
+      );
+    },
+  });
+  // A route puts the thread `key` in the primary, and it arrives in the view, a
+  // fresh visit of it, Expand standing where a view stood.
+  const opens = (key) => {
+    const open = store.peek().trail.length > 0;
+    const { handedOn } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { ...primaryReading(key), handedOn });
+    store.arrive(key, { open, again: false });
+  };
+  // The reading moves the thread `key` to the page, then the page takes the move on.
+  const movesToPage = (key) => {
+    const moved = drawnAt(key, "card");
+    const { handedOn } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { drawn: moved, handedOn, primary: true });
+    return () =>
+      runtime.registry.set(reading, { drawn: moved, handedOn: moved, primary: true });
+  };
+  const trail = () => store.peek().trail.map((route) => route.thread ?? route.view);
+  // Each trail a reader of the state hears.
+  const heard = [];
+  const stop = runtime.registry.subscribe(store.atom, (state) =>
+    heard.push(state.trail.map((route) => route.thread ?? route.view)),
+  );
+  try {
+    // A thread with no list open stands over Threads, so its way back opens Threads,
+    // which a reader hears as one change.
+    opens("t-1");
+    assert.deepEqual(trail(), ["threads", "t-1"]);
+    const first = store.peek().opening;
+    heard.length = 0;
+    assert.equal(store.dispatch({ _tag: "Back" }).changed, true);
+    assert.deepEqual(trail(), ["threads"]);
+    assert.deepEqual(heard, [["threads"]]);
+    assert.deepEqual(let_go, ["t-1"]);
+    assert.notEqual(store.peek().opening, first);
+
+    // Opened from On Me, it stands over On Me, keeping the list's route; an act that
+    // leaves the trail as it was keeps the thread.
+    store.dispatch({ _tag: "Open", route: { view: "queue" } });
+    const queue = store.peek().trail[0];
+    opens("t-2");
+    assert.deepEqual(trail(), ["queue", "t-2"]);
+    assert.equal(store.peek().trail[0], queue);
+    store.dispatch({ _tag: "ToggleExpand" });
+    assert.equal(store.peek().threadExpanded, true);
+    assert.deepEqual(trail(), ["queue", "t-2"]);
+
+    // Another thread the reading puts there stands over Threads, as one opened from a
+    // thread does.
+    opens("t-3");
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    assert.equal(store.peek().threadExpanded, true);
+    const visit = store.peek();
+
+    // Moved to the page, it stands until the primary hands it on, then goes with the
+    // lists it stood over, as a close does.
+    const handOn = movesToPage("t-3");
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    handOn();
+    assert.deepEqual(trail(), []);
+    assert.equal(store.peek().threadExpanded, false);
+    // Given back to the panel by the reading alone, as a window narrowing past cards
+    // does, or opened there again, it is a fresh visit: a new opening, over a fresh
+    // Threads, unexpanded.
+    const { handedOn: handed } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { ...primaryReading("t-3"), handedOn: handed });
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    assert.notEqual(store.peek().opening, visit.opening);
+    assert.notEqual(store.peek().trail[0], visit.trail[0]);
+    assert.equal(store.peek().threadExpanded, false);
+    opens("t-3");
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    assert.equal(store.peek().threadExpanded, false);
+    movesToPage("t-3")();
+    // Its card closed and opened again on the page draws nothing in the panel.
+    heard.length = 0;
+    const { handedOn } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { drawn: null, handedOn, primary: true });
+    runtime.registry.set(reading, {
+      drawn: drawnAt("t-3", "card"),
+      handedOn,
+      primary: true,
+    });
+    assert.ok(heard.every((heardTrail) => !heardTrail.length));
+    // An act that changes no list leaves it closed.
+    store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
+    assert.deepEqual(trail(), []);
+    // A thread drawn on the page that the view never showed doesn't open it.
+    runtime.registry.set(reading, {
+      drawn: drawnAt("t-5", "card"),
+      handedOn: null,
+      primary: true,
+    });
+    assert.deepEqual(trail(), []);
+    // Nor does the primary's thread while the panel isn't the primary.
+    runtime.registry.set(reading, { ...primaryReading("t-5"), primary: false });
+    assert.deepEqual(trail(), []);
+
+    // Next unread offered in one visit of a thread isn't offered in the next.
+    opens("t-7");
+    store.dispatch({ _tag: "OfferUnread", opening: store.peek().opening });
+    assert.equal(store.peek().unreadSeat, true);
+    opens("t-8");
+    opens("t-7");
+    assert.equal(store.peek().unreadSeat, false);
+
+    // A door from a thread opens its list and lets go of the thread, even as the doors
+    // that turn On's tab and clear the search first do, in one batch whose reading
+    // catches up only once it ends.
+    opens("t-4");
+    heard.length = 0;
+    Atom.batch(() => {
+      store.dispatch({ _tag: "SetQuery", query: "" });
+      store.dispatch({ _tag: "SelectQueueTab", tab: "you" });
+      store.dispatch({ _tag: "Open", route: { view: "queue" } });
+      assert.deepEqual(trail(), ["queue"]);
+    });
+    assert.deepEqual(trail(), ["queue"]);
+    assert.deepEqual(heard, [["queue"]]);
+    assert.deepEqual(let_go, ["t-1", "t-4"]);
+
+    // The way back from a thread moved to the page lets the move finish, leaving the
+    // thread open there, and returns to the list.
+    store.dispatch({ _tag: "Open", route: { view: "threads" } });
+    opens("t-6");
+    movesToPage("t-6");
+    const going = runtime.registry.get(reading).drawn;
+    store.dispatch({ _tag: "Back" });
+    assert.deepEqual(trail(), ["threads"]);
+    assert.equal(runtime.registry.get(reading).drawn, going);
+
+    // A route carrying what its view shows keeps its own, as Errors does its errors.
+    store.dispatch({
+      _tag: "Open",
+      route: { view: "errors", errors: [{ id: 1 }, { id: 2 }] },
+    });
+    store.dispatch({ _tag: "ReplaceErrors", id: 1 });
+    assert.deepEqual(
+      store
+        .peek()
+        .trail.at(-1)
+        .errors.map(({ id }) => id),
+      [2],
+    );
+  } finally {
+    stop();
     runtime.registry.reset();
   }
 });

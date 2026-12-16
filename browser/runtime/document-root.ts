@@ -33,8 +33,11 @@
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
-   UI draws here as a child of `ChromeRoot`, the floating comment box ahead of that
-   node, where it stood among the imperative chrome. */
+   UI draws here as a child of `ChromeRoot`, the floating comment box and the margin's
+   thread card ahead of that node, where they stood among the imperative chrome. The
+   margin's chrome is a feature the annotation overlay implements
+   (annotations/margin-chrome.js), so the core draws it without loading the overlay on a
+   page that presents its own annotations. */
 import {
   AtomRegistry,
   Cause,

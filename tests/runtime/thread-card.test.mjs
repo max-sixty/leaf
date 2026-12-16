@@ -237,6 +237,35 @@ const previewCommands = {
 
 // The opening a card records and the reading that puts its thread in the card, as the
 // thread's destinations do where a card can stand (records/thread/destination.js).
+// The margin's chrome drawing the card, as the document's root draws it
+// (annotations/margin-chrome.js), with the card's feature provided.
+const mountPreview = async (preview) => {
+  const { MarginChrome } = await import("/runtime/annotations/margin-chrome.js");
+  const { Component, Html, Schema } = await import("/vendor/effect-ui.js");
+  const Margin = Html.component({
+    name: "TestMargin",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      MarginChrome.render(h, { key: "margin", props: {}, fallback: () => h.span }),
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const view = mountChrome(
+    Component.provide(Margin, preview.chrome),
+    host,
+    Atom.make({}),
+  );
+  await drawn();
+  return () => {
+    view.close();
+    host.remove();
+  };
+};
 const cardOpening = async () => {
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const opened = createStateAtom(null);
@@ -317,7 +346,6 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
 test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
@@ -333,17 +361,15 @@ test("a thread preview mounts with no thread's commands before any conversation 
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    dismiss() {},
     ...(await cardOpening()),
   });
   assert.equal(preview.element, null);
   assert.equal(preview.isOpen(), false);
   assert.equal(preview.selection(readAtom), null);
-  chromeRoot.append(chromeForeground);
-  preview.mount(() => {});
+  const unmount = await mountPreview(preview);
   t.after(() => {
-    preview.element?.remove();
-    chromeForeground.remove();
-    chromeRoot.replaceChildren();
+    unmount();
   });
   // With no thread selected, no thread's command stands.
   t.after(documentRuntime.registry.mount(OutsideScopes.atom));
@@ -359,7 +385,6 @@ test("a thread preview mounts with no thread's commands before any conversation 
 test("the card's selection tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
@@ -377,10 +402,10 @@ test("the card's selection tracks open, switch without transient null, canonical
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    dismiss() {},
     ...(await cardOpening()),
   });
-  chromeRoot.append(chromeForeground);
-  preview.mount(() => {});
+  const unmount = await mountPreview(preview);
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
     Atom.make((get) => preview.selection(get)?.threadId ?? null),
@@ -389,9 +414,7 @@ test("the card's selection tracks open, switch without transient null, canonical
   t.after(() => {
     stop();
     preview.close();
-    preview.element?.remove();
-    chromeForeground.remove();
-    chromeRoot.replaceChildren();
+    unmount();
     control.remove();
   });
 
@@ -506,7 +529,6 @@ test("a card no box scrolls places no answer while another surface's New reply w
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
@@ -537,10 +559,10 @@ test("what the card shows follows it as it opens, hangs from another control and
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    dismiss() {},
     ...(await cardOpening()),
   });
-  chromeRoot.append(chromeForeground);
-  preview.mount(() => {});
+  const unmount = await mountPreview(preview);
   const controls = [];
   const stop = documentRuntime.registry.subscribe(
     Atom.make((get) => preview.opener(get)),
@@ -550,9 +572,7 @@ test("what the card shows follows it as it opens, hangs from another control and
   t.after(() => {
     stop();
     preview.close();
-    preview.element?.remove();
-    chromeForeground.remove();
-    chromeRoot.replaceChildren();
+    unmount();
     first.remove();
     second.remove();
   });
@@ -568,7 +588,6 @@ test("what the card shows follows it as it opens, hangs from another control and
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
@@ -598,12 +617,10 @@ test("the entry under an opening card offers the step into it", async (t) => {
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    dismiss() {},
     ...(await cardOpening()),
   });
-  chromeRoot.append(chromeForeground);
-  preview.mount(() => {});
-  // The margin holds the card beside its entries.
-  document.body.append(preview.element);
+  const unmount = await mountPreview(preview);
   const offered = [];
   const stop = documentRuntime.registry.subscribe(
     Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
@@ -613,9 +630,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
   t.after(() => {
     stop();
     preview.close();
-    preview.element?.remove();
-    chromeForeground.remove();
-    chromeRoot.replaceChildren();
+    unmount();
     control.remove();
   });
   focusDestination(control, "move");
@@ -632,7 +647,6 @@ test("the entry under an opening card offers the step into it", async (t) => {
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
@@ -663,11 +677,10 @@ test("a card opened again as the last one fades offers the step into it once sho
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    dismiss() {},
     ...(await cardOpening()),
   });
-  chromeRoot.append(chromeForeground);
-  preview.mount(() => {});
-  document.body.append(preview.element);
+  const unmount = await mountPreview(preview);
   const offered = [];
   const stop = documentRuntime.registry.subscribe(
     Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
@@ -685,9 +698,7 @@ test("a card opened again as the last one fades offers the step into it once sho
     faded();
     stop();
     preview.close();
-    preview.element?.remove();
-    chromeForeground.remove();
-    chromeRoot.replaceChildren();
+    unmount();
     control.remove();
   });
   focusDestination(control, "move");

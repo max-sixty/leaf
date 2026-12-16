@@ -226,7 +226,9 @@ zoomed-out review below; work continues unless it finds drift.
   matching natively (`viewMembers`), generated holders included. It deleted
   `matchesSimpleSelector` and `matchesSourceSelector`. `lf-tabs`, `lf-deck`,
   `lf-trace-compare`, `lf-toc` and the layout-shell marks (`readings/declared-marks.ts`)
-  read `view` too, in place of rules of their own (#9774).
+  read `view` too, in place of rules of their own, and the server's Layout reader
+  (`layout_boxes`, `src/leaf/source/structure.py`) matches the declared selector as the
+  walk does (#9774).
 
 _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 

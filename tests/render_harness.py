@@ -103,7 +103,7 @@ from leaf_dev.browser import (
     scroll_settled,
     slow_cpu,
     threads_tab,
-    unfold,
+    unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.page_fixtures import (
@@ -2691,11 +2691,8 @@ def page_comment(page):
     (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the leaf."""
-    host = page.locator(PANEL)
-    unfold(page)
-    if host.get_attribute("data-lf-open") is not None:
-        page.locator(".lf-fp-close").click()
-        panel_settled(page, open=False)
+    unfold_row(page)
+    panel_settled(page, open=False)
     box = page.locator('.lf-fp-field leaf-text[name="comment"]')
     box.click()
     expect(box).to_be_focused()

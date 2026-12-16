@@ -44,6 +44,7 @@ from leaf_dev.browser import (
     scroll_settled,
     settle,
     text_field,
+    unfold_row,
 )
 from leaf_dev.corpus import sources as corpus_sources
 from leaf_dev.serving import PageClient, served_page
@@ -2451,19 +2452,20 @@ def panel_by_keyboard(page: Page) -> None:
 
 def composer_resting(page: Page) -> None:
     """An empty anchored comment opened by selecting a passage, without focus."""
+    coarse = page.evaluate("matchMedia('(pointer: coarse)').matches")
+    if coarse:
+        unfold_row(page)
     box = page.locator("#triage-lede").bounding_box()
     assert box is not None
     y = box["y"] + 10
-    assert box is not None
     page.mouse.move(box["x"] + 2, y)
     page.mouse.down()
-    assert box is not None
     page.mouse.move(box["x"] + 200, y, steps=8)
     page.mouse.up()
     # Under a finger a selection is offered in the floating panel's field, which quotes
     # it, rather than raising a field beside it. It arrives on a later frame, so the
     # pointer decides, not whether it is there yet.
-    if page.evaluate("matchMedia('(pointer: coarse)').matches"):
+    if coarse:
         page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
 
 

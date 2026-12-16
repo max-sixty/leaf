@@ -35,12 +35,20 @@ from pathlib import Path
 
 import click
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
 
 from leaf.base.harnesses.antigravity import AntigravityHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.arms import MODELS, environment
-from leaf_dev.browser import PANEL, Window, headless_shell, load, settle, tab, unfold
+from leaf_dev.browser import (
+    PANEL,
+    Window,
+    headless_shell,
+    load,
+    settle,
+    tab,
+    unfold_row,
+)
 from leaf_dev.eval_cases import definition
 from leaf_dev.sandbox import scratch
 from leaf_dev.serving import PageClient
@@ -226,22 +234,17 @@ def comment_on_passage(
             each.tap() if window.touch else each.click()
 
         load(view, url)
+        # Unfold before `reveal` so pressing the leaf does not dismiss a
+        # light-dismiss popover `reveal` opens; re-check after `reveal` in case
+        # `giveWay` re-folded the panel while clicking a control near the foot.
+        unfold_row(view, press)
         quote = view.evaluate(SELECT, list(quotes))
         opened = None
         if quote is None and target:
             opened = reveal(view, target, "|".join(map(re.escape, quotes)))
+            if view.locator(PANEL).get_attribute("data-lf-rest") == "mark":
+                unfold_row(view, press)
             quote = view.evaluate(SELECT, list(quotes))
-        # Workspaces, custom-layout pages, and `giveWay` leave the panel folded
-        # to the leaf, hiding its field; unfold it (and close any view, such as
-        # On Me, that unfolding opened) before reaching the field.
-        host = view.locator(PANEL)
-        if host.get_attribute("data-lf-rest") == "mark":
-            unfold(view, press)
-            if host.get_attribute("data-lf-open") is not None:
-                press(view.locator(".lf-fp-close"))
-                expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
-            if quote is not None:
-                quote = view.evaluate(SELECT, [quote])
         if quote is not None:
             # A finger's selection is offered in the panel's field, which the next
             # press takes; a mouse's selection ends in a release first.

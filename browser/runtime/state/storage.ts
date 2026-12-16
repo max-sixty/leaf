@@ -184,10 +184,8 @@ export type ChromeRest = (typeof CHROME_RESTS)[number];
 export const chromeRest = preference({
   key: "lf-chrome-rest",
   schema: Schema.Literals(CHROME_RESTS),
-  defaultValue: (): ChromeRest => {
-    const tokens = (document.documentElement.getAttribute("data-lf-layout") ?? "")
-      .trim()
-      .split(/\s+/);
-    return tokens.includes("column") && !tokens.includes("workspace") ? "row" : "mark";
-  },
+  defaultValue: (): ChromeRest =>
+    document.documentElement.getAttribute("data-lf-layout")?.trim() === "column"
+      ? "row"
+      : "mark",
 });

@@ -184,10 +184,8 @@ const CHROME_RESTS = ["row", "mark"]         ;
 export const chromeRest = preference({
   key: "lf-chrome-rest",
   schema: Schema.Literals(CHROME_RESTS),
-  defaultValue: ()             => {
-    const tokens = (document.documentElement.getAttribute("data-lf-layout") ?? "")
-      .trim()
-      .split(/\s+/);
-    return tokens.includes("column") && !tokens.includes("workspace") ? "row" : "mark";
-  },
+  defaultValue: ()             =>
+    document.documentElement.getAttribute("data-lf-layout")?.trim() === "column"
+      ? "row"
+      : "mark",
 });

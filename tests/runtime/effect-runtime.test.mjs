@@ -295,11 +295,22 @@ test("presentDocument claims every presenter at once and each paints once the sc
   assert.equal(painted, 1);
 });
 
+const withLayoutRest = (t, layout) => {
+  const prior = document.documentElement.getAttribute("data-lf-layout");
+  const set = (next) => {
+    localStorage.removeItem("lf-chrome-rest");
+    if (next === null) document.documentElement.removeAttribute("data-lf-layout");
+    else document.documentElement.setAttribute("data-lf-layout", next);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+    return readAtom(chromeRest);
+  };
+  t.after(() => void set(prior));
+  if (layout !== undefined) set(layout);
+  return set;
+};
+
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
-  const priorLayout = document.documentElement.getAttribute("data-lf-layout");
-  document.documentElement.setAttribute("data-lf-layout", "column");
-  localStorage.removeItem("lf-chrome-rest");
-  window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+  withLayoutRest(t, "column");
   const liveCount = createStateAtom("initial-row-value");
   registerPageControl({
     key: "test:dynamic-atom-row",
@@ -349,11 +360,6 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   t.after(() => {
     view.close();
     container.remove();
-    if (priorLayout === null)
-      document.documentElement.removeAttribute("data-lf-layout");
-    else document.documentElement.setAttribute("data-lf-layout", priorLayout);
-    localStorage.removeItem("lf-chrome-rest");
-    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
   });
 
   panel.mount();
@@ -489,21 +495,7 @@ test("a write shows at once to a reader in the same batch", (t) => {
 });
 
 test("chromeRest defaults to row only for column-only layouts and mark otherwise", (t) => {
-  const priorLayout = document.documentElement.getAttribute("data-lf-layout");
-  t.after(() => {
-    if (priorLayout === null)
-      document.documentElement.removeAttribute("data-lf-layout");
-    else document.documentElement.setAttribute("data-lf-layout", priorLayout);
-    localStorage.removeItem("lf-chrome-rest");
-    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
-  });
-  const readDefault = (layout) => {
-    localStorage.removeItem("lf-chrome-rest");
-    if (layout === null) document.documentElement.removeAttribute("data-lf-layout");
-    else document.documentElement.setAttribute("data-lf-layout", layout);
-    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
-    return readAtom(chromeRest);
-  };
+  const readDefault = withLayoutRest(t);
   assert.equal(readDefault("column"), "row");
   assert.equal(readDefault("workspace"), "mark");
   assert.equal(readDefault("column workspace"), "mark");

@@ -21,7 +21,8 @@ Imperative bridges:
 - `atom-read`: `readAtom` or `.get` on an imperative atom registry outside an Effect
   owner.
 - `draw-wait`: a wait or hold around a draw or presentation pass (`afterDraw`,
-  `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`).
+  `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`,
+  `askWidget(..., null)`).
 
 Effect UI anti-idioms:
 

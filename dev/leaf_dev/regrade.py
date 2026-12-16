@@ -43,6 +43,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
+from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.arrangement_eval import REACHABLE, judge_pages
 from leaf_dev.eval_cases import definition
 from leaf_dev.eval_records import saved_result
@@ -72,9 +73,19 @@ def replay(prompt: str, options: dict, context: dict) -> dict:
     return replayed | ({"error": "; ".join(errors)} if errors else {})
 
 
-def judgment(name: str, evidence: Path, *, model: str | None = None) -> dict:
+def judgment(
+    name: str,
+    evidence: Path,
+    *,
+    harness: str | None = None,
+    model: str | None = None,
+) -> dict:
     """The assertion making the named judgment, with its evidence under EVIDENCE."""
-    config = {"evidence": str(evidence)} | ({"model": model} if model else {})
+    config = (
+        {"evidence": str(evidence)}
+        | ({"harness": harness} if harness else {})
+        | ({"model": model} if model else {})
+    )
     return {
         "type": "python",
         "value": f"file://{Path(__file__)}:{name}",
@@ -154,6 +165,8 @@ def authoring(output: str, context: dict) -> dict:
         DEFINITION["authoring"]["output_schema"],
         evidence(Path(sample["work"]), "authoring"),
         handovers=comparison_handovers({"page": sample}, comparison),
+        harness=context["config"].get("harness") or CodexHarness.name,
+        model=context["config"].get("model"),
     )
     return authoring_grade(
         response.get("output") or {"status": "unscored", "reason": response["error"]},
@@ -204,6 +217,7 @@ def pair(output, context: dict) -> dict:
             DEFINITION["pair"]["output_schema"],
             evidence(Path(context["config"]["evidence"]), "pair"),
             handovers=comparison_handovers(samples, comparison),
+            harness=context["config"].get("harness") or CodexHarness.name,
             model=context["config"].get("model"),
         ),
         lambda verdict: (
@@ -231,6 +245,7 @@ def discovery(output, context: dict) -> dict:
             DEFINITION["discovery"]["output_schema"],
             evidence(Path(context["config"]["evidence"]), "discovery"),
             handovers=comparison_handovers({"page": sample}, comparison),
+            harness=context["config"].get("harness") or CodexHarness.name,
             model=context["config"].get("model"),
         ),
         lambda found: (

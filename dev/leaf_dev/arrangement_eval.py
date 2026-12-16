@@ -34,6 +34,7 @@ import turbohtml
 from leaf.agents.delivery import opened_input_ids
 from leaf.agents.thread import successful_replies
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.log.event_log import read_events
 from leaf.pages.render_gate import command as render_command_model
 from leaf.records.transaction import requires_agent_attention
@@ -161,6 +162,7 @@ class Run:
     harness: str = ClaudeCodeHarness.name
     condition: str = "leaf"
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS
+    user_harness: str = CodexHarness.name
 
     @property
     def windows(self) -> dict[str, Window]:
@@ -533,10 +535,15 @@ def decision_round(run: Run, live: LiveSession) -> None:
                 decision.task,
                 run.directory / "user",
                 window=run.journey_window,
+                harness=run.user_harness,
             )
         with plain_html.serving(page) as url:
             return decide(
-                url, decision.task, run.directory / "user", window=run.journey_window
+                url,
+                decision.task,
+                run.directory / "user",
+                window=run.journey_window,
+                harness=run.user_harness,
             )
 
     made = live.during(deciding)
@@ -640,9 +647,10 @@ def judge_pages(
     evidence: Path,
     *,
     handovers: dict[str, dict | None] | None = None,
+    harness: str = CodexHarness.name,
     model: str | None = None,
 ) -> dict:
-    """Give an ordinary Codex agent disposable live pages and a browser CLI.
+    """Give an isolated agent disposable live pages and a browser CLI.
 
     The agent owns exploration and browser evidence. The harness preserves the
     saved originals, serves copies with their own runtime, and closes the agent's
@@ -743,7 +751,7 @@ Task and criterion:
 {handover_context(handovers or {})}
 {pane_readings.judge_note(panes)}"""
             (evidence / "prompt.txt").write_text(instructions)
-            judge_model = model or JUDGE_MODELS["codex"]
+            judge_model = model or JUDGE_MODELS[harness]
             try:
                 trace = run_agent(
                     cwd,
@@ -752,8 +760,8 @@ Task and criterion:
                     json.dumps(schema),
                     out=evidence / "stream.jsonl",
                     err=evidence / "err.txt",
-                    harness="codex",
-                    dirs=[Path(sockets)],
+                    harness=harness,
+                    dirs=[Path(sockets), evidence],
                     model=judge_model,
                     env=variables,
                     limit=JUDGING_LIMIT,
@@ -779,6 +787,7 @@ Task and criterion:
                     "evidence": str(evidence),
                     "pages": addresses,
                     "panes": panes,
+                    "harness": harness,
                     "model": judge_model,
                     "trace": summary,
                 }
@@ -943,11 +952,21 @@ def execute_scenario(
     harness=ClaudeCodeHarness.name,
     condition="leaf",
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS,
+    user_harness: str = CodexHarness.name,
 ) -> dict:
     """Execute only the selected condition; Promptfoo owns the condition matrix."""
     work.mkdir(parents=True, exist_ok=True)
     checks = dict.fromkeys(expected_checks(case, condition=condition), False)
-    run = Run(case, payload, work, shots, harness, condition, viewports)
+    run = Run(
+        case,
+        payload,
+        work,
+        shots,
+        harness,
+        condition,
+        viewports,
+        user_harness=user_harness,
+    )
     scenario = CASES[case]
     comparison = comparison_inputs(case, viewports)
     run.record("comparison", comparison)

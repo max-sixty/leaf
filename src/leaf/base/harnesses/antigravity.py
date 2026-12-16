@@ -314,15 +314,11 @@ class AntigravityHarness(EnvironmentHarness):
         summary = antigravity_summary(self.session)
         if not summary:
             return None
-        status = summary["status"]
+        busy = summary_busy(summary)
+        if busy is None:
+            return None
         updated = summary["updated"]
-        if status == "CASCADE_RUN_STATUS_CANCELING":
-            return self._idle_turn(updated)
-        if status in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY"):
-            return self._busy_turn(updated)
-        if status == "CASCADE_RUN_STATUS_IDLE":
-            return self._idle_with_summary(updated, summary)
-        return None
+        return self._busy_turn(updated) if busy else self._idle_turn(updated)
 
     def session_name(self) -> str | None:
         conversation = antigravity_conversation(self.session)
@@ -464,6 +460,21 @@ def _summary_instant(value: object) -> str | None:
     return normalized
 
 
+def summary_busy(summary: dict | None) -> bool | None:
+    """Whether an Antigravity summary row indicates active work (`True`), idle
+    (`False`), or an unknown/absent state (`None`)."""
+    if not summary:
+        return None
+    status = summary["status"]
+    if status == "CASCADE_RUN_STATUS_CANCELING":
+        return False
+    if status in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY"):
+        return True
+    if status == "CASCADE_RUN_STATUS_IDLE":
+        return bool(summary["not_fully_idle"] and summary["has_active_child"])
+    return None
+
+
 def antigravity_summary(session_id: str) -> dict | None:
     """Read `session_id`'s row from `<app_data>/conversation_summaries.db`,
     cached per `REGISTRY_READ_S` bucket across all sessions in the process.
@@ -480,11 +491,11 @@ def antigravity_summary(session_id: str) -> dict | None:
     return once(
         entries,
         (session_id, app_data),
-        lambda: _read_antigravity_summary(session_id, app_data),
+        lambda: read_antigravity_summary(session_id, app_data),
     )
 
 
-def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
+def read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
     import contextlib
     import sqlite3
 

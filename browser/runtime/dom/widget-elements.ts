@@ -39,7 +39,7 @@ import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./user-inputs.js";
-import { isWidgetHost } from "../base/ui-marks.js";
+import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
@@ -87,6 +87,11 @@ import type { PressRecords } from "./press.js";
 // `revealAddressed`), and the reveal that lands the travel finds that view already
 // open; until the user acts, they have not read the view that replaced theirs, so that
 // travel lands at once too.
+// Waits past Effect UI's microtask flush so any `Busy` or view change a reveal
+// triggered has claimed its presentation region before checking presentation.
+const presentedAfterDraw = () =>
+  Promise.resolve().then(() => whenApplicationPresented());
+
 const swapped = new WeakMap<Element, number>();
 export function reveal(el: Element | null, mayReveal: () => boolean) {
   const chain = [];
@@ -97,9 +102,22 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     if (swapped.get(a) === inputCount()) replacedView = true;
+    const owners = chain.slice(0, at + 1);
     for (const closing of closings(a)) {
-      if (closing === "details") (a as HTMLDetailsElement).open = true;
-      else if (closing === "popover")
+      if (closing === "details") {
+        const details = a as HTMLDetailsElement;
+        // Setting `details.open` queues a browser `toggle` task; a widget-drawn
+        // `<details>` (such as `<lf-diff collapsed>`) mounts its `Busy` only once
+        // that task runs, while plain authored `<details>` stay synchronous.
+        const host = !drawnFrom(details) && owners.some(isWidgetHost);
+        const toggled = host
+          ? new Promise<void>((resolve) =>
+              details.addEventListener("toggle", () => resolve(), { once: true }),
+            )
+          : null;
+        details.open = true;
+        if (toggled) settling.add(toggled.then(presentedAfterDraw));
+      } else if (closing === "popover")
         showNativeLayer(a as HTMLElement, { focus: false });
       else {
         const shown = [...(a.parentNode?.children ?? [])].filter(
@@ -119,7 +137,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
               swapped.set(a, inputCount());
             }
             settling.add(
-              whenApplicationPresented().then(() =>
+              presentedAfterDraw().then(() =>
                 mayReveal() && !(a as HTMLElement).hidden
                   ? reveal(el, mayReveal).ready
                   : undefined,
@@ -135,15 +153,15 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           replacedView = true;
           swapped.set(a, inputCount());
         }
-        for (const owner of chain.slice(0, at + 1)) {
-          // Effect UI widget hosts flush view changes from `beforematch` / `Views.reveal`
-          // on the next microtask; reporting `pending` makes callers such as
-          // `scrollToElement` defer until `afterDraw` instead of scrolling synchronously.
-          const wait =
-            owner.updateComplete ??
-            (isWidgetHost(owner) ? Promise.resolve() : undefined);
-          if (wait?.then) settling.add(wait);
+        // Effect UI widget hosts flush `beforematch` / `Views.reveal` updates on the
+        // next microtask and may mount `Busy` while asynchronous rendering (such as
+        // diff highlighting) completes; wait for presentation to settle after the flush.
+        let host = false;
+        for (const owner of owners) {
+          if (owner.updateComplete?.then) settling.add(owner.updateComplete);
+          else if (isWidgetHost(owner)) host = true;
         }
+        if (host) settling.add(presentedAfterDraw());
       }
     }
   }

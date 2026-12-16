@@ -3,10 +3,7 @@
 ## Pre-handover review
 
 `SKILL.md`, "Publish and review", says when to review. Start with the browser
-check, which includes the markup check. Fix every failure (`severity: "error"`).
-Findings with `severity: "advice"` are optional signals rather than refusals;
-weigh them against the widths the page serves rather than chasing advice outside
-the user's target windows.
+check, which includes the markup check. Fix every failure.
 
 ```bash
 leaf page check <page> --render

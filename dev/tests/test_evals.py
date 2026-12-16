@@ -1852,21 +1852,22 @@ def test_authorless_cases_follow_judge_selection_without_duplicating_authors(
 def test_definition_cache_isolates_mutations():
     """`definition()` returns equal fresh copies so mutating catalog entries cannot
     poison cached workflow definitions."""
+    from copy import deepcopy
+
     from leaf_dev import eval_cases
 
     first = module.catalog()
     second = module.catalog()
     assert first == second
+    expected = deepcopy(second["dashboard/reader-clean"]["assert"])
+    assert expected
 
     first["dashboard/reader-clean"]["assert"].append(
         {"type": "contains", "value": "mutated"}
     )
     eval_cases.definition("reader_eval")["cases"]["clean"]["assert"].clear()
     fresh = module.catalog()
-    assert (
-        fresh["dashboard/reader-clean"]["assert"]
-        == second["dashboard/reader-clean"]["assert"]
-    )
+    assert fresh["dashboard/reader-clean"]["assert"] == expected
 
 
 def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path):

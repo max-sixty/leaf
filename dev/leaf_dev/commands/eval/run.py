@@ -47,7 +47,6 @@ from collections.abc import Callable, Iterable, Iterator
 from copy import deepcopy
 from functools import cache, partial
 from importlib import import_module
-from inspect import signature
 from pathlib import Path
 
 import click
@@ -213,13 +212,13 @@ def workflow_provider(
 
 def _uses_author_harness(test: dict) -> bool:
     """Whether a case invokes an author on a requested harness (false for fixed
-    controls and judge-only calibrations)."""
+    controls and executors declaring `AUTHORLESS = True`)."""
     if test.get("providerOutput") is not None:
         return False
     executor = test.get("metadata", {}).get("executor")
     if not executor:
         return True
-    return "harness" in signature(import_module(executor).execute_scenario).parameters
+    return not getattr(import_module(executor), "AUTHORLESS", False)
 
 
 def _agent_judge_harness(judge_harness: str | None) -> str:

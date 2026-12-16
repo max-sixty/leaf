@@ -21,6 +21,8 @@ from leaf_dev.serving import build_source
 
 DEFINITION = definition("reader_eval")
 REQUEST = DEFINITION["request"]
+# Judge calibration on a fixed fixture; runs once per judge rather than per author harness.
+AUTHORLESS = True
 
 # The open count each scenario's status tile claims.
 CASES = {name: case["inputs"]["total"] for name, case in DEFINITION["cases"].items()}

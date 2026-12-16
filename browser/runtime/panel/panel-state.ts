@@ -54,7 +54,10 @@ export interface PanelUiState {
   // The lists the view of the thread `under.thread` stands over, which its way back
   // returns to, from as it arrived (`createPanelStore`, `arrive`); and the reading of
   // the thread the panel's own act let go of last (`left`).
-  readonly under: { readonly thread: string; readonly lists: readonly PanelRoute[] } | null;
+  readonly under: {
+    readonly thread: string;
+    readonly lists: readonly PanelRoute[];
+  } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
   readonly copyRefused: boolean;
@@ -324,7 +327,8 @@ const listsUnder = (trail: readonly PanelRoute[]): readonly PanelRoute[] => {
 const threadRoutes = new Map<string, PanelRoute>();
 const threadRoute = (thread: string) => {
   let route = threadRoutes.get(thread);
-  if (!route) threadRoutes.set(thread, (route = Object.freeze({ view: "thread", thread })));
+  if (!route)
+    threadRoutes.set(thread, (route = Object.freeze({ view: "thread", thread })));
   return route;
 };
 
@@ -356,7 +360,9 @@ export function composed(acted: PanelUiState, reading: PanelReading): PanelUiSta
     return {
       ...acted,
       trail: [
-        ...(acted.under?.thread === thread ? acted.under.lists : listsUnder(acted.trail)),
+        ...(acted.under?.thread === thread
+          ? acted.under.lists
+          : listsUnder(acted.trail)),
         threadRoute(thread),
       ],
       opening,
@@ -410,9 +416,7 @@ export function createPanelStore(
     lastTrail = state.trail;
     return state;
   };
-  const atom = Atom.make((get) =>
-    stable(composed(get(acted.atom), get(readingAtom))),
-  );
+  const atom = Atom.make((get) => stable(composed(get(acted.atom), get(readingAtom))));
   // Inside an `Atom.batch` a derived atom keeps the value it held before the batch
   // while its parents change, so what an act there reads is composed again.
   const readingNow = () => registry.get(readingAtom);

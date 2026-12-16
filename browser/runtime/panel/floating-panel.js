@@ -2038,11 +2038,9 @@ export function createFloatingPanel({
     opening.arrived = true;
     // A thread arriving in place of the one the view stands for ends the editing
     // session of that one's reply, as the way back does (`createPanelStore`, `letGo`).
-    const standing = threadByKey(
-      drawnThreadId(shownView()),
-      readAtom(threadStateAtom),
-    )?.key;
-    if (standing && standing !== route.thread) dismissReply(standing);
+    const standing = store.peek().under?.thread;
+    if (standing && standing !== route.thread && drawnThreadId(shownView()))
+      dismissReply(standing);
     store.arrive(route.thread, { open: Boolean(shownView()) });
     if (!threadOpening.drawn(readAtom)?.placed) leavePageModes();
     if (opening.drawn) return present({ release: true });

@@ -85,6 +85,9 @@ import {
 
 
 
+
+
+
 const EMPTY_TRAIL                        = Object.freeze([]);
 const EMPTY_UNFOLDED                      = new Set();
 const EMPTY_KEYS                    = Object.freeze([]);
@@ -324,7 +327,8 @@ const listsUnder = (trail                       )                        => {
 const threadRoutes = new Map                    ();
 const threadRoute = (thread        ) => {
   let route = threadRoutes.get(thread);
-  if (!route) threadRoutes.set(thread, (route = Object.freeze({ view: "thread", thread })));
+  if (!route)
+    threadRoutes.set(thread, (route = Object.freeze({ view: "thread", thread })));
   return route;
 };
 
@@ -356,7 +360,9 @@ export function composed(acted              , reading              )            
     return {
       ...acted,
       trail: [
-        ...(acted.under?.thread === thread ? acted.under.lists : listsUnder(acted.trail)),
+        ...(acted.under?.thread === thread
+          ? acted.under.lists
+          : listsUnder(acted.trail)),
         threadRoute(thread),
       ],
       opening,
@@ -410,9 +416,7 @@ export function createPanelStore(
     lastTrail = state.trail;
     return state;
   };
-  const atom = Atom.make((get) =>
-    stable(composed(get(acted.atom), get(readingAtom))),
-  );
+  const atom = Atom.make((get) => stable(composed(get(acted.atom), get(readingAtom))));
   // Inside an `Atom.batch` a derived atom keeps the value it held before the batch
   // while its parents change, so what an act there reads is composed again.
   const readingNow = () => registry.get(readingAtom);

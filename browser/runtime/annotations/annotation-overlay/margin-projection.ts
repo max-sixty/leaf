@@ -1193,9 +1193,12 @@ export function createMarginProjection({
       });
       switch (decision.kind) {
         // The thread stays open where the card can't stand it, which the reading of
-        // where it is drawn puts in a seat or the floating panel, with the user who was
-        // in it (records/thread/destination.js, `drawnAtom`, `carry`).
+        // where it is drawn puts in a seat or the floating panel once the card lets go,
+        // with the user who was in it (records/thread/destination.js, `drawnAtom`,
+        // `carry`).
         case "yield":
+          card.yieldPlace();
+          postBatch = () => closedPreview(prevIntent);
           return;
         // The thread closes in the same commit as the inventory that no longer holds
         // it, so no reading in between leaves it to the floating panel

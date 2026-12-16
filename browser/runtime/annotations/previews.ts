@@ -53,8 +53,9 @@ import {
   type PlaceReading,
 } from "./place-preview.js";
 
-// The card's box in the top layer, and its face.
+// The card's box in the top layer, and the attribute marking a link trigger.
 const CARD = "lf-preview-layer";
+const LINK_TRIGGER = `[data-preview-card-trigger="${LINK_PREVIEW}"]`;
 
 // Putting a standing card away (the header), for the card `of` names.
 const dismissal = (of: string): KeyScope => ({
@@ -117,31 +118,53 @@ const Place = strictRef<PlaceReading>(
 const LinkPreviewMessage = UiSchema.TaggedEnum({
   RequestedOpen: { link: Schema.NullOr(Schema.String), focused: Schema.Boolean },
   Read: { link: Schema.String, place: Schema.NullOr(Place) },
+  Suppressed: { link: Schema.String },
+  Released: {},
   RequestedClose: {},
 });
-// Links pressed by a non-touch pointer skip hover-triggered opens until the pointer
-// leaves the link; keyed by element identity so detached links collect cleanly.
-const suppressedLinks = new WeakSet<Element>();
-const suppressPressedLinks = Subscription.make("suppress-pressed-links", null, () =>
-  listenEvents<never>(() =>
+// Reports non-touch presses on link triggers so hover-triggered previews stay quiet
+// until the pointer leaves that trigger.
+const pressLink = Subscription.make("press-link", null, () =>
+  listenEvents<typeof LinkPreviewMessage.Type>((send) =>
     onPress((start, path) => {
       if (start.pointerType === "touch") return;
       const trigger = path.find(
         (node): node is Element =>
-          node instanceof Element &&
-          node.getAttribute("data-preview-card-trigger") === LINK_PREVIEW,
+          node instanceof Element && node.matches(LINK_TRIGGER),
       );
-      if (!trigger || suppressedLinks.has(trigger)) return;
-      suppressedLinks.add(trigger);
-      const left = (event: Event) => {
-        if ((event as PointerEvent).pointerType === "touch") return;
-        suppressedLinks.delete(trigger);
-        trigger.removeEventListener("pointerleave", left);
-      };
-      trigger.addEventListener("pointerleave", left);
+      if (trigger?.id) send(LinkPreviewMessage.Suppressed({ link: trigger.id }));
     }),
   ),
 );
+// Reports when a non-touch pointer moves off the pressed trigger `link` or leaves the
+// viewport; mounted only while a trigger is suppressed so unmount leaves no listeners.
+const leaveLink = (link: string) =>
+  Subscription.make("leave-link", link, () =>
+    listenEvents<typeof LinkPreviewMessage.Type>((send, signal) => {
+      const over = (event: PointerEvent) => {
+        if (event.pointerType === "touch") return;
+        const onLink = event
+          .composedPath()
+          .some(
+            (node) =>
+              node instanceof Element && node.id === link && node.matches(LINK_TRIGGER),
+          );
+        if (!onLink) send(LinkPreviewMessage.Released());
+      };
+      const left = (event: PointerEvent) => {
+        if (event.pointerType !== "touch") send(LinkPreviewMessage.Released());
+      };
+      document.addEventListener("pointerover", over, {
+        capture: true,
+        passive: true,
+        signal,
+      });
+      document.documentElement.addEventListener("pointerleave", left, {
+        passive: true,
+        signal,
+      });
+    }),
+  );
 /** Reads the place `link` names, and opens the card in the answer: on a resting pointer,
  *  or on focus a Tab put on the link (`focused`), never on focus a command placed. */
 const ReadLinkedPlace = Command.make(
@@ -150,11 +173,7 @@ const ReadLinkedPlace = Command.make(
   ({ link, focused }) =>
     Effect.gen(function* () {
       const node = document.getElementById(link);
-      if (
-        !node ||
-        (!focused && suppressedLinks.has(node)) ||
-        (focused && !(yield* Effect.promise(() => steppedOnto(node))))
-      )
+      if (!node || (focused && !(yield* Effect.promise(() => steppedOnto(node)))))
         return Component.noop;
       const place = linkedPlace(node);
       return LinkPreviewMessage.Read({ link, place: place && readPlace(place) });
@@ -165,21 +184,32 @@ export const LinkPreview = Html.component({
   model: Schema.Struct({
     link: Schema.NullOr(Schema.String),
     place: Schema.NullOr(Place),
+    suppressed: Schema.NullOr(Schema.String),
   }),
   message: LinkPreviewMessage,
   restore: false,
 }).make({
-  init: () => ({ link: null, place: null }),
+  init: () => ({ link: null, place: null, suppressed: null }),
   update: {
     RequestedOpen: ($, { link, focused }) =>
-      link === null ? $.model : $.run(ReadLinkedPlace.make({ link, focused })),
+      link === null || (!focused && link === $.model.suppressed)
+        ? $
+        : (link === $.model.suppressed ? $ : $.evolve({ suppressed: null })).run(
+            ReadLinkedPlace.make({ link, focused }),
+          ),
     Read: ($, read) => $.evolve(read),
+    Suppressed: ($, { link }) =>
+      $.evolve({ place: null, suppressed: link }).run(
+        Command.interrupt(ReadLinkedPlace),
+      ),
+    Released: ($) => $.evolve({ suppressed: null }),
     // The card keeps its place by the link through its close.
     RequestedClose: ($) =>
       $.evolve({ place: null }).run(Command.interrupt(ReadLinkedPlace)),
   },
   subscriptions: ($) => [
-    suppressPressedLinks,
+    pressLink,
+    $.model.suppressed !== null && leaveLink($.model.suppressed),
     $.model.place && pressAway(LinkPreviewMessage.RequestedClose()),
   ],
   view: (h, { link, place }) =>

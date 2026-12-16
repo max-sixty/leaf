@@ -233,7 +233,7 @@ const ReplyBoxNoDeps = Html.component({
       hint: props.hint,
       hintParts: props.hintParts ?? null,
       hintLead: props.hintLead ?? null,
-      enters: props.enters ?? "",
+      enters: props.enters === undefined ? "" : props.enters,
       ...(props.pips !== undefined && { pips: props.pips }),
       closed: Boolean(props.closed),
       cornerAtRest: props.cornerAtRest ?? true,

@@ -4,6 +4,7 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 
+import { inlineText } from "../lib/inline.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed,                  } from "../records/thread/state.js";
 
@@ -134,7 +135,7 @@ export const threadOf = (route                               , state            
 
 export const threadTitle = (key        , state             ) => {
   const thread = threadByKey(key, state);
-  return thread ? threadName(thread) : "this thread";
+  return thread ? inlineText(threadName(thread)) : "this thread";
 };
 
 // What one opening of the view over the row keeps, from the change that opens it to

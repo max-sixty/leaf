@@ -16,8 +16,11 @@ import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";
+import { inlineText } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
+import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { elementById } from "../readings/passages.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
 import {
@@ -25,7 +28,11 @@ import {
   obligationEndingWith,
 } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
-import { obligationsAtom, readObligations } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  obligationsAtom,
+  readObligations,
+} from "../records/obligations/place.js";
 import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
 import {
   messageReading,
@@ -34,7 +41,7 @@ import {
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep } from "../records/thread/workflow.js";
-import { runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/presence.js";
 import { clockTime } from "../lib/clock-time.js";
 import { planAtom, queuesAtom, type Queues } from "../state/queue-api.js";
@@ -264,6 +271,7 @@ export interface QueueControllerOptions {
   queueActions: QueueActions;
   withdraw: Withdraw;
   onMe: QueueWalk["onMe"];
+  commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   getQueueTab: (get?: AtomRead) => QueueTab;
   // Turns On to the list `tab`, entered as `entry` says where the act enters it
   // (panel-state.js, `PanelEntry`).
@@ -297,6 +305,7 @@ export function createQueueController({
   queueActions,
   withdraw,
   onMe,
+  commentOnTarget,
   getQueueTab,
   selectQueueTab,
   entering,
@@ -554,6 +563,17 @@ export function createQueueController({
       case "PressedDiscuss":
         openRow(event.threadKey);
         return;
+      case "PressedComment": {
+        const route = getTop();
+        void queueActions.open(event.key).then((arrived) => {
+          if (!arrived || getTop() !== route) return;
+          const node = elementById(event.target);
+          const target = node ? aimTargetAt(node) : null;
+          close();
+          if (target) commentOnTarget(target);
+        });
+        return;
+      }
       case "PressedShow": {
         const route = getTop();
         void queueActions.open(event.key).then((arrived) => {
@@ -648,7 +668,7 @@ export function createQueueController({
         ? messageReading(asking, { agent: get(agentAtom), workflows: [] }).body
             .plainText
         : record?.prompt.text;
-    const prompt = said && said.trim() !== title.trim() ? said : "";
+    const prompt = said && said.trim() !== inlineText(title).trim() ? said : "";
     const obligations = also.length ? get(obligationsAtom) : null;
     const carried = also.flatMap((id) => {
       const other = obligations?.byId.get(id);
@@ -665,7 +685,7 @@ export function createQueueController({
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading: ItemHeadingProps =
-      thread && title === threadName(thread)
+      thread && inlineText(title) === inlineText(threadName(thread))
         ? threadHeadingProp(thread)
         : { kind: "text", text: title };
     const answered = Boolean(record && record.state === "done");
@@ -675,6 +695,17 @@ export function createQueueController({
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);
+    const commentPlace =
+      !offlineInteractive &&
+      card &&
+      list === "you" &&
+      canShow &&
+      record &&
+      record.thread === null &&
+      record.source.kind === "widget"
+        ? obligationPlace(record, obligations ?? get(obligationsAtom), null, get)
+        : null;
+    const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
     let answers: QueueItemProps["answers"] = { kind: "none" };
     let discussHere = true;
     const ending =
@@ -707,7 +738,7 @@ export function createQueueController({
           chosen: Boolean(choice.chosen),
           commits: Boolean(choice.commits),
           recommended: Boolean(choice.recommended),
-          description: choice.description ?? null,
+          description: choice.description || null,
         })),
       };
     } else if (inWords && thread) {
@@ -791,6 +822,7 @@ export function createQueueController({
             },
       ),
       canShow,
+      commentTarget,
       answered,
       answers,
       discussThreadKey: discussHere && conversation ? conversation.key : null,

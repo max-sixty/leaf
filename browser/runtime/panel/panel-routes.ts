@@ -4,6 +4,7 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
+import { inlineText } from "../lib/inline.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
@@ -134,7 +135,7 @@ export const threadOf = (route: PanelRoute | null | undefined, state: ThreadStat
 
 export const threadTitle = (key: string, state: ThreadState) => {
   const thread = threadByKey(key, state);
-  return thread ? threadName(thread) : "this thread";
+  return thread ? inlineText(threadName(thread)) : "this thread";
 };
 
 // What one opening of the view over the row keeps, from the change that opens it to

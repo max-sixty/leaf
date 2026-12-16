@@ -72,6 +72,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "../lib/controls.js";
+import { drawInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized, counted } from "../lib/words.js";
@@ -103,7 +104,7 @@ const StopMarkSchema = Schema.Struct({
   mark: Schema.Literals(["user", "thread", "draft", "settled", "plain"]),
   unread: Schema.Boolean,
   working: Schema.Boolean,
-  label: Schema.optional(Schema.String),
+  label: Schema.optional(InlineSchema),
 });
 export type StopMark = typeof StopMarkSchema.Type;
 /** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
@@ -284,9 +285,8 @@ export const StopPips = <Msg>(
       .attr("style", `--lf-stops: ${stops.length}`)
       .children(
         stops.map((stop, index) => {
-          const title = stop.label
-            ? `${index + 1} of ${stops.length} · ${stop.label}`
-            : `${index + 1} of ${stops.length}`;
+          const prefix = `${index + 1} of ${stops.length}`;
+          const title = stop.label ? joinInline([prefix, stop.label], " · ") : prefix;
           return tooltip(
             h,
             h.button
@@ -294,12 +294,12 @@ export const StopPips = <Msg>(
               .attr("type", "button")
               .attr("data-lf-pip", "")
               .attr("tabindex", "-1")
-              .attr("aria-label", title)
+              .attr("aria-label", inlineText(title))
               .attr("aria-current", index === at ? "true" : undefined)
               .on("mousedown", () => undefined, { preventDefault: "always" })
               .on("click", onPress(index))
               .children(stopBar(h, stop, index === at)),
-            { key: `pip:${index}`, name: title },
+            { key: `pip:${index}`, name: drawInline(h, title) },
           );
         }),
       );

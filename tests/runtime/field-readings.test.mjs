@@ -47,7 +47,7 @@ const everything = {
   error: { message: "Couldn't load v3" },
   writing: true,
   selected: "the queue fills",
-  notice: { message: "Updated to v4", press: null },
+  notice: { message: "Updated to v4", press: null, owned: false },
   standing: () => [leafSays("v1 of 2 · ")],
 };
 
@@ -181,7 +181,12 @@ test("while a stance stands the field's end offers its Close, on the page and in
     readField(facts({ ...still, selected: "the queue fills" })).end,
     "Comment…",
   );
-  const resolved = { message: "Resolved “Retries”", press: NEXT_THREAD, news: false };
+  const resolved = {
+    message: "Resolved “Retries”",
+    press: NEXT_THREAD,
+    owned: true,
+    news: false,
+  };
   assert.equal(
     readField(facts({ ...still, thread: true, notice: resolved })).end,
     NEXT_THREAD,
@@ -189,7 +194,12 @@ test("while a stance stands the field's end offers its Close, on the page and in
 });
 
 test("a gesture's notice with a press says it over an error, and offers its press", () => {
-  const resolved = { message: "Resolved “Retries”", press: NEXT_THREAD, news: false };
+  const resolved = {
+    message: "Resolved “Retries”",
+    press: NEXT_THREAD,
+    owned: true,
+    news: false,
+  };
   const over = facts({ error: { message: "Couldn't load v3" }, notice: resolved });
   assert.deepEqual(
     [said(over), readField(over).end],
@@ -198,8 +208,38 @@ test("a gesture's notice with a press says it over an error, and offers its pres
   assert.equal(readField(facts({ ...over, thread: true })).end, NEXT_THREAD);
   assert.equal(said({ ...over, writing: true }), "Couldn't load v3");
   // News answers no gesture of the user's, so it leaves the error the field's words.
-  const news = { message: "2 changes since v1", press: NEXT_THREAD, news: true };
+  const news = {
+    message: "2 changes since v1",
+    press: NEXT_THREAD,
+    owned: true,
+    news: true,
+  };
   assert.equal(said({ ...over, notice: news }), "Couldn't load v3");
+});
+
+test("a gesture's notice whose press can't run yet keeps the end and the error", () => {
+  // A Resolve's Undo before the log has the Resolve: the end offers nothing, not the
+  // page's own press, which would read as the notice's.
+  const waiting = {
+    message: "All threads resolved",
+    press: null,
+    owned: true,
+    news: false,
+  };
+  const moment = facts({
+    error: { message: "Couldn't load v3" },
+    notice: waiting,
+    pagePress: () => NEXT_THREAD,
+  });
+  assert.deepEqual(
+    [said(moment), readField(moment).end],
+    ["All threads resolved", null],
+  );
+  const unowned = { ...waiting, owned: false };
+  assert.equal(
+    readField(facts({ notice: unowned, pagePress: () => NEXT_THREAD })).end,
+    NEXT_THREAD,
+  );
 });
 
 test("a live walk's press stands at the page field's end past the step readout", () => {
@@ -222,7 +262,12 @@ test("a live walk's press stands at the page field's end past the step readout",
     CLOSE,
   );
   // A notice's own press, typing, quoted words, an error, and an open thread keep theirs.
-  const resolved = { message: "Resolved “Retries”", press: NEXT_THREAD, news: false };
+  const resolved = {
+    message: "Resolved “Retries”",
+    press: NEXT_THREAD,
+    owned: true,
+    news: false,
+  };
   assert.equal(readField(facts({ ...walking, notice: resolved })).end, NEXT_THREAD);
   assert.equal(readField(facts({ ...walking, writing: true })).end, "");
   assert.equal(
@@ -237,7 +282,7 @@ test("a live walk's press stands at the page field's end past the step readout",
 });
 
 test("the folded leaf's peek says what passes, in the field's order", () => {
-  const notice = { message: "Updated to v4", press: null };
+  const notice = { message: "Updated to v4", press: null, owned: false };
   const moment = facts({ notice, goTo: "Thread", step: "Thread 2 of 5" });
   assert.equal(passingWords(moment), "Updated to v4");
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");

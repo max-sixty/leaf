@@ -269,7 +269,11 @@ import {
 import { contentTop, createBoxMotionController } from "./box-motion-controller.js";
 import { createMenuController } from "./menu-controller.js";
 import { createThreadsController } from "./threads-controller.js";
-import { createQueueController, tabLabel } from "./queue-controller.js";
+import {
+  createQueueController,
+  type QueueControllerOptions,
+  tabLabel,
+} from "./queue-controller.js";
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
@@ -415,6 +419,7 @@ export type FloatingPanelOptions = {
   // What a thread's messages the panel draws act by, its settlement among them
   // (records/thread/thread-card.js).
   messageCommands: ThreadCommands;
+  commentOnTarget: QueueControllerOptions["commentOnTarget"];
 };
 
 export function createFloatingPanel({
@@ -432,6 +437,7 @@ export function createFloatingPanel({
   resumeDraft,
   commentBox,
   messageCommands,
+  commentOnTarget,
 }: FloatingPanelOptions) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -1597,6 +1603,7 @@ export function createFloatingPanel({
     queueActions,
     withdraw,
     onMe,
+    commentOnTarget,
     getQueueTab,
     selectQueueTab: (tab, entry) =>
       store.dispatch({ _tag: "SelectQueueTab", tab, ...(entry ? { entry } : {}) })

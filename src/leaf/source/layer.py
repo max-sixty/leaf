@@ -255,7 +255,7 @@ def _directory(root: Path, sub: str) -> Iterator[Path]:
 # package's theme.css) stand below the page's `base`. Leaf's rules for its own elements
 # stand above it: the kernel's faces for Leaf's controls and surfaces, every widget
 # package's defaults, and each widget module's adopted sheet
-# (runtime/base/base-layer.js) share `lf-base`, so specificity, then order, rank their
+# (runtime/lib/base-layer.js) share `lf-base`, so specificity, then order, rank their
 # rules. The kernel's Layouts sit above it. Package overrides sit above those defaults
 # and the Layouts (`lf-overrides`), so a package styles every page the way the page's
 # own sheet styles one. Semantic state follows: retirement must outrank a package's
@@ -304,6 +304,9 @@ DOCUMENT_LAYER_ORDER = f"@layer {', '.join(DOCUMENT_LAYERS)};\n"
 DRAWN_TEXT = ":where(.lf-msg-body, .lf-summary-text, .lf-markdown-body)"
 DRAWN_SCOPE = f"{DRAWN_TEXT}, {DRAWN_TEXT} [data-lf-authored]"
 DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]"
+# Echoed inline phrasing drawn by `drawInline` (`lib/inline.ts`) in chrome, tooltips,
+# and generated widget UI wears the same inline face (`inline-face.css`) as page prose.
+DRAWN_PHRASING = ".lf-phrasing"
 
 # tinycss2 currently decodes surrogate escapes to lone surrogates. CSS requires
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
@@ -566,7 +569,12 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
         shadow.insert(0, stylesheet(leading, kernel))
     place(theme, "lf-theme", kernel, "styles/markup.css")
     place(theme, "lf-theme", kernel, "base.css")
-    drawn_faces = "".join(
+    inline_face = (
+        stylesheet(source, kernel)
+        if (source := kernel / "styles/components/inline-face.css").is_file()
+        else ""
+    )
+    drawn_faces = inline_face + "".join(
         stylesheet(source, kernel)
         for name in (
             "styles/components/code-face.css",
@@ -585,6 +593,12 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
             f"{drawn_faces}}}\n}}\n}}\n"
         )
+    if inline_face:
+        parts.append(
+            f"@layer lf-base {{\n@layer lf-reading-face {{\n"
+            f"@scope ({DRAWN_PHRASING}) {{\n"
+            f"{inline_face}}}\n}}\n}}\n"
+        )
     if drawn_controls:
         parts.append(
             f"@layer lf-base {{\n@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
@@ -599,6 +613,12 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
             f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
             f"{drawn_faces}}}\n}}\n}}\n"
+        )
+    if inline_face:
+        shadow.append(
+            f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
+            f"@scope ({DRAWN_PHRASING}) {{\n"
+            f"{inline_face}}}\n}}\n}}\n"
         )
     if (shadow_controls := kernel / "styles/vendor/page-controls.css").is_file():
         shadow.append(

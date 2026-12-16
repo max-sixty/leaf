@@ -721,11 +721,16 @@ def test_escape_clears_a_selection_before_the_panel_beside_it(request, serve, en
     page = escape_page(request, serve, engine)
     threads_open(page)
     # Words selected on the page as a keyboard user's caret selects them, with the user
-    # on the page and Threads still open, which a press on the page would put away.
+    # on the page and Threads still open, which a press on the page would put away. A
+    # caret's selection is heard before the next key; one a script writes is heard only
+    # at the `selectionchange` a task later (native-selection.ts), so wait for it.
     page.evaluate(
-        """() => {
+        """async () => {
           document.activeElement?.blur();
+          const heard = new Promise((resolve) =>
+            document.addEventListener('selectionchange', resolve, {once: true}));
           getSelection().selectAllChildren(document.getElementById('p'));
+          await heard;
         }"""
     )
     was = page.evaluate(STANDING)

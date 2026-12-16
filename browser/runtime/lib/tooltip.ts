@@ -25,7 +25,10 @@
    whether it may, and the keys that press it now. The kit opens a tooltip on any focus
    that shows its ring, but focus a command placed, or a closing layer handed back, is
    where the user asked to be, so a tooltip there would cover what they came to and take
-   their next Escape. A document that provides no reading refuses none and shows no
+   their next Escape. A pointer the user left still points at nothing new when a scroll
+   or a change brings a control under it, though the browser tells it as a move there,
+   so a rest there opens nothing either. Every opening asks, a rest on a widget's place
+   (`aims`) included. A document that provides no reading refuses none and shows no
    keys.
 
    While a tooltip stands it is Escape's first step, and Escape does nothing else
@@ -52,8 +55,15 @@ import {
 import type { View } from "effect/ui";
 import type { PreviewCardTriggerElement } from "effect/ui/kit";
 import { contents, listenEvents } from "./effect-helpers.js";
+import {
+  drawInline,
+  inlineFromNodes,
+  InlineSchema,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "./inline.js";
 import { keeps } from "./keeps.js";
-import { labelWords } from "./words.js";
 
 // The presses that reach a control, each the chips of its steps, as `g` then `t`.
 const Keys = Schema.Array(Schema.Array(Schema.String));
@@ -81,19 +91,28 @@ const cuts = (box: Element) => {
     (webkitLineClamp !== "none" && box.scrollHeight > box.clientHeight)
   );
 };
-/** The words `node` ends in an ellipsis, whole, or "" where it shows all it says. */
-const cutWords = (node: Element) =>
-  [node, ...node.querySelectorAll("*")]
-    .filter(cuts)
-    .map((box) =>
-      labelWords([...box.childNodes].map((part) => part.textContent).join(" ")),
-    )
-    .join(" ");
+const isQuiet = (el: Element) => el.classList.contains("lf-quiet");
+// Read one truncated box while skipping `.lf-quiet` screen-reader suffixes. Boxes holding
+// phrasing markup directly keep adjacent punctuation intact; multi-span labels such as
+// `v1<span class="lf-fp-note">Initial draft</span>` join direct children with a space.
+const cutBoxInline = (box: Element): Inline =>
+  box.classList.contains("lf-phrasing")
+    ? inlineFromNodes(box, { skip: isQuiet })
+    : joinInline(
+        [...box.childNodes].map((part) => inlineFromNodes([part], { skip: isQuiet })),
+        " ",
+      );
+/** The inline markup `node` ends in an ellipsis, whole, or `""` where it shows all it
+ *  says (skipping `.lf-quiet` suffixes). Preserves inline formatting (such as `<code>`
+ *  and emphasis) inside truncated rows for HTML tooltips while `titleWhereCut` reads
+ *  `inlineText` for native `title`. */
+const cutInline = (node: Element): Inline =>
+  joinInline([node, ...node.querySelectorAll("*")].filter(cuts).map(cutBoxInline), " ");
 /** Has `node` say the words it cuts as its `title` while the pointer is on it. */
 export const titleWhereCut = (node: Element, signal?: AbortSignal) =>
   node.addEventListener(
     "pointerenter",
-    () => keeps(node, "title", cutWords(node) || null),
+    () => keeps(node, "title", inlineText(cutInline(node)) || null),
     { passive: true, ...(signal && { signal }) },
   );
 /** `titleWhereCut` for a line a view draws. */
@@ -197,15 +216,22 @@ function hearRest(
 
 /** The things under `node` the user aims at, each as they aim at it, and null as the aim
  *  leaves them: the pointer as `hearRest` hears it, and focus that shows its ring landing
- *  on one, as the kit's tooltip opens on its control. A Tab lands there; focus a command
- *  placed doesn't (`TooltipReading`), unless it moved there from elsewhere under `node`,
- *  as an arrow along radios moves it. Focus leaving the things is the aim leaving. */
+ *  on one, as the kit's tooltip opens on its control. Each arrival is asked of the page
+ *  as a control's is (`TooltipReading`): a Tab lands there, and so does a pointer the
+ *  user moved there, but focus a command placed doesn't, nor a pointer the user left
+ *  still while a scroll or a change brought the thing under it. Focus that moved there
+ *  from elsewhere under `node`, as an arrow along radios moves it, needs no asking.
+ *  Focus leaving the things is the aim leaving. */
 export const aims = (node: Element, aimed: Aimed = {}): Stream.Stream<Element | null> =>
-  listenEvents<{ thing: Element; focused?: Element } | null>((send, signal) => {
+  listenEvents<{ thing: Element; asks?: Element } | null>((send, signal) => {
     const at = (target: EventTarget | null) => thingAt(node, aimed.things, target);
     hearRest(
       node,
-      { ...aimed, rests: (thing) => send({ thing }), left: () => send(null) },
+      {
+        ...aimed,
+        rests: (thing) => send({ thing, asks: thing }),
+        left: () => send(null),
+      },
       signal,
     );
     node.addEventListener(
@@ -215,7 +241,7 @@ export const aims = (node: Element, aimed: Aimed = {}): Stream.Stream<Element | 
         const thing = at(target);
         if (!thing || !(target as Element).matches(":focus-visible")) return;
         const along = node.contains(relatedTarget as Node | null);
-        send(along ? { thing } : { thing, focused: target as Element });
+        send(along ? { thing } : { thing, asks: target as Element });
       },
       { signal },
     );
@@ -230,13 +256,8 @@ export const aims = (node: Element, aimed: Aimed = {}): Stream.Stream<Element | 
   }).pipe(
     Stream.mapEffect((aim) =>
       Effect.gen(function* () {
-        if (!aim?.focused) return aim?.thing ?? null;
-        const { focused } = aim;
-        const reading = yield* Effect.serviceOption(TooltipReading);
-        const opens =
-          Option.isNone(reading) ||
-          (yield* Effect.promise(() => reading.value.opens(focused)));
-        return opens ? aim.thing : undefined;
+        if (!aim?.asks) return aim?.thing ?? null;
+        return (yield* opensAt(aim.asks)) ? aim.thing : undefined;
       }),
     ),
     Stream.filter((thing) => thing !== undefined),
@@ -323,8 +344,19 @@ const Control = Renderer.ref<any>("Tooltip.control");
 const ControlTooltipMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
-  Read: { keys: Keys, cut: Schema.String },
+  Read: { keys: Keys, cut: InlineSchema },
 });
+
+// Whether the page lets a tooltip open on `target`, as `TooltipReading` answers; a
+// document that provides no reading refuses none.
+const opensAt = (target: Element) =>
+  Effect.gen(function* () {
+    const reading = yield* Effect.serviceOption(TooltipReading);
+    return (
+      Option.isNone(reading) ||
+      (yield* Effect.promise(() => reading.value.opens(target)))
+    );
+  });
 
 /** Asks the page whether the tooltip may open, and opens it in the answer, so one refused
  *  shows for no frame. */
@@ -334,7 +366,7 @@ const ReadControl = Command.make("Tooltip.readControl", {}, () =>
     const control = Option.getOrNull(yield* refs.lookup(Control));
     if (!control) return Component.noop;
     const reading = yield* Effect.serviceOption(TooltipReading);
-    const cut = cutWords(control);
+    const cut = cutInline(control);
     if (Option.isNone(reading)) return ControlTooltipMessage.Read({ keys: [], cut });
     const opens = yield* Effect.promise(() => reading.value.opens(control));
     return opens
@@ -344,20 +376,29 @@ const ReadControl = Command.make("Tooltip.readControl", {}, () =>
 );
 
 // Opens the tooltip of a control as the pointer rests on its parent, which the control
-// stands for, unless what the control opens stands open already, and puts it away as
+// stands for, unless what the control opens stands open already or the page refuses the
+// rest, as it does a pointer the user left still (`TooltipReading`), and puts it away as
 // the pointer presses the parent or leaves it, given time to cross onto the tooltip,
 // whose box stands in the parent, so the two are one area to point at.
 const RestOnParent = Mount.makeStream("Tooltip.restOnParent", {}, (control: Element) =>
-  listenEvents<typeof ControlTooltipMessage.Type>((send, signal) => {
+  listenEvents<Element | null>((send, signal) => {
     const parent = control.parentElement;
     if (!parent) return;
     const rests = () => {
-      if (control.getAttribute("aria-expanded") !== "true")
-        send(ControlTooltipMessage.Read({ keys: [], cut: "" }));
+      if (control.getAttribute("aria-expanded") !== "true") send(parent);
     };
-    const left = () => send(ControlTooltipMessage.RequestedClose());
-    hearRest(parent, { rests, left }, signal);
-  }),
+    hearRest(parent, { rests, left: () => send(null) }, signal);
+  }).pipe(
+    Stream.mapEffect((parent) =>
+      Effect.gen(function* () {
+        if (!parent) return ControlTooltipMessage.RequestedClose();
+        return (yield* opensAt(parent))
+          ? ControlTooltipMessage.Read({ keys: [], cut: "" })
+          : undefined;
+      }),
+    ),
+    Stream.filter((message) => message !== undefined),
+  ),
 );
 
 const ControlTooltipProps = Schema.Struct({
@@ -373,7 +414,7 @@ const ControlTooltipProps = Schema.Struct({
 // The keys the opened tooltip shows and the words its control cuts, or null while it is
 // closed.
 const ControlTooltipModel = Schema.Struct({
-  shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: Schema.String })),
+  shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: InlineSchema })),
 });
 // Whether the tooltip stands: opened, held open by the kit (not `disabled`), and with
 // something to say now. One whose view's words go while it is open, as a grip's do while
@@ -484,7 +525,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
           [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
-      const name = words.name || tip.cut;
+      const name = words.name || drawInline(h, tip.cut);
       return contents(h, [
         tip.trigger(control),
         tip.open

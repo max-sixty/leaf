@@ -14,6 +14,14 @@ export const labelWords = (value: unknown) =>
     .replace(SPACES, " ")
     .trim();
 
+/** The code-point index at which `points` (longer than `cap`) cuts before `"…"`:
+ *  the last word boundary in the second half where there is one, else `cap - 1`. */
+export function excerptEnd(points: readonly string[], cap: number): number {
+  const excerpt = points.slice(0, cap - 1);
+  const boundary = excerpt.lastIndexOf(" ");
+  return boundary >= cap / 2 ? boundary : excerpt.length;
+}
+
 // Words cut to at most `cap` characters, at a word boundary in the second half where
 // there is one, ending in an ellipsis. A long word or unspaced language keeps its prefix.
 // Only enough of a long value to hold more than `cap` characters once collapsed is
@@ -31,10 +39,7 @@ export function excerptWords(value: unknown, cap: number) {
     // The slice holds more than `cap` characters, and its first `cap - 1` are the whole
     // value's: the slice's characters are the value's, except that its last can be half
     // of a surrogate pair.
-    const excerpt = points.slice(0, cap - 1);
-    const boundary = excerpt.lastIndexOf(" ");
-    const end = boundary >= cap / 2 ? boundary : excerpt.length;
-    return `${excerpt.slice(0, end).join("")}…`;
+    return `${points.slice(0, excerptEnd(points, cap)).join("")}…`;
   }
 }
 
@@ -44,11 +49,6 @@ export const lastWords = (value: unknown, cap: number) =>
   [...excerptWords([...String(value ?? "")].toReversed().join(""), cap)]
     .toReversed()
     .join("");
-
-// Words a notice names something by, cut as `excerptWords` cuts them, in quotes:
-// “Rollout safety”.
-export const quotedWords = (value: unknown, cap: number = 60) =>
-  `“${excerptWords(value, cap)}”`;
 
 // A count with its noun, singular for one: "1 reply", "3 replies", "0 replies".
 export const counted = (count: number, one: string, many: string = `${one}s`) =>

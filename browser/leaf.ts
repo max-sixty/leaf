@@ -80,7 +80,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
-import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
+import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
@@ -392,7 +392,8 @@ async function boot() {
         app.threadDestinations.openPageThread(id, options),
     });
     mountHistory({
-      followFragment: anchorTravel.followFragment,
+      followFragment: (url) =>
+        threadAddress.follow(url) ?? anchorTravel.followFragment(url),
       returnToFragment: anchorTravel.returnToFragment,
       view: entryView,
       thread: {
@@ -441,7 +442,7 @@ async function boot() {
         restoration,
         url: arrivalUrl,
         intent: arrivalIntent,
-        threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
+        threadId: urlThreadId(arrivalUrl),
         landAutofocus,
         releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
         wasDraftOpened: () => draftOpened,

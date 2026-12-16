@@ -76,6 +76,7 @@ import { hasObligationSource } from "../state/obligations/source.js";
 import {
   drawsWithin,
   excerpt,
+  excerptInlineOf,
   headed,
   HEADING,
   LEAF_SURFACE,
@@ -83,6 +84,13 @@ import {
   readingParent,
   readingUnder,
 } from "../readings/passages.js";
+import {
+  drawInline,
+  excerptInline,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "../lib/inline.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import {
@@ -91,15 +99,15 @@ import {
   partOver,
 } from "../records/thread/placement.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
-import { capitalized, counted, excerptWords, labelWords } from "../lib/words.js";
+import { capitalized, counted, labelWords } from "../lib/words.js";
 import type { Words } from "../base/voice.js";
 import type { Naming } from "../readings/addressable-names.js";
 
 type Part =
-  | { kind: "heading" | "text"; words: string }
-  | { kind: "list"; items: { words: string; chosen: boolean }[]; more: string | null }
-  | { kind: "table"; rows: { words: string; head: boolean }[][]; more: string | null }
-  | { kind: "figure"; src: string; caption: string }
+  | { kind: "heading" | "text"; words: Inline }
+  | { kind: "list"; items: { words: Inline; chosen: boolean }[]; more: string | null }
+  | { kind: "table"; rows: { words: Inline; head: boolean }[][]; more: string | null }
+  | { kind: "figure"; src: string; caption: Inline }
   | { kind: "code"; lines: string }
   | { kind: "state"; words: Words };
 
@@ -147,10 +155,13 @@ const said = (
   whole: boolean = reading.whole,
   bound: { upTo?: number; lines?: number } = { upTo: READ },
 ) => excerpt(element, { format, drawn: !whole, until: reading.stop, ...bound });
-const words = (element: Element, whole: boolean = reading.whole) => {
-  const { text, cut } = said(element, "prose", whole);
-  const shown = labelWords(text);
-  return cut && shown ? `${shown}…` : shown;
+const words = (element: Element, whole: boolean = reading.whole): Inline => {
+  const { inline, cut } = excerptInlineOf(element, {
+    drawn: !whole,
+    until: reading.stop,
+    upTo: READ,
+  });
+  return cut && inline ? joinInline([inline, "…"], "") : inline;
 };
 // Whether the page draws what `element` holds, for a part with no words of its own to
 // ask, as a list's item counted or a row of a table.
@@ -164,7 +175,7 @@ export const linkedPlace = (link: Element) =>
 /** What a card says of a place: its name, its first parts, and how many conversations
  * stand about it, with the user's turn where one is theirs. */
 export type PlaceReading = {
-  name: string | null;
+  name: Inline | null;
   parts: readonly Part[];
   foot: { threads: number; turn: Words | null } | null;
 };
@@ -179,22 +190,30 @@ export function readPlace(place: Element): PlaceReading | null {
   };
   const title = heading ? null : leadingTitle(place);
   const name = heading ? words(place) : placeName(place);
+  const nameText = inlineText(name);
   // A caption or a lone heading that names the place says nothing again below it.
   const parts = (heading ? sectionParts(place) : partsOf(place, title))
-    .filter((part) => !("words" in part) || part.words !== name)
+    .filter(
+      (part) =>
+        part.kind === "state" ||
+        !("words" in part) ||
+        inlineText(part.words) !== nameText,
+    )
     .map((part) =>
-      part.kind === "figure" && part.caption === name ? { ...part, caption: "" } : part,
+      part.kind === "figure" && inlineText(part.caption) === nameText
+        ? { ...part, caption: "" }
+        : part,
     );
   const about = conversationsAbout(readAtom, place);
   const foot = about && { threads: about.threads, turn: about.turn?.word ?? null };
   if (!name && !parts.length && !foot) return null;
-  return { name: name ? excerptWords(name, NAME) : null, parts, foot };
+  return { name: name ? excerptInline(name, NAME) : null, parts, foot };
 }
 
 /** The face a place's card wears (lib/tooltip.js, `tooltipFace`), each part a line. */
 export const placeFace = <Msg>(h: Html.H<Msg>, { name, parts, foot }: PlaceReading) =>
   tooltipFace(h, {
-    name,
+    name: name ? drawInline(h, name) : null,
     detail: [
       ...parts.map((part) => partView(h, part)),
       foot &&
@@ -284,10 +303,13 @@ function read(element: Element, parts: Part[], title: Element | null): Element |
     if (!title) drawn(element, parts);
     // Words standing beside a title of their own, as a titled item's do, follow it.
     else if (element.matches(TEXT_BLOCK) || holdsText(element)) {
-      const all = words(element);
-      const named = words(title);
-      const at = all.indexOf(named);
-      part(parts, "text", at < 0 ? all : all.slice(at + named.length).trim());
+      const { inline, cut } = excerptInlineOf(element, {
+        drawn: !reading.whole,
+        until: reading.stop,
+        upTo: READ,
+        after: title,
+      });
+      part(parts, "text", cut && inline ? joinInline([inline, "…"], "") : inline);
     } else readChildren(element, parts, title);
   }
   if (asks) parts.push({ kind: "state", words: asks.words });
@@ -330,8 +352,8 @@ function readChildren(element: Element, parts: Part[], title: Element | null) {
   return still;
 }
 
-function part(parts: Part[], kind: "heading" | "text", text: string) {
-  if (text) parts.push({ kind, words: excerptWords(text, WORDS) });
+function part(parts: Part[], kind: "heading" | "text", text: Inline) {
+  if (text) parts.push({ kind, words: excerptInline(text, WORDS) });
 }
 
 // Words standing in an element of their own, as an option's do, make it a block of text.
@@ -344,11 +366,11 @@ function listPart(list: Element, parts: Part[]) {
   const items = [...list.children].filter(
     (item) => item.matches(list.localName === "dl" ? "dt" : "li") && draws(item),
   );
-  const shown: { words: string; chosen: boolean }[] = [];
+  const shown: { words: Inline; chosen: boolean }[] = [];
   for (const item of items) {
     if (shown.length >= ITEMS) break;
     const said =
-      item.localName === "dt" ? termWords(item) : excerptWords(words(item), WORDS);
+      item.localName === "dt" ? termWords(item) : excerptInline(words(item), WORDS);
     if (said) shown.push({ words: said, chosen: false });
   }
   listed(parts, shown, items.length);
@@ -380,7 +402,7 @@ function membersPart(element: Element, parts: Part[]) {
   const shown = members
     .filter((member) => kept.has(member))
     .map((member) => ({
-      words: excerptWords(
+      words: excerptInline(
         namedBy(ownNaming(member), true) || words(member, true),
         WORDS,
       ),
@@ -408,7 +430,7 @@ function picked(widget: Element): ReadonlySet<unknown> {
 
 function listed(
   parts: Part[],
-  items: { words: string; chosen: boolean }[],
+  items: { words: Inline; chosen: boolean }[],
   of: number,
 ) {
   if (items.length)
@@ -420,22 +442,22 @@ function listed(
 }
 
 // A term with the descriptions after it, as a list of facts reads: “Observed: 1 in 40”.
-function termWords(term: Element) {
-  const told = [];
+function termWords(term: Element): Inline {
+  const told: Inline[] = [];
   for (
     let at = term.nextElementSibling;
     at?.localName === "dd";
     at = at.nextElementSibling
   )
     told.push(words(at));
-  return excerptWords([words(term), told.join("; ")].filter(Boolean).join(": "), WORDS);
+  return excerptInline(joinInline([words(term), joinInline(told, "; ")], ": "), WORDS);
 }
 
 function tablePart(table: Element, parts: Part[]) {
   const caption = table.querySelector(":scope > caption");
   if (caption) part(parts, "heading", words(caption));
   const rows = (table as HTMLTableElement).rows;
-  const shown: { words: string; head: boolean }[][] = [];
+  const shown: { words: Inline; head: boolean }[][] = [];
   for (const row of rows) {
     if (shown.length >= ROWS) break;
     if (!draws(row)) continue;
@@ -468,7 +490,10 @@ function figurePart(figure: Element, parts: Part[]) {
     parts.push({
       kind: "figure",
       src,
-      caption: excerptWords(caption || image?.alt, WORDS),
+      caption: excerptInline(
+        caption || (image?.alt ? labelWords(image.alt) : ""),
+        WORDS,
+      ),
     });
   // A drawing the page holds inline is said by its title.
   else
@@ -495,24 +520,24 @@ function question(element: Element): { words: Words; settled: boolean } | null {
 }
 
 // A part as the preview's face draws it, with the face's builder.
-const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Input<Msg> => {
-  const words = (kind: string, said: string) =>
-    h.span.class(`lf-place-${kind}`).children(said);
-  const more = (said: string | null) => (said ? words("more", said) : null);
+const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
+  const span = (kind: string, said: Inline) =>
+    h.span.class(`lf-place-${kind}`).children(drawInline(h, said));
+  const more = (said: string | null) => (said ? span("more", said) : null);
   switch (part.kind) {
     case "heading":
     case "text":
-      return words(part.kind, part.words);
+      return span(part.kind, part.words);
     case "state":
       return h.span.class("lf-place-state").children(voicedNodes(h, part.words));
     case "code":
-      return words("code", part.lines);
+      return span("code", part.lines);
     case "figure":
       return h.span
         .class("lf-place-figure")
         .children(
           h.img.attr("src", part.src).attr("alt", ""),
-          part.caption ? words("text", part.caption) : null,
+          part.caption ? span("text", part.caption) : null,
         );
     case "list":
       return h.span.class("lf-place-list").children(
@@ -520,7 +545,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Input<Msg> => {
           h.span
             .class("lf-place-item")
             .attr("data-lf-chosen", item.chosen ? "" : undefined)
-            .children(item.words),
+            .children(drawInline(h, item.words)),
         ),
         more(part.more),
       );
@@ -537,7 +562,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Input<Msg> => {
                 h.span
                   .class("lf-place-cell")
                   .attr("data-lf-head", cell.head ? "" : undefined)
-                  .children(cell.words),
+                  .children(drawInline(h, cell.words)),
               ),
             ),
           ),

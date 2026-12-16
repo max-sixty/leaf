@@ -537,6 +537,7 @@ export function createFieldController({
           notice.press && canRun(notice.press, get)
             ? pressReading(notice.press, get)
             : null,
+        owned: notice.press !== null,
         news: notice.news,
       },
       goTo,

@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes, and of its label: Leaf's ui
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
@@ -458,8 +458,47 @@
 }
 @layer lf-reading-face {
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
-code, samp, kbd:where(:not(.lf-key-badge)) {
+/* Inline phrasing face: code, sample output, and keyboard keys.
+ *
+ * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * packages, and composed by `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered
+ * Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING` (`.lf-phrasing`,
+ * echoed authored inline markup in chrome, tooltips, and generated widget UI). Each
+ * consumer wraps these rules in `@layer lf-reading-face` and its own `@scope` boundary. */
+
+/* An identifier breaks where it must. A test name or a path is one word to the line
+ * breaker, and a word a box cannot hold is either drawn past the box or holds the
+ * box to its own width — in a table cell the latter: a column of long test names
+ * beside a column of prose holds its column at most of the measure, the prose is
+ * squeezed to a few words a line, and the table runs tall and scrolls sideways for
+ * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
+ * break when a box's minimum is measured. */
+code:where(:not([data-lf-formula])),
+samp,
+kbd:where(:not(.lf-key-badge)) {
   overflow-wrap: anywhere;
+}
+
+/* Inline code keeps the line's flow and can fragment with its words. Slice the
+   decoration across lines so side padding belongs only to the span's start and end. */
+code:where(:not([data-lf-formula])),
+samp,
+kbd {
+  background: var(--lf-code-inline-bg);
+  border-radius: var(--lf-r-s);
+  padding: var(--lf-code-inline-pad);
+  font-size: var(--lf-code-inline-size);
+  font-family: var(--lf-mono);
+  box-decoration-break: slice;
+}
+
+/* A key wears the hairline and ground the runtime's own keys do (`.lf-key-badge`,
+   surfaces.css, whose rule outranks these), so a shortcut the page names looks like
+   the one Leaf shows. */
+kbd {
+  border: 1px solid var(--lf-border);
+  background: var(--lf-chip);
+  padding: 1px 5px;
 }
 
 pre:has( > code) {
@@ -513,21 +552,6 @@ a {
   a:hover {
     text-decoration-color: currentColor;
   }
-}
-
-code, samp, kbd {
-  background: var(--lf-code-inline-bg);
-  border-radius: var(--lf-r-s);
-  padding: var(--lf-code-inline-pad);
-  font-size: var(--lf-code-inline-size);
-  font-family: var(--lf-mono);
-  box-decoration-break: slice;
-}
-
-kbd {
-  border: 1px solid var(--lf-border);
-  background: var(--lf-chip);
-  padding: 1px 5px;
 }
 /* Flow and editorial prose face.
  *
@@ -828,8 +852,9 @@ figcaption {
 }
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
-/* Shared links, inline code, and code-block face.
+/* Shared links and code-block face.
  *
+ * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
  * packages, and composed directly by `layer.py` into `DRAWN_TEXT` (thread transcripts,
  * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base` and
@@ -840,19 +865,6 @@ figcaption {
  * Eligible `<pre>` blocks set the private, non-inheriting `--lf-code-block: 1` marker
  * (`tokens.css`), which both Shiki tokenization (`readings/syntax.ts`) and wrapped-line
  * boxing (`readings/code-lines.ts`) read as their single CSS-to-runtime contract. */
-
-/* An identifier breaks where it must. A test name or a path is one word to the line
- * breaker, and a word a box cannot hold is either drawn past the box or holds the
- * box to its own width — in a table cell the latter: a column of long test names
- * beside a column of prose holds its column at most of the measure, the prose is
- * squeezed to a few words a line, and the table runs tall and scrolls sideways for
- * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
- * break when a box's minimum is measured. */
-code,
-samp,
-kbd:where(:not(.lf-key-badge)) {
-  overflow-wrap: anywhere;
-}
 
 /* A code block wraps its long lines, on screen as on paper, as lf-code's lines do
  * (code.css). On a column page the block first grows to its longest line, up to the
@@ -915,28 +927,6 @@ a {
   a:hover {
     text-decoration-color: currentColor;
   }
-}
-
-/* Inline code keeps the line's flow and can fragment with its words. Slice the
-   decoration across lines so side padding belongs only to the span's start and end. */
-code,
-samp,
-kbd {
-  background: var(--lf-code-inline-bg);
-  border-radius: var(--lf-r-s);
-  padding: var(--lf-code-inline-pad);
-  font-size: var(--lf-code-inline-size);
-  font-family: var(--lf-mono);
-  box-decoration-break: slice;
-}
-
-/* A key wears the hairline and ground the runtime's own keys do (`.lf-key-badge`,
-   surfaces.css, whose rule outranks these), so a shortcut the page names looks like
-   the one Leaf shows. */
-kbd {
-  border: 1px solid var(--lf-border);
-  background: var(--lf-chip);
-  padding: 1px 5px;
 }
 
 /* A table keeps room under its content for an overlay scrollbar's track. */

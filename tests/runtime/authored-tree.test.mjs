@@ -122,10 +122,11 @@ test("a widget holding bare words is named by them as drawn and in its Source", 
   const tree = mountTree(body, [section]);
   await settled();
   const said = section.children[1];
-  assert.equal(addressableLabelWith(readAtom, said), "Ship it now");
-  assert.equal(
+  const expected = ["Ship it ", { tag: "em", children: ["now"] }];
+  assert.deepEqual(addressableLabelWith(readAtom, said), expected);
+  assert.deepEqual(
     addressableLabelWith(readAtom, body.querySelector("#said")),
-    "Ship it now",
+    expected,
   );
   tree.close();
   body.remove();

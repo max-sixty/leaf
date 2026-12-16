@@ -73,6 +73,7 @@ import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
+import { drawInline } from "../lib/inline.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -858,7 +859,9 @@ const groupView = (
     .children(
       h.h3
         .class("lf-rows-head")
-        .children(h.span.class("lf-row-main").children(group.entry.title)),
+        .children(
+          h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
+        ),
       h.lazy(groupRows, group, headings),
     );
 

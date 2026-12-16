@@ -1,5 +1,6 @@
-Select this package for operational pages: workspaces, dashboards, queues, patch
-reviews, playgrounds, and interactive tools. It gives the page a neutral canvas,
+Select this package for operational pages (workspaces, dashboards, queues, patch
+reviews, playgrounds, and interactive tools) and for technical reviews led by
+benchmarks, comparisons, or diagrams. It gives the page a neutral canvas,
 14 px system sans body typography, compact working spacing, compact headings
 (`h1`–`h4`), `<hgroup>` eyebrows, ruled native `display: table` tables, themed native
 controls, and styled links, inline code, and syntax-highlighted `<pre><code>` blocks,

@@ -18,8 +18,8 @@
    What the bar holds of the user's own lives in the comment's session (selection.js,
    `standBox`): the field each bar wires as it stands takes up the words, caret and undo
    history the last held, and the user with them where they were writing there
-   (`ComposerField`). The floating bar's placement is the overlay's, made for that bar as
-   it stands and let go as it goes (`FloatingPlace`).
+   (records/comment-field.js, `CommentField`). The floating bar's placement is the
+   overlay's, made for that bar as it stands and let go as it goes (`FloatingPlace`).
 
    Other responses are the kit's `Popover` (effect/ui/kit) over the field's end, opened
    from the ⋯ in the field, Tab in it, or `e`, as the composer says (selection.ts,

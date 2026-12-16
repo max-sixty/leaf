@@ -1380,12 +1380,12 @@ The regression came from cache drag across six months of shared incremental buil
     assert after_close["width"] == pytest.approx(before["width"], abs=1)
 
 
-def test_a_card_on_a_playground_toolbar_control_uses_the_window_height(browser, serve):
-    """A sticky toolbar inside `lf-playground[controls="toolbar"]` is a widget's own
-    scrolling box inside the page's flow, not a workspace pane. A long thread anchored
-    on one of its controls grows past the toolbar's height into the window without
-    scrolling or clipping, and clips at the toolbar's top edge only once the toolbar
-    scrolls the control past it."""
+def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, serve):
+    """A playground's sticky top bar, its `<aside>`, is a widget's own scrolling box
+    inside the page's flow, not a workspace pane. A long thread anchored on one of its
+    controls grows past the bar's height into the window without scrolling or
+    clipping, and clips at the bar's top edge only once the bar scrolls the control
+    past it."""
     extra_lenses = "".join(
         f'<fieldset id="extra-{n}"><legend>Axis {n}</legend>'
         f'<label><input type="radio" name="axis-{n}" value="a" checked> Alpha</label>'
@@ -1397,22 +1397,21 @@ def test_a_card_on_a_playground_toolbar_control_uses_the_window_height(browser, 
         "Toolbar card height",
         '<div style="height: 280px"></div>'
         '<lf-group id="bar-q" label="Pick a bar layout">'
-        '<lf-playground id="bar-pg" controls="toolbar" data-width="available">'
-        '<form method="dialog" id="bar-lenses">'
+        '<lf-playground id="bar-pg" data-width="available">'
+        "<aside>"
         '<fieldset id="bar-scenario"><legend>Scenario</legend>'
         '<label><input type="radio" name="scen" value="ab" checked> In-place A/B</label>'
         '<label><input type="radio" name="scen" value="multi"> Small multiples</label>'
         "</fieldset>"
         f"{extra_lenses}"
-        "</form>"
-        "<aside><fieldset><legend>Look</legend>"
+        "<fieldset><legend>Look</legend>"
         '<label><input type="radio" name="look" value="caps" checked> Capsules</label>'
         '<label><input type="radio" name="look" value="tracks"> Tracks</label>'
         "</fieldset></aside>"
         '<div style="height: 600px"><p>Stage preview.</p></div>'
         '<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>'
         "</lf-playground></lf-group>",
-        head="<style>#bar-pg .lf-playground-rail { max-block-size: 160px; }</style>",
+        head="<style>#bar-pg > aside { max-block-size: 160px; }</style>",
     )
     events = [
         {
@@ -1445,25 +1444,25 @@ def test_a_card_on_a_playground_toolbar_control_uses_the_window_height(browser, 
     expect(card).to_be_visible()
     rendered(page)
 
-    rail_box = page.locator("#bar-pg .lf-playground-rail").bounding_box()
+    bar_box = page.locator("#bar-pg > aside").bounding_box()
     card_box = card.bounding_box()
     scrolls = card.locator(".lf-thread-transcript").evaluate(
         "el => el.scrollHeight > el.clientHeight + 1"
     )
     cut_top = "el => parseFloat(el.style.getPropertyValue('--lf-cut-top') || '0')"
-    assert card_box["height"] > rail_box["height"] + 80, (card_box, rail_box)
+    assert card_box["height"] > bar_box["height"] + 80, (card_box, bar_box)
     assert not scrolls, card_box
     assert card.evaluate(cut_top) <= 0, card_box
 
-    # Scrolling the toolbar itself so the control crosses its top edge cuts the card
+    # Scrolling the bar itself so the control crosses its top edge cuts the card
     # cleanly at that edge, as a bounded block does.
     page.evaluate(
         """() => {
-          const rail = document.querySelector('#bar-pg .lf-playground-rail');
-          rail.scrollTop = 120;
+          const bar = document.querySelector('#bar-pg > aside');
+          bar.scrollTop = 120;
         }"""
     )
-    scroll_settled(page, "#bar-pg .lf-playground-rail")
+    scroll_settled(page, "#bar-pg > aside")
     rendered(page)
     page.wait_for_function(
         "() => parseFloat(document.querySelector('.lf-margin-preview')"
@@ -1473,7 +1472,7 @@ def test_a_card_on_a_playground_toolbar_control_uses_the_window_height(browser, 
         "el => el.getBoundingClientRect().top"
         " + parseFloat(el.style.getPropertyValue('--lf-cut-top'))"
     )
-    assert cut_edge == pytest.approx(rail_box["y"], abs=1)
+    assert cut_edge == pytest.approx(bar_box["y"], abs=1)
 
 
 def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, serve):

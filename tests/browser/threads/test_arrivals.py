@@ -51,7 +51,9 @@ def test_returning_to_a_hidden_tab_reveals_held_and_refreshed_replies(browser, s
     )
     page = open_page(browser, url)
     page.emulate_media(reduced_motion=motion)
-    # A passage's thread, in its margin card, holds news while the user writes there.
+    # A passage's thread, in its margin card, holds news while the user writes there:
+    # under its words, as a window too narrow for the card beside the column stands it.
+    resized(page, 1000, 900)
     page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     field = card.locator(
@@ -381,7 +383,9 @@ def test_revealing_held_news_in_a_capped_card_scrolls_without_jumping_the_card(
         )
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="no-preference")
-    resized(page, 1280, 720)
+    # Too narrow for the card beside the column, where news shows at once beside a
+    # draft; under its words the card holds it behind its notice.
+    resized(page, 1000, 720)
     page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
     preview = page.locator(".lf-margin-preview")
     expect(preview.locator(".lf-msg")).to_have_count(7)

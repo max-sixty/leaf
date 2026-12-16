@@ -98,7 +98,7 @@ def execute_scenario(
 ) -> dict:
     moves = comments(case)
     workload = DEFINITION["workload"] if CASES[case]["inputs"].get("workload") else None
-    observation = (workload or DEFINITION)["observation_seconds"]
+    observation = DEFINITION["observation_seconds"]
     checks = dict.fromkeys(expected_checks(case), False)
     diagnostics, texts, injections = {}, {}, []
     with scratch() as cwd:

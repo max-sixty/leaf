@@ -208,8 +208,8 @@ TALL = Element("#long", from_foot=12)
 CASES = {
     "column-passage-first-line": ((1440, 900), False, FIRST_LINE, "right"),
     "column-element": ((1440, 900), False, STEP, "right"),
-    # Room right of the paragraph for the box's minimum but not the card's.
-    "laptop-passage": ((1300, 900), False, FIRST_LINE, "below or above"),
+    # Too little room right of the paragraph for the box's least width.
+    "laptop-passage": ((1100, 900), False, FIRST_LINE, "below or above"),
     "beside-element": ((1024, 900), False, STEP, "below or above"),
     # Touch also uses the room already shown; font wrapping may leave either side clear.
     "touch-passage": ((1024, 768), True, FIRST_LINE, "below or above"),
@@ -726,8 +726,10 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     words past the measure wrap there, and taking them out narrows it again. Send opens
     the card at the box's width, so the comment keeps the lines the box broke it
     into."""
+    # Too narrow for the box's least width beside the column, so it opens under or over
+    # its words, with room to widen to the measure.
     context = browser.new_context(
-        viewport={"width": 1200, "height": 900}, reduced_motion="reduce"
+        viewport={"width": 1000, "height": 900}, reduced_motion="reduce"
     )
     page = open_page(
         browser, serve(PAGE), init_script=MARGIN_EDITOR_ROOTS, context=context
@@ -956,8 +958,9 @@ def test_a_draft_that_scrolls_in_its_box_keeps_its_width_as_it_scrolls(browser, 
     as a wheel brought a long first line into view, and the field then scrolled back
     to its caret. At the measure, the wheel leaves the box's width and the field's
     scroll where it took them."""
+    # Under or over its words, where the box has room for the measure.
     context = browser.new_context(
-        viewport={"width": 1200, "height": 900}, reduced_motion="reduce"
+        viewport={"width": 1000, "height": 900}, reduced_motion="reduce"
     )
     page = open_page(browser, serve(PAGE), context=context)
     FIRST_LINE.open(page, False)
@@ -1111,7 +1114,7 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
               #paint-target::first-line {{ background:{SUBJECT_MARK}; }}
             </style>""",
         )
-        size, wheel, scroller = (1200, 700), 1000, "#paint-target"
+        size, wheel, scroller = (1000, 700), 1000, "#paint-target"
     else:
         source = leaf_page(
             "Compositor attachment in a pane",

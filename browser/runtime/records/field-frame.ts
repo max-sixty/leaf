@@ -138,7 +138,6 @@ const FrameEvent = UiSchema.TaggedEnum({
   RequestedLeave: {},
   RequestedEnter: {},
 });
-export type FrameEventType = (typeof FrameEvent)["Type"];
 
 // A press that keeps the caret and focus where they are, as the frame's marks do.
 const keepsFocus = { preventDefault: "always" } as const;

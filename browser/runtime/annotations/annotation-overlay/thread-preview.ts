@@ -345,6 +345,9 @@ const MarginCardMessage = UiSchema.TaggedEnum({
   Stepped: { delta: Schema.Literals([-1, 1]) },
   OpenedInPanel: { id: Schema.String },
   Dismissed: {},
+  // What the thread's reply box holds changed, which the line the card keeps still
+  // may follow (`keptLine`).
+  ReplyChanged: {},
   MovedFocus: { edge: CardEdge },
   PressedKey: { command: Schema.String },
 });
@@ -1523,7 +1526,14 @@ export function createThreadPreview({
     "MarginCard.act",
     {
       args: {
-        act: Schema.Literals(["step-back", "step-on", "dismiss", "left", "faded"]),
+        act: Schema.Literals([
+          "step-back",
+          "step-on",
+          "dismiss",
+          "left",
+          "faded",
+          "reply",
+        ]),
       },
     },
     ({ act }) =>
@@ -1532,7 +1542,9 @@ export function createThreadPreview({
         return Component.noop;
       }),
   );
-  function actOn(act: "step-back" | "step-on" | "dismiss" | "left" | "faded") {
+  function actOn(
+    act: "step-back" | "step-on" | "dismiss" | "left" | "faded" | "reply",
+  ) {
     switch (act) {
       case "step-back":
       case "step-on":
@@ -1545,6 +1557,10 @@ export function createThreadPreview({
         return;
       case "faded":
         invalidate(cardDrawn);
+        return;
+      // The card places again in the next frame (`CardMount`).
+      case "reply":
+        asked?.(false);
         return;
     }
   }
@@ -1597,6 +1613,7 @@ export function createThreadPreview({
         $.run(Act.make({ act: delta < 0 ? "step-back" : "step-on" })),
       OpenedInPanel: ($, { id }) => $.run(OpenInPanel.make({ id })),
       Dismissed: ($) => $.run(Act.make({ act: "dismiss" })),
+      ReplyChanged: ($) => $.run(Act.make({ act: "reply" })),
       MovedFocus: ($, { edge }) =>
         Equal.equals(edge, $.model.edge) ? $.model : $.evolve({ edge }),
       // A press the card's keys still offer.
@@ -1679,6 +1696,8 @@ export function createThreadPreview({
                                   });
                                 case "Dismissed":
                                   return MarginCardMessage.Dismissed();
+                                case "ReplyChanged":
+                                  return MarginCardMessage.ReplyChanged();
                                 default:
                                   return undefined;
                               }

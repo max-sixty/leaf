@@ -84,8 +84,8 @@ both comments cleanly and save it.
           Cropped portrait previews (920×1018) fit at <code>1280×720</code> CI width,
           then stretch 50% larger at <code>1920×720</code> and clip the rollback box,
           captions, and Apply footer below the fold. We recommend adding
-          <code>max-block-size: 50dvh; width: auto;</code> and bounding 3-column rows
-          to <code>max-inline-size: 1120px</code> in <code>cards.css</code> (+4 lines;
+          <code>max-block-size: 50dvh; width: auto;</code> and bounding 3-column rows to
+          <code>max-inline-size: 1120px</code> in <code>cards.css</code> (+4 lines;
           tradeoff: intentionally tall posters/charts inside a 3-column card are capped
           to <code>50dvh</code> unless overridden in page CSS).
         </p>
@@ -127,10 +127,7 @@ both comments cleanly and save it.
             Leaves shared CSS untouched, but authors who omit it keep passing 1280×720
             CI and clipping at 1920×720.
           </lf-option>
-          <lf-option
-            id="opt-cards-keep"
-            label="Keep current uncapped CSS and guidance"
-          >
+          <lf-option id="opt-cards-keep" label="Keep current uncapped CSS and guidance">
             <small class="lf-tag">status quo</small>
             <strong>Keep current uncapped CSS and guidance</strong>
             Accept 1920×720 clipping unless authors manually cap height.
@@ -139,7 +136,9 @@ both comments cleanly and save it.
       </lf-group>
 
       <lf-group id="dec-grid-justify">
-        <h2>Move <code>justify-self: start</code> off themed page radio/checkbox labels?</h2>
+        <h2>
+          Move <code>justify-self: start</code> off themed page radio/checkbox labels?
+        </h2>
         <p>
           Our shared theme sets <code>justify-self: start</code> on every
           <code>label:has(input[type="radio"|"checkbox"])</code>, shrinking author radio
@@ -165,7 +164,10 @@ both comments cleanly and save it.
             recommended
           >
             <small class="lf-tag ok">standard grid stretch</small>
-            <strong>Move <code>justify-self: start</code> onto <code>.app-choice</code> only</strong>
+            <strong
+              >Move <code>justify-self: start</code> onto
+              <code>.app-choice</code> only</strong
+            >
             Author radio/checkbox cards fill their grid columns; bare grid checkboxes
             stretch their hit area across the column unless wrapped.
           </lf-option>

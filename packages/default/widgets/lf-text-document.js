@@ -180,10 +180,10 @@ const PLACE = "preview:";
 // The blocks of the Markdown preview a reader points at, each a comment target of its
 // own (`data-lf-passage`), as a block with an id is on the page: its paragraphs,
 // headings, code blocks, terms and captions, each list item whose words no paragraph
-// holds, and each table whole, nothing in it a target of its own. A quote's or a list
-// item's paragraphs are its blocks, so pointing names one target however it is reached.
+// holds, each table whole, and each body row of a table. A quote's or a list item's
+// paragraphs are its blocks, so pointing names one target however it is reached.
 const BLOCKS =
-  ":is(p, h1, h2, h3, h4, h5, h6, pre, dt, dd, summary, figcaption, li:not(:has(> p))):not(table *), table:not(table *)";
+  ":is(p, h1, h2, h3, h4, h5, h6, pre, dt, dd, summary, figcaption, li:not(:has(> p))):not(table *), table:not(table *), table:not(table *) > tbody > tr";
 
 // Each reading shows the same document whatever text its source holds, so its key is
 // also its identity (records/projection/data.js), with the file's where the value names

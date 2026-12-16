@@ -78,8 +78,8 @@ A thread shows in a narrow card or panel, so keep messages scannable — typical
 sentence or two, with separate short paragraphs or bullets for multiple points and a
 paragraph of its own for a question. Record decisions, results, and deferred work on the
 page and link elsewhere on the page with fragment links (`[the decision](#decision)`, or
-`[the retry](#client:12-18)` for `lf-code` lines), which preview on hover and open hidden
-tabs/groups. Because the thread already reaches its own passage or section, describe edits
+`[the retry](#client:12-18)` for a widget's addressed line or part), which preview on hover
+and reveal closed disclosures, views, popovers, or on-demand widget parts. Because the thread already reaches its own passage or section, describe edits
 there in words rather than linking back to it; keep threads anchored where their reasoning
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).

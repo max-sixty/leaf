@@ -105,6 +105,7 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import { invalidation, readAtom } from "./base/state-atom.js";
 import { mountChrome } from "./readings/effect-root.js";
 import { afterDraw } from "./base/presentation.js";
+import { askWidget } from "./readings/widget-reveals.js";
 import { documentStage } from "./state/semantic-state.js";
 import { elementRef, strictRef } from "./lib/effect-helpers.js";
 
@@ -121,6 +122,8 @@ export const shadowed = (documentRuntime) => documentRuntime.registry.get("x");
 export const mounted = (el) => mountChrome(el, {});
 export const staged = () => documentStage("x", () => {});
 export const waited = () => afterDraw();
+export const waitedWhole = (widget) => askWidget(widget, null);
+export const askedPart = (widget) => askWidget(widget, "part");
 export const launched = () => Effect.runSync(Effect.void);
 export const bump = invalidation();
 export const RefSchema = elementRef();
@@ -177,6 +180,7 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         ("chrome-root", bridges, "mounted"): 1,
         ("stage", bridges, "staged"): 1,
         ("draw-wait", bridges, "waited"): 1,
+        ("draw-wait", bridges, "waitedWhole"): 1,
         ("hand-runtime", bridges, "launched"): 1,
         ("headless-mount", bridges, "Parked"): 1,
         ("headless-mount", bridges, "NoParam"): 1,

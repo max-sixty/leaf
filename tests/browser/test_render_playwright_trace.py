@@ -506,9 +506,7 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
     viewport.press("ArrowLeft")
 
     def image_view(widget):
-        return widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        ).evaluate("""image => {
+        return widget.locator(".lf-trace-picture").evaluate("""image => {
           const r = image.getBoundingClientRect();
           const c = image.closest('.lf-trace-canvas').getBoundingClientRect();
           return {x: r.x - c.x, y: r.y - c.y, width: r.width};
@@ -599,11 +597,9 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
     expect(widget.get_by_role("radio", name="Stream 2", exact=True)).to_have_attribute(
         "aria-checked", "true"
     )
-    expect(
-        widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
-    ).to_have_attribute("data-lf-datum", earlier_target)
+    expect(widget.locator(".lf-trace-picture")).to_have_attribute(
+        "data-lf-datum", earlier_target
+    )
     moments = widget.locator(".lf-trace-bookmarks")
     expect(
         moments.get_by_role("button", name=re.compile("Missing capture"))
@@ -677,11 +673,9 @@ def test_a_page_without_images_leaves_no_capture_to_comment_on(browser, serve):
     widget = user.locator("#journey")
     captures = widget.locator('[data-lf-datum*="-image-"]')
     widget.get_by_role("radio", name="Page 1", exact=True).click()
-    expect(
-        widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        )
-    ).to_have_attribute("data-lf-datum", re.compile("-image-"))
+    expect(widget.locator(".lf-trace-picture")).to_have_attribute(
+        "data-lf-datum", re.compile("-image-")
+    )
     widget.get_by_role("radio", name="Page 2", exact=True).click()
     expect(widget.locator(".lf-trace-action")).to_have_text("Frame.fill")
     expect(captures).to_have_count(0)
@@ -761,11 +755,11 @@ def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, ser
     user = open_page(browser, url)
     widget = user.locator("#journey")
     expect(widget).to_be_hidden()
-    expect(widget.locator(".viewer-container")).to_have_count(0)
+    expect(widget.locator(".lf-trace-picture")).to_have_count(0)
     toggle = user.get_by_role("checkbox", name="Show recording", exact=True)
     toggle.check()
     wait_until_ready(user)
-    raster = widget.locator(".viewer-canvas img")
+    raster = widget.locator(".lf-trace-picture")
     expect(raster).to_be_visible()
     capture = raster.get_attribute("data-lf-datum")
     toggle.uncheck()
@@ -775,18 +769,22 @@ def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, ser
     wait_until_ready(user)
     expect(raster).to_have_attribute("data-lf-datum", capture)
     canvas = widget.locator(".lf-trace-canvas").bounding_box()
-    viewer = widget.locator(".viewer-container").bounding_box()
-    assert abs(canvas["width"] - viewer["width"]) <= 2
-    assert abs(canvas["height"] - viewer["height"]) <= 2
+    image = raster.bounding_box()
+    assert (
+        abs(canvas["width"] - image["width"]) <= 2
+        or abs(canvas["height"] - image["height"]) <= 2
+    )
+    assert image["width"] <= canvas["width"] + 1
+    assert image["height"] <= canvas["height"] + 1
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_a_recording_hidden_while_its_capture_decodes_fits_it_when_shown(
     browser, serve
 ):
-    """A capture whose Viewer finishes decoding after its recording was hidden fits the
-    canvas once the recording shows again, rather than standing at Viewer's least zoom
-    from the hidden canvas's zero width."""
+    """A capture that finishes decoding after its recording was hidden fits the
+    canvas once the recording shows again, rather than standing at a zero-width
+    scale from the hidden canvas."""
     source = named_source("playwright-trace-gallery")
     record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
     media = {
@@ -808,12 +806,12 @@ def test_a_recording_hidden_while_its_capture_decodes_fits_it_when_shown(
     page_data_model.cmd_data_set(serve.page_dir, "hidden-trace", record)
     user = open_page(browser, url)
     widget = user.locator("#journey")
-    # The Viewer's own image waits to decode, so its view lands after the hide.
+    # The capture's loader waits to decode, so its commit lands after the hide.
     user.evaluate(
         """() => {
           const decode = HTMLImageElement.prototype.decode;
           HTMLImageElement.prototype.decode = function () {
-            if (!this.closest('.viewer-canvas')) return decode.call(this);
+            if (!this.src.includes('/media/')) return decode.call(this);
             const decoded = Promise.withResolvers();
             window.finishDecode = () => {
               HTMLImageElement.prototype.decode = decode;
@@ -831,7 +829,7 @@ def test_a_recording_hidden_while_its_capture_decodes_fits_it_when_shown(
     user.evaluate("window.finishDecode()")
     toggle.check()
     wait_until_ready(user)
-    raster = widget.locator(".viewer-canvas img")
+    raster = widget.locator(".lf-trace-picture")
     expect(raster).to_be_visible()
     canvas = widget.locator(".lf-trace-canvas").bounding_box()
     image = raster.bounding_box()
@@ -933,8 +931,8 @@ def test_trace_metadata_inspection_preserves_pending_checkpoint(browser, serve):
 
 
 def test_trace_playback_frames_stand_over_the_capture_they_replace(browser, serve):
-    """A frame played over a fitted capture covers it exactly, so playback shows one
-    image and the recorded pointer lands on the frame it marks."""
+    """Playback swaps frames in place on the single fitted capture without resizing or
+    adding a second image, so the recorded pointer lands on the frame it marks."""
     context = browser.new_context(viewport={"width": 1440, "height": 828})
     user = context.new_page()
     user.goto(serve(named_source("playwright-trace-gallery")))
@@ -942,24 +940,52 @@ def test_trace_playback_frames_stand_over_the_capture_they_replace(browser, serv
     widget = user.locator("lf-trace")
     widget.get_by_role("button", name="Start", exact=True).click()
     rendered(user)
-    # The fitted capture is narrower than its canvas, where centering rules would
-    # otherwise reach the playback layer: the window is short enough for the stage's
-    # height, not its width, to bound the capture.
-    assert widget.evaluate("""widget => {
-      const image = widget.querySelector(
-        '.lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img');
-      return image.parentElement.closest('.lf-trace-image').getBoundingClientRect().width
-        - image.getBoundingClientRect().width > 20;
+    # The fitted capture is narrower than its canvas: the window is short enough for
+    # the stage's height, not its width, to bound the capture.
+    initial = widget.evaluate("""widget => {
+      const image = widget.querySelector('.lf-trace-picture');
+      const box = image.getBoundingClientRect().toJSON();
+      return {
+        datum: image.getAttribute('data-lf-datum'),
+        narrower: image.closest('.lf-trace-image').getBoundingClientRect().width - box.width > 20,
+        box,
+      };
     }""")
+    assert initial["narrower"], initial
     widget.get_by_role("button", name="Play", exact=True).click()
-    # Read both in one task while the frame shows: the Viewer takes over again once
-    # playback stops.
-    shown, under = user.wait_for_function("""() => {
-      const layer = document.querySelector('.lf-trace-playback-image:not([hidden])');
-      const under = layer?.parentElement.querySelector('.viewer-canvas img');
-      return under && [layer, under].map(image => image.getBoundingClientRect().toJSON());
-    }""").json_value()
-    assert all(abs(shown[key] - under[key]) <= 1 for key in shown), (shown, under)
+    # Wait for playback to swap onto a subsequent height-constrained capture and
+    # confirm it keeps the same single image element centered and fitted in place.
+    shown, expected, count = user.wait_for_function(
+        """datum => {
+          const canvas = document.querySelector('lf-trace .lf-trace-canvas');
+          const image = canvas?.querySelector('.lf-trace-picture');
+          if (!image || image.getAttribute('data-lf-datum') === datum) return null;
+          const stage = canvas.getBoundingClientRect();
+          const scale = Math.min(
+            canvas.clientWidth / image.naturalWidth,
+            canvas.clientHeight / image.naturalHeight,
+          );
+          const width = image.naturalWidth * scale;
+          const height = image.naturalHeight * scale;
+          if (canvas.clientWidth - width <= 20) return null;
+          return [
+            image.getBoundingClientRect().toJSON(),
+            {
+              x: stage.x + canvas.clientLeft + (canvas.clientWidth - width) / 2,
+              y: stage.y + canvas.clientTop + (canvas.clientHeight - height) / 2,
+              width,
+              height,
+            },
+            canvas.querySelectorAll('img').length,
+          ];
+        }""",
+        arg=initial["datum"],
+    ).json_value()
+    assert count == 1
+    assert all(abs(shown[key] - expected[key]) <= 1 for key in expected), (
+        shown,
+        expected,
+    )
 
 
 def test_trace_pointer_annotation_stays_inside_the_panned_image_viewport(
@@ -1122,8 +1148,17 @@ def test_trace_render_gate_restores_the_zoomed_time_window(browser, serve):
         window.traceFits = [];
         window.traceSize = new ResizeObserver(() => {
             const canvas = node.querySelector('.lf-trace-canvas');
-            const viewer = node.querySelector('.viewer-container');
-            traceFits.push({canvas: canvas.clientWidth, viewer: viewer.clientWidth});
+            const image = node.querySelector('.lf-trace-picture');
+            const box = image.getBoundingClientRect();
+            const scale = Math.min(
+                canvas.clientWidth / image.naturalWidth,
+                canvas.clientHeight / image.naturalHeight,
+            );
+            traceFits.push({
+                canvas: canvas.clientWidth,
+                expected: image.naturalWidth * scale,
+                actual: box.width,
+            });
         });
         traceSize.observe(node.querySelector('.lf-trace-image-viewport'));
     }""")
@@ -1133,7 +1168,7 @@ def test_trace_render_gate_restores_the_zoomed_time_window(browser, serve):
         return traceFits;
     }""")
     assert any(fit["canvas"] < original_width for fit in fits), fits
-    assert fits and all(abs(fit["canvas"] - fit["viewer"]) <= 2 for fit in fits), fits
+    assert fits and all(abs(fit["expected"] - fit["actual"]) <= 2 for fit in fits), fits
 
 
 def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
@@ -1284,9 +1319,7 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     viewport.press("ArrowLeft")
 
     def image_view(widget):
-        return widget.locator(
-            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
-        ).evaluate("""image => {
+        return widget.locator(".lf-trace-picture").evaluate("""image => {
           const r = image.getBoundingClientRect();
           const c = image.closest('.lf-trace-canvas').getBoundingClientRect();
           return {x: r.x - c.x, y: r.y - c.y, width: r.width};
@@ -1336,13 +1369,12 @@ def test_a_capture_left_before_its_image_arrives_builds_no_second_viewer(
     for route in held:
         route.continue_()
     wait_until_ready(user)
-    shown = before.locator(".lf-trace-image:not(.lf-trace-image-pending)")
-    expect(shown.locator(".viewer-container")).to_have_count(1)
-    image = shown.locator(".viewer-canvas img")
+    expect(before.locator(".lf-trace-picture")).to_have_count(1)
+    image = before.locator(".lf-trace-picture")
     fitted = image.evaluate("image => image.getBoundingClientRect().width")
     before.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
     press_scale(before, "Actual size")
-    expect(before.locator(".viewer-container")).to_have_count(1)
+    expect(before.locator(".lf-trace-picture")).to_have_count(1)
     user.wait_for_function(
         "([image, fitted]) => image.getBoundingClientRect().width !== fitted",
         arg=[image.element_handle(), fitted],
@@ -1437,3 +1469,111 @@ def test_group_bookmarks_resolve_pair_and_optional_viewer_url_hides_link(
     expect(after.locator(".lf-trace-phase")).to_have_attribute(
         "data-lf-datum", explicit_target
     )
+
+
+def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, serve):
+    """Mouse drag pans the capture and its anchored pointer mark; two-finger touch
+    pinch zooms around the pinch midpoint and keeps panning smoothly when one finger
+    lifts."""
+    url = serve(named_source("playwright-trace-gallery"))
+    user = open_page(browser, url)
+    widget = user.locator("lf-trace")
+    widget.locator(".lf-trace-input-label").filter(has_text="Click").first.click()
+    picture = widget.locator(".lf-trace-picture")
+    point = widget.locator(".lf-trace-input-point")
+    expect(point).to_be_visible()
+    picture.scroll_into_view_if_needed()
+    rendered(user)
+
+    def rects():
+        return widget.evaluate("""w => ({
+          img: w.querySelector('.lf-trace-picture').getBoundingClientRect().toJSON(),
+          dot: w.querySelector('.lf-trace-input-point').getBoundingClientRect().toJSON(),
+        })""")
+
+    before = rects()
+    cx = before["img"]["x"] + before["img"]["width"] / 2
+    cy = before["img"]["y"] + before["img"]["height"] / 2
+    user.mouse.move(cx, cy)
+    user.mouse.down()
+    user.mouse.move(cx + 60, cy + 40, steps=6)
+    user.mouse.up()
+    rendered(user)
+    after = rects()
+    assert after["img"]["x"] - before["img"]["x"] == pytest.approx(60, abs=2)
+    assert after["img"]["y"] - before["img"]["y"] == pytest.approx(40, abs=2)
+    assert after["dot"]["x"] - before["dot"]["x"] == pytest.approx(60, abs=2)
+    assert after["dot"]["y"] - before["dot"]["y"] == pytest.approx(40, abs=2)
+    assert after["img"]["width"] == pytest.approx(before["img"]["width"], abs=1)
+
+    # Touch: two-finger pinch zooms around the midpoint, and lifting one finger
+    # continues as a smooth pan without jumping.
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    phone = open_page(browser, url, context=context)
+    pwidget = phone.locator("lf-trace")
+    ppicture = pwidget.locator(".lf-trace-picture")
+    ppicture.scroll_into_view_if_needed()
+    rendered(phone)
+    initial = ppicture.bounding_box()
+    mx = initial["x"] + initial["width"] * 0.4
+    my = initial["y"] + initial["height"] * 0.5
+    # Fractional coordinate inside the image under the pinch midpoint before zooming.
+    rel_x = (mx - initial["x"]) / initial["width"]
+    rel_y = (my - initial["y"]) / initial["height"]
+    cdp = context.new_cdp_session(phone)
+    cdp.send(
+        "Input.dispatchTouchEvent",
+        {
+            "type": "touchStart",
+            "touchPoints": [
+                {"x": mx - 40, "y": my, "id": 1},
+                {"x": mx + 40, "y": my, "id": 2},
+            ],
+        },
+    )
+    for step in range(1, 5):
+        half = 40 + step * 10
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove",
+                "touchPoints": [
+                    {"x": mx - half, "y": my, "id": 1},
+                    {"x": mx + half, "y": my, "id": 2},
+                ],
+            },
+        )
+    rendered(phone)
+    pinched = ppicture.bounding_box()
+    assert pinched["width"] == pytest.approx(initial["width"] * 2, rel=0.05)
+    # The point under the midpoint stayed pinned at (mx, my).
+    assert pinched["x"] + rel_x * pinched["width"] == pytest.approx(mx, abs=3)
+    assert pinched["y"] + rel_y * pinched["height"] == pytest.approx(my, abs=3)
+    # Lift finger 2 (CDP touchEnd names the lifted point), then move finger 1 by
+    # (+24, +18): pans smoothly without jumping.
+    cdp.send(
+        "Input.dispatchTouchEvent",
+        {
+            "type": "touchEnd",
+            "touchPoints": [{"x": mx + 80, "y": my, "id": 2}],
+        },
+    )
+    for step in range(1, 4):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove",
+                "touchPoints": [
+                    {"x": mx - 80 + step * 8, "y": my + step * 6, "id": 1},
+                ],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    cdp.detach()
+    rendered(phone)
+    panned = ppicture.bounding_box()
+    assert panned["width"] == pytest.approx(pinched["width"], abs=1)
+    assert panned["x"] - pinched["x"] == pytest.approx(24, abs=3)
+    assert panned["y"] - pinched["y"] == pytest.approx(18, abs=3)

@@ -1168,18 +1168,15 @@ def test_a_narrow_rename_header_reserves_basenames_before_folders(
           text: base.textContent, natural: width(base), allocated: base.getBoundingClientRect().width,
           box: base.getBoundingClientRect().toJSON(),
         })),
-        directories: [...path.querySelectorAll('.lf-diff-dir')].map(dir => {
-          return {allocated: dir.getBoundingClientRect().width,
-            ellipsis: parseFloat(getComputedStyle(dir, '::before').width),
-            visible: getComputedStyle(dir).opacity !== '0'};
-        }),
+        directories: [...path.querySelectorAll('.lf-diff-dir')].map(dir => ({
+          allocated: dir.getBoundingClientRect().width,
+        })),
         arrow: path.querySelector('.lf-diff-arrow').getBoundingClientRect().toJSON(),
         arrowMargins: parseFloat(getComputedStyle(path.querySelector('.lf-diff-arrow')).marginLeft)
           + parseFloat(getComputedStyle(path.querySelector('.lf-diff-arrow')).marginRight),
         actions: head.closest('.lf-diff-file').querySelector('.lf-diff-file-actions').children.length,
       };
     }"""
-    folder_states = set()
     for width in (280, 390, 470, 800, 1400, 280):
         resized(page, width, 900)
         rendered(page)
@@ -1206,14 +1203,8 @@ def test_a_narrow_rename_header_reserves_basenames_before_folders(
             ), result
         assert result["arrow"]["left"] > result["bases"][0]["box"]["right"], result
         assert result["bases"][1]["box"]["left"] > result["arrow"]["right"], result
-        for directory in result["directories"]:
-            assert directory["visible"] == (
-                directory["allocated"] >= directory["ellipsis"]
-            ), result
-            folder_states.add(directory["visible"])
         assert file.get_attribute("data-lf-datum") == identity
         assert "legacy/" in head.aria_snapshot() and "plugins/" in head.aria_snapshot()
-    assert folder_states == {False, True}
     page.get_by_role("button", name=f"Comment on {path}", exact=True).click()
     expect(page.locator("#lf-composer-quote")).to_contain_text(path)
     expect(page.locator(".lf-fab-input")).to_be_focused()

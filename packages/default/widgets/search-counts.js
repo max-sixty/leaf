@@ -140,7 +140,7 @@ export function createSearchCountsFamily                                        
           rev,
         };
       }
-      const index = build(scope);
+      const index = build(scope, get);
       const counts = index.count(matches);
       return {
         index,

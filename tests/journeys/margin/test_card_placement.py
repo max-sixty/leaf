@@ -200,9 +200,21 @@ SWEEP_PAGES = {
             f'<div id="outer" data-bound="start" style="--lf-bound: 14rem">{SWEEP_LEAD}'
             '<div id="inner" data-bound="start" style="--lf-bound: 7rem">'
             f"{SWEEP_ROWS.format(prefix='in')}</div>{SWEEP_LEAD * 8}</div>"
+            '<lf-group id="tb-q" label="Choose bar">'
+            '<lf-playground id="tb" controls="toolbar" data-width="available">'
+            '<form method="dialog"><fieldset id="tb-scen"><legend>Scenario</legend>'
+            '<label><input type="radio" name="scen" value="a" checked> A</label>'
+            '<label><input type="radio" name="scen" value="b"> B</label>'
+            "</fieldset></form>"
+            "<aside><fieldset><legend>Look</legend>"
+            '<label><input type="radio" name="look" value="x" checked> X</label>'
+            '<label><input type="radio" name="look" value="y"> Y</label>'
+            "</fieldset></aside>"
+            '<p>Stage</p><lf-playground-output>Use <output for="look"></output>.'
+            "</lf-playground-output></lf-playground></lf-group>"
             f"{SWEEP_LEAD * 4}",
         ),
-        ["para", "log-6", "note", "in-4"],
+        ["para", "log-6", "note", "in-4", "tb-scen"],
     ),
     "workspace": (
         leaf_page(

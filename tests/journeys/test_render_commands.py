@@ -1109,9 +1109,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(pixels).to_be_focused()
     expect(pixels).to_have_attribute("aria-checked", "true")
-    expect(shot.locator(".lf-shotstage")).to_have_attribute(
-        "aria-description", "identical"
-    )
+    expect(mask).to_have_css("--lf-shot-pixels", re.compile(r"^url\("))
     corrected = shot.evaluate(painted)
     assert corrected["mask"] and corrected["mask"] != previous["mask"]
     assert corrected["ground"] == shot.locator(

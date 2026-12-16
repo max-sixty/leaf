@@ -70,8 +70,6 @@ const said = (text         ) => {
 const PAD = 2;
 const EDGE = 1;
 
-
-
 // Whether `x`, `y` in the window falls in `shape`'s fill, or its stroke.
 function within(shape                    , x        , y        , stroke         ) {
   const screen = shape.getScreenCTM();
@@ -79,9 +77,6 @@ function within(shape                    , x        , y        , stroke         
   const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
   return stroke ? shape.isPointInStroke(at) : shape.isPointInFill(at);
 }
-
-export const pointKey = (point              )                  =>
-  point && { series: point.series, n: point.n };
 
 export const pointWords = (point       ) => {
   const { name, detail } = sayPoint(point);
@@ -254,8 +249,6 @@ function drawPlot(bundle            , body          , width        , height     
 
 
 
-
-
 // The parts whose names occur once among `parts`.
 function once(parts        ) {
   const counts = new Map                ();
@@ -276,10 +269,6 @@ export class ChartDrawing {
 
   get reading()          {
     return this.nodes.reading;
-  }
-
-  point(key                 ) {
-    return key ? (this.reading.series[key.series]?.[key.n] ?? null) : null;
   }
 
   datum(id        ) {
@@ -348,14 +337,12 @@ export class ChartDrawing {
   // The parts a reader picks from a list, each axis's box framing its tick labels as
   // they stand.
   parts() {
-    const { listed, boxes } = this.#furnish();
-    this.#frame(boxes);
-    return listed;
+    return this.#furnish().listed;
   }
 
   named(id        ) {
-    const { texts } = this.#furnish();
-    return [...this.parts(), ...texts].find((part) => part.id === id) ?? null;
+    const { listed, texts } = this.#furnish();
+    return [...listed, ...texts].find((part) => part.id === id) ?? null;
   }
 
   // The part a pointer at `at` in the window, over `node`, is on, where it is in no
@@ -409,17 +396,30 @@ export class ChartDrawing {
       (text) => axisGroup(text)?.kind === "label",
     );
     const axes = new Map              ();
-    const boxes                     = [];
+    const viewWidth = svg.viewBox.baseVal.width || svg.clientWidth;
+    const viewHeight = svg.viewBox.baseVal.height || svg.clientHeight;
     for (const group of svg.querySelectorAll("g[data-lf-plot]")) {
       const axis = axisGroup(group);
       if (axis?.group !== group || axis.kind !== "tick label") continue;
-      // Plot draws a faceted chart's tick labels in a group for each facet.
+      // Plot draws a faceted chart's tick labels in a group for each facet. Measure the
+      // tick labels' bbox in the group's own coordinates before inserting the hit rect.
       const facets = group.querySelectorAll(":scope > g");
       for (const around of facets.length ? facets : [group]) {
+        const bbox = around instanceof SVGGraphicsElement ? around.getBBox() : null;
+        const ctm = around instanceof SVGGraphicsElement ? around.getCTM() : null;
         const box = document.createElementNS(SVG, "rect");
         box.setAttribute("class", "lf-chart-axis");
+        if (bbox && ctm && (bbox.width || bbox.height)) {
+          const x1 = Math.max(EDGE - ctm.e, bbox.x - PAD);
+          const y1 = Math.max(EDGE - ctm.f, bbox.y - PAD);
+          const x2 = Math.min(viewWidth - EDGE - ctm.e, bbox.x + bbox.width + PAD);
+          const y2 = Math.min(viewHeight - EDGE - ctm.f, bbox.y + bbox.height + PAD);
+          box.setAttribute("x", String(x1));
+          box.setAttribute("y", String(y1));
+          box.setAttribute("width", String(Math.max(0, x2 - x1)));
+          box.setAttribute("height", String(Math.max(0, y2 - y1)));
+        }
         around.prepend(box);
-        boxes.push({ box, around });
         if (axes.has(axis.scale)) continue;
         const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
         const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
@@ -432,43 +432,7 @@ export class ChartDrawing {
       if (words) texts.push({ id: TEXT + written(words), element: text, label: words });
     }
     const listed = [...once(entries), ...axes.values()];
-    return (this.#furniture = { listed, texts: once(texts), axes, boxes });
-  }
-
-  // Each axis's box round its tick labels as they stand in the window, inside the
-  // drawing's edge, in the units of the group it lies in.
-  #frame(boxes                    ) {
-    const edge = this.nodes.svg.getBoundingClientRect();
-    for (const { box, around } of boxes) {
-      const screen = box.getScreenCTM();
-      const labels = [...around.querySelectorAll(":scope > text")]
-        .map((text) => text.getBoundingClientRect())
-        .filter((rect) => rect.width || rect.height);
-      if (!screen || !labels.length) continue;
-      const left = Math.max(
-        edge.left + EDGE,
-        Math.min(...labels.map((r) => r.left)) - PAD,
-      );
-      const top = Math.max(
-        edge.top + EDGE,
-        Math.min(...labels.map((r) => r.top)) - PAD,
-      );
-      const right = Math.min(
-        edge.right - EDGE,
-        Math.max(...labels.map((r) => r.right)) + PAD,
-      );
-      const bottom = Math.min(
-        edge.bottom - EDGE,
-        Math.max(...labels.map((r) => r.bottom)) + PAD,
-      );
-      const into = screen.inverse();
-      const from = new DOMPoint(left, top).matrixTransform(into);
-      const to = new DOMPoint(right, bottom).matrixTransform(into);
-      keeps(box, "x", String(from.x));
-      keeps(box, "y", String(from.y));
-      keeps(box, "width", String(Math.max(0, to.x - from.x)));
-      keeps(box, "height", String(Math.max(0, to.y - from.y)));
-    }
+    return (this.#furniture = { listed, texts: once(texts), axes });
   }
 
   #mark(point       ) {

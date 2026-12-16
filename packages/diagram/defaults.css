@@ -28,9 +28,6 @@ lf-diagram {
     block-size: attr(data-height px);
     overflow: clip;
   }
-  .lf-diagram-drawing:empty {
-    min-block-size: var(--lf-diagram-reserved);
-  }
 }
 /* The drawing is laid out for the box the page grants it and
  * centered there. One that still does not fit keeps its size, and safe alignment

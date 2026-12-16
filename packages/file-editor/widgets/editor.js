@@ -34,17 +34,14 @@ import {
   StreamLanguage,
   Tag,
   syntaxHighlighting,
-  indentOnInput,
   placeholder,
   bracketMatching,
   diff,
   unifiedMergeView,
   getOriginalDoc,
   originalDocChangeEffect,
-  autocompletion,
   closeBrackets,
   closeBracketsKeymap,
-  completionKeymap,
 } from "/vendor/file-editor.esm.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 
@@ -88,15 +85,6 @@ const theme = EditorView.theme({
   ".cm-matchingBracket": {
     backgroundColor: "color-mix(in srgb, var(--lf-accent) 18%, transparent)",
     outline: "1px solid color-mix(in srgb, var(--lf-accent) 40%, transparent)",
-  },
-  ".cm-tooltip": {
-    backgroundColor: "var(--lf-card)",
-    color: "var(--lf-ink)",
-    border: "1px solid var(--lf-border)",
-  },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "var(--lf-accent)",
-    color: "var(--lf-card)",
   },
   "&.cm-merge-b .cm-changedLine, .cm-inlineChangedLine": {
     backgroundColor: "color-mix(in srgb, var(--lf-ok) 9%, transparent)",
@@ -465,11 +453,9 @@ export function createEditor(
         rectangularSelection(),
         crosshairCursor(),
         EditorState.allowMultipleSelections.of(true),
-        indentOnInput(),
         bracketMatching(),
         closeBrackets(),
-        autocompletion(),
-        keymap.of([...closeBracketsKeymap, ...completionKeymap]),
+        keymap.of(closeBracketsKeymap),
         EditorState.tabSize.of(4),
         EditorView.editorAttributes.of({
           "data-lf-focus-face": "over",

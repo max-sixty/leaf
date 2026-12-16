@@ -106,7 +106,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
 }: {
   readonly name: Name;
   readonly ready: (scope: Scope) => boolean;
-  readonly build: (scope: Scope) => SearchIndex;
+  readonly build: (scope: Scope, get: <A>(atom: Atom.Atom<A>) => A) => SearchIndex;
   readonly revision?: (get: <A>(atom: Atom.Atom<A>) => A) => unknown;
 }): UiAtom.Family<Name, Scope, SearchCountsState> {
   const member = Atom.family((scope: Scope): Atom.Atom<SearchCountsState> => {
@@ -140,7 +140,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
           rev,
         };
       }
-      const index = build(scope);
+      const index = build(scope, get);
       const counts = index.count(matches);
       return {
         index,

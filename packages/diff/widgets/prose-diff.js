@@ -26,6 +26,7 @@ import {
 
 } from "/runtime/effect-widget.js";
 import { phrasing } from "/runtime/widget-api.js";
+import { escapeMarkup } from "/runtime/lib/markdown.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -496,20 +497,13 @@ function diffInlineNodes(
   return { children, changed };
 }
 
-/** `text` as markup, as the platform writes a Text node. */
-function markupOf(text        )         {
-  const holder = document.createElement("template");
-  holder.content.append(text);
-  return holder.innerHTML;
-}
-
 /** Code `text` as markup, each of its lines in a `del` or `ins` of its own where it
  * has a `kind`, so the page still boxes the block's lines (code-lines.ts). */
 const codeLines = (kind                      , text        ) =>
   text
     .split(/(?<=\n)/)
     .map((line) =>
-      kind && line ? `<${kind}>${markupOf(line)}</${kind}>` : markupOf(line),
+      kind && line ? `<${kind}>${escapeMarkup(line)}</${kind}>` : escapeMarkup(line),
     )
     .join("");
 

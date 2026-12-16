@@ -1,16 +1,10 @@
 /* Compiled from lf-chart.ts by build/typescript.mjs; edit that file. */ /* lf-chart compiles the author's Plot options from its <pre>. The Plot bundle loads
  * when the chart first has a box. Plot draws for that box's width and height, with
  * the legend measured in the page's font. Each redraw restores the reader's point
- * by datum. The component owns the selection and its keyboard, pointer and touch
- * transitions. It steps within a series from its lengths. To cross by rendered
- * position or walk Plot's shapes, it names a target in the surface's args. The
- * surface acts on the latest target after commit and reports the result. Equal
- * pending targets coalesce; clearing one after its reply lets the next identical
- * gesture run again. A replacement supersedes a target the surface hasn't acted
- * on. A fresh surface waits for its drawing before it acts on an outstanding
- * target. The surface, a Mount on the box Plot draws in, also owns the parts that
- * Leaf reads from its SVG and hears the pointer over the drawing. Focus is the
- * chart's own element's: a Mount there hears it arrive, and the view hears it leave.
+ * by datum. One cohesive Mount (`ChartSurface`) on the drawing box owns Plot's SVG,
+ * its parts, focus/pointer/keyboard point selection, and walk stops; the component
+ * owns the busy hold, key bindings, tooltip placement and announcements, sending
+ * sequenced step/dismiss requests so each pointer or key move completes in one pass.
  * A failed drawing shows its diagnostic over its source.
  *
  * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
@@ -37,7 +31,6 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-
 import {
   Announce,
   Busy,
@@ -49,7 +42,6 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
@@ -61,7 +53,6 @@ import {
   compile,
   LEGEND,
   POINT,
-  pointKey,
   pointWords,
   TEXT,
 } from "./chart-drawing.js";
@@ -81,15 +72,6 @@ const Props = Schema.Struct({
 });
 const sourceOf = (value                           ) =>
   (value ?? "").replace(/^\n+/, "").trimEnd();
-const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
-const PointKey = Schema.NullOr(PointIndex);
-// What put the ring on its point: the pointer, a Tab onto the chart, a key's step, or
-// focus a command placed, which shows the ring and no tooltip.
-const By = Schema.Literals(["pointer", "focus", "key", "placed"]);
-
-const samePoint = (a     , b     ) => a?.series === b?.series && a?.n === b?.n;
-const firstPoint = { series: 0, n: 0 };
-const Points = Schema.Struct({ at: PointKey, place: PointKey, away: PointKey });
 const PlotInfo = Schema.Struct({
   axis: Schema.Literals(["x", "y"]),
   lengths: Schema.Array(Schema.Number),
@@ -101,37 +83,29 @@ const axes = (axis                           ) =>
   axis === "y"
     ? ({ along: "vertical", across: "horizontal" }         )
     : ({ along: "horizontal", across: "vertical" }         );
-const CrossTarget = Schema.Struct({ from: PointIndex, series: Schema.Number });
-const WalkTarget = Schema.Struct({
-  point: PointIndex,
-  position: Schema.Number,
-  total: Schema.Number,
-});
-const Targets = Schema.Struct({
-  crossing: Schema.NullOr(CrossTarget),
-  walk: Schema.NullOr(WalkTarget),
-});
 // What the point the ring stands on says, which the chart's tooltip shows beside it.
 const Said = Schema.Struct({
   name: Schema.String,
   detail: Schema.Array(Schema.String),
 });
-const sameCrossing = Schema.toEquivalence(Targets.fields.crossing);
-const sameWalk = Schema.toEquivalence(Targets.fields.walk);
+const sameSaid = Schema.toEquivalence(Schema.NullOr(Said));
+// One sequenced gesture forwarded from the component to `ChartSurface`.
+const Action = Schema.Union([
+  Schema.Struct({
+    seq: Schema.Number,
+    kind: Schema.Literal("step"),
+    key: Schema.String,
+  }),
+  Schema.Struct({ seq: Schema.Number, kind: Schema.Literal("dismiss") }),
+]);
 const Message = UiSchema.TaggedEnum({
   StartedDrawing: {},
   Settled: {},
-  Drawn: { info: PlotInfo, points: Points },
-  Pointed: { point: PointKey },
-  PointerLeft: {},
-  Focused: { stepped: Schema.Boolean },
-  Blurred: {},
-  PartFocused: { point: PointKey },
+  Drawn: { info: PlotInfo, said: Schema.NullOr(Said) },
+  TipChanged: { said: Schema.NullOr(Said) },
   Stepped: { key: Schema.String },
-  Landed: { crossing: CrossTarget, point: PointKey },
-  Presented: { said: Schema.NullOr(Said) },
+  SteppedTo: { said: Schema.NullOr(Said), words: Schema.String },
   Dismissed: {},
-  Walked: { walk: WalkTarget, words: Schema.String },
 });
 
 
@@ -141,33 +115,51 @@ const Message = UiSchema.TaggedEnum({
 let plotReady                                 ;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
-// Focus landing on the chart's own element, as Leaf's reading of where the user is
-// tells it.
-const FollowFocus = Mount.makeStream("FollowChartFocus", {}, (host             ) =>
-  listenEvents     ((send, signal) =>
-    onCurrentLocation((node, cause) => {
-      if (node !== host) return;
-      queueMicrotask(() => {
-        if (!signal.aborted && host.matches(":focus-visible"))
-          send(Message.Focused({ stepped: cause === "step" }));
-      });
-    }),
-  ),
-);
+/** The point reached from `from` on keyboard navigation `key`, along or across series. */
+export function stepPoint(
+  reading                                  ,
+  from              ,
+  key        ,
+)               {
+  if (!reading.series.length) return null;
+  const first = reading.series[0]?.[0] ?? null;
+  // The chart's own start: with no point, every key but End enters at the first
+  // point, where ListNavigation would enter the backward arrow at the last.
+  if (!from && key !== "End") return first;
+  const cur = from ?? { series: 0, n: -1 };
+  const { along, across } = axes(reading.axis);
+  const run = reading.series[cur.series] ?? [];
+  const n = ListNavigation.target(key, {
+    at: cur.n,
+    last: run.length - 1,
+    orientation: along,
+    loop: "none",
+  });
+  if (n !== undefined) return run[n] ?? null;
+  // A step past either end finds no series (`escape`), and the point stays put.
+  const series =
+    ListNavigation.target(key, {
+      at: cur.series,
+      last: reading.series.length - 1,
+      orientation: across,
+      loop: "escape",
+    }) ?? -1;
+  return reading.series[series]?.length
+    ? from
+      ? cross(reading           , from, series)
+      : (reading.series[series] [0] ?? null)
+    : (from ?? first);
+}
 
 // Where a key's step landed: the words a listener hears, and the walk stop, the shape
 // Plot drew for the point, or the drawing where it drew none, with its place among the
 // series, whose first and last points bound it. The ends take ids under `ring` and
 // their series where Plot gave them none, for the place to name them by.
-function walkPlace(
-  drawing              ,
-  { point, position, total }                        ,
-  ring        ,
-) {
-  const landed = drawing.point(point);
-  if (!landed) return null;
+function walkPlace(drawing              , landed       , ring        ) {
   const { reading, nodes } = drawing;
   const series = reading.series[landed.series] ?? [];
+  const position = landed.n + 1;
+  const total = series.length;
   const end = (point                   , which        ) => {
     const element = point && drawing.part(POINT + datumOf(point), () => point)?.element;
     return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
@@ -187,15 +179,17 @@ function walkPlace(
   };
 }
 
+// What put the ring on its point: the pointer, a Tab onto the chart, a key's step, or
+// focus a command placed, which shows the ring and no tooltip.
+
+
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
   {
     args: {
       source: Schema.String,
       ring: Schema.String,
-      ...Points.fields,
-      ...Targets.fields,
-      by: By,
+      action: Schema.NullOr(Action),
     },
   },
   // The box Plot's drawing stands in, inside the chart's own element.
@@ -203,6 +197,7 @@ const ChartSurface = Mount.makeStream(
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
+        const host = node.parentElement;
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding      (1);
         // The walk stop a key's step landed on, while the reader stays at its point.
@@ -211,7 +206,7 @@ const ChartSurface = Mount.makeStream(
         // stop's scope as the next stands, the reader leaves the point or a drawing
         // replaces its shape.
         const standAt = yield* FiberHandle.makeRuntime                    ();
-        const stand = (landed                              ) =>
+        const stand = (landed                                     ) =>
           void standAt(
             landed
               ? Effect.scoped(
@@ -225,16 +220,36 @@ const ChartSurface = Mount.makeStream(
           );
         let shown = initial;
         let drawing                          ;
-        let presented               = null;
-        let walked               = null;
-        // Where the pointer is over the drawing.
+        let at               = null;
+        let place               = null;
+        let away               = null;
+        let by     = "pointer";
+        let over = false;
+        let walked = false;
+        let lastSeq = initial.action?.seq ?? 0;
+        // Where the pointer is over the drawing, and where it last stood.
         let pointer                                  = null;
-        let followed                      = { crossing: null, walk: null };
+        let stood                                  = null;
         let width = 0;
         let height = 0;
         let legendHeight = 0;
         let frame = 0;
         let settled = false;
+
+        const clearWalk = () => {
+          if (!walked) return;
+          walked = false;
+          stand(null);
+        };
+        const saidOf = (point              , mode    ) =>
+          point && mode !== "placed" ? sayPoint(point) : null;
+        const select = (nextAt              , nextBy    ) => {
+          if (nextAt !== at) clearWalk();
+          at = nextAt;
+          by = nextBy;
+          drawing?.present(at, away);
+          send(Message.TipChanged({ said: saidOf(at, by) }));
+        };
         const settle = () => {
           if (settled) return;
           settled = true;
@@ -267,23 +282,13 @@ const ChartSurface = Mount.makeStream(
             draw();
           }
         });
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            room.disconnect();
-            legend.disconnect();
-            cancelRender(frame);
-            drawing = undefined;
-            if (node.isConnected) layoutChanged(node);
-          }),
-        );
 
-        const off = () => send(Message.PointerLeft());
         const leave = () => {
           pointer = null;
-          off();
+          over = false;
+          away = null;
+          if (by === "pointer" && at) select(null, "pointer");
         };
-        // Where the pointer last stood, which outlives its leaving.
-        let stood                                  = null;
         const aim = (event              ) => {
           if (event.pointerType === "mouse" && event.buttons) return;
           // A move to where it stood is the browser's, as what covered the chart goes.
@@ -298,14 +303,16 @@ const ChartSurface = Mount.makeStream(
             !(event.target instanceof Node) ||
             !drawing.nodes.svg.contains(event.target)
           ) {
-            off();
+            over = false;
+            away = null;
+            if (by === "pointer" && at) select(null, "pointer");
             return;
           }
-          send(
-            Message.Pointed({
-              point: pointKey(drawing.hit(event.clientX, event.clientY)),
-            }),
-          );
+          over = true;
+          const hit = drawing.hit(event.clientX, event.clientY);
+          if (!hit || hit === away) return;
+          away = null;
+          select(hit, "pointer");
         };
         node.addEventListener("pointermove", aim, { signal, passive: true });
         node.addEventListener(
@@ -317,38 +324,57 @@ const ChartSurface = Mount.makeStream(
         );
         node.addEventListener("pointerleave", leave, { signal });
 
-        declare(node, {
+        const unlistenFocus = host
+          ? onCurrentLocation((target, cause) => {
+              if (target !== host) return;
+              queueMicrotask(() => {
+                if (
+                  signal.aborted ||
+                  !drawing?.reading.series.length ||
+                  !host.matches(":focus-visible")
+                )
+                  return;
+                const targetPoint =
+                  at ?? place ?? drawing.reading.series[0]?.[0] ?? null;
+                select(targetPoint, cause === "step" ? "focus" : "placed");
+              });
+            })
+          : undefined;
+        host?.addEventListener(
+          "blur",
+          () => {
+            if (at && by !== "pointer") place = at;
+            select(over ? at : null, "pointer");
+          },
+          { signal },
+        );
+
+        const undeclare = declare(node, {
           lfParts: {
             read: () => drawing?.parts() ?? [],
             find: (id) => {
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
-              return plot?.part(id, () => {
-                const at = plot.point(shown.at);
-                return at && POINT + datumOf(at) === id ? at : plot.datum(id);
-              });
+              return plot?.part(id, () =>
+                at && POINT + datumOf(at) === id ? at : plot.datum(id),
+              );
             },
             at: (target) => {
               if (!drawing) return null;
-              const near = drawing.point(shown.at ?? shown.away);
+              const near = at ?? away;
               // Focus on the chart, whose element holds the drawing, takes the point
               // the keys reached, or what the pointer is on unless the reader let its
               // point go; the pointer takes what it is on.
               if (!target.contains(node) || !target.matches(":focus"))
                 return drawing.partUnder(target, pointer, near);
-              if (shown.by !== "pointer") {
-                const point = drawing.point(shown.at);
-                return point && drawing.partAt(point);
-              }
+              if (by !== "pointer") return at && drawing.partAt(at);
               const under =
-                pointer &&
-                !shown.away &&
-                document.elementFromPoint(pointer.x, pointer.y);
+                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
               return under ? drawing.partUnder(under, pointer, near) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
-              if (point) send(Message.PartFocused({ point: pointKey(point) }));
+              if (point) select(point, "placed");
             },
             label: (id) =>
               id.startsWith(POINT)
@@ -362,30 +388,49 @@ const ChartSurface = Mount.makeStream(
                       : null,
           },
         });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            unlistenFocus?.();
+            undeclare();
+            room.disconnect();
+            legend.disconnect();
+            cancelRender(frame);
+            drawing = undefined;
+            if (node.isConnected) layoutChanged(node);
+          }),
+        );
 
-        const present = (point              ) => {
-          presented = point;
-          send(Message.Presented({ said: point && sayPoint(point) }));
-        };
-
-        const followTargets = (plot              ) => {
-          const { crossing, walk } = shown;
-          const before = followed;
-          followed = { crossing, walk };
-          if (crossing && !sameCrossing(crossing, before.crossing)) {
-            const from = plot.point(crossing.from);
-            send(
-              Message.Landed({
-                crossing,
-                point: pointKey(from && cross(plot.reading, from, crossing.series)),
-              }),
-            );
+        const handleAction = (
+          plot              ,
+          action                           ,
+        ) => {
+          if (!action || action.seq === lastSeq) return;
+          lastSeq = action.seq;
+          if (action.kind === "dismiss") {
+            // Escape lets go of the point the ring stands on, with its tooltip, and so
+            // does a press. The keys step on from it, and the pointer reads it again
+            // once it has been to another.
+            place = by === "pointer" ? place : at;
+            away = over ? at : null;
+            clearWalk();
+            at = null;
+            by = "pointer";
+            plot.present(null, away);
+            return;
           }
-          if (walk && !sameWalk(walk, before.walk)) {
-            walked = plot.point(walk.point);
-            const landed = walkPlace(plot, walk, shown.ring);
-            stand(landed);
-            send(Message.Walked({ walk, words: landed?.words ?? "" }));
+          const landed = stepPoint(plot.reading, at ?? place, action.key);
+          at = landed;
+          by = "key";
+          place = null;
+          plot.present(at, away);
+          if (landed) {
+            const walk = walkPlace(plot, landed, shown.ring);
+            walked = true;
+            stand(walk);
+            send(Message.SteppedTo({ said: sayPoint(landed), words: walk.words }));
+          } else {
+            clearWalk();
+            send(Message.SteppedTo({ said: null, words: "" }));
           }
         };
 
@@ -394,17 +439,7 @@ const ChartSurface = Mount.makeStream(
             const sourceChanged = next.source !== shown.source;
             shown = next;
             if (sourceChanged && width) draw();
-            if (!drawing) return;
-            const at = drawing.point(next.at);
-            drawing.present(at, drawing.point(next.away));
-            if (presented !== at) {
-              if (walked && !next.walk) {
-                stand(null);
-                walked = null;
-              }
-              present(at);
-            }
-            followTargets(drawing);
+            if (drawing) handleAction(drawing, next.action);
           }),
         );
 
@@ -438,22 +473,15 @@ const ChartSurface = Mount.makeStream(
               width,
               height - legendHeight,
             );
-            const again = (key     ) => {
-              if (!before) return pointKey(next.point(key));
-              const point = before.point(key);
-              return pointKey(point && next.datum(POINT + datumOf(point)));
-            };
-            const points = {
-              at: again(shown.at),
-              place: again(shown.place),
-              away: again(shown.away),
-            };
+            const again = (point              ) =>
+              point && next.datum(POINT + datumOf(point));
+            at = again(at);
+            place = again(place);
+            away = again(away);
             drawing = next;
-            if (walked) stand(null);
-            walked = null;
+            clearWalk();
             next.nodes.dot.id = shown.ring;
-            present(next.point(points.at));
-            next.present(presented, next.point(points.away));
+            next.present(at, away);
             node.replaceChildren(next.nodes.built);
             const { axis, series } = next.reading;
             legend.disconnect();
@@ -468,10 +496,10 @@ const ChartSurface = Mount.makeStream(
             send(
               Message.Drawn({
                 info: { axis, lengths: series.map((run) => run.length), height },
-                points,
+                said: saidOf(at, by),
               }),
             );
-            if (!before) followTargets(next);
+            if (!before) handleAction(next, shown.action);
           }),
         );
         yield* Effect.all([followArgs, drawPlot], { concurrency: 2, discard: true });
@@ -481,37 +509,10 @@ const ChartSurface = Mount.makeStream(
 
 const Model = Schema.Struct({
   waiting: Schema.Boolean,
-  ...Points.fields,
   info: Schema.NullOr(PlotInfo),
-  by: By,
-  over: Schema.Boolean,
   said: Schema.NullOr(Said),
-  ...Targets.fields,
+  action: Schema.NullOr(Action),
 });
-
-
-
-function choose(
-  $        ,
-  at     ,
-  by             ,
-  fields                                                  = {},
-) {
-  const next = $.evolve({ ...fields, at, by });
-  if (samePoint($.model.at, at)) return next;
-  return next.evolve({ crossing: null, walk: null });
-}
-
-function land($        , point     ) {
-  const total = point && $.model.info?.lengths[point.series];
-  return $.evolve({
-    at: point,
-    by: "key",
-    place: null,
-    crossing: null,
-    walk: point && total ? { point, position: point.n + 1, total } : null,
-  });
-}
 
 const rows = (info                             ) => {
   if (!info?.lengths.length) return [];
@@ -546,105 +547,43 @@ export const Chart = Html.component({
 }).make({
   init: () => ({
     waiting: true,
-    at: null,
-    place: null,
-    away: null,
     info: null,
-    by: "pointer",
-    over: false,
     said: null,
-    crossing: null,
-    walk: null,
+    action: null,
   }),
   update: {
     StartedDrawing: ($) => ($.model.waiting ? $ : $.evolve({ waiting: true })),
     Settled: ($) => ($.model.waiting ? $.evolve({ waiting: false }) : $),
-    Drawn: ($, { info, points }) => $.evolve({ info, ...points }),
-    Pointed: ($, { point }) =>
-      !point || samePoint(point, $.model.away)
-        ? $.evolve({ over: true })
-        : choose($, point, "pointer", { over: true, away: null }),
-    PointerLeft: ($) => {
-      const fields = { over: false, away: null };
-      return $.model.by === "pointer"
-        ? choose($, null, "pointer", fields)
-        : $.evolve(fields);
-    },
-    Focused: ($, { stepped }) => {
-      const { at, place, info } = $.model;
-      return info?.lengths.length
-        ? choose($, at ?? place ?? firstPoint, stepped ? "focus" : "placed")
-        : $;
-    },
-    Blurred: ($) => {
-      const { at, by, over, place } = $.model;
-      return choose($, over ? at : null, "pointer", {
-        place: at && by !== "pointer" ? at : place,
-      });
-    },
-    PartFocused: ($, { point }) => choose($, point, "placed"),
+    Drawn: ($, { info, said }) => $.evolve({ info, said }),
+    TipChanged: ($, { said }) =>
+      sameSaid($.model.said, said) ? $ : $.evolve({ said }),
     Stepped: ($, { key }) => {
-      const { info, at, place } = $.model;
-      if (!info?.lengths.length) return $;
-      const from = at ?? place;
-      // The chart's own start: with no point, every key but End enters at the first
-      // point, where ListNavigation would enter the backward arrow at the last.
-      if (!from && key !== "End") return land($, firstPoint);
-      const point = from ?? { series: 0, n: -1 };
-      const { along, across } = axes(info.axis);
-      const last = (info.lengths[point.series] ?? 1) - 1;
-      const n = ListNavigation.target(key, {
-        at: point.n,
-        last,
-        orientation: along,
-        loop: "none",
-      });
-      if (n !== undefined) return land($, { series: point.series, n });
-      // A step past either end finds no series (`escape`), and the point stays put.
-      const series =
-        ListNavigation.target(key, {
-          at: point.series,
-          last: info.lengths.length - 1,
-          orientation: across,
-          loop: "escape",
-        }) ?? -1;
-      return info.lengths[series]
-        ? $.evolve({ crossing: { from: point, series }, walk: null })
-        : land($, point);
+      if (!$.model.info?.lengths.length) return $;
+      const seq = ($.model.action?.seq ?? 0) + 1;
+      return $.evolve({ action: { seq, kind: "step"         , key } });
     },
-    Landed: ($, { crossing, point }) =>
-      sameCrossing($.model.crossing, crossing) ? land($, point) : $,
-    Presented: ($, { said }) => $.evolve({ said }),
-    // Escape lets go of the point the ring stands on, with its tooltip, and so does a
-    // press, which puts a standing tooltip away as Escape does (dom/tooltip-keys.js).
-    // The keys step on from it, and the pointer reads it again once it has been to
-    // another.
-    Dismissed: ($) => {
-      const { at, by, over, place } = $.model;
-      return choose($, null, "pointer", {
-        place: by === "pointer" ? place : at,
-        away: over ? at : null,
-      });
-    },
-    Walked: ($, { walk, words }) => {
-      if (!sameWalk($.model.walk, walk)) return $;
-      const next = $.evolve({ walk: null });
+    SteppedTo: ($, { said, words }) => {
+      const next = sameSaid($.model.said, said) ? $ : $.evolve({ said });
       return words ? next.run(Announce.make({ words })) : next;
     },
+    Dismissed: ($) => {
+      const seq = ($.model.action?.seq ?? 0) + 1;
+      return $.evolve({ said: null, action: { seq, kind: "dismiss"          } });
+    },
   },
-  view: (h, { waiting, at, place, away, by, info, said, crossing, walk }) => {
+  view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
     const source = sourceOf(h.props.value);
     const authoredHeight = Number(h.props.attrs?.["data-height"]);
     const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
     const drawing = h.div
       .class("lf-chart-drawing")
+      .attr("data-lf-gen", "1")
       .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
-      .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }));
+      .onMount(ChartSurface({ source, ring, action }));
     const hold = waiting && Busy(h, {});
     const tip =
       said &&
-      by !== "placed" &&
       placedTip(h, {
         at: `#${CSS.escape(ring)}`,
         dismissed: Message.Dismissed(),
@@ -655,8 +594,6 @@ export const Chart = Html.component({
       root
         // A chart with points to step through takes a stop of its own.
         .attr("tabindex", info?.lengths.length ? "0" : undefined)
-        .on("blur", Message.Blurred())
-        .onMount(FollowFocus())
         .children(
           withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
             hold,

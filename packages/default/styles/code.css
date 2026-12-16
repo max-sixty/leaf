@@ -13,32 +13,6 @@ lf-code {
   --lf-code-inset-inline: 14px;
   --lf-code-inset-block: 12px;
 }
-/* The authored `<pre>` shown before upgrade wears the same wrapped block frame and code
-   typography as the rendered source whatever theme the page takes (`ui`, `reading`
-   or none), so upgrade keeps the block's height steady. Its hang is at most its width
-   (`.lf-code-line`). The drawn source is a `<pre>` child of `<lf-code>` too, so these
-   rules name only the authored one. */
-lf-code > pre:where(:not(.lf-code-source)) {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-indent: min(2ch, 100%) hanging each-line;
-  background: var(--lf-pre-bg);
-  border: 1px solid var(--lf-code-border);
-  border-radius: var(--lf-r);
-  padding: var(--lf-code-inset-block) var(--lf-code-inset-inline);
-  font-size: var(--lf-code-size);
-  line-height: var(--lf-code-line);
-  font-family: var(--lf-mono);
-  font-variant-ligatures: none;
-  color: var(--lf-code-ink);
-  overflow: auto hidden;
-}
-/* The browser sets `<code>` in its own `monospace`, which is a different face from
-   `--lf-mono` on macOS, and two faces in one line stand taller than either alone. */
-lf-code > pre:where(:not(.lf-code-source)) > code {
-  font: inherit;
-}
 @property --lf-code-gutter {
   syntax: "<length>";
   inherits: true;
@@ -160,7 +134,7 @@ lf-code > pre:where(:not(.lf-code-source)) > code {
   font-style: italic;
 }
 .lf-code-caption {
-  display: flex;
+  display: block;
   min-width: 0;
   margin-inline-start: 0.5em;
   white-space: normal;
@@ -168,7 +142,6 @@ lf-code > pre:where(:not(.lf-code-source)) > code {
 }
 .lf-code-caption::before {
   content: "—\00a0";
-  flex: none;
 }
 /* The lines the widget a block follows is at (`playhead`): an accent bar at the gutter's
    outer edge and an accent number, so they read apart from an hi line by shape as well
@@ -204,17 +177,14 @@ lf-code > pre:where(:not(.lf-code-source)) > code {
    boxes as it had notes; over notes in a column beside their lines, which drift from
    their lines where notes crowd and narrow the code; and over notes listed after the
    block, which leave the reader matching numbers. */
-/* The card: the note's own box after the source before upgrade, and the box that holds
-   it under its line once drawn (`note`). Its block spacing is the note's padding and
-   the card is drawn inside it, so frame-edge margin trimming cannot change the box. The line's
-   indent is the card's inline-start margin rather than part of its box, so a card that
-   fits its words keeps the size it had at first paint. The indent stops where a
-   wrapped line's hang does, so a deep note in a narrow frame keeps room for its words.
-   A note with no line to stand under, at the block's foot or before the module draws,
-   takes an unindented line's hang, 2, and so stands at the code's first column.
-   The card fits its words, up to a measure that keeps a long note readable at its
-   size, so a short note is a short card. */
-lf-code > lf-note,
+/* The card: the `[data-lf-authored]` wrapper holding `<lf-note>` under its line
+   (`.lf-code-note`). Its block spacing is the note's padding and the card is drawn
+   inside it, so frame-edge margin trimming cannot change the box. The line's indent is
+   the card's inline-start margin rather than part of its box, stopping where a wrapped
+   line's hang does so a deep note in a narrow frame keeps room for its words. A note
+   with no line to stand under, at the block's foot, takes an unindented line's hang, 2,
+   and so stands at the code's first column. The card fits its words, up to a measure
+   that keeps a long note readable at its size, so a short note is a short card. */
 .lf-code-note {
   --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
@@ -235,16 +205,13 @@ lf-code > lf-note,
   --lf-block-frame: 1;
   --lf-code-inline-size: 94%;
 }
-/* The card's spacing is the note's own padding, before upgrade and inside its outlet,
-   so the authored note keeps its first box once drawn. Firefox ends the note's native
-   selection text with a line break when the authored element itself is a block. */
-lf-code > lf-note,
+/* Firefox ends the note's native selection text with a line break when the authored
+   element itself is a block. */
 .lf-code-note > lf-note {
   display: block;
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-at) + 12px);
 }
-lf-code > lf-note::before,
 .lf-code-note::before {
   content: "";
   position: absolute;
@@ -296,28 +263,9 @@ lf-code lf-note code {
   .lf-code-source[data-lf-code-folded] > .lf-code-elided > .lf-code-caption {
     display: none;
   }
-  .lf-code-source[data-lf-code-folded] > .lf-code-line:has(+ .lf-code-note)::before {
+  .lf-code-source[data-lf-code-folded] > .lf-code-line[data-lf-has-notes]::before {
     color: var(--lf-accent);
     font-weight: 600;
-  }
-}
-/* Where the runtime runs, the source stands in the frame its numbered lines will, wrapping where
-   they will, and each note stands under it inside the frame's side rules, so the block
-   has its height from the first paint and the module only stands each note under its
-   line. Not reserved: the elided rows an excerpt's `lines` leaves gaps for, and the
-   deeper hang a wrapped line takes from its indent. */
-@scope (html[data-lf-interactive] lf-code) {
-  :scope:is(lf-code) {
-    & > pre:where(:not(.lf-code-source)) {
-      background: var(--lf-pre-bg);
-      border: 1px solid var(--lf-code-border);
-      border-radius: var(--lf-r);
-      padding: var(--lf-code-inset-block) var(--lf-code-inset-inline)
-        var(--lf-code-inset-block) calc(var(--lf-code-gutter) + var(--lf-code-gap));
-    }
-    & > lf-note {
-      margin-inline: 1px;
-    }
   }
 }
 

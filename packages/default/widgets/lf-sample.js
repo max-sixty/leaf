@@ -107,8 +107,6 @@ export const SampleHostShare = Component.sharedKey({
   reports: SampleFocusReport,
 });
 
-
-
 const Message = UiSchema.TaggedEnum({
   StartedLoad: {},
   SucceededLoad: {},
@@ -132,13 +130,7 @@ const cancelled = (error         ) =>
   error instanceof Error &&
   (error.name === "AbortError" || error.name === "SampleDepartedError");
 
-const SamplePropsSchema = Schema.Struct({
-  ...widgetProps,
-  template: Schema.optional(Schema.NullOr(Schema.String)),
-  markup: Schema.optional(Schema.NullOr(Schema.String)),
-  label: Schema.optional(Schema.String),
-  window: Schema.optional(Schema.Boolean),
-});
+const SamplePropsSchema = Schema.Struct(widgetProps);
 
 
 function sampleMeta(props             ) {
@@ -149,15 +141,14 @@ function sampleMeta(props             ) {
       child.tag === "template" &&
       Object.hasOwn(child.attrs, "data-sample"),
   );
-  const template =
-    props.template !== undefined ? props.template : (templateNode?.attrs.id ?? null);
-  const markup =
-    props.markup !== undefined ? props.markup : (templateNode?.markup ?? null);
-  const label = props.label !== undefined ? props.label : attrs.label || "Leaf sample";
-  const asWindow =
-    props.window !== undefined ? props.window : Object.hasOwn(attrs, "window");
-  const threadTarget = attrs["thread-target"] ?? null;
-  return { template, markup, label, asWindow, threadTarget, templateNode };
+  return {
+    template: templateNode?.attrs.id ?? null,
+    markup: templateNode?.markup ?? null,
+    label: attrs.label || "Leaf sample",
+    asWindow: Object.hasOwn(attrs, "window"),
+    threadTarget: attrs["thread-target"] ?? null,
+    templateNode,
+  };
 }
 
 // The sample's own element: the commands its invokers send it. A view's `command`
@@ -201,19 +192,15 @@ const ShowFullView = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-// The height the sample stands at, from its controls to its frame's foot, which Full
-// view reserves while its dialog is modal (sample.css): read before Full view opens, so
-// the reservation and the modal draw together.
+// The height the sample stands at, which Full view reserves while its dialog is modal
+// (sample.css): read before Full view opens, so the reservation and the modal draw
+// together. In live mode `<lf-sample>` has no padding or border of its own.
 const MeasureFullView = Command.make("MeasureSampleFullView", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
-    const frame = Option.getOrNull(yield* refs.lookup(FrameRef));
+    const host = Option.getOrNull(yield* refs.lookup(SampleRoot));
     return Message.MeasuredFullView({
-      height:
-        controls && frame
-          ? frame.getBoundingClientRect().bottom - controls.getBoundingClientRect().top
-          : 0,
+      height: host ? host.getBoundingClientRect().height : 0,
     });
   }),
 );
@@ -233,7 +220,6 @@ const LivePage = Mount.makeStream(
   (frame                   , initial, changes) =>
     Stream.callback               ((out) =>
       Effect.gen(function* () {
-        const notices = yield* Queue.unbounded                        ();
         const signal = yield* Effect.abortSignal;
         let args = initial;
         let child                   ;
@@ -334,14 +320,6 @@ const LivePage = Mount.makeStream(
             restoreLocation();
           }),
         ).pipe(Effect.forkScoped);
-        yield* Stream.runForEach(Stream.fromQueue(notices), (notice) =>
-          Effect.sync(() => {
-            send(
-              notice === "loading" ? Message.StartedLoad() : Message.DepartedDocument(),
-            );
-            follow();
-          }),
-        ).pipe(Effect.forkScoped);
         // The sample starts in the stack that shows its frame: at once where the reader
         // sees it, else as it comes near (`whenNear`), so the gesture that brought it near
         // owns its first fit, which `mountSampleEffect` announces in that stack.
@@ -361,8 +339,14 @@ const LivePage = Mount.makeStream(
         child = mounted.value;
         if (args.appearance) child.setAppearance(args.appearance);
         for (const stop of [
-          child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
-          child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
+          child.on("loading", () => {
+            send(Message.StartedLoad());
+            follow();
+          }),
+          child.on("departed", () => {
+            send(Message.DepartedDocument());
+            follow();
+          }),
           child.on("current-location", ({ focused }) =>
             send(Message.ChangedCurrentLocation({ focused })),
           ),
@@ -374,9 +358,6 @@ const LivePage = Mount.makeStream(
 );
 
 const FullButton = Html.ref("Sample.full", "button");
-// The view's controls and its frame, which Full view's reserved height runs between.
-const ControlsRef = Html.ref("Sample.controls", "div");
-const FrameRef = Html.ref("Sample.frame", "iframe");
 // Tells page scripts the sample's page loaded (`lf-sample-ready`) or failed
 // (`lf-sample-failed`, with the failure), from the sample's own element.
 export const TellLoad = Command.make(
@@ -421,7 +402,6 @@ export const SampleComponent = Html.component({
     showsFocus: Schema.Boolean,
     frame: Schema.Number,
     commandTarget: Schema.NullOr(Schema.String),
-    hasCommandTarget: Schema.Boolean,
     threadTargetSeq: Schema.Number,
   }),
   message: Message,
@@ -442,7 +422,6 @@ export const SampleComponent = Html.component({
     showsFocus: false,
     frame: 0,
     commandTarget: null,
-    hasCommandTarget: false,
     threadTargetSeq: 0,
   }),
   update: {
@@ -491,7 +470,6 @@ export const SampleComponent = Html.component({
     RequestedThread: ($, { target }) =>
       $.evolve({
         commandTarget: target,
-        hasCommandTarget: true,
         threadTargetSeq: $.model.threadTargetSeq + 1,
       }),
   },
@@ -505,7 +483,6 @@ export const SampleComponent = Html.component({
       holdsKeys,
       showsFocus,
       commandTarget,
-      hasCommandTarget,
       threadTargetSeq,
     },
   ) => {
@@ -516,7 +493,7 @@ export const SampleComponent = Html.component({
         root.children(drawSource(h, h.props.children ?? [])),
       );
     }
-    const effectiveTarget = hasCommandTarget ? commandTarget : threadTarget;
+    const effectiveTarget = threadTargetSeq > 0 ? commandTarget : threadTarget;
     const loading = loadState === "loading";
     const expanded = reserved !== null;
     return drawRoot(h, (root) =>
@@ -534,55 +511,47 @@ export const SampleComponent = Html.component({
             .attr("aria-label", expanded ? label : undefined)
             .on("cancel", Message.CancelledView(), { preventDefault: true })
             .children(
-              h.div
-                .ref(ControlsRef)
-                .class("lf-sample-controls lf-ui")
-                .children(
-                  h.div.children(
-                    actionPress(
-                      h,
-                      "symbol",
-                      Action,
-                      "Reset",
-                      { key: "reset", action: "reset" },
-                      (press) =>
-                        press
-                          .attr("aria-disabled", loading ? "true" : undefined)
-                          .on("click", Message.ClickedReset()),
-                    ),
-                    actionPress(
-                      h,
-                      "symbol",
-                      Action,
-                      expanded ? "Return to page" : "Full view",
-                      { key: "full", action: expanded ? "collapse" : "expand" },
-                      (press) =>
-                        press.ref(FullButton).on("click", Message.ClickedFullView()),
-                    ),
-                    h.span
-                      .class("lf-sample-status")
-                      .attr("role", "status")
-                      .children(
-                        failure
-                          ? h.details
-                              .class("lf-sample-failure")
-                              .children(
-                                h.summary
-                                  .class("lf-disclosure-marker")
-                                  .children(failure),
-                              )
-                          : loading
-                            ? "Loading sample…"
-                            : "",
-                      ),
-                  ),
+              h.div.class("lf-sample-controls lf-ui").children(
+                actionPress(
+                  h,
+                  "symbol",
+                  Action,
+                  "Reset",
+                  { key: "reset", action: "reset" },
+                  (press) =>
+                    press
+                      .attr("aria-disabled", loading ? "true" : undefined)
+                      .on("click", Message.ClickedReset()),
                 ),
+                actionPress(
+                  h,
+                  "symbol",
+                  Action,
+                  expanded ? "Return to page" : "Full view",
+                  { key: "full", action: expanded ? "collapse" : "expand" },
+                  (press) =>
+                    press.ref(FullButton).on("click", Message.ClickedFullView()),
+                ),
+                h.span
+                  .class("lf-sample-status")
+                  .attr("role", "status")
+                  .children(
+                    failure
+                      ? h.details
+                          .class("lf-sample-failure")
+                          .children(
+                            h.summary.class("lf-disclosure-marker").children(failure),
+                          )
+                      : loading
+                        ? "Loading sample…"
+                        : "",
+                  ),
+              ),
               h.div
                 .class("lf-sample-exhibit")
                 .attr("data-lf-holds-keys", holdsKeys ? "" : undefined)
                 .children(
                   h.iframe
-                    .ref(FrameRef)
                     .key(`${template}:${frame}:${markup ?? ""}`)
                     .class("lf-sample-frame")
                     .attr("data-lf-shows-focus", showsFocus ? "" : undefined)

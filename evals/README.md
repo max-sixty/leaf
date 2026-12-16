@@ -1,6 +1,8 @@
 # Leaf evals
 
-Each `evals/<task>/case.yaml` is a Promptfoo test that runs on Claude Code, Codex and Antigravity.
+Each `evals/<task>/case.yaml` is a Promptfoo test; most run across Claude Code, Codex
+and Antigravity, while a few pin one harness for harness-specific hooks or hosted
+adapters.
 `leaf-dev eval run` builds the Leaf arms, turns the selected cases into a Promptfoo
 config, and runs `promptfoo eval`; Promptfoo does the rest.
 
@@ -24,12 +26,14 @@ pnpm run eval:view
 ## Choosing what runs
 
 - **Cases.** Each argument is a case name, glob, or `.yaml`/`.yml` case file
-  path. A bare task (`document`) runs its complete workflow; `task/context`
-  (`document/resume`) runs one of its diagnostic contexts, declared under
-  `variants`. A case file outside `evals/` runs its case and variants under the
-  file's name (its directory's name for a `case.yaml`), and `--from` takes the
-  same path to grade them again; its `file://` references still resolve under
-  `evals/`. No argument runs every task under `evals/`.
+  path. A bare task (`document`) runs its primary case; `task/context`
+  (`document/resume`) runs one of its named contexts declared under `variants`. A
+  case file that declares only shared defaults and `variants` (without a top-level
+  `vars.prompt` or `metadata.scenario`), such as `evals/prompts/case.yaml`, exposes
+  only its `task/<name>` addresses. A case file outside `evals/` runs its case and
+  variants under the file's name (its directory's name for a `case.yaml`), and
+  `--from` takes the same path to grade them again; its `file://` references still
+  resolve under `evals/`. No argument runs every task's primary case under `evals/`.
 - **Arms.** `head`, the working tree, always runs. `--base` adds the merge base
   with `main` as a second arm, `base`, and `--base REF` adds that ref; put cases
   before it. An arm holds only the plugin payload, with no git history, so an agent
@@ -40,7 +44,10 @@ pnpm run eval:view
   with no default. Author models use `MODELS` in `dev/leaf_dev/arms.py`; judging uses the
   separate `JUDGE_MODELS` pins. Runs on `--harness antigravity` alone default their text,
   screenshot, live and simulated-user agents to Antigravity; mixed runs use one shared
-  judge and simulated-user instrument across all columns. `--judge-harness HARNESS`
+  judge and simulated-user instrument across all columns. Authorless cases
+  (`reader_eval` calibrations and `providerOutput` controls) run once on `head` under
+  the run's judge (`judge/<harness>`) instead of duplicating across `--harness` or
+  `--base`. `--judge-harness HARNESS`
   overrides the judge harness on any run or `--from` regrade (for example
   `--from RUN --judge pair --judge-harness antigravity --model gemini-4-neon-xhigh`, or
   `--judge-harness codex` to cross-check with `JUDGE_MODELS["codex"]`). The
@@ -51,11 +58,12 @@ pnpm run eval:view
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
-- **Prompt templates.** `prompts/<name>` (declared in `evals/prompts/case.yaml`) runs a
-  single-turn Leaf-vs-HTML authoring prompt through `authoring_eval` with no simulated
-  follow-up phases or workflow judge (3–6 minutes per sample). Add new prompt templates as
-  variants there, and pass any saved run to `--from RUN --judge discovery` or `--judge pair`
-  when needed.
+- **Prompt templates.** `prompts/<name>` runs one of the single-turn Leaf-vs-HTML
+  authoring prompts declared as `variants` in `evals/prompts/case.yaml`, and
+  `'prompts/*'` runs them all. Each runs through `authoring_eval` with no simulated
+  follow-up phases or workflow judge, in 3–6 minutes per sample. Add new prompt templates
+  as variants there, and pass any saved run to `--from RUN --judge discovery` or
+  `--judge pair` when needed.
 - **Promptfoo options.** Anything after the cases goes to `promptfoo eval`, such as
   `--repeat 3`, `-j 4` or `--filter-pattern`.
 
@@ -255,8 +263,12 @@ run whose link is gone, so removing a worktree removes its runs.
 Each result's `provider.label` joins `config.providers[].label`; provider ids alone
 are shared by multiple arms and models. That provider's `config` records the
 requested author `model`, `harness`, `condition`, runtime `payload` and selected
-`viewports`. Reports read these saved values, never the current model pins. A copied
-or recovered run index retains the provider configurations its results name.
+`viewports`. When an executor records the model it runs in `response.metadata.model`
+(as hosted `website_eval` does with `HOSTED_MODEL`), reports attribute the sample to
+that recorded model; fixed-answer controls (`providerOutput`) and judge-only
+calibrations (`reader_eval`) carry no author model. Reports read these saved values,
+never the current model pins. A copied or recovered run index retains the provider
+configurations its results name.
 
 The result's `testCase.metadata` distinguishes `authoring` from an `executor` workflow.
 `response.metadata.diagnostics.comparison.widths` records the
@@ -285,9 +297,7 @@ rendered result. A **complete task** (`metadata.executor`) runs multi-turn revis
 user feedback, delivery rounds or conversation forks. An outcome that a deterministic
 check, lint or test can catch goes there instead of into a case.
 
-Grade the outcome the user sees. Where a Python or JavaScript assertion can settle it by
-reading the saved files, the checks' output, or the rendered page, as `draw_failures.py`
-does, use one; keep `llm-rubric` for open-ended judgment. The leading comment says what
+The leading comment says what
 situation the case reproduces and the failure it invites, `metadata.purpose` the behavior
 it pins, and `metadata.tags` its area; where the case came from and what its runs
 measured go in the commit that adds or changes it. `description` is the short task name
@@ -404,6 +414,25 @@ and these cases do not establish compaction as the cause of reply delays.
 judge assesses complete chronological reading, usable space, and access to checks and
 navigation, including the cost of managing scroll positions in a short window.
 
+### Choosing assertions and conditions
+
+Grade the outcome the user sees with the lightest check that settles it. Where reading
+the saved files or the checks' output settles it, use a Python or JavaScript assertion:
+a shared one such as `draw_failures.py`, `page_defects.py` or `capture-pair.cjs`, or,
+for a case that ships a widget package, `package_lint_check.py`, `widget_form.py` and a
+check that operates the widget, such as `widget_rating.py`. Grade what needs judgment
+with an `llm-rubric` over the saved HTML or an `agent-rubric` over the HTML and the
+rendered screens in `metadata.capture_evidence`. Complete `arrangement_eval` tasks get
+the live judge, `regrade.py:authoring`, from `workflows/arrangement_eval.yaml`; a short
+authoring case uses it only for behavior neither the HTML nor the screens show, such as
+whether a submitted choice reaches Leaf's page state rather than `localStorage`
+(`workspace-header-is-one-row`).
+
+Declare `conditions: [leaf, html]` on a case that compares Leaf with plain HTML on the
+same task, as `document`, the `prompts/*` templates and `playground-tunes-what-ships`
+do. A case that tests a Leaf rule or widget leaves `metadata.conditions` out and runs on
+Leaf alone.
+
 ## Isolation and models
 
 Every provider runs in a fresh workspace outside the repository, under a home of its
@@ -460,7 +489,7 @@ These cases score instruction use and the agent loop. `leaf-dev journey run` cov
 plugin installation, discovery and hooks on each harness, and `leaf-dev site verify`
 the website.
 
-Benchmark runs are development experiments, not release gates. Run a selected
-case when changing its behavior, inspect its saved pages and judge evidence, and
-repair mistakes in that loop. Keep only a couple of no-model smoke tests for the
-provider wiring in `dev/tests` (`dev/AGENTS.md`, "Tests", says where they run).
+Benchmark runs are live-model development experiments, not release gates. Run a
+selected case when changing its behavior, inspect its saved pages and judge evidence,
+and repair mistakes in that loop. The tests of the eval wiring call no model and live
+in `dev/tests/` (`dev/AGENTS.md`, "Tests", says how to run them).

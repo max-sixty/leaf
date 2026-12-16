@@ -26,7 +26,9 @@ from leaf.agents import wake as wake_model
 from leaf.agents.inference import antigravity as antigravity_inference
 from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import dispatch as inference_dispatch
+from leaf.base import antigravity_conversation as antigravity_conv_model
 from leaf.base import loaded_copy as loaded_copy_model
+from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
@@ -56,6 +58,20 @@ def _run_hook(payload: dict, capsys) -> dict:
     out = capsys.readouterr().out
     assert out.strip(), f"expected JSON hook output for {payload}"
     return json.loads(out)
+
+
+class _FakeJsonResponse:
+    def __init__(self, body: dict):
+        self._body = json.dumps(body).encode("utf-8")
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
 
 
 def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkeypatch):
@@ -298,19 +314,6 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         },
     ]
 
-    class FakeResp:
-        def __init__(self, body):
-            self._body = json.dumps(body).encode()
-
-        def read(self):
-            return self._body
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
     fetched = []
 
     def desktop_open(req, timeout=None):
@@ -324,25 +327,27 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
                 Message(),
                 io.BytesIO(b'{"code":"not_found","message":"conversation not found"}'),
             )
-        return FakeResp(responses.pop(0))
+        return _FakeJsonResponse(responses.pop(0))
 
     clock = 100.0
-    monkeypatch.setattr(antigravity_model.time, "monotonic", lambda: clock)
+    monkeypatch.setattr(antigravity_conv_model.time, "monotonic", lambda: clock)
     monkeypatch.setattr(
         urllib.request,
         "build_opener",
         lambda *_args: SimpleNamespace(open=desktop_open),
     )
     monkeypatch.setattr(
-        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
+        antigravity_conv_model,
+        "_antigravity_conversations",
+        antigravity_conv_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
+    antigravity_conv_model._antigravity_no_conversation_service.clear()
 
     # A per-conversation Connect `not_found` 404 returns None without blacklisting
     # the Desktop App LS address for other conversations.
     assert missing_harness.session_name() is None
     assert ("127.0.0.1:58802", os.getpid()) not in (
-        antigravity_model._antigravity_no_conversation_service
+        antigravity_conv_model._antigravity_no_conversation_service
     )
 
     turn = harness.live_turn()
@@ -402,12 +407,14 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     def poll(run_state: str, update_time: str) -> dict | None:
         current_response["state"] = {"runState": run_state, "updateTime": update_time}
         monkeypatch.setattr(
-            antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
+            antigravity_conv_model,
+            "_antigravity_conversations",
+            antigravity_conv_model.Slot(),
         )
         return harness.live_turn()
 
     monkeypatch.setattr(
-        antigravity_model,
+        antigravity_conv_model,
         "_fetch_antigravity_conversation",
         lambda _sid, _ep: dict(current_response),
     )
@@ -555,14 +562,16 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     clock = [200.0]
     monkeypatch.setattr(antigravity_model.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(
-        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
+        antigravity_conv_model,
+        "_antigravity_conversations",
+        antigravity_conv_model.Slot(),
     )
     monkeypatch.setattr(
         antigravity_model, "_antigravity_summaries", antigravity_model.Slot()
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
+    antigravity_conv_model._antigravity_no_conversation_service.clear()
     monkeypatch.setattr(
-        antigravity_model,
+        antigravity_conv_model,
         "_fetch_antigravity_conversation",
         lambda _sid, _ep: dict(rpc_response),
     )
@@ -656,7 +665,9 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         },
     )
     monkeypatch.setattr(
-        antigravity_model, "_fetch_antigravity_conversation", lambda _sid, _ep: None
+        antigravity_conv_model,
+        "_fetch_antigravity_conversation",
+        lambda _sid, _ep: None,
     )
     cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
 
@@ -1238,7 +1249,7 @@ def test_antigravity_sandbox_check_probes_ls_reachability(monkeypatch):
         port = listener.getsockname()[1]
         monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", f"127.0.0.1:{port}")
         assert machine_model.sandbox_remedy() is None
-        assert harness.lifetime() == {"pid": os.getpid()}
+        assert harness.lifetime() == {"antigravity": os.getpid()}
 
     # Unreachable Language Server (sandbox blocks loopback): `lifetime()` refuses
     # and `sandbox_remedy()` both name `BypassSandbox: true` on `run_command`.
@@ -1249,3 +1260,86 @@ def test_antigravity_sandbox_check_probes_ls_reachability(monkeypatch):
     assert "run_command" in remedy
     with pytest.raises(Refused, match=r"BypassSandbox: true"):
         harness.lifetime()
+
+
+def test_antigravity_session_liveness_tracks_archive_and_deletion(
+    tmp_path, monkeypatch, dead_pid
+):
+    """In Antigravity Desktop App one shared `language_server` hosts every
+    conversation, so `claim_is_active` ends once `GetConversation` reports the
+    conversation archived or deleted (`not_found`), restores on unarchive, and
+    keeps `agy` CLI (404 UNIMPLEMENTED) and transient loopback errors alive
+    while their process lives."""
+    live_pid = os.getpid()
+    clock = [300.0]
+    monkeypatch.setattr(antigravity_conv_model.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        antigravity_conv_model,
+        "_antigravity_conversations",
+        antigravity_conv_model.Slot(),
+    )
+    antigravity_conv_model._antigravity_no_conversation_service.clear()
+
+    def register(name: str, sid: str, address: str, pid: int = live_pid):
+        page = tmp_path / name
+        page.mkdir()
+        antigravity_conv_model.ANTIGRAVITY_ENDPOINT.write(
+            state_model.session_file(sid, "antigravity"),
+            {"address": address, "token": "tok", "pid": pid},
+        )
+        record_claim(
+            page, id=sid, harness="antigravity", agent="Antigravity", antigravity=pid
+        )
+        return page
+
+    live_page = register("live", "agy-live", "127.0.0.1:58810")
+    deleted_page = register("deleted", "agy-deleted", "127.0.0.1:58810")
+    cli_page = register("cli", "agy-cli", "127.0.0.1:58811")
+    flaky_page = register("flaky", "agy-flaky", "127.0.0.1:58812")
+    dead_page = register("dead", "agy-dead", "127.0.0.1:58810", pid=dead_pid)
+
+    archived = False
+
+    def fake_open(req, timeout=None):
+        sid = json.loads(req.data.decode("utf-8"))["conversationId"]
+        if sid == "agy-live":
+            annotations = {"title": "Active task", "archived": archived}
+            return _FakeJsonResponse({"annotations": annotations, "state": {}})
+        if sid == "agy-deleted":
+            body = json.dumps({"code": "not_found", "message": "gone"}).encode("utf-8")
+            raise urllib.error.HTTPError(
+                req.full_url, 404, "Not Found", Message(), io.BytesIO(body)
+            )
+        if sid == "agy-cli":
+            raise urllib.error.HTTPError(
+                req.full_url, 404, "Not Found", Message(), io.BytesIO()
+            )
+        raise urllib.error.URLError("temporary loopback reset")
+
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *_args: SimpleNamespace(open=fake_open),
+    )
+
+    # 1. Dead LS PID ends liveness.
+    assert not service_model.claim_is_active(service_model.page_claim(dead_page))
+
+    # 2. Unarchived Desktop App conversation is live; deleted conversation is dead.
+    assert service_model.claim_is_active(service_model.page_claim(live_page))
+    assert not service_model.claim_is_active(service_model.page_claim(deleted_page))
+
+    # 3. Archiving in Desktop App ends liveness while the shared LS PID stays alive
+    #    (and confirms the deleted conversation's 404 did not block this LS address);
+    #    unarchiving restores liveness on the next poll bucket.
+    archived = True
+    clock[0] += antigravity_conv_model.REGISTRY_READ_S
+    assert not service_model.claim_is_active(service_model.page_claim(live_page))
+    archived = False
+    clock[0] += antigravity_conv_model.REGISTRY_READ_S
+    assert service_model.claim_is_active(service_model.page_claim(live_page))
+
+    # 4. `agy` CLI 404 UNIMPLEMENTED and transient loopback errors keep liveness
+    #    while their process lives.
+    assert service_model.claim_is_active(service_model.page_claim(cli_page))
+    assert service_model.claim_is_active(service_model.page_claim(flaky_page))

@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from leaf_dev import ROOT
-from leaf_dev.arms import arm_python, environment
+from leaf_dev.arms import arm_python, environment, scrub_api_keys
 from leaf_dev.eval_cases import definition
 from leaf_dev.page_fixtures import copy_page_logs
 from leaf_dev.sandbox import (
@@ -60,20 +60,16 @@ def execute_scenario(
         config = codex_home(
             home / ".codex", (payload / "worker/codex-config.toml").read_text()
         )
-        env = environment(
-            HOME=str(home),
-            CODEX_HOME=str(config),
-            XDG_STATE_HOME=str(state),
-            LEAF_SITE_ROOT=str(page),
+        env = scrub_api_keys(
+            environment(
+                HOME=str(home),
+                CODEX_HOME=str(config),
+                XDG_STATE_HOME=str(state),
+                LEAF_SITE_ROOT=str(page),
+            )
         )
-        for key in (
-            "OPENAI_API_KEY",
-            "CODEX_API_KEY",
-            "ANTHROPIC_API_KEY",
-            "UV_PROJECT_ENVIRONMENT",
-            "VIRTUAL_ENV",
-        ):
-            env.pop(key, None)
+        env.pop("UV_PROJECT_ENVIRONMENT", None)
+        env.pop("VIRTUAL_ENV", None)
         install_codex_plugin(codex_program(), payload, cwd=cwd, env=env)
         with (
             serving(payload, state, page) as url,

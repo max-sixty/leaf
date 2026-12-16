@@ -187,8 +187,7 @@ Options:
   --text TEXT   the comment's text
   --file PATH   read the comment's text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  a few words naming the thread's subject; one past 80 characters
-                is cut at a word  [required]
+  --title TEXT  a few words naming the thread's subject  [required]
   --obligation  put this message on On Me until the user replies
   --help        Show this message and exit.
 
@@ -257,8 +256,7 @@ Options:
   --text TEXT   the replacement text
   --file PATH   read the replacement text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  rename MESSAGE's thread for the panel: a few words; one past 80
-                characters is cut at a word
+  --title TEXT  rename MESSAGE's thread for the panel: a few words
   --help        Show this message and exit.
 
 ## leaf thread resolve --help

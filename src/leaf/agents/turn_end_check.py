@@ -223,7 +223,7 @@ from pathlib import Path
 from leaf.agents import agent_queue, carrier, page_repair
 from leaf.base.sessions import session_lock_path, session_record
 from leaf.base.state import flocked
-from leaf.source.registry.kernel import title_limit
+from leaf.source.passages import collapse
 
 # What the fork is asked, kept beside this module rather than in the shipped skill.
 REFERENCE = Path(__file__).with_name("turn-end-check.md")
@@ -364,11 +364,10 @@ WRITTEN = {
 
 
 def answer_form() -> str:
-    """The answer's form, which follows the pages' facts in the fork's question. A
-    title over `title_limit` is fitted rather than refused (`thread.fit_title`)."""
+    """The answer's form, which follows the pages' facts in the fork's question."""
     return (
         "Reply with only this JSON object, no code fence, with empty lists where there "
-        f"is nothing, and each title under {title_limit()} characters:\n"
+        "is nothing, and each title short plain text:\n"
         '{"asks": [{"page": "<page path>", "title": "<title>", "text": '
         '"<notes>", "passage": "<the page\'s words, or empty>", "again": "<the '
         'id of the question it asks again, or empty>", "quote": "<the agent\'s '
@@ -587,8 +586,8 @@ def writer(answer: dict, asked: dict | None, run: dict) -> dict:
     )
     prompt = (
         f"{notes}\n\nReply with only this JSON object, no code fence, with a thread "
-        f"for each ask above, each title plain text under {title_limit()} "
-        'characters: {"threads": [{"ask": <its number>, "title": "<title>", '
+        'for each ask above, each title short plain text: {"threads": [{"ask": '
+        '<its number>, "title": "<title>", '
         '"text": "<the message, Markdown and HTML as `leaf thread` takes it>"}]}'
     )
     return carrier.complete(
@@ -1080,14 +1079,13 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
     the question again, as where the id names no question, the ask is taken as one
     naming none."""
     from leaf.agents.thread import OwedAnswer
-    from leaf.agents.thread_titles import fit_title
     from leaf.base.findings import Rejected
     from leaf.records.authored_checks.admission import checked_text
     from leaf.source.vocabulary import require_registry
 
     registry = require_registry(page_dir)
     for item in asks:
-        title, text = fit_title(item["title"]), item["text"]
+        title, text = collapse(item["title"]), item["text"]
         if "unwritten" in item:
             reason = item["unwritten"]
             yield None, _unasked(str(page_dir), title, text, reason, notes=True)

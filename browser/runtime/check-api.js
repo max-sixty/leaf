@@ -179,7 +179,6 @@ export {
 
 export { servedElements } from "./features/version.js";
 export { versionPicker } from "./features/version-picker.js";
-export { colourableAs, colouredAs } from "./readings/syntax.js";
 
 export { pageRange } from "./dom/native-selection.js";
 export { leavesOffered } from "./host/live-leaves.js";

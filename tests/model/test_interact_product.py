@@ -340,33 +340,8 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
             "<lf-group id=d>",
         )
         assert prompts(unnamed)["g-one"] == {"text": "", "target": "d"}
-    # A standalone group with neither `label` nor opening heading is advised; an unnamed
-    # group holding an asking widget is already refused by `unnamed-question` so it is
-    # not reported a second time as `unnamed-group`, and one named by its opening heading
-    # gets nothing.
-    from leaf.records.markup_checks.instances import instance_errors
-
-    bare_findings = instance_errors(
-        SourceDocument('<main><lf-group id="bare"><p>Notes.</p></lf-group></main>'),
-        registry,
-    )
-    assert [(f.code, f.at, f.severity) for f in bare_findings] == [
-        ("unnamed-group", "<lf-group id=bare>", "advice")
-    ]
-    asking_bare = instance_errors(
-        SourceDocument(f'<main><lf-group id="ask-bare">{first}</lf-group></main>'),
-        registry,
-    )
-    assert not [f for f in asking_bare if f.code == "unnamed-group"]
-    headed_findings = instance_errors(
-        SourceDocument(
-            '<main><lf-group id="ok"><h2>Cache</h2><strong>Redis</strong></lf-group></main>'
-        ),
-        registry,
-    )
-    assert headed_findings == []
-    # A widget whose own label names its question stands outside the region On Me
-    # selects, which is advice.
+    # A widget whose own label names its question passes (`unnamed-question` protects
+    # only questions with no name).
     labelled = {
         **registry,
         "lf-options": {
@@ -381,8 +356,7 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
         },
     }
     named = first.replace('id="g-one"', 'id="g-one" label="Which one?"')
-    (finding,) = question_errors(SourceDocument(f"<main>{named}</main>"), labelled)
-    assert (finding.code, finding.refuses) == ("ungrouped-question", False)
+    assert question_errors(SourceDocument(f"<main>{named}</main>"), labelled) == []
 
     # A settled group, which asks nothing, a sample's widgets, which ask nothing beyond
     # the sample, and a suggestion, which its sentence names, need no group.

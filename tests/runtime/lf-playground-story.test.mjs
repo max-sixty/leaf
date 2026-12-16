@@ -4,8 +4,10 @@
    gestures on a page are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
   Playground,
@@ -350,3 +352,97 @@ test("adopting another copy's kept edit updates values without starting a second
     assert.deepEqual(s.model.unsent, ["title"]);
     assert.ok(!names(s).includes("PlaygroundPause"));
   }));
+
+test("Revert restores the recorded choice without a redundant tune when the edit was unsent, and tunes back when already recorded", () => {
+  const recorded = { title: "Field note", tone: "bold" };
+  // Unsent edit (Pause not finished yet): Revert restores recorded values and posts no tune.
+  story(
+    verbs({
+      tune: recorded,
+      choose: { values: recorded, instruction: "Build it." },
+      undoable: true,
+    }),
+    (s) => {
+      s.send(Message.Edited({ name: "tone", value: "quiet" }));
+      settleKept(s);
+      s.send(Message.Revert());
+      assert.deepEqual(s.model.values, recorded);
+      assert.deepEqual(s.model.unsent, []);
+      assert.ok(!names(s).includes("leaf/RecordAction"));
+      assert.ok(names(s).includes("PlaygroundFocusSubmit"));
+    },
+  );
+  // Already-tuned edit: Revert restores recorded values, instruction, and posts a tune back.
+  story(
+    verbs({
+      tune: { title: "Draft", tone: "quiet" },
+      choose: { values: recorded, instruction: "Build it." },
+      undoable: true,
+    }),
+    (s) => {
+      s.send(Message.ReadInstruction({ text: "Draft instruction." }));
+      s.send(Message.Blanked({ name: "title" }));
+      s.send(Message.Revert());
+      assert.deepEqual(s.model.values, recorded);
+      assert.deepEqual(s.model.blank, []);
+      assert.equal(s.model.authoredInstruction, "Build it.");
+      assert.deepEqual(command(s, "leaf/RecordAction").args, {
+        verb: "tune",
+        detail: { values: recorded },
+        says: "Changed the playground's settings",
+      });
+      assert.ok(names(s).includes("PlaygroundFocusSubmit"));
+    },
+  );
+});
+
+test("authored output drift and added fields relabel Submit to Update choice without showing a dead-end Revert control", () => {
+  const recorded = { title: "Field note", tone: "bold" };
+  const start = (state, children = defaultChildren) => {
+    const s = HtmlScene.start(Playground, props(state, children));
+    s.shared(ScopeBindings, {});
+    s.shared(AdvertisesKeys, false);
+    return s;
+  };
+
+  // Authored <lf-playground-output> wording changed while values still match:
+  // Submit says "Update choice", no Revert note renders, and Revert leaves authoredInstruction intact.
+  const outputDrift = verbs({
+    tune: recorded,
+    choose: { values: recorded, instruction: "Old wording." },
+    undoable: true,
+  });
+  const driftScene = start(outputDrift);
+  driftScene
+    .expect(Locator.className("lf-playground-submit"))
+    .toHaveText("Update choice");
+  driftScene.expect(Locator.className("lf-playground-edited")).toHaveCount(0);
+  story(outputDrift, (s) => {
+    s.send(Message.Revert());
+    assert.equal(s.model.authoredInstruction, "Build it.");
+    assert.ok(!names(s).includes("PlaygroundFocusSubmit"));
+  });
+
+  // Page revision added a new field (`radius`) missing from the recorded choice:
+  // Submit says "Update choice" and omits the dead-end Revert control.
+  const addedFieldChildren = parseChildren(`
+    <aside>
+      <input name="title" value="Field note">
+      <input name="tone" value="quiet">
+      <input type="range" name="radius" min="0" max="24" value="8">
+    </aside>
+    <lf-playground-output>Build it.</lf-playground-output>
+  `);
+  const addedScene = start(
+    verbs({
+      tune: recorded,
+      choose: { values: recorded, instruction: "Build it." },
+      undoable: true,
+    }),
+    addedFieldChildren,
+  );
+  addedScene
+    .expect(Locator.className("lf-playground-submit"))
+    .toHaveText("Update choice");
+  addedScene.expect(Locator.className("lf-playground-edited")).toHaveCount(0);
+});

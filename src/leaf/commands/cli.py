@@ -33,7 +33,6 @@ from leaf.base.machine import sandbox_refusal
 from leaf.base.schema import WAIT_BATCH_OUTPUT_INSTRUCTION
 from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.render_gate.browser import VARIABLES as BROWSER_VARIABLES
-from leaf.source.registry.kernel import title_limit
 
 
 class Reported(NamedTuple):
@@ -1596,10 +1595,7 @@ def _with_drawn_visuals(call):
 @click.option(
     "--title",
     required=True,
-    help=(
-        "a few words naming the thread's subject; one past "
-        f"{title_limit()} characters is cut at a word"
-    ),
+    help="a few words naming the thread's subject",
 )
 @click.option(
     "--obligation",
@@ -1869,10 +1865,7 @@ def thread_reply(
 @body_options("the replacement text")
 @click.option(
     "--title",
-    help=(
-        "rename MESSAGE's thread for the panel: a few words; one past "
-        f"{title_limit()} characters is cut at a word"
-    ),
+    help="rename MESSAGE's thread for the panel: a few words",
 )
 def thread_edit(
     page_dir: Path, message: str, text: str | None, body_file, title: str | None

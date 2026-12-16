@@ -68,6 +68,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
+# Cadence bounding in-place session-registry / RPC polling staleness.
+REGISTRY_READ_S = 1.0
+
 
 class PageMemory:
     """One page's kept readings: one instance of each memo kind, made on first ask."""

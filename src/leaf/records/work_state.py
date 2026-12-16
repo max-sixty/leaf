@@ -31,8 +31,8 @@ class WorkState(NamedTuple):
     workflows: list[dict]
     records: list[dict]
     presence: dict
-    # The claimant's turn as activity reads it (`activity.claimant_turn`), which says
-    # whether the turn that wrote a progress message still runs (`activity.turn_runs`).
+    # The claimant's turn as activity reads it (`activity.claimant_turn`), used to
+    # check whether saved source edits have been handed over (`activity.source_handed_over`).
     turn: Turn
 
     @property

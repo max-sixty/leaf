@@ -39,7 +39,6 @@ import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import {
   offerAttributes,
   pressAttributes,
-  radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
@@ -92,9 +91,6 @@ const searchMarks = searchFieldMarks("lf-filter-search", {
   name: "search",
   label: "Search",
 });
-// First `by` field renders inline pill buttons up to 4 distinct values ("All" + 4);
-// longer first fields and later fields open multi-select popover menus.
-const MAX_PILL_VALUES = 4;
 
 const empty           = { query: "", fields: {}, state: "all" };
 const read = Schema.decodeUnknownOption(Criteria);
@@ -193,7 +189,6 @@ function matches(
   }
   return true;
 }
-
 
 
 
@@ -446,7 +441,6 @@ const Filter = Html.component({
       if (totalsMap.size === 0) return;
       const name = field.replaceAll("-", " ");
       const label = name.charAt(0).toUpperCase() + name.slice(1);
-      const asPills = fi === 0 && totalsMap.size <= MAX_PILL_VALUES;
       const counts = new Map                ();
       for (const val of totalsMap.keys()) counts.set(val, 0);
       const otherPicks = picks.map((p, idx) => (idx === fi ? [] : p));
@@ -457,17 +451,11 @@ const Filter = Html.component({
         if (val && counts.has(val)) counts.set(val, (counts.get(val) ?? 0) + 1);
       }
       const pickedSet = new Set(picks[fi] ?? []);
-      const orderedKeys = asPills
-        ? [...totalsMap.keys()]
-        : [...totalsMap.entries()]
-            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-            .map(([value]) => value);
       facets.push({
         field,
         label,
         selected: picks[fi] ?? [],
-        asPills,
-        options: orderedKeys.map((value) => ({
+        options: [...totalsMap.keys()].map((value) => ({
           value,
           count: counts.get(value) ?? 0,
           checked: pickedSet.has(value),
@@ -475,33 +463,7 @@ const Filter = Html.component({
       });
     });
 
-    const firstFacet = facets[0];
-    const pillControl = firstFacet?.asPills
-      ? radioGroup(h, {
-          label: firstFacet.label,
-          items: ["", ...firstFacet.options.map((o) => o.value)],
-          value: (value) => value,
-          checked: (value) =>
-            value === ""
-              ? firstFacet.selected.length === 0
-              : firstFacet.selected.includes(value),
-          onPick: (value) =>
-            Message.Changed({
-              criteria: {
-                ...criteria,
-                fields: {
-                  ...criteria.fields,
-                  [firstFacet.field]: value ? [value] : [],
-                },
-              },
-            }),
-          render: (button, value) => button.children(value || "All"),
-        })
-      : null;
-
-    const menuControls = facets
-      .filter((facet) => !facet.asPills)
-      .map((facet) => renderFacetMenu(h, facet));
+    const menuControls = facets.map((facet) => renderFacetMenu(h, facet));
 
     const toggleState = (target                           ) =>
       Message.Changed({
@@ -546,7 +508,6 @@ const Filter = Html.component({
       .attr("data-lf-gen", "1")
       .attr("data-lf-filter-active", shown < entries.length ? "" : undefined)
       .children([
-        pillControl,
         searchFieldView(h, searchMarks, {
           value: criteria.query,
           input: (input) =>

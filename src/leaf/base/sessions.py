@@ -115,8 +115,9 @@ SESSION = Record(
                     "`service.session_lives` reads it: nothing yet, the process, a "
                     "background job's record, the Claude desktop app's record of the "
                     "session, a desktop Codex chat's native source "
-                    "(`transcript_path`), or the App Server process an embedded "
-                    "session's thread runs in.",
+                    "(`transcript_path`), an Antigravity language server or CLI "
+                    "process whose conversation has not been archived or deleted, or "
+                    "the App Server process an embedded session's thread runs in.",
                     {
                         "anyOf": [
                             {"type": "object", "additionalProperties": False},
@@ -125,6 +126,7 @@ SESSION = Record(
                                 | {"additionalProperties": False}
                                 for key, value in (
                                     ("pid", {"type": "integer"}),
+                                    ("antigravity", {"type": "integer"}),
                                     ("app_server", {"type": "integer"}),
                                     ("job", STRING),
                                     ("app", STRING),
@@ -144,7 +146,7 @@ SESSION = Record(
             },
         ),
     ),
-    since=67,
+    since=68,
 )
 
 

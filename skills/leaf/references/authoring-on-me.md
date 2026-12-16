@@ -88,7 +88,7 @@ widget — in a group declaring `reading-role: group` (such as `lf-group`) with 
 `id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
 group's name for On Me and threads from that opening heading; add `label="…"` only when
 there is no opening heading or On Me needs shorter wording (`label` isn't drawn; `page
-check` flags ungrouped or unnamed questions). Put concise shared evidence and its limits
+check` refuses unnamed questions). Put concise shared evidence and its limits
 beside or just before the control, and optional or lengthy detail after it:
 
 ```html

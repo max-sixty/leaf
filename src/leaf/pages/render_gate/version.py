@@ -318,7 +318,6 @@ def _render_version_attempt(
     console error (a widget failing soft is one, since the page reports it),
     a page error, a request that 404s,
     an upgrade module that never defines its declared element,
-    a widget upgraded into a box of no usable size,
     an element showing words with no box for a mark to hang on, so a comment anchored
     there would outline nothing and the On Me walk would travel to the top of the page,
     words the user can read and can't select, a word the registry promised that never
@@ -326,14 +325,16 @@ def _render_version_attempt(
     widget whose render() is relative, so a read's replay of the sender's own gesture
     moves the page again, a settled holder whose mark or still-showing slot words
     disagree with the log's decision, and an SVG paint token that does not resolve to
-    valid paint; and as advice, an attribute a module left on a widget that its entry
+    valid paint; and as advice, a widget upgraded into a box of no usable size, an
+    attribute a module left on a widget that its entry
     never declared (a file's reading sees one writer, and this is the other), and a
     page-local `<form method="dialog">` whose controls shift their bar or sibling
     candidate controls when toggled. Then, resizing
     that loaded page through every width from 360px to 1920px (`readings.sweep`), it
-    reads the geometry that moves with the window: a control clipped out of reach, a
-    box cutting off its own content where no scroll reaches it, and words drawn on top
-    of other words. There it also reads, as advice naming the widths it spans, the page
+    reads the geometry that moves with the window: a control clipped out of reach
+    (refusal), and as advice naming the widths each spans, a box cutting off its own
+    content where no scroll reaches it, words drawn on top of other words, a wide box
+    crossing margin furniture, the page
     scrolling sideways, content set past the column and out into the margin, whether a
     drawing's fit to its box shrinks its labels past reading, and whether a table
     scrolls sideways with a cell in it wrapped. That pass reports each native flex/grid

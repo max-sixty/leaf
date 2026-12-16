@@ -228,7 +228,7 @@ zoomed-out review below; work continues unless it finds drift.
 - **2b. Remaining Item 13/14 glue:** Move version comparison (`features/version.ts`,
   `features/version-comparison.ts`, `panel/change-walk.ts`) onto one `Command.Service`
   (`mode: "switch"`) with fetches (including `dom/shadow.ts`) over `HttpClient`; move
-  revision admission (`annotations/composing/engagement.ts`) onto `draftOf`/reply-draft
+  revision admission (`annotations/composing/engagement.ts`) onto `draftAtom`/reply-draft
   atoms and `UserInputs.edited` so heartbeat rechecks and `whenNotTyping` retire; build
   the `Faults` queue in the runtime Layer (`base/effect-runtime.ts`) once `reportFault`
   has no non-Effect caller. Move `reading-regions.ts` listeners to a root provider, and

@@ -508,8 +508,9 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
         "performance.getEntriesByType('resource').some(e => e.name.includes('photoswipe'))"
     )
     for index, state in enumerate(("before", "after")):
+        label = state.capitalize()
         link = shot.get_by_role(
-            "link", name=f"Open {state} image — the navigation rail"
+            "link", name=f"Open {label} image — the navigation rail"
         )
         link.scroll_into_view_if_needed()
         box = link.bounding_box()
@@ -539,10 +540,10 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
             re.compile(re.escape(sources[state]) + "$"),
         )
         expect(viewer.locator("img.pswp__img")).to_have_attribute(
-            "alt", f"{state}: the navigation rail"
+            "alt", f"{label}: the navigation rail"
         )
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(
-            f"{state}: the navigation rail"
+            f"{label}: the navigation rail"
         )
         viewer.get_by_role("button", name="Zoom to actual size", exact=True).click()
         expect(viewer.locator("img.pswp__img")).to_have_css("width", "1200px")
@@ -572,9 +573,9 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     focused = view.element_handle()
     place = view.bounding_box()
     restate(serve.page_dir, page, source, {"alt": "the updated rail"})
-    expect(after).to_have_accessible_name("Open after image — the updated rail")
+    expect(after).to_have_accessible_name("Open After image — the updated rail")
     expect(shot.locator(".lf-shotframe img").first).to_have_attribute(
-        "alt", "before: the updated rail"
+        "alt", "Before: the updated rail"
     )
     expect(shot.locator(".lf-shotstage")).to_have_attribute(
         "aria-label", "Screenshot comparison — the updated rail"
@@ -585,10 +586,10 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     assert view.bounding_box() == pytest.approx(place, abs=1)
     after.click()
     expect(viewer.locator("img.pswp__img")).to_have_attribute(
-        "alt", "after: the updated rail"
+        "alt", "After: the updated rail"
     )
     expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(
-        "after: the updated rail"
+        "After: the updated rail"
     )
     page.keyboard.press("Escape")
     expect(viewer).not_to_be_visible()
@@ -686,7 +687,7 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
     comparison = page.locator("lf-shot .lf-shotcomparison")
     handle = comparison.get_by_role("slider")
     handle_face = comparison.locator(".lf-shot-divider-handle")
-    expect(handle).to_have_accessible_name("Before and after — the navigation rail")
+    expect(handle).to_have_accessible_name("Before and After — the navigation rail")
 
     for width in (1200, 390):
         resized(page, width, 900)

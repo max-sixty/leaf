@@ -737,7 +737,6 @@ export const Shot = Html.component({
     // The options popover, named by an id no other shot gives its own.
     const optionsId = h.id("options");
     const { alt, labels } = attributesOf(h.props);
-    const afterWord = labels.after === defaultLabels.after ? "after" : labels.after;
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const source = sourceOf(shown, h.props);
@@ -809,13 +808,13 @@ export const Shot = Html.component({
                                 element: h.div
                                   .class("lf-shot-divider-handle")
                                   .attr("data-lf-focus-face", "")
-                                  .attr("title", `${labels.before} and ${afterWord}`)
+                                  .attr("title", `${labels.before} and ${labels.after}`)
                                   .attrs(generated),
                                 input: h.input.class("lf-shot-divider-input").attrs({
                                   ...generated,
                                   "data-lf-focus-face": "control",
-                                  "aria-label": `${labels.before} and ${afterWord} — ${alt}`,
-                                  "aria-valuetext": `${labels.before} ${model.position}%, ${afterWord} ${100 - model.position}%`,
+                                  "aria-label": `${labels.before} and ${labels.after} — ${alt}`,
+                                  "aria-valuetext": `${labels.before} ${model.position}%, ${labels.after} ${100 - model.position}%`,
                                 }),
                               })
                               .children(
@@ -986,7 +985,6 @@ function shotViewport(
   const source = shown.capture?.urls[side];
   const { reading } = shown;
   const pair = model.view === "pair";
-  const sideText = label === defaultLabels[side] ? side : label;
   const marks =
     reading &&
     h.div
@@ -1010,8 +1008,8 @@ function shotViewport(
       ...generated,
       "data-lf-focus-face": "control",
       "data-lf-shot-open": side,
-      "data-lf-media-caption": `${sideText}: ${alt}`,
-      "aria-label": `Open ${sideText} image — ${alt}`,
+      "data-lf-media-caption": `${label}: ${alt}`,
+      "aria-label": `Open ${label} image — ${alt}`,
       href: pair ? source : undefined,
       tabindex: pair ? undefined : "-1",
     })
@@ -1022,7 +1020,7 @@ function shotViewport(
         .children(
           h.img.attrs({
             crossorigin: "anonymous",
-            alt: `${sideText}: ${alt}`,
+            alt: `${label}: ${alt}`,
             src: source,
           }),
           marks ?? undefined,
@@ -1043,7 +1041,7 @@ function shotViewport(
       // views keeps the picture's element.
       tooltip(h, open, {
         key: `open:${side}`,
-        name: `Open ${sideText} image`,
+        name: `Open ${label} image`,
         disabled: !pair,
       }),
     );

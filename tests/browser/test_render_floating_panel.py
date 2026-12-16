@@ -7564,6 +7564,75 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
     assert page.locator(".lf-fp-card").bounding_box()["height"] > reply_before + 30
 
 
+def test_the_panel_follows_the_reading_column_and_falls_back_to_viewport_centre(
+    browser, serve
+):
+    """On a reading column the floating panel and its resting box centre under the
+    shifted prose axis (`--lf-column`). Switching to a workspace view hides that anchor
+    and falls back to the viewport centre."""
+    source = titled_page(
+        "Panel axis",
+        """<header><h1>Panel axis</h1></header>
+        <lf-tabs id="views" list="side">
+          <lf-tab id="col-tab" label="Column">
+            <article class="layout-column">
+              <h2>Column</h2>
+              <p id="col-prose">Prose on the column spine.</p>
+            </article>
+          </lf-tab>
+          <lf-tab id="ws-tab" label="Workspace">
+            <div class="layout-workspace">
+              <header><h2>Workspace</h2></header>
+              <lf-pane id="pane" label="Pane"><p>Workspace content.</p></lf-pane>
+            </div>
+          </lf-tab>
+        </lf-tabs>""",
+        layout=None,
+    )
+    page = floating(browser, serve(source))
+    resized(page, 1440, 900)
+    # Unfold into resting row mode.
+    page.keyboard.press("c")
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+    read = """() => {
+      const box = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width, centre: (r.left + r.right) / 2 };
+      };
+      return {
+        vw: innerWidth,
+        prose: box('#col-prose'),
+        panel: box('.lf-floating-panel'),
+        restBox: box('.lf-fp-rest-box'),
+      };
+    }"""
+    on_col = page.evaluate(read)
+    assert on_col["panel"]["centre"] == pytest.approx(
+        on_col["prose"]["centre"], abs=1
+    ), on_col
+    assert on_col["restBox"]["left"] == pytest.approx(on_col["panel"]["left"], abs=1), (
+        on_col
+    )
+    # Switching to the workspace tab hides `--lf-column`, falling back to 50% viewport centre.
+    page.get_by_role("tab", name="Workspace").click()
+    rendered(page)
+    on_ws = page.evaluate(read)
+    assert on_ws["panel"]["centre"] == pytest.approx(on_ws["vw"] / 2, abs=1), on_ws
+    assert on_ws["restBox"]["left"] == pytest.approx(on_ws["panel"]["left"], abs=1), (
+        on_ws
+    )
+    # Switching back to the column tab restores prose-axis centering.
+    page.get_by_role("tab", name="Column").click()
+    rendered(page)
+    back = page.evaluate(read)
+    assert back["panel"]["centre"] == pytest.approx(back["prose"]["centre"], abs=1), (
+        back
+    )
+
+
 import pytest
 from render_harness import (
     LONG_PAGE,

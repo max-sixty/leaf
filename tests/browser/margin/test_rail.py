@@ -65,12 +65,12 @@ def test_a_held_marker_keeps_the_keyboard_when_the_rail_falls(browser, serve):
 def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
     browser, serve, touch
 ):
-    """The rail claims nothing: its markers stand in it wherever the room between a
-    centred column and the shell's right edge holds it, and as pins on their blocks
+    """The rail claims nothing: its markers stand in it wherever the room between the
+    column and the shell's right edge holds it, and as pins on their blocks
     everywhere else, so the column keeps its measure at every width. A finger's larger
-    entries widen the rail, so each pointer flips at its own width: the column's box
-    (720 and 2 x 24 of padding) and a rail on each side. The sweep walks down through
-    that width and reads where the markers stand."""
+    entries widen the rail, so each pointer flips at its own width: the column's 56px
+    start-margin floor, 24px start gutter, 720px prose measure, and the rail on the
+    right. The sweep walks down through that width and reads where the markers stand."""
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, has_touch=touch
     )
@@ -82,7 +82,7 @@ def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
         """() => parseFloat(getComputedStyle(document.querySelector('main'))
              .getPropertyValue('--lf-rail'))"""
     )
-    floor = 720 + 2 * rail
+    floor = 80 + 720 + rail
     places = set()
     for width in range(round(floor) + 30, round(floor) - 30, -6):
         resized(page, width, 900)
@@ -236,9 +236,11 @@ def test_a_live_page_leaves_no_empty_thread_column_and_keeps_its_reading_positio
             }"""
         )
 
-    # The rail is 95px, so the page's axis stands at most half of it off the shell's.
+    # The column centres its 960px wide band (-120px off shell centre for 720px prose),
+    # while a wide catalog centres itself; neither reserves an empty thread column.
     initial = position()
-    assert abs(initial["offset"]) <= 48, initial
+    expected_offset = 0 if wide else -120
+    assert abs(initial["offset"] - expected_offset) <= 48, initial
     # The wide measure is 840px plus the page's 48px of inline padding.
     assert (
         initial["width"] >= min(888 if wide else 768, initial["shellWidth"] - 95) - 1

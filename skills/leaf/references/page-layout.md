@@ -68,12 +68,13 @@ queues), entry summaries, grouping, and custom entry templates.
 
 ## Document flow
 
-A `layout-column` is ordinary block flow at the reading measure, centered, with both
-margins available to wide blocks; column blocks' margins collapse normally and floats
-stand beside the prose. `section`, `article`, `details`, `figure` and a widget declaring
-`flow` pass that breakout space to descendants at any depth unless they carry a Layout of
-their own, even when the page styles them as a grid. Other wrappers (`div`, lists,
-callouts) contain their children, so put a grid of your own on a `div`:
+A `layout-column` is ordinary block flow at the reading measure (`--lf-col`), positioned
+so its `--lf-wide` band is centered, leaving both margins available to breakouts; column
+blocks' margins collapse normally and floats stand beside the prose. `section`, `article`,
+`details`, `figure` and a widget declaring `flow` pass that breakout space to descendants
+at any depth unless they carry a Layout of their own, even when the page styles them as a
+grid. Other wrappers (`div`, lists, callouts) contain their children, so put a grid of
+your own on a `div`:
 
 ```html
 <main class="layout-column">
@@ -229,7 +230,8 @@ to the column's width), and space it with `margin-block`:
 
 Without a `data-width`, a `table` in the column or a flow widens to what its columns need
 and a `pre` to its longest line, up to `wide`, so neither needs `data-width="wide"`.
-`data-width="available"` lets a table widen the same way into both margins. Breakout
+`data-width="available"` lets a table keep the prose's start edge and widen toward the
+end edge past `wide`, up to the full available margin. Breakout
 follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 

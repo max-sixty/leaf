@@ -832,6 +832,8 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         ),
         init_script=KEEP_ROOTS,
     )
+    # Wider right margin at 1200px seats the composer beside prose, narrowing max-width.
+    resized(page, 1440, 900)
     page.locator("#passage").click(modifiers=["Alt"])
     field = page.locator(".lf-fab-input")
     expect(field).to_be_focused()
@@ -1598,7 +1600,7 @@ def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
               return {
                 marker: [marker.left - paragraph.left, marker.top - paragraph.top]
                   .map(Math.round),
-                words: [x, y, width].map(Math.round),
+                words: [x - paragraph.left, y, width].map(Math.round),
                 face: [textAlign, textIndent, textShadow, letterSpacing],
               };
             }"""

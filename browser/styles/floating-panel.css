@@ -79,12 +79,18 @@
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
-     measurement after DOM commit (`panel/box-motion-controller.ts`). */
+     measurement after DOM commit (`panel/box-motion-controller.ts`). On column pages the
+     panel centres under the reading column (`--lf-column`, layouts.css) and clamps inside
+     the viewport gutter; everywhere else it falls back to the viewport centre (`50%`). */
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
     bottom: calc(var(--lf-floating-gap) + var(--lf-safe-bottom));
-    --lf-fp-left: calc((100% - var(--lf-fp-width)) / 2);
+    --lf-fp-left: clamp(
+      calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
+      anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
+      calc(100% - var(--lf-fp-width) - var(--lf-fp-gutter) / 2 - var(--lf-safe-right))
+    );
     font: var(--lf-font-compact);
     color: var(--lf-ink);
   }

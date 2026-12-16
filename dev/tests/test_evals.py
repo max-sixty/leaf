@@ -1648,8 +1648,26 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert "--disable-slash-commands" in recorded["argv"]
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
 
-    # The same stream-json helper powers `run_antigravity_turn`, retaining raw
-    # events beside stderr and writing normalized trace records to `out`.
+
+def test_antigravity_turn_streams_trace_and_judge_surfaces_stderr(
+    tmp_path, monkeypatch
+):
+    """`run_antigravity_turn` writes normalized and raw streams through the shared
+    runner, and `run_judge` surfaces captured stderr on a failing CLI exit."""
+    from leaf_dev import antigravity_judge, eval_antigravity
+
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "agy"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read()}}))\n"
+        'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ok", "structured_output": {"pass": True, "score": 1, "reason": "ok"}}}))\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
+
     cwd = tmp_path / "turn-cwd"
     cwd.mkdir()
     out, err = tmp_path / "stream.jsonl", tmp_path / "err.txt"
@@ -1671,8 +1689,8 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     turn_argv = json.loads(seen.read_text())["argv"]
     assert "--dangerously-skip-permissions" in turn_argv
     assert turn_argv[turn_argv.index("--conversation") + 1] == "conv-0"
+    assert turn_argv[turn_argv.index("--json-schema") + 1] == json.dumps(module.VERDICT)
 
-    # A failing CLI surfaces captured stderr through `run_judge` without raising.
     failing = tmp_path / "agy-fail"
     failing.write_text(
         f"#!{sys.executable}\n"

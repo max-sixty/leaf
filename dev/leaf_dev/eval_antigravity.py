@@ -21,7 +21,6 @@ import json
 import os
 import select
 import subprocess
-import tempfile
 import threading
 import time
 from collections import deque
@@ -250,9 +249,7 @@ class StreamResult:
     """Outcome of one `agy --input-format stream-json` turn."""
 
     command: list[str]
-    result: dict | None
-    returncode: int | None
-    stderr: str
+    returncode: int
     timed_out: bool
 
 
@@ -261,36 +258,29 @@ def run_antigravity_stream(
     prompt: str,
     *,
     model: str,
+    out: Path,
+    err: Path,
     extra_args: Iterable[str] = (),
     dirs: Iterable[Path] = (),
-    schema: str | None = None,
     limit: float,
     options: dict[str, str] | None = None,
     env: dict[str, str] | None = None,
     sandbox: bool = True,
-    out: Path | None = None,
-    err: Path | None = None,
 ) -> StreamResult:
     """Run one isolated `agy --input-format stream-json --output-format stream-json` turn.
 
     Pipes `prompt` over stdin in a background thread so large payloads never
-    deadlock, tees raw and normalized events when `err`/`out` are given,
-    captures stderr otherwise, and kills the process group on `limit`.
+    deadlock, writes normalized trace records to `out`, raw NDJSON beside `err`
+    (`.agy.jsonl`), and kills the process group on `limit`.
     """
     dirs_list = list(dirs)
     normalizer = StreamNormalizer()
     timed_out = threading.Event()
-    last_result: dict | None = None
-    with ExitStack() as stack:
-        stream = stack.enter_context(out.open("w")) if out is not None else None
-        raw_stream = (
-            stack.enter_context(err.with_suffix(".agy.jsonl").open("w"))
-            if err is not None
-            else None
-        )
-        stderr_file = stack.enter_context(
-            err.open("w") if err is not None else tempfile.TemporaryFile(mode="w+")
-        )
+    with (
+        err.open("w") as stderr_file,
+        out.open("w") as stream,
+        err.with_suffix(".agy.jsonl").open("w") as raw_stream,
+    ):
         launcher, child_env = _prepare_runtime(
             cwd,
             options,
@@ -309,7 +299,6 @@ def run_antigravity_stream(
             "--output-format",
             "stream-json",
             *(arg for d in dirs_list for arg in ("--add-dir", str(d))),
-            *(("--json-schema", schema) if schema else ()),
         ]
         with subprocess.Popen(
             command,
@@ -353,9 +342,8 @@ def run_antigravity_stream(
                 writer = threading.Thread(target=write_input, daemon=True)
                 writer.start()
                 for line in proc.stdout:
-                    if raw_stream is not None:
-                        raw_stream.write(line)
-                        raw_stream.flush()
+                    raw_stream.write(line)
+                    raw_stream.flush()
                     if not line.strip():
                         continue
                     try:
@@ -363,16 +351,13 @@ def run_antigravity_stream(
                     except json.JSONDecodeError:
                         continue
                     for record in normalizer.feed(event):
-                        if record.get("type") == "result":
-                            last_result = record
-                        if stream is not None:
-                            enriched = {
-                                **record,
-                                "harness": AntigravityHarness.name,
-                                "received_at": now(),
-                            }
-                            stream.write(json.dumps(enriched) + "\n")
-                            stream.flush()
+                        enriched = {
+                            **record,
+                            "harness": AntigravityHarness.name,
+                            "received_at": now(),
+                        }
+                        stream.write(json.dumps(enriched) + "\n")
+                        stream.flush()
                 writer.join(timeout=5)
                 code = proc.wait()
             finally:
@@ -381,17 +366,7 @@ def run_antigravity_stream(
                 if proc.poll() is None:
                     kill_process_group(proc)
                     proc.wait()
-        stderr_text = ""
-        if err is None:
-            stderr_file.seek(0)
-            stderr_text = stderr_file.read()
-    return StreamResult(
-        command=command,
-        result=last_result,
-        returncode=code,
-        stderr=stderr_text,
-        timed_out=timed_out.is_set(),
-    )
+    return StreamResult(command=command, returncode=code, timed_out=timed_out.is_set())
 
 
 def run_antigravity_turn(
@@ -411,19 +386,20 @@ def run_antigravity_turn(
     extra = ["--dangerously-skip-permissions"]
     if conversation := options.get("--resume"):
         extra += ["--conversation", conversation]
+    if schema := options.get("--json-schema"):
+        extra += ["--json-schema", schema]
     turn = run_antigravity_stream(
         cwd,
         prompt,
         model=model or MODELS[AntigravityHarness.name],
+        out=out,
+        err=err,
         extra_args=extra,
         dirs=dirs,
-        schema=options.get("--json-schema"),
         limit=limit,
         options=options,
         env=env,
         sandbox=sandbox,
-        out=out,
-        err=err,
     )
     if turn.timed_out:
         out.with_suffix(".timed-out").touch()

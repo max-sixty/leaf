@@ -16,6 +16,7 @@ from pathlib import Path
 
 from leaf_dev.arms import JUDGE_MODELS
 from leaf_dev.eval_antigravity import run_antigravity_stream
+from leaf_dev.traces import read_trace, trace_result
 
 JUDGE_TIMEOUT = 15 * 60
 # `agy` truncates a single user message near 190 KiB; spill larger prompts into
@@ -79,30 +80,35 @@ def run_judge(prompt: str, config: dict) -> dict:
     schema = config.get("output_schema")
     model = config["model"]
     with tempfile.TemporaryDirectory(prefix="leaf-agy-judge-") as root_name:
-        work = Path(root_name) / "work"
+        root = Path(root_name)
+        work = root / "work"
         work.mkdir()
+        out, err = root / "stream.jsonl", root / "err.txt"
         effective_prompt, prompt_dir = _stage_prompt(prompt, work)
         read_dirs = [d for d in (screenshots, prompt_dir) if d is not None]
         turn = run_antigravity_stream(
             work,
             effective_prompt,
             model=model,
+            out=out,
+            err=err,
             extra_args=(
                 "--disable-slash-commands",
                 "--settings",
                 json.dumps(_judge_settings(read_dirs)),
+                *(("--json-schema", json.dumps(schema)) if schema else ()),
             ),
             dirs=(screenshots.resolve(),) if screenshots else (),
-            schema=json.dumps(schema) if schema else None,
             limit=JUDGE_TIMEOUT,
         )
-    if turn.timed_out:
-        return {"error": f"Antigravity judge timed out after {JUDGE_TIMEOUT}s"}
-    result = turn.result
-    if result is None or result["is_error"]:
+        if turn.timed_out:
+            return {"error": f"Antigravity judge timed out after {JUDGE_TIMEOUT}s"}
+        result = trace_result(read_trace(out))
+        stderr = err.read_text()
+    if not result or result["is_error"]:
         detail = (
-            (result or {}).get("error")
-            or turn.stderr.strip()
+            result.get("error")
+            or stderr.strip()
             or f"agy exited {turn.returncode} without a result"
         )
         return {"error": f"Antigravity judge failed: {detail}"}

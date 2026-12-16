@@ -1,12 +1,10 @@
 """Shared page-run state, phase archiving, arrival captures, and live page judging.
 
-Authoring and multi-turn eval executors share `Run`, viewport preferences,
-phase snapshots (`snapshot_phase`) and arrival screenshots (`capture_phase`).
-Live judges (`regrade`, `page_defects`) call `judge_pages`, which serves
-disposable copies of each saved phase via `restored_page` (rebasing links among
-its archived pages while leaving archived bytes untouched), reads workspace
-regions on Leaf-only judgments, and hands the isolated judge agent a pinned
-Playwright CLI that is closed on exit.
+Owns `Run`, run-level viewport preferences, phase snapshots (`snapshot_phase`)
+and arrival screenshots (`capture_phase`), link-restored disposable copies
+(`restored_page`), and `judge_pages`, which serves those copies without
+altering archived bytes, reads workspace regions on Leaf-only judgments, and
+hands the isolated judge agent a pinned Playwright CLI that is closed on exit.
 """
 
 import json

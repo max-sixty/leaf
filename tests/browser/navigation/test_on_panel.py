@@ -434,9 +434,10 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
     """While anything waits on the user, the panel field's end offers Next On Me with
     `m`, and still does once an answer leaves one item there, the send leaving the user
     on the thread, where `m` walks. With the caret back in the card's reply box, where
-    `m` is a letter typed, the field's end shows nothing, and the press and its key
-    stand again once the caret leaves. Once nothing is On Me, the field's end offers it
-    no more."""
+    `m` is a letter typed, Next On Me stays clickable as a pointer control without its
+    key badge, and the `m` badge returns once the caret leaves. Once nothing is On Me,
+    the field's end falls through to Next thread while open threads exist, and returns
+    to Comment… once none remain."""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir
     asked = append_carried_log_record(
@@ -491,17 +492,35 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
     expect(press.locator("kbd")).to_have_text("m")
     page.keyboard.press("c")
     expect(box).to_be_focused()
-    expect(press).to_have_count(0)
-    page.locator("h1").click()
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
-    expect(press.locator("kbd")).to_have_text("m")
+    expect(press.locator("kbd")).to_have_count(0)
+    # Clicking Next On Me even while focus sits inside a card's reply box still walks On Me.
     press.click()
     expect(page.locator("#channel-ask")).to_be_focused()
+    expect(press.locator("kbd")).to_have_text("m")
 
     with sending(page, "the pick"):
         page.locator("#beta").click()
     expect_on_me(page, 0)
     round_trip(page)
+    # With On Me empty and an open thread remaining, the field end falls through to Next thread.
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    expect(press.locator("kbd")).to_have_text("t")
+    press.click()
+    expect(thread).to_be_focused()
+    # Once the last open thread resolves, the resting field end returns to Comment… [c].
+    append_carried_log_record(
+        d,
+        {
+            "kind": "resolve",
+            "author": "agent",
+            "agent": "Agent",
+            "parent": asked["id"],
+            "revision": 1,
+        },
+    )
+    told(page)
+    page.locator("h1").click()
     expect(press).to_have_count(0)
 
 
@@ -547,9 +566,9 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
     expect_walk_position(page, "1 of 3 waiting on me")
     lands_whole("#mid-ask")
     expect(thread).to_have_count(1)
-    expect(
-        page.locator(".lf-fp-field .lf-compose-placeholder-lead .lf-stops")
-    ).to_have_attribute("aria-label", "1 of 3 waiting on me")
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
+        "aria-label", "1 of 3 waiting on me"
+    )
 
     page.keyboard.press("m")
     expect_walk_position(page, "2 of 3 waiting on me")

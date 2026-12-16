@@ -473,6 +473,7 @@ export function stepWalk<T, K = unknown>({
   walk,
   keys,
   dir,
+  target,
   stops,
   identity,
   origin,
@@ -485,6 +486,7 @@ export function stepWalk<T, K = unknown>({
   walk: WalkId;
   keys: readonly string[];
   dir: Step;
+  target?: T | undefined;
   stops: readonly T[];
   identity: (stop: T) => K;
   origin?: WalkOrigin;
@@ -501,6 +503,7 @@ export function stepWalk<T, K = unknown>({
     about?: string | null;
     qualifier?: string;
     press?: FieldPress | null;
+    jump?: ((index: number) => unknown) | null;
   };
   onLanded?: (closeLeft: readonly K[]) => void;
 }): Promise<boolean> {
@@ -515,6 +518,7 @@ export function stepWalk<T, K = unknown>({
     {
       walk,
       dir,
+      ...(target !== undefined ? { target: identity(target) } : {}),
       stops: stopKeys,
       nextToken: () => ++nextFlightToken,
       ...(trackLeft ? { trackLeft } : {}),
@@ -538,6 +542,7 @@ export function stepWalk<T, K = unknown>({
       beginWalk(walk, position.noun, position.read, {
         about: position.about ?? null,
         press: position.press ?? null,
+        jump: position.jump ?? null,
       }) ??
         walkPositionLabel(
           position.noun,

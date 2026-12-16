@@ -255,6 +255,7 @@ const ReplyPartView = Html.component({
           EditLast: ({ id }) => ReplyPartEvents.EditLast({ id }),
           Sent: () => undefined,
           PressedRest: () => undefined,
+          PressedStop: () => undefined,
         },
       }),
       h.div.key("news").children(PartNews(h, { key: "news", props: { news, thread } })),

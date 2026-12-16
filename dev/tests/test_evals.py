@@ -24,7 +24,7 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import child_home, private_program, scratch
+from leaf_dev.sandbox import child_home, private_program, sandboxed_browser, scratch
 from leaf_dev.sessions import LiveSession
 
 
@@ -183,6 +183,28 @@ print("isolated")
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.stdout.splitlines() == ["isolated", "isolated"]
+
+        # A child running headless Chrome inside `authoring_sandbox` cannot
+        # initialize Chromium's nested Seatbelt sandbox unless wrapped with
+        # `--no-sandbox`.
+        from leaf_dev.browser import shell_executable
+
+        browser = sandboxed_browser(shell_executable(), home)
+        shot = work / "shot.png"
+        chrome = subprocess.run(
+            [
+                str(private_program(Path(browser), home, work)),
+                f"--user-data-dir={work / 'chrome-profile'}",
+                f"--screenshot={shot}",
+                "data:text/html,<h1>Hi</h1>",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert chrome.returncode == 0, chrome.stderr
+        assert shot.is_file() and shot.stat().st_size > 0
         assert stale.read_text() == "unrelated sample"
         assert host_skill.read_text() == "other installed instructions"
 
@@ -1625,6 +1647,51 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert "--json-schema" in recorded["argv"]
     assert "--disable-slash-commands" in recorded["argv"]
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
+
+
+def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch):
+    """Prompts past `INLINE_PROMPT_BYTES` spill into one read-only prompt file."""
+    from leaf_dev import antigravity_judge
+
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "agy"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, re, sys\n"
+        "argv = sys.argv[1:]\n"
+        "settings = json.loads(argv[argv.index('--settings') + 1])\n"
+        "msg = json.loads(sys.stdin.read())['message']['content']\n"
+        "path = re.search(r'`([^`]+prompt\\.txt)`', msg).group(1)\n"
+        "body = pathlib.Path(path).read_text(encoding='utf-8')\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'settings': settings, 'msg': msg, 'path': path, 'body': body}}))\n"
+        'print(json.dumps({"event": "result", "result": {"conversation_id": "c2", "status": "SUCCESS", "response": "ok", "structured_output": {"pass": True, "score": 1, "reason": "ok"}}}))\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setattr(antigravity_judge, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(antigravity_judge, "private_program", lambda exe, *_owned: exe)
+    monkeypatch.setattr(antigravity_judge, "INLINE_PROMPT_BYTES", 300)
+
+    prompt = (
+        "HEADER\n"
+        + ("line-é\n" * 6)
+        + ('{"blob":"' + ("x" * 350) + '—end"}\n')
+        + "TAIL_RUBRIC\n"
+    )
+    result = antigravity_judge.run_judge(
+        prompt,
+        {
+            "model": "gemini-4-neon-high",
+            "screenshots": None,
+            "output_schema": module.VERDICT,
+        },
+    )
+    assert json.loads(result["output"])["pass"] is True
+    recorded = json.loads(seen.read_text())
+    assert recorded["body"] == prompt
+    allow = recorded["settings"]["permissions"]["allow"]
+    assert allow == [f"read_file({Path(recorded['path']).parent})"]
+    assert "read_file(*)" not in recorded["settings"]["permissions"]["deny"]
+    assert "TAIL_RUBRIC" not in recorded["msg"]
 
 
 def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):

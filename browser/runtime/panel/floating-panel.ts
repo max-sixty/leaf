@@ -18,7 +18,8 @@
  *   view's head line holds its back press at the top-left and its Close at the top-right,
  *   and the leaf's count badge holds the row's top-right. It folds itself where focus
  *   lands on a place the row alone would hide (`giveWay`). Workspaces start folded to the
- *   leaf and document layouts start as the row; a press on the leaf unfolds it, and either
+ *   leaf and document layouts start as the row; a press on the folded leaf unfolds it
+ *   (and opens On Me in the same press when `leafOpens` points to On Me), and either
  *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
@@ -158,15 +159,11 @@
  * On Me and Threads, and a leaf that folds the panel or opens On <agent>. A row that
  * copies a text is one press in the menu wherever the page can copy (`canCopy`), and
  * says which session or Leaf the page runs only in About this page (base/page-controls.js,
- * the `about` group). A
- * keyboard's convenience for where the reader stands, such as Resume writing, stands
- * under Navigate only where no keyboard is there to reach it (base/page-controls.js, the
- * `keys` group). The row's end shows the keys of the presses standing there, each
- * only while it would make its press now: `c` at the field's end while it enters the
- * field, which says where `c` goes, beside Reply in an open thread, which the user
- * asked for as a margin card's reply box shows it, and beside Comment at rest, which
- * they chose to match the box that rests beside a target (annotations/composing/surface.js,
- * `restFab`); and a passing press's key, such as Next thread's `t` or Next On Me's `m`
+ * the `about` group). Navigation conveniences such as Page Map, Resume writing, Restore
+ * selection, and Align current item at top stand under Navigate on desktop and touch
+ * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
+ * there: external actions as clickable controls (`data-lf-control`, trial), with key
+ * caps where keys apply, and `Comment…`/`Reply…` with `c` while `c` enters the field
  * (`pressReading`). The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
  * keep the panel quietest. The field the
@@ -495,6 +492,9 @@ export function createFloatingPanel({
           event.thread ? readAtom(panelDrawnAtom(event.thread)) : null,
         );
         return;
+      case "PressedWalkStop":
+        jumpWalkStop(event.index);
+        return;
       case "ReplySent":
         // The user's turn lets go of the height a press held (`pressAt`).
         getOpening().room = null;
@@ -634,6 +634,12 @@ export function createFloatingPanel({
           : null;
     const expanded = expandedNow(top, words, state, get);
     const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
+    const leafTarget = leafOpens(reading, get);
+    const leafLabel = folded
+      ? leafTarget === "you"
+        ? LEAF_PRESSES.you
+        : "Unfold Leaf"
+      : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
       // The row's More room mark stands while the draft runs long or while the non-thread
@@ -664,11 +670,7 @@ export function createFloatingPanel({
           : null,
       exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
       leaf: {
-        name: [
-          folded ? "Unfold Leaf" : LEAF_PRESSES[leafOpens(reading, get)],
-          leafMarks(onUser, news, kept),
-          statusModel.summary,
-        ]
+        name: [leafLabel, leafMarks(onUser, news, kept), statusModel.summary]
           .filter(Boolean)
           .join(" · "),
         tone: statusModel.tone || "",
@@ -679,7 +681,7 @@ export function createFloatingPanel({
           folded && passing(get)
             ? null
             : {
-                name: folded ? "Unfold Leaf" : LEAF_PRESSES[leafOpens(reading, get)],
+                name: leafLabel,
                 counts: leafMarks(onUser, news, kept),
                 status:
                   folded && get(mountedAtom.atom) ? statusModel.explanationParts : null,
@@ -923,6 +925,7 @@ export function createFloatingPanel({
     pageFieldProps,
     replyFieldProps,
     pressEnd,
+    jumpWalkStop,
     savePage,
     sendPage,
     pressPageKey,
@@ -935,6 +938,7 @@ export function createFloatingPanel({
     host,
     field,
     threadActions,
+    reopenThread: (id, key) => settle(id, key, true),
     observeFeedback,
     getStatus: status,
     getTop: (get = readAtom) => get(store.trailAtom).at(-1),
@@ -1861,16 +1865,22 @@ export function createFloatingPanel({
   }
 
   // ---------- gestures ----------
-  // The leaf unfolds a folded panel, and otherwise opens the On view on the tab its
-  // marks point at (`leafOpens`), or puts the view away where it stands, a view it leads
-  // to included. `o` presses it (`LEAF`), so on a folded panel `o` unfolds it as a
-  // click or Enter on the leaf does; Go-to's doors open their view over the fold. Menu
-  // opens into its combobox search on desktop (where empty ← and → turn the other tabs,
-  // and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
-  // first, as it reads a thread before the keyboard rises (`focusView`).
+  // The leaf unfolds a folded panel (and opens On Me in the same step whenever
+  // `leafOpens` points to On Me, whether clicked or pressed with `o`; `.` unfolds
+  // only), and otherwise opens the On view on the tab its marks point at (`leafOpens`),
+  // or puts the view away where it stands, a view it leads to included. Go-to's doors
+  // open their view over the fold. Menu opens into its combobox search on desktop
+  // (where empty ← and → turn the other tabs, and ↑ and ↓ pick a row without leaving
+  // the field), and a finger reads the menu first, as it reads a thread before the
+  // keyboard rises (`focusView`).
   function pressLeaf() {
     if (isFolded()) {
-      registry.set(chromeRest, "row");
+      const opensYou =
+        leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)) === "you";
+      Atom.batch(() => {
+        registry.set(chromeRest, "row");
+        if (opensYou) openDoor("you");
+      });
       return;
     }
     if (onViewStands()) {
@@ -2157,7 +2167,7 @@ export function createFloatingPanel({
       stanceHolds(readAtom) &&
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
-      element.closest(".lf-fp-exit, .lf-compose-press") !== null,
+      element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,
     putThreadAway: (
       list: RecordList | null,
       from: string | null,

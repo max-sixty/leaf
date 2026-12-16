@@ -181,10 +181,13 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
               dispatchEvent(new Event('resize'));
             }"""
     )
-    # The notice's words stay, but the field's end names no press: a word alone there
-    # reads as status to a finger, and the panel's menu and lists reach each press.
-    expect(panel_field(page)).to_have_attribute("placeholder", "Saved")
-    expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    # The notice's words stay, and the field's end keeps its clickable external control
+    # without a key badge; a stance's duplicate Close [esc] hint still stays hidden.
+    expect(panel_field(page)).to_have_attribute("placeholder", "Saved · Next On Me")
+    press = page.locator(".lf-fp-field .lf-compose-press")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    expect(press.locator("kbd")).to_have_count(0)
+    expect(badge).to_have_count(0)
 
     # And the page is still whole underneath. Everything that asks how far down the
     # page reaches asks it of the chrome's box, and one with no box answers 0 — the top
@@ -194,6 +197,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     # screen saying why.
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(press).to_have_count(0)
     page.keyboard.press("Escape")
 
     page.keyboard.press("m")
@@ -253,10 +257,13 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     leaf = page.locator("#right").element_handle().content_frame()
     wait_until_ready(leaf)
 
-    # Focus starts outside the embedded Leaf document: no live key hints show.
+    # Focus starts outside the embedded Leaf document: no live key hints show, while the
+    # external Next On Me pointer control stays clickable without its key badge.
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
-    expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    expect(
+        frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
+    ).to_have_text("Next On Me")
     expect(frame.locator(".lf-fp-field .lf-key-badge:visible")).to_have_count(0)
 
     # Focusing the Leaf document restores `Next On Me [m]`, card `Reply… [c]`, and option digits.
@@ -277,10 +284,14 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
         }"""
     )
 
-    # Blurring into the left pane removes `Next On Me [m]` and card `[c]` with zero shift.
+    # Blurring into the left pane removes key badges (`[m]` and card `[c]`) with zero
+    # shift while keeping the clickable Next On Me button visible.
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
-    expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    expect(
+        frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
+    ).to_have_text("Next On Me")
+    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_count(0)
     expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
     expect(card.locator("leaf-text")).to_have_attribute("placeholder", "Reply…")
     after = leaf.evaluate(

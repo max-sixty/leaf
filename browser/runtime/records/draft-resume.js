@@ -279,7 +279,7 @@ export function createWritingResume({
             through: { command: GO_TO_OPEN, binding: "i" },
             does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
             travels: true,
-            touch: { words: "Resume writing", group: "keys" },
+            touch: { words: "Resume writing", group: "navigate" },
           },
         ],
       },

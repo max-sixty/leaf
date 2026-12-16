@@ -538,6 +538,7 @@ function placementBy(
 function readingBandMoves(
   target: LandingTarget,
   block: ScrollLogicalPosition,
+  through?: Destination,
 ): { moves: ScrollMove[]; moved: number } {
   const where = landingNode(target);
   const shown = shownFor(where);
@@ -549,6 +550,7 @@ function readingBandMoves(
   });
   return whereGlidesLand(boxes, () => {
     const landed = placeBox(shown);
+    const tail = through ? Math.max(0, placeBox(through).bottom - landed.bottom) : 0;
     const moves: ScrollMove[] = [];
     let margin = 0;
     // How far the moves found so far carry the destination up the window.
@@ -568,6 +570,7 @@ function readingBandMoves(
         // from the enclosing region, rather than reading the destination's reset slot.
         band.top = Math.max(band.top + exterior, readingTop(inner, box, band));
         let { top, bottom } = rect;
+        bottom += tail;
         if (block === "start") top -= margin;
         else if (block === "end") {
           top = bottom - 1;
@@ -608,13 +611,15 @@ function scrollIntoReadingBand(
     kept = false,
     held = false,
     aim,
+    through,
   }: {
     kept?: boolean;
     held?: boolean;
     aim?: (box: Element) => () => number | null;
+    through?: Destination | undefined;
   } = {},
 ) {
-  const { moves } = readingBandMoves(target, block);
+  const { moves } = readingBandMoves(target, block, through);
   for (const { box, local, moved, ahead } of moves)
     if (Math.abs(moved) >= 1 || (Math.abs(ahead) >= 1 && !glides(box, behavior)))
       land(box, { top: local }, behavior, {
@@ -656,7 +661,8 @@ function landingAim(
         if (move.box === box) return box.scrollTop + move.by.top;
       return null;
     }
-    const move = readingBandMoves(aligned, block).moves.find(
+    const through = aligned === target ? undefined : where;
+    const move = readingBandMoves(aligned, block, through).moves.find(
       (move) => move.box === box,
     );
     return move ? scrollGoal(box) + move.local : null;
@@ -747,7 +753,8 @@ export function landTarget(
     return;
   }
   if (!targetScroller) return;
-  scrollIntoReadingBand(aligned, block, behavior, { kept, aim });
+  const through = aligned === intended ? undefined : where;
+  scrollIntoReadingBand(aligned, block, behavior, { kept, aim, through });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),

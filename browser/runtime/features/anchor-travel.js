@@ -129,25 +129,25 @@ import { readAtom } from "../base/state-atom.js";
 // relation there when shelving runtime notes beside an authored `aria-details`,
 // leaving the content attribute empty.
 function detailSubject(target         )                 {
+  if (!target.id) return null;
   const root = target.getRootNode();
   if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
-  const selector = target.id ? `[aria-details~="${CSS.escape(target.id)}"]` : "";
-  const candidate =
-    (selector && root.querySelector(selector)) ||
-    [...root.querySelectorAll('[aria-details=""]')].find((el) =>
-      el.ariaDetailsElements?.includes(target),
-    ) ||
-    null;
-  if (!candidate || !candidate.checkVisibility()) return null;
-  return candidate.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING
-    ? candidate
-    : null;
+  const selector = `[aria-details~="${CSS.escape(target.id)}"], [aria-details=""]`;
+  return (
+    [...root.querySelectorAll(selector)].find(
+      (el) =>
+        (el.getAttribute("aria-details") !== "" ||
+          el.ariaDetailsElements?.includes(target)) &&
+        el.checkVisibility() &&
+        Boolean(el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ) ?? null
+  );
 }
 
 // Align on an `aria-details` subject when the vertical run from its start through the
 // fragment destination fits the landing room (matching `arrivalRegion` in
-// records/obligations/view.ts), so horizontal-only overflow on the subject (such as an
-// `overflow="scroll"` diff line) never drops the subject off screen.
+// records/obligations/view.ts), so horizontal-only overflow on the subject (such as a
+// sideways-scrolling source line) never drops the subject off screen.
 function fragmentAlignment(target               )                      {
   const where = landingNode(target);
   if (!(where instanceof Element)) return undefined;
@@ -157,6 +157,7 @@ function fragmentAlignment(target               )                      {
   const start = shownBox(subject);
   const end = shownBox(where);
   return start.height > 0 &&
+    end.height > 0 &&
     start.top <= end.top &&
     end.bottom - start.top <= landingRoom(subject, where).height
     ? subject

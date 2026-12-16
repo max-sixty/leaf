@@ -36,9 +36,15 @@ import {
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { readAtom } from "../base/state-atom.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { addressableLabel } from "../readings/addressable-names.js";
-import { Atom, Equal, ListNavigation } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Effect,
+  Equal,
+  Layer,
+  ListNavigation,
+} from "/vendor/effect-ui.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
@@ -203,20 +209,35 @@ const comparisonKeys = Atom.make((get): readonly KeyScope[] => {
   ];
 }).pipe(Atom.withEquality(Equal.equals));
 
+// Start the change walk at rest (`position: 0`, `at: -1`) when a comparison loads with
+// marked changes so clickable pips (and `Next change [h]` for > 1 change) stand right
+// away through the shared walk mechanism rather than mode-specific branches.
+export const changeWalkLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        registry.subscribe(
+          comparisonChangesAtom,
+          (changes) => {
+            const base = registry.get(comparisonBaseAtom);
+            if (changes.length && base && walkPosition()?.target !== base) {
+              beginWalk("change", "Change", position, {
+                about: "comparison",
+                press: NEXT_CHANGE,
+                jump: jumpToChange,
+              });
+            }
+          },
+          { immediate: true },
+        ),
+      ),
+      (stop) => Effect.sync(stop),
+    );
+  }),
+);
+
 export function createChangeWalk() {
-  // Start the change walk at rest (`position: 0`, `at: -1`) when a comparison loads with
-  // marked changes so clickable pips (and `Next change [h]` for > 1 change) stand right
-  // away through the shared walk mechanism rather than mode-specific branches.
-  documentRuntime.registry.subscribe(comparisonChangesAtom, (changes) => {
-    const base = readAtom(comparisonBaseAtom);
-    if (changes.length && base && walkPosition()?.target !== base) {
-      beginWalk("change", "Change", position, {
-        about: "comparison",
-        press: NEXT_CHANGE,
-        jump: jumpToChange,
-      });
-    }
-  });
   declareKeys(comparisonKeys, (row, _scope, binding) => {
     sayRan(row, binding);
     if (row.command === "comparison.mode.exit") return void endComparison();

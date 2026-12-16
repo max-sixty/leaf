@@ -938,10 +938,7 @@ export function createFloatingPanel({
     host,
     field,
     threadActions,
-    reopenThread: (key) => {
-      const thread = threadByKey(key, readAtom(threadStateAtom));
-      if (thread) settle(thread.id, thread.key, true);
-    },
+    reopenThread: (id, key) => settle(id, key, true),
     observeFeedback,
     getStatus: status,
     getTop: (get = readAtom) => get(store.trailAtom).at(-1),

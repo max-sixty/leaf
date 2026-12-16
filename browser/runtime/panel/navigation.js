@@ -123,7 +123,7 @@ const DRAFT_MARK           = Object.freeze({
 
 // The threads and anchored comment drafts that are stops of the thread walk, read from
 // the models without resolving DOM places.
-function threadStopSources(get           = readAtom) {
+function threadStopSources(get          ) {
   const state = get(threadStateAtom);
   const listed = get(draftsAtom);
   const replies = get(engagedAtom);
@@ -141,7 +141,7 @@ function threadStopSources(get           = readAtom) {
 
 /** Whether the thread walk currently has any stop on the page (an open/engaged thread
  *  or an anchored comment draft). */
-export function hasThreadStops(get           = readAtom)          {
+export function hasThreadStops(get          )          {
   const { threads, drafts } = threadStopSources(get);
   return drafts.size > 0 || threads.length > 0;
 }
@@ -162,7 +162,7 @@ export function hasThreadStops(get           = readAtom)          {
 // the agent works on it now.
 function walkStops()        {
   const places = new Map                        ();
-  const { state, threads, drafts } = threadStopSources();
+  const { state, threads, drafts } = threadStopSources(readAtom);
   for (const thread of threads)
     places.set(thread.id, resolveThreadPlace(readAtom, thread));
   for (const [context, anchor] of drafts)

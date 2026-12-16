@@ -213,7 +213,7 @@ export interface FieldControllerOptions {
   host: HTMLElement;
   field: HTMLElement;
   threadActions: ThreadActions;
-  reopenThread: (key: string) => void;
+  reopenThread: (id: string, key: string) => void;
   observeFeedback: ObserveFeedbackFn;
   getStatus: (get?: AtomRead) => { summaryParts: readonly StatusWord[] };
   getTop: (get?: AtomRead) => PanelRoute | undefined;
@@ -479,10 +479,10 @@ export function createFieldController({
   // stands in the panel so a resolved margin card elsewhere doesn't claim `R`, and routes
   // clicks through the panel's settlement handler so notices, Undo, and refusal recovery
   // work identically from anywhere or on touch.
-  const reopenPress = (key: string, get: AtomRead): BoxPress => ({
+  const reopenPress = (id: string, key: string, get: AtomRead): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     keys: currentLocationIn(get, host) ? pressKeys(REOPEN_THREAD, get) : [],
-    run: () => reopenThread(key),
+    run: () => reopenThread(id, key),
   });
 
   // What the empty field says and what its end offers, as field-readings.js orders the
@@ -550,7 +550,9 @@ export function createFieldController({
       pagePress: () =>
         pageOffer && canRun(pageOffer, get) ? pressReading(pageOffer, get) : null,
       threadPress: () =>
-        key && (drawn ?? thread)?.resolved ? reopenPress(key, get) : null,
+        thread && (drawn ?? thread).resolved
+          ? reopenPress(thread.id, thread.key, get)
+          : null,
     });
     return { ...reading, pips };
   }

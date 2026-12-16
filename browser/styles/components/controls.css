@@ -2150,16 +2150,12 @@ input[data-lf-voice="leaf"]::placeholder {
    button face within one line height so swapping with placeholder text never shifts row
    height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions. */
 .lf-inline-action[data-lf-control] {
-  padding: 1px 6px;
+  padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
   border-radius: var(--lf-r-s);
   background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   color: var(--lf-ink);
-  font-family: var(--lf-sans);
-  font-size: var(--lf-t-6);
-  font-style: normal;
-  font-weight: 500;
-  line-height: 1.25;
+  font: var(--lf-font-status);
   text-decoration: none;
   cursor: pointer;
 }

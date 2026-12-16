@@ -116,8 +116,9 @@ def test_ui_theme_resets_body_margin_on_layoutless_pages_and_yields_to_page_css(
 def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, touch):
     """Authored choices share their label's hit area and focus ring without boxing
     selection or enlarging the native mark for a finger. Their words stand on the line
-    of the words beside them, whichever mark is checked, and run as one paragraph beside
-    the mark, however the page marks them up."""
+    of the words beside them, whichever mark is checked, run as one paragraph beside
+    the mark however the page marks them up, and leave `justify-self` unset so grid
+    and block choice labels fill their container by default."""
     source = leaf_page(
         "Preview settings",
         '<h1>Preview settings</h1><div role="group" aria-labelledby="detail">'
@@ -129,11 +130,14 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         '<label id="notes"><span>Include notes</span>'
         '<input type="checkbox" name="notes"></label>'
         '<div id="rich"><label><input type="checkbox" name="hq">'
-        "Use <strong>high quality</strong> for every image in this report</label></div>",
+        "Use <strong>high quality</strong> for every image in this report</label></div>"
+        '<div id="grid-choices"><label id="grid-choice">'
+        '<input type="radio" name="grid-pick" value="a" checked>Alpha</label></div>',
         head="""<style>
           #rich { inline-size: 12em; }
           #notes { display: flex; justify-content: space-between; }
           #notes input { margin: 0; }
+          #grid-choices { display: grid; grid-template-columns: 220px; }
         </style>""",
     )
     context = browser.new_context(has_touch=touch)
@@ -198,69 +202,13 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         assert reading["mark"] < reading["floor"]
         assert reading["border"] == "none"
         assert reading["background"] == "rgba(0, 0, 0, 0)"
-
-
-def test_themed_choice_labels_stretch_in_a_grid_while_lf_choice_stays_at_start(
-    browser, serve
-):
-    """A CSS Grid of themed page choice labels stretches each `<label>` to its track
-    width rather than shrinking it to its words (`controls.css`, `Face: Choice`),
-    while Leaf's own `.lf-choice` keeps `justify-self: start` so unframed runtime
-    choices stay sized to their mark and words."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Choice cards",
-                '<h1>Choice cards</h1><div id="cards">'
-                '<label id="card-a" class="card">'
-                '<input type="radio" name="pick" value="a" checked>Alpha</label>'
-                '<label id="card-b" class="card">'
-                '<input type="radio" name="pick" value="b">Beta</label>'
-                "</div>",
-                head="""<style>
-                  #cards {
-                    display: grid;
-                    grid-template-columns: repeat(2, 220px);
-                    gap: 16px;
-                  }
-                  .card {
-                    border: 1px solid var(--lf-rule);
-                    border-radius: var(--lf-r);
-                  }
-                </style>""",
-            )
-        ),
-    )
-    page.evaluate("""async () => {
-      const {offer} = await import("/runtime/lib/controls.js");
-      const choice = offer("label", "lf-choice");
-      choice.id = "leaf-choice";
-      const input = offer("input", "", undefined, "radio");
-      input.name = "leaf-pick";
-      choice.append(input, "Alpha");
-      document.getElementById("cards").append(choice);
-    }""")
-    measure = """id => {
-      const el = document.getElementById(id);
-      const style = getComputedStyle(el);
-      const mark = getComputedStyle(el.querySelector('input'));
-      return {
-        justifySelf: style.justifySelf,
-        width: el.getBoundingClientRect().width,
-        markAppearance: mark.appearance,
-      };
-    }"""
-    card_a = page.evaluate(measure, "card-a")
-    card_b = page.evaluate(measure, "card-b")
-    leaf_choice = page.evaluate(measure, "leaf-choice")
-    for card in (card_a, card_b):
-        assert card["markAppearance"] == "none", card
-        assert card["justifySelf"] == "auto", card
-        assert card["width"] == pytest.approx(220, abs=0.5), card
-    assert leaf_choice["markAppearance"] == "none", leaf_choice
-    assert leaf_choice["justifySelf"] == "start", leaf_choice
-    assert leaf_choice["width"] < 150, leaf_choice
+    # Leaving `justify-self` unset lets choice labels stretch in grid and block layouts.
+    grid_choice = page.locator("#grid-choice").evaluate("""el => ({
+      justifySelf: getComputedStyle(el).justifySelf,
+      width: el.getBoundingClientRect().width,
+    })""")
+    assert grid_choice["justifySelf"] == "auto", grid_choice
+    assert grid_choice["width"] == pytest.approx(220, abs=0.5), grid_choice
 
 
 def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):

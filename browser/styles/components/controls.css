@@ -897,13 +897,6 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-band-ink: var(--lf-ok);
 }
 /* #endregion */
-/* Leaf's own unframed choices span only their mark and words inside a grid track,
- * keeping their hit area and focus ring tight around the label. A page's own choice
- * label omits this so a CSS Grid of themed choice cards stretches each label to its
- * track width by default. */
-.lf-choice {
-  justify-self: start;
-}
 
 /* A label whose words change holds one room for all of them, so a count or a result
  * changing moves nothing beside it. Leaf and its packages write `data-lf-room`, which

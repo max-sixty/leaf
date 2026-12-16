@@ -177,7 +177,8 @@ export type RailHost<Registered = unknown> = {
   readonly landed: (landing: Landing) => boolean;
   // Whether a posted landing is still on its way to `entry`'s row.
   readonly landing$: (entry: string) => boolean;
-  // A control of `entry`'s row (`id`) drawn, or taken away.
+  // The marker or a reading control of `entry`'s row (`id`) drawn, or taken away: the
+  // controls the card hangs from and a reading entry names.
   readonly drew: (entry: string, id: string, node: HTMLElement, drawn: boolean) => void;
 };
 
@@ -397,8 +398,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   );
 
   // One of the rail's own entries: the contribution owner's host attributes and receipts
-  // on it, before the draw commits so a landing in that draw finds them, and the card's
-  // opener, which reads whether this control stands, told as it comes and goes.
+  // on it, before the draw commits so a landing in that draw finds them. The marker and a
+  // reading are told to the projection as they come and go (`drew`), which the card's
+  // opener and a reading entry read.
   const PresentEntry = Mount.make(
     "MarginRow.entry",
     {
@@ -415,8 +417,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       },
       beforeCommit: true,
     },
-    (control: HTMLElement, first, changes) =>
-      Stream.runForEach(changes, (args) =>
+    (control: HTMLElement, first, changes) => {
+      const listed = first.id !== MORE && first.id !== SPILL;
+      return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
           presentContributionHost(control, args.record as ContributionEntry, {
             writesRelation: false,
@@ -428,14 +431,15 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               args.receipt as Workflow | null,
               args.awaitsUser,
             );
-          host.drew(first.entry, first.id, control, true);
+          if (listed) host.drew(first.entry, first.id, control, true);
         }),
       ).pipe(
         Effect.ensuring(
-          Effect.sync(() => host.drew(first.entry, first.id, control, false)),
+          Effect.sync(() => listed && host.drew(first.entry, first.id, control, false)),
         ),
         Effect.as(Component.noop),
-      ),
+      );
+    },
   );
 
   // A contributed control in this row: the contribution owner's retained native node,
@@ -457,14 +461,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       },
       beforeCommit: true,
     },
-    (slot: HTMLElement, first, changes) => {
-      const id = controlId(first.record as ContributionEntry & { owner: string });
+    (slot: HTMLElement, _first, changes) => {
       let held: HTMLElement | null = null;
-      const letGoOf = () => {
-        if (!held) return;
-        host.drew(first.entry, id, held, false);
-        held = null;
-      };
       return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
           const record = args.record as ContributionEntry & { owner: string };
@@ -479,18 +477,14 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           const replaced = held !== node && held?.parentNode === slot ? held : null;
           const carried =
             replaced !== null && renderedUnder(focused(readAtom), replaced);
-          if (held !== node) {
-            replaced?.remove();
-            letGoOf();
-          }
+          replaced?.remove();
           held = node;
           move(slot, node);
           if (carried) focusDestination(node, "return");
           node.toggleAttribute("data-lf-margin-entry-primary", args.primary);
           presentContributionReceipts(node, args.receipt as Workflow | null, false);
-          host.drew(args.entry, id, node, true);
         }),
-      ).pipe(Effect.ensuring(Effect.sync(letGoOf)), Effect.as(Component.noop));
+      ).pipe(Effect.as(Component.noop));
     },
   );
 

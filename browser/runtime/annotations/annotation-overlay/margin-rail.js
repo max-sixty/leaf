@@ -181,6 +181,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
+
 // The name a row's key scope carries, which a reading of where the user is reads
 // (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
 // can't.
@@ -397,8 +398,9 @@ export function createMarginRail            (host                      ) {
   );
 
   // One of the rail's own entries: the contribution owner's host attributes and receipts
-  // on it, before the draw commits so a landing in that draw finds them, and the card's
-  // opener, which reads whether this control stands, told as it comes and goes.
+  // on it, before the draw commits so a landing in that draw finds them. The marker and a
+  // reading are told to the projection as they come and go (`drew`), which the card's
+  // opener and a reading entry read.
   const PresentEntry = Mount.make(
     "MarginRow.entry",
     {
@@ -415,8 +417,9 @@ export function createMarginRail            (host                      ) {
       },
       beforeCommit: true,
     },
-    (control             , first, changes) =>
-      Stream.runForEach(changes, (args) =>
+    (control             , first, changes) => {
+      const listed = first.id !== MORE && first.id !== SPILL;
+      return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
           presentContributionHost(control, args.record                     , {
             writesRelation: false,
@@ -428,14 +431,15 @@ export function createMarginRail            (host                      ) {
               args.receipt                   ,
               args.awaitsUser,
             );
-          host.drew(first.entry, first.id, control, true);
+          if (listed) host.drew(first.entry, first.id, control, true);
         }),
       ).pipe(
         Effect.ensuring(
-          Effect.sync(() => host.drew(first.entry, first.id, control, false)),
+          Effect.sync(() => listed && host.drew(first.entry, first.id, control, false)),
         ),
         Effect.as(Component.noop),
-      ),
+      );
+    },
   );
 
   // A contributed control in this row: the contribution owner's retained native node,
@@ -457,14 +461,8 @@ export function createMarginRail            (host                      ) {
       },
       beforeCommit: true,
     },
-    (slot             , first, changes) => {
-      const id = controlId(first.record                                         );
+    (slot             , _first, changes) => {
       let held                     = null;
-      const letGoOf = () => {
-        if (!held) return;
-        host.drew(first.entry, id, held, false);
-        held = null;
-      };
       return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
           const record = args.record                                         ;
@@ -479,18 +477,14 @@ export function createMarginRail            (host                      ) {
           const replaced = held !== node && held?.parentNode === slot ? held : null;
           const carried =
             replaced !== null && renderedUnder(focused(readAtom), replaced);
-          if (held !== node) {
-            replaced?.remove();
-            letGoOf();
-          }
+          replaced?.remove();
           held = node;
           move(slot, node);
           if (carried) focusDestination(node, "return");
           node.toggleAttribute("data-lf-margin-entry-primary", args.primary);
           presentContributionReceipts(node, args.receipt                   , false);
-          host.drew(args.entry, id, node, true);
         }),
-      ).pipe(Effect.ensuring(Effect.sync(letGoOf)), Effect.as(Component.noop));
+      ).pipe(Effect.as(Component.noop));
     },
   );
 

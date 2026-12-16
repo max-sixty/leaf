@@ -68,7 +68,7 @@ import {
   sectionOf,
   awaitsDrawing,
 } from "../readings/anchor-resolution.js";
-import { placeHolder, showsContents } from "../dom/geometry.js";
+import { placeHolder, shownBox, showsContents } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash, scrollBehavior } from "../dom/motion.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
@@ -79,9 +79,11 @@ import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import {
   alreadyShown,
   landedBox,
+  landingRoom,
   landTarget,
   targetShown,
 } from "../readings/landing-scroll.js";
+import { enclosingScroller } from "../readings/scroll-containers.js";
 import { reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { afterDraw } from "../readings/effect-root.js";
@@ -121,13 +123,60 @@ import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
 import { readAtom } from "../base/state-atom.js";
 
+// An earlier visible element in the same tree pointing at `target` through
+// `aria-details` (a source line above its docked note, or prose above a footnote).
+// Also inspects `ariaDetailsElements`, because `details-shelf.ts` reflects the
+// relation there when shelving runtime notes beside an authored `aria-details`,
+// leaving the content attribute empty.
+function detailSubject(target: Element): Element | null {
+  const root = target.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
+  const selector = target.id ? `[aria-details~="${CSS.escape(target.id)}"]` : "";
+  const candidate =
+    (selector && root.querySelector(selector)) ||
+    [...root.querySelectorAll('[aria-details=""]')].find((el) =>
+      el.ariaDetailsElements?.includes(target),
+    ) ||
+    null;
+  if (!candidate || !candidate.checkVisibility()) return null;
+  return candidate.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING
+    ? candidate
+    : null;
+}
+
+// Align on an `aria-details` subject when the vertical run from its start through the
+// fragment destination fits the landing room (matching `arrivalRegion` in
+// records/obligations/view.ts), so horizontal-only overflow on the subject (such as an
+// `overflow="scroll"` diff line) never drops the subject off screen.
+function fragmentAlignment(target: LandingTarget): Element | undefined {
+  const where = landingNode(target);
+  if (!(where instanceof Element)) return undefined;
+  const subject = detailSubject(where);
+  if (!subject || enclosingScroller(subject) !== enclosingScroller(where))
+    return undefined;
+  const start = shownBox(subject);
+  const end = shownBox(where);
+  return start.height > 0 &&
+    start.top <= end.top &&
+    end.bottom - start.top <= landingRoom(subject, where).height
+    ? subject
+    : undefined;
+}
+
 // The browser's rule for landing the element a fragment names: its start at its
 // scroller's landing edge, which a sticky header's stated height keeps clear. Travel
 // applies it where the browser's own landing does not reach the element: at an arrival
 // the page reshapes after the browser landed it (version-continuity.js, `installArrival`), and at a
 // traversal, where the browser restores an offset instead (`returnToFragment`).
+// When an earlier visible element points at the destination through `aria-details`,
+// align on that subject whenever the run through the destination fits the reading band.
 export function scrollToFragment(element: LandingTarget) {
-  landTarget(element, { behavior: "auto", block: "start" });
+  const alignment = fragmentAlignment(element);
+  landTarget(element, {
+    behavior: "auto",
+    block: "start",
+    ...(alignment && { alignment }),
+  });
 }
 
 // Whether the page shows the place a fragment names (readings/anchor-resolution.js,

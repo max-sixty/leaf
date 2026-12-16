@@ -324,6 +324,12 @@ function drawRow(
   const { from, notes: noteIndices } = row;
   const elided = row.kind === "elided";
   const inset = elided ? undefined : `--lf-code-hang: ${row.hang}`;
+  const noteIds = elided
+    ? undefined
+    : noteIndices
+        .map((idx) => notes[idx]?.node.attrs.id)
+        .filter((id): id is string => Boolean(id))
+        .join(" ") || undefined;
   const span = h.span.attr("data-lf-address", addressOf(row));
   const drawn = (mark === "first" ? span.ref(PlayheadRow) : span)
     .key(`row-${index}`)
@@ -332,6 +338,7 @@ function drawRow(
       "data-lf-hi": hi ? "" : undefined,
       "data-lf-at": mark ? "" : undefined,
       "data-lf-has-notes": !elided && noteIndices.length > 0 ? "" : undefined,
+      "aria-details": noteIds,
     });
   const quiet = quietWord(h, hi ? "highlighted" : null);
   if (elided) {

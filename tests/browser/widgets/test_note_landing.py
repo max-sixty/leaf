@@ -1,9 +1,9 @@
 """Docked note fragment landings: following `#note-id` keeps the annotated source
-line above `<lf-diff-note>` and `<lf-code>` `<lf-note>` visible below sticky headers,
-including wrapped multi-row lines."""
+line above `<lf-diff-note>` and `<lf-code>` `<lf-note>` visible below sticky headers
+at any wrap count, from desktop through narrow phone viewports."""
 
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page, scroll_settled
+from render_harness import leaf_page, open_page, resized, scroll_settled
 
 from leaf.source.render_checks import rendered
 
@@ -54,6 +54,7 @@ def _jump_and_measure(page, jump_id: str, note_id: str, holder: str):
             note: note.getBoundingClientRect().toJSON(),
             lineHeight: parseFloat(getComputedStyle(line).lineHeight),
             scrolls: diff?.querySelector('code[data-code]')?.dataset.lfScrolls ?? null,
+            ariaDetails: line.getAttribute('aria-details'),
             viewportHeight: window.innerHeight,
           };
         }""",
@@ -64,7 +65,7 @@ def _jump_and_measure(page, jump_id: str, note_id: str, holder: str):
 def test_fragment_landing_on_docked_notes_keeps_annotated_line_in_view(browser, serve):
     """Jumping to `#note-id` on a docked `<lf-diff-note>` or `<lf-code>` `<lf-note>`
     lands with the annotated wrapped source line fully visible above the note and
-    clear of sticky headers."""
+    clear of sticky headers at both desktop and narrow phone viewports."""
     body = (
         '<h1 id="top">Note landing</h1>'
         '<nav id="jumps">'
@@ -87,30 +88,35 @@ def test_fragment_landing_on_docked_notes_keeps_annotated_line_in_view(browser, 
     expect(page.locator("#wrapped-diff[data-lf-rendered]")).to_have_count(1)
     expect(page.locator("#wrapped-code[data-lf-rendered]")).to_have_count(1)
 
-    wrapped_diff = _jump_and_measure(
-        page, "jump-diff-wrapped", "diff-wrapped-note", ".lf-diff-note-outlet"
-    )
-    assert wrapped_diff["scrolls"] == "across", wrapped_diff
-    assert wrapped_diff["summary"]["bottom"] > 0, wrapped_diff
-    assert wrapped_diff["line"]["height"] > 1.5 * wrapped_diff["lineHeight"], (
-        f"expected wrapped multi-row line for non-vacuous check: {wrapped_diff}"
-    )
-    assert wrapped_diff["line"]["top"] >= wrapped_diff["summary"]["bottom"], (
-        f"annotated wrapped diff line clipped behind sticky header: {wrapped_diff}"
-    )
-    assert wrapped_diff["note"]["bottom"] <= wrapped_diff["viewportHeight"], (
-        f"diff note fell below viewport: {wrapped_diff}"
-    )
+    for width, height, min_rows in ((1200, 900, 1.5), (390, 844, 5.0)):
+        resized(page, width, height)
 
-    wrapped_code = _jump_and_measure(
-        page, "jump-code-wrapped", "code-wrapped-note", ".lf-code-note"
-    )
-    assert wrapped_code["line"]["height"] > 1.5 * wrapped_code["lineHeight"], (
-        f"expected wrapped multi-row code line for non-vacuous check: {wrapped_code}"
-    )
-    assert wrapped_code["line"]["top"] >= 0, (
-        f"annotated wrapped code line clipped above viewport: {wrapped_code}"
-    )
-    assert wrapped_code["note"]["bottom"] <= wrapped_code["viewportHeight"], (
-        f"code note fell below viewport: {wrapped_code}"
-    )
+        wrapped_diff = _jump_and_measure(
+            page, "jump-diff-wrapped", "diff-wrapped-note", ".lf-diff-note-outlet"
+        )
+        assert wrapped_diff["ariaDetails"] == "diff-wrapped-note", wrapped_diff
+        assert wrapped_diff["scrolls"] == "across", wrapped_diff
+        assert wrapped_diff["summary"]["bottom"] > 0, wrapped_diff
+        assert wrapped_diff["line"]["height"] > min_rows * wrapped_diff["lineHeight"], (
+            f"expected wrapped line at {width}x{height}: {wrapped_diff}"
+        )
+        assert wrapped_diff["line"]["top"] >= wrapped_diff["summary"]["bottom"], (
+            f"annotated diff line clipped behind sticky header at {width}x{height}: {wrapped_diff}"
+        )
+        assert wrapped_diff["note"]["bottom"] <= wrapped_diff["viewportHeight"], (
+            f"diff note fell below viewport at {width}x{height}: {wrapped_diff}"
+        )
+
+        wrapped_code = _jump_and_measure(
+            page, "jump-code-wrapped", "code-wrapped-note", ".lf-code-note"
+        )
+        assert wrapped_code["ariaDetails"] == "code-wrapped-note", wrapped_code
+        assert wrapped_code["line"]["height"] > min_rows * wrapped_code["lineHeight"], (
+            f"expected wrapped code line at {width}x{height}: {wrapped_code}"
+        )
+        assert wrapped_code["line"]["top"] >= 0, (
+            f"annotated code line clipped above viewport at {width}x{height}: {wrapped_code}"
+        )
+        assert wrapped_code["note"]["bottom"] <= wrapped_code["viewportHeight"], (
+            f"code note fell below viewport at {width}x{height}: {wrapped_code}"
+        )

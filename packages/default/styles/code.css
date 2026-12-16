@@ -206,17 +206,11 @@ lf-code {
   --lf-code-inline-size: 94%;
 }
 /* Firefox ends the note's native selection text with a line break when the authored
-   element itself is a block. Landing on a docked note keeps the annotated source line
-   above it in view, even when wrapped, clearing any local sticky headers the scroller's
-   padding does not cover (element-marks.css). */
+   element itself is a block. */
 .lf-code-note > lf-note {
   display: block;
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-at) + 12px);
-  scroll-margin-top: calc(
-    max(0px, var(--lf-top) - var(--lf-top-covered, var(--lf-top))) + 4 *
-      var(--lf-code-line)
-  );
 }
 .lf-code-note::before {
   content: "";

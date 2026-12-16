@@ -43,15 +43,6 @@ lf-diff-note::after {
   border-radius: var(--lf-r);
   background: var(--lf-code-chrome);
 }
-/* Landing on a docked note keeps the annotated source line above it in view below
-   the pinned file header, even when that line wraps to several rows, clearing any
-   local sticky headers the scroller's padding does not cover (element-marks.css). */
-.lf-diff-note-outlet:not([data-lf-unmatched]) > lf-diff-note {
-  scroll-margin-top: calc(
-    max(0px, var(--lf-top) - var(--lf-top-covered, var(--lf-top))) + 4 *
-      var(--lf-code-line)
-  );
-}
 :not([data-lf-unmatched]) > lf-diff-note::before {
   content: "";
   position: absolute;

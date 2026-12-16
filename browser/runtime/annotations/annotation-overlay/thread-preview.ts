@@ -1803,7 +1803,7 @@ export function createThreadPreview({
   /** Updates the open card's place (or keeps it when equal); its placement places it
    *  again after the draw, afresh where its row moved. A margin move that lands on the
    *  card (`land`) puts the user on its thread once the card draws it. */
-  function setIntent(next: CardIntent, { land = false }: { land?: boolean } = {}) {
+  function setIntent(next: CardIntent, land: boolean) {
     if (land) landing = next.threadKey;
     const shown = shownNow();
     const before = cardPlace.peek();

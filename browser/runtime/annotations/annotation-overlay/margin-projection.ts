@@ -1221,9 +1221,7 @@ export function createMarginProjection({
           return;
         case "stay":
         case "advance":
-          card.setIntent(decision.intent, {
-            land: decision.kind === "advance" && decision.landing === "card",
-          });
+          card.setIntent(decision.intent, decision.landing === "card");
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);

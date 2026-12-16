@@ -24,7 +24,7 @@ fresh Leaf authors produce better pages. Load `/developing-leaf` for repository 
    revisions, or decision delivery.
 2. **Operate both live pages like a skeptical user, then read the source and trace.**
    Open the live Leaf and HTML pages in headless Chromium at 1280×800 (yourself or via an
-   unblindfolded live critic—Sol, Astra, or Opus). Click every primary control, switch
+   unblindfolded live critic—Astra or Opus). Click every primary control, switch
    views, scroll top to bottom, and attempt the task's decision. Judge the **whole rendered
    experience**, never excluding Leaf's fixed chrome:
    - Click-induced scroll jumps or lost reading position
@@ -74,8 +74,7 @@ splits on one prompt tweak; check in once a real product fix lands or if a patte
 to a larger design call.
 
 `MODELS` and `JUDGE_MODELS` in `dev/leaf_dev/arms.py` own default author and judge pins.
-Sol can run fast diagnostic and critic passes
-(`--from RUN --judge discovery --model gpt-6.2-sol` or `--judge pair --model gpt-6.2-sol`);
-cross-check with Astra or Opus only when a verdict is close or would change whether a fix
-lands. Validate lasting fixes on both harnesses when the failure could depend on harness
-behavior.
+Run diagnostic and critic passes on the default judge (`--from RUN --judge discovery` or
+`--judge pair`), and cross-check with Opus when a verdict is close or would change whether
+a fix lands. Validate lasting fixes on both harnesses when the failure could depend on
+harness behavior.

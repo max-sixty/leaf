@@ -40,7 +40,7 @@ pnpm run eval:view
   `JUDGE_MODELS` pins. The hill-climbing playbook owns judge selection. `--model MODEL`
   overrides the author model (or the judge model when passed with `--from --judge`), for
   example `--harness claude-code --model claude-fable-5-2` or
-  `--from RUN --judge discovery --model gpt-6.2-sol`.
+  `--from RUN --judge discovery --model gpt-6.3-astra`.
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.

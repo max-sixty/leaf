@@ -86,8 +86,8 @@ HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name)
 # the author under evaluation never changes who assesses its output.
 MODELS = {
     ClaudeCodeHarness.name: "claude-opus-5-5",
-    CodexHarness.name: "gpt-6.2-sol",
-    "user": "gpt-6.2-sol",
+    CodexHarness.name: "gpt-6.3-astra",
+    "user": "gpt-6.3-astra",
     # It answers only setup and the developer's turns, so a fast one does.
     "journey-session": "claude-sonnet-5-5",
 }

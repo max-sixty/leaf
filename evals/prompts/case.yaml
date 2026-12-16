@@ -1,7 +1,7 @@
 # Single-turn authoring prompts for fast Leaf-vs-HTML comparisons.
 # Runs through `authoring_eval` (no simulated multi-turn phases or workflow judge),
 # saving pages, traces and arrival captures ready for live inspection or
-# `leaf-dev eval run --from RUN --judge discovery|pair --model gpt-6.2-sol`.
+# `leaf-dev eval run --from RUN --judge discovery|pair`.
 # Add new prompt templates here (inline or `file://`) as variants.
 description: prompts/patch-review
 metadata:

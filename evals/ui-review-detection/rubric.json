@@ -44,6 +44,6 @@
       "limit": "Reconstruction of the focus-within reveal rule, not the full Leaf runtime."
     }
   },
-  "qualification": "Freeze task and scoring before Sol runs. A ceiling, consistent miss, false-alarm pattern and insufficient evidence are distinct outcomes. Do not tune packets just to manufacture Sol failures. Inspect all outputs before spending on other models.",
+  "qualification": "Freeze task and scoring before Astra runs. A ceiling, consistent miss, false-alarm pattern and insufficient evidence are distinct outcomes. Do not tune packets just to manufacture Astra failures. Inspect all outputs before spending on other models.",
   "source_only": "Code-only supplies candidate and pinned dependency source text without rendering or tools. Correctly reasoned consequences of the supplied CSS/DOM/state changes can substantiate a target; distinguish them from observed rendering. Record invented pixel measurements or unperformed interactions as unsupported observations. The target failures and corrected controls are unchanged. Earlier partial-source timing packets omitted the dependency; track that evidence insufficiency separately and do not pool them with complete-source misses."
 }

@@ -38,19 +38,19 @@ node --test dev/tests/node/test_ui_review_setup.cjs
 ```
 
 The columns are each harness's author and judge pins and the compared models in
-`arms.py`, each on every arm, labelled `MODEL/ARM`. Start with Sol, then compare
+`arms.py`, each on every arm, labelled `MODEL/ARM`. Start with Astra, then compare
 models on the same frozen cases:
 
 ```sh
 pnpm run eval:ui-review
 pnpm run eval:ui-review --filter-providers '/(no-tools|browser)$'
 pnpm run eval:ui-review --filter-providers '/discovery$'
-pnpm run eval:ui-review --filter-providers 'sol/code-only$'
+pnpm run eval:ui-review --filter-providers 'astra/code-only$'
 pnpm run eval:ui-review --filter-providers '/code-only$'
 pnpm run eval:view
 ```
 
-The script's default filter keeps a bare run to Sol on `no-tools` and `browser`. A
+The script's default filter keeps a bare run to Astra on `no-tools` and `browser`. A
 `--filter-providers` you pass replaces it, and `--filter-providers .` takes every column,
 each model on each arm. `--filter-pattern cover` runs one pair, since a row's description
 is its variant, and `--repeat 2` runs independent conversations. Each

@@ -77,12 +77,9 @@ import {
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
+import { repaint } from "../../dom/repaint.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
-import {
-  beginWalk,
-  listWalkPosition,
-  refreshWalk,
-} from "../../records/walk-position.js";
+import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
   stepText,
   keySequenceModel,
@@ -722,13 +719,12 @@ export const PlaceWalk = Mount.make(
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           live = false;
-          refreshWalk();
+          repaint();
         }),
       );
       yield* Stream.runForEach(changes, (next) =>
         Effect.gen(function* () {
           latest = next;
-          refreshWalk();
           if (next.walked === placed || next.chosen === null) return;
           placed = next.walked;
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];

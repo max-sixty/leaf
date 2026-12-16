@@ -4292,8 +4292,8 @@ def test_on_me_walk_pips_stay_between_answered_obligations_until_leaving(
     browser, serve
 ):
     """Answering the obligation an `m` walk stands on keeps the remaining On Me pips at
-    rest so `m` or a pip click carries on; Escape off the answered obligation retires
-    the strip."""
+    rest while staying in or parked beside that obligation so `m` or a pip click carries
+    on; clicking elsewhere on the page retires the strip."""
     page = floating(browser, serve(OBLIGATION_PAGE))
     pips = page.locator(".lf-fp-field .lf-stops")
     current_pip = pips.locator(".lf-stop[data-lf-current]")
@@ -4306,11 +4306,16 @@ def test_on_me_walk_pips_stay_between_answered_obligations_until_leaving(
     expect(pips).to_have_attribute("aria-label", "1 waiting on me")
     expect(current_pip).to_have_count(0)
 
-    # Escape off the answered obligation retires the between-stops walk.
+    # Moving within the answered obligation or parking with Escape keeps pips at rest;
+    # clicking elsewhere on the page retires the parked walk.
+    page.keyboard.press("ArrowDown")
+    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
     page.keyboard.press("Escape")
+    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    page.locator("h1").click()
     expect(pips).to_have_count(0)
 
-    # Stepping with `m` from a between-stops walk moves straight to the remaining stop.
+    # Stepping with `m` resumes onto the remaining stop, and answering it retires the strip.
     page.keyboard.press("m")
     expect(pips).to_have_attribute("aria-label", "1 of 1 waiting on me")
     with sending(page, "answer second obligation"):

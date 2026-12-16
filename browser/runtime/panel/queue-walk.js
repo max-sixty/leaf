@@ -103,12 +103,14 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
+  obligationIn,
   placeOf,
   currentLocationOrigin,
   locationAt,
   questionAsked,
   stepFrom,
   stepWalk,
+  walkCursorHolds,
   walkOrigin,
 
 } from "../records/current-target.js";
@@ -601,18 +603,18 @@ export function createQueueWalk({
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
   // holds (`readObligations(get, region).user`), in page order whatever On Me's grouping,
   // as the region is read on the page.
-  function stopsWithin(region         , get           = readAtom) {
-    const held = new Set(readObligations(get, region).user.map((item) => item.id));
+  function stopsWithin(region         ) {
+    const held = new Set(readObligations(readAtom, region).user.map((item) => item.id));
     return stopsAmong(
-      get,
+      readAtom,
       inWalkOrder(
-        get(queuesAtom).on_user.filter((item) => held.has(item.id)),
-        seatsWith(get),
+        readAtom(queuesAtom).on_user.filter((item) => held.has(item.id)),
+        seatsWith(readAtom),
       ),
     );
   }
-  const stopsOf = (region                            , get           = readAtom) =>
-    region ? stopsWithin(region, get) : get(stopsAtom);
+  const stopsOf = (region                            ) =>
+    region ? stopsWithin(region) : readAtom(stopsAtom);
 
   // The item the user is on, if any: the thread holding them, else the question that
   // thread asks them (`questionAsked`, records/current-target.js), else the innermost of the
@@ -627,11 +629,10 @@ export function createQueueWalk({
   function currentLocationStop(
     stops       ,
     origin                = currentLocationOrigin(),
-    get           = readAtom,
   ) {
     if (origin?.kind !== "current-location") return null;
     const thread = origin.thread;
-    const shown = cardItem(origin, get);
+    const shown = cardItem(origin);
     const { list } = stops;
     return (
       (thread &&
@@ -639,29 +640,28 @@ export function createQueueWalk({
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
         )) ||
       (shown && list.find((candidate) => candidate.key === queueStop(shown).key)) ||
-      placeStop(stops, origin, get)
+      placeStop(stops, origin)
     );
   }
 
   // The item the On card the user is on shows, if they are on one: undefined off a card,
   // and null on a card whose item no longer waits on them, as in Done.
-  function cardItem(origin        , get           = readAtom) {
+  function cardItem(origin        ) {
     const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
-    return get(queuesAtom).on_user.find((item) => item.id === card) ?? null;
+    return readAtom(queuesAtom).on_user.find((item) => item.id === card) ?? null;
   }
 
   // The obligation or subject stop the user is on, if any.
   function placeStop(
     { list, records, placeNames }       ,
     { node, place: here }        ,
-    get           = readAtom,
   ) {
     const item =
-      questionAsked(get, node) ??
+      questionAsked(readAtom, node) ??
       obligationHolding(
-        { all: records, placeNames, contexts: readObligations(get).contexts },
-        placeOf(get, here),
+        { all: records, placeNames, contexts: readObligations(readAtom).contexts },
+        placeOf(readAtom, here),
       );
     if (item)
       return (
@@ -670,7 +670,7 @@ export function createQueueWalk({
     return (
       list.findLast((stop) => {
         if (stop.kind !== "subject") return false;
-        const at = placeElement(get, placeKey(stop));
+        const at = placeElement(readAtom, placeKey(stop));
         return at && under(here, at);
       }) ?? null
     );
@@ -753,13 +753,15 @@ export function createQueueWalk({
   // Where the walk stands in the list, named by the list since it counts every kind.
   // The item the user stands on is in front of them and shows what it is, so the
   // position names neither it nor its kind, as an On Me card names no kind.
-  function position(
-    region                ,
-    get           = readAtom,
-  )                      {
-    const stops = stopsOf(region, get);
+  function position(region                )                      {
+    const stops = stopsOf(region);
     if (!stops.list.length) return null;
-    const current = currentLocationStop(stops, currentLocationOrigin(get), get);
+    const origin = currentLocationOrigin();
+    const current = currentLocationStop(stops, origin);
+    const onObligation =
+      Boolean(origin && obligationIn(readAtom, origin.node)) &&
+      (!region || Boolean(origin?.place && under(origin.place, region)));
+    if (!current && !onObligation && !walkCursorHolds("queue")) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -767,18 +769,14 @@ export function createQueueWalk({
       target: current?.key ?? null,
       position: index + 1,
       total: stops.list.length,
-      qualifier: qualifier(region, stops.list, get),
+      qualifier: qualifier(region, stops.list),
       marks: stops.marks,
-      has: (key) => stops.list.some((stop) => stop.key === key),
     };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
-  const qualifier = (
-    region                ,
-    list                      ,
-    get           = readAtom,
-  ) => (region && list.length < stopsOf(null, get).list.length ? WITHIN : QUALIFIER);
+  const qualifier = (region                , list                      ) =>
+    region && list.length < stopsOf(null).list.length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
   function walk(
@@ -822,7 +820,7 @@ export function createQueueWalk({
       arrive: arriveAt,
       position: {
         noun: null,
-        read: (get) => position(region, get),
+        read: () => position(region),
         qualifier: qualifier(region, list),
         press: region === null ? NEXT_ON_ME : null,
         jump: (index) => walk(1, region, undefined, null, index),
@@ -849,7 +847,7 @@ export function createQueueWalk({
       const landedOnOwn = position(null)?.target === key;
       const said =
         (landedOnOwn
-          ? beginWalk("queue", (get) => position(null, get), {
+          ? beginWalk("queue", () => position(null), {
               press: NEXT_ON_ME,
               jump: (index) => walk(1, null, undefined, null, index),
             })

@@ -70,16 +70,12 @@ import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
+import { repaint } from "../dom/repaint.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
-import {
-  beginWalk,
-  onWalkLeavingInput,
-  onWalkLocation,
-  walkPositionLabel,
-  type WalkReader,
-} from "./walk-position.js";
+import { beginWalk, walkPositionLabel } from "./walk-position.js";
+import type { WalkPosition } from "./walk-position.js";
 import {
   IDLE,
   beginStep,
@@ -316,8 +312,8 @@ let flightHandle: {
 // A selected tab enters its panel instead of being on an obligation it may hold. Each
 // names the element it was read from, `node`, and the thread the user is in, `thread`;
 // `place` is null for a thread with no place on the page.
-export function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
-  for (const { node, place, thread } of locations(get)) {
+export function currentLocationOrigin(): WalkOrigin | null {
+  for (const { node, place, thread } of locations()) {
     // A thread or an obligation with no page place, such as a general thread open in the
     // panel or a to-do on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
@@ -342,12 +338,12 @@ export function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | nu
 // from the id the hold read with it. That id names only a thread drawn in Leaf's chrome
 // (`readPlace`, history.js), so a node still alive, as on a seat in the page's flow,
 // names its own.
-function* locations(get: AtomRead = readAtom): Generator<{
+function* locations(): Generator<{
   node: Element | null;
   place: Element | null;
   thread: string | null;
 }> {
-  const at = focused(get);
+  const at = focused(readAtom);
   const caret = userCaret()?.element;
   for (const node of [
     at === document.body ? null : at,
@@ -356,7 +352,7 @@ function* locations(get: AtomRead = readAtom): Generator<{
     if (node)
       yield {
         node,
-        place: placeOf(get, node),
+        place: placeOf(readAtom, node),
         thread: threadOf(node),
       };
   const held = heldPlace();
@@ -398,12 +394,11 @@ onLetGo((node) => {
     });
   }
 });
-onCurrentLocation((node, cause, left) => {
+onCurrentLocation((node) => {
   const hasTarget = Boolean(
     node && (placeOf(readAtom, node) || closestAcross(node, PLACELESS)),
   );
   cursor = onLocationEvent(cursor, hasTarget);
-  if (cause !== "drop" && cursor.tag !== "stepping") onWalkLocation(node, left);
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
@@ -420,17 +415,33 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     flightHandle.keys.some((key) => answers(key, event))
       ? cursor.walk
       : null;
-  const leavingPage = LEAVING.has(event.type) && !inChrome(eventSource(event));
-  const scrollKey = scrollsFor(event);
+  const wasParked = cursor.tag === "parked";
   cursor = onInputEvent(cursor, {
-    leavingPage,
-    scrollKey,
+    leavingPage: LEAVING.has(event.type) && !inChrome(eventSource(event)),
+    scrollKey: scrollsFor(event),
     modifier,
     keepsWalk,
   });
   if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
-  if (leavingPage || scrollKey) onWalkLeavingInput();
+  if (wasParked && cursor.tag !== "parked") repaint();
 });
+
+const parkedTarget = () =>
+  readParked(cursor, {
+    isPlaceVisible: (ref) => {
+      const place = ref.deref();
+      return Boolean(place?.isConnected && seenAhead(place));
+    },
+    currentScrollChoice: scrollChoices(),
+  });
+
+/** Whether `walk` is still mid-step or the user is parked on the page after letting go of
+ *  a stop (`walk-cursor.js`), so the walk's pips stay standing until they move on. */
+export function walkCursorHolds(walk: WalkId) {
+  if (cursor.tag === "stepping" && cursor.walk === walk) return true;
+  const at = focused(readAtom);
+  return (!at || at === document.body) && parkedTarget() !== null;
+}
 
 // Where a walk starts: the user's current location, else what they let go of while they
 // still see it (or before they choose a scroll for a placeless thread), else what the
@@ -441,13 +452,7 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
 export function walkOrigin(): WalkOrigin {
   const here = currentLocationOrigin();
   if (here) return here;
-  const parked = readParked(cursor, {
-    isPlaceVisible: (ref) => {
-      const place = ref.deref();
-      return Boolean(place?.isConnected && seenAhead(place));
-    },
-    currentScrollChoice: scrollChoices(),
-  });
+  const parked = parkedTarget();
   if (parked) {
     if (parked.kind === "placed") {
       const place = parked.place.deref();
@@ -509,12 +514,11 @@ export function stepWalk<T, K = unknown>({
   arrive: (stop: T) => boolean | Promise<boolean | undefined>;
   position: {
     noun: string | null;
-    read: WalkReader;
+    read: () => WalkPosition | null;
     about?: string | null;
     qualifier?: string;
     press?: FieldPress | null;
     jump?: ((index: number) => unknown) | null;
-    atRest?: boolean;
   };
   onLanded?: (closeLeft: readonly K[]) => void;
   onWrap?: () => void;
@@ -556,7 +560,6 @@ export function stepWalk<T, K = unknown>({
         about: position.about ?? null,
         press: position.press ?? null,
         jump: position.jump ?? null,
-        atRest: position.atRest,
       }) ??
         walkPositionLabel(
           position.noun,

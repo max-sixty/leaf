@@ -57,6 +57,7 @@ import {
   heldPagePlace,
   placeOf,
   stepFrom,
+  walkCursorHolds,
   type WalkOrigin,
 } from "../records/current-target.js";
 import { focused } from "../dom/focus.js";
@@ -188,12 +189,8 @@ const walkStops = (get: AtomRead = readAtom): Stops => get(threadWalkStopsAtom);
 // thread, not on it (records/current-target.js, `walkOrigin`). A comment's is the one whose
 // box the user stands on (records/draft-editors.js, `standsOnDraft`), as the walk's arrival leaves
 // them; in its editor, a walk key is a letter of the comment.
-function currentStop(
-  { keys, drafts, state }: Stops,
-  origin: WalkOrigin | null,
-  get: AtomRead = readAtom,
-) {
-  for (const context of drafts.keys()) if (standsOnDraft(context, get)) return context;
+function currentStop({ keys, drafts, state }: Stops, origin: WalkOrigin | null) {
+  for (const context of drafts.keys()) if (standsOnDraft(context)) return context;
   if (origin?.kind !== "current-location") return null;
   const key = origin.thread ? threadNamed(origin.thread, state)?.key : null;
   return key != null && keys.includes(key) ? key : null;
@@ -272,11 +269,12 @@ function stepThread(
   const target = targetIndex !== undefined ? keys[targetIndex] : undefined;
   if (targetIndex !== undefined && target === undefined) return;
   const { noun, qualifier } = listNames(stops);
-  const position = (get: AtomRead): WalkPosition | null => {
-    const now = walkStops(get);
+  const position = (): WalkPosition | null => {
+    const now = walkStops();
     if (!now.keys.length) return null;
+    const current = currentStop(now, currentLocationOrigin());
+    if (!current && !walkCursorHolds("thread")) return null;
     const names = listNames(now);
-    const current = currentStop(now, currentLocationOrigin(get), get);
     const index = current ? now.keys.indexOf(current) : -1;
     return {
       target: current,
@@ -285,7 +283,6 @@ function stepThread(
       noun: names.noun,
       qualifier: names.qualifier,
       marks: now.marks,
-      has: (key) => now.keys.includes(key as string),
     };
   };
   return stepWalk({

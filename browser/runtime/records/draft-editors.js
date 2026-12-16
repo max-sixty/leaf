@@ -310,9 +310,9 @@ export function registerDraftHost(prefix        , host           ) {
 // (`showDraft`), rather than in its editor: only a draft whose host declares a destination
 // with a `frame` has such a box. The walk puts the box away once it has taken the
 // user on to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
-export function standsOnDraft(ctx        , get           = readAtom) {
+export function standsOnDraft(ctx        ) {
   const frame = findDraftHost(ctx)?.destination?.(ctx)?.frame?.();
-  return Boolean(frame) && focused(get) === frame;
+  return Boolean(frame) && focused(readAtom) === frame;
 }
 export const closeDraft = (ctx        ) =>
   findDraftHost(ctx)?.destination?.(ctx)?.close?.();

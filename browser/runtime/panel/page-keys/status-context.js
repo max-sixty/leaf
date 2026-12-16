@@ -11,50 +11,46 @@
  * register. A walk's reading
  * also names the stop it stands on (`target`, its owner's key), so a list that shows
  * the walk's items, as On Me does, can mark the one the walk is at. */
-import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
 import { getService } from "../../base/document-context.js";
-import {
-  refreshWalk,
-  sameWalk,
-  walkPositionAtom,
-
-} from "../../records/walk-position.js";
+import { walkPosition } from "../../records/walk-position.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 
 
 
-
-
-
-
-const EMPTY_FRAME               = Object.freeze({ goTo: null, stance: null });
-
-const sameFrame = (a              , b              ) =>
-  a.goTo === b.goTo && a.stance === b.stance;
+const EMPTY                = Object.freeze({ goTo: null, walk: null, stance: null });
 
 const same = (a               , b               ) =>
-  a.goTo === b.goTo && a.stance === b.stance && sameWalk(a.walk, b.walk);
+  a.goTo === b.goTo &&
+  a.stance === b.stance &&
+  a.walk?.kind === b.walk?.kind &&
+  a.walk?.text === b.walk?.text &&
+  a.walk?.target === b.walk?.target &&
+  // The marks compared by value, so news on a stop, or the agent starting or ending its
+  // work there, redraws the walk's pips while the user stays at one stop.
+  Equal.equals(a.walk?.marks ?? null, b.walk?.marks ?? null) &&
+  a.walk?.press === b.walk?.press &&
+  a.walk?.jump === b.walk?.jump &&
+  a.walk?.stance === b.walk?.stance;
 
-const frame = createStateAtom              (EMPTY_FRAME, { equals: sameFrame });
-export const statusContextAtom                           = Atom.make(
-  (get)                => {
-    const { goTo, stance } = get(frame.atom);
-    const walk = get(walkPositionAtom);
-    return Object.freeze({ goTo, walk, stance });
-  },
-).pipe(Atom.withEquality(same));
-
+const context = createStateAtom               (EMPTY, { equals: same });
+export const statusContextAtom = context.atom;
 /** The words of the stance the user is in, or null where none stands. */
 export const stanceSays = (get          ) =>
   keyReading(get)?.reading.stance?.says ?? null;
 
 /** Read the context again, `goToStatus` the Go-to sequence's word or null. */
 export function paintStatusContext(goToStatus                     ) {
-  refreshWalk();
+  const position = walkPosition();
   const goTo = goToStatus();
+  const next                = Object.freeze({
+    goTo,
+    walk: position ? Object.freeze(position) : null,
+    stance: stanceSays(readAtom),
+  });
   getService(Notifications).setNoticeContext(Boolean(goTo));
-  frame.set(Object.freeze({ goTo, stance: stanceSays(readAtom) }));
+  context.set(next);
 }

@@ -16,33 +16,30 @@
    of 14": the panel stands apart from the list, beside words of the page's own such as
    "1 of 31 pages real", so a bare "2 of 14" doesn't say what it counts.
 
-   A walk of Leaf's own gives a reactive reader of its live position (`beginWalk`), which
-   stays authoritative as its list changes and follows the user across any stop of the
-   same walk. A settled focus move onto nothing in the walk (`onWalkLocation`, driven by
-   `records/current-target.ts`'s `onCurrentLocation`) retires it, except when a chrome
-   stop that just left the list closes onto the page (such as resolving a sole-thread card
-   or a panel thread) or when the walk stays standing at rest (Comparison mode). While
-   standing off any stop after resolving a thread or answering an obligation, clicking,
-   wheeling, touching, or scrolling the page retires the walk (`onWalkLeavingInput`).
+   A walk of Leaf's own gives a reader of its live position (`beginWalk`), which stays
+   authoritative as its list changes and follows the user across stops of the same walk,
+   retiring once the reader returns null (the user left the walk, or its list emptied).
+   So the walk stands where it landed after its step's moment, as On Me's ring and the
+   place before an open thread's Reply show.
 
-   Every walk draws its stops as pips at the start of the panel's fields — both the page
-   field and an open thread's reply field — for as long as it stands (`walkStops`;
-   panel/field-controller.ts, `fieldReading`), in place of its position's words, which
-   name the pips for a listener: each stop marked by its standing where the walk's stops
-   have one, as the thread walk's and On Me's do, and plain where they don't, as a
-   comparison's changes, a search's matches and a widget's stops are. The user asked that
-   every walk show its place this one way. After them the field says what it would without
-   the walk, so the pips lead the field, still, while the user steps and while notices
-   pass, and leave it to the status once the user leaves the walk. They lead only a field
-   at rest: a field the user writes in says where the words go, and the pips leave it
-   meanwhile (records/comment-field.js), though the walk goes on standing at the stop the
-   user came to the panel from. The folded leaf's peek still says the position for its
-   step's moment. The user chose this for the thread walk, in a playground of where the
-   pips stand, how long, and whether `t` enters a mode, over pips after the list's name,
-   which move with the words before them; pips beside the walk's press, which keep the
-   status in view; standing for the step's moment, which swaps the pips for the status
-   four seconds after each step; and a Threads mode, which would stop writing in the field
-   and end at each reply (dom/page-modes.js).
+   Every walk draws its stops as pips at the start of the panel's fields for as long as
+   it stands (`walkStops`; panel/field-controller.ts, `fieldReading`), in
+   place of its position's words, which name the pips for a listener: each stop marked
+   by its standing where the walk's stops have one, as the thread walk's and On Me's do,
+   and plain where they don't, as a comparison's changes, a search's matches and a
+   widget's stops are. The user asked that every walk show its place this one way.
+   After them the field says what it would without the walk, so the pips lead the
+   field, still, while the user steps and while notices pass, and leave it to the status
+   once the user leaves the walk. They lead only a field at rest: a field the user writes in says where the
+   words go, and the pips leave it meanwhile (records/comment-field.js), though the
+   walk goes on standing at the stop the user came to the panel from. The folded leaf's
+   peek still says the position for its step's moment. The user chose this for the
+   thread walk, in a playground of where the pips stand, how long, and whether `t`
+   enters a mode, over pips after the list's name, which move with the words before
+   them; pips beside the walk's press, which keep the status in view; standing for the
+   step's moment, which swaps the pips for the status four seconds after each step; and
+   a Threads mode, which would stop writing in the field and end at each reply
+   (dom/page-modes.js).
 
    A package widget's walk says each step's place by applying the walk-stop part
    (`WalkStop`) to the stop the step landed on, with the place as its args, so a widget
@@ -69,7 +66,6 @@ import {
   Atom,
   Component,
   Effect,
-  Equal,
   Html,
   ListNavigation,
   Mount,
@@ -97,8 +93,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { inChrome } from "../base/ui-marks.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
@@ -133,50 +128,26 @@ export type WalkPosition = {
   noun?: string | null | undefined;
   /** each stop's mark, in the list's order, where its stops have a standing */
   marks?: readonly StopMark[] | undefined;
-  /** Whether `target` is still a stop of this walk's list. */
-  has?: ((target: unknown) => boolean) | undefined;
 };
-export type WalkReader = (get: AtomRead) => WalkPosition | null;
 type WalkEnds = readonly (Element | null | undefined)[];
 type WalkFacts = {
   list?: (() => WalkEnds) | null;
   about?: string | null;
   press?: FieldPress | null;
   jump?: ((index: number) => unknown) | null;
-  /** Keep the walk standing at rest off any stop (such as Comparison mode). */
-  atRest?: boolean | undefined;
 };
-type WalkSession = {
-  readonly key: string;
-  readonly read: WalkReader;
-  readonly about: string | null;
-  readonly press: FieldPress | null;
-  readonly jump: ((index: number) => unknown) | null;
-  // The way out of the stance the walk began in, which names it.
-  readonly stance: string | null;
-  readonly atRest: boolean;
-};
-export type WalkReading = Readonly<{
-  kind: string;
-  target: unknown;
-  position: number;
-  total: number;
-  text: string;
-  place: string;
-  marks: readonly StopMark[] | null;
+type Walking = {
+  key: string;
+  read: () => WalkPosition | null;
   about: string | null;
   press: FieldPress | null;
   jump: ((index: number) => unknown) | null;
+  // The way out of the stance the walk began in, which names it.
   stance: string | null;
-}>;
+};
+let walking: Walking | null = null;
 // The key of a walk a widget said, by applying `WalkStop`.
 const SAID = "said";
-const activeSession = createStateAtom<WalkSession | null>(null);
-// The stop the active walk last stood on, read only by `onWalkLocation` (nothing derives
-// from it, so keeping it outside the atom keeps `WalkSession` immutable).
-let stoodStop: unknown = null;
-// Tick for non-reactive walk readers (native selection, dialog closures).
-const walkCheck = createStateAtom(0);
 
 // "Thread 2 of 5"; for a walk over several kinds, which names its list in the
 // qualifier, "2 of 5 waiting on me"; before stepping (`position <= 0`), "2 changes since v1".
@@ -365,33 +336,15 @@ export const walkStops = (walk: {
     ...(walk.jump ? { interactive: true } : {}),
   });
 
-/** Value equality for walk readings, so unchanged refreshes and repaints trigger no
- *  downstream recomputation. */
-export const sameWalk = (a: WalkReading | null, b: WalkReading | null) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.kind === b.kind &&
-    a.target === b.target &&
-    a.position === b.position &&
-    a.total === b.total &&
-    a.text === b.text &&
-    a.place === b.place &&
-    a.about === b.about &&
-    Equal.equals(a.marks, b.marks) &&
-    a.press === b.press &&
-    a.jump === b.jump &&
-    a.stance === b.stance);
-
-/** Reactive reading of the active walk's live position, or null when no walk stands. */
-export const walkPositionAtom: Atom.Atom<WalkReading | null> = Atom.make((get) => {
-  get(walkCheck.atom);
-  const session = get(activeSession.atom);
-  if (!session) return null;
-  const position = session.read(get);
-  if (!position || position.total <= 0) return null;
-  return Object.freeze({
-    kind: session.key,
+export function walkPosition() {
+  if (!walking) return null;
+  const position = walking.read();
+  if (!position || position.total <= 0) {
+    walking = null;
+    return null;
+  }
+  return {
+    kind: walking.key,
     target: position.target,
     position: position.position,
     total: position.total,
@@ -403,80 +356,24 @@ export const walkPositionAtom: Atom.Atom<WalkReading | null> = Atom.make((get) =
     ),
     place: walkPositionLabel(null, position.position, position.total),
     marks: position.marks ?? null,
-    about: session.about,
-    press: session.press,
-    jump: session.jump,
-    stance: session.stance,
-  });
-}).pipe(Atom.withEquality(sameWalk));
-
-/** Current snapshot of the active walk reading. */
-export const walkPosition = (): WalkReading | null => readAtom(walkPositionAtom);
+    about: walking.about,
+    press: walking.press,
+    jump: walking.jump,
+    stance: walking.stance,
+  };
+}
 
 /** Retire whichever walk currently stands, if any. */
 export function retireWalk() {
-  stoodStop = null;
-  activeSession.set(null);
-}
-
-/** Reconcile the active walk after a settled focus move (`onCurrentLocation` with
- *  `cause !== "drop"` while no walk step is in flight). */
-export function onWalkLocation(node: Element | null, left: Element | null) {
-  const session = activeSession.peek();
-  if (!session || session.key === SAID) return;
-  const reading = session.read(readAtom);
-  if (reading && reading.position > 0) {
-    stoodStop = reading.target;
-    return;
-  }
-  if (!reading || reading.total <= 0) {
-    retireWalk();
-    return;
-  }
-  if (session.atRest) return;
-  // A settled chrome stop closing onto the page (such as `r` resolving a sole-thread card
-  // or panel thread) keeps remaining stops standing at rest until the next move or
-  // leaving input; leaving a stop still in the list (such as Escape) retires the walk.
-  if (
-    node === null &&
-    left !== null &&
-    (inChrome(left) || !left.isConnected) &&
-    stoodStop !== null &&
-    reading.has &&
-    !reading.has(stoodStop)
-  ) {
-    stoodStop = null;
-    return;
-  }
-  retireWalk();
-}
-
-/** Retire a non-`atRest` walk standing off any stop (at rest after resolving a thread or
- *  answering an obligation) when the user clicks, wheels, touches, or scrolls the page. */
-export function onWalkLeavingInput() {
-  const session = activeSession.peek();
-  if (!session || session.key === SAID || session.atRest) return;
-  const reading = session.read(readAtom);
-  if (!reading || reading.position <= 0) retireWalk();
-}
-
-/** Re-evaluate a non-reactive walk reader (native selection, dialog closures) when an
- *  active walk stands, retiring one whose list has emptied or closed. */
-export function refreshWalk() {
-  const session = activeSession.peek();
-  if (!session) return;
-  if (session.key !== SAID && !session.read(readAtom)) {
-    retireWalk();
-    return;
-  }
-  walkCheck.set(walkCheck.peek() + 1);
-}
-
-// Have the panel stop saying `session`, where it still does.
-function endWalk(session: WalkSession) {
-  if (activeSession.peek() !== session) return;
-  retireWalk();
+  if (!walking) return;
+  walking = null;
   repaint();
+}
+
+// Have the panel stop saying `walk`, where it still does.
+function endWalk(walk: Walking) {
+  if (walking !== walk) return;
+  retireWalk();
 }
 
 // A step's walk takes the panel's seat for a notice's moment (transport/notifications.js,
@@ -489,17 +386,11 @@ function endWalk(session: WalkSession) {
 // at the step, before a landing that scrolls, so a list running past the window's edge
 // says its place even where the landing brings the rest into view, and by each end's
 // own box, since whether the user sees it doesn't hang on the room its ring would take.
-function stepTo(
-  session: WalkSession,
-  initialStop: unknown,
-  ends: WalkEnds | null | undefined,
-) {
-  const current = activeSession.peek();
-  if (current?.key === SAID) endWalk(current);
+function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
+  if (walking?.key === SAID) endWalk(walking);
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
-  stoodStop = initialStop;
-  activeSession.set(session);
+  walking = walk;
   const notifications = getService(Notifications);
   notifications.answerStep();
   notifications.gesture("walk");
@@ -523,17 +414,11 @@ function stepTo(
 // (panel/field-readings.ts).
 export function beginWalk(
   key: string,
-  read: WalkReader,
-  {
-    list = null,
-    about = null,
-    press = null,
-    jump = null,
-    atRest = false,
-  }: WalkFacts = {},
+  read: () => WalkPosition | null,
+  { list = null, about = null, press = null, jump = null }: WalkFacts = {},
 ) {
-  const position = read(readAtom);
-  if (!position || position.total <= 0 || (!atRest && position.position <= 0)) {
+  const position = read();
+  if (!position || position.total <= 0) {
     retireWalk();
     return null;
   }
@@ -545,9 +430,7 @@ export function beginWalk(
       press,
       jump,
       stance: keyReading(readAtom)?.reading.stance?.exit.command ?? null,
-      atRest,
     },
-    position.position > 0 ? position.target : null,
     list?.(),
   );
   return walkPositionLabel(
@@ -606,45 +489,41 @@ export const WalkStop = Mount.make(
     // step, as a list that changed under it, follow a place that stands and say nothing
     // once it has ended.
     let named: WalkPlace | null = null;
-    let said: { walk: WalkSession; held: boolean } | null = null;
+    let said: { walk: Walking; held: boolean } | null = null;
     const end = () => {
       const ended = said;
       if (!ended) return;
       said = null;
       endWalk(ended.walk);
     };
-    const reading: WalkReader = (get) => {
-      if (!said) return null;
-      const place = get(standingPlace);
-      if (!place || place !== named) return null;
-      return {
+    const reading = () =>
+      said &&
+      named && {
         target: node,
-        position: place.position,
-        total: place.total,
-        noun: place.noun,
+        position: named.position,
+        total: named.total,
+        noun: named.noun,
         qualifier: "",
       };
-    };
     const stand = (place: WalkPlace) => {
       const stepped = named?.step === place.step;
       named = place;
       registry.set(standingPlace, place);
       if (stepped) {
-        if (said && activeSession.peek() === said.walk) repaint();
+        if (said && walking === said.walk) repaint();
         return;
       }
       end();
-      const walk: WalkSession = {
+      const walk: Walking = {
         key: SAID,
         read: reading,
         about: null,
         press: null,
         jump: null,
         stance: null,
-        atRest: false,
       };
       said = { walk, held: currentLocationIn(readAtom, node) };
-      stepTo(walk, node, endsOf(node, place.list));
+      stepTo(walk, endsOf(node, place.list));
     };
     // Focus leaving a stop that has held it is the user leaving the place said there.
     // A widget may apply the part before it moves focus to the stop, so the stop counts
@@ -723,7 +602,7 @@ export function landOn(
   }: {
     id: string;
     noun: string;
-    position: WalkReader;
+    position: () => ReturnType<typeof listWalkPosition>;
     list: () => WalkEnds;
     landed?: ((row: HTMLElement) => void) | undefined;
     scroll?: boolean;
@@ -734,8 +613,8 @@ export function landOn(
   if (scroll) scrollIntoView(row, { block: "nearest" });
   beginWalk(
     id,
-    (get) => {
-      const at = position(get);
+    () => {
+      const at = position();
       return at ? { ...at, noun: at.noun ?? noun } : null;
     },
     { list },
@@ -783,7 +662,7 @@ export function rowWalk({
   id,
   noun,
   rows,
-  position = (get: AtomRead = readAtom) => listWalkPosition(rows(), focused(get)),
+  position = () => listWalkPosition(rows(), focused(readAtom)),
   from = () => focused(readAtom),
   landed,
   scroll = true,
@@ -791,7 +670,7 @@ export function rowWalk({
   id: string;
   noun: string;
   rows: () => HTMLElement[];
-  position?: WalkReader;
+  position?: () => ReturnType<typeof listWalkPosition>;
   from?: () => Element | null;
   landed?: (row: HTMLElement) => void;
   scroll?: boolean;

@@ -83,7 +83,6 @@ import { coarsePointer } from "../base/pointer.js";
 import {
   landOn,
   listWalkPosition,
-  refreshWalk,
   walkKeys,
   walkTarget,
 } from "../records/walk-position.js";
@@ -718,7 +717,6 @@ const Walk = Mount.make(
       yield* Stream.runForEach(changes, (next) =>
         Effect.gen(function* () {
           latest = next;
-          refreshWalk();
           const { walk, stops } = next;
           if (!walk || walk.step === landed) return;
           landed = walk.step;
@@ -728,7 +726,11 @@ const Walk = Mount.make(
             landOn(at, {
               id: "map",
               noun: "Entry",
-              position: (get) => listWalkPosition(latest.stops, get(focusedRowAtom)),
+              position: () =>
+                listWalkPosition(
+                  latest.stops,
+                  documentRuntime.registry.get(focusedRowAtom),
+                ),
               list: () => ends,
             });
         }),

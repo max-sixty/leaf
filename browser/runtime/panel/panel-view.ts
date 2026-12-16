@@ -1680,10 +1680,7 @@ const LeafSays = Html.component({
 const threadStop = (stage: PanelStageProps, key: string): string | null => {
   const { body } = stage;
   if (body.kind === "threads")
-    return threadsWalkStops(body.props).stops.includes(key) ||
-      threadsSearchStops(body.props).includes(key)
-      ? key
-      : null;
+    return threadsWalkStops(body.props).stops.includes(key) ? key : null;
   if (body.kind !== "queue" || body.props.kind !== "list") return null;
   for (const group of body.props.groups)
     for (const item of group.items)
@@ -1749,14 +1746,7 @@ const ReturnTo = Command.make(
         Effect.map(refs.lookup(ref), Option.getOrNull);
       const view = yield* found(ViewRef);
       const row = rowKey === null ? null : yield* found(PanelRowAnyRef.at(rowKey));
-      const at =
-        to === "search"
-          ? yield* found(SearchRef)
-          : to === "view"
-            ? view
-            : to === ""
-              ? null
-              : row;
+      const at = to === "search" ? yield* found(SearchRef) : to === "view" ? view : row;
       if (at) focusDestination(at, "return");
       if (!view) return Component.noop;
       const stoodRow = stood === null ? null : yield* found(PanelRowAnyRef.at(stood));
@@ -1815,12 +1805,11 @@ const returned = (
     stood ??
     (back.left !== null ? rowStop(stage, rovingKeys, back.left) : null) ??
     (entry.stood !== null ? threadStop(stage, entry.stood) : null);
-  const placed = back.left !== null || back.row !== null || back.scroll !== null;
   const to = isListSearch(searchMode)
     ? entry.coarse
       ? "view"
       : "search"
-    : (row ?? (placed ? "view" : ""));
+    : (row ?? "view");
   return ReturnTo.make({ to, stood, row, rowTop: back.rowTop, scroll: back.scroll });
 };
 

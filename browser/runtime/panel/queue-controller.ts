@@ -1114,7 +1114,7 @@ export function createQueueController({
   // (records/thread/messages.js): On <agent> opens at the to-do's row with its card
   // open, which says what the agent is doing about it and where it stands among the
   // rest. The keys land on the row's line, as `g M` lands on a list's first row; a
-  // pointer leaves focus on the view (`focusView`), and the card stands in view either
+  // pointer leaves focus on the view (panel-view.js, `TodoShown`), and the card stands in view either
   // way (`fitOpened`). Only the List layout draws rows, so the press turns a Summary to
   // it, as its chooser would, and the chooser turns it back.
   function showTodo(todo: string) {

@@ -1056,7 +1056,6 @@ export function createFloatingPanel({
   //   assistive tech alone, as On's tabs do.
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
-  // - `at`: the row a list opens at (`focusView`).
   // - `listed`: whether what it lists has arrived with the page's state. Until then it
   //   fits what it shows without holding that height (`holdRoom`), so the rows that
   //   arrive, after a wait or a failed read and its retry, set the height it holds.
@@ -1792,7 +1791,7 @@ export function createFloatingPanel({
   // open their view over the fold. Menu opens into its combobox search on desktop
   // (where empty ← and → turn the other tabs, and ↑ and ↓ pick a row without leaving
   // the field), and a finger reads the menu first, as it reads a thread before the
-  // keyboard rises (`focusView`).
+  // keyboard rises (panel-view.js, `entered`).
   function pressLeaf() {
     if (isFolded()) {
       const opensYou =
@@ -1967,8 +1966,8 @@ export function createFloatingPanel({
   }
   // A thread the panel's own act opens here, as a page comment's send starts one or a
   // live sample's host shows one: the opening records it in the primary, the view draws
-  // it (`createPanelStore`), and the user lands in it as in any view the panel opens
-  // (`focusView`).
+  // it (`createPanelStore`), and the user lands in it once the reader has drawn it
+  // (`focusThread`).
   function showThread(
     key        ,
     { part, focus = true }                                               ,

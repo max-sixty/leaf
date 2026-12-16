@@ -516,5 +516,5 @@ def test_a_timeline_s_unavailable_arrow_reaches_no_command_around_it(browser, se
     page.evaluate(NEXT_FRAME)
     assert page.evaluate(
         """() => [...document.querySelectorAll('#deck > section')]
-          .filter((card) => card.matches('[data-lf-view]:not([hidden], [data-lf-deck-leaving])')).map((card) => card.id)"""
+          .filter((card) => card.matches('[data-lf-view]:not([hidden])')).map((card) => card.id)"""
     ) == ["card-one"]

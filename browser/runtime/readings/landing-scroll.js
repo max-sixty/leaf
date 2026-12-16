@@ -33,9 +33,11 @@
  * the least extent, on each axis, of the window and of every landing band clipping it
  * there, less the clearance each region the landing moves leaves at its top, and the
  * destination's own at its foot: what a landing can show of it at once. `fitsWhole`
- * compares it with that room. Where a landing would leave a destination (`landedBox`)
- * is read by the same arithmetic, so a surface that would stand over it there can give
- * way first (panel/panel-keyboard-controller.ts, `clearFor`).
+ * compares it with that room, and `fitsRun` checks whether the vertical run from a
+ * start element's top to a later element's foot fits its room. Where a landing would
+ * leave a destination (`landedBox`) is read by the same arithmetic, so a surface that
+ * would stand over it there can give way first (panel/panel-keyboard-controller.ts,
+ * `clearFor`).
  *
  * Every nearest landing first asks whether the destination is already shown
  * (`alreadyShown`), so one that follows the user, a Tab's arrival, entering a reply or
@@ -287,7 +289,7 @@ function topMargin(
 // `scrollIntoReadingBand` reads it. With `until`, the height is the room for the run
 // from `where`'s top to `until`'s foot, which is what a landing at `where`'s start
 // promises of a later node; only the boxes holding the whole run bound it.
-export const landingRoom = (where             , until          ) =>
+const landingRoom = (where             , until          ) =>
   roomAround(shownFor(where), where, until);
 
 // The same room for `where` shown as `shown`, the box it or its ring stands in. The
@@ -336,6 +338,21 @@ export function fitsWhole(where             ) {
   const box = destinationBox(where);
   const room = landingRoom(where);
   return box.height <= room.height && box.width <= room.width;
+}
+
+// Whether landing at `start`'s top keeps the vertical run down to `end`'s foot inside
+// `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
+// `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the
+// document's origin) with `start` at or above `end`.
+export function fitsRun(start         , end         ) {
+  const from = placeBox(start);
+  const to = placeBox(end);
+  return (
+    from.height > 0 &&
+    to.height > 0 &&
+    from.top <= to.top &&
+    to.bottom - from.top <= landingRoom(start, end).height
+  );
 }
 
 // `where`'s box (`destinationBox`) out to its margins, the ring's room. A negative

@@ -1022,13 +1022,13 @@ export function createVersionContinuity({
     // disclosure over it, or declares a strip that covers it, and before presentation
     // adds controls above it; so the arrival lands it again at each step that changes
     // the page's geometry: once widgets upgrade, before the first state read, once
-    // the page presents, and after declared deferred arrivals settle. Each landing is
-    // the browser's own rule (`scrollToFragment`), the target's start at its scroller's
-    // landing edge, taken in the geometry of that step, so a target nothing moved stays
-    // where it is. The fragment is read before widgets upgrade, since the page's open
-    // view is then named in the URL (records/views.js, as a root tab set's open panel), and that
-    // is display state, not a destination. A reload or history traversal returns to its
-    // entry's record instead (records/history.js), and input during the arrival ends it. However
+    // the page presents, and after declared deferred arrivals settle. Each landing uses
+    // `scrollToFragment` — the target's start at its scroller's landing edge, or an
+    // earlier visible `aria-details` subject's start when both fit the band — taken in the
+    // geometry of that step, so an already-aligned target stays where it is. The fragment
+    // is read before widgets upgrade, since the page's open view is then named in the URL
+    // (records/views.js, as a root tab set's open panel), and that is display state, not a
+    // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. However
     // the page arrived, a URL naming a widget's key asks the widget to draw the key's
     // part (`revealAddressed`) where the page doesn't show it once widgets upgrade
     // (anchor-travel.js, `fragmentShown`), so the widget shows the state the URL names:

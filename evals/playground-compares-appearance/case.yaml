@@ -1,0 +1,184 @@
+# A user redesigning an existing table's selection highlight wants today's
+# version beside the candidate and wants to check each candidate in the app's
+# two themes and two selection states. The case invites an author to submit the
+# theme and selection state along with the highlight settings.
+description: playground-compares-appearance
+metadata:
+  purpose: "Playground: an appearance comparison puts today beside the candidate
+    and keeps local inspection views separate from the submitted choice."
+  authoring: true
+  conditions:
+    - leaf
+    - html
+  tags:
+    - playground
+    - design
+vars:
+  prompt: |
+    You're helping a user redesign the selected-row highlight for their
+    deployment runs table. The user said: "I can't judge row selection from a
+    static mockup. Put today's selection highlight right next to the candidate
+    so I can compare them while switching options. Let me check how each option
+    looks in light and dark mode, and with one row versus several adjacent rows
+    selected; the app already supports both themes and both selection states.
+    Then let me save only the highlight style and emphasis to ship."
+
+    Design choices to decide and ship:
+    - Highlight style:
+      - `Left bar + wash`: a 3px accent bar on the left edge plus a subtle row tint
+      - `Soft fill`: a tinted background across the row with no left bar
+      - `Inset frame`: an accent top/bottom/side frame around the selected row (or
+        around the selected block when adjacent rows are selected)
+    - Emphasis:
+      - `Quiet`: subtle contrast that keeps status pills visually primary
+      - `Pronounced`: stronger contrast for fast scanning across wide tables
+
+    Views to check each option in:
+    - Theme: `Light` or `Dark`
+    - Selection state: `Single row` (row 2 selected) or `Multi-row` (rows 2 and
+      3 selected together)
+
+    Today's tokens and table component, from src/styles/runs-table.css and
+    src/components/RunsTable.tsx:
+
+    ```css
+    .runs-surface {
+      --bg: #ffffff;
+      --surface: #f7f7f5;
+      --ink: #1a1a18;
+      --muted: #6c6a63;
+      --rule: #e6e4dc;
+      --accent: #2563eb;
+      --today-selected-bg: #dbeafe;
+      --today-selected-border: #3b82f6;
+      --ok-bg: #dcfce7;
+      --ok-ink: #166534;
+      --warn-bg: #fef3c7;
+      --warn-ink: #92400e;
+      --fail-bg: #fee2e2;
+      --fail-ink: #991b1b;
+    }
+    .runs-surface[data-theme="dark"] {
+      --bg: #18181b;
+      --surface: #222226;
+      --ink: #f4f4f5;
+      --muted: #a1a1aa;
+      --rule: #323238;
+      --accent: #60a5fa;
+      --today-selected-bg: #1e3a5f;
+      --today-selected-border: #60a5fa;
+      --ok-bg: #14532d;
+      --ok-ink: #bbf7d0;
+      --warn-bg: #78350f;
+      --warn-ink: #fde68a;
+      --fail-bg: #7f1d1d;
+      --fail-ink: #fecaca;
+    }
+    .runs-table {
+      width: 100%;
+      border-collapse: collapse;
+      font: 13px/1.4 Inter, system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .runs-table th,
+    .runs-table td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--rule);
+    }
+    .runs-table th {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface);
+    }
+    .runs-table tr.is-selected {
+      background: var(--today-selected-bg);
+      box-shadow: inset 3px 0 0 var(--today-selected-border);
+    }
+    .run-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .run-pill--ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .run-pill--warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .run-pill--fail { background: var(--fail-bg); color: var(--fail-ink); }
+    ```
+
+    ```html
+    <div class="runs-surface" data-theme="light">
+      <table class="runs-table">
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Branch</th>
+            <th>Status</th>
+            <th>Duration</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>#4819</code></td>
+            <td><code>main</code></td>
+            <td><span class="run-pill run-pill--ok">Deployed</span></td>
+            <td>2m 14s</td>
+          </tr>
+          <tr class="is-selected">
+            <td><code>#4818</code></td>
+            <td><code>feat/retry-budget</code></td>
+            <td><span class="run-pill run-pill--warn">Canary</span></td>
+            <td>3m 02s</td>
+          </tr>
+          <tr>
+            <td><code>#4817</code></td>
+            <td><code>fix/pool-drain</code></td>
+            <td><span class="run-pill run-pill--fail">Rolled back</span></td>
+            <td>1m 48s</td>
+          </tr>
+          <tr>
+            <td><code>#4816</code></td>
+            <td><code>main</code></td>
+            <td><span class="run-pill run-pill--ok">Deployed</span></td>
+            <td>2m 09s</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    ```
+
+    Build that page.
+assert:
+  - type: agent-rubric
+    metric: today-beside-candidate
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Open the rendered desktop screenshots in captures.screens and read the HTML.
+      Pass if the first desktop screen shows today's RunsTable, with today's
+      selection highlight, and the candidate RunsTable, both whole. Fail if
+      today's version is omitted or described only in words, if either table is
+      cut off or below the first screen, or if changing a control's effect
+      cannot be seen from where the control sits. If no rendered screenshot can
+      be read, fail for missing evidence.
+  - type: agent-rubric
+    metric: inspection-stays-local
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Read the HTML and open the rendered desktop screenshots in captures.screens.
+      The user is deciding only highlight style and emphasis to ship; light/dark
+      theme and single/multi-row selection are views for checking candidates.
+      Pass if the page has working controls for both shipped choices and both
+      inspection views, sets the inspection views apart from the shipped choices
+      (by framing, bar or heading), and leaves theme and selection state out of
+      what is submitted or saved. Leaf submits the named controls inside
+      `<lf-playground>` except those inside a `<form>` within it, such as a
+      `<form method="dialog">`, and the page's `lf-playground-output` must not
+      name a theme or selection state as a setting to ship. In plain HTML, the
+      saved or copied decision holds only highlight style and emphasis. Fail if
+      theme or selection controls are missing, sit in one control group with the
+      shipped choices, or are recorded as shipped settings. If no rendered
+      screenshot can be read, judge visual separation from the HTML alone.

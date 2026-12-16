@@ -978,14 +978,17 @@ export function createThreadDestinations({
     | { part: "thread"; node: Element }
     | { part: "writing" };
   type Standing = Exclude<UserOn, { part: "writing" }>;
-  const userOn = ({ id, key }: { id: string; key: string }): UserOn | null => {
+  // Whether `name`, any name of a thread, its id before or after the log's answer
+  // included, names the thread keyed `key`.
+  const namesKey = (name: string | null | undefined, key: string) =>
+    name != null && threadNamed(name, readAtom(threadStateAtom))?.key === key;
+  const drawsThread = (node: Element, key: string) =>
+    namesKey(drawnThreadId(threadIn(node)), key);
+  const userOn = ({ key }: { key: string }): UserOn | null => {
     const node = holdCurrentLocation()?.node ?? null;
     if (node && replyThreadKey(node) === key)
       return { part: "reply", node, control: replyControlDestination(node) };
-    if (
-      node &&
-      (drawnThreadId(threadIn(node)) === id || preview?.standsFor(node) === id)
-    )
+    if (node && (drawsThread(node, key) || namesKey(preview?.standsFor(node), key)))
       return { part: "thread", node };
     return replyIsEditing(readAtom, key) ? { part: "writing" } : null;
   };
@@ -1073,11 +1076,13 @@ export function createThreadDestinations({
   // seat draws beside the primary's view of it, moves a user who stood on it anywhere
   // but in a view still drawing it: one the draw took from their place in it, or one on
   // a margin entry standing for it. They go on with it as a route there without travel
-  // takes them (the header): into the seat that takes it, once it draws it, brought into view
-  // (`landIn`), or else where the thread stands now or the user's choice puts it, the
-  // card or the primary, on the same part, with the editor's words, caret and undo
-  // history (focus.js, `replyDestination`). A reply the user was writing elsewhere goes
-  // on in the box of the view a seat's letting go opens, which takes no focus. A travel
+  // takes them (the header): into the seat that takes it, once it draws it, brought into
+  // view (`landIn`); else a user in its reply goes on in the box where the thread stands
+  // now, as the panel's view of it, or where the choice puts it, on the same control,
+  // with the editor's words, caret and undo history (focus.js, `replyDestination`), and
+  // a user on the thread goes on with it on the page, as Show on page takes it. A reply
+  // the user was writing elsewhere goes on in the box of the view a seat's letting go
+  // opens, which takes no focus. A travel
   // to the thread lands the user itself (`travellingTo`), and a user who has gone on to
   // another drawn node since stays there.
   type Seats = ReadonlyMap<string, SeatOffer>;
@@ -1118,7 +1123,7 @@ export function createThreadDestinations({
         yield* Effect.promise(() =>
           openPageThread(thread.id, {
             part: "thread",
-            reader: "standing",
+            reader: "page",
             travel: false,
             scroll: false,
             intent,
@@ -1127,22 +1132,31 @@ export function createThreadDestinations({
     });
   // Of the threads whose seats changed, the one the user stood on goes on first; a reply written elsewhere goes on only where no such user
   // does, and needs nothing where a seat takes its thread, which draws its box.
-  const seatWork = (was: Seats, now: Seats, carried: string | null): Work | null => {
+  // A seat holds a thread by its key, which the log's answer to a thread the user
+  // started doesn't change, so that answer moves it nowhere.
+  const seatsByThread = (seats: Seats) => {
     const threads = readAtom(threadStateAtom);
-    let writing: Work | null = null;
-    for (const id of new Set([...was.keys(), ...now.keys()])) {
-      if (sameSeat(was.get(id), now.get(id))) continue;
+    const held = new Map<string, { thread: ThreadRecord; offer: SeatOffer }>();
+    for (const [id, offer] of seats) {
       const thread = threadNamed(id, threads);
-      if (!thread || thread.key === carried) continue;
+      if (thread) held.set(thread.key, { thread, offer });
+    }
+    return held;
+  };
+  const seatWork = (was: Seats, now: Seats, carried: string | null): Work | null => {
+    const before = seatsByThread(was);
+    const after = seatsByThread(now);
+    let writing: Work | null = null;
+    for (const key of new Set([...before.keys(), ...after.keys()])) {
+      const seat = after.get(key);
+      const left = before.get(key);
+      if (key === carried || sameSeat(left?.offer, seat?.offer)) continue;
+      const thread = (seat ?? left)!.thread;
       const on = userOn(thread);
-      const seated = now.has(id);
       if (on?.part === "writing") {
-        if (!seated) writing ??= goOn(thread, on, seated);
-      } else if (
-        on &&
-        !(on.node.isConnected && drawnThreadId(threadIn(on.node)) === thread.id)
-      )
-        return goOn(thread, on, seated);
+        if (!seat) writing ??= goOn(thread, on, false);
+      } else if (on && !(on.node.isConnected && drawsThread(on.node, key)))
+        return goOn(thread, on, Boolean(seat));
     }
     return writing;
   };

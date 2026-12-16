@@ -90,6 +90,7 @@ import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { followKeys, invalidateKeys,               } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -407,7 +408,12 @@ function createAnchorPlacement(
     // placement has yet to read too, which it then hears placed.
     placedAt(get          , id                           ) {
       if (id == null) return undefined;
-      const key = names.get(id)?.id ?? id;
+      // A thread the log has answered since the last read stands where it stood under
+      // its pending name until placement reads it again, found by its key, which the
+      // answer doesn't change.
+      const answered = names.has(id) ? null : threadNamed(id, get(threadStateAtom));
+      const key =
+        names.get(id)?.id ?? (answered && names.get(threadKey(answered))?.id) ?? id;
       followKeys(get, [placedKey(key)]);
       return placed.get(key);
     },

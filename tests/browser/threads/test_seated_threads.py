@@ -29,6 +29,7 @@ from render_harness import (
     scroll_settled,
     sending,
     shown,
+    stored_draft_text,
     stored_drafts,
     take_browser_errors,
     told,
@@ -1054,7 +1055,7 @@ def test_a_patch_taking_two_replies_off_the_diff_keeps_the_user_in_the_one_they_
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Second")
     consume_browser_errors(page, {"code": "words-left-screen", "words": "First"})
-    assert "First" in str(stored_drafts(page))
+    assert stored_draft_text(page, f"reply:{first}") == "First"
 
 
 def test_a_reply_typed_on_the_diff_while_the_panel_shows_its_thread_goes_on_there(
@@ -1066,7 +1067,6 @@ def test_a_reply_typed_on_the_diff_while_the_panel_shows_its_thread_goes_on_ther
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
     open_panel_thread(page, root)
     box = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]').locator(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"

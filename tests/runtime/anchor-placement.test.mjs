@@ -37,6 +37,8 @@ import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
 import { random } from "./seeded.mjs";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { servedState, servedThread } from "../served.mjs";
 
 const STAGED = '<p id="s4">Mu nu shared phrase xi.</p>';
 const PAGE =
@@ -1101,3 +1103,69 @@ for (const [what, change] of [
       document.body.replaceChildren();
     }
   });
+
+// The log's answer to a thread the user started gives it its logged id, and placement
+// learns that id only at its next read. (Last in the file: the answer it adopts leaves
+// the document admitted, which no test after it could capture again.) Until then the thread stands where its pending
+// name stood, found by the key the answer keeps, so a seat drawing it by its placement
+// (records/thread/outlets.js, `seatedIn`) holds it through the answer.
+test("a thread the log answers stands where it stood under its pending name until placement reads it again", () => {
+  document.body.innerHTML =
+    '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
+  setAnchoringReady(true);
+  const { placement, close } = placementOver();
+  const anchor = { section: "a", quote: "one file per tenant" };
+  try {
+    placement.read({
+      threads: [
+        {
+          id: "pending:a1",
+          key: "a1",
+          anchor,
+          msgs: [{ id: "pending:a1", attempt: "a1" }],
+          resolved: false,
+          root: {},
+        },
+      ],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      saved: [],
+    });
+    const pending = placement.placedAt(readAtom, "pending:a1");
+    assert.equal(String(pending?.ranges[0]), "one file per tenant");
+    applicationState.identify(1);
+    applicationState.adopt(
+      servedState({
+        browser: {
+          views: {
+            1: {
+              thread: {
+                threads: [
+                  servedThread(
+                    [
+                      {
+                        id: "t1",
+                        kind: "comment",
+                        author: "user",
+                        text: "Keep it",
+                        anchor,
+                        attempt: "a1",
+                        seq: 1,
+                        ts: "2026-03-01T12:00:00Z",
+                      },
+                    ],
+                    { anchor },
+                  ),
+                ],
+              },
+            },
+          },
+        },
+      }),
+    );
+    assert.equal(placement.placedAt(readAtom, "t1"), pending);
+  } finally {
+    close();
+    applicationState.adopt(servedState());
+    document.body.replaceChildren();
+  }
+});

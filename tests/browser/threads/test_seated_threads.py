@@ -936,6 +936,7 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought")
 
+
 def test_a_user_on_send_in_a_card_whose_thread_returns_to_the_diff_stays_on_send(
     browser, serve
 ):
@@ -1024,9 +1025,13 @@ def test_a_patch_taking_two_replies_off_the_diff_keeps_the_user_in_the_one_they_
     )["id"]
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    seat_box = ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    seat_box = (
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     boxes = [
-        page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]').locator(seat_box)
+        page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]').locator(
+            seat_box
+        )
         for root in (first, second)
     ]
     boxes[0].scroll_into_view_if_needed()
@@ -1042,7 +1047,9 @@ def test_a_patch_taking_two_replies_off_the_diff_keeps_the_user_in_the_one_they_
     )
     told(page)
     expect(boxes[1]).to_have_count(0)
-    card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{second}"]')
+    card = page.locator(
+        f'.lf-margin-preview .lf-page-thread[data-lf-thread="{second}"]'
+    )
     reply = card.locator(seat_box)
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Second")

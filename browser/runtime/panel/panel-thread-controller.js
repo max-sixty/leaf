@@ -2,9 +2,9 @@
    panel (`floating-panel.ts`):
 
    - Registers as the page's primary thread presentation
-     (`registerChromeThreadPresentation`), whose reader draws On Me's asked messages in
-     the outlets the panel's views draw (records/thread/outlets.js, `chromeParts`), and
-     finds the open thread's card, which the view draws (records/thread/card.js).
+     (`registerChromeThreadPresentation`), whose reader finds the open thread's card,
+     which the view draws (records/thread/card.js); the panel draws the messages On Me
+     shows itself (queue-view.ts), so its reader draws no parts.
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what the view does once the card has drawn (`drawn`),
      and the head line's settlement (`settle`).
@@ -37,7 +37,6 @@ import { ON_CARD } from "../records/obligations/view-elements.js";
 import { openingPart } from "../records/thread/focus.js";
 import {                readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
-import { chromeParts } from "../records/thread/outlets.js";
 import { showHeld } from "../records/thread/held-news.js";
 import {
   readingIn,
@@ -64,6 +63,8 @@ import {
 } from "./panel-routes.js";
 
 
+
+const NO_PARTS                   = Object.freeze([]);
 
 
 
@@ -589,7 +590,7 @@ export function createPanelThreadController({
 
   function mount() {
     presentation = registerChromeThreadPresentation(host, {
-      parts: chromeParts,
+      parts: () => NO_PARTS,
       // A reader the page's package registers later takes the thread open here, and
       // the user's place in it where they were in the panel, read before the panel's
       // reader, and the message they were on, goes. The thread moves where the user

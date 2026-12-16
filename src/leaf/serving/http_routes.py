@@ -52,10 +52,17 @@ from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import serving_runtime
 
 
+class EventServer(Protocol):
+    """The server surface `accept_event_route` nudges once a browser event lands."""
+
+    on_admitted: Callable[[], None] | None
+
+
 class RouteEndpoint(Protocol):
     """The per-request endpoint surface page routes read, update, and answer through."""
 
     request: Request
+    server: EventServer
     path: str
     query: dict[str, list[str]]
     page_dir: Path
@@ -611,6 +618,8 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
     view_revision = requested_view_revision(endpoint.query, endpoint.headers)
     status, answer = event_endpoint.accept_event(endpoint.page_dir, endpoint.posted)
     state = endpoint.page_state(view_revision)
+    if answer.get("ok") and endpoint.server.on_admitted is not None:
+        endpoint.server.on_admitted()
     envelope = scope_page_urls(answer, endpoint.page_root)
     return endpoint.json_body(
         event_endpoint.with_state(envelope, state, endpoint.sent(state)), status

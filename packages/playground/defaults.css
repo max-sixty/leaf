@@ -490,10 +490,6 @@ lf-playground[controls="rail"] {
     padding: 0;
     border: 0;
   }
-  & :where(legend) {
-    padding: 0;
-    font-weight: 600;
-  }
   & :where(output) {
     color: var(--lf-muted);
     font: var(--lf-font-code);
@@ -501,9 +497,9 @@ lf-playground[controls="rail"] {
 }
 
 /* Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` take kernel
- * radio capsules via `--lf-radio-group: 1` (controls.css); this scope adds only the
- * neutral Preview selection tint, standalone `button[aria-pressed]` toggles, `<small>`
- * option tooltips, and preset-aim highlights. */
+ * radio capsules via `--lf-radio-group: 1` (idioms.css, `@layer lf-idioms`); this
+ * scope adds only the neutral Preview selection tint, standalone `button[aria-pressed]`
+ * toggles, `<small>` option tooltips, and preset-aim highlights. */
 @scope (
   lf-playground > aside,
   lf-playground > form[method="dialog" i],
@@ -544,7 +540,7 @@ lf-playground[controls="rail"] {
   :where(:scope select) {
     padding-block: 3px;
   }
-  :where(:scope fieldset) {
+  :where(:scope fieldset:not(:has(> label > input[type="radio"]))) {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
@@ -592,13 +588,15 @@ lf-playground[controls="rail"] {
     background: var(--lf-accent-tint);
   }
   /* Neutral selected capsule face for local Preview controls (`<form method="dialog">`). */
-  form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked),
+  :where(
+    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
+  ),
   :where(form[method="dialog" i]:scope button[aria-pressed="true"]) {
     color: var(--lf-ink);
   }
-  form[method="dialog" i]:scope
-    fieldset
-    > label:has(> input[type="radio"]:checked)::before,
+  :where(
+    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
+  )::before,
   :where(form[method="dialog" i]:scope button[aria-pressed="true"])::before {
     border-color: var(--lf-border);
     background: var(--lf-chip);

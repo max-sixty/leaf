@@ -138,14 +138,6 @@ export const threadTitle = (key: string, state: ThreadState) => {
   return thread ? threadName(thread) : "this thread";
 };
 
-export interface PressedViewControl {
-  node: Element;
-  at: number;
-  height: number | null;
-  holds: number;
-  keep: () => void;
-}
-
 // What one opening of the view over the row keeps, from the change that opens it to
 // the one that puts it away, by its route's key (`transition`): a change of key,
 // closing included, starts a fresh opening, so nothing one view held reaches the
@@ -166,7 +158,6 @@ export interface Opening {
   // it holds, and whether the caret in a rewrite holds it (`rewriting`).
   room: number | null;
   rewriting: boolean;
-  pressed: PressedViewControl | null;
 }
 
 export function createOpening(id: string): Opening {
@@ -177,6 +168,5 @@ export function createOpening(id: string): Opening {
     landed: false,
     room: null,
     rewriting: false,
-    pressed: null,
   };
 }

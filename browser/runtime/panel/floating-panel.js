@@ -292,7 +292,7 @@ import {
   currentLocationIn,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { onPressAway, pressRecords } from "../dom/press.js";
+import { claimReleaseClick, onPressAway, pressRecords } from "../dom/press.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
@@ -368,10 +368,6 @@ const initialPanelProps = (callbacks                )                     => ({
   peek: null,
   callbacks,
 });
-
-
-
-
 
 
 
@@ -742,43 +738,39 @@ export function createFloatingPanel({
   // The control a press lands on and how many times the panel has drawn as it began
   // (`draws`): this press's, and the last one's it pressed. A press refused leaves the
   // run judged by the press before it, so a triple click's third presses nothing either.
+  // The press is judged as its mousedown comes, which carries the run's count, and its
+  // click goes unheard where dom/press.js refuses a claimed click: on the document,
+  // ahead of the handlers of the root drawing the panel, so the judge needs no place in
+  // their order.
   let draws = 0;
   let pressNow                  = null;
   let pressBefore                  = null;
   mountPoint.addEventListener(
     "pointerdown",
     (event) => {
-      if (pressNow && !pressNow.refused) pressBefore = pressNow;
+      if (pressNow) pressBefore = pressNow;
       const control = pressed(event);
-      pressNow = { control: control && new WeakRef(control), draws, refused: false };
+      pressNow = { control: control && new WeakRef(control), draws };
     },
     { capture: true },
   );
-  const runOfClicks = (event            ) => {
-    const control = pressed(event);
-    if (
-      event.detail > 1 &&
-      control &&
-      control !== pressBefore?.control?.deref() &&
-      pressNow?.draws !== pressBefore?.draws
-    ) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (pressNow) pressNow.refused = true;
-    }
-  };
-  mountPoint.addEventListener("mousedown", runOfClicks, { capture: true });
-  mountPoint.addEventListener("click", runOfClicks, { capture: true });
-  // Where a click on an open thread's head line or in its view stood, read before the
-  // views' handlers draw what it changes (box-motion-controller.ts, `beforeClick`).
-  let beforeClick                                  = null;
-  mountPoint.addEventListener("click", (event) => beforeClick?.(event), {
-    capture: true,
-  });
-  // Effect UI delivers the views' handlers from its own capture listeners on `mountPoint`,
-  // and listeners on one node run in the order they were added, so the judge of a run
-  // of clicks listens before `mountChrome` mounts: a press it refuses reaches no
-  // view's handler.
+  mountPoint.addEventListener(
+    "mousedown",
+    (event) => {
+      const control = pressed(event);
+      if (
+        event.detail > 1 &&
+        control &&
+        control !== pressBefore?.control?.deref() &&
+        pressNow?.draws !== pressBefore?.draws
+      ) {
+        event.preventDefault();
+        claimReleaseClick();
+        pressNow = null;
+      }
+    },
+    { capture: true },
+  );
   let committedOpening = "";
   let pendingLeaveReply                    = null;
   // The panel's root gives the open thread's card the field's place for its reply box,
@@ -1341,7 +1333,6 @@ export function createFloatingPanel({
   // ---------- motion: CSS container transitions and leaf gestures ----------
   let deferHeightCount = 0;
   const {
-    beforeClick: heardBeforeClick,
     fadeMs,
     gestureLeaf,
     streamSend,
@@ -1369,7 +1360,6 @@ export function createFloatingPanel({
     readCorner,
     onRoomHeld: () => fitOpened(),
   });
-  beforeClick = heardBeforeClick;
   function transition(
     before                               ,
     { focus = true }                      = {},

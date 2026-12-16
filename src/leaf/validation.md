@@ -122,11 +122,12 @@ on its own, so the gate shows a stand-in in its frame
 (`pages/render_gate/scheme.stand_in_other_leaves`). `pages/render_gate/version.render_version` is
 the one implementation the command and the `tests/*/test_render_*.py` modules call
 over the shipped examples, and `_render_version_attempt`'s docstring lists what it
-reads. Its desktop is the window of the browser that last reported viewing the page,
-or a fixed laptop window (`render_gate.command.desktop_viewport`), and the sweep and
-screens use that window's height. It draws in that browser's engine where the host has
-it, Firefox, and in Chromium otherwise (`render_gate.command.user_engine`), and prefers
-the color scheme that browser drew the page in, or light
+reads. Its desktop is the window of the browser that last reported viewing the page, or a fixed
+laptop window (`render_gate.command.desktop_viewport`); the sweep and desktop screens
+use that window's height, and the widest-window screen is at least
+`screens.WIDEST_MIN_HEIGHT` (1080px) tall. It draws in that browser's engine where the
+host has it, Firefox, and in Chromium otherwise (`render_gate.command.user_engine`), and
+prefers the color scheme that browser drew the page in, or light
 (`render_gate.command.user_scheme`).
 The suite uses Chromium's headless shell, and for the Firefox launch, Playwright's own
 Firefox driven as an installed one; the end-to-end render-check tests cover the launches

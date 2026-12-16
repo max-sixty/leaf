@@ -158,7 +158,7 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   placement session (`CardMount`, `thread-preview.ts`); `stands` reads the live
   inventory and window, and a route waits for the card to stand beside a row the
   margin has yet to draw; a surface puts the user on its card itself, the seat through
-  `surfaceFocusTarget` and the card as it draws a margin move's thread (#E). With thread seats and `primary-reader`,
+  `surfaceFocusTarget` and the card as it draws a margin move's thread (#9803). With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
   seat jump and held-news double-press on Shelf). Take a seated thread's
   continuity, the user and the reply they write carried between a card and a seat
@@ -358,7 +358,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
   state (#9752), one reading of where the open thread is drawn (#9782), the margin's
-  card under the document root with no counter prop on `ThreadCard` (#E).
+  card under the document root with no counter prop on `ThreadCard` (#9803).
 - **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
   (#9657), marks opening their threads (#9788).
 - **10 (Partial — tab title):** document root tab title (#9666).

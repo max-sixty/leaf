@@ -164,9 +164,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   A seated thread's continuity, the user and the reply they write carried between a
   card and a seat, left the document pass (#D): `carry`
   (`records/thread/destination.ts`) follows the open thread from the card into a seat
-  as it follows moves into or out of the primary, and a seat taking or letting go of a
-  thread the opening doesn't name, with the user in it or writing its reply, sends them
-  on with it by an ordinary route (`goOn`); a reply whose thread leaves the log ends with
+  as it follows moves into or out of the primary, and a seat taking or letting go of
+  another thread, or of the open thread beside where it is drawn, sends on the user who
+  stood on it or wrote its reply, the user first, by an ordinary route (`seatWork`); a
+  reply whose thread leaves the log ends with
   it (`endGoneReplies`, `records/thread/replies.ts`). It deleted `holdReplies`,
   `holdThreadPlace`, `carryingThreadPlace` and the pass's wait for the margin's commit.
   The thread stage keeps placement and the primary reader's paint.

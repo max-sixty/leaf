@@ -118,10 +118,10 @@ import { leafSays } from "../../base/voice.js";
 import {               } from "../../base/state-atom.js";
 
 import { partTrail, placedThread } from "./placement.js";
-import { addressableInlineWith } from "../../readings/addressable-names.js";
+import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { inlineOfSegments } from "../../readings/passages.js";
-import { joinInline } from "../../lib/inline.js";
+import { inlineText, joinInline } from "../../lib/inline.js";
 
 
 
@@ -237,7 +237,7 @@ export function quoteReading(get          , thread              ) {
       !detached && placement?.place
         ? joinInline(
             partTrail(get, placement.place).map((part) =>
-              addressableInlineWith(get, part),
+              addressableLabelWith(get, part),
             ),
             " › ",
           ) || get(authoredTitleAtom)
@@ -423,7 +423,7 @@ export function threadReading(thread              , agent        )              
     );
   return Object.freeze({
     key: threadKey(thread),
-    name: threadName(thread),
+    name: inlineText(threadName(thread)),
     id: thread.id,
     attempt: thread.root.attempt ?? null,
     resolved,

@@ -71,7 +71,7 @@ import {
   inlineFromHtml,
   inlineFromSource,
   inlineText,
-  prependInline,
+  joinInline,
 
 } from "/runtime/lib/inline.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
@@ -256,7 +256,7 @@ const pageFactsOf = Atom.family((key          ) =>
           : plain || addressableWord(block) || target;
       refs[target] = {
         target,
-        text: prependInline("§ ", label),
+        text: joinInline(["§ ", label], ""),
       };
     }
     const labels                         = {};

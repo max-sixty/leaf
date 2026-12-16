@@ -135,6 +135,7 @@ test("figure captions split a leading bold title at a word boundary, keep plain 
   const host = document.createElement("div");
   host.innerHTML = `
     <figure><img id="lead-period" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Panel and rail.</strong> On wide screens the panel floats.</figcaption></figure>
+    <figure><img id="lead-inner-space" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Title </strong>trailing space inside bold</figcaption></figure>
     <figure><img id="lead-only" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Only strong</strong></figcaption></figure>
     <figure><img id="lead-midword" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Pre</strong>fix stays plain</figcaption></figure>
     <figure><img id="inline-code" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption>1280×720 (what <code>page check --render</code> shows — fits)</figcaption></figure>
@@ -155,6 +156,10 @@ test("figure captions split a leading bold title at a word boundary, keep plain 
     assert.deepEqual(click("lead-period"), {
       title: "Panel and rail.",
       detail: "On wide screens the panel floats.",
+    });
+    assert.deepEqual(click("lead-inner-space"), {
+      title: "Title",
+      detail: "trailing space inside bold",
     });
     assert.deepEqual(click("lead-only"), {
       title: "Only strong",

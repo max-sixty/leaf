@@ -15,6 +15,7 @@
 import { fragmentId } from "../base/anchor-coordinate.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabel } from "../readings/addressable-names.js";
+import { inlineText } from "../lib/inline.js";
 import { createAnchorNoteProjection } from "./anchor-note-view.js";
 import { shelve, unshelve } from "../features/details-shelf.js";
 import {
@@ -112,7 +113,7 @@ export function createAnchorControls({
       const targets                              = [
         {
           anchor: { section: found.id },
-          label: sectionLabel(elementById(found.id)) || found.id,
+          label: inlineText(sectionLabel(elementById(found.id))) || found.id,
         },
         ...parts
           .filter((part) => unclaimedVisualGesture(part.element))

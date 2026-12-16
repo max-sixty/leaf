@@ -34,15 +34,13 @@ import { standsOnPage } from "../records/thread/replies.js";
 import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
 import {
-  appendInline,
-  excerptInline,
   inlineText,
   joinInline,
-  prependInline,
+  quotedInline,
   sameInline,
 
 } from "../lib/inline.js";
-import { excerptWords, labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginEntry, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
@@ -58,7 +56,7 @@ import {
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import { addressableInlineWith, kindWord } from "../readings/addressable-names.js";
+import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -153,8 +151,6 @@ const inProgressAtom = selectPart(
  *  (`points`), the surface of the part of a picture an entry is about (`parts`), and the
  *  passage a quoting entry stands by (`passages`), with the group each entry was made
  *  from, which the next collection keeps the entry by (`keptEntry`). */
-
-
 
 
 
@@ -323,14 +319,8 @@ export function createAnnotationInventory({
   };
 
   // A pointed row is named by its words as the page reads them, cells and blocks apart.
-  const pointName = (words                           ) => {
-    const excerpt = words && excerptWords(words, 32);
-    return excerpt ? `“${excerpt}”` : null;
-  };
-  const pointInlineName = (words                           )                => {
-    const excerpt = words ? excerptInline(words, 32) : "";
-    return excerpt ? appendInline(prependInline("“", excerpt), "”") : null;
-  };
+  const pointName = (words                           )                =>
+    words && inlineText(words) ? quotedInline(words, 32) : null;
   // A part of a picture threads are about is named by the label its visual registers,
   // as the comment box names it (records/thread/messages.js, `anchorPlaceWith`), which
   // its anchor resolved with it, and stands by the part where the picture draws it, at
@@ -390,7 +380,6 @@ export function createAnnotationInventory({
         point: pointed?.element ?? null,
         passage: pointed?.passage ?? null,
         name: pointed?.name ?? null,
-        nameInline: pointed?.nameInline ?? pointed?.name ?? null,
         surface: pointed?.surface ?? null,
         word: kindOf(target),
         subject: null,
@@ -509,7 +498,7 @@ export function createAnnotationInventory({
     if (!last) return marginEntry(group);
     const held = (field                  ) => {
       const [was, now] = [last.group[field], group[field]];
-      if (field === "titleInline")
+      if (field === "title")
         return sameInline(was                      , now                      );
       return Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
@@ -616,7 +605,7 @@ export function createAnnotationInventory({
     followFiling(get);
     const byId = (id                           ) =>
       id ? elementByIdWith(get, id) : null;
-    const labelInlineOf = perTarget((target) => addressableInlineWith(get, target));
+    const labelInlineOf = perTarget((target) => addressableLabelWith(get, target));
     const labelOf = perTarget((target) => inlineText(labelInlineOf(target)));
     const kindOf = perTarget(kindWord);
     const collecting             = { groups: new Map(), kindOf };
@@ -705,9 +694,8 @@ export function createAnnotationInventory({
             ? {
                 key: rows.get(target)?.shift()          ,
                 passage: placement,
-                name: pointName(anchor.quote),
-                nameInline:
-                  pointInlineName(inlineOfSegments(passage, target)) ??
+                name:
+                  pointName(inlineOfSegments(passage, target)) ??
                   pointName(anchor.quote),
               }
             : null;
@@ -725,7 +713,7 @@ export function createAnnotationInventory({
             // row whose identity changed there would be rebuilt — taking with it the
             // reply box the send had just put them in.
             id: marginThreadItem(thread),
-            text: threadName(thread),
+            text: inlineText(threadName(thread)),
             thread,
             ...(hasDraft ? { drafted: true          } : {}),
             // The Thread record already combines server attention with the local
@@ -979,22 +967,21 @@ export function createAnnotationInventory({
           if (group.passage) passages.set(group.key, group.passage);
           const lastItems = previous.get(group.key)?.group.items;
           const receipt = receiptOf(reading, group.items);
-          const titleInline = joinInline(
+          const title = joinInline(
             [
               group.subject ? null : contextOf(group.target),
               group.word,
               group.subject ?? labelInlineOf(group.target),
               // A pointed row is named by the words it stands by, and a part's row
               // by its part, so neither reads like the target's own row.
-              group.nameInline,
+              group.name,
             ],
             " · ",
           );
           const kept             = Object.freeze({
             key: group.key,
             targetId: group.target.id,
-            title: inlineText(titleInline),
-            titleInline,
+            title,
             offers: Object.freeze(group.offers.map((offered) => offered.model)),
             items: Object.freeze(
               group.items.map((item, at) =>

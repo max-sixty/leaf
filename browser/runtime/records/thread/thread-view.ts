@@ -67,7 +67,7 @@ export type HeadLine = {
 export type QuoteReading = {
   readonly place: Inline;
   readonly words: string;
-  readonly quoteInline?: Inline;
+  readonly quoteInline: Inline;
   readonly detached: boolean;
   readonly status: Said | null;
   readonly localReading: boolean;
@@ -274,7 +274,7 @@ function quoteView(
           .class("lf-thread-quote")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
-          .children(drawInline(h, quote.quoteInline ?? quote.words))
+          .children(drawInline(h, quote.quoteInline))
       : null,
   );
 }

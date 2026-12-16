@@ -55,8 +55,10 @@ import { contents, listenEvents } from "./effect-helpers.js";
 import {
   drawInline,
   inlineFromElement,
+  inlineFromNodes,
   InlineSchema,
   inlineText,
+  isInlineMarkupElement,
   joinInline,
 
 } from "./inline.js";
@@ -88,18 +90,23 @@ const cuts = (box         ) => {
     (webkitLineClamp !== "none" && box.scrollHeight > box.clientHeight)
   );
 };
+const isQuiet = (el         ) => el.classList.contains("lf-quiet");
+// Read one truncated box while skipping `.lf-quiet` screen-reader suffixes. Boxes holding
+// phrasing markup directly keep adjacent punctuation intact; multi-span labels such as
+// `v1<span class="lf-fp-note">Initial draft</span>` join direct children with a space.
+const cutBoxInline = (box         )         =>
+  box.classList.contains("lf-phrasing") || [...box.children].some(isInlineMarkupElement)
+    ? inlineFromElement(box, { skip: isQuiet })
+    : joinInline(
+        [...box.childNodes].map((part) => inlineFromNodes([part], { skip: isQuiet })),
+        " ",
+      );
 /** The inline markup `node` ends in an ellipsis, whole, or `""` where it shows all it
- *  says. Preserves inline formatting (such as `<code>` and math) inside truncated rows
- *  for HTML tooltips while `titleWhereCut` reads `inlineText` for native `title`. */
+ *  says (skipping `.lf-quiet` suffixes). Preserves inline formatting (such as `<code>`
+ *  and math) inside truncated rows for HTML tooltips while `titleWhereCut` reads
+ *  `inlineText` for native `title`. */
 const cutInline = (node         )         =>
-  joinInline(
-    [node, ...node.querySelectorAll("*")].filter(cuts).map((box) =>
-      inlineFromElement(box, {
-        skip: (el) => el.classList.contains("lf-quiet"),
-      }),
-    ),
-    " ",
-  );
+  joinInline([node, ...node.querySelectorAll("*")].filter(cuts).map(cutBoxInline), " ");
 /** Has `node` say the words it cuts as its `title` while the pointer is on it. */
 export const titleWhereCut = (node         , signal              ) =>
   node.addEventListener(

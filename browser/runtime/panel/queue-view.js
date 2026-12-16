@@ -112,7 +112,7 @@ const PlanCardProps = Schema.Struct({
 const LatestResult = Schema.Struct({
   title: InlineSchema,
   outcome: VoiceWord,
-  detail: Schema.NullOr(Schema.String),
+  detail: Schema.NullOr(InlineSchema),
   ended: Schema.NullOr(AgeProps),
 });
 
@@ -230,7 +230,7 @@ const QueueItemProps = Schema.Struct({
   discussThreadKey: Schema.NullOr(Schema.String),
   end: LineEndProps,
   runningLine: Schema.NullOr(VoiceWord),
-  result: Schema.NullOr(Schema.String),
+  result: Schema.NullOr(InlineSchema),
   state: Schema.String,
   previewAt: Schema.NullOr(Schema.String),
 });
@@ -379,7 +379,9 @@ const latestView =      (h             , result                          ) =>
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
       h.div.class("lf-fp-result-title").children(drawInline(h, result.title)),
-      result.detail ? h.div.class("lf-fp-result-detail").children(result.detail) : null,
+      result.detail
+        ? h.div.class("lf-fp-result-detail").children(drawInline(h, result.detail))
+        : null,
     );
 
 const workSummaryView =      (h             , summary                  ) => {
@@ -813,7 +815,7 @@ const queueItemView =      (
                 end,
               ),
             item.result
-              ? h.span.class("lf-fp-result-detail").children(item.result)
+              ? h.span.class("lf-fp-result-detail").children(drawInline(h, item.result))
               : null,
             item.runningLine
               ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))

@@ -860,9 +860,7 @@ const groupView = (
       h.h3
         .class("lf-rows-head")
         .children(
-          h.span
-            .class("lf-row-main")
-            .children(drawInline(h, group.entry.titleInline ?? group.entry.title)),
+          h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
         ),
       h.lazy(groupRows, group, headings),
     );

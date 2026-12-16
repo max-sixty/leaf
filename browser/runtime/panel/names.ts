@@ -26,6 +26,7 @@ import { queueTitleWith } from "./queue-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 import { authoredTitleAtom, type SourceElement } from "../state/page-source.js";
+import { inlineText } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
@@ -47,17 +48,19 @@ export function nameOf(
 ) {
   if (!thing) return "";
   if (typeof thing === "string") {
-    return addressableLabelWith(
-      get,
-      sourceNodeById(get, thing) as SourceElement | undefined,
+    return inlineText(
+      addressableLabelWith(
+        get,
+        sourceNodeById(get, thing) as SourceElement | undefined,
+      ),
     );
   }
   if ("tag" in thing && "attrs" in thing && !("nodeType" in thing))
-    return addressableLabelWith(get, thing);
+    return inlineText(addressableLabelWith(get, thing));
   if (!("nodeType" in thing))
-    return "msgs" in thing ? threadName(thing) : queueTitleWith(get, thing);
+    return inlineText("msgs" in thing ? threadName(thing) : queueTitleWith(get, thing));
   if (thing.nodeType !== Node.DOCUMENT_NODE)
-    return addressableLabelWith(get, thing as Element);
+    return inlineText(addressableLabelWith(get, thing as Element));
   return thing === document
     ? get(authoredTitleAtom)
     : labelWords((thing as Document).title);

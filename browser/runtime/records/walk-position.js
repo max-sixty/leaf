@@ -70,7 +70,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "../lib/controls.js";
-import { drawInline, InlineSchema, inlineText, prependInline } from "../lib/inline.js";
+import { drawInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized, counted } from "../lib/words.js";
@@ -284,7 +284,7 @@ export const StopPips =      (
       .children(
         stops.map((stop, index) => {
           const prefix = `${index + 1} of ${stops.length}`;
-          const title = stop.label ? prependInline(`${prefix} · `, stop.label) : prefix;
+          const title = stop.label ? joinInline([prefix, stop.label], " · ") : prefix;
           return tooltip(
             h,
             h.button

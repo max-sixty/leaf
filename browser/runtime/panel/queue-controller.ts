@@ -30,7 +30,6 @@ import {
   messageReading,
   threadHeadingWords,
   threadName,
-  threadNameInline,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep } from "../records/thread/workflow.js";
@@ -58,7 +57,7 @@ import {
   threadByKey,
 } from "./panel-routes.js";
 import type { PanelControlsProps } from "./panel-view.js";
-import { queueTitleInlineWith } from "./queue-title.js";
+import { queueTitleWith } from "./queue-title.js";
 import {
   workStatus,
   workGroups,
@@ -656,10 +655,10 @@ export function createQueueController({
         ? (message.thread.title ??
           (message.thread.root.id === message.reading.id
             ? ""
-            : threadNameInline(message.thread)))
+            : threadName(message.thread)))
         : asking && thread
-          ? threadNameInline(thread)
-          : queueTitleInlineWith(get, item.obligation);
+          ? threadName(thread)
+          : queueTitleWith(get, item.obligation);
     const said = message
       ? ""
       : asking
@@ -683,7 +682,7 @@ export function createQueueController({
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading: ItemHeadingProps =
-      thread && inlineText(title) === threadName(thread)
+      thread && inlineText(title) === inlineText(threadName(thread))
         ? threadHeadingProp(thread)
         : { kind: "text", text: title };
     const answered = Boolean(record && record.state === "done");
@@ -776,7 +775,7 @@ export function createQueueController({
         ? heading
         : thread
           ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitleInlineWith(get, item.obligation) };
+          : { kind: "text", text: queueTitleWith(get, item.obligation) };
     return {
       key,
       list,
@@ -1031,7 +1030,7 @@ export function createQueueController({
   function latestResult(item: PanelQueueItem, get: AtomRead) {
     const { ended } = itemEnding(item);
     return {
-      title: queueTitleInlineWith(get, item.obligation),
+      title: queueTitleWith(get, item.obligation),
       outcome: itemOutcome(item),
       detail: workResult(get, item),
       ended: ended ? ageProps(ended, get) : null,

@@ -43,7 +43,7 @@ import type {
 } from "../base/contribution-model.js";
 import type { Workflow } from "../../types/domain.js";
 import type { Words } from "../base/voice.js";
-import type { Inline } from "../lib/inline.js";
+import { inlineText, type Inline } from "../lib/inline.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 
 export type Offer = ContributionModel;
@@ -117,8 +117,7 @@ export type AnnotationItem =
 export type MarginGroup<O extends Offer = Offer> = {
   key: string;
   targetId: string;
-  title: string;
-  titleInline?: Inline;
+  title: Inline;
   offers: readonly O[];
   items: readonly AnnotationItem[];
   workflowReceipt?: Workflow | null;
@@ -545,7 +544,7 @@ function optionGroupProjection<O extends Offer>(
   return Object.freeze({
     entry,
     entryKey: entry.key,
-    label: `${entryEngaged(entry) || folded ? "Actions" : "More options"} for ${spokenSubject(entry.title)}`,
+    label: `${entryEngaged(entry) || folded ? "Actions" : "More options"} for ${spokenSubject(inlineText(entry.title))}`,
     hidden: !optionsOpen || direct.length === 0,
     items: Object.freeze(items),
     spill: needsSpill
@@ -601,7 +600,7 @@ export function clusterProjection<O extends Offer>(
   const folds = folded && canFold(entry, { expandedKey, expandedOwner });
   // Folded, the primary stands among the options, first, behind the toggle.
   const shown = folds ? null : primary;
-  const subject = spokenSubject(entry.title);
+  const subject = spokenSubject(inlineText(entry.title));
   const secondaries = focusedOffer
     ? focusedOffer.reading.entries.filter((record) => record.visible).length
     : secondaryCount(entry, primary);

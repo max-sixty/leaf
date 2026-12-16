@@ -3,11 +3,11 @@
    the name the author's Source gives the obligation or widget it names
    (readings/addressable-names.js), without interpreting events. */
 import type { AtomRead } from "../base/state-atom.js";
-import { inlineText, type Inline } from "../lib/inline.js";
-import { addressableInlineWith } from "../readings/addressable-names.js";
+import type { Inline } from "../lib/inline.js";
+import { addressableLabelWith } from "../readings/addressable-names.js";
 import { obligationsAtom } from "../records/obligations/place.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { threadNameInline } from "../records/thread/messages.js";
+import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 import type { OutputScope, SourceElement } from "../state/page-source.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
@@ -16,11 +16,11 @@ import type { ObligationRecord } from "../state/semantic-application.js";
  *  a view reads it through `get`: a widget's is the name its Source gives it, so the
  *  view follows the page's Source, the settlements that take its words off the page
  *  and the widget modules' options, as well as the threads and the obligations. */
-export function queueTitleInlineWith(get: AtomRead, record: ObligationRecord): Inline {
+export function queueTitleWith(get: AtomRead, record: ObligationRecord): Inline {
   const thread = record.thread
     ? threadNamed(record.thread, get(threadStateAtom))
     : null;
-  const topic = thread ? threadNameInline(thread) : "";
+  const topic = thread ? threadName(thread) : "";
   // An obligation's prompt, which a to-do's title is.
   const title = record.prompt.text;
   if (title) return title;
@@ -46,14 +46,11 @@ export function queueTitleInlineWith(get: AtomRead, record: ObligationRecord): I
     const sourceOf = (id: string | null | undefined) =>
       id ? (sourceNodeById(get, id, scope) as SourceElement | undefined) : undefined;
     return (
-      addressableInlineWith(get, held && sourceOf(held.prompt.target)) ||
-      addressableInlineWith(get, sourceOf(widget)) ||
+      addressableLabelWith(get, held && sourceOf(held.prompt.target)) ||
+      addressableLabelWith(get, sourceOf(widget)) ||
       topic ||
       record.id
     );
   }
   return topic || record.id;
 }
-
-export const queueTitleWith = (get: AtomRead, record: ObligationRecord) =>
-  inlineText(queueTitleInlineWith(get, record));

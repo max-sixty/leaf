@@ -16,13 +16,11 @@ import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { newsCount } from "../records/thread/held-news.js";
 import {
-  anchorLabelInlineWith,
   anchorLabelWith,
-  draftInline,
+  draftWords,
   messageText,
   threadHeadingWords,
   threadName,
-  threadNameInline,
   threadPassage,
 } from "../records/thread/messages.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
@@ -103,8 +101,8 @@ export function createThreadsController({
     return words
       ? list.filter((thread) =>
           [
-            threadName(thread),
-            anchorLabelWith(get, threadPassage(thread), thread.root.about),
+            inlineText(threadName(thread)),
+            inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
             ...thread.msgs.map(messageText),
             ...thread.summaries.map(messageText),
           ]
@@ -204,12 +202,12 @@ export function createThreadsController({
         // one back, says so in Leaf's voice; a press moves its words to the page.
         gone: inThread && !thread,
         about: thread
-          ? threadNameInline(thread)
+          ? threadName(thread)
           : inThread
             ? "Thread gone"
-            : anchorLabelInlineWith(get, anchor, about) || "The page",
+            : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),
-        said: draftInline(draft, get),
+        said: draftWords(draft, get),
         listed: draft,
         thread,
         anchor,

@@ -274,7 +274,7 @@ function quoteView(
           .class("lf-thread-quote")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
-          .children(drawInline(h, quote.quoteInline ?? quote.words))
+          .children(drawInline(h, quote.quoteInline))
       : null,
   );
 }

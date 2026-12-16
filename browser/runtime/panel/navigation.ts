@@ -69,7 +69,7 @@ import { readingBlock } from "../readings/reading-place.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { THREAD } from "../records/thread/selectors.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { threadNameInline } from "../records/thread/messages.js";
+import { threadName } from "../records/thread/messages.js";
 import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
@@ -174,7 +174,7 @@ function walkStops(): Stops {
       const thread = drafts.has(key) ? null : threadNamed(key, state);
       if (!thread) return DRAFT_MARK;
       const reading = threadTurn(thread);
-      const label = threadNameInline(thread);
+      const label = threadName(thread);
       return {
         mark: thread.resolved
           ? "settled"

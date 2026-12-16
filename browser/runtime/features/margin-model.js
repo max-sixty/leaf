@@ -43,7 +43,7 @@ import { leafSays, runOf, wordsText } from "../base/voice.js";
 
 
 
-
+import { inlineText,             } from "../lib/inline.js";
 
 
 
@@ -58,7 +58,6 @@ import { leafSays, runOf, wordsText } from "../base/voice.js";
  *  change's toggling its card first. A change is named by its place among the
  *  comparison's changes (`index`), which are made afresh each time the comparison is
  *  read, so a press acts on the change the comparison holds now. */
-
 
 
 
@@ -545,7 +544,7 @@ function optionGroupProjection                 (
   return Object.freeze({
     entry,
     entryKey: entry.key,
-    label: `${entryEngaged(entry) || folded ? "Actions" : "More options"} for ${spokenSubject(entry.title)}`,
+    label: `${entryEngaged(entry) || folded ? "Actions" : "More options"} for ${spokenSubject(inlineText(entry.title))}`,
     hidden: !optionsOpen || direct.length === 0,
     items: Object.freeze(items),
     spill: needsSpill
@@ -601,7 +600,7 @@ export function clusterProjection                 (
   const folds = folded && canFold(entry, { expandedKey, expandedOwner });
   // Folded, the primary stands among the options, first, behind the toggle.
   const shown = folds ? null : primary;
-  const subject = spokenSubject(entry.title);
+  const subject = spokenSubject(inlineText(entry.title));
   const secondaries = focusedOffer
     ? focusedOffer.reading.entries.filter((record) => record.visible).length
     : secondaryCount(entry, primary);

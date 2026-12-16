@@ -305,10 +305,8 @@ DRAWN_TEXT = ":where(.lf-msg-body, .lf-summary-text, .lf-markdown-body)"
 DRAWN_SCOPE = f"{DRAWN_TEXT}, {DRAWN_TEXT} [data-lf-authored]"
 DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]"
 # Echoed inline phrasing drawn by `drawInline` (`lib/inline.ts`) in chrome, tooltips,
-# and generated widget UI wears the same inline face (`inline-face.css`) as page prose,
-# plus `line-height: 0` on `sub`/`sup` so scripts keep single-line rows from clipping.
-DRAWN_INLINE = ".lf-inline"
-DRAWN_INLINE_SCRIPTS = "sub,\nsup {\n  line-height: 0;\n}\n"
+# and generated widget UI wears the same inline face (`inline-face.css`) as page prose.
+DRAWN_PHRASING = ".lf-phrasing"
 
 # tinycss2 currently decodes surrogate escapes to lone surrogates. CSS requires
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
@@ -598,8 +596,8 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     if inline_face:
         parts.append(
             f"@layer lf-base {{\n@layer lf-reading-face {{\n"
-            f"@scope ({DRAWN_INLINE}) {{\n"
-            f"{inline_face}{DRAWN_INLINE_SCRIPTS}}}\n}}\n}}\n"
+            f"@scope ({DRAWN_PHRASING}) {{\n"
+            f"{inline_face}}}\n}}\n}}\n"
         )
     if drawn_controls:
         parts.append(
@@ -619,8 +617,8 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     if inline_face:
         shadow.append(
             f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
-            f"@scope ({DRAWN_INLINE}) {{\n"
-            f"{inline_face}{DRAWN_INLINE_SCRIPTS}}}\n}}\n}}\n"
+            f"@scope ({DRAWN_PHRASING}) {{\n"
+            f"{inline_face}}}\n}}\n}}\n"
         )
     if (shadow_controls := kernel / "styles/vendor/page-controls.css").is_file():
         shadow.append(

@@ -284,14 +284,6 @@ reader sees means something.
   `test_a_tapped_button_looks_like_its_neighbour` for a library's own hover fill.
 - **One role, one face**: two controls of one kind look the same ("Layouts, styles and
   controls").
-- **Echoed authored text keeps its inline formatting.** When chrome, tooltips, or widget
-  UI echo authored markup (captions, headings, quotes, option labels, glosses, or Markdown
-  messages), read `Inline` (`runtime/lib/inline.js`, `readings/passages.js`,
-  `readings/addressable-names.js`) and render with `drawInline` rather than flattening to
-  strings. `drawInline` wraps formatted runs in `.lf-inline`, where
-  `styles/components/inline-face.css` styles inline code, keys, and scripts identically
-  across page content, chrome, shadow trees, and themes; plain-text slots (`aria-label`,
-  `title`, search, logs) read `inlineText`.
 - **A mark's colour says one thing, the same on every surface, and On Me outranks
   threads.** A mark reads its role (`styles/tokens.css`, "Leaf's own marks"), never a
   hue. Where a surface marks or counts what waits on the user, an open anchored thread
@@ -494,6 +486,8 @@ result:
   layout, grouping, or visual framing, check whether CSS (`grid`, `flex`, `subgrid`,
   `@container`) or an author-written container gives the same result without altering
   the tree.
+- **Words shown away from where the author wrote them keep their markup**: read them as
+  `Inline` and draw them with `drawInline` (`runtime/lib/inline.js`).
 
 ## The widget vocabulary stays open
 

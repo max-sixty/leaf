@@ -135,7 +135,7 @@ import {
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { addressableInlineWith } from "../readings/addressable-names.js";
+import { addressableLabelWith } from "../readings/addressable-names.js";
 
 import { preference } from "../state/storage.js";
 import {
@@ -148,7 +148,7 @@ import {
   listWalkPosition,
 
 } from "../records/walk-position.js";
-import { queueTitleInlineWith } from "./queue-title.js";
+import { queueTitleWith } from "./queue-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
@@ -406,7 +406,7 @@ export function createQueueWalk({
   // What the heading of the part of the page an item stands in says.
   const placeWith = (get          , item           )         => {
     const { heading } = seatsWith(get)(item);
-    return heading ? addressableInlineWith(get, heading) : "";
+    return heading ? addressableLabelWith(get, heading) : "";
   };
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
@@ -481,7 +481,7 @@ export function createQueueWalk({
       const { heading } = seatOf(item);
       return group(
         placeRuns.get(item.id) ,
-        heading ? addressableInlineWith(get, heading) : "The whole page",
+        heading ? addressableLabelWith(get, heading) : "The whole page",
       );
     };
     // By place, a group is a run of items standing under one heading in page order, so
@@ -558,7 +558,7 @@ export function createQueueWalk({
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
-      labels.push(queueTitleInlineWith(get, item.obligation));
+      labels.push(queueTitleWith(get, item.obligation));
     }
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],

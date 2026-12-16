@@ -61,6 +61,7 @@ import { TitleWhereCut } from "../../lib/tooltip.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
+import { drawInline, InlineSchema, inlineText } from "../../lib/inline.js";
 import { composerOutlet } from "../../records/thread/outlets.js";
 import { threadList } from "../../records/thread/state.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
@@ -198,7 +199,7 @@ const standsOn = (anchor: Anchor) => {
 /** The name of what `anchor` points at, as the bar says it, read through `get`, without
  *  the section sign a heading's name starts with. */
 const targetName = (get: AtomRead, anchor: Anchor, about: string | null) =>
-  anchorLabelWith(get, anchor, about).replace(/^§\s*/, "");
+  inlineText(anchorLabelWith(get, anchor, about)).replace(/^§\s*/, "");
 /** Other responses on the bar's target, read through `get`: whether any stands, Suggest
  *  where the composer offers it or a reaction once the page offers them, and whether
  *  they would open now, which takes a target. */
@@ -241,7 +242,7 @@ const BarReading = Schema.Struct({
   plane: Schema.NullOr(Schema.Literals(["chrome", "page"])),
   // The face the box rests with (surface.js, `restFab`).
   rest: Schema.NullOr(
-    Schema.Struct({ label: Schema.String, words: Schema.String, key: Schema.String }),
+    Schema.Struct({ label: Schema.String, words: InlineSchema, key: Schema.String }),
   ),
   // The words the field is described by, the open draft's target, quiet where the page
   // shows it.
@@ -317,7 +318,9 @@ const readBar = (get: AtomRead): BarReading => {
   // The quote says the open draft's target; the page shows a target it finds, unless the
   // comment is about the interface.
   const quoted =
-    open && draft.anchor ? anchorLabelWith(get, draft.anchor, draft.about) : "";
+    open && draft.anchor
+      ? inlineText(anchorLabelWith(get, draft.anchor, draft.about))
+      : "";
   const resolved = pendingPlacement(get);
   const located = Boolean(resolved && resolved.status !== "outdated");
   const settled = savedReadingSettled(get);
@@ -915,7 +918,9 @@ const CommentBarNoDeps = Html.component({
                 .children(
                   h.span
                     .class("lf-compose-placeholder-words")
-                    .children(bar.rest.words || COMMENT_HINT),
+                    .children(
+                      bar.rest.words ? drawInline(h, bar.rest.words) : COMMENT_HINT,
+                    ),
                   h.kbd
                     .class("lf-key-badge")
                     .attr("aria-hidden", "true")

@@ -113,7 +113,7 @@ export function renderedWords(html: string, imageAlt: boolean = false) {
 
 // Read a disposable fragment so excerpts and caret coordinates count the same
 // semantic breaks, including a break with no formatting text node after it.
-function fragmentWords(
+export function fragmentWords(
   fragment: DocumentFragment | HTMLElement,
   imageAlt: boolean = false,
 ) {

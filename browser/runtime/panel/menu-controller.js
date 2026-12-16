@@ -13,8 +13,9 @@ import {
 
 } from "../features/version-picker.js";
 import { actionName } from "../lib/icon-paths.js";
+import { inlineText } from "../lib/inline.js";
 
-import { threadName, threadNameInline } from "../records/thread/messages.js";
+import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { getService } from "../base/document-context.js";
@@ -241,7 +242,7 @@ export function createMenuController({
       );
       const errors = holds("Errors") ? get(errorsAtom) : [];
       const named = get(threadStateAtom).collection.threads.filter((thread) =>
-        holds(threadName(thread)),
+        holds(inlineText(threadName(thread))),
       );
       const versions = get(versionsAtom).rows.filter((entry) =>
         holds(`${entry.name} ${entry.note ?? ""}`),
@@ -271,7 +272,7 @@ export function createMenuController({
           kind: "thread"         ,
           key: `thread:${thread.key}`,
           threadKey: thread.key,
-          name: threadNameInline(thread),
+          name: threadName(thread),
         })),
         ...versions.map((entry) => ({
           kind: "version"         ,

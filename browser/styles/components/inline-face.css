@@ -2,9 +2,9 @@
  *
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
  * packages, and composed by `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered
- * Markdown, and `lf-text-document` previews) and `DRAWN_INLINE` (`.lf-inline`, echoed
- * authored inline markup in chrome, tooltips, and generated widget UI). Each consumer
- * wraps these rules in `@layer lf-reading-face` and its own `@scope` boundary. */
+ * Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING` (`.lf-phrasing`,
+ * echoed authored inline markup in chrome, tooltips, and generated widget UI). Each
+ * consumer wraps these rules in `@layer lf-reading-face` and its own `@scope` boundary. */
 
 /* An identifier breaks where it must. A test name or a path is one word to the line
  * breaker, and a word a box cannot hold is either drawn past the box or holds the
@@ -39,4 +39,11 @@ kbd {
   border: 1px solid var(--lf-border);
   background: var(--lf-chip);
   padding: 1px 5px;
+}
+
+/* Keep superscripts and subscripts from inflating a line's height in prose or
+   single-line chrome rows. */
+sub,
+sup {
+  line-height: 0;
 }

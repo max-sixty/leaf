@@ -46,7 +46,11 @@ import {
 
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { inlineText } from "./lib/inline.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
+import { anchorLabelWith } from "./records/thread/messages.js";
+
+
 export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
@@ -69,7 +73,11 @@ export { readPageSource } from "./state/page-source.js";
 export { nameOf } from "./panel/names.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
 // comment's anchor.
-export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
+export const anchorLabel = (
+  get          ,
+  anchor                           ,
+  about                            ,
+) => inlineText(anchorLabelWith(get, anchor, about));
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";

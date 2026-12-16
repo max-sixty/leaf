@@ -969,37 +969,38 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
         assert authored["backgroundColor"] == "rgba(0, 0, 0, 0)"
 
     # 1. Contents outline (`lf-toc`) and settled options row (`lf-options`)
-    expect(page.locator('#toc a[href="#sec-render"] .lf-inline code')).to_have_text(
+    expect(page.locator('#toc a[href="#sec-render"] .lf-phrasing code')).to_have_text(
         "page check --render"
     )
     assert (
-        page.evaluate(style_of, '#toc a[href="#sec-render"] .lf-inline code')
+        page.evaluate(style_of, '#toc a[href="#sec-render"] .lf-phrasing code')
         == authored
     )
 
-    expect(page.locator("#opt-render .lf-settled .lf-inline code")).to_have_text(
+    expect(page.locator("#opt-render .lf-settled .lf-phrasing code")).to_have_text(
         "page check --render"
     )
     assert (
-        page.evaluate(style_of, "#opt-render .lf-settled .lf-inline code") == authored
+        page.evaluate(style_of, "#opt-render .lf-settled .lf-phrasing code") == authored
     )
 
     # 2. Image lightbox top bar + details popover (`MediaViewer`)
     page.locator("#img-render").click()
     viewer = page.get_by_role("dialog", name="Image preview")
     expect(viewer).to_be_visible()
-    expect(viewer.locator(".lf-media-viewer-caption .lf-inline code")).to_have_text(
+    expect(viewer.locator(".lf-media-viewer-caption .lf-phrasing code")).to_have_text(
         "page check --render"
     )
     assert (
-        page.evaluate(style_of, ".lf-media-viewer-caption .lf-inline code") == authored
+        page.evaluate(style_of, ".lf-media-viewer-caption .lf-phrasing code")
+        == authored
     )
     viewer.get_by_role("button", name="Image details").click()
     expect(
-        viewer.locator(".lf-media-viewer-details-caption .lf-inline code")
+        viewer.locator(".lf-media-viewer-details-caption .lf-phrasing code")
     ).to_have_text("page check --render")
     assert (
-        page.evaluate(style_of, ".lf-media-viewer-details-caption .lf-inline code")
+        page.evaluate(style_of, ".lf-media-viewer-details-caption .lf-phrasing code")
         == authored
     )
     page.keyboard.press("Escape")
@@ -1008,46 +1009,46 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
 
     # 3. Link hover preview (`place-preview`)
     page.locator("#to-fig").hover()
-    expect(page.locator(f"{PREVIEW} .lf-inline code").first).to_have_text(
+    expect(page.locator(f"{PREVIEW} .lf-phrasing code").first).to_have_text(
         "page check --render"
     )
-    assert page.evaluate(style_of, f"{PREVIEW} .lf-inline code") == authored
+    assert page.evaluate(style_of, f"{PREVIEW} .lf-phrasing code") == authored
     put_preview_away(page)
 
     # 4. Gloss hover tooltip (`lf-gloss`)
     page.locator("#gloss-render").hover()
-    expect(page.locator(f"{PREVIEW} .lf-preview-detail .lf-inline code")).to_have_text(
-        "page check --render"
-    )
+    expect(
+        page.locator(f"{PREVIEW} .lf-preview-detail .lf-phrasing code")
+    ).to_have_text("page check --render")
     assert (
-        page.evaluate(style_of, f"{PREVIEW} .lf-preview-detail .lf-inline code")
+        page.evaluate(style_of, f"{PREVIEW} .lf-preview-detail .lf-phrasing code")
         == authored
     )
     put_preview_away(page)
 
     # 5. Floating panel Threads list + thread quote header & quoted passage
     row = thread_row(page, thread_id)
-    expect(row.locator(".lf-inline code")).to_have_text("page check --render")
+    expect(row.locator(".lf-phrasing code")).to_have_text("page check --render")
     assert (
         page.evaluate(
             style_of,
-            f'.lf-fp-thread[data-lf-key="{thread_id}"] .lf-inline code',
+            f'.lf-fp-thread[data-lf-key="{thread_id}"] .lf-phrasing code',
         )
         == authored
     )
     open_panel_thread(page, thread_id)
     expect(
-        page.locator(f"{PANEL_THREAD} .lf-quote-label .lf-inline code")
+        page.locator(f"{PANEL_THREAD} .lf-quote-label .lf-phrasing code")
     ).to_have_text("page check --render")
     assert (
-        page.evaluate(style_of, f"{PANEL_THREAD} .lf-quote-label .lf-inline code")
+        page.evaluate(style_of, f"{PANEL_THREAD} .lf-quote-label .lf-phrasing code")
         == authored
     )
     open_panel_thread(page, passage_thread_id)
     expect(
-        page.locator(f"{PANEL_THREAD} .lf-thread-quote .lf-inline code")
+        page.locator(f"{PANEL_THREAD} .lf-thread-quote .lf-phrasing code")
     ).to_have_text("page check --render")
     assert (
-        page.evaluate(style_of, f"{PANEL_THREAD} .lf-thread-quote .lf-inline code")
+        page.evaluate(style_of, f"{PANEL_THREAD} .lf-thread-quote .lf-phrasing code")
         == authored
     )

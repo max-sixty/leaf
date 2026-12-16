@@ -21,6 +21,7 @@ import { spokenSubject } from "../base/contribution-model.js";
 import { offerAction } from "../lib/controls.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { anchorLabel } from "../records/thread/messages.js";
+import { inlineText } from "../lib/inline.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 
 type CommentThreads = readonly [string, ...string[]];
@@ -74,7 +75,9 @@ export function createAnchorNoteProjection({
       keeps(
         record.note,
         "aria-label",
-        anchor ? `${count} on ${spokenSubject(anchorLabel(anchor))}` : count,
+        anchor
+          ? `${count} on ${spokenSubject(inlineText(anchorLabel(anchor)))}`
+          : count,
       );
     }
     for (const [holder, record] of [...left.values()].flat()) release(holder, record);

@@ -1,21 +1,13 @@
 /* Compiled from inline.ts by build/typescript.mjs; edit that file. */ /* Safe, non-interactive inline markup echoed from authored HTML, `Source`, or Markdown.
  *
- * Secondary Leaf surfaces — the image viewer's caption bar, link hover previews, the
- * contents outline, On Me, Page Map, thread lists, gloss tooltips, and settled option
- * rows — show authored words away from where the author wrote them. Flattening those
- * words to a plain string drops `<code>`, `<em>`, `<strong>`, `<kbd>`, `<sub>`, `<sup>`,
- * and math formulas, while cloning live DOM or calling `drawSource` repeats ids, nests
- * interactive controls inside buttons/links, duplicates passages, or upgrades widgets.
- *
- * `Inline` is the canonical value between the two: either a plain `string` (when the
- * run contains no inline elements, so plain text pays zero DOM or allocation overhead)
- * or a frozen, whitespace-normalized `readonly InlineNode[]` restricted to safe
- * non-interactive phrasing tags, `<code class="language-math">`, and native MathML.
- * `drawInline` renders formatted runs inside `<span class="lf-inline">` so the single
- * inline face (`styles/components/inline-face.css`, composed onto `.lf-inline` in
- * `layer.py`) styles them consistently across chrome, tooltips, widget UI, shadow trees,
- * and themes. Plain-text slots (`aria-label`, native `title`, search, logs) read
- * `inlineText` from the same value. */
+ * `Inline` is the canonical value Leaf's display readings return for words shown away
+ * from where the author wrote them: either a plain `string` (when the run contains no
+ * inline elements) or a frozen, whitespace-normalized `readonly InlineNode[]` restricted
+ * to safe non-interactive phrasing tags, `<code class="lf-formula">`, and native MathML.
+ * `drawInline` renders formatted runs inside `<span class="lf-phrasing">` so
+ * `styles/components/inline-face.css` (composed onto `.lf-phrasing` in `layer.py`) styles
+ * them identically across chrome, tooltips, widget UI, shadow trees, and themes.
+ * Plain-text slots (`aria-label`, native `title`, search, logs) read `inlineText`. */
 
 import {
   Component,
@@ -30,6 +22,7 @@ import {
 import { excerptWords, labelWords } from "./words.js";
 
 const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
+const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 // Non-interactive HTML phrasing elements safe inside buttons, links, tooltips, and
 // single-line chrome rows. Interactive tags (`<a>`, `<button>`, `<label>`, form fields)
@@ -57,7 +50,50 @@ const INLINE_TAGS                      = new Set([
   "u",
   "bdi",
   "bdo",
-  "wbr",
+]);
+
+// HTML block and table-cell elements that separate adjacent text with a space when
+// flattened to one inline run (e.g. `<td>alpha</td><td>beta</td>`).
+const BLOCK_HTML_TAGS                      = new Set([
+  "address",
+  "article",
+  "aside",
+  "blockquote",
+  "caption",
+  "dd",
+  "details",
+  "div",
+  "dl",
+  "dt",
+  "figcaption",
+  "figure",
+  "footer",
+  "form",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "li",
+  "main",
+  "nav",
+  "ol",
+  "p",
+  "pre",
+  "section",
+  "summary",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "tr",
+  "ul",
 ]);
 
 const SKIP_TAGS                      = new Set([
@@ -132,7 +168,7 @@ export const InlineSchema                       = Schema.Union([
 ]);
 
 /** Formula typesetter provided by the document root (`readings/formulas.js`,
- *  `typesetFormulas`) so echoed `<code class="language-math">` renders via Temml
+ *  `typesetFormulas`) so echoed `<code class="lf-formula">` renders via Temml
  *  anywhere `drawInline` mounts, without `lib/` importing `readings/`. */
 export class FormulaDressing extends Context.Service
 
@@ -157,6 +193,10 @@ const DressFormula = Mount.make(
 // Queries, equality, normalization, and composition
 // ---------------------------------------------------------------------------
 
+/** Whether `el` is a phrasing element `Inline` keeps (safe HTML phrasing or MathML). */
+export const isInlineMarkupElement = (el         )          =>
+  el.namespaceURI === MATHML_NS || INLINE_TAGS.has(el.localName);
+
 /** Plain text of `value`, for accessible names, native `title`, search, and logs. */
 export function inlineText(value                           )         {
   if (!value) return "";
@@ -173,36 +213,13 @@ export function inlineText(value                           )         {
   return out;
 }
 
-const sameRecord = (
-  a                                              ,
-  b                                              ,
-)          => {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((key) => a[key] === b[key]);
-};
-
-const sameNode = (a            , b            )          => {
-  if (a === b) return true;
-  if (typeof a === "string" || typeof b === "string") return false;
-  return (
-    a.tag === b.tag &&
-    a.math === b.math &&
-    a.ns === b.ns &&
-    sameRecord(a.attrs, b.attrs) &&
-    a.children.length === b.children.length &&
-    a.children.every((child, index) => sameNode(child, b.children[index] ))
-  );
-};
+const equalInline = Schema.toEquivalence(InlineSchema);
 
 /** Structural equality for two `Inline` values. */
-export function sameInline(a                           , b                           ) {
-  if (a === b) return true;
-  if (!a || !b || typeof a === "string" || typeof b === "string") return false;
-  return a.length === b.length && a.every((node, index) => sameNode(node, b[index] ));
-}
+export const sameInline = (
+  a                           ,
+  b                           ,
+)          => (a === b ? true : Boolean(a && b && equalInline(a, b)));
 
 const freezeElement = (
   tag        ,
@@ -228,7 +245,7 @@ const pushText = (into              , text        ) => {
   else into.push(text);
 };
 
-// Trim one trailing space from the rightmost text leaf of a normalized node list,
+// Trim trailing spaces from the rightmost text leaf of a normalized node list,
 // dropping any formatting wrapper that becomes empty as a result.
 function trimTrailingSpace(nodes              )       {
   while (nodes.length > 0) {
@@ -242,7 +259,7 @@ function trimTrailingSpace(nodes              )       {
       nodes.pop();
       continue;
     }
-    if (last.math !== undefined || last.ns === MATHML_NS || last.tag === "wbr") return;
+    if (last.math !== undefined || last.ns === MATHML_NS) return;
     const copy = [...last.children];
     trimTrailingSpace(copy);
     if (copy.length === 0) {
@@ -290,10 +307,6 @@ export function normalizeInline(raw                       )         {
         prevSpace = false;
         continue;
       }
-      if (node.tag === "wbr") {
-        out.push(freezeElement("wbr", []));
-        continue;
-      }
       const children = collapse(node.children);
       if (children.length === 0) continue;
       out.push(freezeElement(node.tag, children, node));
@@ -326,29 +339,13 @@ export function joinInline(
     if (i > 0 && separator) pushText(combined, separator);
     const part = nonEmpty[i] ;
     if (typeof part === "string") pushText(combined, part);
-    else combined.push(...part);
+    else
+      for (const node of part) {
+        if (typeof node === "string") pushText(combined, node);
+        else combined.push(node);
+      }
   }
   return Object.freeze(combined);
-}
-
-/** Append plain `suffix` (such as `"…"` or a separator) onto `value` while preserving
- *  any inline elements. */
-export function appendInline(value        , suffix        )         {
-  if (!suffix) return value;
-  if (typeof value === "string") return value + suffix;
-  const copy = [...value];
-  pushText(copy, suffix);
-  return Object.freeze(copy);
-}
-
-/** Prefix plain `prefix` (such as `"§ "` or `"Settled: "`) onto `value` while
- *  preserving any inline elements. */
-export function prependInline(prefix        , value        )         {
-  if (!prefix) return value;
-  if (typeof value === "string") return prefix + value;
-  if (typeof value[0] === "string")
-    return Object.freeze([prefix + value[0], ...value.slice(1)]);
-  return Object.freeze([prefix, ...value]);
 }
 
 /** Truncate `value` to at most `cap` code points at a word boundary in the second half,
@@ -389,10 +386,6 @@ export function excerptInline(value        , cap        )         {
         }
         continue;
       }
-      if (node.tag === "wbr") {
-        kept.push(node);
-        continue;
-      }
       const children = sliceNodes(node.children);
       if (children.length > 0) kept.push(freezeElement(node.tag, children, node));
     }
@@ -407,40 +400,9 @@ export function excerptInline(value        , cap        )         {
   return Object.freeze(sliced);
 }
 
-/** First character of `nodes`, used to detect whether a leading `<strong>`/`<b>` ends
- *  at a word boundary. */
-function firstCharOf(nodes                       )         {
-  for (const node of nodes) {
-    if (typeof node === "string") {
-      if (node.length > 0) return node[0] ;
-      continue;
-    }
-    if (node.math !== undefined) return node.math[0] ?? "";
-    const inner = firstCharOf(node.children);
-    if (inner) return inner;
-  }
-  return "";
-}
-
-/** Split a caption starting with a leading `<strong>` or `<b>` at a word boundary into
- *  `title` (unwrapped from the outer bold tag) and muted `detail`, preserving inner
- *  inline markup in both halves. Captions without a word-boundary leading bold stay
- *  whole in `detail`. */
-export function splitLeadingStrong(value        )                                    {
-  if (!value || typeof value === "string") return { title: "", detail: value };
-  const [first, ...rest] = value;
-  if (
-    !first ||
-    typeof first === "string" ||
-    (first.tag !== "strong" && first.tag !== "b")
-  )
-    return { title: "", detail: value };
-  const nextChar = firstCharOf(rest);
-  if (rest.length > 0 && nextChar !== " ") return { title: "", detail: value };
-  const title = normalizeInline(first.children);
-  if (!title) return { title: "", detail: value };
-  return { title, detail: normalizeInline(rest) };
-}
+/** `value` cut as `excerptInline` cuts it, in quotes: `“Rollout safety”`. */
+export const quotedInline = (value        , cap         = 60)         =>
+  joinInline(["“", excerptInline(value, cap), "”"], "");
 
 // ---------------------------------------------------------------------------
 // Extraction from DOM, `Source`, and HTML strings
@@ -494,96 +456,54 @@ function captureMathMlDom(element         )                {
 
 
 
+const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 
-
-
-
-
-
-
-
-const skipDomElement = (el         , named         )          =>
+const skipDomElement = (el         )          =>
   el.hasAttribute("popover") ||
   el.hasAttribute("data-lf-gen") ||
-  CHROME_CLASS.test(el.getAttribute("class") ?? "") ||
-  (named && el.classList.contains("lf-tag"));
+  CHROME_CLASS.test(el.getAttribute("class") ?? "");
+
+const isHtmlBlock = (el         )          =>
+  (!el.namespaceURI || el.namespaceURI === HTML_NS) &&
+  BLOCK_HTML_TAGS.has(el.localName);
 
 /** Extract normalized `Inline` markup from live DOM nodes (or an inert fragment). */
 export function inlineFromNodes(
   nodes                ,
   options                   = {},
 )         {
-  const { named = false, skip, isBlock, imageAlt = false, upTo, cut } = options;
-  let budget = upTo ?? Infinity;
-  let stopped = false;
+  const { skip, imageAlt = false } = options;
 
   const visitList = (list                )               => {
     const out               = [];
     for (const child of list) {
-      if (stopped) break;
       if (child.nodeType === Node.TEXT_NODE) {
         const data = (child        ).data;
-        if (!data) continue;
-        if (budget < Infinity) {
-          const nonSpace = data.replace(/\s+/g, "").length;
-          if (nonSpace > budget) {
-            // Take only enough characters to cover the remaining non-space budget so a
-            // huge single text node stays bounded.
-            let taken = 0;
-            let count = 0;
-            for (const ch of data) {
-              taken += ch.length;
-              if (!/\s/.test(ch) && ++count >= budget) break;
-            }
-            out.push(data.slice(0, taken));
-            stopped = true;
-            if (cut) cut.value = true;
-            break;
-          }
-          budget -= nonSpace;
-        }
-        out.push(data);
+        if (data) out.push(data);
         continue;
       }
       if (child.nodeType !== Node.ELEMENT_NODE) continue;
       const el = child           ;
       const tag = el.localName;
-      if (SKIP_TAGS.has(tag) || skipDomElement(el, named) || skip?.(el)) continue;
-      if (tag === "br") {
+      if (SKIP_TAGS.has(tag) || skipDomElement(el) || skip?.(el)) continue;
+      if (tag === "br" || tag === "hr") {
         out.push(" ");
         continue;
       }
       if (tag === "img") {
-        if (imageAlt) {
-          const alt = el.getAttribute("alt")?.trim() || "Image";
-          out.push(alt);
-          budget -= alt.replace(/\s+/g, "").length;
-        }
+        if (imageAlt) out.push(el.getAttribute("alt")?.trim() || "Image");
         continue;
       }
       if (el.namespaceURI === MATHML_NS) {
-        const mathNode = captureMathMlDom(el);
-        out.push(mathNode);
-        budget -= inlineText([mathNode]).replace(/\s+/g, "").length;
-        if (budget <= 0) {
-          stopped = true;
-          if (cut) cut.value = true;
-        }
+        out.push(captureMathMlDom(el));
         continue;
       }
       if (tag === "code" && isFormulaClass(el.getAttribute("class"))) {
         const latex = labelWords(el.textContent);
-        if (latex) {
-          out.push(freezeElement("code", [latex], { math: latex }));
-          budget -= latex.replace(/\s+/g, "").length;
-          if (budget <= 0) {
-            stopped = true;
-            if (cut) cut.value = true;
-          }
-        }
+        if (latex) out.push(freezeElement("code", [latex], { math: latex }));
         continue;
       }
-      const block = Boolean(isBlock?.(el));
+      const block = isHtmlBlock(el);
       if (block) out.push(" ");
       const inner = visitList(el.childNodes);
       if (INLINE_TAGS.has(tag)) {
@@ -591,8 +511,7 @@ export function inlineFromNodes(
           [...el.attributes].map((a) => [a.name, a.value]),
           SAFE_HTML_ATTRS,
         );
-        if (tag === "wbr" || inner.length > 0)
-          out.push(freezeElement(tag, inner, { attrs }));
+        if (inner.length > 0) out.push(freezeElement(tag, inner, { attrs }));
       } else {
         out.push(...inner);
       }
@@ -744,8 +663,6 @@ export function inlineFromSegments                           (
 
 
 
-const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
-
 function captureMathMlSource(node                   )                {
   const attrs = safeAttrsFrom(Object.entries(node.attrs), SAFE_MATHML_ATTRS);
   const children               = [];
@@ -769,40 +686,14 @@ function captureMathMlSource(node                   )                {
 
 
 
-const DEFAULT_PHRASING_TAGS = new Set([
-  ...INLINE_TAGS,
-  "a",
-  "span",
-  "br",
-  "img",
-  "svg",
-  "math",
-  "data",
-  "time",
-  "ruby",
-  "rt",
-  "rp",
-  "output",
-  "meter",
-  "progress",
-  "button",
-  "input",
-  "select",
-  "textarea",
-  "label",
-]);
-
-const defaultIsBlock = (node                   )          =>
-  !node.ns && !DEFAULT_PHRASING_TAGS.has(node.tag);
-
 /** Extract normalized `Inline` markup from a `SourceElement` (its children) or a
  *  `SourceNode[]` list, skipping popovers, generated chrome, scripts/templates, and
  *  (when `named: true`) `.lf-tag` chips. */
 export function inlineFromSource                                                 (
   target                                      ,
-  options                         = {},
+  options                        ,
 )         {
-  const { named = false, isBlock = defaultIsBlock, retiredFor } = options;
+  const { named = false, isBlock, retiredFor } = options;
 
   const visitNode = (
     node                ,
@@ -819,7 +710,7 @@ export function inlineFromSource                                                
       activeRetired?.includes(tag)
     )
       return [];
-    if (tag === "br") return [" "];
+    if (tag === "br" || tag === "hr") return [" "];
     if (node.ns === MATHML_NS) return [captureMathMlSource(node)];
     if (tag === "code" && isFormulaClass(attrs.class)) {
       const raw =
@@ -842,8 +733,7 @@ export function inlineFromSource                                                
     if (block) result.push(" ");
     if (INLINE_TAGS.has(tag)) {
       const kept = safeAttrsFrom(Object.entries(attrs), SAFE_HTML_ATTRS);
-      if (tag === "wbr" || inner.length > 0)
-        result.push(freezeElement(tag, inner, { attrs: kept }));
+      if (inner.length > 0) result.push(freezeElement(tag, inner, { attrs: kept }));
     } else {
       result.push(...inner);
     }
@@ -891,7 +781,7 @@ const drawInlineNode =      (
 };
 
 /** Render `value` inside any Effect UI view. Plain strings render directly with no
- *  wrapper element; formatted runs render inside `<span class="lf-inline">` so
+ *  wrapper element; formatted runs render inside `<span class="lf-phrasing">` so
  *  `styles/components/inline-face.css` styles them everywhere. */
 export function drawInline     (
   h             ,
@@ -900,6 +790,6 @@ export function drawInline     (
   if (!value) return null;
   if (typeof value === "string") return value;
   return h.span
-    .class("lf-inline")
+    .class("lf-phrasing")
     .children(value.map((node) => drawInlineNode(h, node)));
 }

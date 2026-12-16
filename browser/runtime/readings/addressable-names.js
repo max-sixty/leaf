@@ -56,7 +56,6 @@ import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
-import { excerptWords } from "../lib/words.js";
 import { readAtom,               } from "../base/state-atom.js";
 
 
@@ -338,32 +337,7 @@ const saysItself = (node          ) =>
 // a script rewrites in a paragraph further down, and a result its section names follows
 // the words a script later gives it. It follows a <label> for it or a caption over it
 // as the walk refiles (`followFiling`).
-export function addressableLabelWith(get          , node                             ) {
-  if (!node) return "";
-  if (drawn(node)) followFiling(get);
-  const own = namingWords(get, ownNamingOf(get, node));
-  if (own) return own;
-  const said = widgetSays(get, node);
-  if (said) return excerptWords(said, LABEL_WORDS);
-  // Whether it holds words of its own is read from what its outlet holds directly.
-  if (drawn(node)) followOwn(get, authoredHolder(node));
-  const excerpt = () =>
-    excerptWords(
-      drawn(node) ? elementReading(get, node) : named(get, node),
-      LABEL_WORDS,
-    );
-  if (saysItself(node)) {
-    const words = excerpt();
-    if (words) return words;
-  }
-  const held = namingWords(get, holderNaming(get, node));
-  if (held) return held;
-  // A registered widget has a word of its own, which says more than its members' words
-  // run together. Plain markup has none worth saying (a `div`), so its words are the
-  // last resort.
-  return registeredTag(tagOf(node)) ? "" : excerpt();
-}
-export function addressableInlineWith(
+export function addressableLabelWith(
   get          ,
   node                             ,
 )         {
@@ -372,7 +346,8 @@ export function addressableInlineWith(
   const own = namingInline(get, ownNamingOf(get, node));
   if (own) return own;
   const said = widgetSays(get, node);
-  if (said) return excerptWords(said, LABEL_WORDS);
+  if (said) return excerptInline(said, LABEL_WORDS);
+  // Whether it holds words of its own is read from what its outlet holds directly.
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
     excerptInline(
@@ -385,9 +360,12 @@ export function addressableInlineWith(
   }
   const held = namingInline(get, holderNaming(get, node));
   if (held) return held;
+  // A registered widget has a word of its own, which says more than its members' words
+  // run together. Plain markup has none worth saying (a `div`), so its words are the
+  // last resort.
   return registeredTag(tagOf(node)) ? "" : excerpt();
 }
-export const addressableLabel = (element                            ) =>
+export const addressableLabel = (element                            )         =>
   addressableLabelWith(readAtom, element);
 
 // The name of the nearest element holding `element` that has one, short of the document
@@ -428,17 +406,10 @@ function* holdersOf(get          , node          )                      {
 export const sectionLabelWith = (
   get          ,
   addressable                             ,
-) =>
-  [kindWordWith(get, addressable), addressableLabelWith(get, addressable)]
-    .filter(Boolean)
-    .join(" · ");
-export const sectionInlineWith = (
-  get          ,
-  addressable                             ,
 )         =>
   joinInline(
-    [kindWordWith(get, addressable), addressableInlineWith(get, addressable)],
+    [kindWordWith(get, addressable), addressableLabelWith(get, addressable)],
     " · ",
   );
-export const sectionLabel = (addressable                            ) =>
+export const sectionLabel = (addressable                            )         =>
   sectionLabelWith(readAtom, addressable);

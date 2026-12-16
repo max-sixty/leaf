@@ -85,7 +85,6 @@ import {
   readingUnder,
 } from "../readings/passages.js";
 import {
-  appendInline,
   drawInline,
   excerptInline,
   inlineText,
@@ -162,7 +161,7 @@ const words = (element         , whole          = reading.whole)         => {
     until: reading.stop,
     upTo: READ,
   });
-  return cut && inline ? appendInline(inline, "…") : inline;
+  return cut && inline ? joinInline([inline, "…"], "") : inline;
 };
 // Whether the page draws what `element` holds, for a part with no words of its own to
 // ask, as a list's item counted or a row of a table.

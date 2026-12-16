@@ -1,14 +1,13 @@
 /* Safe echoed inline markup (`lib/inline.js`) and its upstream reading hubs
    (`readings/passages.js`, `readings/addressable-names.js`): normalization, truncation,
-   leading-strong splitting, extraction from DOM/HTML/Source/segments, and rendering
-   into `.lf-inline` without leaking ids, interactive controls, or popovers. */
+   extraction from DOM/HTML/Source/segments, and rendering into `.lf-phrasing` without
+   leaking ids, interactive controls, or popovers. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { Effect, Html, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import {
-  appendInline,
   drawInline,
   excerptInline,
   FormulaDressing,
@@ -18,9 +17,8 @@ import {
   inlineText,
   joinInline,
   normalizeInline,
-  prependInline,
+  quotedInline,
   sameInline,
-  splitLeadingStrong,
 } from "/runtime/lib/inline.js";
 import {
   inlineOfSegments,
@@ -30,8 +28,12 @@ import {
   textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { excerptWords } from "/runtime/lib/words.js";
-import { addressableInlineWith } from "/runtime/readings/addressable-names.js";
+import {
+  addressableLabelWith,
+  sectionLabelWith,
+} from "/runtime/readings/addressable-names.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { titleWhereCut } from "/runtime/lib/tooltip.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 
 const DrawBox = Html.component({
@@ -76,22 +78,28 @@ test("normalizeInline collapses whitespace, keeps plain runs as strings, and dro
   assert.equal(inlineText(a), "See --render");
 });
 
-test("joinInline, prependInline, and appendInline preserve formatting and keep plain runs plain", () => {
+test("joinInline and quotedInline preserve formatting and keep plain runs plain", () => {
   assert.equal(
     joinInline([null, "", "Alpha", undefined, "Beta", false], " · "),
     "Alpha · Beta",
   );
   const rich = inlineFromHtml("What <code>--render</code> shows");
-  assert.deepEqual(prependInline("§ ", rich), [
+  assert.deepEqual(joinInline(["§ ", rich], ""), [
     "§ What ",
     { tag: "code", children: ["--render"] },
     " shows",
   ]);
-  assert.deepEqual(appendInline(rich, " · done"), [
+  assert.deepEqual(joinInline([rich, " · done"], ""), [
     "What ",
     { tag: "code", children: ["--render"] },
     " shows · done",
   ]);
+  assert.deepEqual(quotedInline(rich), [
+    "“What ",
+    { tag: "code", children: ["--render"] },
+    " shows”",
+  ]);
+  assert.equal(quotedInline("Plain title"), "“Plain title”");
   const joined = joinInline(["Figure", rich, null], " · ");
   assert.equal(inlineText(joined), "Figure · What --render shows");
   assert.equal(Array.isArray(joined), true);
@@ -125,9 +133,31 @@ test("inlineFromElement and inlineFromHtml keep safe phrasing and strip ids, att
   ]);
 
   const el = document.createElement("div");
-  el.innerHTML = 'Title <span class="lf-tag">Draft</span> <img alt="Chart">';
-  assert.equal(inlineFromElement(el, { named: true }), "Title");
-  assert.equal(inlineFromElement(el, { named: true, imageAlt: true }), "Title Chart");
+  el.innerHTML = 'Title <span class="lf-quiet">hidden</span> <img alt="Chart">';
+  assert.equal(
+    inlineFromElement(el, { skip: (node) => node.classList.contains("lf-quiet") }),
+    "Title",
+  );
+  assert.equal(
+    inlineFromElement(el, {
+      skip: (node) => node.classList.contains("lf-quiet"),
+      imageAlt: true,
+    }),
+    "Title Chart",
+  );
+  assert.equal(
+    inlineFromHtml("<table><tr><td>alpha</td><td>beta</td></tr></table>"),
+    "alpha beta",
+  );
+  assert.deepEqual(
+    inlineFromHtml("<p>First <code>a</code></p><p>Second <em>b</em></p>"),
+    [
+      "First ",
+      { tag: "code", children: ["a"] },
+      " Second ",
+      { tag: "em", children: ["b"] },
+    ],
+  );
 });
 
 test("inlineFromSource matches inlineFromElement for headings, glosses, tags, and math", () => {
@@ -196,30 +226,9 @@ test("excerptInline truncates on word boundaries while keeping tags balanced and
   assert.equal(cutMath, "Solve…");
 });
 
-test("splitLeadingStrong splits at word boundaries and preserves inner formatting", () => {
-  assert.deepEqual(
-    splitLeadingStrong(
-      inlineFromHtml(
-        "<strong>Check <code>--render</code>.</strong> Keeps <em>style</em>.",
-      ),
-    ),
-    {
-      title: ["Check ", { tag: "code", children: ["--render"] }, "."],
-      detail: ["Keeps ", { tag: "em", children: ["style"] }, "."],
-    },
-  );
-  assert.deepEqual(
-    splitLeadingStrong(inlineFromHtml("<strong>Pre</strong>fix stays intact")),
-    {
-      title: "",
-      detail: [{ tag: "strong", children: ["Pre"] }, "fix stays intact"],
-    },
-  );
-});
-
-test("drawInline renders plain text unwrapped, formatted runs in .lf-inline, and calls FormulaDressing", () => {
+test("drawInline renders plain text unwrapped, formatted runs in .lf-phrasing, and calls FormulaDressing", () => {
   const plainHost = renderInline("Just plain text");
-  assert.equal(plainHost.querySelector(".lf-inline"), null);
+  assert.equal(plainHost.querySelector(".lf-phrasing"), null);
   assert.equal(plainHost.textContent, "Just plain text");
 
   /** @type {Element[]} */
@@ -230,8 +239,8 @@ test("drawInline renders plain text unwrapped, formatted runs in .lf-inline, and
   const richHost = renderInline(rich, async (el) => {
     dressed.push(el);
   });
-  const wrapper = richHost.querySelector(".lf-inline");
-  assert.ok(wrapper, "formatted inline renders inside .lf-inline");
+  const wrapper = richHost.querySelector(".lf-phrasing");
+  assert.ok(wrapper, "formatted inline renders inside .lf-phrasing");
   const codes = [...wrapper.querySelectorAll("code")];
   assert.equal(codes.length, 2);
   assert.equal(codes[0].textContent, "page check --render");
@@ -242,7 +251,7 @@ test("drawInline renders plain text unwrapped, formatted runs in .lf-inline, and
   assert.equal(dressed[0], codes[1]);
 });
 
-test("saysInline and addressableInlineWith preserve inline markup on sections and figures", () => {
+test("saysInline, addressableLabelWith, and sectionLabelWith preserve inline markup on sections", () => {
   const host = document.createElement("div");
   host.innerHTML = `
     <section id="sec-render">
@@ -253,8 +262,13 @@ test("saysInline and addressableInlineWith preserve inline markup on sections an
   document.body.append(host);
   try {
     const section = host.querySelector("#sec-render");
-    assert.deepEqual(addressableInlineWith(readAtom, section), [
+    assert.deepEqual(addressableLabelWith(readAtom, section), [
       "What ",
+      { tag: "code", children: ["page check --render"] },
+      " shows",
+    ]);
+    assert.deepEqual(sectionLabelWith(readAtom, section), [
+      "section · What ",
       { tag: "code", children: ["page check --render"] },
       " shows",
     ]);
@@ -262,6 +276,29 @@ test("saysInline and addressableInlineWith preserve inline markup on sections an
       inlineText(saysInline(section.querySelector("h2"))),
       "What page check --render shows v2",
     );
+  } finally {
+    host.remove();
+  }
+});
+
+test("titleWhereCut separates sibling spans, preserves phrasing adjacency, and skips .lf-quiet", () => {
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<div id="multi">v1<span class="lf-fp-note">Initial draft</span><span class="lf-quiet"> hidden</span></div>' +
+    '<div id="phrasing"><span class="lf-phrasing">Run <code>--render</code>(ok)</span></div>';
+  document.body.append(host);
+  try {
+    const readCutTitle = (el) => {
+      el.style.textOverflow = "ellipsis";
+      el.checkVisibility = () => true;
+      Object.defineProperty(el, "scrollWidth", { value: 200, configurable: true });
+      Object.defineProperty(el, "clientWidth", { value: 80, configurable: true });
+      titleWhereCut(el);
+      el.dispatchEvent(new Event("pointerenter"));
+      return el.getAttribute("title");
+    };
+    assert.equal(readCutTitle(host.querySelector("#multi")), "v1 Initial draft");
+    assert.equal(readCutTitle(host.querySelector("#phrasing")), "Run --render(ok)");
   } finally {
     host.remove();
   }

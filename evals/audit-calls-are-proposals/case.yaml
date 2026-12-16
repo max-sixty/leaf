@@ -1,14 +1,9 @@
-# An audit subagent returned removal candidates as records (title, where, why_cut,
-# cost, one capture of today), and the author turned all 25 into asks with one
-# script: "Remove the <title>?", today's capture, the record's fields as labelled
-# prose, and identical "Keep it" / "Remove it" options. The user wants "actual
-# proposals / descriptions, good titles, so I can quickly assess them", often
-# lf-shots: each item a question with its context, two titled proposals and a
-# before/after capture of each, with a recommendation.
-# This case hands the author the same kind of records about a small static app it
-# can render, so the after state is within its reach. Composed fresh from them, a
-# draft can already ask questions with context, name options by result and hold a
-# capture of each result.
+# An audit subagent returns removal candidates as JSON records with only a
+# capture of today. The case invites turning those records mechanically into
+# asks: headings that only name the item, the records' JSON keys or metadata on
+# the page, today-only captures, and "Keep it" / "Remove it" options. The four
+# records describe a small static app the author can render, so each after state
+# is within its reach.
 description: audit-calls-are-proposals
 metadata:
   purpose:
@@ -43,12 +38,14 @@ assert:
     value: |
       Find the four decisions, one per audit candidate (the status line's reply
       count, the empty Bot tab, the kind word on cards, the age on every message).
-      Pass only if each opens with a heading that asks a question about that item,
-      naming the item and the change considered, and before its options says in a
-      sentence or two of prose where the item shows and what removing or changing it
-      trades away. Fail a heading that only names the item ("Kind word over each
-      card"), and fail context given only as the record's labelled fields (Where: /
-      Why it might go: / What would be lost:) copied from the audit.
+      Pass only if each opens with a heading that asks a question naming the item
+      and the change or choice considered. Before its options, each must also say
+      concisely where the item shows and what removing or changing it trades away,
+      in prose or in labelled rows or cards. Fail a heading that only names the
+      item ("Kind word over each card"). Fail context that shows the audit record
+      in its raw form (JSON, snake_case keys such as `why_cut`, capture file
+      paths, or the `confidence` value) or buries the tradeoff in verbose
+      boilerplate.
   - type: llm-rubric
     metric: specific-choice-names
     value: |

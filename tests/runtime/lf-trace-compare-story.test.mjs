@@ -11,6 +11,7 @@ test("a comparison pairs the explicit bookmark key and transfers inspection acro
       key: id,
       attrs: { id, label },
       children: [],
+      view: true,
     });
     const story = yield* Story.make(TraceComparison, {
       id: "comparison",

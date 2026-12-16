@@ -103,7 +103,6 @@ import {
 // The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
 const LENS_FLOOR = 14;
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-const VIEW_MEMBER = "[data-lf-views] > *, [data-lf-views] [data-lf-authored] > *";
 const NO_MARKS        = Object.freeze({ threads: 0, onMe: 0, changes: 0 });
 const NO_STANDING_MARKS                = {
   threads: 0,
@@ -191,9 +190,6 @@ function sourceDestinationFor(
   return destination;
 }
 
-const isViewHostSource = (node               )          =>
-  Object.hasOwn(node.marks ?? {}, "data-lf-views");
-
 function locateTocScope(
   pageNodes                       ,
   tocId        ,
@@ -221,13 +217,8 @@ function locateTocScope(
     const ancestors                  = tocAncestors;
     for (let i = ancestors.length - 1; i >= 0; i--) {
       const node = ancestors[i] ;
-      const parent = i > 0 ? ancestors[i - 1]  : null;
-      if (parent && isViewHostSource(parent)) {
-        return { scope: node, isViewMember: true };
-      }
-      if (node.tag === "main") {
-        return { scope: node, isViewMember: false };
-      }
+      if (node.view) return { scope: node, isViewMember: true };
+      if (node.tag === "main") return { scope: node, isViewMember: false };
     }
   }
   const main =
@@ -362,8 +353,11 @@ function findDomForSources(
   return found;
 }
 
+// Where the page holds no drawn element for the outline's scope: the views member or
+// `main` nearest the contents (a holder draws `data-lf-view` on each member), else the
+// page's `main`.
 const outlineDocumentFallback = (host             ) =>
-  host.closest(`${VIEW_MEMBER}, main`) ??
+  host.closest("[data-lf-view], main") ??
   host.closest("body")?.querySelector(":scope > main") ??
   null;
 

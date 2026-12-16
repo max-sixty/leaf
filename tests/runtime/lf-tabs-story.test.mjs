@@ -53,6 +53,7 @@ const memberNodes = (panels) =>
     key: p.id,
     attrs: { id: p.id, label: p.label, ...(p.group ? { group: p.group } : {}) },
     children: [],
+    view: true,
   }));
 
 /** @param {object} given */

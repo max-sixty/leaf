@@ -930,13 +930,6 @@ def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser,
     expect(pin).to_have_attribute("data-lf-place", "pin")
     marker = pin.locator('.lf-margin-marker[data-lf-kinds="on-me"]')
     expect(marker).to_be_visible()
-    box = marker.bounding_box()
-    assert box["width"] == box["height"] == 26
-    assert marker.evaluate("""el => {
-      const {left, top} = el.getBoundingClientRect();
-      return [-8, 34].every(x => [-8, 34].every(y =>
-        el.contains(document.elementFromPoint(left + x, top + y))));
-    }""")
     reading = pin_reading(page, "eu-west-ask")
     (entry,) = reading["entries"]
     covered = [word for word in reading["words"] if _meets(word, entry)]

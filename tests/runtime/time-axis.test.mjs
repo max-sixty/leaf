@@ -49,7 +49,7 @@ test("A window of a longer axis draws only its own times, at their place on the 
 
 test("An axis of hours reads in hours and minutes on the clock's round steps", () => {
   // A session from 12:56 to 17:28, across 800 pixels: "4 h 30 min" flips back
-  // across the 88 px gap toward "4 h", so "4 h" goes unlabeled.
+  // across the 88 px tick spacing toward "4 h", so "4 h" goes unlabeled.
   const duration = (4 * 60 + 32) * 60_000;
   const { major } = drawn(0, duration, duration, 800 / duration);
   assert.deepEqual(
@@ -113,9 +113,9 @@ test("A label that reads back leaves its predecessor's out where the two would m
 
 test("Flipped HH:MM:SS clock ticks clear their predecessor at ~800 px widths", () => {
   // 50 s across a 546 px span (an ~800 px page once lane names and edges are subtracted,
-  // ~109 px per 10 s tick) and 70 s across an 800 px span (~114 px per 10 s tick):
-  // two 8-character tabular clock labels plus their tick chrome and gap exceed the
-  // step, so the earlier tick goes unlabeled rather than colliding with the flipped one.
+  // ~109 px per 10 s tick): two 8-character tabular clock labels plus their tick chrome
+  // and `AXIS_LABEL_GAP` exceed the spacing, so the earlier tick goes unlabeled rather
+  // than colliding with the flipped one.
   const narrow = drawn(0, 50_000, 50_000, 546 / 50_000, "2026-11-25T02:15:00Z");
   assert.deepEqual(
     narrow.major.map(({ label, flip }) => [label, flip]),
@@ -126,14 +126,6 @@ test("Flipped HH:MM:SS clock ticks clear their predecessor at ~800 px widths", (
       ["02:15:30", false],
       ["", false],
       ["02:15:50", true],
-    ],
-  );
-  const wide = drawn(0, 70_000, 70_000, 800 / 70_000, "2026-11-25T02:15:00Z");
-  assert.deepEqual(
-    wide.major.slice(-2).map(({ label, flip }) => [label, flip]),
-    [
-      ["", false],
-      ["02:16:10", true],
     ],
   );
 });

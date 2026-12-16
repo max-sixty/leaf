@@ -20,7 +20,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
 from leaf.source.data import PUBLICATION, source_file
-from leaf.source.render_checks import OUTSTANDING, wait_until_ready
+from leaf.source.render_checks import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     CHECK_API,
@@ -295,7 +295,14 @@ class Input(NamedTuple):
     it meet the page as they would without it. An `agent` input is an agent's write,
     which reaches the page only in the server's reading. A `whole` input's result is
     made of the whole page, as a revision's new document or a search's count of its
-    matches is, so what it costs may grow with the page (`held`)."""
+    matches is, so what it costs may grow with the page (`held`).
+
+    An `act` that makes several clicks or key presses, such as a triple click or `g`
+    and then a key, waits for the page to render each (`rendered`) before making the
+    next, as a user's own pace between them lets it. The page draws a press's result
+    in the rendering updates after the press, and skips that drawing where the next
+    press arrives first, so presses sent back to back would count that drawing in some
+    samples and not in others, by where the browser's frames fell."""
 
     act: Callable[[Tab], float | None]
     count: int = 1
@@ -753,10 +760,12 @@ def aim_at_title(tab: Tab) -> Goals:
 
 
 def triple_click(tab: Tab) -> None:
-    """Select the title's line, as a user does to comment on it."""
+    """Select the title's line, as a user does to comment on it, a click at a time
+    (`Input`)."""
     for clicks in (1, 2, 3):
         tab.page.mouse.down(click_count=clicks)
         tab.page.mouse.up(click_count=clicks)
+        rendered(tab.page)
 
 
 def write_comment(tab: Tab, nth: int = 0) -> Goals:
@@ -1147,8 +1156,9 @@ def aim_at_map(tab: Tab) -> Goals:
 
 def open_map(tab: Tab) -> None:
     """`g` `P`, which opens the Page Map, every group and row of it drawn, on its
-    search."""
+    search, a key at a time (`Input`), so `g` draws Go-to's chips first."""
     tab.page.keyboard.press("g")
+    rendered(tab.page)
     tab.page.keyboard.press("Shift+P")
 
 

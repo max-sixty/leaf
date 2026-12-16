@@ -2882,6 +2882,10 @@ _TEXT = {
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
     ),
+    "decision-returned-to-on-me": lambda at, v: (
+        f"{v['decisions']} returned to On Me; if waiting on to-do {v['todo']!r},"
+        f" `{v['command']}` gates the decision(s) off On Me until the to-do ends"
+    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (

@@ -229,8 +229,7 @@ Options:
                      (something you don't control, in a few words); stays on
                      hold until you change its status or end it
   --gates WIDGET:ID  with --todo: keep this widget decision (widget:<id>) off On
-                     Me until the to-do ends, in place of the decisions the
-                     answered message held; repeatable
+                     Me until the to-do ends; repeatable
   --ephemeral        one-line progress, without answering
   --obligation [ID]  put this message on On Me until the user replies; with the
                      ID of a question their reply left standing, ask that

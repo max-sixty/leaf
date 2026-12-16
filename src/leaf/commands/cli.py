@@ -1681,8 +1681,7 @@ def thread_create(
     metavar="WIDGET:ID",
     multiple=True,
     help="with --todo: keep this widget decision (widget:<id>) off On Me "
-    "until the to-do ends, in place of the decisions the answered message held; "
-    "repeatable",
+    "until the to-do ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
 @click.option(

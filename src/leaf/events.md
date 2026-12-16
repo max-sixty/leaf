@@ -383,8 +383,7 @@ waits on the user only through an explicit obligation: the message's own, declar
 true` and no visible message), `--todo <title>` (opening a to-do on the thread for
 promised work, `todos.todo_reading`, with `--running`, `--later`, or `--on-hold` setting
 its initial state and repeatable `--gates widget:<id>` gating widget obligations off On
-Me until the to-do ends, by default those the answered input held), or a message
-obligation or asking widget in its markup.
+Me until the to-do ends), or a message obligation or asking widget in its markup.
 `--resolve` with `--done`, `--no-reply`, or `<page> <message>` appends a `resolve` event
 in the same transaction. The browser cannot write `todo`, `no_reply`, or `obligation`.
 Any user reply (text or reaction) hands the thread back to the agent ("Reactions").
@@ -435,11 +434,9 @@ How user messages, resolves, and replies affect obligations in a thread:
   obligation from the user's On Me list while the owed reply is on the agent's list, even
   if the user resolves the thread (`obligations.anchors_with_agent`). Once the agent
   replies, the obligation returns to On Me unless an open to-do names it in `gates`
-  (`obligations.apply_todo_gates`), as an answer's `--todo` does by default: the
-  promised work is the rest of the answer the user's message asked for. When delivering
-  the user's reply, Leaf lists any thread-widget question earlier in the thread under
-  `waiting`, because no page revision can update a thread widget's state
-  (`obligations.waiting_in_thread`).
+  (`obligations.apply_todo_gates`). When delivering the user's reply, Leaf lists any
+  thread-widget question earlier in the thread under `waiting`, because no page revision
+  can update a thread widget's state (`obligations.waiting_in_thread`).
 - **Message questions (`obligation: true`):** A user message (text or reaction) answers
   every open message question posted earlier in the thread, without resolving the thread.
   A message asks either through its text or through a widget in its markup, not both:

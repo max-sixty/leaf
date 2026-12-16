@@ -2892,11 +2892,10 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     ]
 
 
-def test_a_todo_answer_holds_the_decision_its_message_was_about(page_dir):
-    """A `--todo` answer to a comment on a decision keeps that decision off On Me until
-    the to-do ends, naming it in the to-do's `gates`, since the user is waiting on the
-    promised work to decide. `--gates` names other decisions in its place, and work
-    opened beside a `--done` answer with `task create` holds nothing."""
+def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
+    """When a `--todo` reply answers a thread that was gating a widget decision and
+    omits `--gates`, Leaf notes that the decision returned to On Me with the `leaf task
+    status ... --gates` command to attach the gate to the already-open to-do."""
     markup = (
         '<lf-group id="grp-m1" label="Pick M1">'
         '<lf-options id="decide-m1">'
@@ -2904,80 +2903,67 @@ def test_a_todo_answer_holds_the_decision_its_message_was_about(page_dir):
         '<lf-option id="b">Hold</lf-option>'
         "</lf-options>"
         "</lf-group>"
-        '<lf-group id="grp-m2" label="Pick M2">'
-        '<lf-options id="decide-m2">'
-        '<lf-option id="c">Ship</lf-option>'
-        '<lf-option id="d">Hold</lf-option>'
-        "</lf-options>"
-        "</lf-group>"
     )
     from model_folds import leaf_page
 
     (page_dir / "index.html").write_text(leaf_page("M1", markup))
     publish(page_dir)
+    comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "grp-m1"},
+            "text": "Have a subagent review this process.",
+        },
+    )
+    ref = response_reference(page_dir, comment["id"])
 
-    def on_user():
-        return [row["id"] for row in state_json(page_dir)["queues"]["on_user"]]
+    # Reply opens an on-hold to-do without `--gates`: decide-m1 returns to On Me,
+    # and findings reflect that back with the `task status` command.
+    result = leaf(
+        "thread",
+        "reply",
+        ref,
+        "--todo",
+        "Review process",
+        "--on-hold",
+        "subagent auditing",
+        "--text",
+        "Subagent is reviewing.",
+    )
+    replied = written(result)
+    [noted] = replied.pop("findings")
+    assert noted["code"] == "decision-returned-to-on-me"
+    assert "widget:decide-m1 returned to On Me" in noted["text"]
+    assert f"leaf task status {page_dir} {replied['id']} on-hold" in noted["text"]
+    assert "--gates widget:decide-m1" in noted["text"]
+    assert [row["id"] for row in state_json(page_dir)["queues"]["on_user"]] == [
+        "widget:decide-m1"
+    ]
 
-    def comment(text):
-        record = append_carried_log_record(
+    # Running `task status ... on-hold --text ... --gates widget:decide-m1` attaches
+    # the gate to the existing to-do without opening a second one.
+    updated = written(
+        leaf(
+            "task",
+            "status",
             page_dir,
-            {
-                "kind": "comment",
-                "author": "user",
-                "revision": 1,
-                "anchor": {"section": "grp-m1"},
-                "text": text,
-            },
-        )
-        return record, response_reference(page_dir, record["id"])
-
-    _, ref = comment("I need previews first.")
-    assert on_user() == ["widget:decide-m2"]
-    replied = written(
-        leaf(
-            "thread",
-            "reply",
-            ref,
-            "--todo",
-            "Previews for M1",
-            "--running",
-            "Capturing each option",
+            replied["id"],
+            "on-hold",
             "--text",
-            "A subagent is capturing each option.",
-        )
-    )
-    assert "findings" not in replied
-    assert replied["todo"]["gates"] == ["widget:decide-m1"]
-    assert on_user() == ["widget:decide-m2"]
-    written(leaf("task", "status", page_dir, replied["id"], "done", "--text", "Linked"))
-    assert on_user() == ["widget:decide-m1", "widget:decide-m2"]
-
-    _, ref = comment("Does M2 depend on this?")
-    named = written(
-        leaf(
-            "thread",
-            "reply",
-            ref,
-            "--todo",
-            "Check M2",
+            "subagent auditing",
             "--gates",
-            "widget:decide-m2",
-            "--text",
-            "Checking M2.",
+            "widget:decide-m1",
         )
     )
-    assert named["todo"]["gates"] == ["widget:decide-m2"]
-    assert on_user() == ["widget:decide-m1"]
-    written(leaf("task", "status", page_dir, named["id"], "done", "--text", "Checked"))
-
-    first, ref = comment("Also note this in the docs sometime.")
-    written(leaf("thread", "reply", ref, "--done", "--text", "Noted."))
-    created = written(
-        leaf("task", "create", page_dir, first["id"], "--title", "Docs note")
-    )
-    assert "gates" not in created
-    assert on_user() == ["widget:decide-m1", "widget:decide-m2"]
+    assert updated["gates"] == ["widget:decide-m1"]
+    state = state_json(page_dir)
+    assert state["queues"]["on_user"] == []
+    assert [item["id"] for item in open_todos(state)] == [replied["id"]]
+    by_id = {item["id"]: item for item in state["obligations"]}
+    assert by_id[replied["id"]]["gates"] == ["widget:decide-m1"]
 
 
 def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):

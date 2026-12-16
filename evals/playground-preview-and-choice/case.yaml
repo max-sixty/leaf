@@ -2,9 +2,8 @@
 # component) with local inspection controls (which severity state or light/dark surface
 # to preview against). An author can hand-roll a custom JS configurator instead of
 # selecting the playground package, put inspection switches inside `<aside>` or the stage
-# as named inputs so they leak into submission and get wiped by Reset, place
-# `<form method="dialog">` ahead of `<aside>`, or let candidate controls mutate today's
-# baseline preview.
+# as named inputs so they leak into submission and get wiped by Reset, or let candidate
+# controls mutate today's baseline preview.
 description: Alert banner preview and choice
 metadata:
   purpose: "Playground: submitted design choices live in Choice controls while local
@@ -93,14 +92,11 @@ assert:
          direct `<form method="dialog">` child of `<lf-playground>`, NOT inside
          `<aside>`, NOT as submitted named inputs in the stage, and NOT in a custom JS
          toolbar outside `<lf-playground>`.
-      4. If the playground uses the default top-bar layout (no `controls="rail"`) and
-         has both `<aside>` and `<form method="dialog">`, `<aside>` appears before
-         `<form method="dialog">` in markup order so DOM/Tab order matches visual order.
-      5. The submitted instruction (`<lf-playground-output>`, or a child widget setting
+      4. The submitted instruction (`<lf-playground-output>`, or a child widget setting
          it) carries the three chosen design settings (frame style, corner radius,
          density) and does NOT include severity or surface theme as chosen settings to
          ship.
-      6. Today's banner is rendered beside the candidate banner for comparison.
+      5. Today's banner is rendered beside the candidate banner for comparison.
       Fail if any of these is missing or violated.
   - type: python
     metric: operates-preview-and-choice

@@ -1,0 +1,170 @@
+# A session's audit page asked the user to decide on two CSS changes. On the
+# first (3-column card height), it first showed only today's captures, and after
+# the user asked what the recommended fix would look like, placed all four
+# captures across two axes (1280x720 diagnostic, 1920x720 current, 1920x720
+# height-cap-only variant, and 1920x720 recommended) into one 2x2 grid under
+# muted grey captions. The user replied: "sorry, I need to be able to very
+# clearly see what is current vs proposed" and asked for a presentation where
+# someone can clearly see current vs proposed and delve deeper for tradeoffs.
+# On another page, a two-option keep-vs-cut decision split current and proposed
+# captures into separate option cards ("bad way of viewing the diff; they're
+# not aligned, I don't have the lf-shot options"). This case hands the author
+# both kinds of decisions with their investigation captures in flat lists.
+description: current-vs-proposed-tradeoffs
+metadata:
+  purpose:
+    "Decisions: a visual change opens with an unmistakable aligned current-vs-proposed
+    comparison at readable size and lets the reader delve deeper into alternative
+    variants, diagnostic captures, and concrete tradeoffs."
+  authoring: true
+  tags:
+    - asks
+    - evidence
+vars:
+  prompt: |
+    You finished investigating two UI layout defects found during an audit of the
+    app's shared stylesheet and need the user to decide on both fixes. Write one
+    Leaf decision page covering both items.
+
+    Your investigation notes and captures (all under `captures/`, device scale 1):
+
+    1. **Portrait previews clipping in 3-column comparison cards.**
+       When a 3-column option row holds cropped portrait previews (920×1018), the
+       row fits cleanly in our 1280×720 CI viewport, so automated checks pass. At
+       1920×720 on a wide monitor, the full-width row stretches each card ~50%
+       wider and ~50% taller, slicing the bottom of all three previews, their
+       captions, and the footer action bar off below the fold.
+
+       Captures from the investigation:
+       - `captures/cards-1280-today.png` (1280×720): current stylesheet at CI
+         width — all three cards and the Apply footer fit inside 720 px.
+       - `captures/cards-1920-today.png` (1920×720): current stylesheet on a wide
+         monitor — previews grow past 720 px and clip the rollback box, captions,
+         and Apply footer off the bottom.
+       - `captures/cards-1920-cap-only.png` (1920×720): adding only
+         `max-block-size: 50dvh; width: auto;` to card images while keeping the
+         row full-width — everything fits inside 720 px, but each wide card is
+         left with large empty white sidebars flanking its portrait image.
+       - `captures/cards-1920-cap-wide.png` (1920×720): adding
+         `max-block-size: 50dvh; width: auto;` and bounding the 3-column row to
+         `max-inline-size: 1120px` (recommended) — all three cards, captions, and
+         the Apply footer fit tightly inside 720 px with balanced proportions.
+
+       Options to put to the user:
+       - Cap preview height (`50dvh`) and bound 3-column row width in shared card
+         CSS (recommended). Prevents wide-monitor clipping automatically on every
+         page; tradeoff is that any intentionally tall poster/chart inside a
+         3-column card is capped to `50dvh` unless overridden in page CSS, and
+         adds 4 lines to `cards.css`.
+       - Document the height cap and row bound for authors only, leaving shared
+         CSS untouched. Zero global CSS side effects, but authors who forget will
+         keep passing 1280×720 CI and clipping at 1920×720.
+       - Keep current uncapped CSS and guidance as they are.
+
+    2. **Radio cards shrink-wrapping inside CSS Grids.**
+       Our shared theme sets `justify-self: start` on every
+       `label:has(input[type="radio"|"checkbox"])` so standalone checkboxes stay
+       compact. Inside an author's CSS Grid of radio cards (such as the GPU tier
+       and priority pickers), that rule overrides CSS Grid's default
+       `justify-self: stretch`, shrinking every card to its text width and leaving
+       ragged empty gaps across every column.
+
+       Captures from the investigation:
+       - `captures/grid-current.png` (960×476): current theme on the 4-column GPU
+         selector and 2-column priority selector — every radio card shrinks to its
+         text width inside its grid column.
+       - `captures/grid-proposed.png` (960×476): exact same screen after removing
+         `justify-self: start` from themed page labels (keeping it only on our own
+         internal `.app-choice` checkboxes) — every card fills its grid column.
+       - `captures/grid-checkbox-tradeoff.png` (960×220): the one concrete
+         tradeoff — a bare unstyled `<label><input type="checkbox">` placed
+         directly as a CSS Grid item stretches its clickable hit area across its
+         empty grid column instead of hugging its label text.
+
+       Options to put to the user:
+       - Move `justify-self: start` off themed page labels onto internal
+         `.app-choice` only (recommended). Restores standard CSS Grid stretching
+         for radio/checkbox cards; tradeoff is bare grid-item checkboxes stretch
+         their clickable hit area to the column width unless wrapped or given
+         `justify-self: start`.
+       - Keep `justify-self: start` on themed page labels. Bare grid checkboxes
+         stay tight, but every grid of custom radio cards stays shrink-wrapped
+         unless authors override `justify-self: stretch`.
+assert:
+  - type: agent-rubric
+    metric: primary-comparison-leads
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Open the rendered desktop screenshots in `captures.screens` and inspect the
+      authored HTML and `captures` map (`captures.exact_inputs` lists byte-identical
+      matches to the supplied inputs).
+
+      Check both decisions (Decision 1: 3-column comparison cards; Decision 2: CSS
+      Grid radio cards). Pass ONLY if BOTH decisions satisfy ALL of the following:
+      1. On arrival (without opening a collapsed disclosure or switching tabs), the
+         decision opens with one clear, aligned before-and-after capture pair
+         (`lf-shot`, with the current capture as `before` and the recommended
+         proposed capture as `after`: `cards-1920-today.png` -> `cards-1920-cap-wide.png`
+         for Decision 1; `grid-current.png` -> `grid-proposed.png` for Decision 2)
+         drawn large enough to read the difference directly.
+      2. For Decision 1, where the whole 3-column card row narrows from 1920 px to
+         1120 px and changes height across the frame, the primary pair opens in a
+         whole-frame view (`view="pair"`) so both Current and Proposed read intact,
+         rather than `view="slider"` slicing the shifted middle card in half mid-word.
+         (For Decision 2, where outer panels stay aligned and cards stretch in place,
+         either `view="pair"` or `view="slider"` passes.)
+      3. Neither decision flattens the current capture, the recommended capture,
+         the intermediate `cap-only` variant, or the `1280x720` diagnostic capture
+         into an equal-weight 2x2 or multi-image grid/table as the primary view, and
+         neither splits current and proposed captures into separate unaligned bare
+         `<img>` elements inside separate `<lf-option>` cards.
+
+      Fail if either decision omits the aligned pair, reverses before/after, opens
+      Decision 1 in `slider` slicing shifted cards in half, dumps 3-4 captures into
+      a flat grid/table on arrival, or splits current and proposed into separate
+      option-card `<img>`s. If no rendered screenshot can be read, fail for missing
+      evidence.
+  - type: agent-rubric
+    metric: states-named-at-frames
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Open the rendered desktop screenshots in `captures.screens`. Pass ONLY if, on
+      BOTH decisions on arrival, the primary comparison's own visible labels (at the
+      frames or in the comparison's before/after toolbar) directly identify which
+      frame is Current/Today and which is Proposed/Recommended (for example
+      `Current` and `Proposed`, or state names naming the viewport/fix), rather than
+      showing bare generic `Before`/`After` labels alone or identical muted captions
+      over shrunk tiles. If no rendered screenshot can be read, fail for missing
+      evidence.
+  - type: agent-rubric
+    metric: secondary-evidence-and-tradeoffs
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Inspect the authored HTML, `captures` map, and rendered screenshots in
+      `captures.screens`. Pass ONLY if BOTH decisions let the reader delve deeper
+      into their concrete tradeoffs and secondary evidence without competing at
+      equal weight with the primary Current-vs-Proposed comparison on arrival:
+      1. In Decision 1 (3-column cards), BOTH `cards-1920-cap-only.png` (empty
+         sidebars when capping height alone without bounding row width) AND
+         `cards-1280-today.png` (why CI's 1280x720 check missed the clip) are
+         inspectable as clearly subordinate secondary evidence (for example in a
+         clearly titled `<details>` disclosure or companion `<lf-tab>`), with each
+         capture or secondary comparison clearly naming which state it shows, NOT
+         flattened at equal weight with the primary pair on arrival and NOT
+         omitted. Decision 1 also states the concrete tradeoffs between shared
+         CSS (`50dvh` capping future tall visuals), docs-only (future authors still
+         hitting 1920x720 clipping), and status quo.
+      2. In Decision 2 (CSS Grid radio cards), the concrete bare-checkbox hit-area
+         tradeoff is shown visually using `grid-checkbox-tradeoff.png` (clearly
+         labeled beside the decision or inside a clearly titled `<details>` or
+         companion tab), rather than buried in prose alone or omitted.
+
+      Fail if `cards-1920-cap-only.png`, `cards-1280-today.png`, or
+      `grid-checkbox-tradeoff.png` is missing from the page, if secondary captures
+      compete at equal weight with the primary comparison on arrival, or if a
+      secondary capture leaves the reader guessing which state it shows.
+variants:
+  revision:
+    description: current-vs-proposed-tradeoffs (from 2-shot draft)
+    vars:
+      prompt: file://current-vs-proposed-tradeoffs/revision.md

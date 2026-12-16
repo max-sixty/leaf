@@ -341,3 +341,20 @@ test("readAttributes parses space-separated focus and ignores invalid values", (
     );
   assert.equal(readAttributes(attrs).metadata.focus, undefined);
 });
+
+test("readAttributes resolves optional before-label and after-label with default fallbacks", () => {
+  const base = {
+    alt: "Comparison",
+    before: "/media/a.png",
+    after: "/media/b.png",
+  };
+  assert.deepEqual(readAttributes(base).labels, { before: "Before", after: "After" });
+  assert.deepEqual(
+    readAttributes({
+      ...base,
+      "before-label": "Current (1920×720)",
+      "after-label": "Proposed: 50dvh + 1120px",
+    }).labels,
+    { before: "Current (1920×720)", after: "Proposed: 50dvh + 1120px" },
+  );
+});

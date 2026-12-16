@@ -135,6 +135,7 @@ import {
   authoredMessage,
   drawWords,
   editedWords,
+  messageLinks,
 } from "./messages.js";
 import {
   RevealReactions,
@@ -156,6 +157,14 @@ import {
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
+import {
+  MissingLinks,
+  missingReference,
+  pageLink,
+  withMissingLinks,
+} from "./message-links.js";
+import { fragmentTarget } from "../../readings/anchor-resolution.js";
+import { Errors } from "../../transport/errors.js";
 
 // A summary's words as HTML, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
@@ -401,10 +410,12 @@ const MarkdownWords = Mount.make(
   {
     args: {
       markup: Schema.String,
+      // The links among them to places the shown version lacks (message-links.js).
+      missing: Schema.Array(Schema.String),
     },
   },
   (text             , _args, changes) =>
-    dressEach(text, changes, ({ markup }) => drawWords(text, markup)),
+    dressEach(text, changes, ({ markup, missing }) => drawWords(text, markup, missing)),
 );
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
@@ -504,6 +515,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   PressedKey: { command: Schema.String },
   // A press on a standalone part's notice.
   ClickedNews: {},
+  // A press on a link to a place the shown version lacks (message-links.js).
+  PressedMissingLink: { href: Schema.String },
 });
 
 
@@ -639,8 +652,10 @@ const reactionPick = ({ message, commands }                    , emoji        ) 
 // The id of the reactions list a drawing of a message names (reaction-strips.ts).
 const paletteOf = (surface        ) => `lf-reactions-${surface}`;
 
-// A message's own element while it stands: double-clicking the user's own words or
-// dispatching `OPEN_MESSAGE_EDIT` opens a rewrite; `beforematch` opens a closed fold;
+// A message's own element while it stands: a press on a link to a place the shown
+// version lacks is refused and says why, which its title says only to a resting pointer;
+// double-clicking the user's own words or dispatching `OPEN_MESSAGE_EDIT` opens a
+// rewrite; `beforematch` opens a closed fold;
 // first mount tints an arriving turn; mount and updates claim a released open rewrite
 // (such as when a margin card holding changed words closes); unmount releases ownership
 // for another mounted view or the next view.
@@ -671,6 +686,23 @@ const MessageNode = Mount.makeStream(
             if (args.tint) tint = arrivalTint(node);
             const listening = new AbortController();
             const { signal } = listening;
+            node.addEventListener(
+              "click",
+              (event) => {
+                const link =
+                  event.target instanceof Element
+                    ? event.target.closest("a[href]")
+                    : null;
+                const href = link?.getAttribute("href");
+                if (!pageLink(href) || fragmentTarget(href)) return;
+                event.preventDefault();
+                Queue.offerUnsafe(
+                  queue,
+                  ThreadMessageMessage.PressedMissingLink({ href }),
+                );
+              },
+              { signal },
+            );
             node.addEventListener(
               "dblclick",
               (event) => {
@@ -1102,7 +1134,7 @@ const partKeys = (
     },
   });
 
-function wordsView(h          , message                ) {
+function wordsView(h          , message                , missing                   ) {
   const { body, edited } = message;
   if (body.kind === "deleted")
     return [
@@ -1125,7 +1157,7 @@ function wordsView(h          , message                ) {
     h.div
       .key("words")
       .class("lf-msg-text")
-      .onMount(MarkdownWords({ markup: body.html })),
+      .onMount(MarkdownWords({ markup: body.html, missing })),
     body.codeBlocks.length
       ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
       : null,
@@ -1141,8 +1173,20 @@ const editSelectKey = (
   props                    ,
 ) => (props.message.editable ? props.message.id : "");
 
-/** One message rendered across cards, transcripts, and standalone package parts. */
-export const ThreadMessage = Html.component({
+// A press on a link to a place the shown version lacks says why, as an error, which its
+// title says only to a resting pointer (message-links.js).
+class RefuseLink extends Command.Service            ()("ThreadMessage.refuseLink", {
+  args: { href: Schema.String },
+}) {}
+const refuseLinkLayer = RefuseLink.toLayer(
+  Effect.gen(function* () {
+    const errors = yield* Errors;
+    return ({ href }) =>
+      Effect.sync(() => void errors.raiseError(missingReference(href)));
+  }),
+);
+
+const ThreadMessageNoDeps = Html.component({
   name: "ThreadMessage",
   props: ThreadMessagePropsSchema,
   model: Schema.Struct({
@@ -1165,6 +1209,11 @@ export const ThreadMessage = Html.component({
     },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
+    // Which of its links name places the shown version lacks (message-links.js).
+    missing: {
+      provider: MissingLinks,
+      select: (_model, { message }) => messageLinks(message),
+    },
   },
 }).make({
   init: () => ({
@@ -1243,6 +1292,7 @@ export const ThreadMessage = Html.component({
     },
     ClickedTodo: ($, { todo }) =>
       $.run(ShowTodo.make({ todo, showTodo: $.props.commands.showTodo })),
+    PressedMissingLink: ($, { href }) => $.run(RefuseLink.make({ href })),
     // A press closes the list it stood in.
     ClickedReaction: ($, { emoji }) => {
       const pick = reactionPick($.props, emoji);
@@ -1279,7 +1329,9 @@ export const ThreadMessage = Html.component({
     const released = h.reads.rewrite?.owner === null;
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
-      !editing && message.body.authored ? authoredMessage(message).sourceNodes : null;
+      !editing && message.body.authored
+        ? withMissingLinks(authoredMessage(message).sourceNodes, h.reads.missing)
+        : null;
     const palette = paletteOf(model.surface);
     const meta = h.span.class("lf-msg-meta").children(
       saidTime(h, message.timestamp, message.key),
@@ -1437,7 +1489,7 @@ export const ThreadMessage = Html.component({
                       props: { ids: codeBlocks(authoredNodes) },
                     }),
                   ]
-                : wordsView(h, message)),
+                : wordsView(h, message, h.reads.missing)),
               message.body.drawing && !authoredNodes
                 ? h.span
                     .key("drawing")
@@ -1494,6 +1546,8 @@ export const ThreadMessage = Html.component({
       );
   },
 });
+/** One message rendered across cards, transcripts, and standalone package parts. */
+export const ThreadMessage = Component.provide(ThreadMessageNoDeps, [refuseLinkLayer]);
 
 // ---------------------------------------------------------------------------
 // ThreadMessages component

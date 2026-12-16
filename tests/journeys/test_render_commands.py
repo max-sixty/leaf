@@ -849,8 +849,8 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
         "node => [getComputedStyle(node).borderStyle, "
         "getComputedStyle(node).borderRadius]"
     ) == ["none solid", "0px"]
-    expect(handle).to_have_accessible_name("Before and after — the navigation rail")
-    expect(handle).to_have_attribute("aria-valuetext", "Before 50%, after 50%")
+    expect(handle).to_have_accessible_name("Before and After — the navigation rail")
+    expect(handle).to_have_attribute("aria-valuetext", "Before 50%, After 50%")
     # Labels keep source order across the viewport-wide header, while fitted images
     # can be narrower. Each image half must show that source.
     comparison.scroll_into_view_if_needed()
@@ -898,7 +898,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     image_point = (bounds["x"] + bounds["width"] / 4, bounds["y"] + 80)
     page.mouse.click(*image_point)
     expect(comparison).to_have_attribute("data-lf-position", "100")
-    expect(handle).to_have_attribute("aria-valuetext", "Before 100%, after 0%")
+    expect(handle).to_have_attribute("aria-valuetext", "Before 100%, After 0%")
     page.mouse.click(*image_point)
     expect(comparison).to_have_attribute("data-lf-position", "0")
     page.keyboard.down("Shift")
@@ -930,7 +930,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     expect(handle).to_be_focused()
     page.keyboard.press("ArrowLeft")
     expect(comparison).to_have_attribute("data-lf-position", "99")
-    expect(handle).to_have_attribute("aria-valuetext", "Before 99%, after 1%")
+    expect(handle).to_have_attribute("aria-valuetext", "Before 99%, After 1%")
     page.keyboard.press("Shift+ArrowLeft")
     expect(comparison).to_have_attribute("data-lf-position", "89")
     page.keyboard.press("End")
@@ -954,7 +954,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     dragged = float(comparison.get_attribute("data-lf-position"))
     assert 70 <= dragged <= 80
     expect(handle).to_have_attribute(
-        "aria-valuetext", f"Before {dragged:g}%, after {100 - dragged:g}%"
+        "aria-valuetext", f"Before {dragged:g}%, After {100 - dragged:g}%"
     )
 
     handle.fill("100")

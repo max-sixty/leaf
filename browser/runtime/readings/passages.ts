@@ -1935,7 +1935,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
       if (region) regions.push(region);
       if (
         record.type === "childList" &&
-        filedHere(target) &&
+        filedHere(at) &&
         (some(record.addedNodes, refiles) || some(record.removedNodes, refiles))
       )
         refiled = true;

@@ -206,7 +206,7 @@ type ResponseOptions = Pick<
   threadAtCurrentLocation: (get: AtomRead) => string | null;
   threadTarget: ThreadDestinations["threadTarget"];
   currentTarget: ReturnType<typeof createCurrentTarget>;
-    visualActionAnchor: (anchor: Anchor | null) => Element | null;
+  visualActionAnchor: (anchor: Anchor | null) => Element | null;
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
   isReactArmed: () => boolean;

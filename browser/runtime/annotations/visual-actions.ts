@@ -40,10 +40,11 @@ import {
 import {
   elementByIdWith,
   followDrawn,
-  followFiling,
   followLayout,
   followLayoutAt,
+  pageDocument,
   readingElements,
+  settlementsWith,
 } from "../readings/passages.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
 import { targetElement, targetParts } from "../readings/resolved-target.js";
@@ -87,16 +88,21 @@ const pictureId = Atom.family((candidate: Element) =>
   }),
 );
 
-// The elements the page's reading finds that may be pictures, as its filings stand and
-// as a widget says what it holds moved (`followLayout`), as one that stages pictures in
-// its shadow tree does. A proxy mints an anchor, so they are read once anchoring is
-// ready (`anchoringIsReady`). One value while the same pictures stand in the same order,
-// so a widget's layout reads its own picture again (`pictureAt`) and not every seat.
+// The elements the page's reading finds that may be pictures, read again once for each
+// batch of changes the walk hears in the page (`followDrawn` at its body) and as a
+// settlement takes part of the page off it (`settlementsWith`). Those are the two
+// things `readingElements` reads. A widget's `lf-layout` says that something moved
+// inside it, and widgets say it several times each as a page loads, so the readings of
+// the pictures in and around the element it is said at follow it (`pictureId`,
+// `pictureAt`) and this one doesn't. An element that a widget adds or removes reaches
+// this reading through the walk. A proxy mints an anchor, so the pictures are read once
+// anchoring is ready (`anchoringIsReady`). One value while the same pictures stand in
+// the same order, so a change that moves no picture reads no seat again.
 const NONE: readonly Element[] = [];
 const candidatesAtom = Atom.make((get) => {
   if (!anchoringIsReady(get)) return NONE;
-  followFiling(get);
-  followLayout(get, document);
+  followDrawn(get, pageDocument());
+  settlementsWith(get);
   return readingElements(visualCandidates());
 }).pipe(Atom.withEquality(sameFields));
 

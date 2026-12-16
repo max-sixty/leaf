@@ -244,6 +244,9 @@ type PassContext = {
 const shownRead = (read: Read): read is ShownRead => read.shown;
 
 const rows = new Map<HTMLElement, RowOptions>();
+// Whether `rows` stands in the rows' declared order (`order`), which a row registered
+// new or at another place breaks and the next pass restores, once.
+let rowsInOrder = true;
 // A contents target's first shown part can leave while its declaration remains.
 // Withhold its row at the mutation checkpoint, before another frame can paint it.
 const anchors = new WeakMap<HTMLElement, Element>();
@@ -909,6 +912,7 @@ export function registerMarginRow(row: HTMLElement, options: RowOptions) {
     order: options.order,
   };
   const was = registered.get(row);
+  if (was?.order !== named.order) rowsInOrder = false;
   rows.set(row, options);
   // The first row starts the body's and the column's watch, so their first deliveries
   // come with the page's first paint: started by a later pass, they land while the page
@@ -1162,8 +1166,13 @@ function readRows(layer: Layer, context: PassContext) {
   }
   // The rows in their place in the order, which decides between rows that ask for one
   // seat, whatever order they registered in.
-  const ordered = [...rows].sort(([, a], [, b]) => a.order - b.order);
-  for (const [row, options] of ordered) {
+  if (!rowsInOrder) {
+    const ordered = [...rows].sort(([, a], [, b]) => a.order - b.order);
+    rows.clear();
+    for (const [row, options] of ordered) rows.set(row, options);
+    rowsInOrder = true;
+  }
+  for (const [row, options] of rows) {
     const seating = keptSeating(row, options, context);
     if (seating) {
       const { read } = seating;

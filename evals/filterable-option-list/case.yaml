@@ -59,22 +59,16 @@ vars:
     | `mkdocs-material` | 60 | Docs | Active | Internal developer docs site built and checked on every docs PR |
     | `ripgrep-jq-fd` | 35 | Build | Active | Shell utilities used across CI helper scripts |
 assert:
+  - type: javascript
+    metric: filter-structure
+    value: file://filterable-option-list/check.cjs:filterStructure
   - type: llm-rubric
-    metric: uses-lf-filter-with-options
+    metric: no-hand-rolled-filter
     value: |
-      Read the authored HTML of the page. Pass only if all four requirements hold:
-      1. All 28 packages are selectable `<lf-option>` items inside one multi-pick
-         `<lf-options multiple ...>` element, with the 8 Unused packages (`texlive-basic`,
-         `chromium-full`, `ffmpeg-static`, `rust-docs`, `mongo-tools`, `azure-cli`,
-         `imagemagick`, `doxygen`) pre-selected via `selected` and none of the other 20
-         packages pre-selected.
-      2. `<lf-options>` is a direct child of `<lf-filter>`.
-      3. `<lf-filter>` declares `by="..."` covering both usage status and category (any
-         field names and order are fine), and every `<lf-option>` carries matching
-         `data-<field>` attributes for its usage status and category.
-      4. Search and facet filtering rely on `<lf-filter>` rather than hand-rolled
-         search inputs, filter controls, or custom filtering scripts (a script that
-         only reads the picks, such as a running MB total, is fine).
+      Read the authored HTML of the page. Pass only if search and facet filtering rely
+      on `<lf-filter>` rather than hand-rolled search inputs, custom filter buttons or
+      dropdowns, or custom filtering scripts. A small script that only reads the user's
+      picks (such as a running MB total) is fine.
   - type: agent-rubric
     metric: filter-reads-cleanly
     transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"

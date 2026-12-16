@@ -302,8 +302,9 @@ while explicit `datum` anchors still resolve in any view.
 For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
 for `phase === "ready"` before showing counts. In `work`:
 
-- `questions`: prompts grouped by destination in On Me order (first obligation leads;
-  count groups to match the panel). `answered`: past decisions, withdrawals included.
+- `questions`: prompts grouped by destination in On Me order (first obligation leads,
+  the rest need their own answers; count groups to match the panel). `answered`: past
+  decisions, withdrawals included.
 - `agent`: open work (active tasks first); `finished`: earlier results. Each carries
   `obligation`, `status` (Leaf's words), and optional `detail` (current step or result).
   An open update's `question` is the obligation it answers (first, if several), or null.

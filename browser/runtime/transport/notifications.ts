@@ -98,6 +98,7 @@ export type NoticePress = {
   action: string;
   command: string | null;
   run?: () => unknown;
+  tone?: "user" | "thread";
   stands: NoticePremise;
 };
 export type FieldPress = Omit<NoticePress, "stands">;

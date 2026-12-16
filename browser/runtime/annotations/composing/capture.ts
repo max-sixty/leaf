@@ -106,7 +106,7 @@ export function createPassageSelection({
             keys: [],
             through: { command: GO_TO_OPEN, binding: "v" },
             does: get(previous.atom) !== null ? "runs" : "unavailable",
-            touch: { words: "Restore selection", group: "keys" },
+            touch: { words: "Restore selection", group: "navigate" },
           },
         ],
       },

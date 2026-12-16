@@ -27,13 +27,14 @@ import subprocess
 import time
 from pathlib import Path
 
+from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
 from leaf.serving.media import media_name
 from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
 from leaf_dev.arrangement_eval import Run, capture_phase, is_leaf, preference
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
-from leaf_dev.sandbox import child_state, scratch
+from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import author_failure, blocks, completed, trace_summary
 
@@ -192,6 +193,7 @@ def execute(
         else:
             page.mkdir()
         setup_seconds = time.monotonic() - started
+        browser = sandboxed_browser(shell_executable(), child_home(cwd))
         brief = f"{prompt}\n\n{preference(viewports)}"
         workflow = definition("authoring_eval")
         request = workflow["prompt"].format(
@@ -199,7 +201,7 @@ def execute(
             delivery=workflow["delivery"][condition],
             page=page,
             cwd=cwd,
-            browser=shell_executable(),
+            browser=browser,
         )
         (evidence / "prompt-1.txt").write_text(request)
 
@@ -216,6 +218,7 @@ def execute(
                 env={
                     "PATH": environment(payload=payload if leaf else None)["PATH"],
                     "XDG_STATE_HOME": str(state),
+                    browser_model.VARIABLE: browser,
                     render_command_model.PIN_VARIABLE: "",
                 },
                 harness=harness,

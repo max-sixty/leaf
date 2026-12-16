@@ -22,9 +22,8 @@ An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYL
 at its version and nothing else: no `.git`, examples or notes, so a child cannot read
 its way to another arm's version.
 
-`MODELS`, `JUDGE_MODELS`, and `COMPARED_MODELS` are the canonical model pins for all
-developer tooling; Node configs read them through `leaf_dev/arms.mjs` via
-`python -m leaf_dev.arms`.
+`MODELS` and `JUDGE_MODELS` are the canonical model pins for all developer tooling;
+Node configs read them through `leaf_dev/arms.mjs` via `python -m leaf_dev.arms`.
 """
 
 import json
@@ -99,8 +98,6 @@ JUDGE_MODELS = {
     CodexHarness.name: "gpt-6.3-astra",
     AntigravityHarness.name: "gemini-4-neon-high",
 }
-# Models an experiment compares beside the pinned authors and judges.
-COMPARED_MODELS = ("claude-fable-5-2",)
 
 
 def run_directory(parent: Path) -> Path:
@@ -456,12 +453,4 @@ def instruction_context(payload: Path, source: str) -> str:
 
 if __name__ == "__main__":
     # The pins as JSON, for an experiment's Node code (`arms.mjs`).
-    print(
-        json.dumps(
-            {
-                "MODELS": MODELS,
-                "JUDGE_MODELS": JUDGE_MODELS,
-                "COMPARED_MODELS": COMPARED_MODELS,
-            }
-        )
-    )
+    print(json.dumps({"MODELS": MODELS, "JUDGE_MODELS": JUDGE_MODELS}))

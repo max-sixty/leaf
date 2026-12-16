@@ -1,8 +1,9 @@
-"""Configure native screenshot judges; `screenshot_judge.mjs` owns their lifetime.
+"""Configure native Codex judges; `screenshot_judge.mjs` owns their lifetime.
 
-Standard assertions grant the run's screenshot tree. UI review supplies one anonymous
-packet at assertion time. Both use the same profile and isolated login setup; the
-Promptfoo Codex provider still owns execution, structured output and accounting.
+Screenshot assertions grant the run's screenshot tree; text assertions pass
+`screenshots=None` to grant only minimal runtime paths. Both use the same
+permission profile and isolated login setup; the Promptfoo Codex provider still
+owns execution, structured output and accounting.
 """
 
 import json

@@ -202,18 +202,10 @@ def launch(engine: str, scheme: str = "light"):
             yield browser
 
 
-def shell_executable() -> str:
-    """The installed Playwright registry's pinned headless shell."""
-    return playwright_executable("chromium-headless-shell")
-
-
 @cache
-def playwright_executable(name: str) -> str:
-    """Ask the installed Playwright registry for its pinned build of browser `name`.
+def shell_executable() -> str:
+    """Ask the installed Playwright registry for its pinned headless shell.
 
-    `leaf-dev setup` installs only Python Playwright's builds, and Node's Playwright
-    pins its own, which can be a different build. A Node tool that must see what
-    Python sees launches this path (`evals/ui-review-detection/provider.mjs`).
     A subprocess works even while the caller already holds sync_playwright open.
     """
     from playwright._impl._driver import compute_driver_executable
@@ -225,10 +217,9 @@ def playwright_executable(name: str) -> str:
             "-e",
             (
                 "console.log(require(process.argv[1]).registry.registry"
-                ".findExecutable(process.argv[2]).executablePathOrDie('python'))"
+                ".findExecutable('chromium-headless-shell').executablePathOrDie('python'))"
             ),
             str(Path(cli).parent / "lib/coreBundle.js"),
-            name,
         ],
         check=True,
         stdout=subprocess.PIPE,

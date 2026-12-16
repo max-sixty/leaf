@@ -53,7 +53,6 @@ The question is general, and the parts above are built for more views than the s
   margin marks and status chips, asking what each means or does. Items that aren't
   actions need a source of truth like `actions.json`.
 - **Collisions within a view.** Two items read as the same action in one view.
-- **More readers.** A Codex reader beside Claude (`ui-review-detection/provider.mjs`
-  shows that transport), and a phone viewport.
+- **More readers.** A Codex reader beside Claude, and a phone viewport.
 - **A check on a change.** Run against the merge base when a change touches
   `icon-paths.js` or a control's face, and compare the readings.

@@ -45,8 +45,8 @@ function discoveryPrompt(vars) {
   return [
     vars.context,
     "",
-    "For each task below, say where in this screenshot you would click — describe the exact control (its icon, label, or visual mark) and where it sits in the screen. If you don't see a control for it or aren't sure, say so honestly.",
-    'Answer with only a JSON array: [{"id": "...", "where": "...", "confident": true}].',
+    "For each numbered task below, say where in this screenshot you would click — describe the exact control (its icon, label, or visual mark) and where it sits in the screen. If you don't see a control for it or aren't sure, say so honestly.",
+    'Answer with only a JSON array: [{"task": 1, "where": "...", "confident": true}].',
     "",
     "Tasks:",
     vars.tasks,

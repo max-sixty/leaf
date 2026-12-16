@@ -4,7 +4,7 @@
  * Grades both checks produced by `views.py` against live DOM ground truth:
  *
  * - `reading`: compares each numbered control's cold reading with the control's live
- *   DOM accessible name, flagging misread actions, unclear symbols, and same-view
+ *   DOM accessible name, flagging misread actions, unclear controls, and same-view
  *   collisions (two distinct controls read as the same action).
  * - `discovery`: looks at the aligned numbered screenshot to check whether each lay-user
  *   click description from the clean screenshot landed on the task's live DOM target,
@@ -27,22 +27,21 @@ function describeControl(control) {
     : control.visible_text
       ? `symbol/badge "${control.visible_text}"`
       : "icon/mark only";
-  const icon = control.icon ? `, icon "${control.icon}"` : "";
-  return `#${control.n} (${face}${icon}) — accessible name: "${control.name}"`;
+  return `#${control.n} (${face}) — accessible name: "${control.name}"`;
 }
 
 function readingTask(contextText, controls, readings) {
   return [
     `View context: ${contextText}`,
     "",
-    "Below are the interactive controls in this view (with their live DOM accessible names) and what a cold first-time user expected clicking each numbered control to do.",
+    "Below are the interactive controls in this view (with their live accessibility-tree names) and what a cold first-time user expected clicking each numbered control to do.",
     "For each control, assign a verdict:",
-    '- "matches": the user\'s reading clearly captures what clicking the control does in this view (judge meaning, not exact wording; e.g. "throw away my edits" matches "Discard", "jump to where this is on the page" matches "Show" or "Show on page", "toggle this option" matches an option checkbox). Do NOT mark "matches" if the user says they can\'t tell / it is unclear, or guesses a different destination (e.g. guessing "opens comments/notifications" for "Page menu").',
+    '- "matches": the user\'s reading clearly captures what clicking the control does in this view (judge meaning, not exact wording). Do not mark "matches" when the user says they cannot tell or guesses a different action or destination.',
     '- "misread": the user\'s reading describes a different action or destination; set "reads_as" to a few words naming what they mistook it for.',
     '- "unclear": the user said they could not tell, hedged that it is unclear, gave no reading, or was too vague to name an action.',
     "",
     "Also check for SAME-VIEW COLLISIONS:",
-    "List any group of two or more controls in this view that perform DIFFERENT actions, yet the user read them as doing the SAME action (e.g. reading both 'Discard' and 'Dismiss thread view' as 'cancel/close', or two distinct toolbar buttons as the same action). Do NOT flag repeated instances of the same action on different items (such as two 'Show' buttons on different cards, or sibling option checkboxes/comment markers).",
+    "List any group of two or more controls in this view that perform DIFFERENT actions, yet the user read them as doing the SAME action. Do not flag repeated instances of the same action on separate items (for example, identical per-row buttons or sibling option inputs).",
     "",
     'Answer with only a JSON object: {"controls": [{"n": 1, "verdict": "matches", "reads_as": null}], "collisions": [{"controls": [2, 3], "read_as": "...", "why": "..."}]}.',
     "",
@@ -57,26 +56,30 @@ function discoveryTask(contextText, controls, tasks, answers) {
   return [
     `View context: ${contextText}`,
     "",
-    "The user saw this EXACT screenshot WITHOUT the magenta numbers, and described where they would click for each task.",
-    "Use the numbered screenshot and the control list below to verify whether the user identified one of the task's target controls.",
+    "The user saw this EXACT screenshot WITHOUT the magenta numbers, and described where they would click for each numbered task.",
+    "Use the numbered screenshot and the control list below to verify whether the user identified one of the task's accepted targets.",
     "",
     "Controls in this view:",
     ...controls.map((c) => `- ${describeControl(c)}`),
     "",
     "For each task, assign a verdict:",
-    '- "found": the user clearly pointed to one of the task\'s target controls as their answer (by icon, label, or visual location, even in everyday words).',
-    '- "wrong_control": the user pointed to a different visible control; set "picked" to its number and name (e.g. "#2 Dismiss thread view").',
-    '- "not_found": the user said they could not find a control for the task, pointed to something not on screen, or only offered a hesitant guess while saying they don\'t see a clear control for it (e.g. confident: false and "I don\'t see a control for X; possibly Y though it may do Z instead").',
+    '- "found": the user clearly pointed to one of the task\'s accepted targets as their answer (by icon, label, or visual location, even in everyday words).',
+    '- "wrong_control": the user pointed to a different visible control; set "picked" to its number and name.',
+    '- "not_found": the user said they could not find a control for the task, pointed to something not on screen, or only offered a tentative fallback guess while stating that no clear control is visible for the task.',
     "",
-    'Answer with only a JSON array: [{"id": "...", "verdict": "found", "picked": null, "note": "..."}].',
+    'Answer with only a JSON array: [{"task": 1, "verdict": "found", "picked": null, "note": "..."}].',
     "",
     "Tasks and cold-reader answers:",
-    ...tasks.map((task) => {
-      const answer = answers.find((a) => a.id === task.id);
-      const targets = task.controls.map((c) => `#${c.n} "${c.name}"`).join(" or ");
+    ...tasks.map((task, idx) => {
+      const num = idx + 1;
+      const answer = answers.find((a) => Number(a.task) === num);
+      const targets = [
+        ...task.controls.map((c) => `#${c.n} "${c.name}"`),
+        ...(task.also ? [task.also] : []),
+      ].join(" or ");
       return [
-        `- [${task.id}] Task: ${task.ask}`,
-        `  Target control(s): ${targets}`,
+        `- Task ${num}: ${task.ask}`,
+        `  Accepted target(s): ${targets}`,
         `  User said: ${JSON.stringify(answer?.where ?? "(no answer)")} (confident: ${answer?.confident ?? false})`,
       ].join("\n");
     }),
@@ -196,11 +199,12 @@ async function gradeDiscovery(output, context) {
   } catch (error) {
     return { pass: false, score: 0, reason: `Unscored judge reply: ${error.message}` };
   }
-  const results = tasks.map((task) => {
-    const verdict = verdicts.find((v) => v.id === task.id) ?? {
+  const results = tasks.map((task, idx) => {
+    const num = idx + 1;
+    const verdict = verdicts.find((v) => Number(v.task) === num) ?? {
       verdict: "not_found",
     };
-    const answer = answers.find((a) => a.id === task.id);
+    const answer = answers.find((a) => Number(a.task) === num);
     const pass = verdict.verdict === "found";
     const picked = verdict.picked ? ` -> ${verdict.picked}` : "";
     const note = verdict.note ? ` — ${verdict.note}` : "";

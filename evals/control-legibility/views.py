@@ -4,18 +4,15 @@ Run directly (`uv run python evals/control-legibility/views.py`) before Promptfo
 (`package.json`, `eval:legibility`). Each view opens a real authored example from this
 working tree through `leaf_dev.visits` and `leaf_dev.states`, captures two aligned
 screenshots of the same region — a clean unnumbered image for cold task discovery and a
-magenta-numbered image for in-place control reading — and derives every control's truth
-directly from the live rendered DOM's accessible names.
+magenta-numbered image for in-place control reading — and reads every control's
+accessible name from Chromium's accessibility tree.
 
-Writes PNGs and `tests.json` into `.tmp/control-legibility/` (or `--out` /
-`LEGIBILITY_OUT`).
+Writes PNGs and `tests.json` into `.tmp/control-legibility/` (or `--out`).
 """
 
 import argparse
 import json
-import os
 import tempfile
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,7 +20,7 @@ from playwright.sync_api import Page
 
 from leaf_dev import ROOT
 from leaf_dev.arms import Arm, arm_commit
-from leaf_dev.browser import WINDOWS, Window, launch, panel_view
+from leaf_dev.browser import Window, launch, open_on_me
 from leaf_dev.example_data import named_source
 from leaf_dev.states import (
     State,
@@ -44,24 +41,18 @@ class DiscoveryTask:
 
     id: str
     ask: str
-    # Case-insensitive substring that must match at least one live control's DOM
-    # accessible name in the captured view, so capture fails if the control disappears.
+    # Case-insensitive substring matching the live control's accessible name.
     target: str
+    # Optional non-element route that also completes the task (e.g. a passage highlight).
+    also: str | None = None
 
 
 @dataclass(frozen=True)
 class View:
     """One real Leaf UI surface to capture for both numbered reading and task discovery."""
 
-    name: str
-    source: str
-    drive: Callable[[Page], None] | None
-    window: Window
-    # CSS selector scoping which controls are numbered (`None` = whole captured clip).
-    control_root: str | None
-    # CSS selector framed into the screenshot (`None` = whole viewport).
-    clip_selector: str | None
-    # Padding (left, top, right, bottom) in CSS pixels around `clip_selector`.
+    state: State
+    # Padding (left, top, right, bottom) in CSS pixels around `state.region`.
     clip_pad: tuple[int, int, int, int]
     context: str
     tasks: tuple[DiscoveryTask, ...]
@@ -81,28 +72,21 @@ def _card_rewrite(page: Page) -> None:
     page.keyboard.insert_text(" Verify no child process remains.")
 
 
-def _open_on_me(page: Page) -> None:
-    """Open On Me via pointer click on the leaf, matching a mouse reader (no key chips)."""
-    page.locator(".lf-fp-leaf").click()
-    page.locator(panel_view("queue")).wait_for(state="visible")
-
-
 def _find_highlighted(page: Page) -> None:
     """Open page search for a word present in the paragraph directly above the bar."""
     page_search(page)
-    box = page.get_by_role("searchbox", name="Search page text")
-    box.fill("runner")
+    page.get_by_role("searchbox", name="Search page text").fill("runner")
     page.locator(".lf-page-search-status").wait_for(state="visible")
 
 
 VIEWS: tuple[View, ...] = (
     View(
-        name="thread-panel",
-        source="ship-review",
-        drive=floating_thread,
-        window=WINDOWS["macbook"],
-        control_root=".lf-floating-panel",
-        clip_selector=".lf-floating-panel",
+        state=State(
+            "thread-panel",
+            "ship-review",
+            floating_thread,
+            region=".lf-floating-panel",
+        ),
         clip_pad=(48, 48, 48, 16),
         context=(
             f"{APP_BLURB} The user has opened one comment thread inside a floating "
@@ -132,12 +116,12 @@ VIEWS: tuple[View, ...] = (
         ),
     ),
     View(
-        name="thread-card-edit",
-        source="review-a-plan",
-        drive=_card_rewrite,
-        window=WINDOWS["macbook"],
-        control_root=".lf-margin-preview",
-        clip_selector=".lf-margin-preview",
+        state=State(
+            "thread-card-edit",
+            "review-a-plan",
+            _card_rewrite,
+            region=".lf-margin-preview",
+        ),
         clip_pad=(200, 48, 48, 24),
         context=(
             f"{APP_BLURB} A comment thread card is open in the right margin beside the "
@@ -167,12 +151,12 @@ VIEWS: tuple[View, ...] = (
         ),
     ),
     View(
-        name="on-me-panel",
-        source="ship-review",
-        drive=_open_on_me,
-        window=WINDOWS["macbook"],
-        control_root=".lf-floating-panel",
-        clip_selector=".lf-floating-panel",
+        state=State(
+            "on-me-panel",
+            "ship-review",
+            open_on_me,
+            region=".lf-floating-panel",
+        ),
         clip_pad=(48, 48, 48, 16),
         context=(
             f"{APP_BLURB} The user has opened the floating bottom panel showing items "
@@ -181,7 +165,7 @@ VIEWS: tuple[View, ...] = (
         tasks=(
             DiscoveryTask(
                 id="locate-item",
-                ask="Jump to where the first item stands on the page",
+                ask="Jump to where an item stands on the page",
                 target="Show",
             ),
             DiscoveryTask(
@@ -202,12 +186,12 @@ VIEWS: tuple[View, ...] = (
         ),
     ),
     View(
-        name="find-bar",
-        source="review-a-plan",
-        drive=_find_highlighted,
-        window=WINDOWS["macbook"],
-        control_root=".lf-floating-panel",
-        clip_selector=".lf-floating-panel",
+        state=State(
+            "find-bar",
+            "review-a-plan",
+            _find_highlighted,
+            region=".lf-floating-panel",
+        ),
         clip_pad=(80, 220, 80, 16),
         context=(
             f"{APP_BLURB} The user is searching the page for the word 'runner' using "
@@ -237,12 +221,12 @@ VIEWS: tuple[View, ...] = (
         ),
     ),
     View(
-        name="page-surface",
-        source="ship-review",
-        drive=leaf_folded,
-        window=Window((1160, 840)),
-        control_root=None,
-        clip_selector=None,
+        state=State(
+            "page-surface",
+            "ship-review",
+            leaf_folded,
+            window=Window((1160, 840)),
+        ),
         clip_pad=(0, 0, 0, 0),
         context=(
             f"{APP_BLURB} The user is reading a review page with choices, margin marks, "
@@ -258,6 +242,7 @@ VIEWS: tuple[View, ...] = (
                 id="open-comment",
                 ask="Open the comment thread attached to the reconnect stall item",
                 target="One reconnect in about 40",
+                also='clicking the highlighted passage "One reconnect in about 40"',
             ),
             DiscoveryTask(
                 id="comment-decision",
@@ -289,9 +274,9 @@ CLIP_SCRIPT = """({ selector, pad }) => {
   return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
 }"""
 
-# Discover every visible, unoccluded interactive control inside `rootSelector` within
-# `clip`, read its canonical DOM accessible name and visible label, and return them in
-# top-to-bottom, left-to-right reading order.
+# Collect visible, unoccluded interactive controls inside `rootSelector` within `clip`
+# in reading order, storing the live elements on `window.__legibilityControls` so
+# Chromium's accessibility tree can supply their canonical accessible names.
 EXTRACT_SCRIPT = """({ rootSelector, clip }) => {
   const root = rootSelector ? document.querySelector(rootSelector) : document.body;
   if (!root) throw new Error(`control root not found: ${rootSelector}`);
@@ -306,14 +291,6 @@ EXTRACT_SCRIPT = """({ rootSelector, clip }) => {
     "[role='checkbox']",
   ].join(", ");
 
-  const intersect = (a, b) => {
-    const left = Math.max(a.left, b.left);
-    const top = Math.max(a.top, b.top);
-    const right = Math.min(a.right, b.right);
-    const bottom = Math.min(a.bottom, b.bottom);
-    return { left, top, right, bottom, width: right - left, height: bottom - top };
-  };
-
   const clipRect = {
     left: clip.x,
     top: clip.y,
@@ -324,20 +301,15 @@ EXTRACT_SCRIPT = """({ rootSelector, clip }) => {
   const visibleBox = (el) => {
     const raw = el.getBoundingClientRect();
     if (raw.width <= 0 || raw.height <= 0) return null;
-    let vis = intersect(raw, clipRect);
-    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
-      const s = getComputedStyle(p);
-      if (
-        ["hidden", "clip", "scroll", "auto"].includes(s.overflowX) ||
-        ["hidden", "clip", "scroll", "auto"].includes(s.overflowY)
-      ) {
-        vis = intersect(vis, p.getBoundingClientRect());
-      }
-    }
-    if (vis.width < 4 || vis.height < 4) return null;
-    const areaRatio = (vis.width * vis.height) / (raw.width * raw.height);
-    if (areaRatio < 0.5) return null;
-    return vis;
+    const left = Math.max(raw.left, clipRect.left);
+    const top = Math.max(raw.top, clipRect.top);
+    const right = Math.min(raw.right, clipRect.right);
+    const bottom = Math.min(raw.bottom, clipRect.bottom);
+    const width = right - left;
+    const height = bottom - top;
+    if (width < 4 || height < 4) return null;
+    if ((width * height) / (raw.width * raw.height) < 0.5) return null;
+    return { left, top, right, bottom, width, height };
   };
 
   const visibleText = (el) => {
@@ -370,62 +342,29 @@ EXTRACT_SCRIPT = """({ rootSelector, clip }) => {
     return parts.join(" ").replace(/\\s+/g, " ").trim();
   };
 
-  const accessibleName = (el, visText) => {
-    const aria = el.getAttribute("aria-label")?.trim();
-    if (aria) return aria;
-    const labelledBy = el.getAttribute("aria-labelledby")?.trim();
-    if (labelledBy) {
-      const text = labelledBy
-        .split(/\\s+/)
-        .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
-        .filter(Boolean)
-        .join(" ");
-      if (text) return text;
-    }
-    const title = el.getAttribute("title")?.trim();
-    if (title) return title;
-    if (visText) return visText;
-    return (el.textContent || "").replace(/\\s+/g, " ").trim();
-  };
-
-  const raw = [...root.querySelectorAll(selector)];
   const kept = [];
-  for (const el of raw) {
+  for (const el of root.querySelectorAll(selector)) {
     // Custom-faced native <select> overlays keep opacity:0 over a visible parent face.
     const visibleHost = el.tagName === "SELECT" && el.parentElement ? el.parentElement : el;
     if (!visibleHost.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const vis = visibleBox(el);
     if (!vis) continue;
-    const cx = vis.left + vis.width / 2;
-    const cy = vis.top + vis.height / 2;
-    const hit = document.elementFromPoint(cx, cy);
+    const hit = document.elementFromPoint(vis.left + vis.width / 2, vis.top + vis.height / 2);
     if (!hit || (!el.contains(hit) && !hit.contains(el))) continue;
     const visText = el.tagName === "SELECT" ? "" : visibleText(el);
-    const name = accessibleName(el, visText);
-    if (!name) continue;
-    const iconHost = el.tagName === "SELECT" && el.parentElement ? el.parentElement : el;
-    kept.push({ el, iconHost, vis, visText, name });
+    kept.push({ el, vis, visText });
   }
 
-  // Drop controls nested inside another kept control so every click target appears once.
-  const deduped = kept.filter(
-    (item) => !kept.some((other) => other !== item && other.el.contains(item.el)),
-  );
-
   // Reading order: top-to-bottom in 14px row bands, then left-to-right.
-  deduped.sort((a, b) => {
+  kept.sort((a, b) => {
     const rowDiff = Math.round(a.vis.top / 14) - Math.round(b.vis.top / 14);
     return rowDiff || a.vis.left - b.vis.left;
   });
 
-  return deduped.map(({ el, iconHost, vis, visText, name }, idx) => ({
-    n: idx + 1,
-    name,
+  window.__legibilityControls = kept.map(({ el }) => el);
+  return kept.map(({ vis, visText }) => ({
     visible_text: visText,
     has_word_label: /[A-Za-z]{2,}/.test(visText),
-    tag: el.tagName.toLowerCase(),
-    role: el.getAttribute("role") || (el.tagName === "BUTTON" ? "button" : null),
-    icon: iconHost.querySelector("svg[data-lf-icon]")?.getAttribute("data-lf-icon") ?? null,
     box: {
       left: Math.round(vis.left),
       top: Math.round(vis.top),
@@ -439,7 +378,7 @@ EXTRACT_SCRIPT = """({ rootSelector, clip }) => {
 
 # Place collision-free magenta number pills outside every control, with thin white-cased
 # leader lines pointing to each control's nearest outer edge so icons stay unobstructed.
-ANNOTATE_SCRIPT = """({ controls, clip }) => {
+ANNOTATE_SCRIPT = """({ viewName, controls, clip }) => {
   document.getElementById("legibility-overlay")?.remove();
   const overlay = document.createElement("div");
   overlay.id = "legibility-overlay";
@@ -472,70 +411,31 @@ ANNOTATE_SCRIPT = """({ controls, clip }) => {
     b.top >= bounds.top &&
     b.bottom <= bounds.bottom;
 
-  // Segment-vs-box intersection so a leader line never cuts across another control.
-  const segmentHitsBox = (x1, y1, x2, y2, box) => {
-    let t0 = 0;
-    let t1 = 1;
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const checks = [
-      [-dx, x1 - box.left],
-      [dx, box.right - x1],
-      [-dy, y1 - box.top],
-      [dy, box.bottom - y1],
-    ];
-    for (const [p, q] of checks) {
-      if (p === 0) {
-        if (q < 0) return false;
-      } else {
-        const r = q / p;
-        if (p < 0) {
-          if (r > t1) return false;
-          if (r > t0) t0 = r;
-        } else {
-          if (r < t0) return false;
-          if (r < t1) t1 = r;
-        }
-      }
-    }
-    return t0 <= t1;
-  };
-
   const controlBoxes = controls.map((c) => c.box);
   const placed = [];
 
-  for (let i = 0; i < controls.length; i++) {
-    const control = controls[i];
+  for (const control of controls) {
     const r = control.box;
     const cx = (r.left + r.right) / 2;
     const cy = (r.top + r.bottom) / 2;
     const bw = control.n >= 10 ? 22 : 18;
     const bh = 18;
-    const candidates = [];
+    const gap = 8;
     // Wide buttons (e.g. full-width Done) sit directly under option text, so place their
     // badges on the left/right rail first; compact icons prefer above, left, right, below.
-    const wide = r.width >= 120;
-    for (const gap of [8, 22, 36, 52]) {
-      if (wide) {
-        candidates.push([r.left - gap - bw / 2, cy]);
-        candidates.push([r.right + gap + bw / 2, cy]);
-        candidates.push([cx, r.top - gap - bh / 2]);
-        candidates.push([cx, r.bottom + gap + bh / 2]);
-      } else {
-        candidates.push([cx, r.top - gap - bh / 2]);
-        candidates.push([r.left - gap - bw / 2, cy]);
-        candidates.push([r.right + gap + bw / 2, cy]);
-        candidates.push([cx, r.bottom + gap + bh / 2]);
-      }
-      for (const shift of [-18, 18, -36, 36]) {
-        candidates.push([cx + shift, r.top - gap - bh / 2]);
-        candidates.push([cx + shift, r.bottom + gap + bh / 2]);
-      }
-      for (const shift of [-18, 18]) {
-        candidates.push([r.left - gap - bw / 2, cy + shift]);
-        candidates.push([r.right + gap + bw / 2, cy + shift]);
-      }
-    }
+    const candidates = r.width >= 120
+      ? [
+          [r.left - gap - bw / 2, cy],
+          [r.right + gap + bw / 2, cy],
+          [cx, r.top - gap - bh / 2],
+          [cx, r.bottom + gap + bh / 2],
+        ]
+      : [
+          [cx, r.top - gap - bh / 2],
+          [r.left - gap - bw / 2, cy],
+          [r.right + gap + bw / 2, cy],
+          [cx, r.bottom + gap + bh / 2],
+        ];
 
     let chosen = null;
     for (const [px, py] of candidates) {
@@ -548,33 +448,13 @@ ANNOTATE_SCRIPT = """({ controls, clip }) => {
       if (!insideBounds(box)) continue;
       if (controlBoxes.some((cb) => overlaps(box, cb, 2))) continue;
       if (placed.some((pb) => overlaps(box, pb, 3))) continue;
-      const tx = Math.min(Math.max(px, r.left), r.right);
-      const ty = Math.min(Math.max(py, r.top), r.bottom);
-      const crossesOther = controlBoxes.some(
-        (cb, j) => j !== i && segmentHitsBox(px, py, tx, ty, cb),
-      );
-      if (crossesOther) continue;
       chosen = { px, py, box };
       break;
     }
-
     if (!chosen) {
-      // Fallback inside clip closest to the control's top-left corner.
-      const px = Math.min(Math.max(cx, bounds.left + bw / 2), bounds.right - bw / 2);
-      const py = Math.min(
-        Math.max(r.top - 12 - bh / 2, bounds.top + bh / 2),
-        bounds.bottom - bh / 2,
+      throw new Error(
+        `${viewName}: no unobstructed badge spot for #${control.n} (${control.name})`,
       );
-      chosen = {
-        px,
-        py,
-        box: {
-          left: px - bw / 2,
-          top: py - bh / 2,
-          right: px + bw / 2,
-          bottom: py + bh / 2,
-        },
-      };
     }
     placed.push(chosen.box);
 
@@ -624,6 +504,28 @@ ANNOTATE_SCRIPT = """({ controls, clip }) => {
 }"""
 
 
+def _read_accessible_names(page: Page, count: int) -> list[str]:
+    """Read each extracted control's accessible name from Chromium's AX tree."""
+    cdp = page.context.new_cdp_session(page)
+    try:
+        names = []
+        for idx in range(count):
+            evaluated = cdp.send(
+                "Runtime.evaluate",
+                {"expression": f"window.__legibilityControls[{idx}]"},
+            )
+            nodes = cdp.send(
+                "Accessibility.getPartialAXTree",
+                {"objectId": evaluated["result"]["objectId"], "fetchRelatives": False},
+            )["nodes"]
+            names.append(
+                (nodes[0].get("name", {}).get("value") or "").strip() if nodes else ""
+            )
+        return names
+    finally:
+        cdp.detach()
+
+
 def _resolve_tasks(view: View, controls: list[dict]) -> list[dict]:
     """Bind each discovery task to its live captured DOM control(s), failing fast if missing."""
     resolved = []
@@ -633,20 +535,19 @@ def _resolve_tasks(view: View, controls: list[dict]) -> list[dict]:
         if not matches:
             available = ", ".join(f"#{c['n']} {c['name']!r}" for c in controls)
             raise RuntimeError(
-                f"{view.name}: discovery task {task.id!r} matched no live control for "
-                f"{task.target!r}; visible controls: {available}"
+                f"{view.state.name}: discovery task {task.id!r} matched no live control "
+                f"for {task.target!r}; visible controls: {available}"
             )
         resolved.append(
             {
                 "id": task.id,
                 "ask": task.ask,
-                "target": task.target,
+                "also": task.also,
                 "controls": [
                     {
                         "n": c["n"],
                         "name": c["name"],
                         "visible_text": c["visible_text"],
-                        "icon": c["icon"],
                     }
                     for c in matches
                 ],
@@ -660,25 +561,41 @@ def _capture_view(
 ) -> list[dict]:
     """Capture one view's clean/numbered screenshots and build its reading + discovery tests."""
     captured: dict = {}
+    name = view.state.name
 
     def read(_arm: str, visit) -> None:
         page: Page = visit.page
         clip = page.evaluate(
             CLIP_SCRIPT,
-            {"selector": view.clip_selector, "pad": list(view.clip_pad)},
+            {"selector": view.state.region, "pad": list(view.clip_pad)},
         )
-        controls = page.evaluate(
+        raw_controls = page.evaluate(
             EXTRACT_SCRIPT,
-            {"rootSelector": view.control_root, "clip": clip},
+            {"rootSelector": view.state.region, "clip": clip},
         )
+        ax_names = _read_accessible_names(page, len(raw_controls))
+        controls = [
+            {"n": n, "name": ax_name, **ctrl}
+            for n, (ctrl, ax_name) in enumerate(
+                (
+                    (ctrl, ax_name)
+                    for ctrl, ax_name in zip(raw_controls, ax_names, strict=True)
+                    if ax_name
+                ),
+                start=1,
+            )
+        ]
         if not controls:
-            raise RuntimeError(f"{view.name}: no visible interactive controls found")
+            raise RuntimeError(f"{name}: no visible interactive controls found")
         tasks = _resolve_tasks(view, controls)
 
-        clean_path = (out / f"{view.name}-clean.png").resolve()
-        numbered_path = (out / f"{view.name}-numbered.png").resolve()
+        clean_path = (out / f"{name}-clean.png").resolve()
+        numbered_path = (out / f"{name}-numbered.png").resolve()
         page.screenshot(path=str(clean_path), clip=clip)
-        page.evaluate(ANNOTATE_SCRIPT, {"controls": controls, "clip": clip})
+        page.evaluate(
+            ANNOTATE_SCRIPT,
+            {"viewName": name, "controls": controls, "clip": clip},
+        )
         page.screenshot(path=str(numbered_path), clip=clip)
 
         captured["clean"] = str(clean_path)
@@ -686,14 +603,13 @@ def _capture_view(
         captured["controls"] = controls
         captured["tasks"] = tasks
 
-    state = State(view.name, view.source, view.drive, window=view.window)
     with visits(
         browser,
         arm,
-        state,
-        named_source(view.source),
-        scratch / view.name,
-        window=view.window,
+        view.state,
+        named_source(view.state.source),
+        scratch / name,
+        window=view.state.window,
         scheme="light",
         read=read,
         scale=SCALE,
@@ -706,7 +622,7 @@ def _capture_view(
     tasks = captured["tasks"]
     return [
         {
-            "description": f"{view.name} / reading",
+            "description": f"{name} / reading",
             "vars": {
                 "mode": "reading",
                 "image": captured["numbered"],
@@ -715,23 +631,23 @@ def _capture_view(
             },
             "metadata": {
                 "mode": "reading",
-                "view": view.name,
+                "view": name,
                 "controls": controls,
             },
         },
         {
-            "description": f"{view.name} / discovery",
+            "description": f"{name} / discovery",
             "vars": {
                 "mode": "discovery",
                 "image": captured["clean"],
                 "context": view.context,
                 "tasks": "\n".join(
-                    f"{i}. [{t['id']}] {t['ask']}" for i, t in enumerate(tasks, start=1)
+                    f"{i}. {t['ask']}" for i, t in enumerate(tasks, start=1)
                 ),
             },
             "metadata": {
                 "mode": "discovery",
-                "view": view.name,
+                "view": name,
                 "numbered_image": captured["numbered"],
                 "controls": controls,
                 "tasks": tasks,
@@ -740,7 +656,7 @@ def _capture_view(
     ]
 
 
-def capture_views(out: Path, views: tuple[View, ...] = VIEWS) -> list[dict]:
+def capture_views(out: Path) -> list[dict]:
     """Capture every view from the current checkout into `out` and write `tests.json`."""
     out.mkdir(parents=True, exist_ok=True)
     tests: list[dict] = []
@@ -751,7 +667,7 @@ def capture_views(out: Path, views: tuple[View, ...] = VIEWS) -> list[dict]:
         launch("chromium") as browser,
     ):
         scratch = Path(built)
-        for view in views:
+        for view in VIEWS:
             tests.extend(_capture_view(view, out, arm, browser, scratch))
 
     (out / "tests.json").write_text(json.dumps(tests, indent=2) + "\n")
@@ -763,7 +679,7 @@ def main() -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path(os.environ.get("LEGIBILITY_OUT", str(DEFAULT_OUT))),
+        default=DEFAULT_OUT,
         help="Directory for captured screenshots and tests.json.",
     )
     args = parser.parse_args()

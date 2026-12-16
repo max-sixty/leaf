@@ -1,6 +1,7 @@
 /* A step can appear under several headings. The plan shows each occurrence,
  * while a queue that lists a prompt once gives it the first goal's name. */
 import { Atom } from "/vendor/effect-ui.js";
+import { joinInline, type Inline } from "/runtime/lib/inline.js";
 import { nameOf, readObligations } from "/runtime/widget-api.js";
 
 export type Work = ReturnType<typeof readObligations>["work"];
@@ -34,15 +35,15 @@ export const outline = Atom.make((get) => {
 // changed when the question came back, even if the task failed.
 export const gatingTasks = Atom.make((get) => {
   const { agent, finished } = readObligations(get).work;
-  const open = new Map<string, string[]>();
-  const ended = new Map<string, string[]>();
+  const open = new Map<string, Inline[]>();
+  const ended = new Map<string, Inline[]>();
   for (const { obligation, status } of [...agent, ...finished]) {
     const done = obligation.state === "done";
     const gates = done ? ended : open;
     for (const id of obligation.gates ?? []) {
       const titles = gates.get(id) ?? [];
       const title = nameOf(get, obligation);
-      titles.push(done ? `${status?.text} · ${title}` : title);
+      titles.push(done ? joinInline([status?.text, title], " · ") : title);
       gates.set(id, titles);
     }
   }

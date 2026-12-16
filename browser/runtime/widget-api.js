@@ -65,10 +65,10 @@ export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
 export { readPageSource } from "./state/page-source.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
-// obligation, in words.
+// obligation, preserving safe inline markup (`lib/inline.js`).
 export { nameOf } from "./panel/names.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
-// comment's anchor.
+// comment's anchor, preserving safe inline markup (`lib/inline.js`).
 export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.

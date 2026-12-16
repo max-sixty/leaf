@@ -190,7 +190,14 @@ import {
   THREAD,
 } from "./thread/selectors.js";
 import { ago, Presence } from "../state/presence.js";
-import { labelWords, quotedWords as quoted } from "../lib/words.js";
+import { inlineWords } from "../base/voice.js";
+import {
+  inlineText,
+  joinInline,
+  quotedInline as quoted,
+  type Inline,
+} from "../lib/inline.js";
+import { labelWords } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
@@ -281,7 +288,7 @@ type UndoPlace =
 const WAIT = "Wait for the current change to finish before undoing";
 
 // A widget as the chrome names it on this page, else the word for its kind.
-function widgetNamed(id: string | null | undefined) {
+function widgetNamed(id: string | null | undefined): Inline {
   const element = elementById(id);
   if (!element) return "a widget";
   const label = addressableLabel(element);
@@ -294,29 +301,43 @@ function widgetNamed(id: string | null | undefined) {
 function actionWords(
   event: { widget?: string | undefined },
   gesture: Gesture | undefined,
-) {
+): Inline {
   const widget = widgetNamed(event.widget);
   switch (gesture?.form) {
     case "choice":
-      return `chose ${gesture.chosen.map((words) => quoted(words)).join(", ") || "nothing"} in ${widget}`;
+      return joinInline(
+        [
+          `chose ${gesture.chosen.map((words) => quoted(words)).join(", ") || "nothing"} in `,
+          widget,
+        ],
+        "",
+      );
     case "move":
-      return `moved ${quoted(gesture.unit)}${gesture.to ? ` to ${quoted(gesture.to)}` : ""} in ${widget}`;
+      return joinInline(
+        [
+          `moved ${quoted(gesture.unit)}${gesture.to ? ` to ${quoted(gesture.to)}` : ""} in `,
+          widget,
+        ],
+        "",
+      );
     case "edit":
-      return `edited ${widget}`;
+      return joinInline(["edited ", widget], "");
     case "add":
-      return `added ${quoted(gesture.words)} to ${widget}`;
+      return joinInline([`added ${quoted(gesture.words)} to `, widget], "");
     case "set": {
       const value = labelWords(gesture.value);
-      return value ? `set ${widget} to ${quoted(value)}` : `cleared ${widget}`;
+      return value
+        ? joinInline(["set ", widget, ` to ${quoted(value)}`], "")
+        : joinInline(["cleared ", widget], "");
     }
     case "answer": {
       const chosen = gesture.chosen.map((words) => quoted(words)).join(", ");
-      return `answered ${widget}${chosen ? ` with ${chosen}` : ""}`;
+      return joinInline(["answered ", widget, chosen ? ` with ${chosen}` : ""], "");
     }
     case "verb":
-      return `recorded “${gesture.verb}” on ${widget}`;
+      return joinInline([`recorded “${gesture.verb}” on `, widget], "");
     default:
-      return `updated ${widget}`;
+      return joinInline(["updated ", widget], "");
   }
 }
 
@@ -325,21 +346,29 @@ function reactionPlace(event: {
   kind: string;
   anchor?: Anchor | null | undefined;
   about?: EventMap["comment"]["about"];
-}) {
+}): Inline {
   if (event.kind === "reply") return "the reply";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }
 
 // What a gesture did, in the words the page holds for it now.
-function gestureWords(get: AtomRead, event: UndoEvent, gesture: Gesture | undefined) {
-  if (event.emoji) return `${event.emoji} reaction on ${reactionPlace(event)}`;
+function gestureWords(
+  get: AtomRead,
+  event: UndoEvent,
+  gesture: Gesture | undefined,
+): Inline {
+  if (event.emoji)
+    return joinInline([`${event.emoji} reaction on `, reactionPlace(event)], "");
   switch (event.kind) {
     case "resolve":
     case "unresolve": {
       const thread = threadNamed(event.parent, get(threadStateAtom));
       const name = thread ? quoted(threadName(thread), 48) : "a thread";
-      return `${event.kind === "resolve" ? "resolved" : "reopened"} ${name}`;
+      return joinInline(
+        [event.kind === "resolve" ? "resolved " : "reopened ", name],
+        "",
+      );
     }
     case "edit": {
       // By the words taking it back gives the message again, which the user wrote.
@@ -489,7 +518,7 @@ function retainGesture(attempt: string, facts: GestureFacts) {
 // What a discard was an edit of: a rewrite's message by its words, as taking a
 // rewrite back says it, else the element its box stood in, as an action's undo names
 // its widget.
-const editOf = (get: AtomRead, { message: id, widget }: Discard) => {
+const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   if (id === null) return widgetNamed(widget);
   const message = threadNamed(id, get(threadStateAtom))?.msgs.find(
     (one) => one.id === id,
@@ -499,8 +528,9 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard) => {
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (get: AtomRead, event: UndoEvent | Discard) => {
-  if (event.kind === "discard") return `discarded an edit of ${editOf(get, event)}`;
+const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
+  if (event.kind === "discard")
+    return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
   const gesture = get(runtimeAtoms.undo).find(
     (entry) =>
@@ -513,8 +543,8 @@ const said = (get: AtomRead, event: UndoEvent | Discard) => {
   );
 };
 // ...and how long ago it was made, as one clause (the header).
-const takes = (get: AtomRead, event: UndoEvent | Discard) =>
-  [said(get, event), ago(get, event.ts)].filter(Boolean).join(" ");
+const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>
+  joinInline([said(get, event), ago(get, event.ts)], " ");
 
 // The gesture ⌘Z would take on the list the page holds now.
 const head = (get: AtomRead) => {
@@ -630,7 +660,9 @@ const undoScopes = Atom.make((get): readonly KeyScope[] => {
   const row: KeyRow = {
     command: UNDO.command,
     title: "undo",
-    description: event ? `Undo: ${takes(get, event)}` : "Undo the latest update",
+    description: event
+      ? `Undo: ${inlineText(takes(get, event))}`
+      : "Undo the latest update",
     keys: UNDO_KEYS,
     does: !savedReadingSettled(get)
       ? "pending"
@@ -702,7 +734,12 @@ export function createUndo({
     const written = writtenIn(event);
     return post({ kind: "undo", undoes: event.id }).then((accepted) => {
       if (accepted) {
-        getService(Notifications).notice(`Undone: ${taken}`, { holds: true });
+        getService(Notifications).notice(
+          inlineWords(joinInline(["Undone: ", taken], "")),
+          {
+            holds: true,
+          },
+        );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
         if (written)
@@ -858,7 +895,9 @@ export function createUndo({
     const taken = takes(readAtom, held);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
-    getService(Notifications).notice(`Undone: ${taken}`, { holds: true });
+    getService(Notifications).notice(inlineWords(joinInline(["Undone: ", taken], "")), {
+      holds: true,
+    });
     await resumeDraft(held.ctx, { intent });
     const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
@@ -928,7 +967,7 @@ export function createUndo({
     command: UNDO.command,
     label: (get) => {
       const event = next(get);
-      return event ? `Undo: ${said(get, event)}` : "Undo";
+      return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
     },
     value: (get) => {
       const event = next(get);

@@ -118,7 +118,7 @@ const workAtom = Atom.make((get) => {
     detail:
       row.obligation.state === "running"
         ? (row.obligation.start?.text ?? row.workflow?.detail)
-        : workResult(get, row),
+        : workResult(get, row) || null,
   });
   return {
     plan: get(planAtom),

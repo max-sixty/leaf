@@ -18,6 +18,7 @@
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
 
+import { drawInline, inlineText,             } from "../lib/inline.js";
 
 // What an empty comment box says, in every box, at rest and with the caret in, in
 // Leaf's voice. The user chose these, with the ellipsis a box that prompts for words
@@ -36,6 +37,8 @@ export const REOPEN_HINT = "Reply to reopen…";
  * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
  * as one line leaves out whole. */
 
+/** Echoed authored inline markup rendered via `drawInline` inside a voiced run. */
+
 
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 
@@ -47,6 +50,8 @@ export const leafSays = (text        ) => saidBy("leaf", text);
 export const keyWords = (keys                   )          =>
   Object.freeze({ keys: Object.freeze([...keys]) });
 export const ageSince = (since        )          => Object.freeze({ since });
+export const inlineWords = (inline        )           =>
+  typeof inline === "string" ? inline : Object.freeze({ inline });
 
 const isWordList = (words       )                               => Array.isArray(words);
 export const runOf = (words       )                      =>
@@ -59,11 +64,13 @@ export const wordsText = (words       ) =>
     .map((part) =>
       typeof part === "string"
         ? part
-        : "keys" in part
-          ? part.keys.join(" ")
-          : "since" in part
-            ? ""
-            : part.text,
+        : "inline" in part
+          ? inlineText(part.inline)
+          : "keys" in part
+            ? part.keys.join(" ")
+            : "since" in part
+              ? ""
+              : part.text,
     )
     .join("");
 
@@ -77,12 +84,17 @@ export function voiceOf(words       )               {
       .filter((part) =>
         typeof part === "string"
           ? part
-          : "keys" in part || "since" in part
-            ? ""
-            : part.text,
+          : "inline" in part
+            ? inlineText(part.inline)
+            : "keys" in part || "since" in part
+              ? ""
+              : part.text,
       )
       .map((part) =>
-        typeof part === "string" || "keys" in part || "since" in part
+        typeof part === "string" ||
+        "inline" in part ||
+        "keys" in part ||
+        "since" in part
           ? null
           : part.voice,
       ),
@@ -99,9 +111,11 @@ export const voicedNodes =      (h             , words       ) =>
   runOf(words).map((part) =>
     typeof part === "string"
       ? part
-      : "keys" in part
-        ? part.keys.join(" ")
-        : "since" in part
-          ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
-          : h.span.attr("data-lf-voice", part.voice).children(part.text),
+      : "inline" in part
+        ? drawInline(h, part.inline)
+        : "keys" in part
+          ? part.keys.join(" ")
+          : "since" in part
+            ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
+            : h.span.attr("data-lf-voice", part.voice).children(part.text),
   );

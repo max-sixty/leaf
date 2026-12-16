@@ -33,7 +33,14 @@ import { leavePageModes } from "../dom/page-modes.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
-import { excerptWords, labelWords } from "../lib/words.js";
+import {
+  inlineText,
+  joinInline,
+  quotedInline,
+  sameInline,
+  type Inline,
+} from "../lib/inline.js";
+import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginEntry, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
@@ -45,6 +52,7 @@ import {
   elementByIdWith,
   findEach,
   followFiling,
+  inlineOfSegments,
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
@@ -76,7 +84,7 @@ import {
   todoWord,
   workflowWord,
 } from "../records/thread/workflow.js";
-import { agentSays, leafSays } from "../base/voice.js";
+import { agentSays, inlineWords, leafSays } from "../base/voice.js";
 import {
   composedParentNode,
   isElement,
@@ -157,7 +165,7 @@ type Pointed = {
   key: string | null;
   element?: Element | null;
   passage?: Placement | null;
-  name: string | null;
+  name: Inline | null;
   surface?: Element | null;
 };
 type Group = {
@@ -165,7 +173,7 @@ type Group = {
   target: Element;
   point: Element | null;
   passage: Placement | null;
-  name: string | null;
+  name: Inline | null;
   surface: Element | null;
   word: string;
   subject: string | null;
@@ -311,10 +319,8 @@ export function createAnnotationInventory({
   };
 
   // A pointed row is named by its words as the page reads them, cells and blocks apart.
-  const pointName = (words: string | null | undefined) => {
-    const excerpt = words && excerptWords(words, 32);
-    return excerpt ? `“${excerpt}”` : null;
-  };
+  const pointName = (words: Inline | null | undefined): Inline | null =>
+    words && inlineText(words) ? quotedInline(words, 32) : null;
   // A part of a picture threads are about is named by the label its visual registers,
   // as the comment box names it (records/thread/messages.js, `anchorPlaceWith`), which
   // its anchor resolved with it, and stands by the part where the picture draws it, at
@@ -492,6 +498,8 @@ export function createAnnotationInventory({
     if (!last) return marginEntry(group);
     const held = (field: keyof EntryGroup) => {
       const [was, now] = [last.group[field], group[field]];
+      if (field === "title")
+        return sameInline(was as Inline | undefined, now as Inline | undefined);
       return Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
         : Equal.equals(was, now);
@@ -597,7 +605,8 @@ export function createAnnotationInventory({
     followFiling(get);
     const byId = (id: string | null | undefined) =>
       id ? elementByIdWith(get, id) : null;
-    const labelOf = perTarget((target) => addressableLabelWith(get, target));
+    const labelInlineOf = perTarget((target) => addressableLabelWith(get, target));
+    const labelOf = perTarget((target) => inlineText(labelInlineOf(target)));
     const kindOf = perTarget(kindWord);
     const collecting: Collecting = { groups: new Map(), kindOf };
     const receiptByCoordinate = new Map<string, Workflow>();
@@ -685,7 +694,9 @@ export function createAnnotationInventory({
             ? {
                 key: rows.get(target)?.shift() as string,
                 passage: placement,
-                name: pointName(anchor.quote),
+                name:
+                  pointName(inlineOfSegments(passage, target)) ??
+                  pointName(anchor.quote),
               }
             : null;
       if (item.thread) {
@@ -702,7 +713,7 @@ export function createAnnotationInventory({
             // row whose identity changed there would be rebuilt — taking with it the
             // reply box the send had just put them in.
             id: marginThreadItem(thread),
-            text: threadName(thread),
+            text: inlineText(threadName(thread)),
             thread,
             ...(hasDraft ? { drafted: true as const } : {}),
             // The Thread record already combines server attention with the local
@@ -751,6 +762,10 @@ export function createAnnotationInventory({
       const account = [kindOf(target), humanized(entry.e.action), labelOf(target)]
         .filter(Boolean)
         .join(" · ");
+      const accountInline = joinInline(
+        [kindOf(target), humanized(entry.e.action), labelInlineOf(target)],
+        " · ",
+      );
       const face = agentWorkflowFace(reading, receipt);
       if (!face) continue;
       if (face.kind === "activity")
@@ -761,7 +776,7 @@ export function createAnnotationInventory({
         id: `acknowledgment:${receipt.id}`,
         text: labelWords(`${face.word.text} · ${account}`),
         // The same name as its rows show it, the receipt's word in its speaker's face.
-        words: [face.word, ` · ${labelWords(account)}`],
+        words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
         // (margin-projection.js, `markerName`).
         subject: labelWords(account),
@@ -793,6 +808,11 @@ export function createAnnotationInventory({
         text: labelWords(
           [face.label, kindOf(target), labelOf(target)].filter(Boolean).join(" · "),
         ),
+        words: [
+          inlineWords(
+            joinInline([face.label, kindOf(target), labelInlineOf(target)], " · "),
+          ),
+        ],
         act: {
           kind: "reveal",
           account: `${face.label}: ${labelOf(target) || kindOf(target)}`,
@@ -823,7 +843,7 @@ export function createAnnotationInventory({
         text: labelWords([mapAccount, labelOf(target)].filter(Boolean).join(" · ")),
         words: [
           leafSays(mapAccount),
-          ...(labelOf(target) ? [` · ${labelOf(target)}`] : []),
+          ...(labelOf(target) ? [" · ", inlineWords(labelInlineOf(target))] : []),
         ],
         // A disclosure has to say what it holds, or its one word reports a fact and
         // promises nothing. The margin entry's quieter line carries what the change did,
@@ -947,21 +967,21 @@ export function createAnnotationInventory({
           if (group.passage) passages.set(group.key, group.passage);
           const lastItems = previous.get(group.key)?.group.items;
           const receipt = receiptOf(reading, group.items);
+          const title = joinInline(
+            [
+              group.subject ? null : contextOf(group.target),
+              group.word,
+              group.subject ?? labelInlineOf(group.target),
+              // A pointed row is named by the words it stands by, and a part's row
+              // by its part, so neither reads like the target's own row.
+              group.name,
+            ],
+            " · ",
+          );
           const kept: EntryGroup = Object.freeze({
             key: group.key,
             targetId: group.target.id,
-            title: labelWords(
-              [
-                group.subject ? null : contextOf(group.target),
-                group.word,
-                group.subject ?? labelOf(group.target),
-                // A pointed row is named by the words it stands by, and a part's row
-                // by its part, so neither reads like the target's own row.
-                group.name,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            ),
+            title,
             offers: Object.freeze(group.offers.map((offered) => offered.model)),
             items: Object.freeze(
               group.items.map((item, at) =>

@@ -10,6 +10,7 @@
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { AtomRead } from "../base/state-atom.js";
+import type { Inline } from "../lib/inline.js";
 import {
   PAGE_OUTPUT_SCOPE,
   pageSourceIndexAtom,
@@ -184,7 +185,7 @@ export type WidgetMeta = Readonly<{
     source: unknown,
     state: WidgetState,
     get: AtomRead,
-  ) => string;
+  ) => Inline;
   answered?: (state: WidgetState, source: unknown) => boolean;
   kept?: readonly string[];
   word?: (source: SourceElement) => string;

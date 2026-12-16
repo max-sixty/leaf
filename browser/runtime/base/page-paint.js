@@ -71,7 +71,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // it by and the margin likewise does not hear.
   block: "data-lf-block",
   // A typeset formula's `<code>`, `inline` or `display`, whose rules stop drawing
-  // code's face round it and round a display formula's `<pre>` (readings/formulas.js).
+  // code's face round it and round a display formula's `<pre>` (lib/formulas.js).
   formula: "data-lf-formula",
   // The language a code block's `<code>` is coloured as (readings/syntax.js).
   syntax: "data-lf-syntax",

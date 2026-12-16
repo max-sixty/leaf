@@ -197,6 +197,7 @@ import {
   threadHeadingWords,
   threadPassage,
 } from "../../records/thread/messages.js";
+import { inlineText } from "../../lib/inline.js";
 import { coarsePointer } from "../../base/pointer.js";
 import {
   attachedEdge,
@@ -710,8 +711,10 @@ const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "abov
 
 function cardAriaLabel(entry       , item      ) {
   const passage = threadPassage(item.thread);
-  const quoted = passage ? anchorLabel(passage, item.thread.root.about) : null;
-  const title = labelWords(quoted || entry.title);
+  const quoted = passage
+    ? inlineText(anchorLabel(passage, item.thread.root.about))
+    : null;
+  const title = labelWords(quoted || inlineText(entry.title));
   return `Thread for ${spokenSubject(title)}`;
 }
 

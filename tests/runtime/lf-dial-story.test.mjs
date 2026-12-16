@@ -8,6 +8,7 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { servedObligationRow, servedState } from "../served.mjs";
@@ -18,7 +19,7 @@ const ready = (story) =>
   story.shared(DialReading, {
     phase: "ready",
     awaiting: [],
-    plan: planSkim([], new Set(), ""),
+    plan: planSkim([], new Set(), "", readAtom),
     sizes: { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } },
   });
 
@@ -117,7 +118,7 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
     </section>`;
   const children = walkSource(tpl.content);
   const foldedIds = (awaiting) =>
-    planSkim(children, new Set(awaiting), "dial").runs.flatMap((run) =>
+    planSkim(children, new Set(awaiting), "dial", readAtom).runs.flatMap((run) =>
       run.blocks.map((block) => block.attrs.id || block.tag),
     );
   // Open questions, a grouped lf-options and an arbitrary custom awaiting tag alike:

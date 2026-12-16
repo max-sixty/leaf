@@ -9,6 +9,7 @@ import {
 } from "../base/contribution-model.js";
 import { annotationItems, entryControls } from "./margin-model.js";
 import { wordsText } from "../base/voice.js";
+import { inlineText } from "../lib/inline.js";
 import type { AnnotationItem, MarginEntry, Offer } from "./margin-model.js";
 import type { Words } from "../base/voice.js";
 import type { KindFace, OwnedEntry } from "../base/contribution-model.js";
@@ -80,6 +81,7 @@ export function marginMapGroups<O extends Offer>(
 ) {
   return Object.freeze(
     entries.map((entry) => {
+      const entryTitle = inlineText(entry.title);
       const controls = entryControls(entry);
       const items = [...annotationItems(entry)].sort(
         (left, right) =>
@@ -89,14 +91,14 @@ export function marginMapGroups<O extends Offer>(
       const actions: (ItemAction<O> | ControlAction<O>)[] = [
         ...items.map((item): ItemAction<O> => {
           const face = faceFor(item);
-          const visibleLabel = saidOf(item) || item.text || entry.title;
+          const visibleLabel = saidOf(item) || item.text || entryTitle;
           return {
             kind: "item",
             key: dialogItemKey(entry, item),
             entry,
             item,
             icon: face.icon,
-            label: mapActionLabel(item, visibleLabel, entry.title),
+            label: mapActionLabel(item, visibleLabel, entryTitle),
             visibleLabel,
             // The name as the row draws it, where someone says part of it (base/voice.js).
             visibleWords: item.words ?? visibleLabel,
@@ -124,7 +126,7 @@ export function marginMapGroups<O extends Offer>(
         })),
       ];
       const search = [
-        entry.title,
+        entryTitle,
         ...actions.flatMap(({ visibleLabel, context }) => [
           visibleLabel,
           wordsText(context ?? ""),

@@ -63,6 +63,7 @@ import { mountApplication } from "./runtime/application.js";
 import { beginRead, StateFeed } from "./runtime/host/state-feed.js";
 import {
   applicationState,
+  presentationStanding,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
@@ -159,6 +160,7 @@ async function boot() {
     // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
     // whether its counted queue or complete finite preparation has
     // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
+    // which presentation regions it has yet to present (`presentationStanding`),
     // and which native layers expose reading and controls.
     // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
     // widget preparation tracing at each declaration and its settlement.
@@ -170,6 +172,7 @@ async function boot() {
       validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
       validationEntry.lfRenderingState = renderingState;
       validationEntry.lfPaintsAsked = paintsAsked;
+      validationEntry.lfPresentationStanding = presentationStanding;
       validationEntry.lfObserveQueuedWork = observeQueuedWork;
       validationEntry.lfObserveWidgetPreparations = observePreparations;
       validationEntry.lfNativeLayers = nativeLayers;

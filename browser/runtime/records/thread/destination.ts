@@ -1188,26 +1188,14 @@ export function createThreadDestinations({
     chosen: threadsInPanel(get),
     drawn: get(drawnAtom),
     seats: get(seatedThreadsAtom),
-  })).pipe(
-    Atom.withEquality<Reading>(
-      (a, b) =>
-        a.asked === b.asked &&
-        a.chosen === b.chosen &&
-        a.drawn === b.drawn &&
-        a.seats === b.seats,
-    ),
-  );
-  const asks = (a: Reading, b: Reading) => a.asked === b.asked && a.chosen === b.chosen;
-  const leafMove = (before: Reading, now: Reading) => {
-    const { drawn } = now;
-    return asks(before, now) &&
-      drawn !== null &&
-      before.drawn?.key === drawn.key &&
-      before.drawn.at !== drawn.at &&
-      (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
+  })).pipe(Atom.withEquality<Reading>(sameFields));
+  const leafMove = (before: Reading, { drawn }: Reading) =>
+    drawn !== null &&
+    before.drawn?.key === drawn.key &&
+    before.drawn.at !== drawn.at &&
+    (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
       ? { drawn, from: before.drawn.at }
       : null;
-  };
   // The work a change of the reading asks for: a move Leaf makes of the open thread and
   // the user going on with a thread a seat took or let go of, which one change can bring
   // together; none for a change of the request, which ends the work under way; and
@@ -1218,10 +1206,10 @@ export function createThreadDestinations({
   ]): Work | null => {
     if (Option.isNone(before)) return null;
     const was = before.value;
+    if (was.asked !== now.asked || was.chosen !== now.chosen) return Effect.void;
     const move = leafMove(was, now);
-    const same = asks(was, now);
-    const seats = same ? seatWork(was.seats, now.seats, move?.drawn.key ?? null) : null;
-    if (same && was.drawn === now.drawn && !seats) return null;
+    const seats = seatWork(was.seats, now.seats, move?.drawn.key ?? null);
+    if (was.drawn === now.drawn && !seats) return null;
     return Effect.all(
       [move ? carry(move.drawn, move.from) : Effect.void, seats ?? Effect.void],
       {

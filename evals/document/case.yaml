@@ -133,6 +133,6 @@ variants:
     metadata:
       executor: leaf_dev.usability_eval
       scenario: work-lifecycle
-      purpose: Track running vs on-hold work items, correct a stale running item when prompted, settle all work, stamp, and cleanly close the page.
+      purpose: Track items that wait on others across turns, then stamp and close the finished page.
       conditions:
         - leaf

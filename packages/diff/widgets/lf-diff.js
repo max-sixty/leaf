@@ -2216,6 +2216,7 @@ function lineRow(
   value        ,
   headId                    ,
   walk                      ,
+  noteIds                    ,
 ) {
   const coordinate                 = {
     path,
@@ -2228,6 +2229,7 @@ function lineRow(
     .class("lf-diff-line")
     .attr("data-line-type", row.attrs["data-line-type"])
     .attr("data-lf-hunk-row", "")
+    .attr("aria-details", noteIds)
     .children(
       gutter(h, row, coordinate, opener),
       h.div
@@ -2408,6 +2410,15 @@ function fileRows(
         h.div.key(`chrome:${chrome++}`).attrs(row.attrs).prop("innerHTML", row.html),
       ];
     const seat = seated.has(row.key);
+    const docked = (under.get(row.key) ?? []).flatMap(([place = ""]) => {
+      const node = noteNodeAt(children, Number(place));
+      return node ? [node] : [];
+    });
+    const noteIds =
+      docked
+        .map((node) => node.attrs.id)
+        .filter((id)               => Boolean(id))
+        .join(" ") || undefined;
     return [
       h.lazy(
         lineRow,
@@ -2418,11 +2429,9 @@ function fileRows(
         row.side === "old" ? shown.before : shown.after,
         headId(row.key),
         walk?.key === row.key ? walk : undefined,
+        noteIds,
       ),
-      ...(under.get(row.key) ?? []).map(([place = ""]) => {
-        const node = noteNodeAt(children, Number(place));
-        return node ? drawNote(h, node) : null;
-      }),
+      ...docked.map((node) => drawNote(h, node)),
       seat ? threadOutlet(h, row.key) : null,
     ];
   });

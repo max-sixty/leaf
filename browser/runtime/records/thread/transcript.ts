@@ -233,7 +233,7 @@ const MessageReadingSchema = Schema.declare((value): value is MessageReading =>
   isObject(value),
 );
 const PlaceSchema = Schema.declare((value): value is Place => isObject(value));
-const MessageCommandsSchema = strictRef<MessageCommands>(
+export const MessageCommandsSchema = strictRef<MessageCommands>(
   (value): value is MessageCommands => isObject(value),
 );
 const TranscriptCommandsSchema = strictRef<TranscriptCommands>(
@@ -609,13 +609,13 @@ const PickReaction = Command.make(
       emoji: Schema.String,
       active: Schema.Boolean,
       setReaction: callbackRef<MessageCommands["reaction"]["actions"]["setReaction"]>(),
-      pressed: Schema.NullOr(callbackRef<() => void>()),
+      pressed: Schema.NullOr(callbackRef<(thread: string) => void>()),
     },
   },
   ({ thread, message, emoji, active, setReaction, pressed }) =>
     Effect.sync(() => {
       void setReaction(thread, message, emoji, active);
-      pressed?.();
+      pressed?.(thread);
       return Component.noop;
     }),
 );

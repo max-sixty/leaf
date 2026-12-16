@@ -2,9 +2,9 @@
 
 The document and log remain the authority. A server publishes their canonical
 activity fold to state-home rows/<page-key>.json, together with its title, its
-working directory, the user's counts its Leaf panel shows (On Me, open threads,
-threads with unread words) and the names of On Me's rows, which neighbors and
-Leaf's Claude Code band show. The record is bound to service.server_id, so another server
+working directory, its agent name, the user's On Me items and open unread thread
+headers, and its thread counts, which neighbors and Leaf's Claude Code band show.
+The record is bound to service.server_id, so another server
 incarnation cannot inherit it; the server lease decides whether any row exists.
 Deleting every row only hides neighbors until their next maintenance look. No
 server removes its own row, since a server can die without a last word; the reader
@@ -12,7 +12,8 @@ that finds a readable row's server lease unheld deletes it
 (`presence.other_leaves`).
 
 A per-page producer checks this page's inputs and live harness, process and waiter
-facts every presence-cache interval, or at the fold's next transition. Retained
+facts every presence-cache interval, at the fold's next transition, or immediately
+when an admitted browser event calls `nudge()`. Retained
 servers spend no native subscriptions on maintenance. Changed inputs or a due
 transition trigger a local transaction and fold; quiet looks never reread the
 log or document. Only changed row content is replaced. Neighbor consumers read
@@ -32,6 +33,7 @@ leaving the serving process up and keeping the last published row until a refres
 succeeds so a transient or authoring fault cannot take the page offline.
 """
 
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -67,8 +69,13 @@ class RowPublisher:
         self.transition = None
         self.row = None
         self._titled_for: tuple[str, str] | None = None
+        self._wake = threading.Event()
         self.path = row_path(page_dir)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def nudge(self) -> None:
+        """Wake the publisher loop to refresh immediately after a local mutation."""
+        self._wake.set()
 
     def run(self) -> None:
         """Publish for this server process's lifetime, retrying failures on the
@@ -76,6 +83,7 @@ class RowPublisher:
         failures = 0
         last_error = None
         while True:
+            self._wake.clear()
             try:
                 self.refresh()
             except Exception as error:
@@ -87,14 +95,14 @@ class RowPublisher:
                     last_error,
                     failures=failures,
                 )
-                time.sleep(retry_delay(failures))
+                self._wake.wait(retry_delay(failures))
                 continue
             failures = 0
             last_error = None
             delay = PRESENCE_CACHE_S
             if self.transition is not None:
                 delay = min(delay, max(0.0, self.transition - time.time()))
-            time.sleep(delay)
+            self._wake.wait(delay)
 
     def refresh(self) -> None:
         """Publish changed own inputs, including activity aging without a tab."""

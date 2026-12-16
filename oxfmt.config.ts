@@ -33,7 +33,5 @@ export default {
     ".github/workflows/tend-*.yaml",
     "**/_regtest_outputs/",
     "build/browser/protocol-baseline.json",
-    // Frozen, hash-checked source evidence must retain its original bytes.
-    "evals/ui-review-detection/fixtures/public/",
   ],
 };

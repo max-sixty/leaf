@@ -1300,7 +1300,6 @@ export default [
       "hooks/**/*.ts",
       "worker/**/*.ts",
       "oxfmt.config.ts",
-      "evals/ui-review-detection/fixtures/**",
       ...compiledJs,
     ],
   },
@@ -1373,14 +1372,6 @@ export default [
       "dev/leaf_dev/animations.js",
     ],
     languageOptions: { globals: globals.browser },
-  },
-  {
-    // Playwright's Node drivers also execute callbacks in the page's realm.
-    files: [
-      "evals/ui-review-detection/hooks.mjs",
-      "evals/ui-review-detection/provider.mjs",
-    ],
-    languageOptions: { globals: browserGlobals },
   },
   {
     // render_harness.shift_watch_source binds these runtime readings around the sensor.

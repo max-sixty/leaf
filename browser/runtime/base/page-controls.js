@@ -59,19 +59,16 @@ export const PageControlGroup = Schema.Literals([
   "page",
   "navigate",
   "annotate",
-  "keys",
   "about",
 ]);
 
 
 // What a row is about, which decides where a menu built from rows puts it: on the menu
-// itself (`page`), behind its Navigate or Annotations entry, or, for a keyboard's
-// convenience for where the reader stands, such as Resume writing (`keys`), behind
-// Navigate only where no keyboard is there to reach it, so the menu a keyboard user
-// reads stays short and a finger keeps a way to each. A row that says which session,
-// preview or Leaf the page runs (`about`) stands in About this page alone, which lists
-// every row that copies (panel/page-inspection.js); the user chose that over
-// each such copy also standing in the menu.
+// itself (`page`), behind its Navigate or Annotations entry (including navigation
+// conveniences such as Page Map, Resume writing, Restore selection, and Align current
+// item at top so mouse and touch users alike can reach them from the menu), or in About
+// this page alone (`about`), which lists every row that copies (panel/page-inspection.js);
+// the user chose that over each such copy also standing in the menu.
 const rows                                                  = new Map();
 let sequence = 0;
 const revision = invalidation();

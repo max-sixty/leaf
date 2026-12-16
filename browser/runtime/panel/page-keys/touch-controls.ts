@@ -65,13 +65,15 @@ export const shortcutOf = (get: AtomRead, id: string): readonly string[] => {
     spell,
   );
 };
-/** The address of the command `id` where the user is now, as a key of it or `?` names it. */
+/** The address of the command `id` where the user is now, falling back to the page-level
+ *  reading so clicking a panel control while focus sits inside a box still reaches it. */
 export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
   const reading = keyReading(get)?.reading;
   return (
     reading?.bindings.find(({ to }) => to.command === id)?.to ??
     reading?.commands.find(({ at }) => at.command === id)?.at ??
-    reading?.touch.find(({ at }) => at.command === id)?.at ??
+    reading?.touch.find(({ at, runs }) => runs && at.command === id)?.at ??
+    get(onThePage).find(({ at }) => at.command === id)?.at ??
     null
   );
 };

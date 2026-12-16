@@ -25,7 +25,10 @@
    whether it may, and the keys that press it now. The kit opens a tooltip on any focus
    that shows its ring, but focus a command placed, or a closing layer handed back, is
    where the user asked to be, so a tooltip there would cover what they came to and take
-   their next Escape. A document that provides no reading refuses none and shows no
+   their next Escape. A pointer the user left still points at nothing new when a scroll
+   or a change brings a control under it, though the browser tells it as a move there,
+   so a rest there opens nothing either. Every opening asks, a rest on a widget's place
+   (`aims`) included. A document that provides no reading refuses none and shows no
    keys.
 
    While a tooltip stands it is Escape's first step, and Escape does nothing else
@@ -197,15 +200,22 @@ function hearRest(
 
 /** The things under `node` the user aims at, each as they aim at it, and null as the aim
  *  leaves them: the pointer as `hearRest` hears it, and focus that shows its ring landing
- *  on one, as the kit's tooltip opens on its control. A Tab lands there; focus a command
- *  placed doesn't (`TooltipReading`), unless it moved there from elsewhere under `node`,
- *  as an arrow along radios moves it. Focus leaving the things is the aim leaving. */
+ *  on one, as the kit's tooltip opens on its control. Each arrival is asked of the page
+ *  as a control's is (`TooltipReading`): a Tab lands there, and so does a pointer the
+ *  user moved there, but focus a command placed doesn't, nor a pointer the user left
+ *  still while a scroll or a change brought the thing under it. Focus that moved there
+ *  from elsewhere under `node`, as an arrow along radios moves it, needs no asking.
+ *  Focus leaving the things is the aim leaving. */
 export const aims = (node         , aimed        = {})                                =>
-  listenEvents                                              ((send, signal) => {
+  listenEvents                                           ((send, signal) => {
     const at = (target                    ) => thingAt(node, aimed.things, target);
     hearRest(
       node,
-      { ...aimed, rests: (thing) => send({ thing }), left: () => send(null) },
+      {
+        ...aimed,
+        rests: (thing) => send({ thing, asks: thing }),
+        left: () => send(null),
+      },
       signal,
     );
     node.addEventListener(
@@ -215,7 +225,7 @@ export const aims = (node         , aimed        = {})                          
         const thing = at(target);
         if (!thing || !(target           ).matches(":focus-visible")) return;
         const along = node.contains(relatedTarget               );
-        send(along ? { thing } : { thing, focused: target            });
+        send(along ? { thing } : { thing, asks: target            });
       },
       { signal },
     );
@@ -230,13 +240,8 @@ export const aims = (node         , aimed        = {})                          
   }).pipe(
     Stream.mapEffect((aim) =>
       Effect.gen(function* () {
-        if (!aim?.focused) return aim?.thing ?? null;
-        const { focused } = aim;
-        const reading = yield* Effect.serviceOption(TooltipReading);
-        const opens =
-          Option.isNone(reading) ||
-          (yield* Effect.promise(() => reading.value.opens(focused)));
-        return opens ? aim.thing : undefined;
+        if (!aim?.asks) return aim?.thing ?? null;
+        return (yield* opensAt(aim.asks)) ? aim.thing : undefined;
       }),
     ),
     Stream.filter((thing) => thing !== undefined),
@@ -326,6 +331,17 @@ const ControlTooltipMessage = UiSchema.TaggedEnum({
   Read: { keys: Keys, cut: Schema.String },
 });
 
+// Whether the page lets a tooltip open on `target`, as `TooltipReading` answers; a
+// document that provides no reading refuses none.
+const opensAt = (target         ) =>
+  Effect.gen(function* () {
+    const reading = yield* Effect.serviceOption(TooltipReading);
+    return (
+      Option.isNone(reading) ||
+      (yield* Effect.promise(() => reading.value.opens(target)))
+    );
+  });
+
 /** Asks the page whether the tooltip may open, and opens it in the answer, so one refused
  *  shows for no frame. */
 const ReadControl = Command.make("Tooltip.readControl", {}, () =>
@@ -344,20 +360,29 @@ const ReadControl = Command.make("Tooltip.readControl", {}, () =>
 );
 
 // Opens the tooltip of a control as the pointer rests on its parent, which the control
-// stands for, unless what the control opens stands open already, and puts it away as
+// stands for, unless what the control opens stands open already or the page refuses the
+// rest, as it does a pointer the user left still (`TooltipReading`), and puts it away as
 // the pointer presses the parent or leaves it, given time to cross onto the tooltip,
 // whose box stands in the parent, so the two are one area to point at.
 const RestOnParent = Mount.makeStream("Tooltip.restOnParent", {}, (control         ) =>
-  listenEvents                                   ((send, signal) => {
+  listenEvents                ((send, signal) => {
     const parent = control.parentElement;
     if (!parent) return;
     const rests = () => {
-      if (control.getAttribute("aria-expanded") !== "true")
-        send(ControlTooltipMessage.Read({ keys: [], cut: "" }));
+      if (control.getAttribute("aria-expanded") !== "true") send(parent);
     };
-    const left = () => send(ControlTooltipMessage.RequestedClose());
-    hearRest(parent, { rests, left }, signal);
-  }),
+    hearRest(parent, { rests, left: () => send(null) }, signal);
+  }).pipe(
+    Stream.mapEffect((parent) =>
+      Effect.gen(function* () {
+        if (!parent) return ControlTooltipMessage.RequestedClose();
+        return (yield* opensAt(parent))
+          ? ControlTooltipMessage.Read({ keys: [], cut: "" })
+          : undefined;
+      }),
+    ),
+    Stream.filter((message) => message !== undefined),
+  ),
 );
 
 const ControlTooltipProps = Schema.Struct({

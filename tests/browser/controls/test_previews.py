@@ -570,6 +570,40 @@ def test_an_age_says_its_clock_time_in_the_reader_s_zone(engine, request, serve)
     assert tip.locator(".lf-preview-face").evaluate(face) == in_shadow
 
 
+def test_an_age_that_comes_under_a_still_pointer_says_nothing(browser, serve):
+    """An age a scroll brings under a pointer the user stopped, once the keyboard has
+    taken over, opens no tooltip: the user pointed at nothing new, and one standing
+    would take their next Escape. Moving the pointer off the age and back reads it."""
+    url = serve(
+        leaf_page(
+            "Ages",
+            "<p>Nothing had failed before.</p>"
+            * 10
+            + '<p id="ran" tabindex="-1">The import last ran '
+            '<lf-age datetime="2026-11-20T02:10:00Z">20 Nov, 02:10 UTC</lf-age>.</p>'
+            + "<p>Nothing has failed since.</p>"
+            * 30,
+        )
+    )
+    page = open_page(clocked(browser), url)
+    tip = page.locator(PREVIEW)
+    rendered(page)
+    age = page.locator("#ran lf-age").bounding_box()
+    x, y = age["x"] + age["width"] / 2, age["y"] + age["height"] / 2
+    # The pointer stops where a scroll by 200px will bring the age.
+    page.mouse.move(x, y - 200, steps=3)
+    dwelt(page)
+    page.locator("#ran").evaluate("(ran) => ran.focus({ preventScroll: true })")
+    page.evaluate("() => window.scrollBy({ top: 200, behavior: 'instant' })")
+    dwelt(page)
+    expect(tip).to_have_count(0)
+
+    page.mouse.move(x, y - 260, steps=3)
+    page.mouse.move(x, y - 200, steps=3)
+    dwelt(page)
+    expect(tip).not_to_have_text("")
+
+
 def test_go_to_reads_an_age_and_an_activity_row_says_its_time(browser, serve):
     """Without a caret, as in Safari, an age an author wrote in the page, or a message's
     time, takes a Go-to hint, which lands on it and shows its clock time at once, and

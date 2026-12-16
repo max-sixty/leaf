@@ -322,7 +322,7 @@ async function boot() {
       } = chrome;
       version.mount();
       mountPageStatus();
-      floatingPanel.mount(chromeForeground);
+      floatingPanel.mount();
       responseSurface.mount();
       reactions.mount();
       targets.mount();

@@ -106,7 +106,6 @@ export interface PanelThreadControllerOptions {
   back: () => void;
   close: (options?: { handedOn?: boolean }) => void;
   clearQuery: () => void;
-  whenCommitted: () => Promise<void>;
 }
 
 export function createPanelThreadController({
@@ -132,7 +131,6 @@ export function createPanelThreadController({
   back,
   close,
   clearQuery,
-  whenCommitted,
 }: PanelThreadControllerOptions) {
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
@@ -302,10 +300,13 @@ export function createPanelThreadController({
 
   // A deliberate view change shows the reader the whole current thread once the view
   // that draws it has committed.
+  // The primary reader's pass over the panel, letting go of a thread the view no longer
+  // shows (`release`), then the room the view holds. What it reads of the view is drawn
+  // once the view stands, so a pass over a view arriving waits on its opening's
+  // (`Opening.shown`).
   function present({ release = false } = {}) {
     if (!presentation) return Promise.resolve();
-    return whenCommitted()
-      .then(() => presentation?.update({ release }))
+    return Promise.resolve(presentation.update({ release }))
       .then(() => {
         holdRoom();
       })
@@ -348,7 +349,9 @@ export function createPanelThreadController({
   // this over the view keeping its scroll and giving way at its foot, which lets a long
   // reply cover the agent's last line.
   function mountView(view: HTMLElement) {
-    getOpening().drawn = true;
+    const opening = getOpening();
+    opening.drawn = true;
+    opening.markShown();
     declareView(view);
     const isThread = view.dataset.lfRoute === "thread";
     const stopFoot = isThread ? keepFoot(view) : null;
@@ -463,7 +466,9 @@ export function createPanelThreadController({
         open({ view: "threads" }, { reopen: true, focus: false });
       });
     }
-    return present({ release: true }).then(() => true);
+    return getOpening()
+      .shown.then(() => present({ release: true }))
+      .then(() => true);
   }
 
   // A margin card's Open in panel hands its thread here, where a long thread reads

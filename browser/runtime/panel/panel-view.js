@@ -339,6 +339,9 @@ const PanelPeekProps = Schema.Struct({
 
 
 
+
+
+
 const CallbacksSchema = strictRef                (
   (value)                          => typeof value === "object" && value !== null,
 );
@@ -756,6 +759,7 @@ const fieldBoxes = (h   , field                 , callbacks                     
       : h.div
           .key("page")
           .class("lf-fp-box")
+          .onMount(PresentView({ mountView: callbacks?.mountPageBox ?? null }))
           .children(
             CommentField(h, {
               key: PAGE_DRAFT,
@@ -1904,17 +1908,17 @@ export const FloatingPanelView = Html.component({
             : $.model;
       }
     },
-    // `/` lands in the search field, Menu's standing or Threads' it opens; Threads'
-    // search press opening its search lands there too, and closing it hands the user
-    // to the list (floating-panel.js, `closeThreadSearch`).
+    // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
+    // search, `/` or its press opens, is drawn by the panel's answer to the press, which
+    // tells the view once it has (`SearchOpened`); closing it hands the user to the list
+    // (floating-panel.js, `closeThreadSearch`).
     Found: ($) =>
-      $.emit(FloatingPanelEvents.PressedFind()).run(HtmlCommand.focus(SearchRef, noop)),
-    ToggledFind: ($) =>
-      $.props.searchMode === "threads"
-        ? $.emit(FloatingPanelEvents.ToggledFind())
-        : $.emit(FloatingPanelEvents.ToggledFind()).run(
+      $.props.searchMode
+        ? $.emit(FloatingPanelEvents.PressedFind()).run(
             HtmlCommand.focus(SearchRef, noop),
-          ),
+          )
+        : $.emit(FloatingPanelEvents.PressedFind()),
+    ToggledFind: ($) => $.emit(FloatingPanelEvents.ToggledFind()),
     Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
     // The first row the notice named, in the list's order, comes into sight, and the
     // user lands on it where the press carried them into the list, or on the search's

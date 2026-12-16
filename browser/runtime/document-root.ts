@@ -34,7 +34,8 @@
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
    UI draws here as a child of `ChromeRoot`, the floating comment box ahead of that
-   node, where it stood among the imperative chrome. */
+   node, where it stood among the imperative chrome, and the floating panel after it
+   (panel/panel-host.ts). */
 import {
   AtomRegistry,
   Cause,
@@ -59,6 +60,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
+import { FloatingPanel } from "./panel/panel-host.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 import type { SampleAppearance, SampleConnection } from "./base/sample-protocol.js";
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
@@ -317,6 +319,7 @@ export const ChromeRoot = Html.component({
           .key("imperative")
           .style({ display: "contents" })
           .onMount(Adopt({ nodes: [chromeRoot] })),
+        FloatingPanel(h, { key: "panel" }),
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),

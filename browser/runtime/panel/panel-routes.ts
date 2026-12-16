@@ -158,10 +158,19 @@ export interface Opening {
   // it holds, and whether the caret in a rewrite holds it (`rewriting`).
   room: number | null;
   rewriting: boolean;
+  // Settles once the opening's view stands, which its own mount says
+  // (panel-thread-controller.js, `mountView`): what waits on the view to be drawn
+  // waits on this.
+  shown: Promise<void>;
+  markShown: () => void;
 }
 
 export function createOpening(id: string): Opening {
+  let markShown = () => {};
+  const shown = new Promise<void>((resolve) => (markShown = resolve));
   return {
+    shown,
+    markShown,
     id,
     drawn: false,
     arrived: false,

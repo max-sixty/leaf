@@ -52,11 +52,24 @@ import {
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
+// The margin's chrome the document's root draws on a page whose annotations the overlay
+// presents (annotations/margin-chrome.js), which boot provides from the overlay; these
+// roots draw none.
+const NoMargin = Html.component({
+  name: "NoMargin",
+  props: Schema.Struct({}),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({ init: () => null, update: {}, view: (h) => h.span });
+const withMargin = (layer, margin = MarginChrome.toLayer(NoMargin)) =>
+  Layer.mergeAll(layer, margin);
+
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
   connection: undefined,
 };
 import { LayerClient } from "/runtime/transport/layer-client.js";
+import { MarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
   Adopt,
@@ -788,7 +801,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
       return Layer.succeedContext(Context.omit(LayerClient)(core));
     }),
   );
-  closeDocument = await mountDocument(rootLayer, unframed);
+  closeDocument = await mountDocument(withMargin(rootLayer), unframed);
 
   assert.equal(document.body, body);
   assert.equal(body.getAttribute("data-page-body"), "live");
@@ -912,7 +925,7 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
       Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
     );
-    return mountDocument(rootLayer, unframed, scope, memoMap);
+    return mountDocument(withMargin(rootLayer), unframed, scope, memoMap);
   })();
   await Promise.resolve();
   // While the DevTools iframe loads, the parsed page stands.
@@ -994,7 +1007,7 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   );
 
   const rootLayer = Layer.mergeAll(probeLayer, coreServicesLayer);
-  closeDocument = await mountDocument(rootLayer, unframed);
+  closeDocument = await mountDocument(withMargin(rootLayer), unframed);
 
   assert.equal(getService(ProbeRootService).alive(), true);
   // Install a lazy Layer after mount (production ensureSampleRuntime path).
@@ -1129,7 +1142,7 @@ test("deferred document-entry work rejects after root close without creating an 
   };
 
   resetBody();
-  closeA = await mountDocument(coreServicesLayer, unframed);
+  closeA = await mountDocument(withMargin(coreServicesLayer), unframed);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
 
@@ -1161,7 +1174,7 @@ test("deferred document-entry work rejects after root close without creating an 
   // Even after a later root B opens, deferred work bound to entryA stays closed and
   // publicMountSample started under A rejects instead of mounting onto B.
   resetBody();
-  closeB = await mountDocument(coreServicesLayer, unframed);
+  closeB = await mountDocument(withMargin(coreServicesLayer), unframed);
   const entryB = captureDocumentEntry(document);
   assert.ok(entryB);
   assert.notEqual(entryB, entryA);
@@ -1250,7 +1263,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   );
   assert.ok(envContext);
   closeDocument = await mountDocument(
-    Layer.succeedContext(Context.merge(coreContext, envContext)),
+    withMargin(Layer.succeedContext(Context.merge(coreContext, envContext))),
     unframed,
     entryScope,
     memoMap,
@@ -1331,8 +1344,12 @@ test("defineElement inside rootLayer receives DevTools MessageLog when acquireEn
   );
   assert.ok(envContext);
   closeDocument = await mountDocument(
-    TestElementLayer.pipe(
-      Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
+    withMargin(
+      TestElementLayer.pipe(
+        Layer.provideMerge(
+          Layer.succeedContext(Context.merge(coreContext, envContext)),
+        ),
+      ),
     ),
     unframed,
     scope,
@@ -1401,8 +1418,10 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
     );
     if (!envA) return () => Promise.resolve();
     return mountDocument(
-      Layer.succeed(ServiceA, { id: "A" }).pipe(
-        Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
+      withMargin(
+        Layer.succeed(ServiceA, { id: "A" }).pipe(
+          Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
+        ),
       ),
       unframed,
       scopeA,
@@ -1415,7 +1434,7 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   await Effect.runPromise(Scope.close(scopeA, Exit.void));
   resetBody();
   closeB = await mountDocument(
-    Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer),
+    withMargin(Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer)),
     unframed,
   );
   assert.equal(getService(ServiceB).id, "B");
@@ -1456,7 +1475,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  closeA = await mountDocument(coreServicesLayer, unframed);
+  closeA = await mountDocument(withMargin(coreServicesLayer), unframed);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
   // Pre-seed the cached sample runtime and add a blocking finalizer so teardown holds
@@ -1518,7 +1537,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   }
 });
 
-test("overlay boot publishes documentEntries once and attaches MarginCard under DevTools", async (t) => {
+test("overlay boot publishes documentEntries once and draws MarginCard under its root in DevTools", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
   const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { mountApplication } = await import("/runtime/application.js");
@@ -1596,8 +1615,11 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
   assert.deepEqual(mountedPaths, []);
 
   const baseAndEnv = Context.merge(coreContext, envContext);
+  const appLayer = app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
+  // The overlay's margin chrome, which boot provides as leaf.ts does.
+  assert.ok(app.marginChrome);
   closeDocument = await mountDocument(
-    app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
+    app.marginChrome.pipe(Layer.provideMerge(appLayer)),
     unframed,
     scope,
     memoMap,
@@ -1617,11 +1639,14 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
     `FloatingPanelView must register under the single DevTools entry, got ${JSON.stringify(registeredPaths)}`,
   );
   assert.ok(
-    registeredPaths.some((path) => path.startsWith("/MarginCard")),
-    `MarginCard must register under the single DevTools entry, got ${JSON.stringify(registeredPaths)}`,
+    !registeredPaths.some((path) => path.startsWith("/MarginCard")),
+    `MarginCard draws under the document's root rather than a root of its own, got ${JSON.stringify(registeredPaths)}`,
   );
   assert.ok(
-    mountedPaths.some((path) => path.startsWith("/MarginCard")),
-    `MarginCard must log Mounted into DevTools, got ${JSON.stringify(mountedPaths)}`,
+    mountedPaths.some(
+      (path) =>
+        path.startsWith("/leaf/Document[document]") && path.includes("MarginCard"),
+    ),
+    `MarginCard must log Mounted under the document's root, got ${JSON.stringify(mountedPaths)}`,
   );
 });

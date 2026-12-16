@@ -92,7 +92,7 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      In one PR the card and the panel both draw their thread from it, closing and
      resolving change it, and the mover goes, along with the card's and panel's own
      copies of the thread. Then the rest of 1b and 1c run side by side, and 1b takes a
-     seated thread's continuity out of the document pass." Done: the opening (owned,
+     seated thread's continuity out of the document pass." Done (#9782): the opening (owned,
      written by a route as it commits to a reader and by the views' own acts:
      `release`, `advance`) and `drawnAtom` (derived: primary, seat or card, and whether
      Leaf `placed` it), in `records/thread/destination.ts`, whose header is the
@@ -353,7 +353,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
-  state (#9752), one reading of where the open thread is drawn.
+  state (#9752), one reading of where the open thread is drawn (#9782).
 - **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
   (#9657).
 - **10 (Partial — tab title):** document root tab title (#9666).

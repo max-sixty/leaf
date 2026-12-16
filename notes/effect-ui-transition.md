@@ -81,17 +81,30 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
    - **Comment box (`1a`):** done (#9702, #9709, and the `CommentField` cutover; see
      1a below).
    - **Thread opening, availability, and focus restoration:** done (#9752). The
-     opening is state in `records/thread/destination.ts` (the header is the contract):
-     each route records which thread and reader the user asked for; seats
-     (`surfaceFocusTarget`), the margin (`stands`, `holds`) and the primary (`takes`)
-     report where a thread can be drawn; `placement` derives where an open thread Leaf
-     placed goes, and one host service (`threadDestinations.layer`) moves it there by the
-     existing route, which orders the handoff: the page draws the thread, focus lands,
-     then the panel hands on its reply. It deleted `returnToPage` with its
-     `lastResort` list, `held` flag and `returning`/`returnAgain` loop, the thread
-     pass's call to it, and the margin's `yieldPreview` and room flip. 1b and 1c draw
-     the card and the panel from the opening and these reports; the host service stays
-     the owner of a move between them until those views keep that ordering themselves.
+     opening is state in `records/thread/destination.ts` (the header is the contract);
+     seats (`seatedThreadsAtom`), the margin (`stands`) and the primary (`takes`) report
+     where a thread can be drawn. It deleted `returnToPage` with its `lastResort` list,
+     `held` flag and `returning`/`returnAgain` loop, the thread pass's call to it, and
+     the margin's `yieldPreview` and room flip.
+   - **One reading of where the open thread is drawn:** the maintainer's pick (15 Dec):
+     "One serial step: card and panel both draw from one reading. Where each open
+     thread is drawn becomes one derived atom, from the opening and the page's reports.
+     In one PR the card and the panel both draw their thread from it, closing and
+     resolving change it, and the mover goes, along with the card's and panel's own
+     copies of the thread. Then the rest of 1b and 1c run side by side, and 1b takes a
+     seated thread's continuity out of the document pass." Done (#9782): the opening (owned,
+     written by a route as it commits to a reader and by the views' own acts:
+     `release`, `advance`) and `drawnAtom` (derived: primary, seat or card, and whether
+     Leaf `placed` it), in `records/thread/destination.ts`, whose header is the
+     contract. The card draws the reading's thread at its own place (row, index), the
+     panel's thread level follows the reading (`followReading`), and the primary's view
+     of a thread the reading moves to the page stands until the user has landed there
+     (`handedOn`). One host service (`carry`, `Atom.toStream` +
+     `Stream.switchMap`) lands a user whom a move Leaf makes into or out of the primary
+     carries across. It deleted `placement`, `move` and the `latest`/`moving` chain,
+     `cardIntent` as the owner of the card's thread, routes writing the panel's trail,
+     the margin's `holds`, `dismissPrimary` with the primary's `request.page` and
+     `request.last` and its declines, and the panel's missing-thread closer.
 3. **Editing session lifetime independent of any single field.** Caret, undo history,
    an upload and dictation live in the draft's session (`records/editor-sessions.ts`);
    save-refusal and `pagehide` resend stay on the document (`records/drafts.ts`).
@@ -132,17 +145,22 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   refusal is judged as the outlet's bar mounts (`StandBox`), after the home released
   the box, rather than in the seat's reading before.
 - **1b. Item 9 (Margin rail, anchor controls/notes, contribution controls) & Item 8's
-  tail:** Have `CommentMarks` open threads through `ThreadActions` on marked-word
-  presses (ignoring default-prevented clicks and clicks on controls; keyboard activation
-  reads its own point; stops an active glide) so `composing/surface.ts` drops `markAt`.
-  Move the margin rail, anchor controls/notes, and contribution controls into views
+  tail:** `CommentMarkSurface` hears the page's click and opens a marked passage's thread on a
+  plain press of its words through `ThreadActions` (`annotations/comment-marks.ts`),
+  asking `composing/surface.ts` what the click means (`pageClick`, which answers Design
+  mode's itself); `markAt` is gone (#9788). Move the margin rail, anchor controls/notes, and contribution controls into views
   reading `annotationInventory` (#9605) and reporting card placement availability
-  (#9669; today the facade's `stands` and `holds`, which the card view then reports
-  itself, drawing the opening's thread where `placement` puts it), retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
+  (#9669; today the facade's `stands`, which the card view then reports itself,
+  drawing the thread `drawnAtom` puts in the card, `records/thread/destination.ts`),
+  retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
   `margin-projection.ts` imperative DOM writes. With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
   seat jump and held-news double-press on Shelf) and replace `inline.ts`'s `Reach` /
-  `FocusAsked` counter prop with `surfaceFocusTarget`.
+  `FocusAsked` counter prop with `surfaceFocusTarget`. Take a seated thread's
+  continuity, the user and the reply they write carried between a card and a seat
+  (`records/thread/presentation.ts`, `holdReplies`; `records/thread/focus.ts`,
+  `holdThreadPlace`), out of the document pass, as `carry` does for moves into or out
+  of the primary.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -164,7 +182,9 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   `host/sample-child.ts` commands. Share one settlement operation between the panel head
   line's Resolve/Reopen and `ThreadCard`'s `SettleThread`, preserving held height,
   held-news release, and next-thread/Back landing. The panel's view draws the thread
-  the opening and `placement` put in the primary, and declines by its `takes`. Retires
+  `drawnAtom` puts in the primary (today through `followReading`'s trail level, and
+  `handedOn` while the user lands on a thread moved to the page), so its trail keeps
+  only the lists under it. Retires
   the panel's `mountChrome` root and `tests/write_watch.js`'s `panelBodyKeyFlip`.
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
@@ -333,9 +353,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
-  state (#9752).
+  state (#9752), one reading of where the open thread is drawn (#9782).
 - **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
-  (#9657).
+  (#9657), marks opening their threads (#9788).
 - **10 (Partial — tab title):** document root tab title (#9666).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree

@@ -3910,7 +3910,12 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     expect(pips.locator(".lf-stop")).to_have_count(2)
     expect(pips.locator('.lf-stop[data-lf-stop="user"]')).to_have_count(2)
     expect(at).to_have_count(1)
-    assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 0
+    assert (
+        at.evaluate(
+            "pip => [...pip.closest('.lf-stops').querySelectorAll('.lf-stop')].indexOf(pip)"
+        )
+        == 0
+    )
     expect(field(page)).to_have_attribute("data-lf-says", "status")
     expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
     rendered(page)
@@ -3920,7 +3925,16 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     page.keyboard.press("m")
     expect(pips).to_have_attribute("aria-label", "2 of 2 waiting on me")
-    assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 1
+    assert (
+        at.evaluate(
+            "pip => [...pip.closest('.lf-stops').querySelectorAll('.lf-stop')].indexOf(pip)"
+        )
+        == 1
+    )
+    # Clicking the first pip jumps back to stop 1 without focusing the comment editor.
+    pips.locator(".lf-stop-press").first.click()
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(field(page)).not_to_be_focused()
     panel_comment(
         serve.page_dir, "Which day suits the launch?", author="agent", obligation=True
     )
@@ -4002,9 +4016,8 @@ def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, ser
     expect(view).to_be_visible()
     view.focus()
     page.keyboard.press("t")
-    expect(lead(page).locator(".lf-stops")).to_have_attribute(
-        "aria-label", "Thread 1 of 1"
-    )
+    pips = page.locator(".lf-fp-field .lf-stops")
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 1")
     expect(field(page)).to_have_attribute("data-lf-says", "turn")
     expect(field(page)).to_have_attribute("placeholder", re.compile(r"^Reply\b.* c$"))
     key = page.locator(".lf-fp-field .lf-compose-placeholder kbd")
@@ -4016,7 +4029,7 @@ def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, ser
     )
     page.keyboard.press("c")
     expect(field(page)).to_be_focused()
-    expect(lead(page)).to_be_hidden()
+    expect(pips).to_have_count(0)
 
 
 def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
@@ -4041,7 +4054,7 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
 
     page.keyboard.press("m")
-    expect(lead(page).locator(".lf-stops")).to_have_attribute(
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
         "aria-label", "1 of 2 waiting on me"
     )
     expect(view).to_be_visible()
@@ -4055,6 +4068,9 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
 
 
 END_KEY = """() => {
+  const press = document.querySelector('.lf-fp-field .lf-compose-press');
+  if (press && press.checkVisibility({ visibilityProperty: true }))
+    return press.getBoundingClientRect().right;
   const keys = [...document.querySelectorAll('.lf-fp-field kbd')].filter(
     (k) => k.textContent && k.checkVisibility({ visibilityProperty: true }));
   return keys.length ? keys.at(-1).getBoundingClientRect().right : null;
@@ -4141,11 +4157,12 @@ def test_a_toggle_s_notice_shows_only_where_no_standing_words_say_it(browser, se
     expect_panel_says(page, "Annotations shown")
 
 
-def test_on_a_touchscreen_hiding_annotations_offers_no_press(browser, serve):
-    """A touchscreen shows no keys, and a press's word alone at the field's end reads as
-    status rather than a control, so hiding the annotations from the menu offers no
-    Show annotations there, and the field's standing words say where the user stands,
-    with no notice repeating them."""
+def test_on_a_touchscreen_hiding_annotations_keeps_show_annotations_clickable(
+    browser, serve
+):
+    """A touchscreen shows no key badges, while keeping external field-end controls
+    clickable: hiding annotations from the menu offers Show annotations without a key
+    badge, and tapping it restores annotations."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
@@ -4155,10 +4172,11 @@ def test_on_a_touchscreen_hiding_annotations_offers_no_press(browser, serve):
     page.locator(".lf-fp-item", has_text="Annotations").first.tap()
     page.locator(".lf-fp-item", has_text="Hide annotations").tap()
     expect(page.locator(".lf-chrome[data-lf-annotations-hidden]")).to_have_count(1)
-    expect_panel_says(page, "Annotations hidden")
-    rendered(page)
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
-    expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    press = page.locator(".lf-fp-field .lf-compose-press")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Show annotations")
+    expect(press.locator("kbd")).to_have_count(0)
+    press.tap()
+    expect(page.locator(".lf-chrome[data-lf-annotations-hidden]")).to_have_count(0)
 
 
 def test_a_gesture_s_notice_with_a_press_stays_until_the_next_input(browser, serve):
@@ -4240,6 +4258,19 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
+
+    # When On Me waits on the user, clicking the badged folded leaf unfolds and opens On Me in one click.
+    page.keyboard.press("Escape")
+    panel_comment(serve.page_dir, "Ready to ship?", author="agent", obligation=True)
+    told(page)
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    leaf_button = page.locator(".lf-fp-leaf")
+    expect(leaf_button).to_have_accessible_name(re.compile(r"^On Me\b"))
+    leaf_button.click()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(page.locator(panel_view("queue"))).to_be_visible()
 
 
 def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
@@ -5177,16 +5208,15 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     expect(field(page)).to_have_attribute("data-lf-says", "status")
 
 
-def test_the_leaf_s_menu_marks_what_opens_a_list_and_leaves_key_conveniences_out(
+def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     browser, serve
 ):
-    """The row holds the field and the leaf, and the leaf's menu holds the rest. A menu row that opens a list of its own ends in a chevron, a Leaf icon like
-    any other: drawn in the row's muted ink rather than filled in the browser's black,
-    and at one size whatever its row ends with, so the chevrons stand in one column.
-    Navigate lists where a reader goes from a menu; the keyboard's conveniences for
-    where they stand (Page Map beside the margin's rail, Resume writing, Restore
-    selection, Align current item at top) keep their keys, and the menu leaves them
-    out."""
+    """The row holds the field and the leaf, and the leaf's menu holds the rest. A menu
+    row that opens a list of its own ends in a chevron, a Leaf icon like any other: drawn
+    in the row's muted ink rather than filled in the browser's black, and at one size
+    whatever its row ends with, so the chevrons stand in one column. Navigate lists every
+    navigation route on desktop too (Search page, Page Map, Resume writing, Align current
+    item at top) so mouse users can discover them without knowing their keys."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     expect(page.locator(".lf-fp-row > button:not(.lf-fp-expand)")).to_have_count(1)
     menu = panel_menu(page)
@@ -5209,7 +5239,9 @@ def test_the_leaf_s_menu_marks_what_opens_a_list_and_leaves_key_conveniences_out
     ).to_have_count(0)
     listed = panel_menu(page, "navigate").locator(".lf-fp-item .lf-fp-label")
     expect(listed.filter(has_text="Search page")).to_have_count(1)
-    assert set(listed.all_inner_texts()) <= {"All pages", "Search page"}
+    expect(listed.filter(has_text="Align current item at top")).to_have_count(1)
+    expect(listed.filter(has_text="Resume writing")).to_have_count(1)
+    expect(listed.filter(has_text="Restore selection")).to_have_count(1)
 
 
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):

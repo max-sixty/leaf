@@ -116,7 +116,7 @@ import {
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
-import { createChangeWalk } from "./panel/change-walk.js";
+import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
@@ -282,6 +282,8 @@ function createApplication({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => overlay?.pointedThread() ?? null,
+    // A click before the chrome mounts, as a script's during startup, means nothing.
+    pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
   const drawingPaint = createDrawingInk({
     drawings: () => [
@@ -600,6 +602,13 @@ function createApplication({
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
+    // The thread destinations are built once the margin's card they read stands.
+    drawn: (get) => threadDestinations.drawn(get),
+    opening: {
+      record: (id, reader) => threadDestinations.record(id, reader),
+      advance: (from, to) => threadDestinations.advance(from, to),
+      release: (key) => threadDestinations.release(key),
+    },
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
@@ -637,7 +646,7 @@ function createApplication({
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
-    onPrimaryChange: threadDestinations.cancelOpen,
+    onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
   const stateApplicationLayer = StateApplication.layer({
     prepareActivation: (state) => version.prepareActivation(state),
@@ -890,6 +899,7 @@ function createApplication({
       openThreadSubject: (id, options) =>
         threadDestinations.openThreadSubject(id, options),
       showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
+      threadOpening: threadDestinations,
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
@@ -906,7 +916,6 @@ function createApplication({
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
-      markAt: (x, y) => getService(CommentMarkSurface).markAt(x, y),
       visualActionAnchor: anchorControls.visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -1007,25 +1016,28 @@ function createApplication({
     };
   }
 
+  const threadActionsLayer = Layer.succeed(ThreadActions, {
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    startThread,
+    threadActions,
+    commands: inlineView,
+  });
   const layer = Layer.mergeAll(
     trafficWatchLayer,
     dataProjectionLayer,
     repaintAsPageChanges,
-    Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
-      Layer.provideMerge(AnchorPlacement.layer),
-    ),
+    Layer.mergeAll(
+      commentMarks.pipe(Layer.provide(threadActionsLayer)),
+      anchorControls.layer,
+      threadPresenter.layer,
+    ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
     threadDestinations.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
-    Layer.succeed(ThreadActions, {
-      readThreads: readThreadsWithComposing,
-      composeThread,
-      registerThreadPresentation: threadPresenter.registerThreadPresentation,
-      startThread,
-      threadActions,
-      commands: inlineView,
-    }),
+    threadActionsLayer,
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     Layer.succeed(CommandDispatch, {
@@ -1035,6 +1047,7 @@ function createApplication({
     }),
     undo.layer,
     navigation.layer,
+    changeWalkLayer,
     walkOnMeLayer(() => queueWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),

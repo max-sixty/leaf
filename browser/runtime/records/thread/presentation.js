@@ -457,6 +457,7 @@ export function createThreadPresentation({
     );
     const registration = { owner, open: reveal, reader, parts, takes };
     primary = registration;
+    onPrimaryChange?.();
     void present();
     return {
       reader,

@@ -383,18 +383,18 @@ async function boot() {
 
     if (!offlineInteractive) designMode.restore();
     // The entry's `?thread=` (records/thread/address.js).
-    // The thread view standing open: the panel's, else a margin card's.
-    const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;
+    // The thread view standing open: the open thread where the floating panel or a
+    // margin card draws it (records/thread/destination.js, `drawnAtom`).
     const openThreadAtom                               = Atom.make((get) => {
-      const panel = get(floatingPanel.shownThreadAtom);
-      if (panel) return { id: panel, reader: "primary"          };
-      const card = cardThreadAtom ? get(cardThreadAtom) : null;
-      return card ? { id: card, reader: "card"          } : null;
+      const open = app.threadDestinations.drawn(get);
+      return open?.at === "primary" || open?.at === "card"
+        ? { id: open.id, reader: open.at }
+        : null;
     });
     const threadAddress = createThreadAddress({
       shown: openThreadAtom,
       putAway: (list, from, intent) => {
-        app.overlay?.threadPreview.close();
+        app.overlay?.inlineThreadView.dismiss();
         return floatingPanel.putThreadAway(list, from, intent);
       },
       openPageThread: (id, options) =>

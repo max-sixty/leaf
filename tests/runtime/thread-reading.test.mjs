@@ -471,7 +471,7 @@ test("superseding a blocked primary destination completes its prior navigation",
       const result = await firstNavigation;
       blocked.resolve();
       primary = null;
-      router.cancelOpen();
+      router.primaryChanged();
       workspace.remove();
       return result === null;
     })(),
@@ -479,180 +479,44 @@ test("superseding a blocked primary destination completes its prior navigation",
   );
 });
 
-test("a thread the primary declines and nothing on the page shows is asked of it again, last", async () => {
-  // The page the test before admitted, whose reading holds one thread.
-  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
-  const id = readAtom(threadCollectionAtom).threads[0].id;
-  const workspace = document.createElement("section");
-  const view = document.createElement("div");
-  workspace.append(view);
-  document.body.append(workspace);
-  // Declines until asked as the last resort, as the floating panel declines a thread
-  // about a passage.
-  const asked = [];
-  const primary = {
-    owner: workspace,
-    open: (_key, request) => {
-      asked.push(request.last);
-      return request.last ? undefined : false;
-    },
-    reader: {
-      update: () => Promise.resolve(),
-      destination: () => view,
-      ownsDestination: (node) => node === view,
-    },
-  };
-  const router = createThreadDestinations({
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    primaryPresentation: () => primary,
-  });
-  const landed = await router.openPageThread(id, { focus: false });
-  workspace.remove();
-  assert.deepEqual(asked, [false, true]);
-  assert.equal(landed, view);
-});
-
-test("a primary reader receives request.page only once the page commits to showing a thread", async () => {
-  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
-  const thread = readAtom(threadCollectionAtom).threads[0];
-  const workspace = document.createElement("section");
-  const view = document.createElement("div");
-  const card = document.createElement("article");
-  workspace.append(view);
-  document.body.append(workspace, card);
-
-  // When nothing on the page shows the thread either, falling back to `last: true`
-  // never calls the primary with `request.page: true`.
-  const fallbackRequests = [];
-  const fallbackPrimary = {
-    owner: workspace,
-    open: (_key, request) => {
-      fallbackRequests.push({ last: request.last, page: request.page });
-      return request.last ? undefined : false;
-    },
-    reader: {
-      update: () => Promise.resolve(),
-      destination: () => view,
-      ownsDestination: (node) => node === view,
-    },
-  };
-  const fallbackRouter = createThreadDestinations({
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    primaryPresentation: () => fallbackPrimary,
-    preview: {
-      open: () => null,
-      close: () => {},
-      focusTarget: () => null,
-      accompanied: () => null,
-      control: () => null,
-    },
-  });
-  const fellBack = await fallbackRouter.openPageThread(thread.id, {
-    focus: false,
-  });
-  assert.equal(fellBack, view);
-  assert.deepEqual(fallbackRequests, [
-    { last: false, page: false },
-    { last: true, page: false },
-  ]);
-
-  // Under `reader: "page"`, `request.page: true` is sent only after `presented` resolves,
-  // so a failed preview leaves the primary intact.
-  const presented = Promise.withResolvers();
-  const pageRequests = [];
-  const previewPrimary = {
-    owner: workspace,
-    open: (_key, request) => {
-      pageRequests.push({ last: request.last, page: request.page });
-      return request.last ? undefined : false;
-    },
-    reader: {
-      update: () => Promise.resolve(),
-      destination: () => view,
-      ownsDestination: (node) => node === view,
-    },
-  };
-  const previewRouter = createThreadDestinations({
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    primaryPresentation: () => previewPrimary,
-    preview: {
-      open: () => ({ presented: presented.promise }),
-      close: () => {},
-      focusTarget: () => card,
-      accompanied: () => null,
-      control: () => null,
-    },
-  });
-  const opening = previewRouter.openPageThread(thread.id, {
-    focus: false,
-    travel: false,
-    reader: "page",
-  });
-  await afterTask();
-  assert.deepEqual(pageRequests, []);
-  presented.resolve(true);
-  const landed = await opening;
-  workspace.remove();
-  card.remove();
-  assert.equal(landed, card);
-  assert.deepEqual(pageRequests, [{ last: false, page: true }]);
-});
+// The passage a thread is about, which the page draws.
+const drawnPassage = () =>
+  Object.assign(document.createElement("p"), { checkVisibility: () => true });
 
 // A primary that takes a thread by its own choice where `takes` says so, or every thread
-// with no `takes` (null), as a package's reader does, and otherwise only as the last
-// resort, as the floating panel takes
-// a thread about a passage under the cards choice: its view shown once `opening`
-// resolves, or at once where there is none, and drawn once `updating` resolves; it
-// throws as it is asked while `throwing()` says so. The margin's card stands for a
-// thread while `stands` says so and holds the thread `holds` names, and the page draws
-// the thread in a card once asked while the card stands. The returned `requests` are
-// what the primary was asked, `pageRequests` its notices that the page took a thread,
-// and `closes` the card's closes. The destinations' host service runs until `end`.
-function placingRouter({
+// with no `takes` (null), as a package's reader does, as the floating panel takes a
+// thread about a passage under the panel choice, and otherwise only as Leaf's placement:
+// its view shown once `opening` resolves, or at once where there is none, and drawn once
+// `updating` resolves; it throws as it is asked while `throwing()` says so. The margin's
+// card stands for a thread while `stands` says so, and opens for it once asked (`opened`,
+// the reader each open recorded, and `cardOpens`, which resolves at the next). The
+// returned `requests` are the threads the primary was asked to open. The destinations'
+// host service runs, once `started`, until `end`.
+async function placingRouter({
   opening = null,
   updating = Promise.resolve(),
   throwing = () => false,
   takes = () => false,
-  whole = true,
 } = {}) {
   const workspace = document.createElement("section");
-  // The primary's view of the whole thread, or with `whole` false of a part of it only.
   const view = document.createElement("div");
-  if (whole) view.dataset.lfThreadView = "";
+  view.dataset.lfThreadView = "";
   const card = document.createElement("article");
-  let shown = false;
-  view.checkVisibility = () => shown;
+  const passage = drawnPassage();
   workspace.append(view);
-  document.body.append(workspace, card);
+  document.body.append(workspace, card, passage);
   const requests = [];
-  const pageRequests = [];
-  const closes = [];
+  const opened = [];
+  let cardOpen = Promise.withResolvers();
+  const cardOpens = () => cardOpen.promise;
   const stands = createStateAtom(false);
-  const holds = createStateAtom(null);
   const primary = {
     owner: workspace,
     takes: takes ?? undefined,
-    open: (key, request) => {
-      requests.push(request);
-      if (request.page) {
-        pageRequests.push(request);
-        return false;
-      }
-      // As the floating panel, it takes a message of the thread its view shows.
-      const shownMessage = request.part === "message" && shown;
-      if (!request.last && takes && !takes(readAtom, key) && !shownMessage)
-        return false;
+    open: (key) => {
+      requests.push(key);
       if (throwing()) throw new Error("the reader failed");
-      if (!opening) {
-        shown = true;
-        return undefined;
-      }
-      return opening.then(() => {
-        shown = true;
-      });
+      return opening ?? undefined;
     },
     reader: {
       update: () => updating,
@@ -662,87 +526,111 @@ function placingRouter({
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAt: () => ({ place: passage }),
     primaryPresentation: () => primary,
     preview: {
-      open: () => (readAtom(stands.atom) ? { presented: Promise.resolve(true) } : null),
-      close: (land) => {
-        closes.push(land);
-        holds.set(null);
+      open: (id, { reader }) => {
+        if (!readAtom(stands.atom)) return null;
+        opened.push(reader);
+        if (reader !== undefined) router.record(id, reader);
+        cardOpen.resolve();
+        cardOpen = Promise.withResolvers();
+        return { presented: Promise.resolve(true) };
       },
       focusTarget: () => card,
       accompanied: () => null,
       control: () => null,
-      holds: (get) => get(holds.atom),
       stands: (get) => get(stands.atom),
     },
   });
   const stop = provideDocumentLayer(document, router.layer);
+  // The host service's stream starts in a task after the layer is provided.
+  await afterTask();
+  const drawn = () => router.drawn(readAtom);
   const end = () => {
     stop();
     workspace.remove();
     card.remove();
+    passage.remove();
   };
-  return { router, view, requests, pageRequests, closes, stands, holds, end };
+  return { router, view, requests, opened, cardOpens, stands, drawn, end };
 }
 
-// A thread the page couldn't draw, which the primary took as the last resort, goes back
-// to the page once the page draws it.
+// Nothing on the page shows a thread the primary doesn't take by its own choice, so the
+// primary takes it as Leaf's placement, which the reading says.
+test("a thread nothing on the page shows goes to the primary as Leaf's placement", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, view, requests, drawn, end } = await placingRouter();
+  try {
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+    assert.deepEqual(requests, [thread.key]);
+    assert.deepEqual(drawn(), {
+      key: thread.key,
+      id: thread.id,
+      at: "primary",
+      placed: true,
+    });
+  } finally {
+    end();
+  }
+});
+
+// A thread Leaf placed in the primary goes back to the page once the page can draw it:
+// the reading puts it in the card, the card opens for it recording nothing of its own,
+// and the primary's view of it goes once the user, who stood nowhere in it, has nothing
+// to land on there (`handedOn`).
 test("a thread Leaf placed in the primary goes back to the page once the page draws it", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
-  const { router, view, pageRequests, stands, end } = placingRouter();
+  const { router, view, opened, cardOpens, stands, drawn, end } = await placingRouter();
   try {
     assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
-    await afterTask();
-    assert.deepEqual(pageRequests, []);
+    assert.notEqual(router.handedOn(readAtom), drawn());
+    const opening = cardOpens();
     stands.set(true);
+    assert.equal(drawn().at, "card");
+    await opening;
     await afterTask();
-    assert.deepEqual(
-      pageRequests.map(({ page }) => page),
-      [true],
-    );
+    assert.deepEqual(opened, [undefined]);
+    assert.equal(router.handedOn(readAtom), drawn());
   } finally {
     end();
   }
 });
 
-// The page coming to draw a thread while the primary is still opening it as the last
-// resort leaves it there until the user has landed in it; the open's end then gives the
-// thread back to the page.
-test("a thread the primary is still opening goes back once the user lands in it", async () => {
+// The page coming to draw a thread while the primary is still opening it as Leaf's
+// placement takes it there, and the primary's open lands no one.
+test("a thread the page comes to draw while the primary opens it lands no one there", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const updating = Promise.withResolvers();
-  const { router, view, pageRequests, stands, end } = placingRouter({
+  const { router, opened, cardOpens, stands, drawn, end } = await placingRouter({
     updating: updating.promise,
   });
   try {
-    const opened = router.openPageThread(thread.id, { focus: false });
+    const landing = router.openPageThread(thread.id, { focus: false });
     await afterTask();
+    const opening = cardOpens();
     stands.set(true);
-    await afterTask();
-    assert.deepEqual(pageRequests, []);
+    await opening;
     updating.resolve();
-    assert.equal(await opened, view);
-    await afterTask();
-    assert.deepEqual(
-      pageRequests.map(({ page }) => page),
-      [true],
-    );
+    assert.equal(await landing, null);
+    assert.equal(drawn().at, "card");
+    assert.deepEqual(opened, [undefined]);
   } finally {
     end();
   }
 });
 
-// A primary that throws as it is asked to open a thread it holds as the last resort
-// leaves no open under way, so the thread still goes back once the page draws it.
+// A primary that throws as it is asked to open a thread it takes as Leaf's placement
+// leaves the opening recorded, so the thread still goes back once the page draws it.
 test("a primary that throws as it opens a thread leaves it to return to the page", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   let throwing = false;
-  const { router, view, pageRequests, stands, end } = placingRouter({
+  const { router, view, stands, drawn, end } = await placingRouter({
     throwing: () => throwing,
   });
   try {
@@ -751,23 +639,20 @@ test("a primary that throws as it opens a thread leaves it to return to the page
     await assert.rejects(router.openPageThread(thread.id, { focus: false }));
     throwing = false;
     stands.set(true);
-    await afterTask();
-    assert.deepEqual(
-      pageRequests.map(({ page }) => page),
-      [true],
-    );
+    assert.equal(drawn().at, "card");
   } finally {
     end();
   }
 });
 
 // A thread the user asked the primary for stays there, and so does one the primary took
-// by its own choice, as a package's reader takes every thread, a card's among them, and
-// one the primary draws only a part of, as On Me draws a message. So does a thread Leaf
+// by its own choice, as a package's reader takes every thread. So does a thread Leaf
 // placed there once the user's choice has the primary take it, as choosing the panel
-// for threads does. A route to a thread the primary already holds, as Resume writing or
-// a walk to a question in it is, leaves the reason it holds it: one the user asked for
-// stays, and one Leaf placed is still owed back to the page.
+// for threads does. A route to a thread the primary already draws, as Resume writing or
+// a walk to a question in it is, leaves the reason it draws it: one the user asked for
+// stays, and one Leaf placed still goes back to the page. A card asked for, as a press
+// on a passage's marker asks one past a package's reader, goes to the card once one can
+// stand.
 test("only a thread Leaf placed in the primary goes back to the page", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
@@ -775,92 +660,125 @@ test("only a thread Leaf placed in the primary goes back to the page", async () 
   const chosen = createStateAtom(false);
   const byChoice = (get) => get(chosen.atom);
   const cases = [
-    ["asked of the primary", {}, [{ reader: "primary" }], []],
+    ["asked of the primary", {}, [{ reader: "primary" }], "primary"],
     [
       "asked of the primary, then walked to a message in it",
       {},
       [{ reader: "primary" }, { part: "message" }],
-      [],
+      "primary",
     ],
-    ["taken by the primary's choice", { takes: null }, [{}], []],
-    ["a card taken by the primary's choice", { takes: null }, [{ reader: "card" }], []],
-    ["placed by Leaf, then chosen", { takes: byChoice }, [{}], [], true],
-    ["drawn as a part", { whole: false }, [{}], []],
-    ["continued in the primary", {}, [{}, { reader: "primary" }], [true]],
+    ["taken by the primary's choice", { takes: null }, [{}], "primary"],
+    [
+      "a card asked past the primary's choice",
+      { takes: null },
+      [{ reader: "card" }],
+      "card",
+    ],
+    ["placed by Leaf, then chosen", { takes: byChoice }, [{}], "primary", true],
+    ["continued in the primary", {}, [{}, { reader: "primary" }], "card"],
   ];
   for (const [name, primary, routes, expected, choose = false] of cases) {
-    const { router, pageRequests, stands, end } = placingRouter(primary);
+    const { router, stands, drawn, end } = await placingRouter(primary);
     try {
       chosen.set(false);
       for (const options of routes)
         await router.openPageThread(thread.id, { focus: false, ...options });
       chosen.set(choose);
       stands.set(true);
-      await afterTask();
-      assert.deepEqual(
-        pageRequests.map(({ page }) => page),
-        expected,
-        name,
-      );
+      assert.equal(drawn().at, expected, name);
     } finally {
       end();
     }
   }
 });
 
-// A card that can't stand the thread it holds, as on a window narrowing past cards,
-// closes placing no one, and the primary takes the thread as the last resort, owed
-// back to the page once a card stands for it again.
-test("a card that can't stand its thread hands it to the primary, owed back", async () => {
+// A card that can't stand the thread it shows, as on a window narrowing past cards,
+// leaves it to the primary as Leaf's placement, which goes back to the page once a card
+// stands for it again.
+test("a card that can't stand its thread leaves it to the primary, owed back", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
-  const { requests, pageRequests, closes, stands, holds, end } = placingRouter();
+  const { router, requests, stands, drawn, end } = await placingRouter();
   try {
     stands.set(true);
-    holds.set(thread.key);
+    router.record(thread.id, "card");
+    assert.equal(drawn().at, "card");
+    stands.set(false);
+    assert.deepEqual(drawn(), {
+      key: thread.key,
+      id: thread.id,
+      at: "primary",
+      placed: true,
+    });
+    // The user stood nowhere in it, so the primary draws it with no one to land.
     await afterTask();
     assert.deepEqual(requests, []);
-    stands.set(false);
-    await afterTask();
-    // The card closes placing no one, leaving the user for the primary's view to land.
-    const at = document.activeElement;
-    closes[0]();
-    assert.equal(document.activeElement, at);
-    assert.deepEqual(
-      requests.map(({ last, page }) => ({ last, page })),
-      [{ last: true, page: false }],
-    );
     stands.set(true);
-    await afterTask();
-    assert.deepEqual(
-      pageRequests.map(({ page }) => page),
-      [true],
-    );
+    assert.equal(drawn().at, "card");
   } finally {
     end();
   }
 });
 
-// The page draws a resolved thread in a card only while it holds a live reply or unsent
-// draft (`standsOnPage`), and any reply being written in a thread the primary holds as
-// the last resort is the primary's, so the thread stays there until it reopens.
-test("a resolved thread the primary holds as the last resort stays there", async () => {
-  const { applicationState } = await import("/runtime/state/semantic-state.js");
+// The primary's view of a thread a route to the page alone moves there, as Show on page
+// does, stands until the user has landed on the page's drawing of it; no route lands on
+// that view meanwhile, and the card the route opens records itself as a card asked for.
+test("the primary's view of a thread moved to the page stands until the user lands there", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
-  applicationState.adopt(servedReading("suggestion accepted"));
   const thread = readAtom(threadCollectionAtom).threads[0];
-  assert.ok(thread.resolved);
-  const { router, view, pageRequests, stands, end } = placingRouter({
-    opening: Promise.resolve(),
+  const presented = Promise.withResolvers();
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  const card = document.createElement("article");
+  const passage = drawnPassage();
+  workspace.append(view);
+  document.body.append(workspace, card, passage);
+  const primary = {
+    owner: workspace,
+    open: () => {},
+    reader: {
+      update: () => Promise.resolve(),
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  };
+  const opened = [];
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => ({ place: passage }),
+    primaryPresentation: () => primary,
+    preview: {
+      open: (id, { reader }) => {
+        opened.push(reader);
+        router.record(id, reader);
+        return { presented: presented.promise };
+      },
+      focusTarget: () => card,
+      accompanied: () => null,
+      control: () => null,
+      stands: () => true,
+    },
   });
   try {
-    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
-    // A reply begun in the primary's view has the page draw the thread too.
-    stands.set(true);
+    await router.openPageThread(thread.id, { focus: false, reader: "primary" });
+    assert.equal(router.drawn(readAtom).at, "primary");
+    const moving = router.openPageThread(thread.id, {
+      focus: false,
+      travel: false,
+      reader: "page",
+    });
     await afterTask();
-    assert.deepEqual(pageRequests, []);
+    assert.deepEqual(opened, ["card"]);
+    assert.equal(router.drawn(readAtom).at, "card");
+    assert.notEqual(router.handedOn(readAtom), router.drawn(readAtom));
+    assert.equal(router.threadFocusTarget(thread.id, { part: "thread" }), card);
+    presented.resolve(true);
+    assert.equal(await moving, card);
+    assert.equal(router.handedOn(readAtom), router.drawn(readAtom));
   } finally {
-    end();
+    workspace.remove();
+    card.remove();
+    passage.remove();
   }
 });
 
@@ -907,7 +825,7 @@ test("a primary reader returning a thenable waits for layout before update and d
   workspace.remove();
 });
 
-test("cancelOpen aborts an in-flight primary thread navigation", async () => {
+test("a change of primary reader aborts an in-flight primary thread navigation", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
@@ -939,7 +857,7 @@ test("cancelOpen aborts an in-flight primary thread navigation", async () => {
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
   primary = null;
-  router.cancelOpen();
+  router.primaryChanged();
   assert.equal(aborted, true);
   assert.equal(await opening, null);
   blocked.resolve();

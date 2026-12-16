@@ -114,9 +114,9 @@
    `focused` (dom/focus.js) descends through retargeted `document.activeElement`
    until it finds the actual control.
 
-   Hit testing asks two different questions. `elementFromPointAcross` and `markAt`
-   (anchor-resolution.js) may descend into a declared shadow root when the exact marked
-   text matters.
+   Hit testing asks two different questions. `elementFromPointAcross` and the marks'
+   hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
+   root when the exact marked text matters.
    `aimedTarget` (annotations/composing/aim.js) may keep document retargeting when the host is the
    addressable element. Choose the reading by the question, not by convenience.
 

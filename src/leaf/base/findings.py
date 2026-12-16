@@ -905,12 +905,6 @@ _TEXT = {
         ),
     ),
     "clipped-content": _fails(_REACHES, _clipped_content),
-    "scrollbar-clearance": lambda at, v: (
-        f"{at} leaves {v['clear']}px below its {v['content']} for a"
-        f" {v['required']:g}px horizontal overlay scrollbar; avoid the horizontal"
-        " overflow or reserve room below the content so reaching for the bar does"
-        " not cover it"
-    ),
     "clipped-control": _fails(
         _REACHES,
         lambda at, v: (

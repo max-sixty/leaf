@@ -235,6 +235,27 @@ const previewCommands = {
   showTodo() {},
 };
 
+// The opening a card records and the reading that puts its thread in the card, as the
+// thread's destinations do where a card can stand (records/thread/destination.js).
+const cardOpening = async () => {
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const opened = createStateAtom(null);
+  return {
+    drawn: (get) => {
+      const key = get(opened.atom);
+      return key && { key, id: key, at: "card", placed: false };
+    },
+    opening: {
+      record: (key) => opened.set(key),
+      advance: (from, to) => {
+        if (opened.peek() === from) opened.set(to);
+      },
+      release: (key) => {
+        if (opened.peek() === key) opened.set(null);
+      },
+    },
+  };
+};
 const previewThread = (id, attempt = id) => ({
   id,
   key: attempt,
@@ -312,12 +333,11 @@ test("a thread preview mounts with no thread's commands before any conversation 
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   assert.equal(preview.element, null);
   assert.equal(preview.isOpen(), false);
   assert.equal(preview.selection(readAtom), null);
-  assert.equal(Atom.isWritable(preview.shownThreadAtom), false);
-  assert.equal(documentRuntime.registry.get(preview.shownThreadAtom), null);
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
   t.after(() => {
@@ -336,7 +356,7 @@ test("a thread preview mounts with no thread's commands before any conversation 
   );
 });
 
-test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
+test("the card's selection tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
   const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
@@ -357,13 +377,15 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
   const seen = [];
-  const stop = documentRuntime.registry.subscribe(preview.shownThreadAtom, (id) => {
-    seen.push(id);
-  });
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => preview.selection(get)?.threadId ?? null),
+    (id) => seen.push(id),
+  );
   t.after(() => {
     stop();
     preview.close();
@@ -393,8 +415,8 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
   const entryBCanonical = makeEntry("e2", [itemBCanonical]);
 
   inventoryAtom.set([entryA, entryB]);
-  preview.show({ entry: entryA, choice: entryA.choices[0] });
-  preview.show({ entry: entryB, choice: entryB.choices[0] });
+  preview.show({ entry: entryA, choice: entryA.choices[0], reader: "card" });
+  preview.show({ entry: entryB, choice: entryB.choices[0], reader: "card" });
   inventoryAtom.set([entryA, entryBCanonical]);
   preview.close();
 
@@ -515,6 +537,7 @@ test("what the card shows follows it as it opens, hangs from another control and
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
@@ -533,7 +556,7 @@ test("what the card shows follows it as it opens, hangs from another control and
     first.remove();
     second.remove();
   });
-  preview.show({ entry, choice: entry.choices[0] });
+  preview.show({ entry, choice: entry.choices[0], reader: "card" });
   controlAtom.set(second);
   preview.close();
   assert.deepEqual(controls, [null, first, second, null]);
@@ -575,6 +598,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
@@ -595,7 +619,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
     control.remove();
   });
   focusDestination(control, "move");
-  preview.show({ entry, choice: entry.choices[0] });
+  preview.show({ entry, choice: entry.choices[0], reader: "card" });
   await drawn();
   assert.equal(offered.at(-1), true);
   preview.close();
@@ -639,6 +663,7 @@ test("a card opened again as the last one fades offers the step into it once sho
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
@@ -666,7 +691,7 @@ test("a card opened again as the last one fades offers the step into it once sho
     control.remove();
   });
   focusDestination(control, "move");
-  preview.show({ entry, choice: entry.choices[0] });
+  preview.show({ entry, choice: entry.choices[0], reader: "card" });
   await drawn();
   preview.element.getAnimations = () => [fade];
   preview.close();
@@ -680,6 +705,7 @@ test("a card opened again as the last one fades offers the step into it once sho
   preview.show({
     entry,
     choice: entry.choices[0],
+    reader: "card",
     prepare: () => {
       controlAtom.set(next);
       return next;

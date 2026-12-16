@@ -572,6 +572,7 @@ const field = (
       RequestedSend: ({ raw, alternate }) => BarMessage.Sending({ raw, alternate }),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
+      PressedStop: () => undefined,
       RequestedUndoStroke: () => BarMessage.UndidStroke(),
       RequestedRemoveDrawing: () => BarMessage.RemovedDrawing(),
     },

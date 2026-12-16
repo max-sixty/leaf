@@ -1,18 +1,16 @@
-"""Isolated Claude Code and Codex child sessions for the eval drivers.
+"""Isolated Claude Code, Codex and Antigravity child sessions for the eval drivers.
 
 `run_agent` runs one turn to completion and returns its normalized trace (`traces.py`).
-`LiveChild` opens a multi-turn native session (`ClaudeSession` or `CodexChild`) for
-automatic Leaf delivery, and `LiveSession` wraps one for every live driver: it drains
-records on a background thread so page observation never stalls the transport, sends
-chat messages, watches for the page's served URL and turn-end status, and tells when
-the session has gone quiet.
+`LiveChild` opens a multi-turn native session (`ClaudeSession`, `CodexChild` or
+`AntigravityChild`) for automatic Leaf delivery, and `LiveSession` wraps one for
+every live driver: it drains records on a background thread so page observation
+never stalls the transport, sends chat messages, watches for the page's served URL
+and turn-end status, and tells when the session has gone quiet.
 """
 
 import json
-import os
 import queue
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -20,10 +18,12 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Self
 
+from leaf.base.harnesses.antigravity import AntigravityHarness
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.log.event_log import initialized
 from leaf_dev.arms import MODELS
+from leaf_dev.eval_antigravity import AntigravityChild, run_antigravity_turn
 from leaf_dev.eval_codex import CodexChild
 from leaf_dev.sandbox import (
     authoring_sandbox,
@@ -31,6 +31,8 @@ from leaf_dev.sandbox import (
     child_home,
     claude_environment,
     claude_home,
+    kill_process_group,
+    terminate_process_group,
 )
 from leaf_dev.serving import read_page_state
 from leaf_dev.traces import now, read_trace
@@ -99,13 +101,13 @@ def run_agent(
 ) -> list[dict]:
     """Run an isolated harness turn, optionally resuming its preceding session.
 
-    `out` is normalized evidence; `err` is stderr. Codex's complete App Server
-    notifications live beside `err` with a `.codex.jsonl` suffix. Both harnesses
-    have the same `limit`, TURN_LIMIT unless the caller bounds its turn more
-    tightly; a timeout retains their partial native evidence and
+    `out` is normalized evidence; `err` is stderr. Codex and Antigravity keep
+    their raw protocol events beside `err` with `.codex.jsonl` and `.agy.jsonl`
+    suffixes. Every harness shares the same `limit`, TURN_LIMIT unless the caller
+    bounds its turn more tightly; a timeout retains partial native evidence and
     marks `out.with_suffix(".timed-out")` without fabricating completion. `model`
-    overrides either harness's author default; `sandbox` controls Claude Code's
-    child isolation (`claude_child`).
+    overrides the harness's author default; `sandbox` controls macOS Seatbelt
+    isolation for Claude Code and Antigravity children.
     """
     if harness == CodexHarness.name:
         with (
@@ -146,6 +148,19 @@ def run_agent(
                 )
             except subprocess.TimeoutExpired:
                 out.with_suffix(".timed-out").touch()
+    elif harness == AntigravityHarness.name:
+        run_antigravity_turn(
+            cwd,
+            args[0],
+            *args[1:],
+            out=out,
+            err=err,
+            dirs=dirs,
+            env=env,
+            model=model,
+            limit=limit,
+            sandbox=sandbox,
+        )
     else:
         raise ValueError(f"unknown eval harness: {harness}")
     return read_trace(out)
@@ -232,25 +247,11 @@ class ClaudeSession:
         if self.closing:
             return
         self.closing = True
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self._kill_group()
-                self.proc.wait()
-        self._kill_group()
-
-    def _kill_group(self) -> None:
-        self.proc.poll()
-        try:
-            os.killpg(self.proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        terminate_process_group(self.proc)
 
     def _give_up(self) -> None:
         self.timed_out.touch()
-        self._kill_group()
+        kill_process_group(self.proc)
 
     def __exit__(self, *exc) -> None:
         self.deadline.cancel()
@@ -275,6 +276,8 @@ def LiveChild(*args, harness: str = ClaudeCodeHarness.name, **kwargs):
         return CodexChild(*args, **kwargs)
     if harness == ClaudeCodeHarness.name:
         return ClaudeSession(*args, **kwargs)
+    if harness == AntigravityHarness.name:
+        return AntigravityChild(*args, **kwargs)
     raise ValueError(f"unknown eval harness: {harness}")
 
 
@@ -367,7 +370,7 @@ class LiveSession:
             if item.get("type") == "result":
                 self.answered, self.running = self.answered + 1, False
             elif item.get("type") == "turn_started" or (
-                item.get("harness") != CodexHarness.name
+                item.get("harness") not in (CodexHarness.name, AntigravityHarness.name)
                 and item.get("type") in ("assistant", "user")
             ):
                 self.running = True
@@ -410,11 +413,11 @@ class LiveSession:
     def settle(self, since: int, *, grace: float, wake: float, before=None) -> bool:
         """Read until the session has answered and gone quiet: more than `since`
         turns have ended (`answered`), none is running, and `grace` seconds have
-        passed without a record. Codex supplies native turn starts; Claude Code
-        starts at its first message. Both end at their result, however long a
-        tool call inside takes; late Codex content cannot start another turn.
-        Return False when no answer arrives and `wake` seconds pass with no turn
-        running and no record, as when nothing reached the session."""
+        passed without a record. Codex and Antigravity supply explicit turn starts;
+        Claude Code starts at its first message. Every harness ends at its result,
+        however long a tool call inside takes; late content cannot start another
+        turn. Return False when no answer arrives and `wake` seconds pass with no
+        turn running and no record, as when nothing reached the session."""
         self.heard = time.monotonic()
         for record in self.records(idle=1, before=before):
             if record is not None:
@@ -461,9 +464,9 @@ class LiveSession:
         self.stopping = True
         try:
             self.child.close()
-            # A closed Claude Code child's output ends at once. A Codex child's
-            # records wait out a running turn, which only leaving its context, and
-            # so its socket, interrupts.
+            # A closed Claude Code or Antigravity child's output ends at once. A
+            # Codex child's records wait out a running turn, which only leaving
+            # its context, and so its socket, interrupts.
             self.reader.join(timeout=CLOSING)
             self.child.__exit__(*exc)
             self.reader.join()

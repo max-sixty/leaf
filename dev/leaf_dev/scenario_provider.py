@@ -52,6 +52,8 @@ def call_api(prompt: str, options: dict, context: dict) -> dict:
     )
     if "viewports" in parameters:
         inputs["viewports"] = tuple(config["viewports"])
+    if "user_harness" in parameters:
+        inputs["user_harness"] = config["user_harness"]
     response = executor.execute_scenario(
         metadata["scenario"],
         Path(config["payload"]),

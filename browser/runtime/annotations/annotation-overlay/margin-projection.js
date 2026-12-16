@@ -44,9 +44,9 @@
    full-width from the window's foot, its passage quoted at its head and Show on page
    taking the user to the passage itself. A card open as a narrowing window crosses that
    floor goes there too, and a widening one gives the thread back to a card under the
-   cards choice: the margin reports where a card stands and which thread it holds
-   (`standsCard`, `holds`), and the thread's destination owner moves it
-   (destination.js, `placement`). The user chose keeping
+   cards choice: the margin reports where a card can stand (`standsCard`), and the
+   reading of where the open thread is drawn moves it (destination.js, `drawnAtom`).
+   The user chose keeping
    cards down to 40rem (so desktop sidecars and split windows keep submitted comments
    beside their targets without jumping into the bottom panel) over requiring room for the
    margin rail, while keeping the bottom panel at phone widths (`<= 40rem`). Keeping cards
@@ -78,6 +78,7 @@ import {
 import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import { onPageModeEnter } from "../../dom/page-modes.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
+import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
 import { afterScript } from "../../base/rendering.js";
@@ -254,6 +255,8 @@ export function createMarginProjection({
   pageMapDialogContains,
   marksFor,
   openInPanel,
+  drawn,
+  opening,
 }
 
 
@@ -317,6 +320,8 @@ export function createMarginProjection({
     openPageThread,
     openInPanel,
     onClose: closedPreview,
+    drawn,
+    opening,
   });
   // At the window's edge, toward a comment box holding the caret that a scroll carried away.
   createWritingBeacon();
@@ -1190,12 +1195,16 @@ export function createMarginProjection({
         controlFor: checkControl,
       });
       switch (decision.kind) {
-        // The card keeps the thread it can't stand here, which the thread's destination
-        // owner hands to the floating panel, with the user who was in it
-        // (records/thread/destination.js, `placement`).
+        // The thread stays open where the card can't stand it, which the reading of
+        // where it is drawn puts in a seat or the floating panel, with the user who was
+        // in it (records/thread/destination.js, `drawnAtom`, `carry`).
         case "yield":
           return;
+        // The thread closes in the same commit as the inventory that no longer holds
+        // it, so no reading in between leaves it to the floating panel
+        // (records/thread/destination.js, `drawnAtom`); the card goes after.
         case "close":
+          opening.release(prevIntent.threadKey);
           postBatch = () =>
             closePreview(
               decision.landing === "target"
@@ -1346,7 +1355,11 @@ export function createMarginProjection({
       accompanies = false,
       forced = false,
       card: asked = false,
+      reader,
     }
+
+
+
 
       = {},
   ) {
@@ -1368,6 +1381,7 @@ export function createMarginProjection({
       accompanies,
       forced,
       disclosed,
+      reader,
       prepare: () => {
         retirePreviewDisclosure(previous, entry.key);
         if (disclosed && openKey() !== entry.key)
@@ -1657,13 +1671,27 @@ export function createMarginProjection({
   // A package's reading names its id only within its contribution, so a thread is
   // found among an entry's threads alone.
   // Whether a card can stand for the thread `key` names as the margin last drew: on a
-  // window that held cards, from an entry the drawn inventory holds for the thread, which
-  // no widget seats (thread-preview.js, `shownCardAtom`). The thread's destination owner
-  // reads it through `get` (records/thread/destination.js, `placement`).
+  // window that held cards, out of Design mode, from an entry the drawn inventory holds
+  // for the thread (thread-preview.js, `shownCardAtom`); the reading asks it only of a
+  // thread no widget seats. The card
+  // keeps a thread it stands for while the document hides its passage, withheld until it
+  // is drawn again (thread-preview.js), and a resolved thread it holds for a reply or
+  // draft (replies.js, `standsOnPage`); it takes a thread up only beside a drawn
+  // passage, and only an open one, so writing in a resolved thread where Leaf placed it
+  // in the floating panel keeps it there. The reading of where the open thread is drawn
+  // reads it through `get` (records/thread/destination.js, `drawnAtom`).
   const standsCard = (get          , key        ) => {
     get(marginDrawn);
-    const found = cardRoom ? findThreadEntry(get(inventoryAtom.atom), key) : null;
-    return Boolean(found && !get(seatedThreadsAtom).has(found.item.thread.id));
+    if (!cardRoom || designModeActive(get)) return false;
+    const found = findThreadEntry(get(inventoryAtom.atom), key);
+    if (!found) return false;
+    if (card.placeFor(get) === key) return true;
+    const target = targetFor(found.entry);
+    return (
+      !found.item.thread.resolved &&
+      target !== null &&
+      visibleTargetParts(target).length > 0
+    );
   };
   const resolvedThreadId = (id        ) =>
     threadNamed(id, readAtom(threadStateAtom))?.id ?? id;
@@ -1681,6 +1709,7 @@ export function createMarginProjection({
       origin = null,
       unfold = true,
       card: asked = false,
+      reader,
     }
 
 
@@ -1697,6 +1726,7 @@ export function createMarginProjection({
       accompanies: !unfold,
       forced: true,
       card: asked,
+      reader,
     });
     return positioned ? { presented: positioned } : null;
   }
@@ -1837,7 +1867,13 @@ export function createMarginProjection({
   function accompany(node         , entry       ) {
     awaitingRow = null;
     const choice = threadReading(entry);
-    if (choice && openInlineThread(threadIdOf(choice), { unfold: false })) return;
+    // A card accompanying the target opens for no route: it records itself as the
+    // card the opening asks for, so a package's primary reader doesn't take it.
+    if (
+      choice &&
+      openInlineThread(threadIdOf(choice), { unfold: false, reader: "card" })
+    )
+      return;
     if (previewOpen() && card.selection(readAtom)?.entry.key !== entry.key)
       closePreview();
     awaitingRow = node;
@@ -2013,7 +2049,8 @@ export function createMarginProjection({
     if (kept && card.hasPlacement()) return true;
     if (kept) closePreview(() => {});
     const inCard = focus?.kind === "preview";
-    if (accompanies && !inCard) return Boolean(openInlineThread(id, { unfold: false }));
+    if (accompanies && !inCard)
+      return Boolean(openInlineThread(id, { unfold: false, reader: "card" }));
     // Where the page no longer shows the passage, as when a revision closed a tab or
     // disclosure over it or hid it, or the window narrowed past the margin since the
     // user left the card, the floating panel shows the thread: a reveal would move the
@@ -2135,15 +2172,11 @@ export function createMarginProjection({
     inlineThreadView,
     keyboardRung,
     optionsRung,
-    openInlineThread,
     threadPreview: {
       open: openInlineThread,
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,
-      shownAtom: card.shownThreadAtom,
-      holds: card.holds,
       stands: standsCard,
-      close: closePreview,
       control: (id        ) => {
         const entry = threadEntry(id);
         return entry ? shownEntryControl(entry) : null;

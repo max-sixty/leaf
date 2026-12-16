@@ -109,7 +109,6 @@ import {
   trackContributionControl,
   untrackContributionControl,
 } from "../features/contribution-controls.js";
-import { railStands } from "../readings/content-layout.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { agentAtom } from "../state/semantic-state.js";
 
@@ -1090,12 +1089,9 @@ export const PageMap = Html.component({
 // The door
 // ---------------------------------------------------------------------------
 
-/** Declare the map's row of the page's controls, offered while the map has entries,
- *  which a keyboard reaches by `g P` (page-keys/go-to-sequence.js). Beside the rail,
- *  whose markers show the page's annotations where they stand, it is a keyboard's
- *  convenience; where the window has no room for the rail, the markers are pins over
- *  the content, and the map is where a reader surveys them, so Navigate offers it to a
- *  mouse too. */
+/** Declare the map's row of the page's controls, offered under Navigate while the map
+ *  has entries, which a keyboard reaches by `g P` (page-keys/go-to-sequence.js) and a
+ *  pointer reaches from the menu whether or not the margin rail stands beside the page. */
 export function declarePageMap() {
   registerPageControl({
     key: "map",
@@ -1104,7 +1100,7 @@ export function declarePageMap() {
     value: (get) => String(get(annotationInventory.atom).entries.length),
     command: "navigation.page-map",
     offered: (get) => get(annotationInventory.atom).entries.length > 0,
-    group: () => (railStands() ? "keys" : "navigate"),
+    group: "navigate",
     // Go-to holds the map's door at the page, and opens it as any press of it would.
     press: () => askKey({ scope: "page", command: "navigation.page-map" }),
   });

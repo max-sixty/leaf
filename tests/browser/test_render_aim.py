@@ -1888,7 +1888,9 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         open_compact_comment(page)
         assert page.evaluate(DRAFT_MARK) == "p2"
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-fab-bar")).to_be_hidden()
+        # Escape hands focus back to the paragraph, beside which the empty box may rest
+        # where the margin has room; no field stays open.
+        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
         page.evaluate(RELEASE_FOCUS)
 
     # Drawing a plain arrow over the whole page while ⌥ is held leaves the one
@@ -1905,9 +1907,9 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
             "el => { const r = el.getBoundingClientRect();"
             " return [r.left + 20, r.top + r.height / 2]; }"
         )
-        # Beside the column, level with the same paragraph: body's own margin, which the
-        # centred 720px column leaves on a 1200px viewport, and no element there carries
-        # an id for an armed press to take.
+        # Beside the column, level with the same paragraph: the start margin the column
+        # leaves on a 1200px viewport, where no element carries an id for an armed press
+        # to take.
         in_gap = [40, on_item[1]]
         assert page.evaluate(at_pointer, on_item) == "auto", (
             "an unarmed page already named a cursor, so the arm has nothing left to say"

@@ -22,12 +22,13 @@ harder to develop than it is worth:
     it deletes ("Measure a removal", below). Because the maintainer builds features ahead
     of use, low usage on local pages doesn't prove a feature is unused — base the proposal
     on testing the feature directly, such as honestly trying to place it in an example.
-- **Code that chooses for the agent.** Look for code that settles a choice the agent
-  could make: code that refuses input, overrides what the agent wrote, infers meaning
-  from the shape of an action instead of its declaration, or enforces a cutoff. Judge
-  each case by root `AGENTS.md`, "Leaf's role", whoever asked for it. Because only a
-  refusal prints a finding the agent reads, spot the others by comparing what the page
-  draws with what the agent's write declared.
+- **Code that chooses for the agent.** Look for code that settles a choice or guesses
+  state that belongs to the agent: code that refuses or warns on legitimate input,
+  overrides what the agent wrote, infers work or meaning from indirect signals instead
+  of declarations, or enforces a cutoff. Judge each case by `skills/leaf/SOUL.md`, "Let
+  the agent decide", whoever asked for it. Because only a refusal prints a finding the
+  agent reads, spot the others by comparing what the page or state shows with what the
+  agent's write declared.
 - **Several implementations of one capability.** Consolidate them into one, and move
   every caller to it (root `AGENTS.md`, "Fix the underlying issue"). Other copies seldom
   sit beside the file you're reading, so search for them as root `AGENTS.md`'s **What it

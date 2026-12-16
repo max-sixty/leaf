@@ -236,10 +236,17 @@ def test_go_to_skips_targets_whose_chip_corner_is_covered(browser, serve):
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(0)
 
     page.keyboard.press("Escape")
-    resized(page, 1440, 900)
+    # Go-to shows the reading map's labels over the page (toc.css), so the window
+    # must be wide enough for the column to start past their paper.
+    resized(page, 1920, 900)
     page.keyboard.press("g")
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(1)
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(1)
+    assert page.evaluate(
+        """() => document.querySelector('#contents .lf-toc-labels')
+          .getBoundingClientRect().right
+          < document.getElementById('wide-fold').getBoundingClientRect().left"""
+    )
 
 
 def test_generated_hints_fit_the_visible_screen(browser, serve):
@@ -269,7 +276,7 @@ def test_generated_hints_fit_the_visible_screen(browser, serve):
     overflow: hidden; white-space: nowrap; }
   #left { left: 1px; top: 200px; }
   #right { left: calc(100vw - 1px); top: 280px; }
-  #bottom { left: 70vw; top: calc(100vh - 1px); }
+  #bottom { top: calc(100vh - 1px); }
   #at-top { left: 45vw; top: 1px; }
   #over-top { left: 60vw; top: -8px; }
   #crowded-left { left: 1px; top: 400px; }
@@ -283,6 +290,15 @@ def test_generated_hints_fit_the_visible_screen(browser, serve):
         """link => {
           link.style.top = '-18px';
           link.addEventListener('click', () => { link.dataset.activated = 'true'; });
+        }"""
+    )
+    # The panel stands under the reading column (floating-panel.css), so the foot
+    # link stands under the panel's middle wherever the column puts it.
+    page.locator("#bottom").evaluate(
+        """link => {
+          const panel = document.querySelector('.lf-floating-panel')
+            .getBoundingClientRect();
+          link.style.left = `${(panel.left + panel.right) / 2}px`;
         }"""
     )
     page.keyboard.press("g")

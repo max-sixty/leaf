@@ -320,6 +320,13 @@ Wait for `phase` to be `ready` before showing counts. In `work`:
 Use `Navigate` with `to: { obligation: id }` for a destination on the page.
 A page-wide to-do has no destination.
 
+For the pages All pages lists besides this one, read `readLivePages(get)` from
+`/runtime/widget-api.js`. The array is empty while no other page is live; each entry
+holds `page_key`, `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items`
+(`id`, `kind`, `title`, `target`, `thread`), `threads` (`open`, `unread`), and
+`unread_threads` (`id`, `title`). Link to a page target with `#<target>` on `url`, or
+open a thread with `thread=<id>` in its query string.
+
 ## Keyboard commands, focus, and input
 
 ### Commands and keyboard routes

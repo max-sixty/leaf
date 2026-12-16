@@ -1,9 +1,10 @@
 /* The comment box's field (records/comment-field.js, `CommentField`), drawn
-   as its owner draws it (`mountField`): what its Send, microphone, cover and placeholder
-   show of its draft, its editing session and where the user is, the readings others
-   take of a box, and what a box keeps as those readings change. Its frame alone is
-   composition-frame.test.mjs's, and the field on a page the browser suite's. Each
-   reading waits a task (`drawn`), since the field draws in Effect UI's flush. */
+   as its owner draws it (`mountField`): what its Send, microphone, cover, placeholder
+   and shelf show of its draft, its editing session and where the user is, what a send
+   its owner seats outside it does, the readings others take of a box, and what a box
+   keeps as those readings change. Its frame alone is composition-frame.test.mjs's, and
+   the field on a page the browser suite's. Each reading waits a task (`drawn`), since
+   the field draws in Effect UI's flush. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -20,6 +21,7 @@ const { Atom } = await import("/vendor/effect-ui.js");
 const { coveredBox, holdsDraft, publishInputHint, writesIn } =
   await import("/runtime/records/comment-field.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
+const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 const { getService } = await import("/runtime/base/document-context.js");
@@ -480,4 +482,101 @@ test("words a refusal gives back ahead of a dictating box's own stop its dictati
   // The recognizer's late words go nowhere.
   recognizers[0].onresult({ results: [[{ transcript: "next sentence" }]] });
   assert.equal(field.editor().value, "Refused message. next");
+});
+
+test("a send seated outside its box is the box's send press: over an error it only lifts it and puts the caret at the words' end, else it sends the box's words and leaves the user in the box", async (t) => {
+  const draft = "field-seated";
+  const field = box(t, draft, "Seated words", {
+    seated: true,
+    content: "always",
+    sends: "save",
+    action: "save",
+  });
+  await drawn();
+  // The frame draws no Send of its own, and the seated one says the box's send.
+  assert.equal(field.box.querySelectorAll(".lf-compose-submit").length, 1);
+  const save = field.send();
+  const editor = field.editor();
+  assert.equal(save.getAttribute("aria-label"), "Save");
+  assert.equal(save.getAttribute("aria-disabled"), "false");
+  getService(Errors).raiseError("Read these words again", {
+    subject: draft,
+    announce: false,
+  });
+  await drawn();
+  assert.equal(save.getAttribute("aria-disabled"), "true");
+  // The user left a selection in the words and stands on Save.
+  focusDestination(editor, "move", { caret: [2, 6] });
+  save.focus();
+  save.click();
+  await drawn();
+  assert.equal(field.box.querySelector(".lf-compose-error").hidden, true);
+  assert.equal(document.activeElement, editor);
+  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [12, 12]);
+  assert.deepEqual(
+    field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+    [],
+  );
+  save.focus();
+  save.click();
+  await drawn();
+  assert.deepEqual(
+    field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+    [
+      {
+        _tag: "RequestedSend",
+        text: "Seated words",
+        raw: "Seated words",
+        alternate: false,
+      },
+    ],
+  );
+  assert.equal(document.activeElement, editor);
+});
+
+test("a box's shelf draws its drawing and pictures, each press saying what it holds, and a picture's removal changes the draft", async (t) => {
+  const canvas = document.createElement("canvas");
+  const draft = "field-shelf";
+  const field = box(
+    t,
+    draft,
+    writeAttachedMedia("Two pictures", ["/media/first.png", "/media/second.png"]),
+    {
+      drawing: {
+        strokes: 2,
+        canvas,
+        context: "unavailable",
+        detail: "Capture refused",
+      },
+    },
+  );
+  await drawn();
+  const press = field.box.querySelector("[data-lf-media-canvas]");
+  assert.ok(press.contains(canvas));
+  assert.equal(
+    press.getAttribute("aria-label"),
+    "Inspect drawing, 2 strokes; page preview unavailable",
+  );
+  assert.equal(press.getAttribute("data-lf-media-alt"), "Drawing");
+  assert.equal(
+    press.getAttribute("data-lf-media-caption"),
+    "Drawing only; page preview unavailable.",
+  );
+  assert.equal(field.box.querySelector(".lf-drawing-context-status").hidden, false);
+  // Several pictures say which each is.
+  const names = (selector) =>
+    [...field.box.querySelectorAll(selector)].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(names(".lf-media-open[data-lf-media-url]"), [
+    "View image, 1 of 2",
+    "View image, 2 of 2",
+  ]);
+  field.box.querySelectorAll(".lf-composer-media-remove")[0].click();
+  await drawn();
+  assert.deepEqual(field.heard.at(-1), {
+    _tag: "Edited",
+    value: writeAttachedMedia("Two pictures", ["/media/second.png"]),
+  });
+  // One picture says no ordinal.
+  assert.deepEqual(names(".lf-media-open[data-lf-media-url]"), ["View image"]);
+  assert.deepEqual(names(".lf-composer-media-remove"), ["Remove image"]);
 });

@@ -1,17 +1,22 @@
 /* A comment box's field (records/comment-field.js, `CommentField`) drawn on
    the page as an owner draws it: the owner keeps the words the field edits in the
-   field's draft (records/drafts.js), as every owner does, and hears what else the user
-   asks of it. */
+   field's draft (records/drafts.js), as every owner does, draws the box's send before
+   it where it seats it (`SeatedSend`), and hears what else the user asks of it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { CommentField, CommentFieldProps } from "/runtime/records/comment-field.js";
+import {
+  CommentField,
+  CommentFieldProps,
+  SeatedSend,
+} from "/runtime/records/comment-field.js";
 import { saveDraft } from "/runtime/records/drafts.js";
 // The editor every box draws, which the composition root defines on a page.
 import "/runtime/annotations/composing/text-field.js";
 
 const Heard = UiSchema.TaggedEnum({ Heard: { event: Schema.Any } });
-// The field as its owner draws it, telling the owner what the user asked of it.
+// The field as its owner draws it, with its send where the owner seats it, telling the
+// owner what the user asked of it.
 const FieldOwner = Html.component({
   name: "FieldOwner",
   props: CommentFieldProps,
@@ -22,11 +27,20 @@ const FieldOwner = Html.component({
   init: () => null,
   update: { Heard: ($, { event }) => $.emit(Heard.Heard({ event })) },
   view: (h) =>
-    CommentField(h, {
-      key: h.props.draft,
-      props: h.props,
-      onEmit: (event) => Heard.Heard({ event }),
-    }),
+    h.div.children(
+      h.props.seated
+        ? SeatedSend(h, {
+            key: "seated",
+            props: h.props,
+            onEmit: (event) => Heard.Heard({ event }),
+          })
+        : null,
+      CommentField(h, {
+        key: h.props.draft,
+        props: h.props,
+        onEmit: (event) => Heard.Heard({ event }),
+      }),
+    ),
 });
 
 /** Draw the field `props` describe in a box on the page, until the test ends or the

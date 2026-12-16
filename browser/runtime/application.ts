@@ -901,6 +901,7 @@ function createApplication({
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
       messageCommands: inlineView,
+      commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;

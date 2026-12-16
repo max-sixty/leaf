@@ -1909,7 +1909,7 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
-  .lf-fp-on-head > .lf-fp-show {
+  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
     margin-block: calc((1lh - var(--lf-fp-press)) / 2);

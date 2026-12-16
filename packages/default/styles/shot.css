@@ -67,6 +67,10 @@ lf-shot {
   grid-area: after;
   justify-self: end;
 }
+.lf-shot-comment {
+  flex: none;
+  min-inline-size: var(--lf-aim-floor);
+}
 .lf-shot-scale {
   flex: none;
   min-inline-size: var(--lf-aim-floor);
@@ -132,7 +136,7 @@ lf-shot {
 }
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
-@container lf-shot (width <= 28.125rem) {
+@container lf-shot (width <= 30.25rem) {
   .lf-shot-toolbar {
     inline-size: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));

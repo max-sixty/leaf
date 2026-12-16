@@ -6,6 +6,7 @@ import pytest
 from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_layout import SHOT_SRC, SHOTS
 from render_harness import (
     PANEL,
     comment_note,
@@ -732,3 +733,108 @@ export default defineWidget('lf-test-seat', MoveSeat);
     assert not page.evaluate(
         "document.querySelector('[data-seat=a] [data-lf-thread-surface]') !== null"
     )
+
+
+def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
+    browser, serve
+):
+    """Clicking `lf-group`'s always-visible top-right Comment button or `lf-shot`'s
+    toolbar Comment button each open the composer anchored to the widget; long
+    `lf-group` headings wrap clear of the corner button, and wide-reach groups keep it at
+    the reading-column edge."""
+    before, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Comment buttons",
+                f"""<h1>Comment buttons</h1>
+                <lf-group id="ship-q">
+                  <h2>Ship the fix after checking every recording, focus return, and long heading wrap?</h2>
+                  <p id="ship-p1">Both recordings preserve focus.</p>
+                  <p id="ship-p2">The regression test covers Escape and outside presses.</p>
+                  <pre>{"x" * 120}</pre>
+                </lf-group>
+                <lf-shot id="shot-compare" before="{before}" after="{after}" alt="the rail"></lf-shot>""",
+            ),
+            media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+        ),
+    )
+
+    def composing_section():
+        return page.evaluate("""async () => {
+          const { readThreads } = await window.__lfThreadsApi();
+          const { readAtom } = await window.__lfWidgetApi();
+          return readThreads(readAtom).composing?.anchor?.section ?? null;
+        }""")
+
+    editor = page.locator(".lf-fab-input")
+
+    # 1. lf-group's Comment button is visible at rest, stays inside the reading column
+    #    on wide-reach groups, wraps long headings clear of it, and opens on #ship-q.
+    group_btn = page.locator("#ship-q > .lf-group-comment")
+    expect(group_btn).to_be_visible()
+    expect(group_btn).to_have_css("opacity", "1")
+    geom = page.evaluate("""() => {
+      const h2 = document.querySelector("#ship-q > h2");
+      const btn = document.querySelector("#ship-q > .lf-group-comment");
+      const range = document.createRange();
+      range.selectNodeContents(h2);
+      const b = btn.getBoundingClientRect();
+      const lines = [...range.getClientRects()].map((r) => ({
+        left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      }));
+      return {
+        reach: document.getElementById("ship-q").getAttribute("data-lf-reach"),
+        h2Right: h2.getBoundingClientRect().right,
+        btn: { left: b.left, right: b.right, top: b.top, bottom: b.bottom },
+        lines,
+      };
+    }""")
+    assert geom["btn"]["right"] <= geom["h2Right"] + 1, geom
+    for line in geom["lines"]:
+        overlaps = (
+            line["left"] < geom["btn"]["right"]
+            and geom["btn"]["left"] < line["right"]
+            and line["top"] < geom["btn"]["bottom"]
+            and geom["btn"]["top"] < line["bottom"]
+        )
+        assert not overlaps, (line, geom["btn"])
+    group_btn.click()
+    expect(editor).to_be_focused()
+    assert composing_section() == "ship-q"
+    editor.press("Escape")
+    expect(editor).not_to_be_focused()
+
+    # 2. Clicking lf-shot's toolbar Comment button opens on #shot-compare.
+    shot_btn = page.locator("#shot-compare .lf-shot-comment")
+    expect(shot_btn).to_be_visible()
+    shot_btn.click()
+    expect(editor).to_be_focused()
+    assert composing_section() == "shot-compare"
+    editor.press("Escape")
+    expect(editor).not_to_be_focused()
+
+    # 3. Multi-paragraph text selection inside upgraded lf-group stays attached (`verbatim`).
+    page.evaluate("""() => {
+      const p1 = document.getElementById("ship-p1").firstChild;
+      const p2 = document.getElementById("ship-p2").firstChild;
+      const range = document.createRange();
+      range.setStart(p1, 5);
+      range.setEnd(p2, 14);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }""")
+    page.keyboard.press("c")
+    expect(editor).to_be_focused()
+    anchor = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom).composing?.anchor ?? null;
+    }""")
+    assert anchor and anchor.get("section") == "ship-q", anchor
+    assert not anchor.get("detached"), anchor
+    assert "recordings" in (anchor.get("quote") or ""), anchor
+    assert "regression" in (anchor.get("quote") or ""), anchor
+    editor.press("Escape")

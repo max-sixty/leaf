@@ -14,8 +14,9 @@
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
    - Declared tag with no module: ordinary element with declared marks.
-     A named group (`reading-role: group`) also carries the key scope of the question it
-     stands for, read from the obligations' state (`AskingGroup`).
+   - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
+     key scope of the question it stands for, read from the obligations' state
+     (`AskingGroup`).
    - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
      (`node.markup !== undefined`): populate `.prop("innerHTML", node.markup)`; all
      except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
@@ -634,7 +635,7 @@ export const withSource = <E extends View.ElementBuilder<any, any, any, any, any
   widget?: DrawnOccurrence["widget"],
 ): E => element.prop("lfDrawn", { source, widget } satisfies DrawnOccurrence);
 
-const drawElement = (
+const drawResolved = (
   h: Html.H<never>,
   node: SourceElement,
   overrides?: DrawOverrides,
@@ -646,6 +647,30 @@ const drawElement = (
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
   return drawPlainElement(h, node, overrides);
+};
+
+const drawElement = (
+  h: Html.H<never>,
+  node: SourceElement,
+  overrides?: DrawOverrides,
+): unknown => {
+  const attrs = mergeSourceAttrs(node, overrides?.attrs);
+  const group =
+    attrs[kernelMarks["reading-role"]!.attribute] === "group" ? attrs.id : undefined;
+  return group
+    ? AskingGroup(h, {
+        key: node.key,
+        props: { id: group },
+        view: ({ asked }) =>
+          drawResolved(
+            h,
+            node,
+            asked
+              ? { ...overrides, attrs: { ...overrides?.attrs, [KEY_SCOPE]: asked } }
+              : overrides,
+          ) as never,
+      })
+    : drawResolved(h, node, overrides);
 };
 
 // The question a group the author declares round a widget stands for, by the group's
@@ -686,24 +711,13 @@ const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
   overrides?: DrawOverrides,
-) => {
-  const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
-  const group =
-    attrs[kernelMarks["reading-role"]!.attribute] === "group" ? attrs.id : undefined;
-  return group
-    ? AskingGroup(h, {
-        key: node.key,
-        props: { id: group },
-        view: ({ asked }) =>
-          drawAttributed(
-            h,
-            node,
-            asked ? { ...attrs, [KEY_SCOPE]: asked } : attrs,
-            overrides,
-          ) as never,
-      })
-    : drawAttributed(h, node, attrs, overrides);
-};
+) =>
+  drawAttributed(
+    h,
+    node,
+    blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs)),
+    overrides,
+  );
 
 const drawAttributed = (
   h: Html.H<never>,

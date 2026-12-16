@@ -1,0 +1,33 @@
+/* lf-group's Comment button at its top-right corner. Keeps to the reading column's
+ * content edge on `[data-lf-reach]` groups and pads an opening heading so long titles
+ * wrap clear of the mark. */
+lf-group {
+  position: relative;
+}
+.lf-group-comment {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--lf-block-control-inset);
+  inset-inline-end: var(--lf-block-control-inset);
+}
+lf-group[data-lf-reach="wide"] > .lf-group-comment {
+  inset-inline-end: calc(
+    max(0px, 100% - var(--lf-col)) + var(--lf-block-control-inset)
+  );
+}
+lf-group[data-lf-reach="available"] > .lf-group-comment {
+  inset-inline-end: calc(
+    max(0px, 100% - var(--lf-start-room) - var(--lf-col)) +
+      var(--lf-block-control-inset)
+  );
+}
+@media screen {
+  lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    padding-inline-end: calc(
+      var(--lf-block-control-inset) + var(--lf-aim-floor) + var(--lf-clear)
+    );
+  }
+  [data-lf-exhibit] lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    padding-inline-end: 0;
+  }
+}

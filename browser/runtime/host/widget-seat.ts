@@ -1222,9 +1222,14 @@ const SeatRoot = Html.component({
     // Readers outside Leaf, assistive technology and the render check among them, hear
     // that the widget is still drawing while it places a `Busy`; its loading view says
     // so of itself.
+    // Preserve any scope passed on `overrides` (such as `AskingGroup`'s question scope)
+    // after the widget's own `host.keyScope` (nearer first, key-location.ts).
+    const keyScope = [host.keyScope, overrides?.attrs?.[KEY_SCOPE]]
+      .filter(Boolean)
+      .join(" ");
     const seatMarks: Record<string, string | undefined> = {
       ...(holds.length > 0 ? { "aria-busy": "true" } : {}),
-      ...(host.keyScope ? { [KEY_SCOPE]: host.keyScope } : {}),
+      ...(keyScope ? { [KEY_SCOPE]: keyScope } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": failed ? "" : undefined,
       [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],

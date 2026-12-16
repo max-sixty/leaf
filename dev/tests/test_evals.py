@@ -646,12 +646,13 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     assert "--viewport" not in calls.read_text()
 
 
-def saved_run(run: Path) -> Path:
+def saved_run(run: Path, *, comparison: dict | None = None) -> Path:
     """A retained run of one complete task: two saved samples in each of two
     columns, the last from an author that did not complete."""
     from leaf_dev.arrangement_eval import comparison_inputs
 
-    comparison = comparison_inputs("document-live-status", ("phone",))
+    if comparison is None:
+        comparison = comparison_inputs("document-live-status", ("phone",))
     providers, results = [], []
     for arm in ("base", "head", "base", "head"):
         label = f"codex:app-server/{arm}/workflow"
@@ -791,10 +792,15 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         # The judge prefers the head's page in whichever position it stands.
         better = "A" if pages["A"]["payload"].name == "head" else "B"
         worse = {"A": "B", "B": "A"}[better]
+        aspects = [
+            key
+            for key, prop in schema["properties"].items()
+            if prop.get("enum") == ["A", "B", "tie"]
+        ]
         return {
             "output": {
                 "status": "complete",
-                **{aspect: better for aspect in (*regrade.ASPECTS, "overall")},
+                **{aspect: better for aspect in aspects},
                 "margin": "clear",
                 f"defects_{worse}": ["Clipped table"],
                 f"defects_{better}": [],
@@ -863,6 +869,123 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert "Investigate long decision premises" in prompt
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
     assert section.count("Desktop navigation.") == 3
+
+
+def test_single_turn_pair_uses_single_turn_rubric_and_reaches_report(
+    tmp_path, monkeypatch
+):
+    """Single-turn authoring samples use `pair_single` (`evidence`, `hierarchy`,
+    `interaction`, `proportion`) while multi-turn no-decision samples keep `pair`,
+    and both reach `eval report`."""
+    from leaf_dev import regrade
+    from leaf_dev.commands.eval import report as eval_report
+
+    single = saved_run(
+        tmp_path / "single",
+        comparison={
+            "brief": "Build a quick dashboard.",
+            "decision_task": None,
+            "phases": {"": "1"},
+            "author_phases": [1],
+            "widths": {"desktop": [1280, 800]},
+        },
+    )
+    two_turn = saved_run(
+        tmp_path / "two-turn",
+        comparison={
+            "brief": "Build a quick dashboard.",
+            "decision_task": None,
+            "phases": {"": "2"},
+            "author_phases": [1, 2],
+            "widths": {"desktop": [1280, 800]},
+        },
+    )
+
+    def run_pair(source: Path, name: str) -> tuple[list[set[str]], list[tuple]]:
+        seen: list[set[str]] = []
+
+        def judge(
+            pages,
+            widths,
+            prompt,
+            schema,
+            evidence,
+            *,
+            handovers,
+            harness=None,
+            model=None,
+        ):
+            seen.append(set(schema["properties"]))
+            better = "A" if pages["A"]["payload"].name == "head" else "B"
+            worse = {"A": "B", "B": "A"}[better]
+            aspects = [
+                k
+                for k, v in schema["properties"].items()
+                if v.get("enum") == ["A", "B", "tie"]
+            ]
+            return {
+                "output": {
+                    "status": "complete",
+                    **{aspect: better for aspect in aspects},
+                    "margin": "clear",
+                    f"defects_{worse}": ["Cramped table"],
+                    f"defects_{better}": [],
+                    "reason": "Head reads better.",
+                },
+                "metadata": {"evidence": str(evidence)},
+            }
+
+        monkeypatch.setattr(regrade, "judge_pages", judge)
+        config = module.saved_config(
+            (source,), (), "pair", tmp_path / f"{name}-out", tmp_path / f"{name}-sc"
+        )
+        graded_results = []
+        for index, test in enumerate(config["tests"]):
+            response = regrade.replay("", {}, {"test": test})
+            if "error" not in response:
+                (assertion,) = test["assert"]
+                outcome = regrade.pair(
+                    None,
+                    {
+                        "providerResponse": response,
+                        "test": test,
+                        "vars": test["vars"],
+                        "config": assertion["config"],
+                    },
+                )
+                assert outcome["pass"], outcome["reason"]
+                graded_results.append(
+                    {
+                        "id": f"pair-{index}",
+                        "testCase": test,
+                        "gradingResult": {"componentResults": [outcome]},
+                    }
+                )
+            else:
+                graded_results.append({"id": f"pair-{index}", "testCase": test})
+        judging = tmp_path / f"{name}-judged"
+        judging.mkdir()
+        (judging / "results.json").write_text(
+            json.dumps({"config": config, "results": {"results": graded_results}})
+        )
+        return seen, eval_report.pair_records((judging,))
+
+    single_schemas, ((_, single_pair), _) = run_pair(single, "single")
+    assert single_schemas and all(
+        {"evidence", "hierarchy", "interaction", "proportion", "overall"} <= props
+        and "comment" not in props
+        and "applied" not in props
+        for props in single_schemas
+    )
+    assert single_pair["status"] == "complete"
+    assert single_pair["winner"] == "codex:app-server/head/workflow"
+
+    two_turn_schemas, ((_, two_turn_pair), _) = run_pair(two_turn, "two-turn")
+    assert two_turn_schemas and all(
+        {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= props
+        for props in two_turn_schemas
+    )
+    assert two_turn_pair["status"] == "complete"
 
 
 def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatch):

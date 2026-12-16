@@ -298,8 +298,6 @@ export function createPanelThreadController({
     };
   }
 
-  // A deliberate view change shows the reader the whole current thread once the view
-  // that draws it has committed.
   // The primary reader's pass over the panel, letting go of a thread the view no longer
   // shows (`release`), then the room the view holds. What it reads of the view is drawn
   // once the view stands, so a pass over a view arriving waits on its opening's

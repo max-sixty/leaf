@@ -165,6 +165,7 @@ export const threadTitle = (key        , state             ) => {
 
 
 
+
 export function createOpening(id        )          {
   let markShown = () => {};
   const shown = new Promise      ((resolve) => (markShown = resolve));

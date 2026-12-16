@@ -12,8 +12,10 @@ Capture an existing interface with enough surrounding background to keep its sha
 cropped or marked on the point without slicing text. Show a visual change between two
 versions as a before-and-after capture pair taken at the same viewport (follow the pair
 widget's instructions), inspecting both images before writing prose or `alt`. For small
-changes, open the pair cropped to the subject; when captures vary across extra axes, label
-each axis once in a table ("Source files and media").
+changes, open the pair cropped to the subject. When a change also has secondary variants,
+edge cases, or diagnostic captures at another viewport, keep the primary pair
+unobstructed and place extra comparisons or captures in a clearly titled `<details>`
+disclosure or companion tab rather than flattening every capture into one grid or table.
 
 Choose a figure by the relationship the reader needs to see. A chart can
 show a pattern across many values while a table serves exact lookup. A
@@ -53,12 +55,13 @@ Enter on it; give a decorative image `alt=""`. Editorial prose (the `reading` th
 inline images unframed; remove the frame on transparent diagrams or logos placed directly
 inside `<figure>` with `box-shadow: none; border-radius: 0`.
 
-Keep each capture in its own image file rather than stitching captures together. For
-captures varying across axes (time, case, width, colour scheme), default to a `<table>`
-with one capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on
-each `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent
-cells so shifts show directly. Put option captures inside their option
-(`authoring-on-me.md`).
+Keep each capture in its own image file rather than stitching captures together. For a
+uniform matrix of captures that isn't a version-to-version diff (such as moments of a
+journey, or one state across widths and colour schemes), default to a `<table>` with one
+capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on each
+`<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent cells
+so shifts show directly. For where option captures and current-vs-proposed pairs sit in a
+decision, see `authoring-on-me.md`.
 
 Use a recording for a fixed demo and a live widget when the user should operate it. Import
 Playwright browser journeys as traces rather than videos so the user can step and comment

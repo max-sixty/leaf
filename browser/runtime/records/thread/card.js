@@ -864,7 +864,7 @@ const settling = (thread               , reopen         , surface        ) =>
  *  what the reader sees. A floating card draws the surface's head line (`line`), and its
  *  transcript scrolls itself as the reading region `region`. A surface puts the user on
  *  the card itself, where it draws it (inline.js, `HandOn`; thread-preview.js,
- *  `landOnThread`). */
+ *  `setIntent`'s `land`). */
 const ThreadCardNoDeps = Html.component({
   name: "leaf/ThreadCard",
   props: Schema.Struct({

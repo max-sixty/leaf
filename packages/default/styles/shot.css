@@ -261,11 +261,13 @@ lf-shot {
   > .lf-shotcap {
   display: none;
 }
-/* A frame's name is a label (`.lf-label`, which it wears), so it takes the label font
-   from the class and states only where it stands. */
+/* A frame's name may carry author-written labels (`before-label` / `after-label`), so
+   it uses the UI heading font without `.lf-label`'s uppercase, keeping CSS units and
+   identifiers in their authored capitals (browser/elements.css). */
 .lf-shotcap {
   box-sizing: border-box;
   display: block;
+  font: var(--lf-font-heading);
   min-inline-size: 0;
   max-inline-size: 100%;
   padding: var(--lf-sp-1) var(--lf-sp-2);

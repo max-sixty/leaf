@@ -14,9 +14,9 @@ from datetime import datetime
 from pathlib import Path
 
 from leaf.base.files import read_json
-from leaf.base.harnesses.base import REGISTRY_READ_S, EnvironmentHarness
+from leaf.base.harnesses.base import EnvironmentHarness
 from leaf.base.machine import pid_alive, process_argv
-from leaf.base.page_memory import Slot
+from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
 from leaf.base.sessions import (
     advance_turn,

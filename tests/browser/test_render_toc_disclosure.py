@@ -226,6 +226,7 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
       const rtl = getComputedStyle(document.body).direction === 'rtl';
       return {
         forward: rtl ? -1 : 1,
+        tocStart: rtl ? innerWidth - toc.right : toc.left,
         tocWidth: toc.width,
         tocEnd: rtl ? toc.left : toc.right,
         tocBeforeProse: rtl ? toc.left >= prose.right : toc.right <= prose.left,
@@ -238,6 +239,7 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     }""")
     forward = geometry["forward"]
     assert forward == (-1 if direction == "rtl" else 1)
+    assert geometry["tocStart"] == pytest.approx(32, abs=1), geometry
     assert geometry["tocWidth"] <= 64, geometry
     assert geometry["tocBeforeProse"], geometry
     assert abs(geometry["proseOffCentre"]) <= 1, geometry
@@ -579,11 +581,11 @@ def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over
     page.keyboard.press("Escape")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_single_heading_views_keep_their_contents_in_the_window(request, serve, engine):
     """A single-heading page view's contents map clears the pinned desktop header,
-    holds still through scroll, and stays within the window on arrival without adding a
-    page scrollbar."""
+    anchors 32px inside the open view panel beside the side rail, holds still through
+    scroll, and stays within the window on arrival without adding a page scrollbar."""
     source = leaf_page(
         "single-heading views",
         '<header><h1>Study</h1></header><lf-tabs id="views" list="side">'
@@ -607,6 +609,8 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
             """id => {
               const tocEl = document.getElementById(id);
               const toc = tocEl.getBoundingClientRect();
+              const panel = tocEl.closest('lf-tab').getBoundingClientRect();
+              const prose = tocEl.closest('.layout-column').querySelector('p').getBoundingClientRect();
               const header = document.querySelector('main > header').getBoundingClientRect();
               const labels = Array.from(
                 document.querySelectorAll(`#${id} .lf-toc-labels a`)
@@ -620,6 +624,9 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
                 innerHeight: window.innerHeight,
                 position: getComputedStyle(tocEl).position,
                 headerBottom: header.bottom,
+                panelLeft: panel.left,
+                proseLeft: prose.left,
+                tocLeft: toc.left,
                 tocWidth: toc.width,
                 tocTop: toc.top,
                 tocHeight: toc.height,
@@ -632,6 +639,9 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
 
     short = read_spine("toc-short-spine")
     assert short["position"] == "fixed", short
+    assert short["panelLeft"] >= 192, short
+    assert short["tocLeft"] == pytest.approx(short["panelLeft"] + 32, abs=1), short
+    assert short["tocLeft"] + short["tocWidth"] <= short["proseLeft"], short
     assert short["tocWidth"] <= 64, short
     assert short["tocTop"] == pytest.approx(short["headerBottom"] + 24, abs=1), short
     assert short["tocHeight"] >= 700, short
@@ -649,6 +659,8 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
     expect(hidden_heading).to_have_attribute("data-lf-toc-off", "")
     hidden = read_spine("toc-hidden-spine")
     assert hidden["position"] == "fixed", hidden
+    assert hidden["tocLeft"] == pytest.approx(hidden["panelLeft"] + 32, abs=1), hidden
+    assert hidden["tocLeft"] + hidden["tocWidth"] <= hidden["proseLeft"], hidden
     assert hidden["tocWidth"] <= 64, hidden
     assert hidden["scrollHeight"] == hidden["innerHeight"], hidden
     assert hidden["tocBottom"] <= hidden["innerHeight"], hidden
@@ -662,6 +674,9 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
     expect(hidden_heading).to_have_attribute("aria-current", "location")
     page.evaluate("window.scrollTo(0, 300)")
     after_scroll = read_spine("toc-hidden-spine")
+    assert after_scroll["tocLeft"] == pytest.approx(
+        after_scroll["panelLeft"] + 32, abs=1
+    ), after_scroll
     assert after_scroll["tocTop"] == pytest.approx(
         after_scroll["headerBottom"] + 24, abs=1
     ), after_scroll
@@ -669,3 +684,72 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
         {"text": "Hidden spine", "off": False, "current": None},
         {"text": "Hidden single heading", "off": False, "current": "location"},
     ]
+
+
+def test_contents_spine_ignores_column_width_overrides_and_page_flow_tabs(
+    browser, serve
+):
+    """Widening `.layout-column` without updating `--lf-col`, or placing `lf-toc` inside
+    a `flow="page"` tab set, keeps the fixed spine at 32px from the viewport start edge."""
+    source = leaf_page(
+        "widened column page tabs",
+        '<h1>Schema</h1><lf-tabs id="schemas" flow="page">'
+        '<lf-tab id="served" label="Served">'
+        '<lf-toc id="served-contents"></lf-toc>'
+        f"{SECTIONS}</lf-tab></lf-tabs>",
+        head="<style>main.layout-column { max-inline-size: 960px; }</style>",
+        layout="column",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1440, 900)
+    expect(page.locator("#served-contents")).to_have_css("position", "fixed")
+    geometry = page.evaluate("""() => {
+      const toc = document.getElementById('served-contents').getBoundingClientRect();
+      const main = document.querySelector('main.layout-column').getBoundingClientRect();
+      const prose = document.querySelector('section p').getBoundingClientRect();
+      return {
+        tocLeft: toc.left,
+        tocRight: toc.right,
+        proseLeft: prose.left,
+        columnBoxWidth: Math.round(main.width),
+      };
+    }""")
+    # Widening `.layout-column` to 960px shifts `proseLeft` from 360px to 240px while
+    # `--lf-col` stays 720px; the spine still stands at 32px rather than drifting negative.
+    assert geometry["columnBoxWidth"] >= 960, geometry
+    assert geometry["proseLeft"] == pytest.approx(240, abs=2), geometry
+    assert geometry["tocLeft"] == pytest.approx(32, abs=1), geometry
+    assert geometry["tocRight"] <= geometry["proseLeft"], geometry
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_side_list_contents_spine_mirrors_in_rtl(request, serve, engine):
+    """In RTL side-rail views, `anchor(--lf-tab-panel start, 0px)` seats the spine 32px
+    inside the open panel's right edge, clear of the side rail on the right."""
+    source = leaf_page(
+        "rtl side views",
+        '<header><h1>Study</h1></header><lf-tabs id="views" list="side">'
+        '<lf-tab id="one" label="One"><div class="layout-column">'
+        f'<lf-toc id="toc-one"></lf-toc>{SECTIONS}</div></lf-tab></lf-tabs>',
+        layout=None,
+    ).replace('<html lang="en">', '<html lang="en" dir="rtl">')
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1440, 900)
+    expect(page.locator("#toc-one")).to_have_css("position", "fixed")
+    geometry = page.evaluate("""() => {
+      const toc = document.getElementById('toc-one').getBoundingClientRect();
+      const panel = document.getElementById('one').getBoundingClientRect();
+      const prose = document.querySelector('section p').getBoundingClientRect();
+      return {
+        innerWidth: window.innerWidth,
+        panelRight: panel.right,
+        tocRight: toc.right,
+        tocLeft: toc.left,
+        proseRight: prose.right,
+      };
+    }""")
+    assert geometry["panelRight"] <= geometry["innerWidth"] - 192, geometry
+    assert geometry["tocRight"] == pytest.approx(geometry["panelRight"] - 32, abs=1), (
+        geometry
+    )
+    assert geometry["tocLeft"] >= geometry["proseRight"], geometry

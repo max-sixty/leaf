@@ -132,6 +132,7 @@ import {
 } from "./versions-list.js";
 
 const SearchRef = Html.ref("FloatingPanel.search", "input");
+const ViewRef = Html.ref("FloatingPanel.view", "div");
 const LeafRef = Html.ref("FloatingPanel.leaf", "button");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
@@ -248,6 +249,16 @@ const PanelStageProps = Schema.Struct({
   rises: Schema.Boolean,
   landingGen: Schema.optional(Schema.Number),
   landingKeys: Schema.optional(Schema.Array(Schema.String)),
+  // How the user entered the list the stage shows (panel-state.js, `PanelEntry`), which
+  // the view lands them in as it draws it (`Entered`).
+  entry: Schema.NullOr(
+    Schema.Struct({
+      at: Schema.String,
+      press: Schema.Boolean,
+      coarse: Schema.Boolean,
+      stood: Schema.NullOr(Schema.String),
+    }),
+  ),
   body: PanelStageBody,
 });
 
@@ -473,6 +484,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   PressedJoined: {},
   // The open thread's card says this opening offers Next unread.
   OfferedUnread: {},
+  // The stage shows a list the user entered (`PanelStageProps.entry`).
+  Entered: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -1384,6 +1397,7 @@ const stageView = (
   // landing inside it scrolls the view rather than the page beneath the fixed panel.
   const base = regions
     .region(h.div.key(stage.openingKey), { name: "panel-view" })
+    .ref(ViewRef)
     .class("lf-fp-view")
     .attr("tabindex", "-1")
     .attr("data-lf-focus-face", stage.route === "thread" ? undefined : "control")
@@ -1608,6 +1622,43 @@ const LeafSays = Html.component({
     ),
 });
 
+// The row standing for the thread `key` in the list the stage shows: its own row in
+// Threads, or the On card or line asking a message of it.
+const threadStop = (stage                 , key        )                => {
+  const { body } = stage;
+  if (body.kind === "threads")
+    return threadsWalkStops(body.props).stops.includes(key) ? key : null;
+  if (body.kind !== "queue" || body.props.kind !== "list") return null;
+  for (const group of body.props.groups)
+    for (const item of group.items)
+      if ("card" in item && item.message?.threadKey === key)
+        return `${item.card ? "card" : "line"}:${item.key}`;
+  return null;
+};
+
+// Where a list the user entered lands them (`PanelStageProps.entry`), and the row it
+// brings into view: a list search on its field, or under a coarse pointer, which
+// reads before the keyboard rises, on the list itself; else on the row of the thread
+// the user stood in, as `g T` from a thread does; else, entered by a pointer, on the
+// list itself, its declared row brought into view; else on the row the list declares,
+// else its first row that is no fold's heading, else on the list itself. A fold's
+// heading is never a landing: a list holding only what was put away holds focus itself.
+const entered = (
+  stage                 ,
+  searchMode        ,
+)                                                                   => {
+  const { entry } = stage;
+  if (!entry) return null;
+  if (isListSearch(searchMode))
+    return { at: entry.coarse ? "view" : "search", reveal: null };
+  const { stops, defaultAtKey } = panelWalkModel(stage, searchMode);
+  const stood = entry.stood !== null ? threadStop(stage, entry.stood) : null;
+  if (stood) return { at: stood, reveal: stood };
+  if (entry.press) return { at: "view", reveal: defaultAtKey };
+  const row = defaultAtKey ?? stops.find((key) => !key.startsWith("group:")) ?? null;
+  return row ? { at: row, reveal: row } : { at: "view", reveal: null };
+};
+
 export const FloatingPanelView = Html.component({
   name: "FloatingPanelView",
   props: FloatingPanelProps,
@@ -1622,7 +1673,30 @@ export const FloatingPanelView = Html.component({
   },
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
+  // A list the user entered lands them as the draw that shows it commits (`entered`).
+  onPropsChange: (props, previous) =>
+    props.stage?.entry && !Equal.equals(props.stage.entry, previous.stage?.entry)
+      ? FloatingPanelMessage.Entered()
+      : undefined,
   update: {
+    Entered: ($) => {
+      const stage = $.props.stage;
+      const landing = stage && entered(stage, $.props.searchMode);
+      if (!landing) return $.model;
+      const focus =
+        landing.at === "search"
+          ? HtmlCommand.focus(SearchRef, noop)
+          : landing.at === "view"
+            ? HtmlCommand.focus(ViewRef, noop)
+            : HtmlCommand.focus(PanelRowAnyRef.at(landing.at), noop);
+      return landing.reveal === null
+        ? $.run(focus)
+        : $.run(focus).run(
+            HtmlCommand.scrollIntoView(PanelRowAnyRef.at(landing.reveal), noop, {
+              block: "nearest",
+            }),
+          );
+    },
     Emit: ($, { event }) =>
       event._tag === "QueueEvent" && event.event._tag === "PressedPlanOnMe"
         ? $.emit(event).run(HtmlCommand.focus(TabRef.at("you"), noop))

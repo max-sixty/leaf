@@ -69,6 +69,32 @@ import {
 
 
 
+/** How the user entered a list the panel shows, which the view lands them in as it draws
+ *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
+ *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
+ *  that the user stood in as they left it. */
+
+
+
+
+
+
+/** What the act entering a list knows of it (`PanelEntry`), which the store stamps with
+ *  the list it shows. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -112,6 +138,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   openItem: null,
   copyRefused: false,
   threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
+  entry: null,
 });
 
 // A list search's highlighted row holds only until the query next changes, even back to
@@ -124,7 +151,7 @@ function withTrail(
   nextTrail                       ,
   overrides
 
-    = {},
+                                = {},
 )               {
   const trail =
     nextTrail.length === 0
@@ -157,6 +184,12 @@ function withTrail(
     keyChanged && state.threadsSettle.keys.length
       ? { gen: state.threadsSettle.gen, keys: EMPTY_KEYS }
       : state.threadsSettle;
+  // A change of view is entered as the act says, or not at all.
+  const entry = keyChanged
+    ? overrides.entry
+      ? { ...overrides.entry, at: `${openingId}:${state.queueTab}` }
+      : null
+    : state.entry;
 
   if (
     trail === state.trail &&
@@ -166,7 +199,8 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     openItem === state.openItem &&
-    threadsSettle === state.threadsSettle
+    threadsSettle === state.threadsSettle &&
+    entry === state.entry
   ) {
     return state;
   }
@@ -180,6 +214,7 @@ function withTrail(
     unfolded,
     openItem,
     threadsSettle,
+    entry,
   };
 }
 
@@ -197,7 +232,11 @@ export function reducePanel(state              , action             )           
             ? [before, route]
             : pathToRoute(route);
       if (replace && nextTrail.length === 1) nextTrail = pathToRoute(route);
-      return withTrail(state, nextTrail);
+      return withTrail(
+        state,
+        nextTrail,
+        action.entry ? { entry: action.entry } : {},
+      );
     }
     case "Back":
       if (state.trail.length === 0) return state;
@@ -244,7 +283,14 @@ export function reducePanel(state              , action             )           
     case "SelectQueueTab":
       return action.tab === state.queueTab
         ? state
-        : { ...state, queueTab: action.tab, openItem: null };
+        : {
+            ...state,
+            queueTab: action.tab,
+            openItem: null,
+            entry: action.entry
+              ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
+              : null,
+          };
     case "ToggleExpand": {
       const top = state.trail.at(-1);
       return top?.view === "thread"

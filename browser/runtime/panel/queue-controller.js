@@ -4,6 +4,7 @@
    tracking, card open/fold height fitting, and emitted queue events. */
 import { Atom, Schema } from "/vendor/effect-ui.js";
 
+
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
@@ -285,6 +286,9 @@ const walkedStop = (get           = readAtom) => {
 
 
 
+
+
+
 export function createQueueController({
   stage,
   queueActions,
@@ -292,6 +296,7 @@ export function createQueueController({
   onMe,
   getQueueTab,
   selectQueueTab,
+  entering,
   getOpenItem,
   toggleOpenItem,
   setOpenItem,
@@ -305,7 +310,6 @@ export function createQueueController({
   open,
   close,
   openRow,
-  focusQueueView,
   refit,
   extendViewMotion,
   syncRoom,
@@ -362,8 +366,8 @@ export function createQueueController({
   }
 
   // Turning to another list seats its items afresh, in a view that fits it.
-  const chooseQueueTab = (tab          )          => {
-    if (!selectQueueTab(tab)) return false;
+  const chooseQueueTab = (tab          , entry                )          => {
+    if (!selectQueueTab(tab, entry)) return false;
     if (tab === "you" && showingQueue()) seatOnMe(null);
     else onMeSeat.set(null);
     refit();
@@ -373,22 +377,11 @@ export function createQueueController({
 
   // A list's door, as `g M` presses On Me's and `g A` On <agent>'s: the view on that
   // list, turned to it where the view shows the other, else opened or closed. Turning
-  // lands the user on the list as opening it does (`focusView`), since the row they
+  // enters the list as opening it does (panel-view.js, `entered`), since the row they
   // stood on went with the other list.
   function openOnList(tab          ) {
-    const turned = chooseQueueTab(tab);
-    if (!turned || !showingQueue()) {
-      open({ view: "queue" });
-      return;
-    }
-    const route = getTop();
-    const targetOpening = getOpening();
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (getOpening() === targetOpening && getTop() === route && intent())
-        focusQueueView(route, byPress);
-    });
+    const turned = chooseQueueTab(tab, entering());
+    if (!turned || !showingQueue()) open({ view: "queue" });
   }
 
   // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On

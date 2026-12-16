@@ -12,7 +12,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -968,15 +967,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
         raise Finished
 
     with monkeypatch.context() as timer:
-        timer.setattr(
-            server_rows,
-            "time",
-            SimpleNamespace(
-                monotonic=time.monotonic,
-                time=time.time,
-                sleep=after_row,
-            ),
-        )
+        timer.setattr(publisher._wake, "wait", after_row)
         with pytest.raises(Finished):
             publisher.run()
 
@@ -1178,11 +1169,7 @@ def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monke
             raise Finished
 
     monkeypatch.setattr(publisher, "refresh", flaky_refresh)
-    monkeypatch.setattr(
-        server_rows,
-        "time",
-        SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=fake_sleep),
-    )
+    monkeypatch.setattr(publisher._wake, "wait", fake_sleep)
     with pytest.raises(Finished):
         publisher.run()
 

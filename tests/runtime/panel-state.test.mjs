@@ -1,11 +1,9 @@
 /* Pure state machine and document-scoped Effect Atom store for the floating panel
-   (`panel/panel-state.ts`, `panel/panel-thread-controller.ts`): route transitions,
-   openingId invariants, trailAtom selectivity, and the outlets its views offer. */
+   (`panel/panel-state.ts`): route transitions, openingId invariants, trailAtom
+   selectivity, and the thread the reading puts over the panel's lists. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom, Component } from "/vendor/effect-ui.js";
-import { readAtom } from "/runtime/base/state-atom.js";
-import { ChromeOutlets, chromeParts } from "/runtime/records/thread/outlets.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { createBoxMotionController } from "/runtime/panel/box-motion-controller.js";
 import { createOpening } from "/runtime/panel/panel-routes.js";
@@ -15,8 +13,6 @@ import {
   createPanelStore,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
-import { FloatingPanelView } from "/runtime/panel/panel-view.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
@@ -521,114 +517,6 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     stop();
     runtime.registry.reset();
   }
-});
-
-// The reader draws a message On Me asks only in an outlet the panel's committed view
-// draws for it: a view the panel has left offers nothing, so a pass that runs before the
-// next view commits draws in no outlet of the view going. A thread's own view draws the
-// thread's card itself, and offers no outlet.
-test("the panel's committed On Me view offers its asked message's outlet to the reader, and leaves with it", async (t) => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const asked = {
-    key: "item-1",
-    list: "you",
-    card: true,
-    opened: false,
-    obligationId: null,
-    walked: false,
-    where: "",
-    kind: "question",
-    heading: { kind: "text", text: "Which one?" },
-    name: { kind: "text", text: "Which one?" },
-    title: "",
-    prompt: "",
-    message: { threadKey: "tA", messageKey: "mA" },
-    carried: [],
-    canShow: false,
-    answered: false,
-    answers: { kind: "none" },
-    discussThreadKey: null,
-    end: { kind: "none" },
-    runningLine: null,
-    previewAt: null,
-  };
-  const onMe = {
-    openingKey: "7",
-    route: "queue",
-    threadId: null,
-    question: null,
-    rises: true,
-    body: {
-      kind: "queue",
-      props: {
-        kind: "list",
-        plans: [],
-        loading: false,
-        empty: null,
-        groups: [
-          {
-            key: "you",
-            title: "On me",
-            items: [asked],
-            count: 1,
-            folds: false,
-            open: true,
-          },
-        ],
-      },
-    },
-  };
-  const panel = {
-    rest: "row",
-    long: false,
-    offers: false,
-    asks: false,
-    corner: false,
-    resolved: false,
-    head: null,
-    joinedNotice: null,
-    stage: onMe,
-    controls: null,
-    expanded: false,
-    field: null,
-    searchMode: "",
-    searchPrompt: "",
-    query: "",
-    queryEdit: 0,
-    pageSearchInput: null,
-    searchControls: [],
-    mode: null,
-    modePreview: null,
-    exit: null,
-    leaf: { name: "Leaf", tone: "", expanded: null },
-    badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
-    peek: null,
-    callbacks: null,
-  };
-  const props = Atom.make(panel);
-  const view = mountChrome(
-    Component.provide(FloatingPanelView, [ChromeOutlets]),
-    host,
-    props,
-  );
-  t.after(() => host.remove());
-  await view.committed();
-  const [offer] = chromeParts(readAtom);
-  assert.deepEqual(
-    { ...offer, outlet: undefined },
-    { outlet: undefined, part: "message", thread: "tA", message: "mA" },
-  );
-  const outlet = document.getElementById(offer.outlet);
-  assert.ok(outlet?.matches(".lf-fp-view .lf-fp-asked.lf-fp-outlet"));
-  documentRuntimeFor(document).registry.set(props, { ...panel, stage: null });
-  await view.committed();
-  assert.deepEqual(chromeParts(readAtom), [], "a view the panel left offers no outlet");
-  documentRuntimeFor(document).registry.set(props, panel);
-  await view.committed();
-  assert.equal(chromeParts(readAtom).length, 1);
-  view.close();
-  assert.deepEqual(chromeParts(readAtom), [], "a closed panel offers no outlet");
 });
 
 test("box-motion-controller syncRoom clears held height on refit and re-locks the new natural height", async (t) => {

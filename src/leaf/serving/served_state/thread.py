@@ -24,15 +24,20 @@ def _named(event: dict) -> dict:
     return {**event, "agent": name} if name is not None else event
 
 
+def unread_open_threads(threads: list[dict]) -> list[dict]:
+    """Open threads of `browser_thread`'s threads holding words the user hasn't read
+    (shared by `thread_counts` and neighbor rows' `unread_threads`)."""
+    return [thread for thread in threads if not thread["resolved"] and thread["unread"]]
+
+
 def thread_counts(threads: list[dict]) -> dict:
     """What the Leaf panel's Threads tab counts of `browser_thread`'s threads
     (`threadCounts` in the runtime's `state/thread/model.js`): the ones still open, and
     of those the ones holding words the user hasn't read.
     `tests/thread_count_cases.json` holds both runtimes to the same cases."""
-    open_threads = [thread for thread in threads if not thread["resolved"]]
     return {
-        "open": len(open_threads),
-        "unread": sum(bool(thread["unread"]) for thread in open_threads),
+        "open": sum(not thread["resolved"] for thread in threads),
+        "unread": len(unread_open_threads(threads)),
     }
 
 

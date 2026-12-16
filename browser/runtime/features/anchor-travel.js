@@ -78,10 +78,12 @@ import { prepareNavigationStep } from "../records/history.js";
 import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import {
   alreadyShown,
+  fitsRun,
   landedBox,
   landTarget,
   targetShown,
 } from "../readings/landing-scroll.js";
+import { enclosingScroller } from "../readings/scroll-containers.js";
 import { reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { afterDraw } from "../readings/effect-root.js";
@@ -121,13 +123,56 @@ import {
 
 import { readAtom } from "../base/state-atom.js";
 
-// The browser's rule for landing the element a fragment names: its start at its
-// scroller's landing edge, which a sticky header's stated height keeps clear. Travel
-// applies it where the browser's own landing does not reach the element: at an arrival
-// the page reshapes after the browser landed it (version-continuity.js, `installArrival`), and at a
-// traversal, where the browser restores an offset instead (`returnToFragment`).
+// An earlier visible element in the same tree pointing at `target` through
+// `aria-details` (a source line above its docked note, or prose above a footnote).
+// Also inspects `ariaDetailsElements`, because `details-shelf.ts` reflects the
+// relation there when shelving runtime notes beside an authored `aria-details`,
+// leaving the content attribute empty.
+function detailSubject(target         )                 {
+  if (!target.id) return null;
+  const root = target.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
+  const selector = `[aria-details~="${CSS.escape(target.id)}"], [aria-details=""]`;
+  return (
+    [...root.querySelectorAll(selector)].find(
+      (el) =>
+        (el.getAttribute("aria-details") !== "" ||
+          el.ariaDetailsElements?.includes(target)) &&
+        el.checkVisibility() &&
+        Boolean(el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ) ?? null
+  );
+}
+
+// Align on an `aria-details` subject in the same reading region when the vertical run
+// from its start through the fragment destination fits the landing room (`fitsRun`),
+// so horizontal-only overflow on the subject (such as a sideways-scrolling source line)
+// never drops the subject off screen.
+function fragmentAlignment(target               )                      {
+  const where = landingNode(target);
+  if (!(where instanceof Element)) return undefined;
+  const subject = detailSubject(where);
+  return subject &&
+    enclosingScroller(subject) === enclosingScroller(where) &&
+    fitsRun(subject, where)
+    ? subject
+    : undefined;
+}
+
+// Landing the element a fragment names: its start at its scroller's landing edge,
+// cleared of sticky headers, or at the start of an earlier visible `aria-details`
+// subject in the same reading region when the run through the fragment fits the band
+// (such as a source line above its docked note). Travel applies it where the browser's
+// own landing does not reach the element or would clip its subject: at an arrival the
+// page reshapes after parse (version-continuity.js, `installArrival`), at a followed
+// link (`followFragment`), and at a traversal whose target was hidden (`returnToFragment`).
 export function scrollToFragment(element               ) {
-  landTarget(element, { behavior: "auto", block: "start" });
+  const alignment = fragmentAlignment(element);
+  landTarget(element, {
+    behavior: "auto",
+    block: "start",
+    ...(alignment && { alignment }),
+  });
 }
 
 // Whether the page shows the place a fragment names (readings/anchor-resolution.js,
@@ -480,10 +525,10 @@ export function createAnchorTravel({
   // destination: draw a key's part, clear the surface hiding it, and reveal what holds
   // it, which reaches an unchosen tab's panel and a widget's own disclosure as well as
   // `hidden="until-found"` (a worker in a shut goal is `display: none`, and the browser
-  // landed on nothing). It
-  // then lands by the browser's fragment placement rule and puts focus
-  // at the destination. Scrolling alone can leave the source link's caret as the
-  // user's current location, so subsequent commands would still act from the source.
+  // landed on nothing). It then lands via `scrollToFragment` (aligning an earlier
+  // `aria-details` subject when both fit the band) and puts focus at the destination.
+  // Scrolling alone can leave the source link's caret as the user's current location,
+  // so subsequent commands would still act from the source.
   // Every activation route shares this arrival rather than supplying its own focus. A
   // fragment naming nothing here is not claimed, and the browser keeps it.
   //

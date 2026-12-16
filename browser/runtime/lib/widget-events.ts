@@ -34,7 +34,7 @@ export function hold(host: EventTarget): () => void {
 // bubbling, composed event on the element whose parts moved, and geometry readers
 // listen for it instead of watching every DOM mutation. A thread pass, which asks a
 // widget that seats threads for its outlets again, follows the event and no resize
-// (annotations/anchor-controls.js), so such a widget says it after any change in the data it shows.
+// (records/thread/presentation.js), so such a widget says it after any change in the data it shows.
 export const LAYOUT = "lf-layout";
 /** Say `el`'s layout changed, as Leaf says for an element it drives. */
 export const layoutChanged = (el: Element) =>

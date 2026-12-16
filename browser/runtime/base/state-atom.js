@@ -106,14 +106,18 @@ export function invalidate(moved              ) {
  *  event's listeners as the node is built, so a listener for the same event added
  *  earlier runs before the invalidation moves. Code in such a listener reads the fact by
  *  calling its reading with `readAtom`, which asks the DOM, rather than through an atom
- *  that keeps a reading of it. */
+ *  that keeps a reading of it. With `own`, only an event dispatched at `target` itself
+ *  moves it, not one that bubbles to it from below. */
 export const eventInvalidation = (
   target             ,
   type        ,
+  own = false,
 )                    =>
   Atom.make((get) => {
     let moves = 0;
-    const moved = () => Atom.batch(() => get.setSelf(++moves));
+    const moved = (event       ) => {
+      if (!own || event.target === target) Atom.batch(() => get.setSelf(++moves));
+    };
     target.addEventListener(type, moved);
     get.addFinalizer(() => target.removeEventListener(type, moved));
     return moves;

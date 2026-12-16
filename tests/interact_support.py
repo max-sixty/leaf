@@ -1058,10 +1058,11 @@ def write_row(path, page):
             "row": {
                 "title": page.name,
                 "session_cwd": None,
+                "agent": "Agent",
                 "activity": activity,
-                "on_user": 0,
-                "on_user_names": [],
+                "on_user_items": [],
                 "threads": {"open": 0, "unread": 0},
+                "unread_threads": [],
             },
         },
     )

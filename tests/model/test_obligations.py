@@ -787,16 +787,15 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
 
 
 def test_a_pages_row_names_the_rows_on_me_holds():
-    """The row a page publishes, which Leaf's Claude Code band draws, carries the names
-    of On Me's rows beside its count, in On Me's order, as the panel's cards head
-    them: a widget's question by the name its group declares, and a question in a
-    thread by the thread's title, never by the Markdown it was asked in, and by none
-    while the thread has no title. A name goes whole, for the band to cut at its own
-    width."""
+    """The row a page publishes names a widget's On Me row by its group's prompt and
+    target, and a thread's by the thread's title (null while untitled) and thread id,
+    never by the Markdown it was asked in; names go whole for callers to cut at their
+    own width. Unread open threads travel beside them without message bodies."""
     asked = [
         {"kind": "comment", "id": "t", "author": "user", "text": "Why poll?"},
         {
             "kind": "reply",
+            "id": "r1",
             "author": "agent",
             "parent": "t",
             "responds": "t",
@@ -812,23 +811,79 @@ def test_a_pages_row_names_the_rows_on_me_holds():
         "agent": "Claude",
         "session": "s1",
     }
+    read_reply = {
+        "kind": "read",
+        "author": "user",
+        "messages": [{"message": "r1", "version": "r1"}],
+    }
+    resolved_thread = [
+        {"kind": "comment", "id": "t2", "author": "user", "text": "Done?"},
+        {
+            "kind": "reply",
+            "id": "r2",
+            "author": "agent",
+            "parent": "t2",
+            "responds": "t2",
+            "text": "Yes.",
+        },
+        {"kind": "resolve", "author": "user", "parent": "t2"},
+    ]
     plain = model.leaf_page("Questions", '<p id="intro">Context.</p>')
 
     def on_me(document, events):
         row = model.served_row(document, events)
-        return row["on_user"], row["on_user_names"]
+        return row["on_user_items"], row["unread_threads"]
 
-    assert on_me(page(context="route"), asked) == (2, ["Which route?"])
-    assert on_me(page(context="route"), [*asked, titled]) == (
-        2,
-        ["Which route?", "Poll interval"],
+    assert on_me(page(context="route"), asked) == (
+        [
+            {
+                "id": "widget:choice",
+                "kind": "widget",
+                "title": "Which route?",
+                "target": "route",
+                "thread": None,
+            },
+            {
+                "id": "message:r1",
+                "kind": "message",
+                "title": None,
+                "target": None,
+                "thread": "t",
+            },
+        ],
+        [{"id": "t", "title": None}],
     )
-    assert on_me(plain, []) == (0, [])
+    assert on_me(page(context="route"), [*asked, titled]) == (
+        [
+            {
+                "id": "widget:choice",
+                "kind": "widget",
+                "title": "Which route?",
+                "target": "route",
+                "thread": None,
+            },
+            {
+                "id": "message:r1",
+                "kind": "message",
+                "title": "Poll interval",
+                "target": None,
+                "thread": "t",
+            },
+        ],
+        [{"id": "t", "title": "Poll interval"}],
+    )
+    # Read and resolved threads stay out of unread_threads.
+    assert (
+        on_me(page(context="route"), [*asked, titled, read_reply, *resolved_thread])[1]
+        == []
+    )
+    assert on_me(plain, []) == ([], [])
     long = (
         "Which route should the nightly export take " + "past the archive " * 8 + "now?"
     )
     document = page(context="route").replace("Which route?", long)
-    assert on_me(document, []) == (1, [long])
+    items, unread = on_me(document, [])
+    assert ([item["title"] for item in items], unread) == ([long], [])
 
 
 FRAMED = model.leaf_page(

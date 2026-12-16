@@ -2935,6 +2935,37 @@ def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
     assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == alone["reading"]
 
 
+def test_admitted_event_nudges_row_publisher_immediately(page_dir, monkeypatch):
+    """Admitting a browser event wakes the serving page's RowPublisher immediately
+    instead of waiting for the next presence-cache tick."""
+    publish(page_dir)
+    monkeypatch.setattr(server_rows_model, "PRESENCE_CACHE_S", threading.TIMEOUT_MAX)
+    temporary = hosting_model.TemporaryPageServer(page_dir, token=TOKEN).start()
+    try:
+        publisher = server_rows_model.RowPublisher(page_dir, temporary.httpd.server_id)
+        temporary.httpd.on_admitted = publisher.nudge
+        threading.Thread(target=publisher.run, daemon=True).start()
+        wait_for(
+            lambda: rows_model.ROW.read(publisher.path),
+            lambda record: record is not None,
+            failure="RowPublisher never wrote its initial row",
+        )
+        status, raw = fetch(
+            f"{temporary.origin}/api/event",
+            data=json.dumps(
+                {"kind": "comment", "revision": 1, "text": "Flush now"}
+            ).encode(),
+        )
+        assert status == 200, raw
+        wait_for(
+            lambda: rows_model.ROW.read(publisher.path),
+            lambda record: record is not None and record["row"]["threads"]["open"] == 1,
+            failure="RowPublisher did not wake after admitted browser event",
+        )
+    finally:
+        temporary.close()
+
+
 def test_unchanged_presence_observation_is_shared_and_file_changes_refresh_it(
     page_dir, monkeypatch
 ):

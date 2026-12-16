@@ -40,10 +40,7 @@ import {
 import { threadReplyInput } from "./focus.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { orderChildren } from "../../dom/dom-children.js";
-import { growthIsSeen, whenNone } from "../../dom/geometry.js";
-import { onCurrentLocation } from "../../dom/focus.js";
-import { holdUserPlace } from "../../readings/user-place.js";
-import { watchReadingContinuity } from "../../base/reading-continuity.js";
+import { followPartArrivals, measureParts, watchHeldParts } from "./message-part.js";
 import {
   askedQuestion,
   drawingScopes,
@@ -62,10 +59,8 @@ import {
   READER,
   showHeld,
   shownIn,
-  threadChange,
   type NewsNotice,
   type ShownThread,
-  type ThreadChange,
 } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import type { SemanticDocument } from "../../state/semantic-application.js";
@@ -275,22 +270,6 @@ const partBox = (className: string) => {
   generatedElement(node);
   return node;
 };
-// Whether the news `change` of a thread would move what the reader sees of the parts it
-// draws of it, `parts`: a part standing where its growth is seen while the news joins
-// the thread or settles it, changes the part's own message or the fold over it, or
-// brings or takes a summary. A whole thread's card holds its own news.
-const partsMove = (parts: readonly RetainedPart[], change: ThreadChange) =>
-  parts.some(
-    (part) =>
-      part.kind !== "thread" &&
-      (change.news.appended ||
-        change.news.settled ||
-        (part.kind === "message" &&
-          (change.changed.has(part.messageKey) ||
-            change.folds.messages.includes(part.messageKey))) ||
-        Boolean(change.folds.summaries.length)) &&
-      growthIsSeen(part.node),
-  );
 export function createPrimaryReader(
   owner: Element,
   { held: heldBy }: PrimaryParts,
@@ -318,53 +297,29 @@ export function createPrimaryReader(
   // Each thread the reader holds, by its key, as the pass that last placed parts drew it,
   // held news and all, as its card or its parts show it.
   let shown = new Map<string, ShownThread>();
+  // The threads the last pass measured the parts of.
+  let measured: ReadonlySet<string> = new Set<string>();
   // Whether the reader draws the thread `key` whole, as its card, rather than as parts.
   const drawnWhole = (key: string) =>
     (destinations.get(key) ?? []).some((part) => part.kind === "thread");
   // The next pass, which measures the parts again.
   const again = () => void update().catch(() => {});
-  // While the parts hold news of a thread, they show it once the reader's growth would
-  // move nothing the user sees, or the reading breaks, as a hidden tab breaks it.
-  let watching: (() => void) | null = null;
-  const watch = (holding: boolean) => {
-    if (!holding) {
-      watching?.();
-      watching = null;
-    } else if (!watching) {
-      const unwatch = whenNone([owner], growthIsSeen, again);
-      const uninterrupt = watchReadingContinuity((continuous) => {
-        if (!continuous) again();
-      });
-      watching = () => {
-        unwatch();
-        uninterrupt();
-      };
-    }
-  };
-  // The thread the user is in among the reader's parts, and their arrivals at another: a
-  // move there shows what the thread holds, and a press there puts the user in it, so
-  // the reader measures its parts again. No reading brings that pass, so an arrival on a
-  // control in a part, as a press into its reply box, takes the hold a reading takes,
-  // which keeps that control where it stood (readings/user-place.js, `holdUserPlace`). An
-  // arrival on the part itself takes none: the hold would keep its reply box still, and
-  // so move what they arrived on up by the news. A card the reader draws hears its own.
-  let at: string | null = null;
-  const stopArrivals = onCurrentLocation((node, cause) => {
-    // A drop leaves them in the thread, for its owner to put them back in.
-    if (cause === "drop") return;
-    const part =
-      node &&
-      [...views.values()].find(
+  // While the parts hold news of a thread, the reader passes again once its growth
+  // would move nothing the user sees (message-part.ts, `watchHeldParts`).
+  const watch = watchHeldParts(owner, again);
+  // The user's arrivals in the reader's parts (message-part.ts, `followPartArrivals`),
+  // after which the reader passes again, no reading bringing that pass. A card the
+  // reader draws hears its own.
+  const stopArrivals = followPartArrivals(
+    (node) => {
+      const part = [...views.values()].find(
         (view) => view.kind !== "thread" && under(node, view.node),
       );
-    const key = part ? part.key : null;
-    const arrived = key !== null && key !== at;
-    at = key;
-    if (!part || !arrived || cause === "return" || !shown.get(part.key)?.held) return;
-    const keep = node === part.node ? () => {} : holdUserPlace();
-    if (cause !== "press") showHeld(part.key);
-    void update().then(keep, keep);
-  });
+      return part ? { box: part.node, key: part.key } : null;
+    },
+    (key) => Boolean(shown.get(key)?.held),
+    (_key, keep) => void update().then(keep, keep),
+  );
   // The reader stops drawing the parts of every thread it holds.
   const leave = () => {
     for (const key of shown.keys())
@@ -484,35 +439,38 @@ export function createPrimaryReader(
     // Each thread as the reader shows it, held news and all, which the presentation's
     // view is told too, so it lays out the turns the parts draw: as its card shows it,
     // where the reader draws it whole, else as the thread's places decide of what the
-    // reader measured of its parts, which it measures each pass, as it stands where it
-    // draws none.
+    // reader measured of its parts, which it measures each pass where its outlets offer
+    // a part of the thread or it draws one; as it stands where it draws none, so a
+    // reader drawing no parts, as the floating panel's draws none, measures nothing.
     const byKey = new Map<string, ShownThread>();
+    const offered = new Set(parts.map(({ thread }) => thread));
+    const measuring = new Set<string>();
     for (const thread of collection.threads) {
       // The thread's reading every place of it measures, so a reading as it was reads
       // as the same one (thread-card.ts, `threadReadingAtom`).
       const reading =
         registry.get(threadReadingAtom(threadKey(thread))) ??
         threadReading(thread, context.agent);
-      const places = placesAtom(reading.key);
-      const drawn = shownIn(registry.get(places), PARTS);
-      const change = drawn && threadChange(drawn, reading);
-      registry.set(places, {
-        _tag: "Measured",
-        place: PARTS,
+      if (!offered.has(reading.key) && !destinations.has(reading.key)) {
+        byKey.set(reading.key, plain(reading));
+        continue;
+      }
+      measuring.add(reading.key);
+      measureParts(
         by,
         reading,
-        against: drawn,
-        change,
-        measure: {
-          moves: Boolean(
-            change && partsMove(destinations.get(reading.key) ?? [], change),
-          ),
-          settlement: false,
-          inside: false,
-          folded: false,
-          kept: [],
-        },
-      });
+        (destinations.get(reading.key) ?? []).flatMap((part) =>
+          part.kind === "thread"
+            ? []
+            : [
+                {
+                  node: part.node,
+                  message: part.kind === "message" ? part.messageKey : null,
+                },
+              ],
+        ),
+      );
+      const places = placesAtom(reading.key);
       const place = drawnWhole(reading.key) ? READER : PARTS;
       byKey.set(reading.key, shownIn(registry.get(places), place) ?? plain(reading));
     }
@@ -585,6 +543,12 @@ export function createPrimaryReader(
     if (!active || current !== generation || abort.signal.aborted) return null;
     selected = nominations;
     shown = byKey;
+    // A thread the reader stops measuring leaves its parts place, as the reader's own
+    // leaving does (`leave`), so a hold the reader placed there goes with it.
+    for (const key of measured)
+      if (!measuring.has(key))
+        registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
+    measured = measuring;
     watch([...byKey].some(([key, thread]) => thread.held && !drawnWhole(key)));
     return {
       // Resolves once the reader has drawn, with the widgets of the messages it drew,

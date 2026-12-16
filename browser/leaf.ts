@@ -245,15 +245,7 @@ async function boot() {
     const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );
-    const {
-      version,
-      aim,
-      anchorControls,
-      pageGeometry,
-      designMode,
-      drawingPaint,
-      anchorTravel,
-    } = app;
+    const { version, aim, pageGeometry, designMode, drawingPaint, anchorTravel } = app;
     let chrome!: ReturnType<typeof app.mountChrome>;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
@@ -341,7 +333,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorControls.mount();
       pageGeometry.mount();
       items.mount();
       commandHints.mount();
@@ -581,7 +572,6 @@ async function boot() {
         await app.presentThread();
         await responseSurface.fabPositioned();
       }
-      anchorControls.publishVisualActions();
       responseSurface.updateFab();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }

@@ -25,7 +25,7 @@
    A user in a thread the pass moves, and the reply they write there, go on where it
    stands, as the reading of where threads are drawn moves them, not this pass
    (records/thread/destination.js, `carry`). */
-import { Atom, Cause, Effect } from "/vendor/effect-ui.js";
+import { Atom, Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { threadCollectionAtom } from "./state.js";
 import {
@@ -39,14 +39,15 @@ import { surfaceContext } from "./inline.js";
 import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { settlementsWith } from "../../readings/passages.js";
-import { alike, draftAnchor, draftsAtom } from "../drafts.js";
 import {
-  hearPlacements,
-  placeThreads,
-
-
-} from "./anchor-placement.js";
+  authoredScope,
+  pageDocument,
+  settlementsWith,
+} from "../../readings/passages.js";
+import { inChrome } from "../../base/ui-marks.js";
+import { LAYOUT } from "../../lib/widget-events.js";
+import { alike, draftAnchor, draftsAtom } from "../drafts.js";
+import { hearPlacements, placeThreads,                  } from "./anchor-placement.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
 
@@ -91,17 +92,12 @@ const NO_PARTS                       = Object.freeze([]);
 
 export function createThreadPresentation({
   surfaceView,
-  anchorControls,
   drawingPaint,
   pageGeometry,
   readDraft,
   read,
   onPrimaryChange,
 }
-
-
-
-
 
 
 
@@ -199,11 +195,31 @@ export function createThreadPresentation({
   // Placement places again the threads, or the comment box's anchor, a script's change
   // to the page moved, and tells which after the script; where an outlet is offered for
   // one of them, the outlets are drawn again.
-  const layer = hearPlacements("thread presentation", ({ threads, pending }) => {
-    const offered = readAtom(offeredAtom);
-    if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
-      void present();
-  });
+  // Authored content that says its layout changed (`lf-layout`) asks for a pass: its
+  // parts can move or be replaced without a publication, and a pass asks a widget that
+  // seats threads for its outlets again. That is the page, and a message's markup, whose
+  // authored document is its body (`authoredScope`) though it stands in the runtime's
+  // chrome. The chrome's own scaffolding holds no outlet, so a Threads card opening or
+  // closing asks for none.
+  const asksForPass = (event       ) => {
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (inChrome(target) && authoredScope(target) === pageDocument()) return;
+    void present();
+  };
+  const layer = Layer.mergeAll(
+    hearPlacements("thread presentation", ({ threads, pending }) => {
+      const offered = readAtom(offeredAtom);
+      if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
+        void present();
+    }),
+    Layer.effectDiscard(
+      Effect.acquireRelease(
+        Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
+        () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
+      ),
+    ),
+  );
 
   // Interruption from a superseding claim or disconnect aborts preparation and cancels
   // surface callbacks without touching the primary reader's live DOM; an actual failure
@@ -222,10 +238,8 @@ export function createThreadPresentation({
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = placeThreads({ threads, draft, saved });
-        if (anchors) anchorControls.render(anchors);
+        placeThreads({ threads, draft, saved });
         drawingPaint.paint();
-        return anchors;
       };
       placeTargets();
       const primaryCandidate = primary?.owner.isConnected
@@ -264,10 +278,6 @@ export function createThreadPresentation({
           abort.abort();
           if (Cause.hasInterruptsOnly(cause)) return;
           if (!current()) return;
-          // Placement and control preparation both read visual coordinates. A
-          // failure in either invalidates the proxies retained from the previous
-          // reading.
-          anchorControls.withholdVisualActions();
           read.abort();
           primary?.reader.cancel();
         }),

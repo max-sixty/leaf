@@ -485,10 +485,9 @@ def test_keyboard_can_take_a_range_while_the_preview_preserving_press_is_held(
                 "Keyboard during a range press",
                 """
 <lf-group id="ring-ask" label="Choose a ring"><h1 id="ring-ask-h">Choose a ring</h1>
-<lf-playground id="ring">
+<lf-playground id="ring" explore>
   <aside><label id="width">Width <input type="range" name="width" min="1" max="4" value="2" /></label></aside>
   <label>Candidate<input value="Focus treatment"></label>
-  <lf-playground-output>Width <output for="width"></output></lf-playground-output>
 </lf-playground></lf-group>
 """,
             )
@@ -501,7 +500,7 @@ def test_keyboard_can_take_a_range_while_the_preview_preserving_press_is_held(
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     expect(candidate).to_be_focused()
-    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
     expect(slider).to_be_focused()
     page.mouse.up()
     expect(slider).to_be_focused()

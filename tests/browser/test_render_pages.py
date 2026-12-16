@@ -1989,7 +1989,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
     </aside>
-    <div id="pg-z3" class="lift-3">Authored z-index 3</div>
+    <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>
 </lf-group>

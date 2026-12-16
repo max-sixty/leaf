@@ -258,7 +258,7 @@ lf-playground:not([controls="rail"]) {
     & > aside {
       position: sticky;
       top: var(--lf-playground-top);
-      z-index: 4;
+      z-index: 2;
       max-block-size: 50dvh;
       overflow-y: auto;
       --lf-head-inset: 0px;
@@ -338,7 +338,7 @@ lf-playground:not([controls="rail"]) {
       &:has(> aside) > footer.lf-playground-actions {
         position: sticky;
         top: var(--lf-playground-top);
-        z-index: 4;
+        z-index: 2;
         --lf-head-inset: 0px;
       }
     }
@@ -458,7 +458,7 @@ lf-playground[controls="rail"] {
     & > .lf-playground-rail {
       position: sticky;
       top: var(--lf-playground-top);
-      z-index: 4;
+      z-index: 2;
       max-block-size: 50dvh;
       --lf-head-inset: 0px;
       --lf-top: 0px;

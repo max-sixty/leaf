@@ -173,22 +173,23 @@ def _settle(node: dict, by_id: dict[str, dict]) -> list[dict]:
     beneath: list[dict] = []
     for child in node["steps"]:
         beneath.extend(_settle(child, by_id))
-    if node["item"] is None:
-        node.update(_heading_standing(beneath))
     kept = [child for child in node["steps"] if child["outcome"] != "dropped"]
     node["done"] = sum(child["outcome"] == "done" for child in kept)
     node["total"] = len(kept)
+    if node["item"] is None:
+        waiting = not node["steps"] or any(child["outcome"] is None for child in kept)
+        node.update(_heading_standing(beneath, waiting=waiting))
     own = by_id.get(node["item"]["id"]) if node["item"] else None
     return [*beneath, own] if own else beneath
 
 
-def _heading_standing(beneath: list[dict]) -> dict:
+def _heading_standing(beneath: list[dict], *, waiting: bool = False) -> dict:
     """A heading's standing from `beneath`, the records its steps name at any depth:
-    `waiting` when no steps stand beneath it yet, that of the open record `leading`
-    picks (with its `waiting_on` when `on_hold`), and once none is open, dropped where
-    every one was dropped, failed where one failed, and done otherwise."""
-    if not beneath:
-        return {**on("agent"), "waiting_on": None}
+    that of the open record `leading` picks (with its `waiting_on` when `on_hold`),
+    `waiting` on the agent when it has no steps yet or still holds an open empty
+    heading, and once none is open, dropped where every one was dropped (including
+    headings whose steps all named records no longer in the inventory), failed where
+    one failed, and done otherwise."""
     if lead := leading(beneath):
         return {
             **{key: lead[key] for key in _STANDING},
@@ -196,6 +197,8 @@ def _heading_standing(beneath: list[dict]) -> dict:
             if lead["state"] == "on_hold"
             else None,
         }
+    if waiting:
+        return {**on("agent"), "waiting_on": None}
     kept = [record for record in beneath if record["outcome"] != "dropped"]
     if not kept:
         return ended("dropped")

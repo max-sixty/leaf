@@ -506,6 +506,71 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     assert (goal["outcome"], goal["done"], goal["total"]) == ("failed", 1, 1)
 
 
+def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_waits(
+    task_log,
+):
+    """A heading with no steps stands waiting on the agent, while a heading whose
+    steps all name records no longer in the inventory reads dropped."""
+    append, log = task_log
+    gone = append("todo", subject={"kind": "page"}, title="Removed step")["id"]
+
+    def standing(steps, records=()):
+        append("plan", steps=steps)
+        reading = plans_model.plan_reading(log, set(), list(records))
+        assert reading is not None
+        [goal] = reading["steps"]
+        return (
+            goal["state"],
+            goal["outcome"],
+            goal["next_actor"],
+            goal["done"],
+            goal["total"],
+        )
+
+    assert standing([{"depth": 0, "title": "Later phase"}]) == (
+        "waiting",
+        None,
+        "agent",
+        0,
+        0,
+    )
+    assert standing([{"depth": 0, "title": "Ship it"}, {"depth": 1, "item": gone}]) == (
+        "done",
+        "dropped",
+        None,
+        0,
+        0,
+    )
+    assert standing(
+        [
+            {"depth": 0, "title": "Outer"},
+            {"depth": 1, "title": "Inner"},
+            {"depth": 2, "item": gone},
+        ]
+    ) == ("done", "dropped", None, 0, 0)
+    assert standing(
+        [
+            {"depth": 0, "title": "Mixed"},
+            {"depth": 1, "title": "Later"},
+            {"depth": 1, "item": gone},
+        ]
+    ) == ("waiting", None, "agent", 0, 1)
+    done_todo = append("todo", subject={"kind": "page"}, title="Done step")
+    append("task_status", item=done_todo["id"], state="done", detail="Finished")
+    assert standing(
+        [
+            {"depth": 0, "title": "Mixed"},
+            {"depth": 1, "item": done_todo["id"]},
+            {"depth": 1, "title": "Later"},
+        ],
+        [
+            record
+            for record in todos_model.TodoReading(log).todos
+            if record["id"] == done_todo["id"]
+        ],
+    ) == ("waiting", None, "agent", 1, 2)
+
+
 def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
     """An update the user handed over is an obligation on the agent's list, so a step
     naming its id is admitted and reads where that update stands."""

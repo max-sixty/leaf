@@ -34,11 +34,11 @@ from the host.
 All of that finds a Chromium. Where the browser that last showed the page is
 Firefox (`command.user_engine`), the check reads the page in Firefox instead, as
 installed: Playwright drives a stock Firefox over WebDriver BiDi through its
-`moz-firefox` channel, which looks at the platform's install path. A layout break
-only Firefox draws, such as a name broken inside itself beside a column of prose
-(#6096), passes every reading in Chrome. A host without Firefox reads the page in
-its Chromium, as above. Safari can't be driven this way: Playwright's WebKit is a
-build of its own, not the installed Safari.
+`moz-firefox` channel, which looks at the platform's install path, so layout or
+clipping breaks specific to Firefox are caught where the reader actually views the
+page. A host without Firefox reads the page in its Chromium, as above. Safari can't
+be driven this way: Playwright's WebKit is a build of its own, not the installed
+Safari.
 """
 
 import os

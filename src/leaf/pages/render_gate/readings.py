@@ -460,9 +460,8 @@ def swept_faults(samples) -> list[Finding]:
     """Sideways overflow, misplaced boxes and clipped content, clipped controls and
     covered words across the gate's geometry samples, with the widths each run spans
     and what it reads at the narrowest. Whether each fails the check is its code's
-    (`findings._TEXT`): a control cut off at 400px is as far out of reach as one cut
-    off at 540px, while a page that scrolls sideways or a box set past the column or
-    its frame leaves every word in reach, so the author decides them.
+    (`findings._TEXT`): a clipped control refuses the version at every width, while
+    the geometry and overlap readings report as advice for the author to judge.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
     the page loaded and again in the sweep (`version._render_version_attempt`). A fault any

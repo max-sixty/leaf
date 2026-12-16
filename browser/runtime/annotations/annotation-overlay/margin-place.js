@@ -249,8 +249,7 @@ export function decideCardTransition({
 
 
  )                 {
-  const closeLanding                    =
-    posture === "in-card" ? "target" : "none";
+  const closeLanding                    = posture === "in-card" ? "target" : "none";
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {

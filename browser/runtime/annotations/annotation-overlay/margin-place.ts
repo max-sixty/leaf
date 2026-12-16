@@ -249,8 +249,7 @@ export function decideCardTransition({
     options: { accompanies: boolean; forced: boolean },
   ) => { state: ControlState; changed: boolean };
 }): CardTransition {
-  const closeLanding: "none" | "target" =
-    posture === "in-card" ? "target" : "none";
+  const closeLanding: "none" | "target" = posture === "in-card" ? "target" : "none";
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {

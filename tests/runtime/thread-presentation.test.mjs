@@ -3,7 +3,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { mountSeat } from "./seated-threads.mjs";
 
-import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,

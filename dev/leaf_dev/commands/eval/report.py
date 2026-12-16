@@ -691,29 +691,20 @@ def quality_unavailable(sample: dict) -> str | None:
     }.get(sample["execution"])
 
 
-RUBRIC_ASSERTIONS = {"llm-rubric", "agent-rubric"}
-
-
 def is_rubric_assertion(result: dict) -> bool:
     """Whether a component result came from a text or screenshot rubric, positive or negated."""
-    assertion_type = result.get("assertion", {}).get("type") or ""
-    return assertion_type.removeprefix("not-") in RUBRIC_ASSERTIONS
+    return (result.get("assertion", {}).get("type") or "").endswith(
+        ("llm-rubric", "agent-rubric")
+    )
 
 
 def author_label(execution: dict) -> str:
-    """Describe who generated a sample: observed/requested model, fixed control, or judge calibration."""
+    """Describe who generated a sample: author model, fixed control, or judge calibration."""
     if execution["kind"] == "control":
         return "Fixed-answer control"
     if execution["kind"] == "judge":
-        judge = execution.get("judge") or {}
-        target = judge.get("model") or judge.get("harness") or "unknown judge"
-        return f"Judge calibration · {target}"
-    author = execution["author"]
-    observed = author.get("observed_model")
-    requested = author.get("requested_model")
-    if observed and requested and observed != requested:
-        return f"{observed} (requested {requested})"
-    return author["model"] or "Model unavailable in retained run"
+        return "Judge calibration"
+    return execution["author"]["model"] or "Model unavailable in retained run"
 
 
 def quality_results(sample: dict) -> list[dict]:
@@ -1484,7 +1475,6 @@ def output_links(sample: dict, phase: str) -> str:
     """A cited phase's saved page, its place in the browser, and what it is: its
     condition, author model and phase."""
     meta = sample["execution_metadata"]
-    author = meta["author"]
     saved = sample["diagnostics"].get("phases", {}).get(phase, {}).get("page")
     role = phase_label(sample, phase) if saved else "No saved page"
     provenance = " · ".join(
@@ -1492,11 +1482,7 @@ def output_links(sample: dict, phase: str) -> str:
             {"html": "Plain HTML", "leaf": "Leaf"}.get(
                 sample["diagnostics"].get("condition"), "Generated page"
             ),
-            (
-                f"{author['harness']} · model unavailable in retained run"
-                if author is not None and not author["model"]
-                else author_label(meta)
-            ),
+            author_label(meta),
             role,
         ]
     )

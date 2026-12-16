@@ -23,7 +23,7 @@ def call_api(prompt: str, options: dict, context: dict) -> dict:
     config, metadata = options["config"], context["test"]["metadata"]
     from leaf_dev.arms import MODELS
 
-    if config.get("harness") and config.get("model"):
+    if config["harness"]:
         MODELS[config["harness"]] = config["model"]
     os.environ["CLAUDE_CONFIG_DIR"] = config["claude_config_dir"]
     samples = Path(config["samples"])

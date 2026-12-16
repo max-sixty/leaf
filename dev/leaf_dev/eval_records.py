@@ -8,15 +8,15 @@ reads those, since they judge samples rather than being samples.
 
 The saved provider configuration owns the requested author model, harness, condition
 and viewport names, including when execution fails before producing diagnostics.
-When an executor records the actual answering model in `response.metadata.model` (as
-hosted `website_eval` does), `execution_metadata` keeps both `requested_model` and
-`observed_model` and attributes the sample to the observed model. Fixed-answer
-controls (`testCase.providerOutput`) and judge-only calibrations (`config.harness is
-None`, such as `reader_eval`) record `author: None` rather than attributing output to
-a model that never ran. A result's provider label joins that configuration;
-the provider id alone is shared by multiple arms and models. The saved test metadata
-owns the execution kind (`authoring`, `workflow`, `control`, or `judge`). A regraded
-result was authored by the result it replays,
+When an executor records the model it runs in `response.metadata.model` (as hosted
+`website_eval` does with `HOSTED_MODEL`), `execution_metadata` keeps both
+`requested_model` and `observed_model` and attributes the sample to the observed
+model. Fixed-answer controls (`testCase.providerOutput`) and judge-only calibrations
+(`config.harness is None`, such as `reader_eval`) record `author: None` rather than
+attributing output to a model that never ran. A result's provider label joins that
+configuration; the provider id alone is shared by multiple arms and models. The saved
+test metadata owns the execution kind (`authoring`, `workflow`, `control`, or
+`judge`). A regraded result was authored by the result it replays,
 so its identity and screenshots are read from that result's run. Actual capture
 dimensions remain in the result's diagnostics, and judge responses own their own
 model, so neither is inferred from the author.
@@ -59,16 +59,10 @@ def execution_metadata(result: dict, providers: list[dict]) -> dict:
     test_case = result["testCase"]
     test = test_case["metadata"]
     response_metadata = (result.get("response") or {}).get("metadata") or {}
-    fixed_control = (
-        "providerOutput" in test_case and test_case["providerOutput"] is not None
-    )
-    judge_only = config.get("harness") is None
-    if fixed_control:
-        kind = "control"
-        author = None
-    elif judge_only:
-        kind = "judge"
-        author = None
+    if test_case.get("providerOutput") is not None:
+        kind, author = "control", None
+    elif config.get("harness") is None:
+        kind, author = "judge", None
     else:
         kind = "authoring" if test.get("authoring") else "workflow"
         requested = config["model"]
@@ -82,14 +76,6 @@ def execution_metadata(result: dict, providers: list[dict]) -> dict:
     return {
         "kind": kind,
         "author": author,
-        "judge": (
-            {
-                "harness": config["judge_harness"],
-                "model": config.get("judge_model"),
-            }
-            if judge_only
-            else None
-        ),
         "harness": config["harness"] or config.get("judge_harness"),
         "requested_viewports": config.get("viewports", []),
         "condition": config.get("condition"),

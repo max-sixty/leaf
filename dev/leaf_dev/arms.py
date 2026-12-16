@@ -112,10 +112,9 @@ API_KEY_VARIABLES = (
 )
 
 
-def scrub_api_keys(env: dict[str, str], *extra: str) -> dict[str, str]:
-    """Return `env` without ambient API keys or any additional named variables."""
-    drop = {*API_KEY_VARIABLES, *extra}
-    return {key: value for key, value in env.items() if key not in drop}
+def scrub_api_keys(env: dict[str, str]) -> dict[str, str]:
+    """Return `env` without ambient provider API keys."""
+    return {key: value for key, value in env.items() if key not in API_KEY_VARIABLES}
 
 
 def run_directory(parent: Path) -> Path:

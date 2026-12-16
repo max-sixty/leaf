@@ -66,10 +66,10 @@ def execute_scenario(
                 CODEX_HOME=str(config),
                 XDG_STATE_HOME=str(state),
                 LEAF_SITE_ROOT=str(page),
-            ),
-            "UV_PROJECT_ENVIRONMENT",
-            "VIRTUAL_ENV",
+            )
         )
+        env.pop("UV_PROJECT_ENVIRONMENT", None)
+        env.pop("VIRTUAL_ENV", None)
         install_codex_plugin(codex_program(), payload, cwd=cwd, env=env)
         with (
             serving(payload, state, page) as url,

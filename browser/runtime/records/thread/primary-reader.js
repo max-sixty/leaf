@@ -75,9 +75,9 @@ import { turns } from "../../state/thread/model.js";
 
 
 
-// The places a primary reader draws its threads at: its parts, and the floating panel's
-// view (held-news.js).
-const OWN_PLACES = Object.freeze([READER, PANEL]);
+// The places a primary reader draws its threads at: its own layout, its message and
+// reply parts, and the floating panel's view (held-news.js).
+const OWN_PLACES = Object.freeze([READER, PANEL, PARTS]);
 
 /* A selected primary reader joins the required thread presentation. It draws complete
    conversations or retained fragments in the outlets its presentation's view draws and

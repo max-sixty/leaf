@@ -2155,7 +2155,6 @@ export function createMarginProjection({
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,
-    entryThread,
     pointedThread,
     inlineThreadView,
     keyboardRung,

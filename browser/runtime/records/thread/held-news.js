@@ -85,7 +85,8 @@
 
    - pressing its notice;
    - opening the thread: the floating panel's view opening it, or a package's reader
-     changing what it shows (primary-reader.js, `release`);
+     changing what it shows, which shows it in the places that reader draws
+     (primary-reader.js, `release`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, an obligation, a link, Tab, whatever route took them (focus.js,
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in

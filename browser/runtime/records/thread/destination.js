@@ -143,8 +143,7 @@ import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
-import { replyControlDestination, replyThreadKey } from "./replies.js";
-import { EditorSessions } from "../editor-sessions.js";
+import { replyControlDestination, replyIsEditing, replyThreadKey } from "./replies.js";
 import { drawn as drawnNode } from "../../dom/focus-targets.js";
 import { draftThread, threadNamed, threadStateAtom } from "./state.js";
 import {
@@ -965,38 +964,89 @@ export function createThreadDestinations({
     if (asked?.key === from) opening.set({ key: to, reader: asked.reader });
   };
 
-  // Where the user stands in the thread drawn, or a draw dropped them from in it: its
-  // reply box, the thread, or nowhere in it.
-  // A margin entry standing for the thread is the thread's, as the card it opens is.
-  const standingIn = ({ key, id }             )                            => {
-    const at = holdCurrentLocation()?.node ?? null;
-    if (!at) return null;
-    if (replyThreadKey(at) === key) return "reply";
-    return drawnThreadId(threadIn(at)) === id || preview?.standsFor(at) === id
-      ? "thread"
-      : null;
+  // Where the user stands on a thread, or stood in a place a draw took away
+  // (`holdCurrentLocation`): in its reply box, on Send among its controls, which names
+  // the reply even once a draw has taken it out of the box; on a drawing of it, or on a
+  // margin entry standing for it, which is the thread's as the card it opens is; or
+  // elsewhere, writing its reply (`replyIsEditing`).
+
+
+
+
+
+
+
+
+
+  const userOn = ({ id, key }                             )                => {
+    const node = holdCurrentLocation()?.node ?? null;
+    if (node && replyThreadKey(node) === key)
+      return { part: "reply", node, control: replyControlDestination(node) };
+    if (
+      node &&
+      (drawnThreadId(threadIn(node)) === id || preview?.standsFor(node) === id)
+    )
+      return { part: "thread", node };
+    return replyIsEditing(readAtom, key) ? { part: "writing" } : null;
   };
+  // A seat taking a thread draws it in a later task than the reading that gives it.
+  const seatDraws = (id        , part                  ) =>
+    Stream.runForEachWhile(
+      Atom.toStream(Atom.make((get) => surfaceFocusTarget(get, id, { part }) === null)),
+      (undrawn) => Effect.succeed(undrawn),
+    );
+  // The user lands in the page's drawing of the thread on the part they stood on: on the
+  // counterpart of the reply control (replies.js, `replyControlDestination`), else the
+  // box or the thread, brought into view where `shows`.
+  const landIn = (
+    id        ,
+    on          ,
+    shows         ,
+    intent                                     ,
+  ) =>
+    Effect.promise(() =>
+      arrive(
+        () => {
+          const part = threadFocusTarget(id, { part: on.part, page: true });
+          const thread =
+            on.part === "reply" && on.control && part
+              ? closestAcross(part, THREAD)
+              : null;
+          const at = (thread && on.part === "reply" && on.control?.(thread)) || part;
+          return (
+            at && {
+              where: at,
+              focus: at,
+              scroll: shows ? [{ at, block: "nearest"          }] : [],
+            }
+          );
+        },
+        { intent },
+      ),
+    );
   // Leaf moving the open thread into or out of the primary, or from the margin's card
   // into a seat, as a window crossing the card breakpoint, a thread reopened or a seat a
   // widget comes to draw does (the header), moves no one. The view the reading now puts
   // the thread in draws it: the primary by itself, the card at the place the margin
-  // gives it (`preview.open`), a seat as the thread pass draws it. A user who stood in
-  // the thread or on a margin entry standing for it, or whom a draw dropped from it,
-  // then lands on the same part there, its reply box with the editor's words, caret and
+  // gives it (`preview.open`), a seat once it draws it. A user who stood in the thread
+  // or on a margin entry standing for it, or whom a draw dropped from it, then lands on
+  // the same part there (`landIn`), its reply box with the editor's words, caret and
   // undo history (records/editor-sessions.js) or the thread, and every scroller stays
   // still, but for a seat taking the thread from a card, which comes into view; only
-  // then does the primary's view of a thread moved to the page go (`handedOn`). A route moves the thread itself, as it records a new
-  // opening, and lands the user there; this follows a reading that moves under the
-  // same opening, the latest move winning over one still waiting on its view.
+  // then does the primary's view of a thread moved to the page go (`handedOn`). A route
+  // moves the thread itself, as it records a new opening, and lands the user there; this
+  // follows a reading that moves under the same opening, the latest move winning over
+  // one still waiting on its view.
   const carry = (drawn             , from                   ) =>
     Effect.gen(function* () {
-      const part = standingIn(drawn);
+      const user = userOn(drawn);
+      const on = user && user.part !== "writing" ? user : null;
       const intent = retainUserIntent();
       if (drawn.at === "primary") {
-        if (part)
+        if (on)
           yield* Effect.promise(() =>
             route(drawn.id, {
-              part,
+              part: on.part,
               travel: false,
               scroll: false,
               intent,
@@ -1008,132 +1058,100 @@ export function createThreadDestinations({
       if (drawn.at === "card") {
         const opened = preview?.open(drawn.id, { origin: null, card: true });
         if (!opened || !(yield* Effect.promise(async () => opened.presented))) return;
-      } else if (drawn.at === "seat" && part) {
-        const undrawn = Atom.make(
-          (get) => surfaceFocusTarget(get, drawn.id, { part }) === null,
-        );
-        yield* Stream.runForEachWhile(Atom.toStream(undrawn), (still) =>
-          Effect.succeed(still),
-        );
-      }
+      } else if (on) yield* seatDraws(drawn.id, on.part);
       // A seat taking the thread from a card stands where the page puts it, which may
-      // be out of the window, as a line far down its diff, so the landing brings it
-      // into view; a move out of the primary moves no scroller.
+      // be out of the window, as a line far down its diff; a move out of the primary
+      // moves no scroller.
       const shows = drawn.at === "seat" && from === "card";
-      if (part) {
-        const landed = yield* Effect.promise(() =>
-          arrive(
-            () => {
-              const current = threadFocusTarget(drawn.id, { part, page: true });
-              return (
-                current && {
-                  where: current,
-                  focus: current,
-                  scroll: shows ? [{ at: current, block: "nearest" }] : [],
-                }
-              );
-            },
-            { intent },
-          ),
-        );
-        if (!landed) return;
-      }
+      if (on && !(yield* landIn(drawn.id, on, shows, intent))) return;
       handOn();
       // The seat holds the thread from here, as a route into one leaves it (`seatTakes`).
       if (drawn.at === "seat") release(drawn.key);
     });
-  // A thread a seat takes or lets go of that the opening doesn't name, as one a route put
-  // in a seat (`seatTakes`) or one standing for itself in the margin, and the user in it:
-  // on its reply box or Send, on a drawing of it or on a margin entry standing for it, or
-  // writing its reply elsewhere, read as the seat moves it (`userOn`). They go on with it
-  // where the page now draws it, as a route there without travel takes them (the
-  // header): in its reply box, on the same control there, with the editor's words, caret
-  // and undo history (records/editor-sessions.js; focus.js, `replyDestination`); on the
-  // thread, where a seat that takes it stands, brought into view; and a reply they were
-  // writing elsewhere goes on in the box where the thread stands, which takes no focus.
-  // A seat taking the thread waits for the seat to draw it. A travel to the thread lands
-  // the user itself (`travellingTo`), and a user who has gone on to another drawn node
-  // since stays there.
-
-
-
-
-
-
-
-
+  // A seat taking or letting go of a thread `carry` isn't moving, as one a route put in
+  // a seat (`seatTakes`), one standing for itself in the margin, or the open thread a
+  // seat draws beside the primary's view of it, moves a user who stood on it anywhere
+  // but in a view still drawing it: one the draw took from their place in it, or one on
+  // a margin entry standing for it. They go on with it as a route there without travel
+  // takes them (the header): into the seat that takes it, once it draws it, brought into view
+  // (`landIn`), or else where the thread stands now or the user's choice puts it, the
+  // card or the primary, on the same part, with the editor's words, caret and undo
+  // history (focus.js, `replyDestination`). A reply the user was writing elsewhere goes
+  // on in the box of the view a seat's letting go opens, which takes no focus. A travel
+  // to the thread lands the user itself (`travellingTo`), and a user who has gone on to
+  // another drawn node since stays there.
 
   const sameSeat = (a                       , b                       ) =>
     a?.outlet === b?.outlet && a?.datum === b?.datum;
-  const userOn = (
-    thread              ,
-    engaged                              ,
-  )                => {
-    const node = holdCurrentLocation()?.node ?? null;
-    if (node) {
-      const control = replyControlDestination(node);
-      if (control && replyThreadKey(node) === thread.key)
-        return { part: "reply", node, control };
-      if (
-        drawnThreadId(threadIn(node)) === thread.id ||
-        preview?.standsFor(node) === thread.id
-      )
-        return { part: "thread", node };
-    }
-    return engaged(replyContext(thread.key)) ? { part: "writing" } : null;
-  };
-  const goOn = (thread              , on        , seated         ) =>
+
+  const goOn = (thread              , on        , seated         )       =>
     Effect.gen(function* () {
-      const intent = retainUserIntent("node" in on ? { source: on.node } : undefined);
-      if (seated) {
-        const undrawn = Atom.make(
-          (get) => surfaceFocusTarget(get, thread.id, { part: "thread" }) === null,
-        );
-        yield* Stream.runForEachWhile(Atom.toStream(undrawn), (still) =>
-          Effect.succeed(still),
-        );
-      }
       if (on.part === "writing") {
-        if (!seated)
-          yield* Effect.promise(() =>
-            route(thread.id, {
-              part: "reply",
-              focus: false,
-              travel: false,
-              scroll: false,
-              intent,
-            }),
-          );
+        yield* Effect.promise(() =>
+          route(thread.id, {
+            part: "reply",
+            focus: false,
+            travel: false,
+            scroll: false,
+          }),
+        );
         return;
       }
+      const intent = retainUserIntent({ source: on.node });
       if (travellingTo(thread.id)) return;
       const at = focused(readAtom);
       if (at && at !== document.body && at !== on.node && drawnNode(at)) return;
-      if (on.part === "reply")
+      if (seated) {
+        yield* seatDraws(thread.id, on.part);
+        yield* landIn(thread.id, on, true, intent);
+      } else if (on.part === "reply")
         yield* Effect.promise(() =>
           replyDestination(
             thread.id,
-            (id, options) => openPageThread(id, { ...options, travel: false }),
+            (id, options) =>
+              openPageThread(id, { ...options, travel: false, reader: "standing" }),
             intent,
-            { destination: on.control },
+            on.control ? { destination: on.control } : {},
           ),
         );
       else
         yield* Effect.promise(() =>
-          route(thread.id, {
+          openPageThread(thread.id, {
             part: "thread",
-            reader: "page",
+            reader: "standing",
             travel: false,
-            scroll: seated,
+            scroll: false,
             intent,
           }),
         );
     });
+  // Of the threads whose seats changed, the one the user stood on goes on first; a reply written elsewhere goes on only where no such user
+  // does, and needs nothing where a seat takes its thread, which draws its box.
+  const seatWork = (was       , now       , carried               )              => {
+    const threads = readAtom(threadStateAtom);
+    let writing              = null;
+    for (const id of new Set([...was.keys(), ...now.keys()])) {
+      if (sameSeat(was.get(id), now.get(id))) continue;
+      const thread = threadNamed(id, threads);
+      if (!thread || thread.key === carried) continue;
+      const on = userOn(thread);
+      const seated = now.has(id);
+      if (on?.part === "writing") {
+        if (!seated) writing ??= goOn(thread, on, seated);
+      } else if (
+        on &&
+        !(on.node.isConnected && drawnThreadId(threadIn(on.node)) === thread.id)
+      )
+        return goOn(thread, on, seated);
+    }
+    return writing;
+  };
 
   // The opening, where it is drawn, and the threads seats draw. A change of where the
   // open thread is drawn under the same opening, into or out of the primary or into a
   // seat, is a move Leaf makes (`leafMove`), which `carry` follows; a seat taking or
-  // letting go of a thread the opening doesn't name is followed by `goOn`.
+  // letting go of another thread, or of the open thread beside where it is drawn, is
+  // followed by `seatWork`.
 
 
 
@@ -1156,36 +1174,34 @@ export function createThreadDestinations({
     (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
       ? { drawn, from: before.drawn.at }
       : null;
-  // The work a change of the reading asks for: a move Leaf makes of the open thread, or
-  // the user going on with a thread a seat took or let go of; none for a change of the
-  // opening, which ends the work under way; and nothing at all, leaving that work be,
-  // for seats moving no thread the user is on.
-  const workFor = (
-    [before, now]                                            ,
-    engaged                              ,
-  )                                                               => {
+  // The work a change of the reading asks for: a move Leaf makes of the open thread and
+  // the user going on with a thread a seat took or let go of, which one change can bring
+  // together; none for a change of the opening, which ends the work under way; and
+  // nothing at all, leaving that work be, for seats moving no thread the user is on.
+  const workFor = ([before, now]
+
+
+   )              => {
     if (Option.isNone(before)) return null;
     const was = before.value;
-    if (was.asked !== now.asked || was.drawn !== now.drawn) {
-      const move = leafMove(was, now);
-      return move ? carry(move.drawn, move.from) : Effect.void;
-    }
-    const threads = readAtom(threadStateAtom);
-    for (const id of new Set([...was.seats.keys(), ...now.seats.keys()])) {
-      if (sameSeat(was.seats.get(id), now.seats.get(id))) continue;
-      const thread = threadNamed(id, threads);
-      if (!thread || thread.key === now.asked?.key) continue;
-      const on = userOn(thread, engaged);
-      if (on) return goOn(thread, on, now.seats.has(id));
-    }
-    return null;
+    const move = leafMove(was, now);
+    const seats =
+      was.asked === now.asked
+        ? seatWork(was.seats, now.seats, move?.drawn.key ?? null)
+        : null;
+    if (was.asked === now.asked && was.drawn === now.drawn && !seats) return null;
+    return Effect.all(
+      [move ? carry(move.drawn, move.from) : Effect.void, seats ?? Effect.void],
+      {
+        concurrency: "unbounded",
+        discard: true,
+      },
+    );
   };
   const layer = Layer.effectDiscard(
     Atom.toStream(readingAtom).pipe(
       Stream.zipWithPrevious,
-      Stream.map((change) =>
-        workFor(change, (context) => getService(EditorSessions).engaged(context)),
-      ),
+      Stream.map(workFor),
       Stream.filter((work) => work !== null),
       // Every change of the opening ends work still waiting on its view, and so does
       // the user going on with another thread.

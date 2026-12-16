@@ -5,11 +5,10 @@
    presents the reply's editing session while it stands (records/editor-sessions.js), so
    a thread moving from one surface to another, diff seat, margin card or floating
    panel, carries its caret, undo history and dictation from the box that goes to the
-   one that comes. A surface its thread leaves outside a thread pass, as a seat a widget
-   stops drawing, releases its box (`releases`), so the next pass continues the reply
-   where the thread now stands (records/thread/presentation.js), and puts back there a
-   user who was writing in it. A surface put away, as a closed margin card's is, waits
-   for the next surface on its thread instead.
+   one that comes. A seat a widget stops drawing releases its box (`releases`), and the
+   reply goes on where the thread now stands, a user who was writing in it with it
+   (records/thread/destination.js, `seatWork`). A surface put away, as a closed margin
+   card's is, waits for the next surface on its thread instead.
 
    A reply send draws its turn in the gesture that makes it. Its provisional result
    masks the words while the user's writing there still owes a refusal; acceptance ends
@@ -38,9 +37,9 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
-import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
 import { isReply, loadDraft, replyContext, threadDraft } from "../drafts.js";
-import { threadCollectionAtom } from "./state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 import { type AtomRead, readAtom } from "../../base/state-atom.js";
@@ -158,30 +157,18 @@ export const standsOnPage = (
 
 // A reply whose thread leaves the log, as one a withdrawal takes back, ends with it: the
 // writing in it ends and its dictation stops, since no box will show it again.
-const sameMembers = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((context, at) => context === b[at]);
 const goneReplies = Atom.make((get) => {
-  const standing = new Set(
-    get(threadCollectionAtom).threads.map((thread) => replyContext(threadKey(thread))),
-  );
-  return [...get(engagedAtom)].filter(
-    (context) => isReply(context) && !standing.has(context),
-  );
-}).pipe(Atom.withEquality(sameMembers));
+  const threads = get(threadStateAtom);
+  return [...get(engagedAtom)].filter((context) => {
+    const draft = threadDraft(context);
+    return draft?.part === "reply" && threadNamed(draft.name, threads) === null;
+  });
+}).pipe(Atom.withEquality(Equal.equals));
 export const endGoneReplies = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    yield* AtomRegistry.toStream(registry, goneReplies).pipe(
-      Stream.runForEach((contexts) =>
-        Effect.sync(() => {
-          const sessions = getService(EditorSessions);
-          for (const context of contexts) {
-            sessions.end(context);
-            sessions.cancelDictation(context);
-          }
-        }),
-      ),
-      Effect.forkScoped,
-    );
-  }),
+  Atom.toStream(goneReplies).pipe(
+    Stream.runForEach((contexts) =>
+      Effect.sync(() => contexts.forEach(dismissContext)),
+    ),
+    Effect.forkScoped,
+  ),
 );

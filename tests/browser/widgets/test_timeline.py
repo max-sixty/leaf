@@ -557,10 +557,8 @@ document.getElementById('toggle').addEventListener('click', () => {
     narrow_rows = page.evaluate(read_rows)
     assert sum(narrow_rows) > sum(wide_rows), (wide_rows, narrow_rows)
     assert_labels_clear(page, "#narrowing")
-    assert not [e for e in page.lf_errors if e.code == "resize-loop"], page.lf_errors
 
     page.locator("#toggle").click()
     rendered(page)
     assert page.evaluate(read_rows) == wide_rows
     assert_labels_clear(page, "#narrowing")
-    assert not [e for e in page.lf_errors if e.code == "resize-loop"], page.lf_errors

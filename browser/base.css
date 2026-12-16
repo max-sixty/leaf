@@ -178,13 +178,13 @@
   inherits: false;
 }
 /* What a mark drawn on a box is drawn with (element-marks.css): its gap, band, ink, the
- * room it reaches past the box, its reach over a list marker and the aim's veil. None
- * inherits, so a box inside a marked one is marked only as it is itself, and marking a
- * box restyles that box alone: an inherited veil would restyle every element of a long
- * text document each time ⌥ aimed at it. The gap is a length so a box's edge stated as
- * `0` reaches the brackets' `calc` as `0px` (untyped, a unitless `0` invalidates the
- * clip polygon). The room is a length too, so scripts read it in pixels
- * (dom/geometry.js, `markedBox`). */
+ * room it keeps past the box and the edge its band ends at, its reach over a list
+ * marker and the aim's veil. None inherits, so a box inside a marked one is marked only
+ * as it is itself, and marking a box restyles that box alone: an inherited veil would
+ * restyle every element of a long text document each time ⌥ aimed at it. The gap is a
+ * length so a box's edge stated as `0` reaches the brackets' `calc` as `0px` (untyped,
+ * a unitless `0` invalidates the clip polygon). The room is a length too, so scripts
+ * read it in pixels (dom/geometry.js, `markedBox`). */
 @property --lf-band-gap {
   syntax: "<length>";
   inherits: false;
@@ -199,6 +199,11 @@
   inherits: false;
 }
 @property --lf-band-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --lf-band-edge {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;

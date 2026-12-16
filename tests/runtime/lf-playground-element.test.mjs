@@ -295,7 +295,11 @@ test("the author's nodes stay direct children of the playground and keep their n
     const candidate = pg.host.querySelector("#candidate");
     const aside = pg.host.querySelector("aside");
     assert.equal(candidate?.parentElement, pg.host);
-    assert.equal(aside?.parentElement, pg.host);
+    assert.equal(
+      aside?.parentElement?.classList.contains("lf-playground-controls"),
+      true,
+    );
+    assert.equal(aside?.parentElement?.parentElement, pg.host);
     assert.equal(pg.host.querySelector(".lf-playground-split"), null);
     assert.equal(pg.host.querySelector(".lf-playground-stage"), null);
     assert.equal(named(readAtom, candidate), "A quiet card");
@@ -468,7 +472,10 @@ test("direct <form method=dialog> stays unwrapped and sets playground field attr
     const aside = pg.host.querySelector("#tl-aside");
     const stage = pg.host.querySelector("#tl-stage");
     assert.equal(form?.parentElement, pg.host);
-    assert.equal(aside?.parentElement, pg.host);
+    assert.equal(
+      aside?.parentElement?.classList.contains("lf-playground-controls"),
+      true,
+    );
     assert.equal(stage?.parentElement, pg.host);
     assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "a");
     assert.deepEqual(pg.probe().values, { tone: "calm" });

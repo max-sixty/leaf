@@ -1967,6 +1967,24 @@ def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(
         "barWhole": True,
     }
 
+    # At 720px wide in `.layout-column`, `main` crosses `43.5rem` (696px) while the
+    # padded playground sits below it (672px); host and children must still query the
+    # same container so `.lf-playground-rail` never collapses to its contained 0px width.
+    resized(page, 720, 720)
+    narrow = page.locator("#tall-rail").evaluate("""pg => {
+      const rail = pg.querySelector(':scope > .lf-playground-rail');
+      const railRect = rail.getBoundingClientRect();
+      const children = [...rail.children].map(el => el.getBoundingClientRect());
+      return {
+        railWidth: Math.round(railRect.width),
+        clippedRight: children.some(r => r.right > railRect.right + 1),
+        overflows: rail.scrollWidth > rail.clientWidth + 1,
+      };
+    }""")
+    assert narrow["railWidth"] >= 200
+    assert narrow["clippedRight"] is False
+    assert narrow["overflows"] is False
+
 
 def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, serve):
     """A quotation takes no input and sends nothing: its fields show the values

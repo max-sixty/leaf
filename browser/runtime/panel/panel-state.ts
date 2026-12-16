@@ -63,7 +63,15 @@ export interface PanelUiState {
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
   readonly copyRefused: boolean;
-  readonly threadsSettle: { readonly gen: number; readonly keys: readonly string[] };
+  // The threads Threads' notice settled into the list (`keys`), counted by `gen`, and
+  // whether the press carried the user into the list (`carried`, under a coarse pointer
+  // or not), which lands them on the first row it named (panel-view.js, `Joined`).
+  readonly threadsSettle: {
+    readonly gen: number;
+    readonly keys: readonly string[];
+    readonly carried: boolean;
+    readonly coarse: boolean;
+  };
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
   readonly entry: PanelEntry | null;
@@ -72,12 +80,22 @@ export interface PanelUiState {
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
- *  that the user stood in as they left it. */
+ *  that the user stood in as they left it. A way back (`back`) returns them to the row
+ *  they stood on in the list (`row`), else the one leading to the view they left
+ *  (`left`, by its route's key), else to the list, or to the leaf where they left a
+ *  reply for nothing else (`leaf`). */
 export type PanelEntry = Readonly<{
   at: string;
   press: boolean;
   coarse: boolean;
   stood: string | null;
+  back: Readonly<{
+    row: string | null;
+    left: string | null;
+    leaf: boolean;
+    rowTop: number | null;
+    scroll: number | null;
+  }> | null;
 }>;
 /** What the act entering a list knows of it (`PanelEntry`), which the store stamps with
  *  the list it shows. */
@@ -90,7 +108,7 @@ export type PanelAction =
       readonly replace?: boolean;
       readonly entry?: PanelEntering;
     }
-  | { readonly _tag: "Back" }
+  | { readonly _tag: "Back"; readonly entry?: PanelEntering }
   | { readonly _tag: "Close" }
   | { readonly _tag: "ClearRow" }
   | { readonly _tag: "SetRest"; readonly rest: string }
@@ -110,6 +128,8 @@ export type PanelAction =
       readonly _tag: "SettleThreads";
       readonly keys: readonly string[];
       readonly unfoldResolved?: boolean;
+      readonly carried?: boolean;
+      readonly coarse?: boolean;
     }
   | { readonly _tag: "OfferUnread"; readonly opening: string }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
@@ -137,7 +157,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   left: null,
   openItem: null,
   copyRefused: false,
-  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
+  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS, carried: false, coarse: false }),
   entry: null,
 });
 
@@ -182,7 +202,7 @@ function withTrail(
   const openItem = keyChanged ? null : state.openItem;
   const threadsSettle =
     keyChanged && state.threadsSettle.keys.length
-      ? { gen: state.threadsSettle.gen, keys: EMPTY_KEYS }
+      ? { ...state.threadsSettle, keys: EMPTY_KEYS }
       : state.threadsSettle;
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
@@ -243,6 +263,7 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       return withTrail(
         state,
         state.trail.length === 1 ? EMPTY_TRAIL : state.trail.slice(0, -1),
+        action.entry ? { entry: action.entry } : {},
       );
     case "Close":
       return withTrail(state, EMPTY_TRAIL, {
@@ -314,7 +335,12 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       return {
         ...state,
         unfolded,
-        threadsSettle: { gen: state.threadsSettle.gen + 1, keys: action.keys },
+        threadsSettle: {
+          gen: state.threadsSettle.gen + 1,
+          keys: action.keys,
+          carried: Boolean(action.carried),
+          coarse: Boolean(action.coarse),
+        },
       };
     }
     case "OfferUnread":

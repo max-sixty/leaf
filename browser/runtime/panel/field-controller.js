@@ -751,7 +751,7 @@ export function createFieldController({
       () => {
         const top = getTop();
         if (top && top.thread !== started) return;
-        focusPageField(document.documentElement);
+        focusPageField();
       },
     );
     if (!handle) return;

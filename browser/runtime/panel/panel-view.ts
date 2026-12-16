@@ -45,10 +45,16 @@ import {
   Schema,
   Scope,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { Context } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import { keepFieldKeys } from "../base/field-keys.js";
+import { moveScrollerBy } from "../dom/scrolling.js";
+import { overlaps } from "../lib/rect.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
+import { contentTop } from "./box-motion-controller.js";
 import {
   focusDestination,
   focused,
@@ -249,6 +255,10 @@ const PanelStageProps = Schema.Struct({
   rises: Schema.Boolean,
   landingGen: Schema.optional(Schema.Number),
   landingKeys: Schema.optional(Schema.Array(Schema.String)),
+  // Whether the press settling them carried the user into the list, under a coarse
+  // pointer or not (`Joined`).
+  landingCarried: Schema.optional(Schema.Boolean),
+  landingCoarse: Schema.optional(Schema.Boolean),
   // How the user entered the list the stage shows (panel-state.js, `PanelEntry`), which
   // the view lands them in as it draws it (`Entered`).
   entry: Schema.NullOr(
@@ -257,6 +267,15 @@ const PanelStageProps = Schema.Struct({
       press: Schema.Boolean,
       coarse: Schema.Boolean,
       stood: Schema.NullOr(Schema.String),
+      back: Schema.NullOr(
+        Schema.Struct({
+          row: Schema.NullOr(Schema.String),
+          left: Schema.NullOr(Schema.String),
+          leaf: Schema.Boolean,
+          rowTop: Schema.NullOr(Schema.Number),
+          scroll: Schema.NullOr(Schema.Number),
+        }),
+      ),
     }),
   ),
   body: PanelStageBody,
@@ -464,6 +483,32 @@ const FloatingPanelModel = Schema.Struct({
 });
 type FloatingPanelModel = typeof FloatingPanelModel.Type;
 
+/** What happened outside the panel's view that lands the user in it, as the panel
+ *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
+ *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
+ *  history names, as the user left it (`PutAway`); a search opened in the panel's
+ *  search field, the page's or a list's (`SearchOpened`); On's open card folded back to
+ *  its line (`ItemFolded`); a promise's to-do opened in On <agent> (`TodoShown`). */
+export const PanelAct = UiSchema.TaggedEnum({
+  PageFieldAsked: {},
+  PutAway: {
+    row: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+    rowTop: Schema.NullOr(Schema.Number),
+    scroll: Schema.NullOr(Schema.Number),
+    coarse: Schema.Boolean,
+  },
+  SearchOpened: {},
+  ItemFolded: { key: Schema.String },
+  TodoShown: { key: Schema.String, press: Schema.Boolean },
+});
+export type PanelAct = typeof PanelAct.Type;
+/** Where the panel tells its view what happened outside it (`PanelAct`): each listener
+ *  hears every act from when it starts until it ends, and none before. */
+export class PanelActs extends Context.Service<
+  PanelActs,
+  Readonly<{ hear: (listener: (act: PanelAct) => void) => () => void }>
+>()("leaf/FloatingPanel.acts") {}
 const FloatingPanelMessage = UiSchema.TaggedEnum({
   Emit: { event: FloatingPanelEvents },
   UpdatedQuery: { value: Schema.String },
@@ -486,6 +531,10 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   OfferedUnread: {},
   // The stage shows a list the user entered (`PanelStageProps.entry`).
   Entered: {},
+  // Threads settled the rows its notice named (`PanelStageProps.landingGen`).
+  Joined: {},
+  // Something outside the view happened that lands the user in it (`PanelActs`).
+  Acted: { act: PanelAct },
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -1636,6 +1685,137 @@ const threadStop = (stage: PanelStageProps, key: string): string | null => {
   return null;
 };
 
+// The view hears the acts while it stands; one no panel tells hears none.
+const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
+  Stream.unwrap(
+    Effect.map(Effect.serviceOption(PanelActs), (told) =>
+      Option.match(told, {
+        onNone: () => Stream.empty,
+        onSome: (acts) =>
+      Stream.callback<FloatingPanelMessage>((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() =>
+            acts.hear((act) =>
+              Queue.offerUnsafe(queue, FloatingPanelMessage.Acted({ act })),
+            ),
+          ),
+          (stop) => Effect.sync(stop),
+        ),
+      ),
+      }),
+    ),
+  ),
+);
+
+// The stop standing for the row `key` names in the list the stage shows: the stop
+// itself, or the On card or line of the item it names.
+const rowStop = (stage: PanelStageProps, stops: readonly string[], key: string) =>
+  stops.includes(key)
+    ? key
+    : stage.body.kind === "queue"
+      ? (stops.find((stop) => stop === `card:${key}` || stop === `line:${key}`) ?? null)
+      : null;
+
+// The way back returns the user to the list as they left it (`PanelEntry.back`): on the
+// row they stood on, the list scrolled so that row stands where it stood, as far as the
+// list's ends allow, so a row news moved stays in sight; without that row, the list
+// scrolled as far as they left it and the user on the row leading to the view they come
+// back from, brought into view where none of it shows; without either, on the list
+// itself, or on the leaf where they left a reply for nothing else. A list search returns
+// them to its field, or to the list under a coarse pointer. They land as returning, as
+// readers of the user's place tell apart (dom/focus.js, `focusDestination`).
+const ReturnTo = Command.make(
+  "FloatingPanel.returnTo",
+  {
+    args: {
+      to: Schema.String,
+      stood: Schema.NullOr(Schema.String),
+      rowTop: Schema.NullOr(Schema.Number),
+      scroll: Schema.NullOr(Schema.Number),
+    },
+  },
+  ({ to, stood, rowTop, scroll }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const found = <N extends Element>(ref: Renderer.Ref<N>) =>
+        Effect.map(refs.lookup(ref), Option.getOrNull);
+      const view = yield* found(ViewRef);
+      const row =
+        to === "search" || to === "view" || to === "leaf" || to === ""
+          ? null
+          : yield* found(PanelRowAnyRef.at(to));
+      const at =
+        to === "search"
+          ? yield* found(SearchRef)
+          : to === "view"
+            ? view
+            : to === "leaf"
+              ? yield* found(LeafRef)
+              : row;
+      if (at) focusDestination(at, "return");
+      if (!view) return Component.noop;
+      const stoodRow = stood === null ? null : yield* found(PanelRowAnyRef.at(stood));
+      const moved =
+        stoodRow?.isConnected && rowTop !== null
+          ? contentTop(stoodRow, view) - rowTop
+          : 0;
+      if (scroll !== null) moveScrollerBy(view, scroll + moved - view.scrollTop);
+      if (
+        row &&
+        row !== stoodRow &&
+        row.isConnected &&
+        !overlaps(row.getBoundingClientRect(), view.getBoundingClientRect())
+      )
+        scrollIntoView(row, { block: "nearest", within: view, kept: true });
+      return Component.noop;
+    }),
+);
+
+// The page's field, where the panel's field stands for the page.
+const LandInPageField = Command.make("FloatingPanel.landInPageField", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const editors = Option.getOrNull(yield* refs.lookup(EditorsRef));
+    const input = editors?.querySelector(`.lf-fp-box ${TEXT_FIELD}`) ?? null;
+    if (input) focusDestination(input, "move");
+    return Component.noop;
+  }),
+);
+// The line of On's item `key` folded back from its card, where the user is handed back,
+// as returning (dom/focus.js, `focusDestination`).
+const LandOnLine = Command.make(
+  "FloatingPanel.landOnLine",
+  { args: { key: Schema.String } },
+  ({ key }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const line = Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(`line:${key}`)));
+      if (line) focusDestination(line, "return");
+      return Component.noop;
+    }),
+);
+
+const returned = (
+  stage: PanelStageProps,
+  searchMode: string,
+  entry: Pick<NonNullable<PanelStageProps["entry"]>, "coarse" | "stood">,
+  back: NonNullable<NonNullable<PanelStageProps["entry"]>["back"]>,
+) => {
+  const { stops } = panelWalkModel(stage, searchMode);
+  const stood = back.row === null ? null : rowStop(stage, stops, back.row);
+  const leading =
+    stood ??
+    (back.left !== null ? rowStop(stage, stops, back.left) : null) ??
+    (entry.stood !== null ? threadStop(stage, entry.stood) : null);
+  const to = isListSearch(searchMode)
+    ? entry.coarse
+      ? "view"
+      : "search"
+    : (leading ??
+      (back.left !== null || back.row !== null ? "view" : back.leaf ? "leaf" : ""));
+  return ReturnTo.make({ to, stood, rowTop: back.rowTop, scroll: back.scroll });
+};
+
 // Where a list the user entered lands them (`PanelStageProps.entry`), and the row it
 // brings into view: a list search on its field, or under a coarse pointer, which
 // reads before the keyboard rises, on the list itself; else on the row of the thread
@@ -1673,14 +1853,81 @@ export const FloatingPanelView = Html.component({
   },
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
+  subscriptions: () => [HearActs],
   // A list the user entered lands them as the draw that shows it commits (`entered`).
   onPropsChange: (props, previous) =>
     props.stage?.entry && !Equal.equals(props.stage.entry, previous.stage?.entry)
       ? FloatingPanelMessage.Entered()
-      : undefined,
+      : props.stage?.landingKeys?.length &&
+          props.stage.landingGen !== previous.stage?.landingGen
+        ? FloatingPanelMessage.Joined()
+        : undefined,
   update: {
+    // What happened outside the view lands the user where it says (`PanelAct`).
+    Acted: ($, { act }) => {
+      const { stage, searchMode } = $.props;
+      switch (act._tag) {
+        case "PageFieldAsked":
+          return stage?.route === "thread" || searchMode
+            ? $.model
+            : $.run(LandInPageField.make({}));
+        case "SearchOpened":
+          return $.run(HtmlCommand.focus(SearchRef, noop));
+        case "ItemFolded":
+          return $.run(LandOnLine.make({ key: act.key }));
+        case "TodoShown":
+          return $.run(
+            act.press
+              ? HtmlCommand.focus(ViewRef, noop)
+              : HtmlCommand.focus(PanelRowAnyRef.at(`line:${act.key}`), noop),
+          );
+        case "PutAway":
+          return stage && stage.route !== "thread"
+            ? $.run(
+                returned(
+                  stage,
+                  searchMode,
+                  { coarse: act.coarse, stood: act.from },
+                  {
+                    row: act.row,
+                    left: null,
+                    leaf: false,
+                    rowTop: act.rowTop,
+                    scroll: act.scroll,
+                  },
+                ),
+              )
+            : $.model;
+      }
+    },
+    // The first row the notice named, in the list's order, comes into sight, and the
+    // user lands on it where the press carried them into the list, or on the search's
+    // field while a search holds the list; a press from elsewhere, as a pointer's while
+    // the caret is in the field, leaves them where they are.
+    Joined: ($) => {
+      const stage = $.props.stage;
+      if (stage?.body.kind !== "threads") return $.model;
+      const keys = new Set(stage.landingKeys ?? []);
+      const { stops } = threadsWalkStops(stage.body.props);
+      const first = stops.find((key) => keys.has(key));
+      if (first === undefined) return $.model;
+      const seen = $.run(
+        HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, { block: "nearest" }),
+      );
+      if (!stage.landingCarried) return seen;
+      return seen.run(
+        isListSearch($.props.searchMode)
+          ? stage.landingCoarse
+            ? HtmlCommand.focus(ViewRef, noop)
+            : HtmlCommand.focus(SearchRef, noop)
+          : HtmlCommand.focus(PanelRowAnyRef.at(first), noop),
+      );
+    },
     Entered: ($) => {
       const stage = $.props.stage;
+      const back = stage?.entry?.back;
+      if (stage?.entry && back)
+        return $.run(returned(stage, $.props.searchMode, stage.entry, back));
       const landing = stage && entered(stage, $.props.searchMode);
       if (!landing) return $.model;
       const focus =

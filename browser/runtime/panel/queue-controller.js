@@ -4,12 +4,13 @@
    tracking, card open/fold height fitting, and emitted queue events. */
 import { Atom, Schema } from "/vendor/effect-ui.js";
 
+import { PanelAct } from "./panel-view.js";
 
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
-import { focusDestination, focused, pressLed } from "../dom/focus.js";
+import { focused, pressLed } from "../dom/focus.js";
 import { seenRect, whenChanges } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
@@ -289,6 +290,8 @@ const walkedStop = (get           = readAtom) => {
 
 
 
+
+
 export function createQueueController({
   stage,
   queueActions,
@@ -297,6 +300,7 @@ export function createQueueController({
   getQueueTab,
   selectQueueTab,
   entering,
+  tell,
   getOpenItem,
   toggleOpenItem,
   setOpenItem,
@@ -314,7 +318,6 @@ export function createQueueController({
   extendViewMotion,
   syncRoom,
   playPendingHeight,
-  whenCommitted,
 }                        ) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
   // `m` walk steps through in the same order (queue-walk.js, `groupsOf`), with what
@@ -486,16 +489,8 @@ export function createQueueController({
 
   // Escape folds the open card back to its line, where it leaves the user.
   function foldItem(key        ) {
-    const intent = toggleItem(key);
-    const targetOpening = getOpening();
-    void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !intent()) return;
-      const line = shownView()?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
-      );
-      // The press keeps its intent across the focus it moves, for the fits after it.
-      if (line) intent.handoff(() => focusDestination(line, "return"));
-    });
+    toggleItem(key);
+    tell(PanelAct.ItemFolded({ key }));
   }
 
   // A card opening or folding changes the view's height only by what the list makes
@@ -1133,22 +1128,11 @@ export function createQueueController({
       if (!showingQueue()) open({ view: "queue" }, { focus: false });
       setOpenItem(todo);
     });
-    const targetOpening = getOpening();
     fitting = true;
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    fitIntent = intent;
-    void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !intent()) return;
-      const view = shownView();
-      const line = view?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
-      );
-      // The press keeps its intent across the focus it moves into the panel, so the
-      // card's fit still brings it into view (`fitOpened`).
-      if (view)
-        intent.handoff(() => focusDestination(byPress || !line ? view : line, "move"));
-    });
+    // The view lands the user in the panel (panel-view.js, `TodoShown`), where the
+    // card's fit still brings it into view (`fitOpened`).
+    fitIntent = retainUserIntent({ source: stage });
+    tell(PanelAct.TodoShown({ key: todo, press: pressLed() }));
   }
 
   // On Me, put away under a view opened over it, seats again what still waits on the

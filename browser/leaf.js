@@ -384,9 +384,9 @@ async function boot() {
     });
     const threadAddress = createThreadAddress({
       shown: openThreadAtom,
-      putAway: (list, from, intent) => {
+      putAway: (list, from) => {
         app.overlay?.inlineThreadView.dismiss();
-        return floatingPanel.putThreadAway(list, from, intent);
+        return floatingPanel.putThreadAway(list, from);
       },
       openPageThread: (id, options) =>
         app.threadDestinations.openPageThread(id, options),

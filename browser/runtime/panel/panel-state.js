@@ -69,10 +69,28 @@ import {
 
 
 
+
+
+
+
+
+
+
+
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
- *  that the user stood in as they left it. */
+ *  that the user stood in as they left it. A way back (`back`) returns them to the row
+ *  they stood on in the list (`row`), else the one leading to the view they left
+ *  (`left`, by its route's key), else to the list, or to the leaf where they left a
+ *  reply for nothing else (`leaf`). */
+
+
+
+
+
+
+
 
 
 
@@ -81,6 +99,8 @@ import {
 
 /** What the act entering a list knows of it (`PanelEntry`), which the store stamps with
  *  the list it shows. */
+
+
 
 
 
@@ -137,7 +157,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   left: null,
   openItem: null,
   copyRefused: false,
-  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
+  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS, carried: false, coarse: false }),
   entry: null,
 });
 
@@ -182,7 +202,7 @@ function withTrail(
   const openItem = keyChanged ? null : state.openItem;
   const threadsSettle =
     keyChanged && state.threadsSettle.keys.length
-      ? { gen: state.threadsSettle.gen, keys: EMPTY_KEYS }
+      ? { ...state.threadsSettle, keys: EMPTY_KEYS }
       : state.threadsSettle;
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
@@ -243,6 +263,7 @@ export function reducePanel(state              , action             )           
       return withTrail(
         state,
         state.trail.length === 1 ? EMPTY_TRAIL : state.trail.slice(0, -1),
+        action.entry ? { entry: action.entry } : {},
       );
     case "Close":
       return withTrail(state, EMPTY_TRAIL, {
@@ -314,7 +335,12 @@ export function reducePanel(state              , action             )           
       return {
         ...state,
         unfolded,
-        threadsSettle: { gen: state.threadsSettle.gen + 1, keys: action.keys },
+        threadsSettle: {
+          gen: state.threadsSettle.gen + 1,
+          keys: action.keys,
+          carried: Boolean(action.carried),
+          coarse: Boolean(action.coarse),
+        },
       };
     }
     case "OfferUnread":

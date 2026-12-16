@@ -215,6 +215,8 @@ import { mountChrome } from "../readings/effect-root.js";
 import {
 
   FloatingPanelView,
+  PanelAct,
+  PanelActs,
 
   isInPanelList,
 
@@ -301,9 +303,6 @@ import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
-import { moveScrollerBy } from "../dom/scrolling.js";
-import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -771,10 +770,22 @@ export function createFloatingPanel({
     drawn: (key) => threadDrawn(key),
     settling: (key, reopen) => settling(key, reopen),
   });
+  // What happened outside the view that lands the user in it (panel-view.js,
+  // `PanelActs`), each told to the views hearing then.
+  const hearers = new Set                         ();
+  const tell = (act          ) => {
+    for (const hear of hearers) hear(act);
+  };
+  const panelActs = Layer.succeed(PanelActs, {
+    hear: (listener) => {
+      hearers.add(listener);
+      return () => hearers.delete(listener);
+    },
+  });
   const chrome = mountChrome(
     Component.provide(
       FloatingPanelView,
-      Layer.mergeAll(panelThread, commentBox, threadSettlement),
+      Layer.mergeAll(panelThread, commentBox, threadSettlement, panelActs),
     ),
     mountPoint,
     panelPropsAtom,
@@ -901,22 +912,13 @@ export function createFloatingPanel({
           : "";
   const isListSearch = (search             = activeSearch()) =>
     search === "menu" || search === "threads";
-  // A combobox search view (`menu`, or `threads` while searching) lands desktop focus in
-  // its search input and leaves touch on the view so the soft keyboard waits for a tap.
-  const comboboxLanding = (view                     = shownView()) =>
-    !coarsePointer.matches ? searchInput : view;
   const isFolded = (state               = store.peek(), get           = readAtom) =>
     get(chromeRest) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
-  // The search field survives a change of scope. Focus it after the new name and
-  // prompt are drawn, so a reader hearing the focus event learns which search opened.
+  // The search field survives a change of scope. The view lands in it once the new name
+  // and prompt are drawn, so a reader hearing the focus event learns which search
+  // opened (panel-view.js, `SearchOpened`).
   function focusSearch() {
-    const scope = activeSearch();
-    const targetOpening = getOpening();
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (getOpening() === targetOpening && activeSearch() === scope && intent())
-        focusDestination(searchInput, "move");
-    });
+    tell(PanelAct.SearchOpened());
   }
   function closeThreadSearch() {
     refit();
@@ -941,7 +943,6 @@ export function createFloatingPanel({
     savePage,
     sendPage,
     pressPageKey,
-    pageField,
     replyInput,
     fieldInput,
     pageComment,
@@ -1136,7 +1137,7 @@ export function createFloatingPanel({
     get          ,
   )                  {
     const thread = route.thread ? threadOf(route, get(threadStateAtom)) : null;
-    const { gen, keys } = state.threadsSettle;
+    const { gen, keys, carried, coarse } = state.threadsSettle;
     return {
       openingKey: state.opening,
       route: route.view,
@@ -1144,7 +1145,7 @@ export function createFloatingPanel({
       question: threadQuestion(get, thread),
       rises: Boolean(route.thread),
       ...(route.view === "threads" && keys.length
-        ? { landingGen: gen, landingKeys: keys }
+        ? { landingGen: gen, landingKeys: keys, landingCarried: carried, landingCoarse: coarse }
         : {}),
       entry: route.thread ? null : state.entry,
       body: stageBody(route, get),
@@ -1197,12 +1198,13 @@ export function createFloatingPanel({
   // How the act under way enters a list (panel-state.js, `PanelEntry`): led by a
   // pointer's press or not, under a coarse pointer or not, from the thread the user
   // stands in, on the page or in the panel.
-  function entering() {
+  function entering(back                        = null)                {
     const stood = drawnThreadId(closestAcross(focused(readAtom), THREAD));
     return {
       press: pressLed(),
       coarse: coarsePointer.matches,
       stood: stood ? (threadNamed(stood, readAtom(threadStateAtom))?.key ?? null) : null,
+      back,
     };
   }
   function clearRow() {
@@ -1213,14 +1215,11 @@ export function createFloatingPanel({
     });
     transition(before, { focus: false });
   }
-  function focusPageField(source          = focused(readAtom)) {
+  // The page's field is asked for; the view lands in it where the field stands for the
+  // page (panel-view.js, `PageFieldAsked`).
+  function focusPageField() {
     pendingLeaveReply = null;
-    const intent = retainUserIntent({ source });
-    void whenCommitted().then(() => {
-      if (!intent() || getTrail().at(-1)?.thread || activeSearch()) return;
-      const input = pageField();
-      if (input) focusDestination(input, "move");
-    });
+    tell(PanelAct.PageFieldAsked());
   }
   function writeOnPage() {
     leavePageModes();
@@ -1239,81 +1238,34 @@ export function createFloatingPanel({
   // The way back returns the user to the list as they left it, drawn afresh
   // (`returnTo`).
   function back() {
-    backTo(null, null);
+    backTo(null);
   }
   // The way back to `place`, the list's place history recorded for the entry a step
   // Back returns to (`putThreadAway`), else to the place the panel kept as the view
   // opened over the list (`places`), which a reload forgets; `intent` is that step's.
-  function backTo(place                  , intent                   ) {
+  function backTo(place                  ) {
     const before = getTrail().at(-1);
-    const { next } = store.dispatch({ _tag: "Back" });
-    const after = next.trail.at(-1);
-    const drawn = transition(before, { focus: false });
-    return returnTo(
-      place ?? (after && places.get(after)) ?? null,
-      before,
-      drawn,
-      intent,
-    );
-  }
-  // Stands the user in the list just drawn as `place` left them, once the reader has
-  // drawn into it (`drawn`). On the row they stood on, the list scrolls so that row
-  // stands where it stood in the window, as far as the list's ends allow, so a row news
-  // moved, as a reply carries its thread to the head of Threads, stays in sight.
-  // Without that row, as where a press left focus on the list rather than its row, the
-  // list scrolls as far as they left it and stands them on the row that leads to `left`,
-  // the view they come back from (the menu's row that opens it, or the row of its
-  // thread), brought into view where none of it shows; without either, the list holds
-  // focus itself. The scroll waits on `intent`, else on the user staying where this
-  // lands them.
-  function returnTo(
-    place                  ,
-    left                               ,
-    drawn                             ,
-    intent                   ,
-  ) {
-    const targetOpening = getOpening();
-    const still = intent ?? retainUserIntent();
+    const after = getTrail().at(-2);
+    const kept = place ?? (after && places.get(after)) ?? null;
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = null;
-    return whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !still()) return;
-      const view = shownView();
-      if (!view) return;
-      const rows = listRows();
-      const thread = threadOf(left, readAtom(threadStateAtom));
-      const stood =
-        rows.find((node) => place?.row != null && rowKey(node) === place.row) ??
-        (place?.row != null
-          ? view.querySelector             (`[data-lf-key="${CSS.escape(place.row)}"]`)
-          : null);
-      const row =
-        stood ??
-        rows.find(
-          (node) =>
-            (left && rowKey(node) === panelRouteKey(left)) ||
-            (thread && rowOf(node, thread.id)),
-        );
-      const at = isListSearch()
-        ? comboboxLanding(view)
-        : (row ?? (left || place ? view : leaveReply?.() ? leaf : null));
-      if (at) still.handoff(() => focusDestination(at, "return"));
-      return Promise.resolve(drawn).then(() => {
-        if (!still() || shownView() !== view) return;
-        const moved =
-          stood?.isConnected && place?.rowTop != null
-            ? contentTop(stood, view) - place.rowTop
-            : 0;
-        if (place) moveScrollerBy(view, place.scroll + moved - view.scrollTop);
-        if (
-          row &&
-          row !== stood &&
-          row.isConnected &&
-          !overlaps(row.getBoundingClientRect(), view.getBoundingClientRect())
-        )
-          scrollIntoView(row, { block: "nearest", within: view, kept: true });
-      });
+    // The thread the way back leaves, whose row it returns to where the user stood on
+    // none.
+    const left = threadOf(before, readAtom(threadStateAtom));
+    store.dispatch({
+      _tag: "Back",
+      entry: {
+        ...entering({
+          row: kept?.row ?? null,
+          left: before && !before.thread ? panelRouteKey(before) : null,
+          leaf: Boolean(leaveReply?.()),
+          rowTop: kept?.rowTop ?? null,
+          scroll: kept?.scroll ?? null,
+        }),
+        stood: left?.key ?? null,
+      },
     });
+    return transition(before, { focus: false });
   }
   // A press that puts the view away, the leaf's or a door's, takes a user standing in
   // it back to the page, as Escape does (the `floating panel` rung), rather than
@@ -1542,21 +1494,21 @@ export function createFloatingPanel({
     createThreadsController({
       stateAtom: store.atom,
       toggleFoldGroup,
-      settleThreads: (keys, unfoldResolved) => {
-        store.dispatch({ _tag: "SettleThreads", keys, unfoldResolved });
+      settleThreads: (keys, unfoldResolved, carried) => {
+        store.dispatch({
+          _tag: "SettleThreads",
+          keys,
+          unfoldResolved,
+          carried,
+          coarse: coarsePointer.matches,
+        });
       },
       resumeDraft,
       refit,
-      whenCommitted,
       openRow,
       putAwayThen,
       inList: () =>
         !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
-      landJoined: (row) => {
-        const target = isListSearch() ? comboboxLanding() : row;
-        if (target) focusDestination(target, "move");
-      },
-      threadRows: () => threadRows(),
     });
 
   // The view standing open.
@@ -1574,7 +1526,6 @@ export function createFloatingPanel({
         ]
       : [];
   };
-  const threadRows = () => (showing({ view: "threads" }) ? listRows() : []);
   // What names a list's row: its item's key, or the route a menu row opens. A row that
   // is one part of a keyed item, as an On line is, takes the item's.
   const rowKey = (row             ) =>
@@ -1612,11 +1563,6 @@ export function createFloatingPanel({
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
   // or On's card, whose question it draws as a part of the thread (queue-view.js,
   // `askedMessage`).
-  const rowOf = (row             , id               ) =>
-    id !== null &&
-    (threadByKey(rowKey(row), readAtom(threadStateAtom))?.id === id ||
-      drawnThreadId(row.querySelector(".lf-fp-asked > .lf-primary-part")) === id);
-
   // ---------- On: obligations answered where they are read ----------
   const {
     chooseQueueTab,
@@ -1664,7 +1610,7 @@ export function createFloatingPanel({
     playPendingHeight: () => {
       if (deferHeightCount === 0) playPendingHeight();
     },
-    whenCommitted,
+    tell,
   });
 
   // ---------- All pages: the pages live on this machine ----------
@@ -2119,11 +2065,7 @@ export function createFloatingPanel({
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,
-    putThreadAway: (
-      list                   ,
-      from               ,
-      intent            ,
-    ) => {
+    putThreadAway: (list                   , from               ) => {
       const top = getTrail().at(-1);
       const route = list && ({ view: list.view }              );
       if (list?.tab) chooseQueueTab(list.tab);
@@ -2132,18 +2074,23 @@ export function createFloatingPanel({
         route &&
         getTrail().at(-2)?.view === route.view
       )
-        return backTo(list, intent);
+        return backTo(list);
       if (threadOf(top, readAtom(threadStateAtom))) close();
       if (route && !showing(route)) open(route, { focus: false });
       if (!list) return whenCommitted();
-      const drawn = present().then(
-        () => new Promise((settled) => afterSettling(() => settled(undefined))),
+      // The view returns the user to the list as they left it (panel-view.js,
+      // `PutAway`); the entry waits for the list to stand still.
+      tell(
+        PanelAct.PutAway({
+          row: list.row,
+          from: from ? (threadNamed(from, readAtom(threadStateAtom))?.key ?? null) : null,
+          rowTop: list.rowTop,
+          scroll: list.scroll,
+          coarse: coarsePointer.matches,
+        }),
       );
-      return returnTo(
-        list,
-        from ? { view: "thread", thread: from } : null,
-        drawn,
-        intent,
+      return present().then(
+        () => new Promise((settled) => afterSettling(() => settled(undefined))),
       );
     },
     listShown: () => {

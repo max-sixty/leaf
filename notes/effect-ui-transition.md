@@ -182,18 +182,20 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   `host/sample-child.ts` commands. Retires the panel's `mountChrome` root and
   `tests/write_watch.js`'s `panelBodyKeyFlip`.
   - **Done: the panel's view draws the reading's thread, with one settlement (#9797).**
-    The panel's store holds only the lists its own acts open; the thread whose view
-    stands over them is the one `drawnAtom` puts in the primary while the panel is the
-    primary, or one the reading has moved to the page until `handedOn` says the user
-    has landed there, composed in `panel/panel-state.ts` (`shownOver`, the contract's
-    home) as an `Open` of it, and its going closes the lists as a `Close` does. The
-    panel's acts that take the view away let go of the thread through `leave`
-    (`records/thread/destination.ts`), which closes one the reading puts in the
-    primary and hands on one it has moved to the page, so Back during a move no longer
-    closes the thread. A thread arriving through a route or the panel's own send opens
-    as any view does (`arrive`). One operation settles a thread as a press of its
-    settlement means (`records/thread/card.ts`, `settle`): a card's press and the
-    head line's run it through `SettleThread`, which reads the panel's card and
+    The panel's store holds what its own acts leave; the thread whose view stands over
+    its lists is composed from the reading as the store is read (`panel/panel-state.ts`,
+    `composed`, the contract's home): the thread `drawnAtom` puts in the primary while
+    the panel is the primary, or the one that arrived in the view that the reading has
+    moved to the page until `handedOn` says the user has landed there. A thread arriving
+    through a route or the panel's own send opens as any view does and takes the lists
+    standing under it (`arrive`), so its going closes them as a `Close` does; the panel's
+    acts that take the view away let go of it through `leave`
+    (`records/thread/destination.ts`), which closes one the reading puts in the primary
+    and hands on one it has moved to the page, so Back during a move no longer closes
+    the thread, and record the reading they let go of (`left`), so an act in a batch
+    reads its result before the reading catches up. One operation settles a thread as a
+    press of its settlement means (`records/thread/card.ts`, `settle`): a card's press
+    and the head line's run it through `SettleThread`, which reads the panel's card and
     landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
     the same reading. It deleted `followReading`, the trail's stored thread level, the
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.

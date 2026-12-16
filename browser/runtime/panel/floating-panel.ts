@@ -398,9 +398,8 @@ export type FloatingPanelOptions = {
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What the comment box's bar in the panel's row acts by (comment-bar.js).
   commentBox: Layer.Layer<CommentBox>;
-  // What a thread's messages the panel draws act by, its settlement among them
-  // (records/thread/thread-card.js).
-  messageCommands: ThreadCommands;
+  // What settling a thread acts by (records/thread/card.js, `settle`).
+  settlement: ThreadCommands["settlement"];
 };
 
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
@@ -419,7 +418,7 @@ export function createFloatingPanel({
   threadOpening,
   resumeDraft,
   commentBox,
-  messageCommands,
+  settlement,
 }: FloatingPanelOptions) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -498,7 +497,7 @@ export function createFloatingPanel({
         showJoined();
         return;
       case "OfferedUnread":
-        store.dispatch({ _tag: "OfferUnread", openingId: getOpening().id });
+        store.dispatch({ _tag: "OfferUnread", opening: getOpening().id });
         return;
       case "PageEdited":
         savePage(event.value);
@@ -780,7 +779,7 @@ export function createFloatingPanel({
   // and listeners on one node run in the order they were added, so the judge of a run
   // of clicks listens before `mountChrome` mounts: a press it refuses reaches no
   // view's handler.
-  let committedOpeningId = 0;
+  let committedOpening = "";
   let pendingLeaveReply: UserIntent | null = null;
   // The panel's root collects the outlets its views draw for Leaf's reader
   // (records/thread/outlets.js, `ChromeOutlets`), and gives the open thread's card the
@@ -802,7 +801,7 @@ export function createFloatingPanel({
       keep: {
         key: "data-lf-key",
         standIns: [
-          () => (store.peek().openingId === committedOpeningId ? shownView() : null),
+          () => (store.peek().opening === committedOpening ? shownView() : null),
         ],
       },
       latest: afterCommit,
@@ -975,7 +974,7 @@ export function createFloatingPanel({
       settle(
         { key, id, reopen: true, surface: PANEL },
         settling(key, true),
-        messageCommands.settlement,
+        settlement,
       ),
     observeFeedback,
     getStatus: status,
@@ -1124,9 +1123,9 @@ export function createFloatingPanel({
   // it closes it.
   const onViewStands = (state: PanelUiState = store.peek()) =>
     state.trail.some((level) => ON_VIEW.has(level.view));
-  let opening = createOpening(store.peek().openingId);
+  let opening = createOpening(store.peek().opening);
   const getOpening = () => {
-    const id = store.peek().openingId;
+    const id = store.peek().opening;
     if (opening.id !== id) opening = createOpening(id);
     return opening;
   };
@@ -1161,7 +1160,7 @@ export function createFloatingPanel({
     const thread = route.thread ? threadOf(route, get(threadStateAtom)) : null;
     const { gen, keys } = state.threadsSettle;
     return {
-      openingKey: String(state.openingId),
+      openingKey: state.opening,
       route: route.view,
       threadId: thread?.id ?? null,
       question: threadQuestion(get, thread),
@@ -1639,9 +1638,11 @@ export function createFloatingPanel({
     const view = shownView();
     if (!view) return null;
     const focusedNode = focused(readAtom);
+    // In a list's search, the row its combobox names, read from the field as a thread
+    // arriving over the list finds it (`arrive`).
     const at =
-      focusedNode === searchInput && isListSearch()
-        ? searchInput.ariaActiveDescendantElement
+      focusedNode === searchInput
+        ? (searchInput.ariaActiveDescendantElement ?? focusedNode)
         : focusedNode;
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
@@ -1863,7 +1864,7 @@ export function createFloatingPanel({
 
   function afterCommit() {
     draws += 1;
-    committedOpeningId = store.peek().openingId;
+    committedOpening = store.peek().opening;
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = null;
     if (leaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch())
@@ -2035,6 +2036,14 @@ export function createFloatingPanel({
     const route = getTrail().at(-1);
     if (!route?.thread || opening.arrived) return present({ release: true });
     opening.arrived = true;
+    // A thread arriving in place of the one the view stands for ends the editing
+    // session of that one's reply, as the way back does (`createPanelStore`, `letGo`).
+    const standing = threadByKey(
+      drawnThreadId(shownView()),
+      readAtom(threadStateAtom),
+    )?.key;
+    if (standing && standing !== route.thread) dismissReply(standing);
+    store.arrive(route.thread, { open: Boolean(shownView()) });
     if (!threadOpening.drawn(readAtom)?.placed) leavePageModes();
     if (opening.drawn) return present({ release: true });
     const parent = getTrail().at(-2) ?? null;

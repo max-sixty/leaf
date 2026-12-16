@@ -755,27 +755,24 @@ const AlreadyResolved = Command.make(
   { args: { id: Schema.String } },
   ({ id }) => Effect.sync(() => (sayAlreadyResolved(id), Component.noop)),
 );
-// Settles the thread `id` (its key `key`) as a press of the settlement drawn for it
-// means (`SettleThread`). `node` is the thread's card on the surface `surface`, and
-// `landing` where the surface takes the user itself, as the floating panel's view does
-// (panel-thread-controller.ts), else the card's own landing.
-function settleThreadAt({
-  node,
-  key,
-  id,
-  reopen,
-  surface,
-  commands,
-  landing = null,
-}: {
-  node: HTMLElement | null;
-  key: string;
-  id: string;
-  reopen: boolean;
-  surface: string;
-  commands: ThreadCommands["settlement"];
-  landing?: Landing | null;
-}) {
+/** Settles the thread as `press`, a press of its settlement on the surface
+ *  `press.surface`, means (`SettleThread`): it shows what every place of the thread
+ *  holds, then settles it, landing the user where the surface takes them (`landing`),
+ *  as the floating panel's view does (panel-thread-controller.ts), else in the
+ *  thread's card `node` as the card lands them. A press the panel's field end makes,
+ *  outside any view, settles through it too (panel/field-controller.ts,
+ *  `reopenPress`). */
+export function settle(
+  {
+    key,
+    id,
+    reopen,
+    surface,
+  }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
+  { node, landing }: { node: HTMLElement | null; landing: Landing | null },
+  commands: ThreadCommands["settlement"],
+) {
+  showHeld(key);
   const floats = surface === FLOATING;
   if (!reopen) dismissReply(key);
   const ownLanding = () => {
@@ -853,18 +850,6 @@ export const threadSettlement = SettleThread.toLayer(
       });
   }),
 );
-/** Settles the thread as `press`, a press of its settlement, means (`SettleThread`), on
- *  the thread's card `node`, landing the user where the surface takes them (`landing`),
- *  else where the card lands them. A press the panel's field end makes, outside any
- *  view, settles through it too (panel/field-controller.ts, `reopenPress`). */
-export function settle(
-  press: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
-  { node, landing }: { node: HTMLElement | null; landing: Landing | null },
-  commands: ThreadCommands["settlement"],
-) {
-  showHeld(press.key);
-  settleThreadAt({ ...press, node, commands, landing });
-}
 
 // A press of the thread's settlement on the surface `surface`, Reopen where `reopen`.
 const settling = (thread: ThreadReading, reopen: boolean, surface: string) =>

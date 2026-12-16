@@ -6,19 +6,23 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped fields `unreadSeat` and `openItem` (reset
-   automatically whenever `openingId` advances); and `copyRefused`, whether the clipboard
-   refused a copy (`menu-controller.ts`).
+   `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
+   advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
+   whether the clipboard refused a copy (`menu-controller.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
      seating), preserving the empty `trail` reference on no-op closes, allocating a new
      `unfolded` Set on change, advancing `openingId` iff the top route key changes, and
      resetting opening-scoped fields when `openingId` advances.
-   - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
-     inside `documentRuntimeFor(doc).registry` (so resetting the registry resets it
-     cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
-import { Atom, Option } from "/vendor/effect-ui.js";
+   - `composed(acted, reading)` is the state the panel shows: what its acts left, with
+     the thread the reading of where the open thread is drawn puts in its view over
+     its lists, and the view's `opening`.
+   - `createPanelStore(doc, ...)` holds what the panel's acts leave in one state atom
+     (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
+     registry resets it cleanly), exposing the composed state as `atom`, `trailAtom`
+     and `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 
@@ -29,6 +33,15 @@ import {
 
 
 } from "./panel-routes.js";
+
+
+
+
+
+
+
+
+
 
 
 
@@ -86,7 +99,11 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   threadExpanded: false,
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
+  opening: "1:",
+  unreadSeatAt: null,
   unreadSeat: false,
+  under: null,
+  left: null,
   openItem: null,
   copyRefused: false,
   threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
@@ -130,7 +147,6 @@ function withTrail(
         : false;
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
-  const unreadSeat = keyChanged ? false : state.unreadSeat;
   const openItem = keyChanged ? null : state.openItem;
   const threadsSettle =
     keyChanged && state.threadsSettle.keys.length
@@ -144,7 +160,6 @@ function withTrail(
     threadExpanded === state.threadExpanded &&
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
-    unreadSeat === state.unreadSeat &&
     openItem === state.openItem &&
     threadsSettle === state.threadsSettle
   ) {
@@ -158,7 +173,6 @@ function withTrail(
     threadExpanded,
     fieldExpanded,
     unfolded,
-    unreadSeat,
     openItem,
     threadsSettle,
   };
@@ -253,9 +267,9 @@ export function reducePanel(state              , action             )           
       };
     }
     case "OfferUnread":
-      return action.openingId !== state.openingId || state.unreadSeat
+      return action.opening !== state.opening || state.unreadSeat
         ? state
-        : { ...state, unreadSeat: true };
+        : { ...state, unreadSeatAt: state.opening, unreadSeat: true };
     case "ToggleOpenItem":
       if (state.trail.at(-1)?.view !== "queue") return state;
       return {
@@ -284,6 +298,10 @@ export function reducePanel(state              , action             )           
 
 
 
+
+
+
+
 // The reading of where the open thread is drawn, as the panel takes it
 // (records/thread/destination.js): where it is drawn, the move away from the primary
 // the page has taken on (`handedOn`), and whether the panel is the primary reader.
@@ -293,56 +311,78 @@ export function reducePanel(state              , action             )           
 
 
 
-// What the panel shows, composed from what its own acts left (`acted`) and the reading,
-// with what it showed before.
+// The lists a thread's view stands over where it arrives without its own: those
+// standing, where their top is a list a thread opens over, else Threads, as an `Open`
+// of the thread does (`panelRouteOver`).
+const THREAD_OVER = panelRouteOver({ view: "thread", thread: "" }) ?? [];
+const THREADS             = Object.freeze({ view: "threads" });
+const listsUnder = (trail                       )                        => {
+  const top = trail.at(-1);
+  return top && THREAD_OVER.some((view) => view === top.view) ? trail : [THREADS];
+};
+// One route for each thread, so a view's route is the same while it stands.
+const threadRoutes = new Map                    ();
+const threadRoute = (thread        ) => {
+  let route = threadRoutes.get(thread);
+  if (!route) threadRoutes.set(thread, (route = Object.freeze({ view: "thread", thread })));
+  return route;
+};
 
-
-
-
-
-const shownOver = (
-  acted              ,
-  reading              ,
-  before              ,
-)        => {
-  if (before?.acted === acted && before.reading === reading) return before;
-  // An act that left the trail as it was keeps the thread standing over it.
-  let state =
-    before === null || before.acted === acted
-      ? (before?.state ?? acted)
-      : acted.trail === before.acted.trail
-        ? { ...acted, trail: before.state.trail }
-        : acted;
-  const standing = state.trail.at(-1)?.thread ?? null;
-  // The thread the panel's view shows while the panel is the primary reader: the one the
-  // reading puts in the primary, or the one it shows that the reading has moved to the
-  // page, until the user has landed on the page's drawing of it, so the view they are in
-  // goes only once they have left it. A thread closed, or one the reading no longer
-  // holds, as a refused send's or an undone comment's, leaves the view nothing to draw.
+/** What the panel shows: what its own acts left (`acted`), and over its lists the
+ *  thread the reading puts in its view while the panel is the primary reader: the one
+ *  the reading puts in the primary, or the one that arrived in the view
+ *  (`under.thread`) that the reading has moved to the page, until the user has landed
+ *  on the page's drawing of it, so the view they are in goes only once they have left
+ *  it; never the reading the panel's own act let go of (`left`). A thread closed, or
+ *  one the reading no longer holds, as a refused send's or an undone comment's,
+ *  leaves the view nothing to draw. The thread stands over the lists it arrived over,
+ *  else as an `Open` of it would; once it goes the lists it took go with it, as a
+ *  `Close` does, unless the panel's own way back returned to them. It depends only on
+ *  what it reads, so a reading taken in the middle of a change, as one inside an
+ *  `Atom.batch`, says nothing a later one doesn't. */
+export function composed(acted              , reading              )               {
   const { drawn, handedOn, primary } = reading;
   const thread =
     primary &&
     drawn &&
-    (drawn.at === "primary" || (drawn.key === standing && handedOn !== drawn))
+    drawn !== acted.left &&
+    (drawn.at === "primary" ||
+      (drawn.key === acted.under?.thread && handedOn !== drawn))
       ? drawn.key
       : null;
-  // The thread arriving opens over the list it is chosen from, and the one going takes
-  // the lists it stood over with it, as closing the view does.
-  if (thread !== standing)
-    state = thread
-      ? reducePanel(state, { _tag: "Open", route: { view: "thread", thread } })
-      : standing
-        ? reducePanel(state, { _tag: "Close" })
-        : state;
-  return { acted, reading, state };
-};
+  const opening = `${acted.openingId}:${thread ?? ""}`;
+  const unreadSeat = acted.unreadSeatAt === opening;
+  if (thread)
+    return {
+      ...acted,
+      trail: [
+        ...(acted.under?.thread === thread ? acted.under.lists : listsUnder(acted.trail)),
+        threadRoute(thread),
+      ],
+      opening,
+      unreadSeat,
+    };
+  // The view a thread stood over its lists in went with them.
+  return acted.under && !acted.trail.length
+    ? {
+        ...acted,
+        opening,
+        unreadSeat,
+        searching: false,
+        threadExpanded: false,
+        unfolded: acted.unfolded.size ? EMPTY_UNFOLDED : acted.unfolded,
+      }
+    : { ...acted, opening, unreadSeat };
+}
+
+// Two states draw the same view: the same trail, opening and the rest.
+const sameTrail = (a                       , b                       ) =>
+  a.length === b.length && a.every((route, at) => route === b[at]);
 
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
- *  `AtomRegistry`. Its trail holds the lists the panel's own acts open; the thread whose
- *  view stands over them is the one `reading` puts there (`shownOver`), which the store's
- *  state shows over the lists as an `Open` of it would, and whose going closes them as a
- *  `Close` would. An act that takes the thread's view away lets go of it (`letGo`)
- *  before it stands the lists it leaves. */
+ *  `AtomRegistry`. Its state is what the panel's acts left, composed with the reading
+ *  of where the open thread is drawn (`composed`). An act that takes the thread's view
+ *  away lets go of it (`letGo`) and stands the lists it leaves, in one change. */
 export function createPanelStore(
   doc          ,
   {
@@ -361,38 +401,71 @@ export function createPanelStore(
         a.drawn === b.drawn && a.handedOn === b.handedOn && a.primary === b.primary,
     ),
   );
-  const shownAtom = Atom.make((get) =>
-    shownOver(get(acted.atom), get(readingAtom), Option.getOrNull(get.self       ())),
-  ).pipe(Atom.keepAlive);
-  const atom = Atom.make((get) => get(shownAtom).state);
-  // Composed again from what it showed last, since inside an `Atom.batch` a derived
-  // atom keeps the value it held before the batch while its parents change.
-  const peek = () => {
-    const before = registry.get(shownAtom);
-    return shownOver(acted.peek(), before.reading, before).state;
+  // A composed trail equal to the last keeps its identity, which readers of the trail
+  // compare (`trailAtom`).
+  let lastTrail                        = EMPTY_TRAIL;
+  const stable = (state              )               => {
+    if (state.trail === lastTrail) return state;
+    if (sameTrail(state.trail, lastTrail)) return { ...state, trail: lastTrail };
+    lastTrail = state.trail;
+    return state;
   };
+  const atom = Atom.make((get) =>
+    stable(composed(get(acted.atom), get(readingAtom))),
+  );
+  // Inside an `Atom.batch` a derived atom keeps the value it held before the batch
+  // while its parents change, so what an act there reads is composed again.
+  const readingNow = () => registry.get(readingAtom);
+  const peek = () => stable(composed(acted.peek(), readingNow()));
   const dispatch = (action             )                      => {
     const prev = peek();
     const next = reducePanel(prev, action);
     if (next === prev) return { prev, next, changed: false };
-    const standing = prev.trail.at(-1)?.thread;
-    const lists = next.trail.at(-1)?.thread
-      ? next.trail === prev.trail
-        ? acted.peek().trail
-        : next.trail.slice(0, -1)
-      : next.trail;
+    const standing = prev.trail.at(-1)?.thread ?? null;
+    const dropped = standing !== null && next.trail.at(-1)?.thread !== standing;
+    const before = acted.peek();
+    const trail =
+      next.trail === prev.trail
+        ? before.trail
+        : next.trail.at(-1)?.thread
+          ? next.trail.slice(0, -1)
+          : next.trail;
     // One change: a reader of the state never sees the thread gone before the lists the
     // act leaves stand.
     Atom.batch(() => {
-      if (standing && next.trail.at(-1)?.thread !== standing) letGo(standing);
-      acted.set({ ...next, trail: lists });
+      const left = dropped ? readingNow().drawn : before.left;
+      if (standing && dropped) letGo(standing);
+      acted.set({
+        ...next,
+        trail,
+        under: dropped ? null : before.under,
+        left,
+      });
     });
     return { prev, next: peek(), changed: true };
+  };
+  const arrive = (thread        , { open }                   ) => {
+    const before = acted.peek();
+    if (before.under?.thread === thread && before.left === null) return;
+    const shown = peek();
+    const lists =
+      shown.trail.at(-1)?.thread === thread
+        ? shown.trail.slice(0, -1)
+        : listsUnder(before.trail);
+    acted.set({
+      ...before,
+      under: { thread, lists },
+      trail: EMPTY_TRAIL,
+      left: null,
+      searching: lists.some((route) => route.view === "threads") && before.searching,
+      threadExpanded: open && before.threadExpanded,
+    });
   };
   return {
     atom,
     trailAtom: Atom.make((get) => get(atom).trail),
     peek,
     dispatch,
+    arrive,
   };
 }

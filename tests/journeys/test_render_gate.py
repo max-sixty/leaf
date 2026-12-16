@@ -1932,3 +1932,29 @@ def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, s
         f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
         " and <h1 id=t> was still asking for a paint"
     )
+
+
+def test_the_readiness_wait_names_the_region_still_presenting(browser, serve):
+    """A widget whose drawing never presents holds the page short of presented. The
+    wait fails at its deadline and names the presentation region it still waits on,
+    which carries the widget's id, so its author knows which widget to look at."""
+    page = browser.new_page()
+    page.goto(serve(LONG_PAGE), wait_until="load")
+    wait_until_ready(page)
+    page.evaluate(
+        """async () => {
+          const { attachApplicationPresentation, widgetRegion } = await import(
+            "/runtime/state/semantic-state.js"
+          );
+          attachApplicationPresentation(widgetRegion("t")).present();
+        }"""
+    )
+
+    with pytest.raises(render_checks_model.PageNotReady) as unready:
+        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
+    assert unready.value.stage == "presented"
+    assert str(unready.value) == (
+        "the runtime never presented the page after applying its current state:"
+        f" no progress in {EXPECTED_STALL_MS}ms,"
+        " and its presentation still waited on widget:t:render"
+    )

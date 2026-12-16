@@ -47,6 +47,7 @@ import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 
 
+
 /** The id of the trigger of the list `palette` names, which the list hangs from. */
 const triggerOf = (palette        ) => `${palette}-trigger`;
 

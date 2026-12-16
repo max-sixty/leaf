@@ -319,12 +319,6 @@
       what === "data-item-focused" &&
       is(node, 'button[role="treeitem"]') &&
       hosts(node)[0]?.localName === "lf-file-tree",
-    // Viewer.js reapplies image/canvas classes and magnifier visibility when an
-    // inspected image changes. It is an upstream-owned renderer; Leaf's adapter
-    // controls remain watched.
-    (what, node) =>
-      ["class", "style", "title", "aria-hidden", "children"].includes(what) &&
-      is(node, ":is(div, img):is([class^='viewer-'], [class*=' viewer-'])"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
     (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),

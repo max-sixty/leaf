@@ -415,12 +415,17 @@ test("another page's change reads the list of pages, never this page's state", a
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
   const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { readLivePages } = await import("/runtime/widget-api.js");
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",
     title,
     session_cwd: null,
+    agent: "Claude",
     activity: state("neighbour").activity,
+    on_user_items: [],
+    threads: { open: 0, unread: 0 },
+    unread_threads: [],
   });
   let pages = null;
   let listed = [];
@@ -465,6 +470,10 @@ test("another page's change reads the list of pages, never this page's state", a
     await setImmediate();
     await setImmediate();
     assert.deepEqual(titles().slice(1), [title]);
+    assert.deepEqual(
+      readLivePages(readAtom).map((row) => row.title),
+      [title],
+    );
   }
   assert.equal(asked("/api/pages"), 2);
   // A look naming the reading it already read asks for nothing.
@@ -476,6 +485,7 @@ test("another page's change reads the list of pages, never this page's state", a
   looks.at(-1)();
   await setImmediate();
   assert.deepEqual(titles().slice(1), []);
+  assert.deepEqual(readLivePages(readAtom), []);
   assert.equal(asked("/api/pages"), 2);
   assert.equal(asked("/api/state"), 0, "another page's change read this page's state");
 });
@@ -503,7 +513,11 @@ test("a read of the list still out ends when the news names another or hears not
     url: "http://127.0.0.1:9/",
     title,
     session_cwd: null,
+    agent: "Claude",
     activity: state("neighbour").activity,
+    on_user_items: [],
+    threads: { open: 0, unread: 0 },
+    unread_threads: [],
   });
   let pages = null;
   let hearing = true;

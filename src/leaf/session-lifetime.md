@@ -120,10 +120,10 @@ whose results wake a later turn (`skills/leaf/references/conversation-loop.md`,
 A `start` marks an item as in progress until the agent replaces it with a newer status,
 answers the item, or posts a `status` event (`activity.start_holds`). A turn ending does
 not end a `start`, and neither do harness reports about background work, because those
-reports don't say which item the work is for; the maintainer chose this over inferring
-from those reports how long a session's work continues. Ending the session's generation
-does end its starts, so a new generation that reuses an ended session's id (`began`)
-does not revive earlier starts.
+reports don't say which item the work is for and harness events sometimes don't arrive
+(`skills/leaf/SOUL.md`, "Let the agent decide"). Ending the session's generation does
+end its starts, so a new generation that reuses an ended session's id (`began`) does not
+revive earlier starts.
 
 While a `start` is active, the page shows the item as `running`, dated by its `start`.
 The underlying to-do itself stays owed across turns and session endings (`todos.py`).

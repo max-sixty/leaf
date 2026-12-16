@@ -16,7 +16,12 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
-import { ThreadCard,                       } from "../records/thread/card.js";
+import {
+  SettleThread,
+  ThreadCard,
+
+} from "../records/thread/card.js";
+import { PANEL } from "../records/thread/held-news.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
@@ -96,6 +101,7 @@ import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
+
 import {
   keepsFocus,
   ListboxRef,
@@ -300,6 +306,9 @@ const PanelPeekProps = Schema.Struct({
 
 
 
+
+
+
 const CallbacksSchema = strictRef                (
   (value)                          => typeof value === "object" && value !== null,
 );
@@ -377,13 +386,6 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },
-  // The open thread's Resolve or Reopen, by its press or key: `reopen` where it drew
-  // Reopen. `thread` is its id and `key` its key.
-  PressedSettlement: {
-    thread: Schema.String,
-    key: Schema.String,
-    reopen: Schema.Boolean,
-  },
   // The notice of the threads Threads holds back.
   PressedJoined: {},
   // This opening of the open thread offers Next unread on the head line.
@@ -1420,7 +1422,9 @@ const stageView = (
       }),
     );
   if (body.kind === "queue")
-    return base.children(queueView(h, body.props, onQueueEvent));
+    return base.children(
+      queueView(h, body.props, onQueueEvent, callbacks?.partCommands ?? null),
+    );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
@@ -1731,15 +1735,16 @@ export const FloatingPanelView = Html.component({
           return threadHead?.news && threadId !== null
             ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
             : $.model;
-        // Resolve or Reopen settles the thread as its head line draws it
-        // (panel-thread-controller.ts, `settle`).
+        // Resolve or Reopen settles the thread as its head line draws it, as a press of
+        // a card's settlement does (records/thread/card.ts, `SettleThread`).
         default:
           return threadHead?.settlement && threadId !== null && threadKey !== null
-            ? $.emit(
-                FloatingPanelEvents.PressedSettlement({
-                  thread: threadId,
+            ? $.run(
+                SettleThread.make({
                   key: threadKey,
+                  id: threadId,
                   reopen: threadHead.settlement.reopen,
+                  surface: PANEL,
                 }),
               )
             : $.model;

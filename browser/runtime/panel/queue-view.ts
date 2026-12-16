@@ -6,10 +6,11 @@
    A stateless Effect UI view (`queueView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
    in `queue-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
-   ticks stay subscribed and folded groups skip row derivation). Asked-message
-   `.lf-fp-asked.lf-fp-outlet` divs, each reported as an outlet (records/thread/outlets.js,
-   `OutletReport`), stay empty of drawn children so Leaf's reader can mount
-   `ThreadMessage` roots into them without Effect UI clearing them on redraw.
+   ticks stay subscribed and folded groups skip row derivation). A question an agent's
+   message asks draws as that message (`askedMessage`), a part of its thread
+   (records/thread/message-part.js, `MessagePart`), whose news the list measures once
+   for each thread across every part it draws (`MeasureParts`), the first part of a
+   thread saying what the thread's parts hold.
 
    Product decisions this view embodies:
    - Show placement: on a card, Show stands at the end of the card's first line, beside
@@ -34,11 +35,23 @@
      its place.
    - The latest outcome is visible until history opens. The plan can be inspected
      across owners without taking the place of the queue. */
-import { OutletReport } from "../records/thread/outlets.js";
+import {
+  MeasureParts,
+  MessagePart,
+  type PartCommands,
+} from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/obligations/source.js";
 import type { View } from "effect/ui";
-import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  type AtomRegistry,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
@@ -609,22 +622,18 @@ const answersNodes = <Msg>(
   ];
 };
 
-// Each open card holds the height it first stood at once its `.lf-fp-asked` outlets
-// (if any) have drawn, so answering an option keeps everything below it still without
-// feeding heights back into panel props. Queued cards are measured together before any
-// write so seating N cards forces one layout pass instead of N, still in the frame that
-// first draws them so scroll anchoring above the viewport stays undisturbed.
+// Each open card holds the height it first stood at, its asked messages drawn, so
+// answering an option keeps everything below it still without feeding heights back into
+// panel props. Queued cards are measured together before any write so seating N cards
+// forces one layout pass instead of N, still in the frame that first draws them so
+// scroll anchoring above the viewport stays undisturbed.
 const pendingSeats = new Set<HTMLElement>();
 const flushCardSeats = () => {
   const ready = [...pendingSeats]
-    .filter((card) => card.isConnected && !card.querySelector(".lf-fp-asked:empty"))
+    .filter((card) => card.isConnected)
     .map((card) => [card, elementBorderFrame(card).height] as const);
   pendingSeats.clear();
   for (const [card, height] of ready) card.style.minHeight = `${height}px`;
-};
-const queueCardSeat = (card: HTMLElement) => {
-  if (!pendingSeats.size) queueMicrotask(flushCardSeats);
-  pendingSeats.add(card);
 };
 
 export const HoldCardSeat = Mount.make(
@@ -632,22 +641,11 @@ export const HoldCardSeat = Mount.make(
   {},
   (card: HTMLElement): Effect.Effect<typeof Component.noop> =>
     Effect.suspend(() => {
-      let observer: MutationObserver | null = null;
-      const check = () => {
-        const empty = card.querySelectorAll(".lf-fp-asked:empty");
-        if (!empty.length) {
-          observer?.disconnect();
-          return queueCardSeat(card);
-        }
-        if (observer) return;
-        observer = new MutationObserver(check);
-        for (const outlet of empty) observer.observe(outlet, { childList: true });
-      };
-      check();
+      if (!pendingSeats.size) queueMicrotask(flushCardSeats);
+      pendingSeats.add(card);
       return Effect.never.pipe(
         Effect.ensuring(
           Effect.sync(() => {
-            observer?.disconnect();
             pendingSeats.delete(card);
             if (card.style.minHeight) card.style.minHeight = "";
           }),
@@ -657,34 +655,51 @@ export const HoldCardSeat = Mount.make(
     }),
 );
 
-// The outlet Leaf's reader draws an asked message in, and its report of it
-// (records/thread/outlets.js, `OutletReport`), keyed `${keyed}:` thread and message.
-const askedOutlet = <Msg>(
+// The message parts the list draws, as it draws them: what they act by, and each
+// thread's messages by key in the order they stand.
+type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
+// What a card draws, its message parts among it, which read the page's atoms.
+type Drawn<Msg> = View.Content<Msg, AtomRegistry.AtomRegistry>;
+
+// The question a message asks, drawn as that message, a part of its thread
+// (records/thread/message-part.js), in a box the list's measure of its thread's news
+// finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message. A message
+// already drawn draws nothing more, and the first part of a thread draws the notice of
+// what the thread's parts hold.
+const askedMessage = <Msg>(
   h: Html.H<Msg>,
   threadKey: string,
   messageKey: string,
-  keyed = "outlet",
-): View.Content<Msg>[] => {
-  const key = `${threadKey}:${messageKey}`;
-  const outlet = h.id("asked", key);
-  return [
-    h.div
-      .key(`${keyed}:${key}`)
-      .attr("id", outlet)
-      .class("lf-fp-asked lf-fp-outlet")
-      .attr("data-lf-thread", threadKey)
-      .attr("data-lf-message", messageKey),
-    OutletReport(h, {
-      key: `${keyed}-report:${key}`,
-      props: { outlet, part: "message", thread: threadKey, message: messageKey },
-    }),
-  ];
+  parts: Parts | null,
+  keyed = "asked",
+) => {
+  const drawn = parts?.drawn.get(threadKey);
+  if (drawn?.includes(messageKey)) return null;
+  parts?.drawn.set(threadKey, [...(drawn ?? []), messageKey]);
+  return h.div
+    .key(`${keyed}:${threadKey}:${messageKey}`)
+    .class("lf-fp-asked")
+    .attr("data-lf-part-of", threadKey)
+    .attr("data-lf-message", messageKey)
+    .children(
+      parts &&
+        MessagePart(h, {
+          key: messageKey,
+          props: {
+            thread: threadKey,
+            message: messageKey,
+            notice: !drawn,
+            commands: parts.commands,
+          },
+        }),
+    );
 };
 
 const queueItemView = <Msg>(
   h: Html.H<Msg>,
   item: QueueItemProps,
   onEvent: Emit<Msg>,
+  drawn: Parts | null,
 ) => {
   const answers = answersNodes(h, item, onEvent);
   const discuss = item.discussThreadKey
@@ -692,7 +707,7 @@ const queueItemView = <Msg>(
     : null;
   const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
-    const parts: View.Content<Msg>[] = [];
+    const parts: (Drawn<Msg> | null)[] = [];
     if (item.message) {
       if (item.title)
         parts.push(
@@ -701,7 +716,9 @@ const queueItemView = <Msg>(
             .class("lf-fp-on-title")
             .children(headingNodes(h, item.heading)),
         );
-      parts.push(...askedOutlet(h, item.message.threadKey, item.message.messageKey));
+      parts.push(
+        askedMessage(h, item.message.threadKey, item.message.messageKey, drawn),
+      );
     } else if (item.prompt) {
       parts.push(
         h.h3
@@ -739,15 +756,13 @@ const queueItemView = <Msg>(
             show,
           ),
         rest,
-        item.carried.flatMap((carried, index) =>
+        item.carried.map((carried, index): Drawn<Msg> | null =>
           carried.kind === "outlet"
-            ? askedOutlet(h, carried.threadKey, carried.messageKey, "carried")
-            : [
-                h.p
-                  .key(`carried-prompt:${index}`)
-                  .class("lf-fp-prompt")
-                  .children(carried.text) as View.Content<Msg>,
-              ],
+            ? askedMessage(h, carried.threadKey, carried.messageKey, drawn, "carried")
+            : h.p
+                .key(`carried-prompt:${index}`)
+                .class("lf-fp-prompt")
+                .children(carried.text),
         ),
         h.div.key("answers").class("lf-fp-answers").children(answers, discuss),
       );
@@ -824,7 +839,12 @@ const queueItemView = <Msg>(
             .class("lf-fp-on-body")
             .children(
               item.message
-                ? askedOutlet(h, item.message.threadKey, item.message.messageKey)
+                ? askedMessage(
+                    h,
+                    item.message.threadKey,
+                    item.message.messageKey,
+                    drawn,
+                  )
                 : item.prompt
                   ? h.p.key("prompt").class("lf-fp-prompt").children(item.prompt)
                   : null,
@@ -856,29 +876,33 @@ export const queueView = <Msg>(
   h: Html.H<Msg>,
   props: QueueViewProps,
   onEvent: Emit<Msg>,
+  commands: PartCommands | null,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
   const { loading, empty, groups, latest } = props;
+  const parts: Parts | null = commands && { commands, drawn: new Map() };
+  const rows = BandedGroups(
+    h,
+    groups,
+    (item) =>
+      "steps" in item
+        ? planCardView(h, item, onEvent)
+        : queueItemView(h, item, onEvent, parts),
+    (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
+  );
+  const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
+    thread,
+    messages,
+  }));
+  const list = h.div.key("list").class("lf-fp-on-list lf-rows lf-rows-group");
   return h.div
     .key("queue")
     .class("lf-fp-queue")
     .attr("aria-busy", loading ? "true" : undefined)
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
-      h.div
-        .key("list")
-        .class("lf-fp-on-list lf-rows lf-rows-group")
-        .children(
-          BandedGroups(
-            h,
-            groups,
-            (item) =>
-              "steps" in item
-                ? planCardView(h, item, onEvent)
-                : queueItemView(h, item, onEvent),
-            (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
-          ),
-        ),
+      // The list measures the news of the threads it draws parts of, while it draws any.
+      (threads.length ? list.onMount(MeasureParts({ threads })) : list).children(rows),
       latest ? latestView(h, latest) : null,
     );
 };

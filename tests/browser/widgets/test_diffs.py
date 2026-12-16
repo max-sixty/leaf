@@ -2578,3 +2578,90 @@ def test_a_diff_in_a_thread_message_is_not_commentable_and_reclaims_gutter_width
     assert metrics["message"]["gutterWidth"] < metrics["page"]["gutterWidth"] - 15, (
         metrics
     )
+
+
+def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
+    browser, serve
+):
+    """Clicking a fragment link to an `<lf-diff-note>` inside an unrendered file of
+    `<lf-diff view="file">` or a collapsed `<lf-diff collapsed>` waits for Pierre to
+    draw the file before placing scroll and focus, so the first click scrolls the diff's
+    container straight to the note and keeps focus on it."""
+    two_files = _patch_file("src/alpha.py", 1, ["alpha = 1"]) + _patch_file(
+        "src/beta.py", 1, [f"beta_{i} = {i}" for i in range(1, 70)]
+    )
+    collapsed_file = _patch_file(
+        "src/gamma.py", 1, [f"gamma_{i} = {i}" for i in range(1, 70)]
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Cross-file diff note links",
+                '<p><a id="to-file-note" href="#file-note">Beta line 48 note</a> · '
+                '<a id="to-collapsed-note" href="#collapsed-note">Gamma line 48 note</a></p>'
+                '<div id="patch-body" style="max-height: 360px; overflow: auto">'
+                f'<lf-diff id="file-patch" view="file"><pre>{two_files}</pre>'
+                '<lf-diff-note id="file-note" file="src/beta.py" side="new" at="48">'
+                "Explains line 48 in beta.py.</lf-diff-note>"
+                "</lf-diff></div>"
+                '<div id="collapsed-body" style="max-height: 360px; overflow: auto">'
+                f'<lf-diff id="collapsed-patch" collapsed><pre>{collapsed_file}</pre>'
+                '<lf-diff-note id="collapsed-note" file="src/gamma.py" side="new" at="48">'
+                "Explains line 48 in gamma.py.</lf-diff-note>"
+                "</lf-diff></div>",
+            ),
+            packages=("diff",),
+        ),
+    )
+    page.wait_for_function(
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
+    )
+
+    for link_id, body_id, diff_id, path, note_id in (
+        ("to-file-note", "patch-body", "file-patch", "src/beta.py", "file-note"),
+        (
+            "to-collapsed-note",
+            "collapsed-body",
+            "collapsed-patch",
+            "src/gamma.py",
+            "collapsed-note",
+        ),
+    ):
+        page.evaluate(HOLD_DIFF_RENDER, [path])
+        page.locator(f"#{link_id}").click()
+        page.wait_for_function(
+            "(path) => window.__leafDiffHeld.some(({ name }) => name === path)",
+            arg=path,
+        )
+        # While Pierre is held, the note has not prematurely landed at line 1.
+        assert page.evaluate(
+            "(noteId) => document.activeElement?.id !== noteId", note_id
+        ), (link_id, "travel landed prematurely before Pierre rendered")
+        page.evaluate("window.__leafReleaseDiffs()")
+        line_48 = page.locator(f'#{diff_id} [data-lf-datum=\'["{path}","new",48]\']')
+        expect(line_48).to_be_visible()
+        rendered(page)
+        note = page.locator(f"#{note_id}")
+        metrics = page.evaluate(
+            """([bodyId, noteId]) => {
+              const body = document.getElementById(bodyId);
+              const note = document.getElementById(noteId);
+              const bodyBox = body.getBoundingClientRect();
+              const noteBox = note.getBoundingClientRect();
+              return {
+                scrollTop: body.scrollTop,
+                inBox: noteBox.top >= bodyBox.top - 1 && noteBox.bottom <= bodyBox.bottom + 1,
+                focused: document.activeElement === note,
+                activeTag: document.activeElement?.tagName ?? null,
+                datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
+                  ?.querySelector('[data-lf-datum]')?.dataset.lfDatum ?? null,
+              };
+            }""",
+            [body_id, note_id],
+        )
+        assert metrics["scrollTop"] > 0, (link_id, metrics)
+        assert metrics["inBox"], (link_id, metrics)
+        assert metrics["datum"] == f'["{path}","new",48]', (link_id, metrics)
+        assert metrics["focused"], (link_id, metrics)
+        expect(note).to_be_in_viewport()

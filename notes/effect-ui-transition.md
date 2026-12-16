@@ -161,9 +161,9 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   margin has yet to draw; a surface puts the user on its card itself, the seat through
   `surfaceFocusTarget` and the card as it draws a margin move's thread (#9803). With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
-  seat jump and held-news double-press on Shelf; it shows only its own places now, #D).
+  seat jump and held-news double-press on Shelf; it shows only its own places now, #9856).
   A seated thread's continuity, the user and the reply they write carried between a
-  card and a seat, left the document pass (#D): `carry`
+  card and a seat, left the document pass (#9856): `carry`
   (`records/thread/destination.ts`) follows the open thread from the card into a seat
   as it follows moves into or out of the primary, and a seat taking or letting go of
   another thread, or of the open thread beside where it is drawn, sends on the user who
@@ -408,7 +408,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
   state (#9752), one reading of where the open thread is drawn (#9782), the margin's
-  card under the document root with no counter prop on `ThreadCard` (#9803).
+  card under the document root with no counter prop on `ThreadCard` (#9803), a seated
+  thread's continuity out of the document pass (#9856).
 - **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671).

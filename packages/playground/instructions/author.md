@@ -23,7 +23,10 @@ play several animations in sync.
 
 ## Arrange the comparison
 
-Give the playground room to work (`data-width="available"` or a workspace).
+Use `<main class="layout-workspace">` for a single-screen tuning or design tool
+with `controls="rail"`, so the preview stretches beside the rail to window
+height with the Leaf panel folded. Use `data-width="available"` when embedding
+a playground inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
 change. Direct stage children stay unwrapped inside `<lf-playground>`:
 

@@ -3042,3 +3042,104 @@ def test_top_bar_workspace_playground_with_aside_keeps_stage_height(browser, ser
         aside_box,
     )
     assert stage.evaluate("el => el.scrollHeight > el.clientHeight")
+
+
+def test_narrow_rail_keeps_flex_items_compact_and_seats_submit_above_actions(
+    browser, serve
+):
+    """In a narrow `controls="rail"` deck (`<= 22rem`), `<aside>` lays out as a grid so
+    an author child with `flex: 1 0 100%` keeps its natural height without spurious
+    overflow, and the actions footer places a full-width Submit above Reset and Show
+    instruction with its `[1]` shortcut badge seated completely inside Submit's trailing
+    edge and clear of its label."""
+    source = leaf_page(
+        "Narrow rail layout",
+        """<lf-group id="rail-ask" label="Tune the notification">
+  <h1>Tune the notification</h1>
+  <lf-playground id="rail-pg" controls="rail" submit-label="Create notification">
+    <aside>
+      <fieldset id="rail-tone">
+        <legend>Tone</legend>
+        <label><input type="radio" name="tone" value="calm" checked /> Calm</label>
+        <label><input type="radio" name="tone" value="urgent" /> Urgent</label>
+      </fieldset>
+      <label id="rail-count">Events
+        <input type="range" name="count" min="1" max="4" value="2" />
+      </label>
+      <label id="rail-compact">
+        <input type="checkbox" name="compact" role="switch" /> Compact
+      </label>
+      <div id="rail-summary" style="flex: 1 0 100%; padding: 8px 10px">
+        Summary: 2 events · Calm
+      </div>
+    </aside>
+    <div id="rail-stage"><p>Live notification preview.</p></div>
+    <lf-playground-output>
+      Use <output for="tone"></output> with <output for="count"></output> events.
+    </lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 900, 600)
+    pg = page.locator("#rail-pg")
+    digit = pg.locator('[data-lf-key-for="playground.choose"]')
+    page.keyboard.press("m")
+    expect(digit).to_have_text("1")
+    expect(digit).to_be_visible()
+
+    reading = pg.evaluate("""pg => {
+      const aside = pg.querySelector(':scope > .lf-playground-controls > aside');
+      const summary = pg.querySelector('#rail-summary');
+      const footer = pg.querySelector(
+        ':scope > .lf-playground-controls > footer.lf-playground-actions',
+      );
+      const submit = footer.querySelector(':scope > .lf-playground-submit');
+      const label = submit.querySelector(':scope > :first-child');
+      const badge = submit.querySelector(':scope > .lf-key-badge');
+      const reset = footer.querySelector(':scope > .lf-playground-reset');
+      const reveal = footer.querySelector(':scope > .lf-playground-reveal');
+      const footerStyle = getComputedStyle(footer);
+      const footerInnerWidth = footer.clientWidth
+        - parseFloat(footerStyle.paddingLeft)
+        - parseFloat(footerStyle.paddingRight);
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return {
+        asideClientH: aside.clientHeight,
+        asideScrollH: aside.scrollHeight,
+        summaryH: summary.getBoundingClientRect().height,
+        footerInnerWidth,
+        submit: submit.getBoundingClientRect().toJSON(),
+        label: label.getBoundingClientRect().toJSON(),
+        text: range.getBoundingClientRect().toJSON(),
+        badge: badge.getBoundingClientRect().toJSON(),
+        reset: reset.getBoundingClientRect().toJSON(),
+        reveal: reveal.getBoundingClientRect().toJSON(),
+      };
+    }""")
+
+    # `<aside>` grid ignores `flex: 1 0 100%`: compact summary height, no overflow.
+    assert reading["summaryH"] < 80, reading
+    assert reading["asideScrollH"] <= reading["asideClientH"] + 1, reading
+
+    # Full-width Submit sits above Reset and Reveal; `[1]` sits completely inside
+    # Submit's border box and strictly clear of its label content box and text.
+    submit = reading["submit"]
+    badge = reading["badge"]
+    reset = reading["reset"]
+    reveal = reading["reveal"]
+    assert submit["width"] == pytest.approx(reading["footerInnerWidth"], abs=1.5), (
+        reading
+    )
+    assert submit["bottom"] <= reset["top"] - 1, reading
+    assert submit["bottom"] <= reveal["top"] - 1, reading
+    assert abs(reset["top"] - reveal["top"]) <= 1, reading
+    assert reset["right"] <= reveal["left"] - 1, reading
+    assert badge["left"] > submit["left"] + 1, reading
+    assert badge["right"] < submit["right"] - 1, reading
+    assert badge["top"] > submit["top"] + 1, reading
+    assert badge["bottom"] < submit["bottom"] - 1, reading
+    assert reading["label"]["right"] <= badge["left"] - 1, reading
+    assert reading["text"]["right"] <= badge["left"] - 1, reading

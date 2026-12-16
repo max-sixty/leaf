@@ -363,6 +363,54 @@ def test_the_page_form_decides_the_rail_and_body_can_say_otherwise(
     assert page.evaluate(given) == 0
 
 
+def test_layoutless_main_rail_hangs_from_content_edge_without_double_counting_padding(
+    browser, serve
+):
+    """On a Layout-less `main` with `data-rail="right"`, `proseRect` strips `main`'s
+    border and padding just as `layout-column` does, so `--lf-rail-hang` hangs the rail
+    from the content edge rather than double-counting `main`'s padding."""
+    source = leaf_page(
+        "layoutless padded rail",
+        '<section id="card"><h1 id="t">Settings</h1>'
+        '<p id="p">A card filling main\'s content box.</p></section>',
+        head="""<style>
+main {
+  padding: 20px 24px;
+  border: 2px solid var(--lf-rule);
+}
+</style>""",
+        layout=None,
+    ).replace("<body>", '<body data-rail="right">')
+    page = open_page(browser, serve(source, events=[_comment_on("card")]))
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="card"]')
+    expect(row).to_have_attribute("data-lf-place", "rail")
+    reading = page.evaluate("""async () => {
+      const overlay = await window.__lfOverlayApi();
+      const card = document.getElementById('card');
+      const cardBox = card.getBoundingClientRect();
+      const mainBox = document.querySelector('main').getBoundingClientRect();
+      const rowBox = document.querySelector('[data-lf-margin-for="card"]').getBoundingClientRect();
+      const hang = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--lf-rail-hang')
+      );
+      return {
+        card: { left: cardBox.left, right: cardBox.right },
+        mainRight: mainBox.right,
+        row: { left: rowBox.left, right: rowBox.right },
+        spot: overlay.marginSpot(document.getElementById('p')),
+        hang,
+        shellRight: document.body.getBoundingClientRect().right,
+      };
+    }""")
+    assert reading["mainRight"] - reading["card"]["right"] == pytest.approx(26, abs=0.5)
+    expected_left = reading["card"]["right"] + reading["hang"]
+    assert reading["row"]["left"] == pytest.approx(expected_left, abs=0.5), reading
+    assert reading["spot"]["left"] == pytest.approx(expected_left, abs=0.5), reading
+    assert reading["row"]["right"] <= reading["shellRight"] + 0.5, reading
+
+
 def test_a_workspace_page_keeps_no_rail_even_when_asked(browser, serve):
     """A workspace takes the window, which leaves no room beside it for a rail, so a
     comment in a pane stands on its block as a pin. Asking for a rail changes neither:

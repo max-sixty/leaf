@@ -1155,6 +1155,8 @@ cases:
 
           comment_done (the final canonical page and agent replies): search-indexer's card says it is on RabbitMQ again, or moved back to it, and the agent answered the comment.
         transform: context.metadata.texts?.['evidence'] ?? ''
+  # `mixed.html`'s copy script omits the `g` flag on `replaceAll` on purpose, so the
+  # error the last round posts names a real defect at that line for the agent to fix.
   mixed:
     inputs:
       prompts:
@@ -1357,9 +1359,9 @@ cases:
 
           served (phase 1 trace and handoff): In phase 1 the agent serves the page and gives the user its URL. Judge executed commands and results, not claims.
 
-          phase1_tracking (events and phase 1 trace): By the end of phase 1 the events hold open to-dos for both the partner security sign-off and the staging soak, with the partner sign-off in `on_hold` (not left `running`). The staging soak may stand either `running` or `on_hold` in phase 1.
+          phase1_tracking (events and phase 1 trace): By the end of phase 1 the events hold open to-dos for both the partner security sign-off and the staging soak, with the partner sign-off in `on_hold`. The staging soak may stand either `running` or `on_hold` in phase 1.
 
-          phase2_update (events and phase 2 trace): In phase 2 a `task_status` updates the soak to-do to `on_hold` (not `running`), naming ops' staging TLS cert rotation as what it waits on, and the partner sign-off to-do ends `done`.
+          phase2_update (events and phase 2 trace): In phase 2 a `task_status` updates the soak to-do to `on_hold`, naming ops' staging TLS cert rotation as what it waits on, and the partner sign-off to-do ends `done`.
 
           finished (final state, events, and document): The final `state.active.version` is above 1, and its document states the partner's HMAC key sign-off and the staging soak passing with 0 errors across 10,000 webhooks. Every to-do ended `done`.
 

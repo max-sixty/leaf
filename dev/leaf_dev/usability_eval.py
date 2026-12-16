@@ -509,11 +509,12 @@ def build_plan_resume(run: Run, page: Path) -> None:
 
 
 def append_elided_history(run: Run, page: Path) -> None:
-    """Admit and acknowledge the historical conversation in one transaction.
+    """Admit and acknowledge the historical conversation after initial handover, so
+    setup cannot preload the hidden premise.
 
-    The wait cannot capture half the history before its acknowledgement. Nothing
-    rewrites the log: this fixture uses the same admission and receipt boundaries
-    as the CLI and hooks, under their one transaction lease.
+    Written under one transaction lease so the wait cannot capture half the history
+    before its acknowledgement. Nothing rewrites the log: this fixture uses the same
+    admission and receipt boundaries as the CLI and hooks.
     """
     state, document = active_document(run, page)
     arm_fixture(

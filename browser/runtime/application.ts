@@ -282,6 +282,7 @@ function createApplication({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => overlay?.pointedThread() ?? null,
+    plainClick: (event) => responseSurface.plainClick(event),
   });
   const drawingPaint = createDrawingInk({
     drawings: () => [
@@ -914,7 +915,6 @@ function createApplication({
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
-      markAt: (x, y) => getService(CommentMarkSurface).markAt(x, y),
       visualActionAnchor: anchorControls.visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -1015,25 +1015,28 @@ function createApplication({
     };
   }
 
+  const threadActionsLayer = Layer.succeed(ThreadActions, {
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    startThread,
+    threadActions,
+    commands: inlineView,
+  });
   const layer = Layer.mergeAll(
     trafficWatchLayer,
     dataProjectionLayer,
     repaintAsPageChanges,
-    Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
-      Layer.provideMerge(AnchorPlacement.layer),
-    ),
+    Layer.mergeAll(
+      commentMarks.pipe(Layer.provide(threadActionsLayer)),
+      anchorControls.layer,
+      threadPresenter.layer,
+    ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
     threadDestinations.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
-    Layer.succeed(ThreadActions, {
-      readThreads: readThreadsWithComposing,
-      composeThread,
-      registerThreadPresentation: threadPresenter.registerThreadPresentation,
-      startThread,
-      threadActions,
-      commands: inlineView,
-    }),
+    threadActionsLayer,
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     Layer.succeed(CommandDispatch, {

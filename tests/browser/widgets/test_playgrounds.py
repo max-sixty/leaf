@@ -28,6 +28,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    tab_onto,
     undo,
     wait_for_revision,
     write,
@@ -770,9 +771,15 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(playground).to_have_attribute("data-lf-playground-chosen", "")
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
-    expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground.get_by_role("button", name="Update choice")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
+    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    expect(playground.locator(".lf-playground-edited")).to_contain_text(
+        "Edited from recorded choice"
+    )
     title.fill("Ridge note; alert")
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    expect(playground).not_to_have_attribute("data-lf-playground-edited")
     page.route(
         "**/api/event",
         lambda route: route.fulfill(
@@ -3127,3 +3134,181 @@ def test_narrow_rail_keeps_flex_items_compact_and_seats_submit_above_actions(
     assert reading["submitWidthDelta"] <= 1.5, reading
     assert reading["submitAboveIcons"] and reading["iconsRowOrder"], reading
     assert reading["badgeInsideSubmit"] and reading["labelClearsBadge"], reading
+
+
+def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
+    browser, serve
+):
+    """Editing controls after submitting keeps live tuning active while marking the
+    playground `data-lf-playground-edited`, relabeling Submit to `Update choice`, and
+    showing a quiet `Edited from recorded choice` note with a keyboard-accessible
+    `Revert` route (distinct from `Reset` to authored defaults)."""
+    source = leaf_page(
+        "Edited recorded choice",
+        """<style>
+  #wide-pg .preview { border-radius: calc(var(--lf-playground-field-radius) * 1px); }
+</style>
+<lf-group id="wide-ask" label="Pick a card style">
+  <h2>Pick a card style</h2>
+  <lf-playground id="wide-pg" submit-label="Use this style">
+    <aside>
+      <label id="wide-radius">Radius
+        <input type="range" name="radius" min="0" max="24" value="8" />
+      </label>
+      <fieldset id="wide-tone">
+        <legend>Tone</legend>
+        <label id="wide-quiet"><input type="radio" name="tone" value="quiet" checked /> Quiet</label>
+        <label id="wide-bold"><input type="radio" name="tone" value="bold" /> Bold</label>
+      </fieldset>
+    </aside>
+    <div id="wide-preview" class="preview">Live preview</div>
+    <lf-playground-output>Use <output for="tone"></output> tone with <output for="radius"></output>px radius.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    pg = page.locator("#wide-pg")
+    submit = pg.locator(".lf-playground-submit")
+    preview = page.locator("#wide-preview")
+    edited_note = pg.locator(".lf-playground-edited")
+    revert = pg.get_by_role("button", name="Revert", exact=True)
+
+    def assert_state(label, *, chosen=False, edited=False):
+        expect(submit).to_have_accessible_name(label)
+        if chosen:
+            expect(pg).to_have_attribute("data-lf-playground-chosen", "")
+        else:
+            expect(pg).not_to_have_attribute("data-lf-playground-chosen")
+        if edited:
+            expect(pg).to_have_attribute("data-lf-playground-edited", "")
+            expect(edited_note).to_be_visible()
+            expect(edited_note).to_contain_text("Edited from recorded choice")
+            expect(revert).to_be_visible()
+        else:
+            expect(pg).not_to_have_attribute("data-lf-playground-edited")
+            expect(edited_note).to_have_count(0)
+
+    # 1. Initial unsubmitted state.
+    assert_state("Use this style")
+
+    # 2. Tune away from defaults and submit -> clean recorded state.
+    pg.locator("#wide-bold").click()
+    pg.locator('input[name="radius"]').fill("16")
+    with sending(page, "initial playground choice"):
+        submit.click()
+    assert_state("Undo choice", chosen=True)
+    expect(preview).to_have_css("border-radius", "16px")
+
+    aside_w = pg.locator(":scope > .lf-playground-controls > aside").bounding_box()[
+        "width"
+    ]
+    submit_w = submit.bounding_box()["width"]
+
+    # 3. Edit after submit -> live preview updates, edited state & Revert appear,
+    #    and column widths stay fixed (no horizontal shift).
+    pg.locator('input[name="radius"]').fill("22")
+    pg.locator("#wide-quiet").click()
+    round_trip(page)
+    expect(preview).to_have_css("border-radius", "22px")
+    assert_state("Update choice", edited=True)
+    assert (
+        abs(
+            pg.locator(":scope > .lf-playground-controls > aside").bounding_box()[
+                "width"
+            ]
+            - aside_w
+        )
+        <= 0.5
+    )
+    assert abs(submit.bounding_box()["width"] - submit_w) <= 0.5
+
+    # Reload keeps the edited working values and the edited-from-recorded state.
+    page.reload()
+    wait_until_ready(page)
+    expect(preview).to_have_css("border-radius", "22px")
+    assert_state("Update choice", edited=True)
+
+    # 4. Keyboard Revert restores the recorded choice, records a tune back, and lands focus on Submit.
+    tab_onto(revert)
+    with sending(page, "revert playground to recorded choice"):
+        page.keyboard.press("Enter")
+    expect(preview).to_have_css("border-radius", "16px")
+    expect(pg.locator("#wide-bold input")).to_be_checked()
+    assert_state("Undo choice", chosen=True)
+    expect(submit).to_be_focused()
+    assert events_model.read_events(serve.page_dir)[-1]["detail"]["values"] == {
+        "radius": 16,
+        "tone": "bold",
+    }
+
+    # 5. Reset returns to authored defaults (8px / quiet), entering edited state so
+    #    Revert still recovers the recorded choice (16px / bold).
+    with sending(page, "reset playground to authored defaults"):
+        pg.get_by_role("button", name="Reset", exact=True).click()
+    expect(preview).to_have_css("border-radius", "8px")
+    expect(pg.locator("#wide-quiet input")).to_be_checked()
+    assert_state("Update choice", edited=True)
+
+    # 6. Pressing shortcut `1` in edited state commits "Update choice" and returns to clean recorded state.
+    pg.locator('input[name="radius"]').fill("4")
+    with sending(page, "update playground choice via shortcut"):
+        page.keyboard.press("1")
+    expect(preview).to_have_css("border-radius", "4px")
+    assert_state("Undo choice", chosen=True)
+    latest = actions(serve.page_dir)[-1]
+    assert latest["detail"]["values"] == {"radius": 4, "tone": "quiet"}
+
+
+def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
+    browser, serve
+):
+    """In a narrow `controls="rail"` workspace (`900x600`), the edited note and Revert
+    stack cleanly between full-width `Update choice` and Reset/Reveal clear of the
+    folded Leaf button, and under a finger (`360x844`) Revert's 44px reach stays clear
+    of adjacent footer buttons."""
+    page = open_page(browser, serve(named_source("notification-playground")))
+    resized(page, 900, 600)
+    pg = page.locator("#notification-playground")
+    submit = pg.locator(".lf-playground-submit")
+    with sending(page, "record rail choice"):
+        submit.click()
+    expect(submit).to_have_accessible_name("Undo choice")
+
+    with sending(page, "edit rail tone after choice"):
+        pg.locator("#tone-urgent").click()
+    expect(pg).to_have_attribute("data-lf-playground-edited", "")
+    expect(submit).to_have_accessible_name("Update choice")
+    revert = pg.get_by_role("button", name="Revert", exact=True)
+    expect(revert).to_be_visible()
+
+    geometry = pg.evaluate("""pg => {
+      const footer = pg.querySelector(':scope > .lf-playground-controls > footer.lf-playground-actions');
+      const s = footer.querySelector(':scope > .lf-playground-submit').getBoundingClientRect();
+      const e = footer.querySelector(':scope > .lf-playground-edited').getBoundingClientRect();
+      const rv = footer.querySelector('.lf-playground-revert').getBoundingClientRect();
+      const r = footer.querySelector(':scope > .lf-playground-reset').getBoundingClientRect();
+      const v = footer.querySelector(':scope > .lf-playground-reveal').getBoundingClientRect();
+      const leaf = document.querySelector('.lf-floating-panel').getBoundingClientRect();
+      const overlaps = (a, b) =>
+        a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {
+        submitAboveEdited: s.bottom <= e.top - 1,
+        editedAboveIcons: e.bottom <= Math.min(r.top, v.top) - 1,
+        iconsRowOrder: Math.abs(r.top - v.top) <= 1 && r.right <= v.left - 1,
+        revertClearsLeaf: !overlaps(rv, leaf),
+        submitClearsLeaf: !overlaps(s, leaf),
+      };
+    }""")
+    assert all(geometry.values()), geometry
+
+    # Under a coarse phone pointer (`360x844`), Revert's 44px touch reach clears
+    # Submit above it and Reset/Reveal below it.
+    selectors = aim_selectors()
+    with under_a_finger(page):
+        resized(page, 360, 844)
+        measured = page.locator("lf-playground").evaluate_all(
+            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        )
+        assert measured["floor"] == 44
+        assert measured["short"] == [], measured["short"]

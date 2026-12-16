@@ -358,9 +358,7 @@ lf-option > [part~="press"]:hover {
 @media screen {
   @scope (lf-options) {
     :scope:not(:where([data-lf-exhibit]) *) {
-      :is(&, & :where([data-lf-authored]))
-        > lf-option:not([selected])
-        [part~="mark"]:focus::before {
+      & > lf-option:not([selected]) > [part~="mark"]:focus::before {
         border-color: var(--lf-ink-2);
       }
     }
@@ -519,8 +517,7 @@ lf-option > [part~="mark"]:focus-visible {
        * it toward neutral ink would muddy the tint; checkbox-only multiple bare rows take
        * the aim wash below. The fill is not transitioned, since the tokens change when
        * the palette flips and every cell would animate between them. */
-      :is(&, & :where([data-lf-authored]))
-        > lf-option:not([selected]):has(> .lf-pick[role="checkbox"]:focus) {
+      & > lf-option:not([selected]):has(> .lf-pick[role="checkbox"]:focus) {
         --lf-ground: color-mix(in srgb, var(--lf-fill) 92%, var(--lf-ink));
       }
       @media (hover: hover) {

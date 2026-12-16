@@ -178,7 +178,12 @@ export type StandIn = (
  *  (`datumLabel`), or null; and, for a key the widget hasn't drawn, what its data
  *  holds for it (`standIn`). */
 export type WidgetMeta = Readonly<{
-  answerWords?: (value: unknown, source: unknown, state: WidgetState) => string;
+  answerWords?: (
+    value: unknown,
+    source: unknown,
+    state: WidgetState,
+    get: AtomRead,
+  ) => string;
   answered?: (state: WidgetState, source: unknown) => boolean;
   kept?: readonly string[];
   word?: (source: SourceElement) => string;

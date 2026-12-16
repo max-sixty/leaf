@@ -2,7 +2,7 @@
    answered (`widgetAnswered`), the word the gesture carries to the log, and the words an
    obligation's canonical answer is shown in. The wording is presentation only:
    membership, typed values and completion come from the application publication.
-   A widget family formats answerWords(value, element, state); prose uses its typed text
+   A widget family formats answerWords(value, element, state, get); prose uses its typed text
    or token. The element is the widget's authored markup wherever it stands: on the page,
    or in the message an agent sent it in, which keeps it while no drawing of the message
    shows it (records/thread/selectors.js, `messageHolding`), so a choice made in a thread
@@ -111,7 +111,7 @@ export function answerWordsWith(get          , item                  ) {
   const formatter = widgetStatic(get, tag, id, "answerWords");
   return labelWords(
     formatter?.source
-      ? formatter.call(item.answer.value, formatter.source, widgetStateWith(get, id))
+      ? formatter.call(item.answer.value, formatter.source, widgetStateWith(get, id), get)
       : "",
   );
 }

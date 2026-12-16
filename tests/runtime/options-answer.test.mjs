@@ -22,10 +22,10 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   assert.ok(group);
   const { answerWords } = readAtom(widgetMetaAtom("lf-options"));
   assert.equal(
-    answerWords(["ship-wait", "ship-friday"], group, {}),
+    answerWords(["ship-wait", "ship-friday"], group, {}, readAtom),
     "Ship Friday, Wait a week",
   );
-  assert.equal(answerWords([], group, {}), "No options selected");
+  assert.equal(answerWords([], group, {}, readAtom), "No options selected");
   const typed = (text) => ({
     add: {
       units: {
@@ -39,13 +39,13 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   });
   const added = typed("Ship Monday");
   assert.equal(
-    answerWords(["ship-monday", "ship-friday"], group, added),
+    answerWords(["ship-monday", "ship-friday"], group, added, readAtom),
     "Ship Friday, Ship Monday",
   );
   // A pick neither names: no name rather than "No options selected" or a wrong one.
-  assert.equal(answerWords(["ship-monday"], group, {}), "");
-  assert.equal(answerWords(["ship-friday", "ship-tuesday"], group, added), "");
+  assert.equal(answerWords(["ship-monday"], group, {}, readAtom), "");
+  assert.equal(answerWords(["ship-friday", "ship-tuesday"], group, added, readAtom), "");
   // An added option is named by the words its row shows, block syntax included.
-  assert.equal(answerWords(["ship-monday"], group, typed("---")), "---");
-  assert.equal(answerWords(["ship-monday"], group, typed("# Ship")), "# Ship");
+  assert.equal(answerWords(["ship-monday"], group, typed("---"), readAtom), "---");
+  assert.equal(answerWords(["ship-monday"], group, typed("# Ship"), readAtom), "# Ship");
 });

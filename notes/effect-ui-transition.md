@@ -311,6 +311,9 @@ zoomed-out review below; work continues unless it finds drift.
   - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
+  - _Known defect:_ a revision that replaces the document (not one installed in place)
+    drops a user on a margin entry, such as Accept, Reject or a thread option, to
+    `body`, on main as well (6f4bf2e707).
 - **2c. Replace `records/views.ts`'s regex CSS selector matcher with native
   `Element.matches`: done (#9755).** The authored tree matches each holder's declared
   `views.members` on the authored element as it walks it and carries the answer on
@@ -329,7 +332,12 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Item 15 widget Mount rewrites (`packages/`).** Bundled widgets already run as
   `defineWidget` Effect UI components; leave working widget `Mount`s, refs, and local
-  state alone unless a concrete user bug requires changing them.
+  state alone unless a concrete user bug requires changing them. One such bug stands:
+  `lf-suggestion` builds its word emphasis (`lf-sug-ins`, `lf-sug-del`) as
+  `StaticRange`s over its slots' text when its children or outcome change
+  (`syncEmphasis`), so a nested widget that redraws its own markup afterwards, as
+  `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
+  on those option labels only until something repaints them.
 - **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** The
   idiomatic Effect UI guide form is `Query.StreamService` + `Command.Service`, but in
   Effect 4.2.1 an `Atom` cannot read a `Query`. `StateFeed` (`host/state-feed.ts:303`)

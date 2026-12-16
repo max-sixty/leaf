@@ -1268,7 +1268,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
     playground = page.locator("#card-playground")
-    expect(playground.get_by_role("group", name="Presets")).to_be_visible()
+    expect(playground.get_by_role("button", name="Dense")).to_be_visible()
     expect(playground.get_by_role("region", name="Controls")).to_be_visible()
 
     playground.get_by_role("button", name="Dense").click()
@@ -1289,7 +1289,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     playground.get_by_role("button", name="Dense").click()
     # Copy is the code block's control, in the head of the popover the instruction
     # opens in.
-    pane = playground.locator(".lf-playground-instruction-region")
+    pane = playground.locator(".lf-playground-actions")
     copy = pane.get_by_role("button", name="Copy instruction")
     pane.scroll_into_view_if_needed()
     pane.get_by_role("button", name="Show instruction").click()
@@ -1299,6 +1299,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
         "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
+    page.keyboard.press("Escape")
 
     playground.get_by_role("button", name="Reset").click()
     assert _field_values(playground)["radius"] == 12
@@ -1309,9 +1310,9 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     assert "12px radius" in page.evaluate("navigator.clipboard.readText()")
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
-    assert " " not in playground.evaluate(
-        "root => getComputedStyle(root).gridTemplateColumns"
-    )
+    aside_box = playground.locator(":scope > aside").bounding_box()
+    card_box = playground.locator("#playground-card").bounding_box()
+    assert aside_box["y"] + aside_box["height"] <= card_box["y"] + 1
 
 
 def test_notification_configuration_becomes_a_commentable_local_artifact(

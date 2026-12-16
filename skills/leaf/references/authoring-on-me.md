@@ -39,9 +39,12 @@ before-and-after pair of an accept-or-reject decision, in the enclosing group ou
 options. When an option's result spans several captures (surfaces or states), give each
 option its own table of captures with the same columns in the same order
 (`authoring-evidence.md`, "Source files and media"). Vary only what the choice changes,
-and show today in the option that keeps it, or above the options when none does. When
-the user compares the options through controls they share, such as stepping every option
-through the same states, ask with a playground.
+and show today in the option that keeps it, or above the options when none does.
+
+When the user compares options on a page through controls they share, such as stepping
+every option through the same states, select a playground package (`leaf package list`) to
+ask with a playground—or pair a non-submitting exploratory playground with a choice widget
+when each option needs its own rich prose.
 
 When the page exists to compare approaches, ask the question in the title and headings
 without prejudging it: develop each alternative to the same depth on the same example,

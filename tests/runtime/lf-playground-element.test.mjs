@@ -254,7 +254,7 @@ test("a descendant widget's PlaygroundShare contract round-trips slices, values,
   }
 });
 
-test("the author's nodes the playground places in its box keep their names", async () => {
+test("the author's nodes stay direct children of the playground and keep their names", async () => {
   const { authored, named } = await import("/runtime/readings/passages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const pg = await playground(
@@ -264,20 +264,22 @@ test("the author's nodes the playground places in its box keep their names", asy
     <lf-playground-output>Use it.</lf-playground-output>`,
   );
   try {
-    const box = pg.host.firstElementChild;
-    assert.ok(box?.hasAttribute("data-lf-gen"));
-    const stage = pg.host.querySelector(".lf-playground-stage");
-    assert.ok(stage?.contains(pg.host.querySelector("#candidate")));
-    assert.equal(named(readAtom, pg.host.querySelector("#candidate")), "A quiet card");
+    const candidate = pg.host.querySelector("#candidate");
+    const aside = pg.host.querySelector("aside");
+    assert.equal(candidate?.parentElement, pg.host);
+    assert.equal(aside?.parentElement, pg.host);
+    assert.equal(pg.host.querySelector(".lf-playground-split"), null);
+    assert.equal(pg.host.querySelector(".lf-playground-stage"), null);
+    assert.equal(named(readAtom, candidate), "A quiet card");
     assert.equal(
       named(readAtom, pg.host.querySelector("#tone")).startsWith("Tone"),
       true,
     );
-    const loose = [...stage.childNodes].find((node) =>
+    const loose = [...pg.host.childNodes].find((node) =>
       node.textContent?.includes("Loose authored words."),
     );
     assert.ok(loose);
-    assert.equal(authored(stage)(loose), true);
+    assert.equal(authored(pg.host)(loose), true);
   } finally {
     pg.close();
   }
@@ -414,31 +416,69 @@ test("same-named button does not shadow a field, clearing instruction restores a
   }
 });
 
-test("toolbar lens mounts direct <form method=dialog> in the authored lens slot", async () => {
+test("direct <form method=dialog> stays unwrapped and sets playground field attrs without joining submitted values", async () => {
   const pg = await playground(
-    "toolbar-lens-roundtrip",
+    "dialog-lens-roundtrip",
     `
-    <form method="dialog" id="tl-form"><label>State <input name="local-s" value="a"></label></form>
+    <form method="dialog" id="tl-form">
+      <label><input type="radio" name="scene" value="a" checked> A</label>
+      <label><input type="radio" name="scene" value="b"> B</label>
+    </form>
     <aside id="tl-aside">
       <fieldset id="tl-opt"><legend>Tone</legend><label><input type="radio" name="tone" value="calm" checked> Calm</label></fieldset>
     </aside>
     <div id="tl-stage"><p>Preview</p></div>
     <lf-playground-output>Tone: <output for="tone"></output>.</lf-playground-output>`,
-    'controls="toolbar"',
   );
   try {
-    const lens = pg.host.querySelector(
-      ".lf-playground-rail > .lf-playground-lens > .lf-playground-lens-fields",
-    );
     const form = pg.host.querySelector("#tl-form");
     const aside = pg.host.querySelector("#tl-aside");
-    const opt = pg.host.querySelector("#tl-opt");
-    assert.equal(form?.parentElement?.closest("form"), null);
-    assert.ok(lens?.hasAttribute("data-lf-authored"));
-    assert.equal(form?.parentElement, lens);
-    assert.equal(opt?.parentElement, aside);
-    assert.ok(pg.host.querySelector(".lf-playground-choice-head"));
+    const stage = pg.host.querySelector("#tl-stage");
+    assert.equal(form?.parentElement, pg.host);
+    assert.equal(aside?.parentElement, pg.host);
+    assert.equal(stage?.parentElement, pg.host);
+    assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "a");
     assert.deepEqual(pg.probe().values, { tone: "calm" });
+
+    const sceneB = /** @type {HTMLInputElement} */ (
+      pg.host.querySelector('input[name="scene"][value="b"]')
+    );
+    sceneB.checked = true;
+    sceneB.dispatchEvent(new Event("input", { bubbles: true }));
+    await drawSettled();
+    assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "b");
+    assert.deepEqual(pg.probe().values, { tone: "calm" });
+  } finally {
+    pg.close();
+  }
+});
+
+test("explore mode omits actions and lf-playground-output while syncing fields locally", async () => {
+  const pg = await playground(
+    "explore-mode",
+    `
+    <form method="dialog">
+      <label><input type="radio" name="palette" value="light" checked> Light</label>
+      <label><input type="radio" name="palette" value="dark"> Dark</label>
+    </form>
+    <aside>
+      <label><input type="radio" name="density" value="cozy" checked> Cozy</label>
+      <label><input type="radio" name="density" value="compact"> Compact</label>
+    </aside>
+    <div id="explore-stage"><p>Stage</p></div>`,
+    "explore",
+  );
+  try {
+    assert.equal(pg.host.querySelector(".lf-playground-actions"), null);
+    assert.equal(pg.host.getAttribute("data-lf-playground-field-palette"), "light");
+    assert.equal(pg.host.getAttribute("data-lf-playground-field-density"), "cozy");
+    const compact = /** @type {HTMLInputElement} */ (
+      pg.host.querySelector('input[name="density"][value="compact"]')
+    );
+    compact.checked = true;
+    compact.dispatchEvent(new Event("input", { bubbles: true }));
+    await drawSettled();
+    assert.equal(pg.host.getAttribute("data-lf-playground-field-density"), "compact");
   } finally {
     pg.close();
   }

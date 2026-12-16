@@ -217,6 +217,11 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     <label id="bar-b"><input type="radio" name="bar-state" value="b"> B</label>
     <button type="button" id="bar-neighbor" aria-pressed="false">Neighbor</button>
   </form>
+  <form method="dialog" id="bold-shift-form" style="display: flex; gap: 4px">
+    <button type="button" class="bold-pill" id="bold-pill-a" aria-pressed="true">Current baseline</button>
+    <button type="button" class="bold-pill" id="bold-pill-b" aria-pressed="false">Tinted neutral</button>
+    <button type="button" class="bold-pill" id="bold-pill-c" aria-pressed="false">Soft accent</button>
+  </form>
 </section>
 <section id="grow-section">
   <form method="dialog" id="grow-form" style="display: flex; justify-content: center">
@@ -363,6 +368,13 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     document.getElementById("filter-rows").style.blockSize =
       event.target.checked ? "180px" : "40px";
   });
+  document.getElementById("bold-shift-form").addEventListener("click", (event) => {
+    const btn = event.target.closest(".bold-pill");
+    if (!btn) return;
+    for (const pill of document.querySelectorAll("#bold-shift-form .bold-pill")) {
+      pill.setAttribute("aria-pressed", String(pill === btn));
+    }
+  });
   document.getElementById("stacked-form").addEventListener("change", (event) => {
     const tall = event.target.value === "tall";
     document.getElementById("stack-p-compact").classList.toggle("hidden-panel", tall);
@@ -374,6 +386,8 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
                 ".stack-grid { display: grid; grid-template-columns: minmax(0, 1fr); }"
                 ".stack-grid > * { grid-area: 1 / 1; }"
                 ".hidden-panel { visibility: hidden; }"
+                ".bold-pill { padding-inline: 8px; }"
+                '.bold-pill[aria-pressed="true"] { padding-inline: 9px; }'
                 "</style>",
             ),
             layer_registry={
@@ -394,6 +408,7 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
         "<form id=jumping-form>",
         "<form id=below-form>",
         "<form id=bar-shift-form>",
+        "<form id=bold-shift-form>",
         "<form id=grow-form>",
         "<form id=shrink-btn-form>",
         "<form id=grow-btn-form>",
@@ -452,6 +467,12 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert unwrapped.values["direction"] == "narrower"
     assert unwrapped.values["px"] >= 15
     assert "made it narrower by" in str(unwrapped)
+
+    bold = by_form["<form id=bold-shift-form>"]
+    assert bold.severity == "advice"
+    assert bold.values["in_bar"] is True
+    assert 1 <= bold.values["px"] < 4
+    assert "keep control sizes constant" in str(bold)
 
     nested = by_form["<form id=nested-scroll-form>"]
     assert nested.severity == "advice"

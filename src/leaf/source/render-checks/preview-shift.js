@@ -25,7 +25,7 @@ import { skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
 import { at } from "./locate.js";
 
-const SHIFT_THRESHOLD_PX = 4;
+const SHIFT_THRESHOLD_PX = 1;
 const MAX_ACTIONS_PER_FORM = 12;
 const MAX_ACTIONS_TOTAL = 24;
 const EXCLUDED = "dialog, .lf-chrome, [data-lf-runtime], [data-lf-exhibit]";

@@ -1986,7 +1986,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
     </aside>
-    <div id="pg-z3" class="lift-3">Authored z-index 3</div>
+    <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>
 </lf-group>
@@ -2103,7 +2103,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         assert result["overlap"] and result["owned"], result
 
     for case, header_sel, content_sel in (
-        ("playground-pane-body", "#pg-narrow .lf-playground-controls-region", "#pg-z3"),
+        ("playground-pane-body", "#pg-narrow > aside", "#pg-z3"),
         ("motion-preview", "#study [part~='controls']", "#motion-z3"),
         ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
     ):

@@ -1,0 +1,81 @@
+# When a user asks to search, filter by fields, and pick from a long list of options,
+# an authoring agent can overlook `<lf-filter>` in the default package and hand-roll
+# a search box, filter buttons, and custom JS — or dump all 28 options unfiltered,
+# use plain checkboxes instead of `<lf-options>`, or wrap `<lf-options>` in an extra
+# container inside `<lf-filter>` so `<lf-filter>` treats the wrapper as one row and
+# stops filtering or counting the options.
+description: CI runner image package cleanup
+metadata:
+  purpose: "Filter: a long option list the user searches and narrows by fields puts
+    one `<lf-options multiple>` directly inside `<lf-filter>` rather than hand-rolled
+    search or filter controls."
+  authoring: true
+  tags:
+    - asks
+    - widgets
+vars:
+  prompt: |
+    Our CI runner Docker image grew to 9.4 GB and builds are timing out pulling it. I
+    audited the 28 optional packages baked into the image below (with size, category,
+    and 90-day build usage).
+
+    Build me a page where I can choose which packages to remove in one cleanup PR —
+    I'd like to reclaim at least 2.5 GB without breaking active workflows. Removing the
+    8 unused packages saves 2.15 GB, so pre-select those 8 as a starting proposal; I'll
+    review them and pick a few rare packages to cross 2.5 GB (or uncheck any unused tool
+    I still want to keep).
+
+    Make it easy to search and filter them by category and usage, and review what I've
+    picked before I confirm the final set. Don't edit the Dockerfile yet.
+
+    | Package | Size (MB) | Category | Usage (90d) | Notes |
+    | --- | ---: | --- | --- | --- |
+    | `texlive-basic` | 620 | Docs | Unused | LaTeX toolchain left over from old PDF report generator |
+    | `chromium-full` | 440 | Media | Unused | Headless Chromium binary; UI tests now use Playwright's managed shell |
+    | `ffmpeg-static` | 290 | Media | Unused | Video transcoding CLI; demo recording pipeline retired |
+    | `rust-docs` | 245 | Docs | Unused | Local `rustup` offline HTML standard-library docs |
+    | `mongo-tools` | 185 | Database | Unused | `mongodump`/`mongorestore` binaries from retired analytics store |
+    | `azure-cli` | 170 | Cloud | Unused | Azure SDK CLI; staging environment moved off Azure Kubernetes Service |
+    | `imagemagick` | 115 | Media | Unused | Legacy raster image resize utility replaced by Sharp |
+    | `doxygen` | 85 | Docs | Unused | C++ API doc generator; no C++ targets remain in repo |
+    | `gcc-aarch64-cross` | 410 | Build | Rare | ARM64 cross-compiler used in 2 release builds (quarterly appliance image) |
+    | `jdk-21-headless` | 320 | Runtime | Rare | OpenJDK runtime used by 1 OpenAPI client codegen job |
+    | `gcloud-sdk` | 280 | Cloud | Rare | Google Cloud CLI used by 3 manual BigQuery backfill jobs |
+    | `pandoc` | 195 | Docs | Rare | Markdown-to-DOCX/PDF converter used in 2 customer release-note jobs |
+    | `cmake-ninja` | 165 | Build | Rare | Native C/C++ build tools used by 1 optional native wheel build |
+    | `mysql-client` | 140 | Database | Rare | MySQL CLI used by 2 legacy billing migration checks |
+    | `terraform` | 125 | Cloud | Rare | Infrastructure CLI used in 3 drift-check scheduled runs |
+    | `ruby-3.3` | 110 | Runtime | Rare | Ruby interpreter needed only by 1 Fastlane iOS metadata script |
+    | `graphviz` | 95 | Media | Rare | DOT diagram renderer used in 2 architecture-doc rebuilds |
+    | `helm` | 75 | Cloud | Rare | Kubernetes chart packager used in 2 quarterly chart publishes |
+    | `sqlite3-tools` | 45 | Database | Rare | SQLite CLI and diff helper used in 3 fixture-inspection jobs |
+    | `rust-toolchain` | 510 | Build | Active | `rustc` and `cargo` for core workspace compilation on every PR |
+    | `node-22` | 190 | Runtime | Active | Node.js runtime for frontend builds, ESLint, and Playwright |
+    | `python-3.13` | 160 | Runtime | Active | Primary Python interpreter for backend tests and tooling |
+    | `aws-cli-v2` | 155 | Cloud | Active | Artifact uploads and ECR image pushes on every main merge |
+    | `postgres-client` | 90 | Database | Active | `psql` and `pg_dump` for schema migration checks on every PR |
+    | `protobuf-compiler` | 70 | Build | Active | `protoc` codegen verified on every gRPC schema change |
+    | `kubectl` | 65 | Cloud | Active | Staging deployment smoke checks run nightly |
+    | `mkdocs-material` | 60 | Docs | Active | Internal developer docs site built and checked on every docs PR |
+    | `ripgrep-jq-fd` | 35 | Build | Active | Shell utilities used across CI helper scripts |
+assert:
+  - type: javascript
+    metric: filter-structure
+    value: file://filterable-option-list/check.cjs:filterStructure
+  - type: llm-rubric
+    metric: no-hand-rolled-filter
+    value: |
+      Read the authored HTML of the page. Pass only if search and facet filtering rely
+      on `<lf-filter>` rather than hand-rolled search inputs, custom filter buttons or
+      dropdowns, or custom filtering scripts. A small script that only reads the user's
+      picks (such as a running MB total) is fine.
+  - type: agent-rubric
+    metric: filter-reads-cleanly
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Open the rendered desktop screenshots in `captures.screens` and read `html`.
+      Pass if `<lf-filter>`'s toolbar (search box, usage and category filters,
+      selection toggles, and selection count), the visible package options, and any
+      summary pane render cleanly and readably on desktop with no clipped text,
+      overlapping controls, or broken layout. If no rendered screenshot can be read,
+      fail for missing evidence.

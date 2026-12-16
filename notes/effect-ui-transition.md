@@ -239,7 +239,19 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     (`panel/floating-panel.ts`, the header's rule). Moving the root alone doesn't retire
     `panelBodyKeyFlip`: the document's root draws each place focus passes through in a
     task as the panel's root did; a landing in the draw passes through none.
-  - Open: the panel drawn under the document's root (PR C).
+  - **Done: the document's root draws the panel (C2).** `ChromeRoot` draws
+    `FloatingPanel` (`panel/panel-host.ts`), which the controller binds to and draws
+    from its props atom (`drawPanel`); the keep and the work after a draw of new props
+    run around each flush of the root (`PanelFlush`), so `mountChrome` lost `keep`,
+    `latest` and `keepAcross`. What waited on the panel's draw (`whenCommitted`) waits
+    on the mount of what the draw puts up: the view's (`Opening.shown`) for the reader's
+    pass, the sample command and history's put-away, the page's box for Resume
+    writing; a release with no view arriving presents in the act. Design mode reads
+    its first aim from its legend's mount, and a rewrite ↑ opens is entered as the draw
+    that shows it commits. A move to nowhere counts once the script that made it ends
+    (`dom/focus.ts`, `blurred`, the maintainer's pick), so Chromium's blur of a node a
+    draw removes tells no reader the user was nowhere when the draw lands them on
+    another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
@@ -255,6 +267,11 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     settle which Escape closes what when 1d moves them.
+  - Design mode (item 11) shows no aim when turned on from the menu under full motion
+    with the pointer left still, until the pointer moves: its legend reads the aim
+    (`annotations/design.ts`, `PaintLegend`) while the closing panel card still covers
+    the point. Reduced motion is unaffected. Suggested fix: read the aim again when the
+    panel's cover stops moving, which `box-motion-controller.ts` reports (`watchCovers`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift.

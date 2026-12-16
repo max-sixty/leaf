@@ -229,7 +229,6 @@ export interface FieldControllerOptions {
   ) => unknown;
   openPageField: () => void;
   writeOnPage: () => void;
-  whenCommitted: () => Promise<void>;
   focusPageField: () => void;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
 }
@@ -249,7 +248,6 @@ export function createFieldController({
   showThread,
   openPageField,
   writeOnPage,
-  whenCommitted,
   focusPageField,
   resumeDraft,
 }: FieldControllerOptions) {
@@ -788,15 +786,23 @@ export function createFieldController({
   const keepPageSession = () => getService(EditorSessions).keep(PAGE_DRAFT);
 
   // Resume writing (`g i`) comes back to the page's words here, in the panel, whose box
-  // the panel's view stands once it opens for the page. Words a refusal gives back
-  // while a thread's view holds the field wait there unshown, so only the box drawn
-  // holds them (records/draft-delivery.js, `boxed`).
+  // the panel's view stands once it opens for the page, and waits for the box to stand
+  // (`mountPageBox`). Words a refusal gives back while a thread's view holds the field
+  // wait there unshown, so only the box drawn holds them (records/draft-delivery.js,
+  // `boxed`).
+  let pageBox = Promise.withResolvers<void>();
+  const mountPageBox = () => {
+    pageBox.resolve();
+    return () => {
+      pageBox = Promise.withResolvers<void>();
+    };
+  };
   registerDraftHost(PAGE_DRAFT, {
     destination: () => ({
       where: pageField() ?? host,
       input: pageField,
       open: openPageField,
-      present: whenCommitted,
+      present: () => pageBox.promise,
     }),
   });
 
@@ -909,5 +915,6 @@ export function createFieldController({
     standingInput,
     pageComment,
     keepPageSession,
+    mountPageBox,
   };
 }

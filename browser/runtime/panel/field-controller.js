@@ -744,7 +744,7 @@ export function createFieldController({
           ...(viewing.length && { viewing }),
         })?.delivery,
       // A refusal takes back the thread the send drew, which the server never held, and
-      // its view closes with it (floating-panel.js, `followReading`); the words go back
+      // its view closes with it (panel-state.js, `createPanelStore`); the words go back
       // to the page's draft. Unless the user has opened another view since, the field
       // stands for the page again holding them, and the user who has done nothing since
       // in it (records/draft-delivery.js, `sendMessage`).

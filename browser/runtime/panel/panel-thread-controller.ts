@@ -39,8 +39,6 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { chromeParts } from "../records/thread/outlets.js";
 import { showHeld } from "../records/thread/held-news.js";
-import { settleThreadAt } from "../records/thread/card.js";
-import type { ThreadCommands } from "../records/thread/thread-card.js";
 import {
   readingIn,
   showReading,
@@ -81,7 +79,6 @@ export interface PanelThreadControllerOptions {
   field: HTMLElement;
   replyOutlet: () => Element | null;
   threadActions: ThreadActions;
-  settlement: ThreadCommands["settlement"];
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   replyInput: () => Element | null;
   fieldInput: () => Element | null;
@@ -93,17 +90,13 @@ export interface PanelThreadControllerOptions {
   getOpening: () => Opening;
   open: (
     route: PanelRoute,
-    options?: {
-      replace?: boolean;
-      reopen?: boolean;
-      focus?: boolean;
-      part?: "reply" | "thread";
-      keepMode?: boolean;
-    },
+    options?: { replace?: boolean; reopen?: boolean; focus?: boolean },
   ) => unknown;
   // Records the opening of a thread in the primary, as the user asked for it there
   // (records/thread/destination.js, `record`).
   record: (key: string) => void;
+  // The thread the reading puts in the view arriving there (floating-panel.js).
+  arrive: () => PromiseLike<unknown>;
   // A thread the panel's own act opens here (floating-panel.js, `showThread`).
   showThread: (
     key: string,
@@ -122,7 +115,6 @@ export function createPanelThreadController({
   field,
   replyOutlet,
   threadActions,
-  settlement,
   registerChromeThreadPresentation,
   replyInput,
   fieldInput,
@@ -134,6 +126,7 @@ export function createPanelThreadController({
   getOpening,
   open,
   record,
+  arrive,
   showThread,
   back,
   close,
@@ -159,12 +152,12 @@ export function createPanelThreadController({
   // it the view shows.
   let presentation: ReturnType<RegisterChromeThreadPresentation> | null = null;
 
-  // The thread the reader lands in once its reading is drawn: on opening,
-  // at the turn the user comes back for (`showReturnTurn`); after the user's turn,
-  // past it, at its end (`end`); after a press on its held news, at the first message
-  // the news showed, where it showed one (`shown`, the messages drawn before it); and
-  // reopened where the user had read it to (`reading`, records/thread/reply-landing.js,
-  // `restoreCurrentLocation`).
+  // The thread the reader lands in once its reading is drawn: on opening, at the turn
+  // the user comes back for (`showReturnTurn`), once each opening of the view; after the
+  // user's turn, past it, at its end (`end`); after a press on its held news, at the
+  // first message the news showed, where it showed one (`shown`, the messages drawn
+  // before it); and reopened where the user had read it to (`reading`,
+  // records/thread/reply-landing.js, `restoreCurrentLocation`).
   let landing: ThreadLanding | null = null;
 
   const openView = (): HTMLElement | null =>
@@ -176,17 +169,6 @@ export function createPanelThreadController({
     const outlet = view.querySelector<HTMLElement>(".lf-fp-messages");
     return outlet ? { view, outlet } : null;
   };
-
-  // Opening a thread shows it at its first unread reply, as its card does, else at its
-  // end, where the latest turn is. The user chose that over opening at
-  // the end with Next unread, which leaves a long unread reply's head, with its New,
-  // above the view.
-  function arriveAt(key: string) {
-    landing = {
-      key: threadByKey(key, readAtom(threadStateAtom))?.key ?? key,
-      end: false,
-    };
-  }
 
   function setReplyLanding(key: string) {
     landing = { key, end: true };
@@ -250,9 +232,15 @@ export function createPanelThreadController({
     const thread = threadOf(getTrail().at(-1), readAtom(threadStateAtom));
     if (!contents || !thread || thread.key !== key) return;
     const { view, outlet } = contents;
-    const intent = landing;
-    if (!intent || thread.key !== intent.key) return;
-    landing = null;
+    // Opening a thread shows it at its first unread reply, as its card does, else at its
+    // end, where the latest turn is. The user chose that over opening at the end with
+    // Next unread, which leaves a long unread reply's head, with its New, above the view.
+    const opening = getOpening();
+    const asked = landing?.key === thread.key ? landing : null;
+    const intent = asked ?? (opening.landed ? null : { key: thread.key, end: false });
+    if (!intent) return;
+    if (asked) landing = null;
+    opening.landed = true;
     if (intent.end) scrollToEnd(view);
     else if (intent.reading) showReading(view, intent.reading);
     else if (intent.shown) {
@@ -295,27 +283,20 @@ export function createPanelThreadController({
   }
 
   // The head line's Resolve and Reopen settle the thread as a press of a card's
-  // settlement does, with the one settlement every card runs (records/thread/card.ts,
-  // `settleThreadAt`), after holding the view's height and showing what the thread
-  // holds. Resolving moves on to the next thread, and the way back reopens the thread
-  // here (records/thread/folding.js); reopening lands where the card lands it, in the
-  // reply in the field. Enter on Resolve runs the thread's command before any click, so
-  // the press holds the view here as a pointer's does on the head line (`head`).
-  function settle(id: string, key: string, reopen: boolean) {
+  // settlement does (records/thread/card.ts, `SettleThread`), which reads of the view
+  // the card it settles, after holding the view's height: resolving moves on to the
+  // next thread (`resolveLanding`), and the way back reopens the thread here
+  // (records/thread/folding.js); reopening lands where the card lands it, in the reply
+  // in the field. Enter on Resolve runs the thread's command before any click, so the
+  // press holds the view here as a pointer's does on the head line (`head`).
+  function settling(key: string, reopen: boolean) {
     holdThread(heightOf(openView()), { immediate: true });
-    const landing = reopen ? null : resolveLanding(key);
-    showHeld(id);
-    settleThreadAt({
+    return {
       node:
         viewContents()?.outlet.querySelector<HTMLElement>(":scope > .lf-page-thread") ??
         null,
-      key,
-      id,
-      reopen,
-      surface: "panel",
-      commands: settlement,
-      landing,
-    });
+      landing: reopen ? null : resolveLanding(key),
+    };
   }
 
   // A deliberate view change shows the reader the whole current thread once the view
@@ -633,12 +614,13 @@ export function createPanelThreadController({
       // draws it, widgets in its messages included, and here only where nothing on the
       // page shows it, as on a page drawing no margin or a phone-width window: Leaf's
       // placement, which ends once the page can draw it. The view shows the thread the
-      // reading of where the open thread is drawn puts here (floating-panel.js,
-      // `followReading`); asked to open it, the panel draws it, and the user lands in it
-      // where the route takes them once it is drawn (`request.part`): the reply, a
-      // message, or the thread itself, the view, where the `t` walk goes on from.
+      // reading of where the open thread is drawn puts here (panel-state.js,
+      // `createPanelStore`); asked to open it, the thread arrives in the view
+      // (floating-panel.js, `arrive`), and the user lands in it where the route takes
+      // them once it is drawn (`request.part`): the reply, a message, or the thread
+      // itself, the view, where the `t` walk goes on from.
       takes,
-      reveal: (() => present({ release: true })) satisfies OpenPrimary,
+      reveal: (() => Promise.resolve(arrive()).then(() => {})) satisfies OpenPrimary,
     });
   }
 
@@ -649,11 +631,10 @@ export function createPanelThreadController({
     mountReplyOutlet,
     drawn,
     showNews,
-    settle,
+    settling,
     present,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),
-    arriveAt,
     setReplyLanding,
     openInPackage,
     openRow,

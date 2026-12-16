@@ -3993,10 +3993,11 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     """A walk's position stands where the panel says whatever passes, not against the
     window: On Me's, a pip per stop named by the position's words, at the start of the
     empty field. The room the page shows (dom/geometry.js, `shownWindow`) runs from the
-    window's head to the panel's row whether or not a walk is under way. The position
-    goes once the comment's thread opens over the row and the send leaves the user on
-    it: from the line over the field, and from the leaf's peek, which would lie on the
-    thread's last words."""
+    window's head to the panel's row whether or not a walk is under way. The pips leave
+    the field while the user writes in it, since it then says where the words go. The
+    position goes once the comment's thread opens over the row and the send leaves the
+    user on it: from the line over the field, and from the leaf's peek, which would lie
+    on the thread's last words."""
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
     page = floating(browser, serve(OBLIGATION_PAGE.replace(heading, heading + tall)))
@@ -4023,6 +4024,7 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
         })"""
     )
     field(page).click()
+    expect(pips).to_have_count(0)
     write(field(page), "Is this the one?")
     page.keyboard.press("Enter")
     expect(page.locator(panel_view("thread"))).to_be_focused()

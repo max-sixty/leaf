@@ -203,7 +203,14 @@ import {
   spacedFrom,
   spanOf,
 } from "./segment-text.js";
-import { inlineFromSegments, inlineFromSource, type Inline } from "../lib/inline.js";
+import {
+  INLINE_TAGS,
+  inlineElement,
+  normalizeInline,
+  safeInlineAttrs,
+  type Inline,
+  type InlineNode,
+} from "../lib/inline.js";
 import {
   createQuoteIndex,
   eachPlace,
@@ -1262,17 +1269,78 @@ const saying = (el: Node, options: SaysOptions) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
 };
+// Reconstruct safe inline phrasing elements between each segment's text node and `root`
+// without running a second DOM walk, sharing `quoteFrom`'s spacing (`shownApart`) and
+// shadow-tree climbs (`readingParent`).
+function inlineFromSegments(
+  segments: readonly RawSegment[],
+  root: Node | null,
+): Inline {
+  if (segments.length === 0) return "";
+  const ancestorsOf = (text: Text): Element[] => {
+    const chain: Element[] = [];
+    for (let at = readingParent(text); at && at !== root; at = readingParent(at)) {
+      if (at.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = at as Element;
+      if (INLINE_TAGS.has(el.localName)) chain.push(el);
+    }
+    chain.reverse();
+    return chain;
+  };
+
+  const rootList: InlineNode[] = [];
+  const openEls: Element[] = [];
+  const openLists: InlineNode[][] = [rootList];
+
+  const closeDownTo = (keep: number) => {
+    while (openEls.length > keep) {
+      const el = openEls.pop()!;
+      const children = openLists.pop()!;
+      if (children.length > 0) {
+        const attrs = safeInlineAttrs([...el.attributes].map((a) => [a.name, a.value]));
+        openLists.at(-1)!.push(inlineElement(el.localName, children, attrs));
+      }
+    }
+  };
+
+  let previous: RawSegment | undefined;
+  for (const seg of segments) {
+    const inline = ancestorsOf(seg.node);
+    let common = 0;
+    while (
+      common < openEls.length &&
+      common < inline.length &&
+      openEls[common] === inline[common]
+    )
+      common += 1;
+
+    if (previous && shownApart(seg, previous)) {
+      closeDownTo(common);
+      openLists.at(-1)!.push(" ");
+    } else {
+      closeDownTo(common);
+    }
+
+    for (let i = common; i < inline.length; i += 1) {
+      openEls.push(inline[i]!);
+      openLists.push([]);
+    }
+
+    const slice = seg.node.data.slice(seg.start, seg.end);
+    if (slice) openLists.at(-1)!.push(slice);
+    previous = seg;
+  }
+
+  closeDownTo(0);
+  return normalizeInline(rootList);
+}
+
 /** Recover echoed `Inline` markup from `segments` produced by `textNodesUnder` (or
  *  resolved passage anchors), sharing `quoteFrom`'s spacing and shadow-tree climbs. */
 export const inlineOfSegments = (
   segments: readonly RawSegment[],
   root: Node | null = null,
-): Inline =>
-  inlineFromSegments(segments, {
-    root,
-    spaced: shownApart,
-    parentOf: readingParent,
-  });
+): Inline => inlineFromSegments(segments, root);
 
 export const says = (el: Node, options: SaysOptions = {}) => saying(el, options);
 /** What an element says, preserving safe inline markup (`lib/inline.js`). */
@@ -1305,18 +1373,34 @@ export function excerpt(
     cut: segments.at(-1)?.cut === true,
   };
 }
-/** Bounded prose excerpt of `el`, preserving safe inline markup (`lib/inline.js`). */
+const withinSubtree = (node: Node, ancestor: Element): boolean => {
+  for (let at: Node | null = node; at; at = readingParent(at))
+    if (at === ancestor) return true;
+  return false;
+};
+
+/** Bounded prose excerpt of `el`, preserving safe inline markup (`lib/inline.js`).
+ *  When `after` is passed, segments up through that descendant (such as a leading title
+ *  already echoed above the excerpt) are excluded structurally. */
 export function excerptInlineOf(
   el: Node,
   options: {
     drawn?: boolean;
     until?: Element | null;
     upTo?: number;
+    after?: Element | null;
   },
 ): { inline: Inline; cut: boolean } {
   const segments = textNodesUnder(el, "says", null, "prose", options);
+  let kept: readonly RawSegment[] = segments;
+  if (options.after) {
+    let last = -1;
+    for (let i = 0; i < segments.length; i += 1)
+      if (withinSubtree(segments[i]!.node, options.after)) last = i;
+    if (last >= 0) kept = segments.slice(last + 1);
+  }
   return {
-    inline: inlineOfSegments(segments, el),
+    inline: inlineOfSegments(kept, el),
     cut: segments.at(-1)?.cut === true,
   };
 }
@@ -1374,94 +1458,201 @@ const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 // An element's edge outside any text block, where the page reading reads a space unless
 // a closing or opening mark stands beside it (segment-text.js, `shownApart`), as a chip
 // meets the title after it.
-const EDGE_MARK = "\u0000";
-const EDGES = new RegExp(`${EDGE_MARK}+`, "g");
+type RawEdge = { readonly kind: "edge"; readonly depth: number; keep: boolean };
+type RawElement = {
+  readonly kind: "el";
+  readonly tag: string;
+  readonly children: readonly RawNode[];
+  readonly attrs?: Readonly<Record<string, string>> | undefined;
+};
+type RawNode = string | RawEdge | RawElement;
 
-// The same words of an element whose Source keeps its insides as markup, as a code block's
-// does.
-function markupNamedText(node: SourceElement): string {
+function markupInline(node: SourceElement): Inline {
   const scratch = document.createElement(node.tag);
   scratch.innerHTML = node.markup ?? "";
-  return quoteFrom(textNodesUnder(scratch, "named"));
+  return inlineOfSegments(textNodesUnder(scratch, "named"), scratch);
 }
 
-function sourceNamedText(node: SourceElement, settled: Settlements): string {
-  if (node.markup !== undefined) return markupNamedText(node);
-  const parts: string[] = [];
+// Resolve every contiguous run of element-edge markers against the surrounding text
+// characters across tree boundaries: insert a single space at the shallowest edge in the
+// run unless whitespace, an opening mark before it, or a closing mark after it already
+// governs the boundary.
+function resolveEdges(raw: readonly RawNode[]): Inline {
+  type Event =
+    | { readonly kind: "text"; readonly first: string; readonly last: string }
+    | RawEdge;
+  const events: Event[] = [];
+  const collect = (nodes: readonly RawNode[]) => {
+    for (const node of nodes) {
+      if (typeof node === "string") {
+        const collapsed = node.replace(/\s+/g, " ");
+        if (collapsed)
+          events.push({
+            kind: "text",
+            first: collapsed[0]!,
+            last: collapsed.at(-1)!,
+          });
+      } else if (node.kind === "edge") {
+        events.push(node);
+      } else {
+        collect(node.children);
+      }
+    }
+  };
+  collect(raw);
+
+  for (let i = 0; i < events.length;) {
+    if (events[i]!.kind !== "edge") {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < events.length && events[j]!.kind === "edge") j += 1;
+    const prev = i > 0 ? (events[i - 1]! as { last: string }).last : "";
+    const next = j < events.length ? (events[j]! as { first: string }).first : "";
+    if (
+      prev &&
+      next &&
+      prev !== " " &&
+      next !== " " &&
+      !OPENING.has(prev) &&
+      !CLOSING.has(next)
+    ) {
+      let best = events[i]! as RawEdge;
+      for (let k = i + 1; k < j; k += 1) {
+        const candidate = events[k]! as RawEdge;
+        if (candidate.depth < best.depth) best = candidate;
+      }
+      best.keep = true;
+    }
+    i = j;
+  }
+
+  const material = (nodes: readonly RawNode[]): InlineNode[] => {
+    const out: InlineNode[] = [];
+    for (const node of nodes) {
+      if (typeof node === "string") out.push(node);
+      else if (node.kind === "edge") {
+        if (node.keep) out.push(" ");
+      } else {
+        const children = material(node.children);
+        if (children.length > 0)
+          out.push(inlineElement(node.tag, children, node.attrs));
+      }
+    }
+    return out;
+  };
+  return normalizeInline(material(raw));
+}
+
+// The single Source walker for both `named` (following settlements and dropping
+// `.lf-tag` chips) and `sourceInline` (pure authored inline content).
+function sourceInlineOf(
+  target: SourceNode | readonly SourceNode[],
+  settled: Settlements | null,
+  dropTagChips: boolean,
+): Inline {
+  if (typeof target === "string") return normalizeInline([target]);
+  if (!Array.isArray(target) && (target as SourceElement).markup !== undefined)
+    return markupInline(target as SourceElement);
+
   const visit = (
     child: SourceNode,
     activeRetired: readonly string[] | null,
     inTextBlock: boolean,
-  ) => {
-    if (typeof child === "string") {
-      parts.push(child);
-      return;
-    }
+    depth: number,
+  ): RawNode[] => {
+    if (typeof child === "string") return child ? [child] : [];
+    const { tag, attrs } = child;
     if (
-      SKIP_NAMED_TAGS.has(child.tag) ||
-      Object.hasOwn(child.attrs, "popover") ||
-      (child.attrs.class ?? "").split(/\s+/).includes("lf-tag") ||
-      Object.hasOwn(child.attrs, "data-lf-gen") ||
-      CHROME_CLASS.test(child.attrs.class ?? "") ||
-      activeRetired?.includes(child.tag)
+      SKIP_NAMED_TAGS.has(tag) ||
+      Object.hasOwn(attrs, "popover") ||
+      (dropTagChips && (attrs.class ?? "").split(/\s+/).includes("lf-tag")) ||
+      Object.hasOwn(attrs, "data-lf-gen") ||
+      CHROME_CLASS.test(attrs.class ?? "") ||
+      activeRetired?.includes(tag)
     )
-      return;
-    if (child.tag === "br") {
-      parts.push(" ");
-      return;
-    }
+      return [];
+    if (tag === "br" || tag === "hr") return [" "];
     const block = !phrasing(child);
-    const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
-    parts.push(edge);
-    if (child.markup !== undefined) parts.push(markupNamedText(child));
-    else {
-      const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
-      const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
-      const within = inTextBlock || TEXT_BLOCK_TAGS.has(child.tag);
-      for (const grand of child.children) visit(grand, nextRetired, within);
+    const edge = (): RawNode | null =>
+      block ? " " : inTextBlock ? null : { kind: "edge", depth, keep: false };
+    const inlineTag = INLINE_TAGS.has(tag);
+    const childDepth = inlineTag ? depth + 1 : depth;
+    let inner: RawNode[];
+    if (child.markup !== undefined) {
+      const parsed = markupInline(child);
+      const wrapInline = (node: InlineNode): RawNode =>
+        typeof node === "string"
+          ? node
+          : {
+              kind: "el",
+              tag: node.tag,
+              children: node.children.map(wrapInline),
+              attrs: node.attrs,
+            };
+      inner = !parsed
+        ? []
+        : typeof parsed === "string"
+          ? [parsed]
+          : parsed.map(wrapInline);
+    } else {
+      const own = settled && attrs.id ? settled.get(attrs.id) : undefined;
+      const nextRetired = own && own.tag === tag ? own.retires : activeRetired;
+      const within = inTextBlock || TEXT_BLOCK_TAGS.has(tag);
+      inner = [];
+      for (const grand of child.children)
+        inner.push(...visit(grand, nextRetired, within, childDepth));
     }
-    parts.push(edge);
+    if (inner.length === 0) return [];
+    const out: RawNode[] = [];
+    const before = edge();
+    if (before !== null) out.push(before);
+    if (inlineTag) {
+      out.push({
+        kind: "el",
+        tag,
+        children: inner,
+        attrs: safeInlineAttrs(Object.entries(attrs)),
+      });
+    } else {
+      out.push(...inner);
+    }
+    const after = edge();
+    if (after !== null) out.push(after);
+    return out;
   };
-  const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
-  const startRetired = own && own.tag === node.tag ? own.retires : null;
-  const inTextBlock = TEXT_BLOCK_TAGS.has(node.tag);
-  for (const child of node.children) visit(child, startRetired, inTextBlock);
-  return parts
-    .join("")
-    .replace(/\s+/g, " ")
-    .replace(EDGES, (run, at: number, text: string) =>
-      CLOSING.has(text[at + run.length] ?? "") || OPENING.has(text[at - 1] ?? "")
-        ? ""
-        : " ",
-    )
-    .replace(/\s+/g, " ")
-    .trim();
+
+  const raw: RawNode[] = [];
+  if (Array.isArray(target)) {
+    for (const child of target as readonly SourceNode[])
+      raw.push(...visit(child, null, false, 0));
+  } else {
+    const node = target as SourceElement;
+    const own = settled && node.attrs.id ? settled.get(node.attrs.id) : undefined;
+    const startRetired = own && own.tag === node.tag ? own.retires : null;
+    const inTextBlock = TEXT_BLOCK_TAGS.has(node.tag);
+    for (const child of node.children)
+      raw.push(...visit(child, startRetired, inTextBlock, 0));
+  }
+  return resolveEdges(raw);
 }
 
-// The words that name an element: what the author wrote there, less a popover's, such
-// as a gloss's explanation, and a tag chip's. A widget asks it to name one of its own
-// parts, where `says` would hand back the widget's own declared labels along with the
-// words — a picked row's mark is the page speaking, so it is in the reading a user
-// points at and out of the row's name. They are read through `get`: a Source element's follow the
-// settlements, and a drawn element's what `saysWith` follows.
-export const named = (get: AtomRead, el: Node | SourceElement) => {
-  if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));
-  followWords(get, el);
-  return quoteFrom(textNodesUnder(el, "named"));
-};
-/** The words that name `el`, preserving safe inline markup (`lib/inline.js`). */
-export const namedInline = (get: AtomRead, el: Node | SourceElement): Inline => {
-  if (!("nodeType" in el)) {
-    const settled = settlementsWith(get);
-    return inlineFromSource(el, {
-      named: true,
-      isBlock: (node) => !phrasing(node as SourceElement),
-      retiredFor: (node) => {
-        const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
-        return own && own.tag === node.tag ? own.retires : null;
-      },
-    });
-  }
+/** Pure inline reading of authored `Source` content (for a widget echoing its own
+ *  `children`, such as a gloss's phrase/card or an option's description), sharing
+ *  `named`'s block/edge spacing and exclusion rules without reading settlements. */
+export const sourceInline = (target: SourceNode | readonly SourceNode[]): Inline =>
+  sourceInlineOf(target, null, false);
+
+// The words that name an element, preserving safe inline markup: what the author wrote
+// there, less a popover's, such as a gloss's explanation, and a tag chip's. A widget
+// asks it to name one of its own parts, where `says` would hand back the widget's own
+// declared labels along with the words — a picked row's mark is the page speaking, so
+// it is in the reading a user points at and out of the row's name. They are read
+// through `get`: a Source element's follow the settlements, and a drawn element's what
+// `saysWith` follows.
+export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
+  if (!("nodeType" in el)) return sourceInlineOf(el, settlementsWith(get), true);
   followWords(get, el);
   return inlineOfSegments(textNodesUnder(el, "named"), el);
 };

@@ -42,7 +42,12 @@ import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { drawInline, InlineSchema } from "../lib/inline.js";
+import {
+  capitalizeInline,
+  drawInline,
+  InlineSchema,
+  inlineText,
+} from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -163,11 +168,11 @@ const CarriedItemProps = Schema.Union([
 
 const ChoiceOptionProps = Schema.Struct({
   key: Schema.String,
-  label: Schema.String,
+  label: InlineSchema,
   chosen: Schema.Boolean,
   commits: Schema.Boolean,
   recommended: Schema.Boolean,
-  description: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(InlineSchema),
 });
 
 const ItemAnswersProps = Schema.Union([
@@ -535,7 +540,7 @@ const answersNodes = <Msg>(
           undefined,
           {
             key: `choice:${obligationKey}:${choice.key}`,
-            detail: [choice.description],
+            detail: choice.description ? [drawInline(h, choice.description)] : [],
           },
           (press) =>
             press
@@ -549,7 +554,7 @@ const answersNodes = <Msg>(
                   }),
                 ),
               )
-              .children(capitalized(choice.label)),
+              .children(drawInline(h, capitalizeInline(choice.label))),
         );
       const told = Boolean(choice.description || choice.recommended);
       return actionPress(
@@ -576,7 +581,7 @@ const answersNodes = <Msg>(
                 ? [
                     h.span
                       .class("lf-fp-choice-name")
-                      .children(capitalized(choice.label)),
+                      .children(drawInline(h, capitalizeInline(choice.label))),
                     ...(choice.recommended
                       ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
                       : []),
@@ -584,12 +589,12 @@ const answersNodes = <Msg>(
                       ? [
                           h.span
                             .class("lf-fp-choice-says")
-                            .attr("title", choice.description)
-                            .children(choice.description),
+                            .attr("title", inlineText(choice.description))
+                            .children(drawInline(h, choice.description)),
                         ]
                       : []),
                   ]
-                : [capitalized(choice.label)],
+                : [drawInline(h, capitalizeInline(choice.label))],
             ),
       );
     });

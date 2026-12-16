@@ -34,10 +34,14 @@ import {
 import {
   drawInline,
   excerptInline,
-  inlineFromElement,
+  INLINE_TAGS,
+  inlineElement,
   inlineFromNodes,
   inlineText,
   joinInline,
+  normalizeInline,
+  safeInlineAttrs,
+
 
 } from "../../lib/inline.js";
 import { counted, excerptWords, labelWords } from "../../lib/words.js";
@@ -146,29 +150,101 @@ export function drawWords(element         , markup        ) {
 
 
 
-function openingInlineFromFragment(fragment                  )         {
-  for (const child of fragment.childNodes) {
-    if (child.nodeType === 3) {
-      const text = labelWords(child.nodeValue);
-      if (text) return text;
-    } else if (child.nodeType === 1) {
-      const el = child           ;
-      const br = el.querySelector("br");
-      if (br) {
-        const line         = [];
-        for (const part of el.childNodes) {
-          if (part === br || (part.nodeType === 1 && (part           ).contains(br)))
-            break;
-          line.push(part);
+const LINE_BLOCKS = new Set([
+  "p",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+  "pre",
+  "tr",
+  "dt",
+  "dd",
+  "div",
+  "section",
+  "article",
+  "figcaption",
+  "summary",
+  "hr",
+]);
+
+const SKIP_LINE_TAGS = new Set(["template", "script", "style", "noscript"]);
+
+// The first non-empty line of rendered Markdown or authored HTML, stopping at `<br>`,
+// `<hr>`, a newline inside a text node (such as a code fence or soft wrap), or the end
+// of the first non-empty block element, while preserving inline markup on that line.
+function openingInlineFromFragment(root            )         {
+  let started = false;
+  let stopped = false;
+
+  const visit = (nodes                )               => {
+    const out               = [];
+    for (const child of nodes) {
+      if (stopped) break;
+      if (child.nodeType === Node.TEXT_NODE) {
+        const data = (child        ).data;
+        if (!data) continue;
+        const lines = data.split("\n");
+        for (let i = 0; i < lines.length; i += 1) {
+          const part = lines[i] ;
+          if (part.trim()) {
+            started = true;
+            out.push(part);
+            if (i < lines.length - 1) {
+              stopped = true;
+              break;
+            }
+          } else if (started) {
+            if (i < lines.length - 1) {
+              stopped = true;
+              break;
+            }
+            if (part) out.push(part);
+          }
         }
-        const inline = inlineFromNodes(line, { imageAlt: true });
-        if (inline) return inline;
+        continue;
       }
-      const inline = inlineFromElement(el, { imageAlt: true });
-      if (inline) return inline;
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = child           ;
+      const tag = el.localName;
+      if (SKIP_LINE_TAGS.has(tag) || el.hasAttribute("popover")) continue;
+      if (tag === "br" || tag === "hr") {
+        if (started) {
+          stopped = true;
+          break;
+        }
+        continue;
+      }
+      if (tag === "img") {
+        started = true;
+        out.push(el.getAttribute("alt")?.trim() || "Image");
+        continue;
+      }
+      const isBlock = LINE_BLOCKS.has(tag);
+      if (isBlock && started) {
+        stopped = true;
+        break;
+      }
+      const inner = visit(el.childNodes);
+      if (INLINE_TAGS.has(tag)) {
+        const attrs = safeInlineAttrs([...el.attributes].map((a) => [a.name, a.value]));
+        if (inner.length > 0) out.push(inlineElement(tag, inner, attrs));
+      } else {
+        out.push(...inner);
+      }
+      if (isBlock && started) {
+        stopped = true;
+        break;
+      }
     }
-  }
-  return "";
+    return out;
+  };
+
+  return normalizeInline(visit(root.childNodes));
 }
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
@@ -196,14 +272,14 @@ function proseReading(message                                   )               
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
     const body = document.createElement("template");
     body.innerHTML = html;
-    const bodyInline = inlineFromElement(body.content, { imageAlt: true });
+    const bodyInline = inlineFromNodes(body.content, { imageAlt: true });
     const openingBody = openingInlineFromFragment(body.content) || bodyInline;
     let mediaInline         = "";
     let mediaText = "";
     if (mediaHtml) {
       const media = document.createElement("template");
       media.innerHTML = mediaHtml;
-      mediaInline = inlineFromElement(media.content, { imageAlt: true });
+      mediaInline = inlineFromNodes(media.content, { imageAlt: true });
       mediaText = fragmentWords(media.content, true);
     }
     reading = Object.freeze({
@@ -351,8 +427,19 @@ export const viewHeadingNodes =      (
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words, preserving inline markup for Markdown prose.
-const openingLine = (message                                    )         => {
-  if (message.body?.kind === "authored") return messageWords(message);
+export const openingLine = (message                                    )         => {
+  if (message.body?.kind === "authored") {
+    const key = message.attempt ?? message.id;
+    const prepared =
+      (key !== undefined && authoredMessages.get(key)?.get(message.text ?? "")) ||
+      (key !== undefined && adoptedMessages.get(key)) ||
+      null;
+    return (
+      prepared?.openingInline ||
+      (message.body.text ?? "").split("\n").map(labelWords).find(Boolean) ||
+      (message.drawing ? "Drawing" : "")
+    );
+  }
   if (message.emoji) return message.emoji;
   if (message.suggestion)
     return (
@@ -575,6 +662,7 @@ export const draftWords = (draft             , get          )         => {
 
 
 
+
 /** Each message → its prepared wordings by the Markdown each was prepared from. */
 const authoredMessages = new Map                                              ();
 /** Each message → the wording adopted in the current semantic reading. */
@@ -662,6 +750,7 @@ export function prepareAuthoredMessage(
     const authored = stageAuthoredStates(sourceBox);
     const text = says(sourceBox);
     const inline = saysInline(sourceBox);
+    const openingInline = openingInlineFromFragment(sourceBox) || inline;
     const scope                     = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,
@@ -678,6 +767,7 @@ export function prepareAuthoredMessage(
       descriptors,
       sourceBox,
       inline,
+      openingInline,
       sourceNodes,
       sourceIndex: indexSourceById(sourceNodes),
       indexToken: null,

@@ -20,6 +20,7 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
+    panel_control,
     post_event,
     preview_parts,
     put_preview_away,
@@ -915,13 +916,22 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
           <figcaption>1280×720 (what <code>page check --render</code> shows — fits)</figcaption>
         </figure>
         <p>
-          Jump to <a id="to-fig" href="#fig-render">the figure</a> or read
-          <lf-gloss id="gloss-render"><code>--render</code><span popover>Runs <code>page check --render</code> in Chromium.</span></lf-gloss>.
+          Jump to <a id="to-fig" href="#fig-render">the figure</a>, read
+          <lf-gloss id="gloss-render"><code>--render</code><span popover>Runs <code>page check --render</code> in Chromium.</span></lf-gloss>,
+          or check x<sup id="prose-sup">2</sup>.
         </p>
         <lf-options id="opt-render" settled>
           <lf-option id="opt-a" selected>Use <code>page check --render</code></lf-option>
           <lf-option id="opt-b">Skip render</lf-option>
         </lf-options>
+        <lf-group id="q-build">
+          <h3>Use <code>page check --render</code>?</h3>
+          <lf-options id="opt-open">
+            <lf-option id="opt-run">Run <code>page check --render</code></lf-option>
+            <lf-option id="opt-skip">Skip</lf-option>
+          </lf-options>
+        </lf-group>
+        <lf-activity id="act"></lf-activity>
       </section>
     """
     url = serve(
@@ -1051,4 +1061,51 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
     assert (
         page.evaluate(style_of, f"{PANEL_THREAD} .lf-thread-quote .lf-phrasing code")
         == authored
+    )
+
+    # 6. On Me open question title, offered choice button, and answered ending (`queueTitleWith`, `OfferAnswers`, `answerWords`)
+    page.locator(".lf-fp-exit").click()
+    panel_control(page, "queue").click()
+    card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-open"]')
+    expect(card.locator(".lf-fp-prompt .lf-phrasing code")).to_have_text(
+        "page check --render"
+    )
+    assert (
+        page.evaluate(
+            style_of,
+            '.lf-fp-on-item[data-lf-key="widget:opt-open"] .lf-fp-prompt .lf-phrasing code',
+        )
+        == authored
+    )
+    choice_btn = card.locator(".lf-fp-answer .lf-phrasing code")
+    expect(choice_btn).to_have_text("page check --render")
+    assert (
+        page.evaluate(
+            style_of,
+            '.lf-fp-on-item[data-lf-key="widget:opt-open"] .lf-fp-answer .lf-phrasing code',
+        )
+        == authored
+    )
+    choice_btn.click()
+    expect(card.locator(".lf-fp-said .lf-phrasing code")).to_have_text(
+        "page check --render"
+    )
+    page.locator(".lf-fp-exit").click()
+
+    # 7. Activity feed (`lf-activity` using upgraded `nameOf`/`anchorLabel`)
+    page.locator("#act .lf-activity-news").click()
+    expect(
+        page.locator("#act .lf-activity-target .lf-phrasing code").first
+    ).to_have_text("page check --render")
+    assert (
+        page.evaluate(style_of, "#act .lf-activity-target .lf-phrasing code")
+        == authored
+    )
+
+    # 8. Authored prose `<sup>` keeps normal line-height (`sub, sup { line-height: 0 }` stays scoped to `.lf-phrasing`).
+    assert (
+        page.evaluate(
+            "getComputedStyle(document.querySelector('#prose-sup')).lineHeight"
+        )
+        != "0px"
     )

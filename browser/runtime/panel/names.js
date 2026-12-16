@@ -26,14 +26,16 @@ import { queueTitleWith } from "./queue-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 import { authoredTitleAtom,                    } from "../state/page-source.js";
-import { inlineText } from "../lib/inline.js";
+
 import { labelWords } from "../lib/words.js";
 
 
 
 
-/** The name Leaf gives `thing` in words, or "" where it gives none. Accepts a `SourceElement`,
- *  an element id string, a live `Element`, `Document`, `ThreadRecord`, or `ObligationRecord`. */
+/** The name Leaf gives `thing`, preserving safe inline markup (`lib/inline.js`), or ""
+ *  where it gives none. Accepts a `SourceElement`, an element id string, a live
+ *  `Element`, `Document`, `ThreadRecord`, or `ObligationRecord`. Draw with `drawInline`
+ *  or read plain text with `inlineText`. */
 export function nameOf(
   get          ,
   thing
@@ -45,22 +47,20 @@ export function nameOf(
 
 
                ,
-) {
+)         {
   if (!thing) return "";
   if (typeof thing === "string") {
-    return inlineText(
-      addressableLabelWith(
-        get,
-        sourceNodeById(get, thing)                             ,
-      ),
+    return addressableLabelWith(
+      get,
+      sourceNodeById(get, thing)                             ,
     );
   }
   if ("tag" in thing && "attrs" in thing && !("nodeType" in thing))
-    return inlineText(addressableLabelWith(get, thing));
+    return addressableLabelWith(get, thing);
   if (!("nodeType" in thing))
-    return inlineText("msgs" in thing ? threadName(thing) : queueTitleWith(get, thing));
+    return "msgs" in thing ? threadName(thing) : queueTitleWith(get, thing);
   if (thing.nodeType !== Node.DOCUMENT_NODE)
-    return inlineText(addressableLabelWith(get, thing           ));
+    return addressableLabelWith(get, thing           );
   return thing === document
     ? get(authoredTitleAtom)
     : labelWords((thing            ).title);

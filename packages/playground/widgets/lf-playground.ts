@@ -76,7 +76,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
-import { drawInline, inlineFromElement, InlineSchema } from "/runtime/lib/inline.js";
+import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -1087,7 +1087,7 @@ const TIPPED =
 
 const tipOf = (label: Element): Tip => {
   const radio = label.querySelector<HTMLInputElement>(":scope > input")!;
-  const words = inlineFromElement(label.querySelector(":scope > small")!);
+  const words = inlineFromNodes(label.querySelector(":scope > small")!);
   return { name: radio.name, value: radio.value, words };
 };
 const radioSelector = ({ name, value }: Tip) =>

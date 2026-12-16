@@ -38,17 +38,13 @@ import {
   drawSource,
 
 
+  sourceInline,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { aimedAt, phrasing } from "/runtime/widget-api.js";
+import { aimedAt } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import {
-  drawInline,
-  inlineFromSource,
-  inlineText,
-
-} from "/runtime/lib/inline.js";
+import { drawInline, inlineText,             } from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -69,24 +65,20 @@ const drawsHiddenTopLayer = firefox !== null && Number(firefox[1]) < 163;
 const isCardNode = (node            )                        =>
   typeof node !== "string" && Object.hasOwn(node.attrs, "popover");
 
-const isBlockNode = (node               ) => !phrasing(node);
-
 function parseGloss(children                                   ) {
   const list = children ?? [];
   const card = list.find(isCardNode) ?? null;
   if (!card)
     return {
       card: null,
-      phrase: "",
-      phraseInline: ""          ,
+      phrase: ""          ,
       words: null                 ,
     };
-  const phraseInline = inlineFromSource(
-    list.filter((node) => node !== card),
-    { isBlock: isBlockNode },
-  );
-  const words = inlineFromSource(card, { isBlock: isBlockNode });
-  return { card, phrase: inlineText(phraseInline), phraseInline, words };
+  return {
+    card,
+    phrase: sourceInline(list),
+    words: sourceInline(card),
+  };
 }
 
 // The author's popover card, drawn in the gloss's own `<lf-gloss>`.
@@ -229,7 +221,7 @@ export const Gloss = Html.component({
   },
   view: (h, { open, away }) => {
     const children = h.props.children ?? [];
-    const { card, phrase, phraseInline, words } = parseGloss(children);
+    const { card, phrase, words } = parseGloss(children);
     const cardId = card?.attrs.id ?? `lf-gloss${h.id("card")}`;
     const rendered = children.map((node) => {
       if (node === card) {
@@ -257,7 +249,7 @@ export const Gloss = Html.component({
             h.button
               .attrs(pressAttributes("proxy", MARK))
               .attr("data-lf-focus-face", "control")
-              .attr("aria-label", `Explain “${phrase}”`)
+              .attr("aria-label", `Explain “${inlineText(phrase)}”`)
               .attr("aria-expanded", open ? "true" : "false")
               .attr("aria-controls", cardId)
               .attr("aria-describedby", cardId),
@@ -267,7 +259,7 @@ export const Gloss = Html.component({
               : {
                   key: "mark",
                   forParent: true,
-                  name: drawInline(h, phraseInline),
+                  name: drawInline(h, phrase),
                   detail: [drawInline(h, words)],
                 },
           ),

@@ -1,6 +1,7 @@
 /* Compiled from plan.ts by build/typescript.mjs; edit that file. */ /* A step can appear under several headings. The plan shows each occurrence,
  * while a queue that lists a prompt once gives it the first goal's name. */
 import { Atom } from "/vendor/effect-ui.js";
+import { joinInline,             } from "/runtime/lib/inline.js";
 import { nameOf, readObligations } from "/runtime/widget-api.js";
 
 
@@ -42,7 +43,7 @@ export const gatingTasks = Atom.make((get) => {
     for (const id of obligation.gates ?? []) {
       const titles = gates.get(id) ?? [];
       const title = nameOf(get, obligation);
-      titles.push(done ? `${status?.text} · ${title}` : title);
+      titles.push(done ? joinInline([status?.text, title], " · ") : title);
       gates.set(id, titles);
     }
   }

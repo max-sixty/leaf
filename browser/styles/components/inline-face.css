@@ -40,10 +40,3 @@ kbd {
   background: var(--lf-chip);
   padding: 1px 5px;
 }
-
-/* Keep superscripts and subscripts from inflating a line's height in prose or
-   single-line chrome rows. */
-sub,
-sup {
-  line-height: 0;
-}

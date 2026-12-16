@@ -56,6 +56,7 @@ import {
   RecordAction,
 
 
+  sourceInline,
   sourceText,
   TakeBack,
 
@@ -69,13 +70,10 @@ import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import {
   inlineFromHtml,
-  inlineFromSource,
   inlineText,
   joinInline,
 
 } from "/runtime/lib/inline.js";
-import { renderedWords } from "/runtime/lib/markdown.js";
-import { labelWords } from "/runtime/lib/words.js";
 import { Choice } from "./choice-schema.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 import { AnotherOption, addedWordsHtml } from "./lf-options-addition.js";
@@ -132,9 +130,6 @@ const doneAvailable = (state                         )          => {
     : Boolean(answer?.available);
 };
 
-// The words an option the user added shows (`addedWordsHtml`), which name it.
-const addedWords = (text        ) => renderedWords(addedWordsHtml(text)).trim();
-
 const isSourceOption = (node            )                        =>
   typeof node !== "string" &&
   node.tag === "lf-option" &&
@@ -153,65 +148,28 @@ const optionLabel = (get                             , option               )   
 function choiceDescription(option                           )         {
   if (!option?.attrs.label) return "";
   let titled = false;
-  let words = "";
+  const nodes               = [];
   for (const node of option.children) {
     if (typeof node === "string") {
       if (!titled && node.trim()) return "";
-      words += node;
+      nodes.push(node);
     } else if (node.tag === "small") continue;
     else if (!titled) {
       if (node.tag !== "strong") return "";
       titled = true;
-    } else if (node.tag === "p" && !words.trim()) return labelWords(sourceText(node));
+    } else if (
+      node.tag === "p" &&
+      !nodes.some((n) => typeof n !== "string" || n.trim())
+    )
+      return sourceInline(node);
     else if (node.ns || !phrasing(node)) break;
-    else words += sourceText(node);
+    else nodes.push(node);
   }
-  return labelWords(words);
+  return sourceInline(nodes);
 }
 
 const optionValue = (option               )         =>
   option.attrs.value || option.attrs.id || "";
-
-const isBlockNode = (node               ) => !phrasing(node);
-
-const NAMING_HEADING_TAGS = new Set([
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "caption",
-  "figcaption",
-  "summary",
-]);
-
-function namingInlineOf(block               , plain        )         {
-  const tryNode = (node                           )                => {
-    if (!node) return null;
-    const inline = inlineFromSource(node, { named: true, isBlock: isBlockNode });
-    return inlineText(inline) === plain ? inline : null;
-  };
-  if (NAMING_HEADING_TAGS.has(block.tag)) return tryNode(block) ?? plain;
-  for (const child of block.children) {
-    if (typeof child === "string") {
-      if (child.trim()) break;
-      continue;
-    }
-    if (NAMING_HEADING_TAGS.has(child.tag)) return tryNode(child) ?? plain;
-    if (child.tag === "hgroup") {
-      const heading = child.children.find(
-        (c)                     =>
-          typeof c !== "string" && NAMING_HEADING_TAGS.has(c.tag),
-      );
-      return tryNode(heading) ?? plain;
-    }
-    if (block.tag === "figure" || block.tag === "table" || block.tag === "details")
-      continue;
-    break;
-  }
-  return tryNode(block) ?? plain;
-}
 
 
 
@@ -249,28 +207,19 @@ const pageFactsOf = Atom.family((key          ) =>
     for (const target of key.targets) {
       if (!target || refs[target]) continue;
       const block = sourceById(get, target)                             ;
-      const plain = nameOf(get, block);
-      const label         =
-        plain && block
-          ? namingInlineOf(block, plain)
-          : plain || addressableWord(block) || target;
       refs[target] = {
         target,
-        text: joinInline(["§ ", label], ""),
+        text: joinInline(
+          ["§ ", nameOf(get, block) || addressableWord(block) || target],
+          "",
+        ),
       };
     }
     const labels                         = {};
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) {
-          const plain = named(get, option);
-          const inline = inlineFromSource(option, {
-            named: true,
-            isBlock: isBlockNode,
-          });
-          labels[id] = inlineText(inline) === plain ? inline : plain;
-        }
+        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
     }
     return { asking, changes, refs, labels };
@@ -362,7 +311,6 @@ const factsKeyFor = (props              )           => {
 
 
 
-
 const allOptions = (
   props              ,
   facts                                     ,
@@ -370,14 +318,12 @@ const allOptions = (
   const { authored } = groupConfig(props);
   const authoredEntries                = authored.map((option) => {
     const id = option.attrs.id ?? "";
-    const labelInline         = option.attrs.label?.trim() || facts.labels[id] || "";
-    const text = inlineText(labelInline);
+    const label         = option.attrs.label?.trim() || facts.labels[id] || "";
     const target = option.attrs.for;
     return {
       id,
-      label: text,
-      labelInline,
-      name: text || id,
+      label,
+      name: inlineText(label) || id,
       value: optionValue(option),
       recommended: Object.hasOwn(option.attrs, "recommended"),
       selected: Object.hasOwn(option.attrs, "selected"),
@@ -387,13 +333,11 @@ const allOptions = (
   const addedEntries                = additions(props.state)
     .filter(({ id }) => !authoredEntries.some((o) => o.id === id))
     .map(({ id, text }) => {
-      const labelInline = inlineFromHtml(addedWordsHtml(text));
-      const words = addedWords(text);
+      const label = inlineFromHtml(addedWordsHtml(text));
       return {
         id,
-        label: words,
-        labelInline: labelInline || words,
-        name: words || id,
+        label,
+        name: inlineText(label) || id,
         value: id,
         recommended: false,
         selected: false,
@@ -782,7 +726,7 @@ export const Options = Html.component({
       const key = node?.key ?? `added:${option.id}`;
       return {
         id: option.id,
-        title: option.name,
+        title: option.label || option.id,
         description: choiceDescription(node),
         recommended: option.recommended,
         filteredOut: visibleKeys !== null && !visibleKeys.has(key),
@@ -828,7 +772,7 @@ export const Options = Html.component({
                     controls: options.map((option) => option.id),
                     names: options
                       .filter((option) => picked.has(option.id))
-                      .map((option) => option.labelInline)
+                      .map((option) => option.label)
                       .filter(Boolean),
                     changes,
                     toggled: OptionsMessage.ToggledSettled(),
@@ -985,12 +929,15 @@ export default defineWidget("lf-options", Options, {
     const words = added.filter(({ id }) => picked.has(id));
     if (authored.length + words.length < picked.size) return "";
     return (
-      [
-        ...authored.map(
-          (option) => optionLabel(get, option) || (option.attrs.id ?? ""),
-        ),
-        ...words.map(({ text }) => addedWords(text)),
-      ].join(", ") || "No options selected"
+      joinInline(
+        [
+          ...authored.map(
+            (option) => optionLabel(get, option) || (option.attrs.id ?? ""),
+          ),
+          ...words.map(({ text }) => inlineFromHtml(addedWordsHtml(text))),
+        ],
+        ", ",
+      ) || "No options selected"
     );
   },
   // Whether the group's question is answered: Done pressed where the group takes several

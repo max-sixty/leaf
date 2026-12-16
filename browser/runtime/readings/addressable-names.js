@@ -41,11 +41,10 @@ import {
   followOwn,
   HEADING,
   named,
-  namedInline,
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { excerptInline, joinInline,             } from "../lib/inline.js";
+import { excerptInline, inlineText, joinInline,             } from "../lib/inline.js";
 import {
   PAGE_OUTPUT_SCOPE,
   sourceLabelsOf,
@@ -126,10 +125,8 @@ const drawn = (node          )                  => "nodeType" in node;
 const tagOf = (node          ) => (drawn(node) ? node.localName : node.tag);
 const attributeOf = (node          , name        ) =>
   ((drawn(node) ? node.getAttribute(name) : node.attrs[name]) ?? "").trim();
-const wordsOf = (get          , node          ) =>
-  drawn(node) ? elementReading(get, node, "named") : named(get, node);
 const inlineOf = (get          , node          )         =>
-  drawn(node) ? elementInlineReading(get, node, "named") : namedInline(get, node);
+  drawn(node) ? elementInlineReading(get, node, "named") : named(get, node);
 // The words a child of a drawn element holds bare, or null where it is an element: a
 // run of text, or the span a widget's view draws one in (readings/authored-tree.js,
 // `drawSource`).
@@ -219,8 +216,6 @@ const declaredName = (node          ) =>
 // Where a name comes from: an attribute's words, or an element whose words, in the
 // `named` reading, are the name. A reader that reads names as something else draws
 // them, as a preview reads them as the page draws them, reads the same source.
-const namingWords = (get          , naming                         )         =>
-  !naming ? "" : "words" in naming ? naming.words : wordsOf(get, naming.by);
 const namingInline = (get          , naming                         )         =>
   !naming ? "" : "words" in naming ? naming.words : inlineOf(get, naming.by);
 // What `addressableName` reads, by the rule above: its declared attribute, else its
@@ -235,9 +230,9 @@ function addressableNaming(get          , node          )                       
 const namedBy = (
   get          ,
   by                             ,
-)                          => (by && wordsOf(get, by) ? { by } : null);
+)                          => (by && inlineOf(get, by) ? { by } : null);
 export const addressableName = (node                             ) =>
-  node ? namingWords(readAtom, addressableNaming(readAtom, node)) : "";
+  node ? inlineText(namingInline(readAtom, addressableNaming(readAtom, node))) : "";
 
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
@@ -303,7 +298,7 @@ function firstControlIn(node               )                       {
   return null;
 }
 export const accessibleName = (element         ) =>
-  namingWords(readAtom, accessibleNaming(readAtom, element));
+  inlineText(namingInline(readAtom, accessibleNaming(readAtom, element)));
 // The name an element has itself, before any holder lends it one, and where it comes
 // from. A drawn element's is read from how it is put together, its children and
 // attributes, which it follows (`followOwn`), and from the words of what names it.
@@ -318,7 +313,8 @@ const ownNamingOf = (get          , node          )                          => 
 export const ownNamingWith = (get          , element         ) =>
   ownNamingOf(get, element)                 ;
 export const ownNaming = (element         ) => ownNamingWith(readAtom, element);
-export const ownName = (element         ) => namingWords(readAtom, ownNaming(element));
+export const ownName = (element         ) =>
+  inlineText(namingInline(readAtom, ownNaming(element)));
 // Bare words a widget's view holds in its outlet (`authored`) are still its own. A table
 // row's cells are the fields of one record, so their words are the row's own, unlike a
 // list's items.
@@ -351,7 +347,7 @@ export function addressableLabelWith(
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
     excerptInline(
-      drawn(node) ? elementInlineReading(get, node) : namedInline(get, node),
+      drawn(node) ? elementInlineReading(get, node) : named(get, node),
       LABEL_WORDS,
     );
   if (saysItself(node)) {

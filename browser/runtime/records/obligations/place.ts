@@ -67,7 +67,6 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { questionFor, workGroups, workResult, workStatus } from "./work.js";
-import { inlineText } from "../../lib/inline.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
@@ -119,7 +118,7 @@ const workAtom = Atom.make((get) => {
     detail:
       row.obligation.state === "running"
         ? (row.obligation.start?.text ?? row.workflow?.detail)
-        : inlineText(workResult(get, row)) || null,
+        : workResult(get, row) || null,
   });
   return {
     plan: get(planAtom),

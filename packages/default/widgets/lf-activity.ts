@@ -43,7 +43,16 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { markdownWords } from "/runtime/lib/markdown.js";
+import {
+  drawInline,
+  excerptInline,
+  inlineFromHtml,
+  InlineSchema,
+  joinInline,
+  quotedInline,
+  type Inline,
+} from "/runtime/lib/inline.js";
+import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
@@ -59,12 +68,12 @@ const NAME = 60;
 // Where something happened, as the chrome names it, else its word: by the element its
 // Source holds, which a revision replaces and the reading follows, else by one only the
 // page draws, as it stands.
-function nameById(get: typeof readAtom, id: string | null | undefined) {
+function nameById(get: typeof readAtom, id: string | null | undefined): Inline {
   const named = id
     ? ((sourceById(get, id) as SourceElement | undefined) ?? elementById(get, id))
     : null;
   if (!named) return id || "the page";
-  return excerptWords(nameOf(get, named), NAME) || `the ${addressableWord(named)}`;
+  return excerptInline(nameOf(get, named), NAME) || `the ${addressableWord(named)}`;
 }
 
 // A comment's place: a passage, a drawing's part, a datum, or a design subject as
@@ -73,11 +82,11 @@ function placeName(
   get: typeof readAtom,
   anchor: CompleteUnion<NonNullable<ServedHistoryRow["anchor"]>> | null | undefined,
   about: ServedHistoryRow["about"],
-) {
+): Inline {
   if (anchor?.quote && !anchor.datum && about !== "design")
-    return quoted(excerptWords(anchor.quote, NAME));
+    return quotedInline(anchor.quote, NAME);
   if (anchor?.visual || anchor?.datum || about === "design")
-    return excerptWords(anchorLabel(get, anchor, about), NAME);
+    return excerptInline(anchorLabel(get, anchor, about), NAME);
   return nameById(get, anchor?.section ?? null);
 }
 
@@ -91,11 +100,11 @@ const actorOf = (row: ServedHistoryRow) =>
 const quoted = (words: unknown) => `“${words}”`;
 const named = (words: string) => quoted(excerptWords(words, NAME));
 
-// The thread's name in words (`nameOf`), read from the thread as
+// The thread's name (`nameOf`), read from the thread as
 // it stands now, as every way there is.
-const topicOf = (get: typeof readAtom, served: ServedHistoryRow["thread"]) => {
+const topicOf = (get: typeof readAtom, served: ServedHistoryRow["thread"]): Inline => {
   const thread = served && readThreads(get).threads.find(({ id }) => id === served.id);
-  return thread ? excerptWords(nameOf(get, thread), 48) : "a thread";
+  return thread ? excerptInline(nameOf(get, thread), 48) : "a thread";
 };
 
 // What a widget gesture did, as the words before its widget and any after it.
@@ -142,12 +151,12 @@ function describe(
   after?: string;
   widget?: string | null;
   thread?: string | undefined;
-  label?: string;
+  label?: Inline;
 } {
-  const thread = (what: string, label: string | undefined = undefined) => ({
+  const thread = (what: string, label: Inline | undefined = undefined) => ({
     what,
     thread: row.thread?.id,
-    label: label ?? quoted(topicOf(get, row.thread)),
+    label: label ?? joinInline(["“", topicOf(get, row.thread), "”"], ""),
   });
   switch (row.kind) {
     case "comment":
@@ -181,10 +190,10 @@ const ActivityRow = Schema.Struct({
   actor: Schema.String,
   what: Schema.String,
   after: Schema.optional(Schema.String),
-  label: Schema.optional(Schema.String),
+  label: Schema.optional(InlineSchema),
   widget: Schema.optional(Schema.NullOr(Schema.String)),
   thread: Schema.optional(Schema.String),
-  excerpt: Schema.NullOr(Schema.String),
+  excerpt: Schema.NullOr(InlineSchema),
   undone: Schema.Boolean,
 });
 type ActivityRow = typeof ActivityRow.Type;
@@ -250,7 +259,7 @@ export const ActivityHistory = UiAtom.share(
           label: row.label ?? nameById(get, row.widget),
         }),
         excerpt: served.excerpt
-          ? excerptWords(markdownWords(served.excerpt), 140)
+          ? excerptInline(inlineFromHtml(renderMarkdown(served.excerpt, {})), 140)
           : null,
         id: served.id,
         ts: served.ts,
@@ -426,11 +435,11 @@ export const Activity = Html.component({
               .attr("data-lf-echo", "")
               .attr("data-lf-carry", `row-${row.id}`)
               .on("click", ActivityMessage.ClickedThread({ id: thread }))
-              .children(row.label ?? ""),
+              .children(drawInline(h, row.label)),
         );
       if (!row.widget && !row.label) return null;
       if (!row.widget)
-        return h.span.class("lf-activity-target").children(row.label ?? "");
+        return h.span.class("lf-activity-target").children(drawInline(h, row.label));
       const fragment = `#${encodeURIComponent(row.widget)}`;
       const href = live.has(fragment) ? fragment : undefined;
       // Works around Effect: Effect UI removes dropped attributes before setting others.
@@ -448,7 +457,7 @@ export const Activity = Html.component({
           .attr("data-lf-carry", `row-${row.id}`)
           .attr("tabindex", href ? "0" : "-1")
           .attr("href", href)
-          .children(row.label ?? ""),
+          .children(drawInline(h, row.label)),
         { key: `target:${row.id}`, detail: [when] },
       );
     };
@@ -517,7 +526,9 @@ export const Activity = Html.component({
                         : null,
                     ),
                   row.excerpt
-                    ? h.p.class("lf-activity-excerpt").children(row.excerpt)
+                    ? h.p
+                        .class("lf-activity-excerpt")
+                        .children(drawInline(h, row.excerpt))
                     : null,
                 ),
             ),

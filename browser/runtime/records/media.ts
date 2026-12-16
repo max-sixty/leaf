@@ -101,7 +101,6 @@ import {
   joinInline,
   normalizeInline,
   type Inline,
-  type InlineNode,
 } from "../lib/inline.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -270,26 +269,9 @@ const cellHeads = (from: Element): ImageCaption => {
   };
 };
 
-// First or last character of `nodes`, used to detect whether a leading `<strong>`/`<b>`
-// ends at a word boundary (space inside the tag's end or at the start of the tail).
-function edgeChar(nodes: readonly InlineNode[], side: "first" | "last"): string {
-  const ordered = side === "first" ? nodes : [...nodes].reverse();
-  for (const node of ordered) {
-    if (typeof node === "string") {
-      if (node.length > 0) return side === "first" ? node[0]! : node.at(-1)!;
-      continue;
-    }
-    if (node.math !== undefined)
-      return (side === "first" ? node.math[0] : node.math.at(-1)) ?? "";
-    const inner = edgeChar(node.children, side);
-    if (inner) return inner;
-  }
-  return "";
-}
-
 // A `<figcaption>` starting with a leading `<strong>` or `<b>` splits into title +
 // muted detail at a word boundary; plain unsplit captions stay muted detail. Both halves
-// keep safe inline markup (`<code>`, `<em>`, math, etc.) via `saysInline`.
+// keep safe inline markup (`<code>`, `<em>`, etc.) via `saysInline`.
 const figureCaptionOf = (figcaption: Element): ImageCaption => {
   const value = saysInline(figcaption);
   if (!value || typeof value === "string") return { title: "", detail: value };
@@ -302,8 +284,8 @@ const figureCaptionOf = (figcaption: Element): ImageCaption => {
     return { title: "", detail: value };
   if (
     rest.length > 0 &&
-    edgeChar(first.children, "last") !== " " &&
-    edgeChar(rest, "first") !== " "
+    !inlineText(first.children).endsWith(" ") &&
+    !inlineText(rest).startsWith(" ")
   )
     return { title: "", detail: value };
   const title = normalizeInline(first.children);

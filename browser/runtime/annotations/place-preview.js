@@ -303,11 +303,13 @@ function read(element         , parts        , title                )           
     if (!title) drawn(element, parts);
     // Words standing beside a title of their own, as a titled item's do, follow it.
     else if (element.matches(TEXT_BLOCK) || holdsText(element)) {
-      const all = words(element);
-      const allText = inlineText(all);
-      const named = inlineText(words(title));
-      const at = allText.indexOf(named);
-      part(parts, "text", at < 0 ? all : allText.slice(at + named.length).trim());
+      const { inline, cut } = excerptInlineOf(element, {
+        drawn: !reading.whole,
+        until: reading.stop,
+        upTo: READ,
+        after: title,
+      });
+      part(parts, "text", cut && inline ? joinInline([inline, "…"], "") : inline);
     } else readChildren(element, parts, title);
   }
   if (asks) parts.push({ kind: "state", words: asks.words });

@@ -75,8 +75,6 @@ import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
 import { TooltipReading } from "./lib/tooltip.js";
-import { FormulaDressing } from "./lib/inline.js";
-import { typesetFormulas } from "./readings/formulas.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
 import { scopesAround } from "./dom/keyboard/key-location.js";
@@ -578,11 +576,8 @@ const LeafRoot = Component.provide(LeafDocument, [
   TooltipDismissal,
 ]);
 
-const formulaDressingLayer = Layer.succeed(FormulaDressing, typesetFormulas);
-
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
-  formulaDressingLayer,
   DocumentConfig.layer,
   leafHttpLayer,
   Presence.layer,

@@ -54,7 +54,6 @@ import {
 import { contents, listenEvents } from "./effect-helpers.js";
 import {
   drawInline,
-  inlineFromElement,
   inlineFromNodes,
   InlineSchema,
   inlineText,
@@ -95,7 +94,7 @@ const isQuiet = (el         ) => el.classList.contains("lf-quiet");
 // `v1<span class="lf-fp-note">Initial draft</span>` join direct children with a space.
 const cutBoxInline = (box         )         =>
   box.classList.contains("lf-phrasing")
-    ? inlineFromElement(box, { skip: isQuiet })
+    ? inlineFromNodes(box, { skip: isQuiet })
     : joinInline(
         [...box.childNodes].map((part) => inlineFromNodes([part], { skip: isQuiet })),
         " ",

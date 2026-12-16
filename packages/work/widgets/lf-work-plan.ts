@@ -10,7 +10,12 @@ import {
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { markdownWords } from "/runtime/lib/markdown.js";
+import {
+  drawInline,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "/runtime/lib/inline.js";
 import {
   agentName,
   answerWords,
@@ -55,9 +60,10 @@ const WorkPlanReading = UiAtom.share(
       const needed = gates.open.get(id);
       const held = !task && item.next_actor === "agent";
       let status;
-      let detail;
+      let detail: Inline | null | undefined;
       if (act) {
-        detail = gates.ended.get(id)?.join(" · ");
+        const ended = gates.ended.get(id);
+        detail = ended ? joinInline(ended, " · ") : undefined;
         status =
           source.kind === "message"
             ? "Reply"
@@ -66,7 +72,18 @@ const WorkPlanReading = UiAtom.share(
               : "Answer";
       } else if (held) {
         status = "Waiting";
-        detail = needed ? `Blocked by “${needed.join("”, “")}”` : `Waiting on ${agent}`;
+        detail = needed
+          ? joinInline(
+              [
+                "Blocked by ",
+                joinInline(
+                  needed.map((gate) => joinInline(["“", gate, "”"], "")),
+                  ", ",
+                ),
+              ],
+              "",
+            )
+          : `Waiting on ${agent}`;
       } else if (state === "on_hold") {
         status = "On hold";
         detail = task?.status?.text;
@@ -82,10 +99,10 @@ const WorkPlanReading = UiAtom.share(
         id,
         act,
         state: act ? "request" : held ? "blocked" : (outcome ?? state),
-        title: source.kind === "message" ? markdownWords(name).trim() : name,
+        title: name,
         owner: task ? agent : "Me",
         status,
-        detail: detail === name ? null : detail,
+        detail: inlineText(detail) === inlineText(name) ? null : detail,
         progress: step?.total ? progressText(step) : null,
         voice: task?.status?.voice,
         next: next?.status,
@@ -201,7 +218,11 @@ const WorkPlan = Html.component({
           detail || progress
             ? h.span
                 .class("lf-plan-detail")
-                .children(progress, progress && detail ? " · " : null, detail)
+                .children(
+                  progress,
+                  progress && detail ? " · " : null,
+                  drawInline(h, detail),
+                )
             : null;
         const element = act
           ? h.button
@@ -215,7 +236,7 @@ const WorkPlan = Html.component({
             .attr("aria-hidden", "true")
             .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
           h.span.class("lf-plan-body").children(
-            h.span.class("lf-plan-title").children(title),
+            h.span.class("lf-plan-title").children(drawInline(h, title)),
             next
               ? h.span.class("lf-plan-transfer").children(
                   preview,

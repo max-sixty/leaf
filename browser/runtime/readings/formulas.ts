@@ -33,7 +33,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { DATA_BODY } from "./syntax.js";
 import type Temml from "/vendor/temml.esm.js";
 
-const FORMULA = "code.language-math, code.lf-formula";
+const FORMULA = "code.language-math";
 const PAINT = PAGE_PAINT_ATTRIBUTE.formula;
 
 // A typeset formula's `<code>`, and a display formula's `<pre>`, only wrap its source, so

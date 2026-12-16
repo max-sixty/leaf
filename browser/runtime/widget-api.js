@@ -46,11 +46,7 @@ import {
 
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
-import { inlineText } from "./lib/inline.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
-import { anchorLabelWith } from "./records/thread/messages.js";
-
-
 export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
@@ -69,15 +65,11 @@ export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
 export { readPageSource } from "./state/page-source.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
-// obligation, in words.
+// obligation, preserving safe inline markup (`lib/inline.js`).
 export { nameOf } from "./panel/names.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
-// comment's anchor.
-export const anchorLabel = (
-  get          ,
-  anchor                           ,
-  about                            ,
-) => inlineText(anchorLabelWith(get, anchor, about));
+// comment's anchor, preserving safe inline markup (`lib/inline.js`).
+export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";

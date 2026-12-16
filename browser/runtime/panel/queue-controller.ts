@@ -724,7 +724,7 @@ export function createQueueController({
           chosen: Boolean(choice.chosen),
           commits: Boolean(choice.commits),
           recommended: Boolean(choice.recommended),
-          description: choice.description ?? null,
+          description: choice.description || null,
         })),
       };
     } else if (inWords && thread) {

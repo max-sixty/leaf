@@ -574,6 +574,13 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
         if (source := kernel / "styles/components/inline-face.css").is_file()
         else ""
     )
+    phrasing_face = (
+        f"{inline_face}\n"
+        "/* Keep superscripts and subscripts from inflating single-line chrome rows. */\n"
+        "sub, sup { line-height: 0; }\n"
+        if inline_face
+        else ""
+    )
     drawn_faces = inline_face + "".join(
         stylesheet(source, kernel)
         for name in (
@@ -593,11 +600,11 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
             f"{drawn_faces}}}\n}}\n}}\n"
         )
-    if inline_face:
+    if phrasing_face:
         parts.append(
             f"@layer lf-base {{\n@layer lf-reading-face {{\n"
             f"@scope ({DRAWN_PHRASING}) {{\n"
-            f"{inline_face}}}\n}}\n}}\n"
+            f"{phrasing_face}}}\n}}\n}}\n"
         )
     if drawn_controls:
         parts.append(
@@ -614,11 +621,11 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
             f"{drawn_faces}}}\n}}\n}}\n"
         )
-    if inline_face:
+    if phrasing_face:
         shadow.append(
             f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
             f"@scope ({DRAWN_PHRASING}) {{\n"
-            f"{inline_face}}}\n}}\n}}\n"
+            f"{phrasing_face}}}\n}}\n}}\n"
         )
     if (shadow_controls := kernel / "styles/vendor/page-controls.css").is_file():
         shadow.append(

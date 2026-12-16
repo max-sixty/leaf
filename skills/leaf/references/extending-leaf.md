@@ -8,7 +8,7 @@ Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 - **Widget SDK (`defineWidget`, Commands, Mounts, Atoms)**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
 - **Threads (`ThreadCards`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
 - **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`)
-- **Shared web code**: `browser/runtime/lib/` (`controls.js`, `effect-helpers.js`, `icon-paths.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
+- **Shared web code**: `browser/runtime/lib/` (`controls.js`, `effect-helpers.js`, `icon-paths.js`, `inline.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
 - **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`), `browser/styles/tokens.css`
 - **Worked examples**: `leaf package init PACKAGE --widget TAG` and `packages/` (`lf-options.ts`, `lf-tally.ts`, `lf-board.ts`, `lf-diff.ts`, `timeline.ts`)
 
@@ -186,15 +186,7 @@ element once it resolves. Emit documented events from `<tag>` via the widget's
   author HTML. To keep focus across updates, pass the previous reading instead of `key`
   so kept elements reuse their keys. When a `Mount` writes code blocks directly, call
   `dressCode(node)` and run its resolved release function when the scope closes.
-- **Busy and failure**: include `Busy(h, {})` while async drawing runs (sets `aria-busy`;
-  page and data readiness wait for it). When input can't be drawn, include
-  `ShowFailure(h, { props: { reason, source } })` while that input is current (shows
-  `reason` and `source` in an error box, marks the widget failed, and notifies the agent
-  once); pass the starting input value with error messages to `update` so stale failures
-  don't clobber a newer draw. Reserve `failSoft` (`failure.js`) for custom elements
-  drawing their own internals (it replaces their contents). Dispatch
-  `new ErrorEvent("error")` from a drawn element for failures that leave the drawing
-  intact; `lf-error` is for refused actions.
+- **Busy and failure**: render `Busy(h, {})` during async work (`aria-busy`; readiness waits for it). On invalid input, render `ShowFailure(h, { props: { reason, source } })` (notifies the agent once); pass the starting input value in error messages so stale failures don't clobber a newer draw. Reserve `failSoft` (`failure.js`) for custom elements drawing their own internals. Dispatch `new ErrorEvent("error")` for non-fatal failures; `lf-error` is for refused actions.
 - **Announcements**: use `Announce` for screen readers (`keys: true` appends active
   shortcuts at the user's location, such as after a grab) and `quietWord(h, word)` for
   screen-reader prefixes.
@@ -293,14 +285,14 @@ verbs.
 ## Reading the page and content helpers
 
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
-`readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
-atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
-and `Command`s so generated `data-lf-gen` chrome is excluded; `drawnFrom(element)` gives
-the `Source` an element was drawn from. Mark generated words that speak as page content
-with `data-lf-said`. When a widget renders a generated view holder
-(`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
-reads only its active view. Quotes that name no datum resolve only in its first view,
-while explicit `datum` anchors still resolve in any view.
+`readObligations(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
+`sourceInline`, or from live DOM via `says`, `named`, `nameOf`, `anchorLabel`,
+`answerWords`, `data-body.js`, and `phrasing` (`drawnFrom(el)` returns an element's
+`Source`). `nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail`
+return `Inline` (`/runtime/lib/inline.js` — `drawInline` to draw, `inlineText` for
+attributes, templates, or comparisons, `InlineSchema` for Model/`Kept`). Mark generated page words with `data-lf-said`. On a generated view holder
+(`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`), search reads its active
+view and non-`datum` quotes resolve only in its first view.
 
 For a page-wide work list, read `const { phase, work } = readObligations(get)`.
 Wait for `phase` to be `ready` before showing counts. In `work`:

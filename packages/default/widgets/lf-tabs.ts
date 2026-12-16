@@ -181,7 +181,7 @@ const revealFlash = new WeakMap<Element, Animation>();
 // ---------------------------------------------------------------------------
 
 const isMemberNode = (node: SourceNode): node is SourceElement =>
-  typeof node !== "string" && node.tag === "lf-tab";
+  typeof node !== "string" && Boolean(node.view);
 
 const memberNodesOf = (children: readonly SourceNode[] | undefined): SourceElement[] =>
   (children ?? []).filter((child): child is SourceElement => isMemberNode(child));
@@ -197,22 +197,6 @@ function resolveEffectiveOpen(
     return activeView;
   return members[0]?.attrs.id ?? null;
 }
-
-// The set's own Source in the page when it has no id, matched by the children it draws,
-// since the page keeps their identity.
-const findInSource = (
-  nodes: readonly SourceNode[],
-  children: readonly SourceNode[],
-): SourceElement | null => {
-  for (const item of nodes) {
-    if (typeof item === "string") continue;
-    if (item.tag === "lf-tabs" && item.children === children) return item;
-    if (item.tag === "template" || item.opaque) continue;
-    const found = findInSource(item.children, children);
-    if (found) return found;
-  }
-  return null;
-};
 
 const panelFaceMarkup = (panel: SourceElement): string | null => {
   const first = panel.children.find(
@@ -284,17 +268,15 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const byId = key.id
+      // Leaf requires an `id` on a widget that declares `views`, so the set's Source is
+      // the element its id names.
+      const set = key.id
         ? (sourceById(get, key.id) as SourceElement | undefined)
         : undefined;
-      const set =
-        byId?.tag === "lf-tabs"
-          ? byId
-          : key.id
-            ? null
-            : findInSource(pageNodes, key.children);
       const label =
-        (set ? nameOf(get, set) : key.ariaLabel.trim() || key.labelAttr.trim()) ||
+        (set?.tag === "lf-tabs"
+          ? nameOf(get, set)
+          : key.ariaLabel.trim() || key.labelAttr.trim()) ||
         (root && typeof document !== "undefined" ? nameOf(get, document) : "");
 
       return {

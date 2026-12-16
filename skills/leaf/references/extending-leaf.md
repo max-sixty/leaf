@@ -92,10 +92,10 @@ exports only `default` and any documented Effect UI share keys its children impo
 `/widgets/<tag>.js`. Wrap third-party custom elements inside `view` via
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
-Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `root` in
-`/runtime/effect-widget.js`), each declared input's reading on `h.props` (under its
-`property`, which none of those names may be), Model, `h.queries`, and Effect UI `reads`.
+Keep `init`, `update`, and `view` pure over `widgetProps` (`/runtime/effect-widget.js`),
+each declared input's reading on `h.props` (under its `property`, which no `widgetProps`
+name may be), Model, `h.queries`, and Effect UI `reads`. A views widget's members in
+`children` carry `view: true`.
 Guard interactive handlers and controls on `h.props.exhibit` (`true` inside any element
 whose `exhibit` declaration quotes its contents, such as a non-interactive `<lf-sample>`).
 `h.props.surface` is `"page"` or `"message"`; use it only when

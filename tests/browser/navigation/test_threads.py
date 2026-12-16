@@ -318,9 +318,11 @@ def test_a_reply_link_moves_the_thread_walk_to_its_destination(
     expect(next_thread).to_be_focused()
 
 
-def test_a_tap_on_a_reply_link_to_a_missing_section_says_why(browser, serve):
+@pytest.mark.parametrize("surface", ["panel", "margin"])
+def test_a_tap_on_a_reply_link_to_a_missing_section_says_why(browser, serve, surface):
     """A reply's link to a section the shown version lacks goes nowhere, and its title
-    says why only to a resting pointer. A tap on it says why as an error."""
+    says why only to a resting pointer. A tap on it says why as an error, in the
+    floating panel's thread on a phone and in the margin's card on a wide window."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Where did it go?", {"section": "how-cap"})
     append_carried_log_record(
@@ -333,11 +335,22 @@ def test_a_tap_on_a_reply_link_to_a_missing_section_says_why(browser, serve):
             "text": "It moved; [see the old section](#removed-section).",
         },
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
-    page = open_page(browser, url, context=context)
-    view = open_panel_thread(page, root)
+    if surface == "panel":
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        )
+        page = open_page(browser, url, context=context)
+        view = open_panel_thread(page, root)
+    else:
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 900}, has_touch=True
+        )
+        page = open_page(browser, url, context=context)
+        page.keyboard.press("t")
+        view = page.locator(
+            f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
+        )
+        expect(view).to_be_focused()
     link = view.get_by_role("link", name="see the old section")
     expect(link).to_have_attribute("aria-disabled", "true")
     # It reads as going nowhere too: muted, its underline dashed.

@@ -1035,16 +1035,18 @@ def test_lf_group_undo_button(browser, serve):
         )
         assert not overlaps, (line, after_pick["bar"])
 
-    # 3. Clicking Undo undoes Option A, removes Undo, and keeps focus off `body` (on Comment).
+    # 3. Clicking Undo by mouse undoes Option A, removes Undo, and hands focus to Comment
+    #    without showing a keyboard focus ring (`:focus-visible`).
     undo_btn.click()
     round_trip(page)
     expect(undo_btn).to_have_count(0)
     expect(page.locator("#opt-a")).not_to_have_attribute("selected", "")
     expect(comment_btn).to_be_focused()
-    assert page.evaluate("() => document.activeElement !== document.body")
+    assert not comment_btn.evaluate("el => el.matches(':focus-visible')")
 
     # 4. Switching A -> B updates the Undo label; keyboard Enter steps back B -> A
-    #    (keeping focus on Undo) -> unanswered (moving focus cleanly to Comment).
+    #    (keeping focus on Undo) -> unanswered (moving focus cleanly to Comment with
+    #    `:focus-visible` shown).
     page.locator("#opt-a").click()
     round_trip(page)
     page.locator("#opt-b").click()
@@ -1067,10 +1069,20 @@ def test_lf_group_undo_button(browser, serve):
     expect(undo_btn).to_have_count(0)
     expect(page.locator("#opt-a")).not_to_have_attribute("selected", "")
     expect(comment_btn).to_be_focused()
+    assert comment_btn.evaluate("el => el.matches(':focus-visible')")
 
-    # 5. Posting a thread comment on #ship-q does NOT light up Undo.
+    # 5. Activating Undo while focus sits in an unrelated editor (as on WebKit mouse
+    #    clicks or programmatic `.click()`) must not steal focus from that editor, and
+    #    posting a thread comment on #ship-q must NOT light up Undo.
+    page.locator("#opt-a").click()
+    round_trip(page)
+    expect(undo_btn).to_be_visible()
     comment_btn.click()
     editor = page.locator(".lf-fab-input")
+    expect(editor).to_be_focused()
+    undo_btn.evaluate("el => el.click()")
+    round_trip(page)
+    expect(undo_btn).to_have_count(0)
     expect(editor).to_be_focused()
     write(editor, "Checking comment isolation")
     editor.press("ControlOrMeta+Enter")

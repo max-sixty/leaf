@@ -58,7 +58,7 @@ const hasOpeningHeading = (children: readonly SourceNode[]): boolean => {
 /** The label of the latest undoable user widget action standing in `id`, or null. */
 export const GroupUndo = UiAtom.family(
   Atom.family((id: string): Atom.Atom<string | null> =>
-    Atom.make((get) => readUndo(get, id)?.label ?? null),
+    Atom.make((get) => readUndo(get, id)),
   ),
   { name: "Group.undo" },
 );
@@ -66,7 +66,8 @@ export const GroupUndo = UiAtom.family(
 const CommentRef = Html.ref("Group.comment", "button");
 
 // When taking back the group's last undoable action unmounts the Undo mark, hand focus
-// to the sibling Comment mark so focus never drops to `body`.
+// to the sibling Comment mark so focus never drops to `body`, without stealing focus
+// from an unrelated editor (e.g. WebKit mouse clicks or programmatic `.click()`).
 export const ReturnFocus = Command.make(
   "GroupReturnFocus",
   { args: { id: Schema.String } },
@@ -81,7 +82,12 @@ export const ReturnFocus = Command.make(
         return Component.noop;
       const refs = yield* Renderer.Refs;
       const comment = Option.getOrNull(yield* refs.lookup(CommentRef));
-      if (comment) focusDestination(comment, "return");
+      const active = document.activeElement;
+      if (
+        comment &&
+        (!active || active === document.body || comment.parentElement?.contains(active))
+      )
+        focusDestination(comment, "return");
       return Component.noop;
     }),
 );
@@ -123,8 +129,6 @@ export const Group = Html.component({
     const comment = live
       ? commentMark(h, {
           commentable: h.reads.commentable,
-          exhibit: h.props.exhibit,
-          surface: h.props.surface,
           className: "lf-group-comment",
           onPress: GroupMessage.PressedComment(),
           configure: (press) => press.ref(CommentRef),

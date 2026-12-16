@@ -90,6 +90,19 @@ export function stateOf          (
    something else is a string that says what it names. */
 
 
+/** One atom per object, as `Atom.family` gives one per argument, holding each object
+ *  weakly. `Atom.family` holds its arguments until the garbage collector has taken the
+ *  atom and its finalizer has run, so an element it keys outlives its removal from the
+ *  page by a collection at least; this family's atom goes with its element. */
+export function weakFamily                     (make               ) {
+  const made = new WeakMap      ();
+  return (key   )    => {
+    let atom = made.get(key);
+    if (atom === undefined) made.set(key, (atom = make(key)));
+    return atom;
+  };
+}
+
 /** A new invalidation, which nothing follows until a reading reads it through `get`. */
 export const invalidation = ()               => Atom.make(0);
 

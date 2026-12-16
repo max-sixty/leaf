@@ -601,13 +601,14 @@ export function createBoxMotionController({
   // it, as progress opening over the answer whose head holds its disclosure, leaves it
   // in place as far as the view's height takes the change up, so the view keeps growing
   // or shrinking as it would, and scrolls by the rest. A press that changes the view
-  // leaves its opening, so the next view judges nothing (`pressed`).
+  // leaves its opening, so the next view judges nothing.
   function pressAt(node                    ) {
     const top = getTop();
     const view = openView();
-    if (!top?.thread || !view || !(node instanceof Element)) return;
-    if (!renderedUnder(node, view)) return;
-    getOpening().pressed = {
+    if (!top?.thread || !view || !(node instanceof Element)) return null;
+    if (!renderedUnder(node, view)) return null;
+    return {
+      opening: getOpening(),
       node,
       at: contentTop(node, view),
       height: heightOf(view),
@@ -615,12 +616,13 @@ export function createBoxMotionController({
       keep: holdPlaceOf(node),
     };
   }
+  let pressed                             = null;
   function judgePress() {
-    const opening = getOpening();
-    const press = opening.pressed;
-    opening.pressed = null;
+    const press = pressed;
+    pressed = null;
     const view = openView();
-    if (!press || !view || !press.node.isConnected) return;
+    if (!press || press.opening !== getOpening() || !view || !press.node.isConnected)
+      return;
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
     if (Math.abs(above) < 0.5) {
@@ -629,15 +631,24 @@ export function createBoxMotionController({
     }
     press.keep();
   }
-  stage.addEventListener("click", judgePress);
-  // Reads where a click on the head line or in the view stood, before the views' own
-  // handlers draw what it changes, which they do in the press's task (`headPress`,
-  // `pressAt`); the panel hears it ahead of those handlers (floating-panel.js).
-  const beforeClick = (event       ) => {
-    const target = event.target;
-    if (target instanceof Node && head.contains(target)) headPress(target);
-    else pressAt(target);
-  };
+  // A click on the head line or in the view, a key's included, is read where it stood
+  // before the views' own handlers draw what it changes, which they do in its task
+  // (`headPress`, `pressAt`): on the document as the click comes down to the panel,
+  // ahead of the listener of the root drawing the panel by where the document stands,
+  // whatever order the listeners were added in. Its judge waits for the microtask the
+  // root's draw commits in, which comes before one the click queues as it bubbles up
+  // from the view.
+  document.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Node) || !host.contains(target)) return;
+      if (head.contains(target)) headPress(target);
+      else pressed = pressAt(target);
+    },
+    { capture: true },
+  );
+  stage.addEventListener("click", () => queueMicrotask(judgePress));
 
   // A modal over the panel, such as the image viewer opened from a rewrite's attachment,
   // is a layer the user steps into from the panel, which hands them back as it closes:
@@ -726,7 +737,6 @@ export function createBoxMotionController({
   }
 
   return {
-    beforeClick,
     fadeMs,
     gestureLeaf,
     streamSend,

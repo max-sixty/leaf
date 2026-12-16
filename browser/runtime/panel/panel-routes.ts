@@ -4,6 +4,7 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
+import { inlineText } from "../lib/inline.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
@@ -114,7 +115,6 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  at?: string;
   listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;
   launcher?: boolean;
@@ -135,16 +135,8 @@ export const threadOf = (route: PanelRoute | null | undefined, state: ThreadStat
 
 export const threadTitle = (key: string, state: ThreadState) => {
   const thread = threadByKey(key, state);
-  return thread ? threadName(thread) : "this thread";
+  return thread ? inlineText(threadName(thread)) : "this thread";
 };
-
-export interface PressedViewControl {
-  node: Element;
-  at: number;
-  height: number | null;
-  holds: number;
-  keep: () => void;
-}
 
 // What one opening of the view over the row keeps, from the change that opens it to
 // the one that puts it away, by its route's key (`transition`): a change of key,
@@ -166,17 +158,24 @@ export interface Opening {
   // it holds, and whether the caret in a rewrite holds it (`rewriting`).
   room: number | null;
   rewriting: boolean;
-  pressed: PressedViewControl | null;
+  // Settles once the opening's view stands, which its own mount says
+  // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
+  // (floating-panel.js, `getOpening`): what waits on the view to be drawn waits on
+  // this, and finds the opening replaced where it never drew.
+  shown: Promise<void>;
+  markShown: () => void;
 }
 
 export function createOpening(id: string): Opening {
+  const { promise: shown, resolve: markShown } = Promise.withResolvers<void>();
   return {
+    shown,
+    markShown,
     id,
     drawn: false,
     arrived: false,
     landed: false,
     room: null,
     rewriting: false,
-    pressed: null,
   };
 }

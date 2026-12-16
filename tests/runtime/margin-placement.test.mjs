@@ -298,7 +298,7 @@ test("a pin with no clear seat covers a drawing before any words", () => {
     corner,
     false,
     false,
-    { cover, beside: () => false },
+    { cover, controls: [], beside: () => false },
     { size: 44, gap: 4, inset: 0, bounds: box(4, -Infinity, 386, Infinity) },
   );
   const row = (words) =>
@@ -375,6 +375,7 @@ test("a seat beside its subject is offered only where no other block stands leve
   const home = box(256, 600, 300, 644);
   const blocks = (...standing) => ({
     cover: [],
+    controls: [],
     beside: (rect) => standing.some((block) => overlaps(block, rect)),
   });
   const seats = (room, bounds = box(0, 0, 400, 1000)) =>
@@ -409,7 +410,7 @@ test("a seat beside its subject is offered only where no other block stands leve
 test("a block's below seat is omitted when its bottom lies past floor", () => {
   const tall = [box(24, 100, 300, 900)];
   const home = box(256, 100, 300, 144);
-  const room = { cover: [], beside: () => false };
+  const room = { cover: [], controls: [], beside: () => false };
   const space = { size: 44, gap: 4, inset: 0, bounds: box(0, 0, 400, 1000) };
   assert.equal(
     seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
@@ -587,4 +588,58 @@ test("a pin read before a scroll and a move of its target moves every field that
     folded: true,
     bounds: box(17, -Infinity, 399, Infinity),
   });
+});
+
+test("a pin slides left along the top line past a corner control before dropping down", () => {
+  // A tall target whose corner holds a control (such as a group's Comment mark), with
+  // clear space both left of the control and further down the target's right edge.
+  const mark = box(334, 104, 362, 132);
+  const tall = pin({
+    floor: 300,
+    cover: [box(24, 104, 200, 132), mark],
+    controls: [mark],
+  });
+  assert.deepEqual(seatOf(tall).get("card").rect, box(286, 100, 330, 144));
+  // If a folded pin can stand in the corner itself without hitting the control, folding
+  // still wins before sliding left (keeps folded controls anchored to the corner).
+  const narrow = pin({
+    seats: [outside, wide(corner), wide(above)],
+    cover: [box(24, 60, 300, 96), box(250, 104, 300, 140)],
+    controls: [box(250, 104, 300, 140)],
+    folds,
+  });
+  assert.deepEqual(seatOf(narrow).get("card"), { rect: corner, folded: true });
+});
+
+test("a block's above seat slides left past a corner control while keeping its index", () => {
+  const target = [box(24, 100, 362, 260)];
+  const home = box(318, 100, 362, 144);
+  const mark = box(334, 56, 362, 84);
+  const heading = box(24, 56, 200, 84);
+  const space = {
+    size: 44,
+    gap: 4,
+    inset: 0,
+    bounds: box(4, -Infinity, 386, Infinity),
+  };
+  const seats = seatsBy(
+    target,
+    home,
+    false,
+    false,
+    { cover: [heading, mark], controls: [mark], beside: () => false },
+    space,
+  );
+  assert.equal(seats.after.length, 2);
+  assert.deepEqual(seats.after[0], box(286, 52, 330, 96));
+  // Passages keep their hanging above seat untouched.
+  const passage = seatsBy(
+    target,
+    home,
+    true,
+    true,
+    { cover: [heading, mark], controls: [mark], beside: () => false },
+    space,
+  );
+  assert.deepEqual(passage.after[0], box(362, 52, 406, 96));
 });

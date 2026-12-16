@@ -43,6 +43,7 @@ import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
+import { endGoneReplies } from "./records/thread/replies.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import {
   createThreadActions,
@@ -187,9 +188,8 @@ function createApplication({
   let floatingPanel: ReturnType<typeof createFloatingPanel>;
   let responseSurface: ReturnType<typeof createResponseSurface>;
   let reactions: ReturnType<typeof createReactionController>;
-  // What the comment box's bars act by, on whichever surface draws them
-  // (annotations/composing/comment-bar.js): the document's roots and the floating
-  // panel's, which composes its own.
+  // What the comment box's bars act by, on whichever surface of the document's root draws
+  // them (annotations/composing/comment-bar.js), the floating panel's among them.
   const commentBox = Layer.succeed(CommentBox, {
     admits: (bar) => responseSurface.bar.admits(bar),
     refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
@@ -615,6 +615,7 @@ function createApplication({
     scrollToThread: anchorTravel.scrollToThread,
     revealThread: anchorTravel.revealThread,
     arrive: anchorTravel.arrive,
+    travellingTo: anchorTravel.travellingTo,
     ...(overlay ? { preview: overlay.threadPreview } : {}),
   });
 
@@ -623,26 +624,6 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    // Where a thread stands now, put up for a user carried there from a box a surface
-    // stopped drawing: the surface drawing it, its margin card, or the floating panel.
-    openThread: (id, options) =>
-      threadDestinations.openPageThread(id, { ...options, travel: false }),
-    // A native Tab visit outside a displaced row retains editing without taking focus.
-    continueThread: (id, intent) =>
-      threadDestinations.openPageThread(id, {
-        part: "reply",
-        focus: false,
-        travel: false,
-        scroll: false,
-        intent,
-      }),
-    // The thread a margin entry stands for, which a user on it goes on with when the
-    // thread leaves the margin.
-    threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
-    travellingTo: anchorTravel.travellingTo,
-    // The margin's own commit, which reply continuity waits for; before the margin
-    // mounts there is nothing to wait for.
-    marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
@@ -845,8 +826,9 @@ function createApplication({
 
   let goToSequence: ReturnType<typeof createGoToSequence>;
 
-  // Defer eager chrome view creation (notably `mountChrome(FloatingPanelView, ...)`) until
-  // `mountDocument` has published the document's complete service context once.
+  // Defer the chrome's controllers until `mountDocument` has published the document's
+  // complete service context once and its root has drawn the chrome, the floating
+  // panel among it, which the panel's controller binds to (panel/panel-host.js).
   function mountChrome() {
     // The control the user sees for `control`: the margin's copy of one it presents.
     const presentedControl = (control: Element) =>
@@ -899,8 +881,8 @@ function createApplication({
       threadOpening: threadDestinations,
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
-      commentBox,
       messageCommands: inlineView,
+      commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -1031,6 +1013,7 @@ function createApplication({
       threadPresenter.layer,
     ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
     threadDestinations.layer,
+    endGoneReplies,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,

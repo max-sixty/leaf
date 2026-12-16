@@ -8,12 +8,13 @@
    shows it (records/thread/selectors.js, `messageHolding`), so a choice made in a thread
    reads the same once the thread is put away. */
 import { capitalized, labelWords } from "../../lib/words.js";
+
 import { widgetWord } from "../../lib/element-word.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { addressableAt } from "../thread/messages.js";
 import { registry } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
-import { leafSays } from "../../base/voice.js";
+import { inlineWords, leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
 import {
@@ -102,23 +103,17 @@ export const widgetAnswered             = (widget, tag, next) => {
   }
 };
 
-export function answerWordsWith(get          , item                  ) {
+export function answerWordsWith(get          , item                  )         {
   if (item.answer === null) return "";
   if (answeredInWords(item))
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
   if (!hasObligationSource(item, "widget")) return "";
   const { tag, id } = item.source;
   const formatter = widgetStatic(get, tag, id, "answerWords");
-  return labelWords(
-    formatter?.source
-      ? formatter.call(
-          item.answer.value,
-          formatter.source,
-          widgetStateWith(get, id),
-          get,
-        )
-      : "",
-  );
+  const raw = formatter?.source
+    ? formatter.call(item.answer.value, formatter.source, widgetStateWith(get, id), get)
+    : "";
+  return typeof raw === "string" ? labelWords(raw) : raw;
 }
 
 /* How a finished obligation ended, in the words a Done row and the floating panel show:
@@ -130,7 +125,7 @@ export function answerWordsWith(get          , item                  ) {
 export function obligationEndingWith(get          , item                      ) {
   if (item.outcome === "dropped") return leafSays("Withdrawn");
   const words = answerWordsWith(get, item);
-  return words ? [leafSays("Answered: "), words] : leafSays("Answered");
+  return words ? [leafSays("Answered: "), inlineWords(words)] : leafSays("Answered");
 }
 export const obligationEnding = (item                      ) =>
   obligationEndingWith(readAtom, item);

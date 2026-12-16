@@ -1,6 +1,7 @@
 """Obligations: how options lay out and answers clear, the keyboard walk and its arrival, the
 digit bindings and badges an obligation projects, and the ring around a decision."""
 
+import hashlib
 import re
 
 import pytest
@@ -20,7 +21,7 @@ from render_cases_interaction import (
     live_url,
     serve_obligations,
 )
-from render_cases_layout import SHOT_SRC, SHOTS
+from render_cases_layout import SHOT_SRC, SHOTS, solid_png
 from render_cases_navigation import BINDING_BADGE_PAGE, actions
 from render_harness import (
     active_digit_bindings,
@@ -373,6 +374,106 @@ def test_options_laid_across_fill_the_wide_measure_they_ask_for(browser, serve):
     # card's end, gaps included.
     span = at["lefts"][-1] + at["widths"][-1] - at["lefts"][0]
     assert abs(span - at["list"]) <= 2, at
+
+
+def test_pictures_in_options_laid_across_fit_the_window(browser, serve):
+    """Pictures in options laid across cap at 60dvh while the cards share a row so a
+    wide-and-short window keeps the row comparable without scrolling, keeping aspect
+    ratio for bare images and author `width: 100%` rules alike. At Full HD the cap does
+    not shrink normal portrait cards, narrow stacked rows drop the cap, and nested
+    non-across options stay untouched."""
+    portrait = solid_png(920, 1010, (210, 220, 235))
+    portrait_src = f"/media/{hashlib.sha256(portrait).hexdigest()[:16]}.png"
+    head = (
+        "<style>"
+        "#across-author figure { margin: 0; }"
+        "#across-author figure img { display: block; width: 100%; height: auto; }"
+        "</style>"
+    )
+    bare_cards = "".join(
+        f'<lf-option id="bare-{i}" label="Route {i}">'
+        f"<strong>Route {i}</strong><p>Summary {i}.</p>"
+        f'<figure><img id="bare-img-{i}" src="{portrait_src}" alt="Route {i}"></figure>'
+        "</lf-option>"
+        for i in (1, 2, 3)
+    )
+    author_cards = "".join(
+        f'<lf-option id="auth-{i}" label="Auth {i}">'
+        f"<strong>Auth {i}</strong><p>Summary {i}.</p>"
+        f'<figure><img id="auth-img-{i}" src="{portrait_src}" alt="Auth {i}"></figure>'
+        "</lf-option>"
+        for i in (1, 2, 3)
+    )
+    nested_cards = (
+        f'<lf-option id="outer-1" label="Outer 1"><strong>Outer 1</strong>'
+        f'<lf-options id="nested-down">'
+        f'<lf-option id="nested-opt" label="Inner"><strong>Inner</strong>'
+        f'<img id="nested-img" src="{portrait_src}" alt="Inner"></lf-option>'
+        f"</lf-options></lf-option>"
+        f'<lf-option id="outer-2" label="Outer 2"><strong>Outer 2</strong></lf-option>'
+    )
+    source = leaf_page(
+        "pictured options laid across",
+        "<h1>Route choice</h1>"
+        f'<lf-group id="g-bare" label="Bare"><lf-options id="across-bare" across data-width="available">{bare_cards}</lf-options></lf-group>'
+        f'<lf-group id="g-auth" label="Author"><lf-options id="across-author" across data-width="available">{author_cards}</lf-options></lf-group>'
+        f'<lf-group id="g-nested" label="Nested"><lf-options id="across-nested" across data-width="available">{nested_cards}</lf-options></lf-group>',
+        head=head,
+    )
+    page = open_page(browser, serve(source, media={portrait_src: portrait}))
+    read = """() => {
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return {
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          maxBlock: cs.maxBlockSize,
+          objectFit: cs.objectFit,
+        };
+      };
+      return {
+        bare: box(document.getElementById('bare-img-1')),
+        bareCardH: Math.round(document.getElementById('bare-1').getBoundingClientRect().height),
+        bareInRow: getComputedStyle(document.getElementById('bare-1')).getPropertyValue('--lf-option-in-row').trim(),
+        auth: box(document.getElementById('auth-img-3')),
+        authCardH: Math.round(document.getElementById('auth-3').getBoundingClientRect().height),
+        nested: box(document.getElementById('nested-img')),
+      };
+    }"""
+
+    # Wide-and-short (1920x720, 60dvh = 432px): across cards cap at 432px with aspect
+    # ratio preserved so each card fits inside the 720px window.
+    resized(page, 1920, 720)
+    page.wait_for_function(
+        "[...document.images].every((i) => i.complete && i.naturalWidth > 0)"
+    )
+    wide_short = page.evaluate(read)
+    assert wide_short["bareInRow"] == "1", wide_short
+    assert wide_short["bare"]["h"] == 432, wide_short
+    assert abs(wide_short["bare"]["w"] - round(432 * 920 / 1010)) <= 1, wide_short
+    assert wide_short["bare"]["objectFit"] == "contain", wide_short
+    assert wide_short["bareCardH"] <= 720, wide_short
+    assert wide_short["auth"]["h"] == 432, wide_short
+    assert wide_short["auth"]["objectFit"] == "contain", wide_short
+    assert wide_short["authCardH"] <= 720, wide_short
+    assert wide_short["nested"]["maxBlock"] == "none", wide_short
+
+    # Full HD (1920x1080, 60dvh = 648px): portrait cards naturally fit under 60dvh so
+    # width and height are not shrunk.
+    resized(page, 1920, 1080)
+    fhd = page.evaluate(read)
+    assert fhd["bareInRow"] == "1", fhd
+    assert 432 < fhd["bare"]["h"] < 648, fhd
+    assert fhd["bare"]["w"] == fhd["auth"]["w"], fhd
+    assert fhd["bare"]["h"] == fhd["auth"]["h"], fhd
+
+    # Narrow window where across cards stack: the cap lifts.
+    resized(page, 600, 720)
+    narrow = page.evaluate(read)
+    assert narrow["bareInRow"] == "0", narrow
+    assert narrow["bare"]["maxBlock"] == "none", narrow
+    assert narrow["auth"]["maxBlock"] == "none", narrow
 
 
 def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):

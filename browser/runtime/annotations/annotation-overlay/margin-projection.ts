@@ -77,13 +77,14 @@ import {
 } from "./margin-place.js";
 import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import { onPageModeEnter } from "../../dom/page-modes.js";
-import { windowHoldsCard } from "../../readings/content-layout.js";
+import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
 import { afterScript } from "../../base/rendering.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject, countedKind } from "../../base/contribution-model.js";
+import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
 import {
   flushMarginLayout,
@@ -181,10 +182,7 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
-import {
-  carryingThreadPlace,
-  currentLocationThreadId,
-} from "../../records/thread/focus.js";
+import { currentLocationThreadId } from "../../records/thread/focus.js";
 import {
   createStateAtom,
   invalidate,
@@ -259,7 +257,7 @@ export function createMarginProjection({
   opening,
 }: Omit<
   PreviewDependencies,
-  "onClose" | "placedAt" | "inventoryAtom" | "controlFor"
+  "onClose" | "dismiss" | "placedAt" | "inventoryAtom" | "controlFor"
 > & {
   act: RunItemAct;
   renderAnnotations: (() => void) & { refresh: () => void };
@@ -320,6 +318,7 @@ export function createMarginProjection({
     openPageThread,
     openInPanel,
     onClose: closedPreview,
+    dismiss: () => closePreview(landOnEntry),
     drawn,
     opening,
   });
@@ -577,7 +576,7 @@ export function createMarginProjection({
     const lone = choice?.items.length === 1 ? choice.items[0] : null;
     // A workflow item says what the work is about, which its target's title doesn't,
     // without the workflow's word, which the face says.
-    const subject = lone?.subject ?? entry.title;
+    const subject = lone?.subject ?? inlineText(entry.title);
     // A lone item's own words, such as a to-do's title, which its subject does not say.
     const own = lone?.label ?? null;
     const said = own && !subject.includes(own) ? `, ${own}` : "";
@@ -885,7 +884,7 @@ export function createMarginProjection({
     const kind = countedKind(face, count);
     const userContext = spokenContext(choice);
     const behavior = presentReading(node, entry, choice, {
-      accessibleLabel: `${kind} for ${spokenSubject(entry.title)}${userContext ? `, ${userContext}` : ""}`,
+      accessibleLabel: `${kind} for ${spokenSubject(inlineText(entry.title))}${userContext ? `, ${userContext}` : ""}`,
     });
     node.lfChoice = choice;
     keeps(node, "data-lf-kinds", choice.kind);
@@ -979,9 +978,6 @@ export function createMarginProjection({
       document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
   }
 
-  // Whether the window held cards when the margin last drew (`renderNow`), which a card
-  // standing for a thread reads through `marginDrawn` (`standsCard`).
-  let cardRoom = windowHoldsCard();
   function renderNow(nextInventory: readonly Entry[]) {
     // Layout reads and prior-card snapshot before this render removes dead hosts or mutates DOM.
     const room = windowHoldsCard();
@@ -1000,7 +996,6 @@ export function createMarginProjection({
       : transferThreadFocus || (prevOpener !== null && at === prevOpener)
         ? "on-opener"
         : "elsewhere";
-    const carriedByPass = carryingThreadPlace(at);
     const forcedKey = prevIntent?.forced ? prevIntent.entryKey : null;
     transferThreadFocus = false;
     if (!nav.isConnected) move(chromeRoot, nav, chromeForeground);
@@ -1178,13 +1173,11 @@ export function createMarginProjection({
     // and `MarginCard` never observe a transient `null` across row moves or Resolve.
     Atom.batch(() => {
       inventoryAtom.set(nextInventory);
-      cardRoom = room;
       invalidate(marginDrawn);
       if (!prevIntent || card.preparing()) return;
       const decision = decideCardTransition({
         prev: prevIntent,
         posture: prevPosture,
-        carriedByPass,
         inventory: nextInventory,
         targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
         seated: readAtom(seatedThreadsAtom),
@@ -1196,9 +1189,12 @@ export function createMarginProjection({
       });
       switch (decision.kind) {
         // The thread stays open where the card can't stand it, which the reading of
-        // where it is drawn puts in a seat or the floating panel, with the user who was
-        // in it (records/thread/destination.js, `drawnAtom`, `carry`).
+        // where it is drawn puts in a seat or the floating panel once the card lets go,
+        // with the user who was in it (records/thread/destination.js, `drawnAtom`,
+        // `carry`).
         case "yield":
+          card.yieldPlace();
+          postBatch = () => closedPreview(prevIntent);
           return;
         // The thread closes in the same commit as the inventory that no longer holds
         // it, so no reading in between leaves it to the floating panel
@@ -1221,20 +1217,11 @@ export function createMarginProjection({
           return;
         case "stay":
         case "advance":
-          card.setIntent(
-            decision.intent,
-            decision.kind === "stay"
-              ? {
-                  resetPlacement: decision.resetPlacement,
-                  clearHeightCap: decision.moved,
-                }
-              : undefined,
-          );
+          card.setIntent(decision.intent, decision.landing === "card");
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
-            if (decision.landing === "card") card.focusThread();
-            else if (decision.landing === "opener") {
+            if (decision.landing === "opener") {
               const opener = card.opener(readAtom);
               if (opener) focusDestination(opener, "return");
             }
@@ -1438,16 +1425,12 @@ export function createMarginProjection({
   // Closing the card hands a user who was in it on (dom/focus-layers.js, `closeLayer`). A close
   // aimed at the card itself, its Close or its Escape, hands them back to the margin
   // entry it hangs from (`landOnEntry`); any other, a mode or a rerender, lets them go.
-  // A user the thread pass is carrying with its thread to where it now stands is that
-  // pass's to land (records/thread/focus.js, `carryingThreadPlace`), so the close places no one.
   const landOnEntry = layerLanding((button: Element | null | undefined) =>
     handBack(button, ...(button?.lfEntry ? mapControlPlaces(button.lfEntry) : [])),
   );
   function closePreview(land: (control?: Element | null) => unknown = () => letGo()) {
     const button = card.opener(readAtom);
-    const at = focused(readAtom);
-    const heldInside =
-      currentLocationIn(readAtom, preview()) && !carryingThreadPlace(at);
+    const heldInside = currentLocationIn(readAtom, preview());
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
   function retirePreviewDisclosure(
@@ -1670,22 +1653,27 @@ export function createMarginProjection({
   // again on closing; a cluster the page withholds shows no card.
   // A package's reading names its id only within its contribution, so a thread is
   // found among an entry's threads alone.
-  // Whether a card can stand for the thread `key` names as the margin last drew: on a
-  // window that held cards, out of Design mode, from an entry the drawn inventory holds
-  // for the thread (thread-preview.js, `shownCardAtom`); the reading asks it only of a
-  // thread no widget seats. The card
-  // keeps a thread it stands for while the document hides its passage, withheld until it
-  // is drawn again (thread-preview.js), and a resolved thread it holds for a reply or
-  // draft (replies.js, `standsOnPage`); it takes a thread up only beside a drawn
-  // passage, and only an open one, so writing in a resolved thread where Leaf placed it
-  // in the floating panel keeps it there. The reading of where the open thread is drawn
-  // reads it through `get` (records/thread/destination.js, `drawnAtom`).
+  // Whether a card can stand for the thread `key` names: on a window that holds cards,
+  // out of Design mode, for a thread the page's inventory holds (features/
+  // annotation-inventory.js), as it stands now rather than as the margin last drew it;
+  // the reading asks it only of a thread no widget seats. The card keeps a thread it
+  // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
+  // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
+  // the card goes on to the next thread at its passage; so it keeps one whose passage
+  // the document hides, withheld until it is drawn again (thread-preview.js), and a
+  // resolved one it holds for a reply or draft (replies.js, `standsOnPage`). It takes a
+  // thread up only beside a drawn passage, and only an open one, so writing in a resolved
+  // thread where Leaf placed it in the floating panel keeps it there. The reading of
+  // where the open thread is drawn reads it through `get` (records/thread/destination.js,
+  // `drawnAtom`).
   const standsCard = (get: AtomRead, key: string) => {
-    get(marginDrawn);
-    if (!cardRoom || designModeActive(get)) return false;
-    const found = findThreadEntry(get(inventoryAtom.atom), key);
-    if (!found) return false;
+    if (!windowHoldsCardWith(get) || designModeActive(get)) return false;
     if (card.placeFor(get) === key) return true;
+    const found = findThreadEntry(get(inventory.atom).entries, key);
+    if (!found) return false;
+    // Whether its passage shows is read again as the margin draws, as it does when a
+    // layout shows or hides the passage at a width.
+    get(marginDrawn);
     const target = targetFor(found.entry);
     return (
       !found.item.thread.resolved &&
@@ -1715,7 +1703,7 @@ export function createMarginProjection({
       card?: boolean;
     } = {},
   ) {
-    const found = findThreadEntry(pageInventory(), resolvedThreadId(id));
+    const found = findThreadEntry(inventory.read(), resolvedThreadId(id));
     if (!found || designModeActive()) return null;
     const { entry, choice, item } = found;
     const marker = unfold ? null : shownEntryControl(entry);
@@ -2105,7 +2093,6 @@ export function createMarginProjection({
       if (!keepsView && previewOpen()) closePreview();
     });
     mountMarginLayer(toolbar, nav);
-    card.mount(() => closePreview(landOnEntry));
     let onMarker: HTMLElement | null = null;
     documentRuntime.registry.subscribe(focusedMarker, (row) => {
       for (const marker of [onMarker, row]) {
@@ -2157,6 +2144,9 @@ export function createMarginProjection({
     mapFocusTarget: (entry: Entry) => hosts.get(entry.key)?.marker ?? null,
     targetFor,
     paint: renderNow,
+    // The margin's chrome, its thread card, which the document's root draws
+    // (annotations/margin-chrome.js).
+    chrome: card.chrome,
     flushLayout: flushMarginLayout,
     scheduleThreadPreviewPosition: card.schedulePosition,
     marginTargetAt,
@@ -2167,7 +2157,6 @@ export function createMarginProjection({
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,
-    entryThread,
     pointedThread,
     inlineThreadView,
     keyboardRung,
@@ -2177,6 +2166,7 @@ export function createMarginProjection({
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,
       stands: standsCard,
+      standsFor: entryThread,
       control: (id: string) => {
         const entry = threadEntry(id);
         return entry ? shownEntryControl(entry) : null;

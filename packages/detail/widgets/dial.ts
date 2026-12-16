@@ -55,6 +55,7 @@ import {
   focusDestination,
   holdPlace,
   motion,
+  named,
   phrasing,
   type readAtom,
   readObligations,
@@ -62,8 +63,8 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { drawInline, type Inline } from "/runtime/lib/inline.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { labelWords } from "/runtime/lib/words.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -209,10 +210,10 @@ export const DialReading = UiAtom.family(
   Atom.family((key: DialKey) =>
     Atom.make((get): DialReadingValue => {
       const { phase, awaiting } = awaitingIn(get, key);
-      const standing = planSkim(key.children, new Set(awaiting), key.id);
+      const standing = planSkim(key.children, new Set(awaiting), key.id, get);
       const plan =
         key.skimAwaiting && !sameKeys(key.skimAwaiting, awaiting)
-          ? planSkim(key.children, new Set(key.skimAwaiting), key.id)
+          ? planSkim(key.children, new Set(key.skimAwaiting), key.id, get)
           : standing;
       return { phase, awaiting, plan, sizes: sizesOf(standing) };
     }),
@@ -272,16 +273,19 @@ const sourceEnters = (node: SourceElement): boolean =>
     "group" &&
   !isSourceLine(node);
 
-const outermostSourceHeadingNames = (blocks: readonly SourceElement[]): string[] => {
-  const names: string[] = [];
+const outermostSourceHeadingNames = (
+  blocks: readonly SourceElement[],
+  get: typeof readAtom,
+): Inline[] => {
+  const names: Inline[] = [];
   let top = 7;
   const visit = (node: SourceElement) => {
     if (SOURCE_RANKED.has(node.tag)) {
       const r = Number(node.tag[1]);
       if (r <= top) {
         top = r;
-        const text = labelWords(sourceText(node));
-        if (text) names.push(text);
+        const inline = named(get, node);
+        if (inline) names.push(inline);
       }
       return;
     }
@@ -299,7 +303,7 @@ type SourceFoldRun = Readonly<{
   after: SourceElement | null;
   lastInFirstBox: SourceElement;
   blocks: readonly SourceElement[];
-  previewItems: readonly string[];
+  previewItems: readonly Inline[];
 }>;
 
 const gapPrefixOf = (dialId: string) => `${encodeURIComponent(dialId)}:`;
@@ -334,6 +338,7 @@ export function planSkim(
   children: readonly SourceNode[],
   awaitingKeys: ReadonlySet<string>,
   dialId: string,
+  get: typeof readAtom,
 ): SkimPlan {
   const parentOf = new Map<SourceElement, SourceElement | null>();
   const closedDetails: SourceElement[] = [];
@@ -447,7 +452,7 @@ export function planSkim(
       after: current.after,
       lastInFirstBox,
       blocks: current.blocks,
-      previewItems: outermostSourceHeadingNames(current.blocks),
+      previewItems: outermostSourceHeadingNames(current.blocks, get),
     });
   };
   for (const block of blocks) {
@@ -814,7 +819,10 @@ const drawGapMarker = (
         {
           key: `gap:${run.token}`,
           action: "more",
-          detail: [...listed, rest > 0 && `and ${rest} more`],
+          detail: [
+            ...listed.map((item) => drawInline(h, item)),
+            rest > 0 && `and ${rest} more`,
+          ],
         },
         (press) => press.on("click", () => Message.GapPressed({ gap: run.token })),
       ),

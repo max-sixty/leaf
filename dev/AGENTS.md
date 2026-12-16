@@ -54,8 +54,10 @@ moving a pin moves every run.
 
 ## Tests
 
-Developer-tool tests live in `dev/tests/`, and only CI's daily scheduled run runs them,
-so a branch that changes a tool runs the relevant ones itself
-(`uv run pytest dev/tests/<file> -n0`, `pnpm run test:evals`). Product guarantees stay
-in `tests/`. A benchmark needs only a couple of smoke tests showing that a task reaches
+Developer-tool tests live in `dev/tests/` and call no model: Python tests run with
+`uv run pytest dev/tests/<file> -n0`, and Node smoke tests under `dev/tests/node/` run
+with `pnpm run test:dev-node`. Only CI's daily scheduled run executes them, so a branch
+that changes a tool runs the relevant ones itself. Live-model evals run separately
+through `leaf-dev eval run` or `pnpm run eval:<name>`. Product guarantees stay in
+`tests/`. A benchmark needs only a couple of smoke tests showing that a task reaches
 the agent and its result reaches the grader.

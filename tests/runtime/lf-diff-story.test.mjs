@@ -12,7 +12,7 @@ import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Busy } from "/runtime/effect-widget.js";
+import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
@@ -123,6 +123,98 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
     },
     { singleFile: true },
   ));
+
+test("file view keeps its active file in the tab across asks, reveals, and steps", () => {
+  /** @param {string} path */
+  const keepActive = (path) =>
+    Kept.set({ id: "patch", name: "active", scope: undefined }, path);
+  const keepEmptyFolds = Kept.set({ id: "patch", name: "folds", scope: undefined }, {});
+  // Kept active restores the picked file on start; an absent kept path falls back to
+  // the first file.
+  story(
+    (s) => {
+      assert.equal(s.model.active, "b.py");
+      assert.deepEqual(rendering(s), ["b.py"]);
+    },
+    { singleFile: true, kept: { active: "b.py" } },
+  );
+  story(
+    (s) => {
+      assert.equal(s.model.active, "removed.py");
+      assert.deepEqual(rendering(s), ["a.py"]);
+    },
+    { singleFile: true, kept: { active: "removed.py" } },
+  );
+  story(
+    (s) => {
+      /** @param {string} path */
+      const renderFile = (path) => {
+        const sub = s.subscriptions.find(
+          (/** @type {string} */ k) => k.startsWith("render:") && k.includes(path),
+        );
+        s.send(
+          DiffMessage.RenderedFile({
+            path,
+            rendering: {
+              fileKey: sub.split("::").slice(1, -2).join(":"),
+              overflow: "wrap",
+              expandedKey: "",
+              digits: 1,
+              rows: [],
+            },
+          }),
+        );
+      };
+      renderFile("a.py");
+      s.send(DiffMessage.Asked({ id: 1, key: JSON.stringify(["b.py", "file"]) }))
+        .expectExact(keepActive("b.py"))
+        .resolve(keepActive("b.py"), Component.noop);
+      assert.equal(s.model.active, "b.py");
+      renderFile("b.py");
+      // Stepping backward by hunk into a previously rendered hidden file must report
+      // `drawn: false` so `FindStep` emits `FoundStep` and activates/persists it.
+      s.send(DiffMessage.PressedStep({ unit: "hunk", back: true }))
+        .expectExact(
+          FindStep.make({
+            unit: "hunk",
+            back: true,
+            every: true,
+            files: ["a.py", "b.py"].map((path) => ({
+              path,
+              drawn: path === "b.py",
+              first: JSON.stringify([path, "old", 1]),
+              last: JSON.stringify([path, "old", 1]),
+            })),
+          }),
+        )
+        .resolve(FindStep, Component.noop);
+      s.send(DiffMessage.RevealedFile({ path: "a.py" }))
+        .expectExact(keepActive("a.py"))
+        .resolve(keepActive("a.py"), Component.noop);
+      s.send(DiffMessage.FoundStep({ unit: "file", path: "b.py", key: "" }))
+        .expectExact(keepActive("b.py"), keepEmptyFolds)
+        .resolve(keepActive("b.py"), Component.noop)
+        .resolve(keepEmptyFolds, Component.noop);
+    },
+    { id: "patch", singleFile: true },
+  );
+  // Multi-file view ignores active persistence on steps.
+  story(
+    (s) => {
+      s.send(
+        DiffMessage.FoundStep({
+          unit: "hunk",
+          path: "b.py",
+          key: JSON.stringify(["b.py", "old", 1]),
+        }),
+      )
+        .expectExact(keepEmptyFolds)
+        .resolve(keepEmptyFolds, Component.noop);
+      assert.equal(s.model.active, null);
+    },
+    { id: "patch", singleFile: false },
+  );
+});
 
 test("a file in file view collapses when toggled closed", () => {
   const single = { ...props, singleFile: true };

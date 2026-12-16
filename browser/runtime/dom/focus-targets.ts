@@ -18,12 +18,12 @@
    browser scripts. The user's input count, which delayed work reads, is
    dom/user-inputs.js's too. */
 import { userInputLayer } from "./user-inputs.js";
-import { Atom } from "/vendor/effect-ui.js";
 import {
   type AtomRead,
   createStateAtom,
   invalidate,
   invalidation,
+  weakFamily,
 } from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
@@ -231,7 +231,7 @@ document.addEventListener("visibilitychange", syncKeyboardFocus);
 // `selectionchange` reaches the page as the caret moves inside it; leaf-text says so
 // itself as its selection or value changes without an edit
 // (annotations/composing/text-field.js, `fieldMoved`).
-const fieldMoves = Atom.family((_field: Element) => invalidation());
+const fieldMoves = weakFamily((_field: Element) => invalidation());
 export const fieldMoved = (field: Element) => invalidate(fieldMoves(field));
 export const fieldCaret = (get: AtomRead, field: Element) => get(fieldMoves(field));
 document.addEventListener(

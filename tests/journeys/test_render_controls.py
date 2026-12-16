@@ -67,6 +67,7 @@ from render_harness import (
     sending,
     show_resolved,
     stamp_page,
+    unfold_row,
     write,
 )
 
@@ -306,15 +307,19 @@ RING_CASES = (
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
             "heat-loss": ((".lf-visual-action", "[data-lf-proxied]"),),
-            # The rail's working density, where a choice's gap is narrowest beside the
-            # next face, and a candidate's radio in its card: each is the page's own
-            # label, which wears the plain choice face's ring (page-controls.css).
-            "notification-playground": tuple(
+            # The rail's working density, where a capsule's gap is narrowest beside the
+            # next, and a candidate's radio in its card: the capsule's label wears the
+            # kernel radio capsule's ring (idioms.css), the card's the plain choice
+            # face's (page-controls.css).
+            "notification-playground": (
                 (
-                    f"#{field} input[type=radio]",
+                    "#tone input[type=radio]",
+                    'fieldset > label:has(> input[type="radio"]:focus-visible)',
+                ),
+                (
+                    "#format input[type=radio]",
                     ':has(input:where([type="checkbox"], [type="radio"]):focus-visible)',
-                )
-                for field in ("tone", "format")
+                ),
             ),
             "pr-walkthrough": (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),
@@ -1431,6 +1436,12 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
     unindicated += walked_unindicated
     faults += walked_faults
     if name in RING_EXAMPLES:
+        if name == RING_CHROME:
+            # `triage-board` uses a custom `<main>` and arrives folded to the leaf;
+            # unfold after the arrival Tab walk so the chrome ring samples inspect the
+            # panel's resting row and menu.
+            unfold_row(page)
+            panel_settled(page, open=False)
         if name == "wt-merge":
             # The shipped steps now contain buttons, so the scrollable body needs no
             # stop of its own. Make this ring specimen prose-only; it still overflows

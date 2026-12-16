@@ -430,27 +430,6 @@
       through.every((value) => withoutShift(value) === before)
     );
   };
-  // Walking an open thread's rewrites in the floating panel (↑ from an unchanged
-  // rewrite's start) drops focus to the body between one rewrite's editor leaving and
-  // the next one's taking it. The panel's chrome root hears the keyboard through a relay
-  // (dom/keyboard/keyboard.ts, `Keys`, which sets `KeyboardMirror` once for each reading
-  // `Keyboard` passes through), so it can draw two readings in one task: the keys that
-  // run from the body, Escape on the panel and `o` on its leaf, come and go. A user sees
-  // nothing, since both writes land in one task. Only those keys are credited. Effect
-  // UI item 10, where the panel draws under the document's root and reads `Keyboard`
-  // itself, removes this.
-  const bodyKeys = [
-    ["leaf-floating-panel", "Escape"],
-    ["button.lf-fp-leaf", "o"],
-  ];
-  const panelBodyKeyFlip = ({ record, through }) => {
-    if (record.attributeName !== "aria-keyshortcuts") return false;
-    const flip = bodyKeys.find(([selector]) => record.target.matches(selector))?.[1];
-    if (!flip) return false;
-    const keys = (value) =>
-      new Set((value ?? "").split(" ").filter((key) => key && key !== flip));
-    return through.every((value) => sameTokens(keys(value), keys(record.oldValue)));
-  };
   const putBack = ({ record, through }) =>
     (record.attributeName === "tabindex" &&
       record.oldValue === null &&
@@ -459,8 +438,7 @@
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||
     columnProbe({ record, through }) ||
-    nativeFocusGuard({ record, through }) ||
-    panelBodyKeyFlip({ record, through });
+    nativeFocusGuard({ record, through });
   // An element reference set through reflection (`ariaDetailsElements`, and the rest of
   // the aria-*Elements family) writes an empty attribute whatever the elements are, so
   // an empty value that stays empty says nothing about whether the relation changed.

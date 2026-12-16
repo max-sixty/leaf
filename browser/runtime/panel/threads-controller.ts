@@ -6,10 +6,9 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
-import { retainUserIntent } from "../dom/user-intent.js";
+import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
@@ -46,15 +45,16 @@ type ThreadRecord = ThreadCollection["threads"][number];
 export interface ThreadsControllerOptions {
   stateAtom: Atom.Atom<PanelUiState>;
   toggleFoldGroup: (key: string) => void;
-  settleThreads: (keys: readonly string[], unfoldResolved: boolean) => void;
+  settleThreads: (
+    keys: readonly string[],
+    unfoldResolved: boolean,
+    carried: boolean,
+  ) => void;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   refit: () => void;
-  whenCommitted: () => Promise<void>;
   openRow: (key: string) => unknown;
   putAwayThen: (run: () => unknown) => void;
   inList: () => boolean;
-  landJoined: (row: HTMLElement) => void;
-  threadRows: () => HTMLElement[];
 }
 
 type ThreadsBaseline = Readonly<{
@@ -69,12 +69,9 @@ export function createThreadsController({
   settleThreads,
   resumeDraft,
   refit,
-  whenCommitted,
   openRow,
   putAwayThen,
   inList,
-  landJoined,
-  threadRows,
 }: ThreadsControllerOptions) {
   const getState = (get: AtomRead = readAtom) => get(stateAtom);
   const showingThreads = (get: AtomRead = readAtom) =>
@@ -100,8 +97,8 @@ export function createThreadsController({
     return words
       ? list.filter((thread) =>
           [
-            threadName(thread),
-            anchorLabelWith(get, threadPassage(thread), thread.root.about),
+            inlineText(threadName(thread)),
+            inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
             ...thread.msgs.map(messageText),
             ...thread.summaries.map(messageText),
           ]
@@ -217,7 +214,11 @@ export function createThreadsController({
     followFiling(get);
     return byRenderedOrder(
       words
-        ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
+        ? rows.filter((row) =>
+            `${inlineText(row.about)} ${inlineText(row.said)}`
+              .toLowerCase()
+              .includes(words),
+          )
         : rows,
       (row) =>
         row.thread ? resolveThreadPlace(get, row.thread) : draftPlace(get, row),
@@ -314,19 +315,9 @@ export function createThreadsController({
       joined.every(({ now }) => now === "resolved") &&
       !getState().unfolded.has("resolved");
     if (unfoldResolved) refit();
-    settleThreads([...keys], unfoldResolved);
-    const targetOpeningId = getState().openingId;
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (getState().openingId !== targetOpeningId || !intent()) return;
-      const row = threadRows().find((candidate) => {
-        const key = candidate.getAttribute("data-lf-key");
-        return key !== null && keys.has(key);
-      });
-      if (!row) return;
-      scrollIntoView(row, { block: "nearest" });
-      if (carried) landJoined(row);
-    });
+    // The view brings the first row it named into sight, and lands the user carried
+    // there (panel-view.js, `Joined`).
+    settleThreads([...keys], unfoldResolved, carried);
   };
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).

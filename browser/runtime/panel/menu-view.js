@@ -19,6 +19,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { iconSvg } from "../lib/icon-paths.js";
+import { drawInline, InlineSchema } from "../lib/inline.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
   holdsSearch,
@@ -89,7 +90,7 @@ export const MenuRowItem = Schema.Union([
     kind: Schema.Literal("thread"),
     key: Schema.String,
     threadKey: Schema.String,
-    name: Schema.String,
+    name: InlineSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal("version"),
@@ -303,7 +304,11 @@ const renderRow =      (
     case "thread":
       return tooltip(
         h,
-        menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
+        menuRow(
+          h,
+          drawInline(h, item.name),
+          h.span.class("lf-fp-value").children("Thread"),
+        )
           .ref(PanelRowRef.at(item.key))
           .attrs(option())
           .on("mousedown", () => undefined, holdsSearch(combobox))

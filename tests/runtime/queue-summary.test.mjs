@@ -59,6 +59,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
     controls: document.createElement("div"),
     stage: document.createElement("div"),
     onMe: {},
+    commentOnTarget: none,
     getQueueTab: () => "agent",
     getOpenItem: () => null,
     getUnfolded: () => new Set(),
@@ -157,6 +158,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
       arrivesAtWith: () => null,
       placeWith: () => "",
     },
+    commentOnTarget: none,
     getQueueTab: (get = (a) => documentRuntime.registry.get(a)) =>
       get(store.atom).queueTab,
     getOpenItem: (get = (a) => documentRuntime.registry.get(a)) =>

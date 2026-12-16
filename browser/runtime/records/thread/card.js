@@ -59,7 +59,7 @@ import {
 import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
-import { contents, noop, strictRef } from "../../lib/effect-helpers.js";
+import { contents, strictRef } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
@@ -277,8 +277,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   },
   // Whether this opening offers Next unread, read once its first placement stands.
   UnreadSeat: { offered: Schema.Boolean },
-  // The surface asked the card to take the user (`focus`).
-  FocusAsked: {},
   // The view's first draw of the thread has committed.
   Viewed: {},
 });
@@ -859,18 +857,14 @@ const settling = (thread               , reopen         , surface        ) =>
 // The card
 // ---------------------------------------------------------------------------
 
-// A target a surface counts up for the card of the thread `thread` names (`focus`).
-const SurfaceAsk = Schema.Struct({ thread: Schema.String, n: Schema.Number });
-
-
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
- *  surface, folded, line?, region?, focus? } })`, `thread` naming it by key, `surface`
- *  the surface drawing it (the header), to its transcript's read tracking and rewrites
- *  too, and `folded` whether it stands in a closed disclosure, where nothing it changes
- *  moves what the reader sees. A floating card draws the surface's head line (`line`),
- *  and its transcript scrolls itself as the reading region `region`. `focus` is a
- *  target the surface counts up: a `focus` naming the card's thread puts the user on the
- *  card as it is drawn or asked anew. */
+ *  surface, folded, line?, region? } })`, `thread` naming it by key, `surface` the
+ *  surface drawing it (the header), to its transcript's read tracking and rewrites too,
+ *  and `folded` whether it stands in a closed disclosure, where nothing it changes moves
+ *  what the reader sees. A floating card draws the surface's head line (`line`), and its
+ *  transcript scrolls itself as the reading region `region`. A surface puts the user on
+ *  the card itself, where it draws it (inline.js, `HandOn`; thread-preview.js,
+ *  `setIntent`'s `land`). */
 const ThreadCardNoDeps = Html.component({
   name: "leaf/ThreadCard",
   props: Schema.Struct({
@@ -881,7 +875,6 @@ const ThreadCardNoDeps = Html.component({
       Schema.NullOr(Schema.declare((value)                    => isObject(value))),
     ),
     region: Schema.optional(Schema.NullOr(Schema.String)),
-    focus: Schema.optional(Schema.NullOr(SurfaceAsk)),
   }),
   model: Schema.Struct({
     helpers: Schema.NullOr(HelpersSchema),
@@ -909,27 +902,14 @@ const ThreadCardNoDeps = Html.component({
     awaited: { provider: CardAwaited, select: (_model, props) => props.thread },
   },
 }).make({
-  // A card drawn as the surface asks to put the user on its thread takes them, and so
-  // does one the surface asks again.
-  init: ($) => {
-    const step = $.set({
-      helpers: null,
-      told: null,
-      seen: false,
-      unreadSeat: false,
-      asked: null,
-      arrived: false,
-    });
-    return $.props.focus?.thread === $.props.thread
-      ? step.run(HtmlCommand.focus(CardRef, noop))
-      : step;
-  },
-  onPropsChange: (props, previous) => {
-    const asked = (now                    , was                    ) =>
-      Boolean(now && now.thread === props.thread && now.n !== was?.n);
-    if (asked(props.focus, previous.focus)) return ThreadCardMessage.FocusAsked();
-    return undefined;
-  },
+  init: () => ({
+    helpers: null,
+    told: null,
+    seen: false,
+    unreadSeat: false,
+    asked: null,
+    arrived: false,
+  }),
   update: {
     // What the Mount measured goes to the thread's places, which decide what the card
     // shows (held-news.ts, `decide`).
@@ -973,7 +953,6 @@ const ThreadCardNoDeps = Html.component({
         : $.evolve({ unreadSeat: () => offered }).emit(
             ThreadCardEvents.OfferedUnread(),
           ),
-    FocusAsked: ($) => $.run(HtmlCommand.focus(CardRef, noop)),
     Heard: ($, { event }) => {
       const thread = $.reads.source.reading;
       if (!thread) return $.model;

@@ -207,7 +207,15 @@ export function seatsBy(
   home: Box,
   inline: boolean,
   passage: boolean,
-  { cover, beside }: { cover: readonly Box[]; beside: (rect: Box) => boolean },
+  {
+    cover,
+    controls,
+    beside,
+  }: {
+    cover: readonly Box[];
+    controls: readonly Box[];
+    beside: (rect: Box) => boolean;
+  },
   {
     size,
     gap,
@@ -270,19 +278,30 @@ export function seatsBy(
       top: home.top,
       bottom: home.top + height,
     }));
+  const aboveCorner = {
+    left: passage ? box.right - inset : home.right - size,
+    right: passage ? box.right - inset + size : home.right,
+    top: box.top - gap - height,
+    bottom: box.top - gap,
+  };
+  // When a page control sits at the `above` corner (such as a group's top-right mark
+  // beside its heading), slide left along that band into clear room over the target.
+  const above =
+    (!passage &&
+      controls.some((other) => overlaps(other, aboveCorner)) &&
+      slid(
+        aboveCorner,
+        (rect) => cover.find((other) => overlaps(other, rect)),
+        gap,
+        "left",
+        Math.max(box.left, bounds.left),
+      )) ||
+    aboveCorner;
   return {
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
     along,
-    after: [
-      {
-        left: passage ? box.right - inset : home.right - size,
-        right: passage ? box.right - inset + size : home.right,
-        top: box.top - gap - height,
-        bottom: box.top - gap,
-      },
-      below,
-    ],
+    after: [above, below],
   };
 }
 
@@ -383,13 +402,21 @@ export function seatRow(
   let rect = held && inside(held, posture.bounds) ? held : null;
   const avoiding = blocking(pin.cover);
   const pressed = blocking(pin.controls);
-  const lowered = (seats: SeatSet) => [
+  const cornerControl = (seats: SeatSet) =>
+    pin.controls.some((box) => overlaps(box, seats.home));
+  const asideOf = (seats: SeatSet, bounds: Box, past: Blocked = pressed) =>
+    slid(boundedHome(seats.home, bounds), past, gap, "left", bounds.left);
+  const lowered = (seats: SeatSet, bounds: Box) => [
     ...seats.before,
+    // When a page control sits in the target's top-right corner, slide left along the
+    // top line beside it before dropping down the right edge (leaving words-only corners
+    // to step down to a shorter second line, and folded pins to fit the corner first).
+    ...(cornerControl(seats) && (!closed || cornerControl(closed.seats))
+      ? [asideOf(seats, bounds, avoiding)]
+      : []),
     slid(seats.home, avoiding, gap, "down", pin.floor),
     ...seats.after,
   ];
-  const asideOf = (seats: SeatSet, bounds: Box, past: Blocked = pressed) =>
-    slid(boundedHome(seats.home, bounds), past, gap, "left", bounds.left);
   const clearAside = (seats: SeatSet, bounds: Box) =>
     pinSpot([asideOf(seats, bounds, avoiding)], () => undefined, bounds);
   const take = (next: typeof open, seat: Box | null) => {
@@ -400,9 +427,13 @@ export function seatRow(
   };
   if (
     !rect &&
-    !take(open, pinSpot(lowered(open.seats), avoiding, open.bounds)) &&
+    !take(open, pinSpot(lowered(open.seats, open.bounds), avoiding, open.bounds)) &&
     !(
-      closed && take(closed, pinSpot(lowered(closed.seats), avoiding, closed.bounds))
+      closed &&
+      take(
+        closed,
+        pinSpot(lowered(closed.seats, closed.bounds), avoiding, closed.bounds),
+      )
     ) &&
     !take(open, clearAside(open.seats, open.bounds)) &&
     !(closed && take(closed, clearAside(closed.seats, closed.bounds)))

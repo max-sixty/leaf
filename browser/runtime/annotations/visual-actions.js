@@ -28,7 +28,9 @@ import {
 import { anchorKey, sameAnchor } from "../base/anchor-coordinate.js";
 import { sameFields } from "../base/snapshot.js";
 import { sectionLabelWith } from "../readings/addressable-names.js";
+import { inlineText } from "../lib/inline.js";
 import { relatedNote } from "../features/details-shelf.js";
+import { weakFamily } from "../base/state-atom.js";
 import {
   anchoringIsReady,
   resolveAnchor,
@@ -77,7 +79,7 @@ function seatOf(candidate         ) {
 // moves it, and as a widget says an element round it moved (`followLayoutAt`), as one
 // that gives such an element `role="button"`, taking the pictures in it as the
 // control's own rendering, says there.
-const pictureId = Atom.family((candidate         ) =>
+const pictureId = weakFamily((candidate         ) =>
   Atom.make((get) => {
     followDrawn(get, candidate);
     for (let at                 = candidate; at; at = upFrom(at))
@@ -148,13 +150,13 @@ const seatElements = Atom.make(
 // of its parts that takes a comment. Read again as what the picture draws changes, and
 // as its widget says the parts it holds moved, as one that keeps its parts' labels in
 // properties does.
-const pictureAt = Atom.family((picture         ) =>
+const pictureAt = weakFamily((picture         ) =>
   Atom.make((get) => {
     followDrawn(get, picture);
     followLayout(get, picture);
     const id = get(pictureId(picture));
     if (id === null) return null;
-    const label = sectionLabelWith(get, elementByIdWith(get, id)) || id;
+    const label = inlineText(sectionLabelWith(get, elementByIdWith(get, id))) || id;
     return {
       whole: targetFor(id, null, label),
       parts: visualParts(picture)

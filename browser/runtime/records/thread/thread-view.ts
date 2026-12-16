@@ -29,6 +29,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
+import { drawInline, inlineText, type Inline } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
@@ -64,12 +65,13 @@ export type HeadLine = {
 
 /** What the words the thread is about read as (thread-card.js, `quoteReading`). */
 export type QuoteReading = {
-  readonly place: string;
+  readonly place: Inline;
   readonly words: string;
+  readonly quoteInline: Inline;
   readonly detached: boolean;
   readonly status: Said | null;
   readonly localReading: boolean;
-  readonly trail: string;
+  readonly trail: Inline;
 };
 
 const ThreadCardProps = Schema.Struct({
@@ -223,14 +225,14 @@ function quoteView(
                 .children(voicedNodes(h, quote.status))
             : null,
           where && quote.status ? " · " : null,
-          where || null,
+          where ? drawInline(h, where) : null,
         ]
       : null;
-  const saidText = [quote.status && wordsText(quote.status), where]
+  const saidText = [quote.status && wordsText(quote.status), inlineText(where)]
     .filter(Boolean)
     .join(" · ");
   const act = expanded ? "Collapse quote" : "Show full quote";
-  const detail = quote?.place && quote.trail ? [quote.trail] : undefined;
+  const detail = quote?.place && quote.trail ? [drawInline(h, quote.trail)] : undefined;
   const line =
     quote.words && quote.localReading && opens
       ? [
@@ -260,7 +262,7 @@ function quoteView(
           .attr(
             "title",
             quote.place && quote.trail && !(quote.words && quote.localReading && opens)
-              ? quote.trail
+              ? inlineText(quote.trail)
               : undefined,
           )
           .children(line)
@@ -272,7 +274,7 @@ function quoteView(
           .class("lf-thread-quote")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
-          .children(quote.words)
+          .children(drawInline(h, quote.quoteInline))
       : null,
   );
 }

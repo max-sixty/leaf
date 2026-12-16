@@ -74,7 +74,8 @@ export const motion = (
   el: Element,
   keyframes: Keyframe[] | PropertyIndexedKeyframes,
   ms: number,
-) => playMotion(el, keyframes, { duration: ms });
+  options?: { readonly pseudoElement?: string },
+) => playMotion(el, keyframes, { duration: ms, ...options });
 
 // The same door with the runtime's own surfaces' further timing: the theme's one curve
 // (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
@@ -86,9 +87,11 @@ export function playMotion(
   {
     duration,
     easing,
+    pseudoElement,
   }: {
     duration: number;
     easing?: string;
+    pseudoElement?: string;
   },
 ) {
   if (!motionPlays()) return null;
@@ -96,6 +99,7 @@ export function playMotion(
     duration,
     easing: easing ?? motionEasing("--lf-motion-ease", el),
     fill: "both",
+    ...(pseudoElement ? { pseudoElement } : {}),
   });
   active.add(played);
   // Hold the last frame until the caller's direct `finished.then(cleanup)` has made

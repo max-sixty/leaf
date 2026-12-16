@@ -233,7 +233,6 @@ const whereTo = (thread                              ) =>
 
 
 
-
 export function createFieldController({
   host,
   field,
@@ -249,7 +248,6 @@ export function createFieldController({
   showThread,
   openPageField,
   writeOnPage,
-  whenCommitted,
   focusPageField,
   resumeDraft,
 }                        ) {
@@ -537,6 +535,7 @@ export function createFieldController({
           notice.press && canRun(notice.press, get)
             ? pressReading(notice.press, get)
             : null,
+        owned: notice.press !== null,
         news: notice.news,
       },
       goTo,
@@ -751,7 +750,7 @@ export function createFieldController({
       () => {
         const top = getTop();
         if (top && top.thread !== started) return;
-        focusPageField(document.documentElement);
+        focusPageField();
       },
     );
     if (!handle) return;
@@ -787,15 +786,23 @@ export function createFieldController({
   const keepPageSession = () => getService(EditorSessions).keep(PAGE_DRAFT);
 
   // Resume writing (`g i`) comes back to the page's words here, in the panel, whose box
-  // the panel's view stands once it opens for the page. Words a refusal gives back
-  // while a thread's view holds the field wait there unshown, so only the box drawn
-  // holds them (records/draft-delivery.js, `boxed`).
+  // the panel's view stands once it opens for the page, and waits for the box to stand
+  // (`mountPageBox`). Words a refusal gives back while a thread's view holds the field
+  // wait there unshown, so only the box drawn holds them (records/draft-delivery.js,
+  // `boxed`).
+  let pageBox = Promise.withResolvers      ();
+  const mountPageBox = () => {
+    pageBox.resolve();
+    return () => {
+      pageBox = Promise.withResolvers      ();
+    };
+  };
   registerDraftHost(PAGE_DRAFT, {
     destination: () => ({
       where: pageField() ?? host,
       input: pageField,
       open: openPageField,
-      present: whenCommitted,
+      present: () => pageBox.promise,
     }),
   });
 
@@ -908,5 +915,6 @@ export function createFieldController({
     standingInput,
     pageComment,
     keepPageSession,
+    mountPageBox,
   };
 }

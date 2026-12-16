@@ -16,6 +16,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { drawInline, inlineText } from "/runtime/lib/inline.js";
 
 
 
@@ -38,7 +39,7 @@ const Work = UiAtom.share(
         // Only the current answer has words. Earlier updates to the same widget
         // and a pending answer without an event have no attributable value.
         answer: question?.source.kind === "widget" ? answerWords(get, question) : "",
-        detail: detail === title ? null : detail,
+        detail: inlineText(detail) === inlineText(title) ? null : detail,
         status: state === "on_hold" ? "On hold" : status?.text,
         voice: status?.voice,
         tone: running
@@ -110,9 +111,13 @@ const AgentWork = Html.component({
             h.span
               .class("lf-agent-task")
               .children(
-                h.span.class("lf-agent-title").children(title),
-                answer ? h.span.class("lf-agent-answer").children(answer) : null,
-                detail ? h.span.class("lf-agent-detail").children(detail) : null,
+                h.span.class("lf-agent-title").children(drawInline(h, title)),
+                answer
+                  ? h.span.class("lf-agent-answer").children(drawInline(h, answer))
+                  : null,
+                detail
+                  ? h.span.class("lf-agent-detail").children(drawInline(h, detail))
+                  : null,
               ),
             h.span
               .class("lf-agent-meta")

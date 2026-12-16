@@ -18,6 +18,7 @@ from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHIP_PAGE,
+    HOLD_MOTION,
     INLINE_CASE_PAGE,
     NESTED_OBLIGATION_PAGE,
     OBLIGATION_PAGE,
@@ -90,7 +91,7 @@ def assert_selected_mark(mark):
           return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
         }"""
     )
-    shot = Image.open(BytesIO(mark.screenshot())).convert("RGB")
+    shot = Image.open(BytesIO(mark.screenshot(animations="disabled"))).convert("RGB")
     x, y = shot.width // 2, shot.height // 2
     centre = shot.crop((x - 3, y - 3, x + 4, y + 4))
     painted = [
@@ -3148,10 +3149,8 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
 
 
 def test_an_obligation_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk lights the digit a widget draws on its answer's control, on that
-    control's corner and over no other control. In the notification playground at
-    1024px its Create button wraps under Reset and Copy, 8px below them, so a digit
-    standing above the button's corner would cover theirs."""
+    """The walk lights the digit a widget draws on its answer's control, touching that
+    control and covering no neighbouring button."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 1024, 768)
     digit = page.locator('[data-lf-key-for="playground.choose"]')
@@ -3423,3 +3422,159 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
     assert len({o["x"] for o in narrow_open["opts"]}) == 1, narrow_open
     for width in narrow_open["spanning"]:
         assert width == pytest.approx(narrow_open["innerWidth"], abs=2), narrow_open
+
+
+@pytest.mark.watch_shifts
+def test_picking_an_option_pops_its_check_only_on_live_picks(browser, serve):
+    """A picked option's check (`::before`) pops in on transform and opacity alone,
+    using `--lf-motion-mark` and `--lf-motion-ease`, across cards, single-pick rows,
+    multiple checkboxes, and opened settled groups. Authored `selected` defaults,
+    replayed log picks, settled reveals, quoted exhibits, unchecking, and
+    `prefers-reduced-motion: reduce` stay at rest."""
+    source = leaf_page(
+        "Option check pop",
+        """<h1>Option check pop</h1>
+<lf-group id="g-cards" label="Cards"><h2>Cards</h2>
+<lf-options id="cards">
+  <lf-option id="card-a" label="Card A" selected><strong>Card A</strong> First case.</lf-option>
+  <lf-option id="card-b" label="Card B"><strong>Card B</strong> Second case.</lf-option>
+</lf-options></lf-group>
+<lf-group id="g-multi" label="Multi"><h2>Multi</h2>
+<lf-options id="multi" multiple>
+  <lf-option id="m-a" selected>First box</lf-option>
+  <lf-option id="m-b">Second box</lf-option>
+</lf-options></lf-group>
+<lf-group id="g-replayed" label="Replayed"><h2>Replayed</h2>
+<lf-options id="replayed">
+  <lf-option id="rep-a">Replayed row</lf-option>
+  <lf-option id="rep-b">Other row</lf-option>
+</lf-options></lf-group>
+<lf-group id="g-done" label="Settled"><h2>Settled</h2>
+<lf-options id="done" settled>
+  <lf-option id="done-a" label="Done A" selected><strong>Done A</strong> Chosen.</lf-option>
+  <lf-option id="done-b" label="Done B"><strong>Done B</strong> Other.</lf-option>
+</lf-options></lf-group>
+<lf-sample id="quoted" label="Quoted">
+  <lf-options id="exhibit">
+    <lf-option id="ex-a" selected>Quoted row</lf-option>
+    <lf-option id="ex-b">Quoted other</lf-option>
+  </lf-options>
+</lf-sample>""",
+    )
+    url = serve(source)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "replayed",
+            "action": "choose",
+            "detail": {"value": ["rep-a"]},
+            "answered": True,
+        },
+    )
+    context = browser.new_context(
+        viewport={"width": 1200, "height": 900},
+        color_scheme="light",
+        reduced_motion="no-preference",
+    )
+    page = open_page(browser, url, context=context, init_script=HOLD_MOTION)
+
+    read_held_pops = """() => window.__lfHeld
+        .filter((anim) => anim.effect?.target?.closest?.('lf-option'))
+        .map((anim) => {
+          const target = anim.effect.target;
+          const timing = anim.effect.getTiming();
+          const frames = anim.effect.getKeyframes().map((frame) =>
+            Object.fromEntries(
+              Object.entries(frame).filter(
+                ([k]) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k),
+              ),
+            ),
+          );
+          return {
+            option: target.closest('lf-option').id,
+            isMark: target.classList.contains('lf-pick'),
+            pseudoElement: anim.effect.pseudoElement,
+            duration: timing.duration,
+            easing: timing.easing,
+            frames,
+          };
+        })"""
+    read_mark_style = """(id) => {
+      const style = getComputedStyle(document.querySelector(`#${id} .lf-pick`), '::before');
+      return { opacity: style.opacity, transform: style.transform };
+    }"""
+    finish_held = "() => window.__lfHeld.slice().forEach((anim) => anim.finish())"
+
+    # Initial load: authored `selected` defaults, carried log replay, collapsed settled
+    # group, and quoted exhibit must not animate.
+    expect(page.locator("#rep-a")).to_have_attribute("selected", "")
+    assert page.evaluate(read_held_pops) == []
+
+    # Expanding a settled group reveals its already-selected option without popping it.
+    page.locator("#done .lf-settled").click()
+    expect(page.locator("#done-a")).to_be_visible()
+    assert page.evaluate(read_held_pops) == []
+
+    # Live picks across titled cards, single-pick bare rows, multiple bare rows, and an
+    # opened settled group all pop the check mark on `::before` using `--lf-motion-mark`
+    # and `--lf-motion-ease`, animating only `transform` and `opacity`.
+    expected_timing = page.evaluate("""async () => {
+      const { motionTime, motionEasing } = await import('/runtime/lib/motion-timing.js');
+      return {
+        duration: motionTime('--lf-motion-mark'),
+        easing: motionEasing('--lf-motion-ease'),
+      };
+    }""")
+    for index, option_id in enumerate(("card-b", "rep-b", "m-b", "done-b")):
+        page.locator(f"#{option_id}").click()
+        expect(page.locator(f"#{option_id}")).to_have_attribute("selected", "")
+        pops = page.evaluate(read_held_pops)
+        assert len(pops) == 1, (option_id, pops)
+        pop = pops[0]
+        assert pop["option"] == option_id and pop["isMark"], pop
+        assert pop["pseudoElement"] == "::before", pop
+        if index == 0:
+            assert pop["duration"] == expected_timing["duration"], pop
+            assert pop["easing"] == expected_timing["easing"], pop
+            assert [set(frame) for frame in pop["frames"]] == [
+                {"transform", "opacity"},
+                {"transform", "opacity"},
+            ], pop
+            assert pop["frames"][0]["opacity"] == "0", pop
+            assert pop["frames"][-1]["opacity"] == "1", pop
+            assert "scale(" in pop["frames"][0]["transform"], pop
+            assert pop["frames"][-1]["transform"] == "scale(1)", pop
+            at_start = page.evaluate(read_mark_style, option_id)
+            assert at_start["opacity"] == "0" and at_start["transform"] != "none", (
+                at_start
+            )
+        page.evaluate(finish_held)
+        assert page.evaluate(read_held_pops) == []
+        if index == 0:
+            assert page.evaluate(read_mark_style, option_id) == {
+                "opacity": "1",
+                "transform": "none",
+            }
+
+    # Keyboard picks pop the same way as pointer picks.
+    page.locator("#card-a .lf-pick").focus()
+    page.keyboard.press("Space")
+    expect(page.locator("#card-a")).to_have_attribute("selected", "")
+    pops = page.evaluate(read_held_pops)
+    assert len(pops) == 1 and pops[0]["option"] == "card-a", pops
+    assert pops[0]["isMark"] and pops[0]["pseudoElement"] == "::before", pops
+    page.evaluate(finish_held)
+
+    # Unticking a multiple checkbox does not pop.
+    page.locator("#m-b").click()
+    expect(page.locator("#m-b")).not_to_have_attribute("selected", "")
+    assert page.evaluate(read_held_pops) == []
+
+    # Under reduced motion, live picks skip the animation completely.
+    page.emulate_media(reduced_motion="reduce")
+    page.locator("#card-b").click()
+    expect(page.locator("#card-b")).to_have_attribute("selected", "")
+    assert page.evaluate(read_held_pops) == []

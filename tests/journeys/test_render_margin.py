@@ -331,7 +331,8 @@ def test_an_inline_thread_keeps_one_readable_card_across_page_claims(
         serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]),
         init_script=MARGIN_EDITOR_ROOTS,
     )
-    resized(page, 1200, 900)
+    # A window whose margin is too narrow for the card beside the words.
+    resized(page, 1100, 900)
     # The editor measures terminal spaces; sent Markdown does not paint them.
     text = (
         ("Check the January failure mode before accepting this design. " * 3).rstrip()
@@ -367,7 +368,7 @@ def test_an_inline_thread_keeps_one_readable_card_across_page_claims(
         serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]),
         init_script=MARGIN_EDITOR_ROOTS,
     )
-    resized(page, 1920, 900)
+    resized(page, 1680, 900)
     editor_start, wide_lines = send_anchored_comment(page, text)
     assert wide_lines > 1 if wrapping else wide_lines == 1
     text_field(page.locator(".lf-margin-thread"), name="Reply", exact=True).click()

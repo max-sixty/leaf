@@ -23,8 +23,8 @@ runtime simpler to change than before.
 The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces, retiring the mutable `mountChrome` roots (`thread-preview.ts`,
-  `floating-panel.ts`; 1a retired `input.ts`'s two). Two roots stay outside the document tree by
+  chrome surfaces, retiring the mutable `mountChrome` roots (`floating-panel.ts`;
+  1a retired `input.ts`'s two, 1b `thread-preview.ts`'s). Two roots stay outside the document tree by
   design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
   (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
   `relayedKeyboard`, and `afterDraw` boundary stays).
@@ -153,15 +153,25 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   controls into views reading `annotationInventory` (#9605) and reporting card placement availability
   (#9669; today the facade's `stands`, which the card view then reports itself,
   drawing the thread `drawnAtom` puts in the card, `records/thread/destination.ts`),
-  retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
-  `margin-projection.ts` imperative DOM writes. With thread seats and `primary-reader`,
+  retiring `margin-projection.ts` imperative DOM writes. The margin's thread card is
+  drawn under `ChromeRoot` as the margin's chrome, a feature the overlay implements
+  (`annotations/margin-chrome.ts`), placed by one Mount on the card that holds its
+  placement session (`CardMount`, `thread-preview.ts`); `stands` reads the live
+  inventory and window, and a route waits for the card to stand beside a row the
+  margin has yet to draw; a surface puts the user on its card itself, the seat through
+  `surfaceFocusTarget` and the card as it draws a margin move's thread (#9803). With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
-  seat jump and held-news double-press on Shelf) and replace `inline.ts`'s `Reach` /
-  `FocusAsked` counter prop with `surfaceFocusTarget`. Take a seated thread's
-  continuity, the user and the reply they write carried between a card and a seat
-  (`records/thread/presentation.ts`, `holdReplies`; `records/thread/focus.ts`,
-  `holdThreadPlace`), out of the document pass, as `carry` does for moves into or out
-  of the primary.
+  seat jump and held-news double-press on Shelf; it shows only its own places now, #9856).
+  A seated thread's continuity, the user and the reply they write carried between a
+  card and a seat, left the document pass (#9856): `carry`
+  (`records/thread/destination.ts`) follows the open thread from the card into a seat
+  as it follows moves into or out of the primary, and a seat taking or letting go of
+  another thread, or of the open thread beside where it is drawn, sends on the user who
+  stood on it or wrote its reply, the user first, by an ordinary route (`seatWork`); a
+  reply whose thread leaves the log ends with
+  it (`endGoneReplies`, `records/thread/replies.ts`). It deleted `holdReplies`,
+  `holdThreadPlace`, `carryingThreadPlace` and the pass's wait for the margin's commit.
+  The thread stage keeps placement and the primary reader's paint.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -215,7 +225,33 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
     `drawsThreads`; a package's reader keeps its own root for parts it places
     (`partView`).
-  - Open: the panel drawn under the document's root (PR C).
+  - **Done: the panel hears its presses wherever its root stands.** The judge of a run
+    of clicks decides at the press's `mousedown` and refuses its click through
+    `claimReleaseClick`, which `dom/press.ts` enforces on the document; the view-height
+    holds read where a click, a key's included, stood from a document capture listener
+    and judge it once the draw has committed, from the stage's bubbling click
+    (`box-motion-controller.ts`, `pressAt`, `judgePress`). Neither depends on the
+    order of the root's listeners. It deleted `Opening.pressed`, the `beforeClick`
+    hand-off and the panel's click listener with its `stopImmediatePropagation`.
+  - **Done: the panel's landings happen in the view (C1).** The focus landings the
+    panel made a microtask after a draw (`whenCommitted`) moved from 2a's `afterDraw`
+    callers into 1c: the view decides every landing in the draw that shows its target
+    (`panel/floating-panel.ts`, the header's rule). Moving the root alone doesn't retire
+    `panelBodyKeyFlip`: the document's root draws each place focus passes through in a
+    task as the panel's root did; a landing in the draw passes through none.
+  - **Done: the document's root draws the panel (C2).** `ChromeRoot` draws
+    `FloatingPanel` (`panel/panel-host.ts`), which the controller binds to and draws
+    from its props atom (`drawPanel`); the keep and the work after a draw of new props
+    run around each flush of the root (`PanelFlush`), so `mountChrome` lost `keep`,
+    `latest` and `keepAcross`. What waited on the panel's draw (`whenCommitted`) waits
+    on the mount of what the draw puts up: the view's (`Opening.shown`) for the reader's
+    pass, the sample command and history's put-away, the page's box for Resume
+    writing; a release with no view arriving presents in the act. Design mode reads
+    its first aim from its legend's mount, and a rewrite ↑ opens is entered as the draw
+    that shows it commits. A move to nowhere counts once the script that made it ends
+    (`dom/focus.ts`, `blurred`, the maintainer's pick), so Chromium's blur of a node a
+    draw removes tells no reader the user was nowhere when the draw lands them on
+    another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
@@ -231,6 +267,11 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     settle which Escape closes what when 1d moves them.
+  - Design mode (item 11) shows no aim when turned on from the menu under full motion
+    with the pointer left still, until the pointer moves: its legend reads the aim
+    (`annotations/design.ts`, `PaintLegend`) while the closing panel card still covers
+    the point. Reduced motion is unaffected. Suggested fix: read the aim again when the
+    panel's cover stops moving, which `box-motion-controller.ts` reports (`watchCovers`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift.
@@ -383,7 +424,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
-  state (#9752), one reading of where the open thread is drawn (#9782).
+  state (#9752), one reading of where the open thread is drawn (#9782), the margin's
+  card under the document root with no counter prop on `ThreadCard` (#9803), a seated
+  thread's continuity out of the document pass (#9856).
 - **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671).

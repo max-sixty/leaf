@@ -61,6 +61,12 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import {
+  drawInline,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "/runtime/lib/inline.js";
+import {
   agentName,
   answerWords,
   focusDestination,
@@ -103,9 +109,9 @@ const TOUCH_CONTROLS =
 type Held = ReturnType<typeof readObligations>["all"];
 type ObligationsById = ReadonlyMap<string, Held[number]>;
 type RecapEntry = Readonly<{
-  name: string;
+  name: Inline;
   href: string | null;
-  words: string;
+  words: Inline;
   voice?: "leaf" | undefined;
 }>;
 type CardReading = Readonly<{
@@ -191,10 +197,10 @@ function recapWords(
   if (waiting) return { words: "Still waiting", voice: "leaf" } as const;
   if (held.some((item) => item.state !== "done"))
     return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
-  const words = held
-    .map((item) => answerWords(get, item))
-    .filter(Boolean)
-    .join("; ");
+  const words = joinInline(
+    held.map((item) => answerWords(get, item)),
+    "; ",
+  );
   return words ? { words } : ({ words: "Answered", voice: "leaf" } as const);
 }
 
@@ -1096,7 +1102,7 @@ export const Deck = Html.component({
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
     const pipLabel = (index: number, mark: CardMark) => {
-      const title = reading?.cards[index]?.recap?.name;
+      const title = inlineText(reading?.cards[index]?.recap?.name);
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
@@ -1188,8 +1194,12 @@ export const Deck = Html.component({
               h.li
                 .key(card.key)
                 .children(
-                  h.a.attr("href", entry.href ?? undefined).children(entry.name),
-                  h.span.attr("data-lf-voice", entry.voice).children(entry.words),
+                  h.a
+                    .attr("href", entry.href ?? undefined)
+                    .children(drawInline(h, entry.name)),
+                  h.span
+                    .attr("data-lf-voice", entry.voice)
+                    .children(drawInline(h, entry.words)),
                 ),
             ];
           })

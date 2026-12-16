@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Scene, Story } from "effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
 import { Busy, Kept, ShowFailure } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
+import { ComposeThread } from "/runtime/threads.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { Commentable } from "../../packages/default/widgets/comment-mark.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -187,6 +190,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     // In Scene, Busy stays in view while capture, active reading, or active mask is
     // waiting, and a refused pair reports through ShowFailure.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
+    scene.shared(Commentable, true);
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
@@ -211,6 +215,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     );
 
     const outlined = Scene.start(Shot, props({ outlines: true }));
+    outlined.shared(Commentable, true);
     outlined.shared(InKeyScope, false);
     outlined.shared(ScopeBindings, {});
     outlined.shared(AdvertisesKeys, true);
@@ -358,3 +363,29 @@ test("readAttributes resolves optional before-label and after-label with default
     { before: "Current (1920×720)", after: "Proposed: 50dvh + 1120px" },
   );
 });
+
+test("lf-shot draws a Comment button when live on the page and issues ComposeThread on press", () =>
+  Effect.gen(function* () {
+    const commentLocator = Locator.attr("aria-label", "Comment");
+    const start = (extra = {}, commentable = true) => {
+      const scene = HtmlScene.start(Shot, { ...props(), ...extra });
+      scene.shared(Commentable, commentable);
+      scene.shared(InKeyScope, false);
+      scene.shared(ScopeBindings, {});
+      scene.shared(AdvertisesKeys, true);
+      return scene;
+    };
+
+    const live = start();
+    assert.equal(live.all(commentLocator).length, 1);
+
+    // Omitted when not commentable, inside an exhibit, or in a thread message.
+    assert.equal(start({}, false).all(commentLocator).length, 0);
+    assert.equal(start({ exhibit: true }, true).all(commentLocator).length, 0);
+    assert.equal(start({ surface: "message" }, true).all(commentLocator).length, 0);
+
+    const story = yield* Story.make(Shot, props());
+    story.keepPending("capture");
+    story.send({ _tag: "PressedComment" });
+    story.expectExact(ComposeThread.make({})).resolve(ComposeThread, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync));

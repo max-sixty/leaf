@@ -6,6 +6,8 @@ task and extracts structured evidence. Assertions use Promptfoo's schema unchang
 """
 
 import shutil
+from copy import deepcopy
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -15,9 +17,14 @@ from leaf_dev.browser import WINDOWS, Window
 from leaf_dev.leaf_assets import pinned_copy
 
 
+@cache
+def _load_definition(name: str) -> dict:
+    return yaml.safe_load((ROOT / "evals/workflows" / f"{name}.yaml").read_text())
+
+
 def definition(name: str) -> dict:
     """The workflow module's YAML, shared by its execution and catalog readers."""
-    return yaml.safe_load((ROOT / "evals/workflows" / f"{name}.yaml").read_text())
+    return deepcopy(_load_definition(name))
 
 
 DEFAULT_VIEWPORTS = tuple(definition("eval")["default_viewports"])

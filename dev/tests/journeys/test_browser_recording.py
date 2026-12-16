@@ -240,28 +240,30 @@ def test_probe_animations_records_shadow_transitions_and_web_animations():
     assert transitions[0]["inputs"] > 0
     assert transitions[0]["duration"] > 0
 
-    deck = subprocess.run(
+    # An in-page link's arrival tints its destination through Web Animations
+    # (browser/runtime/dom/motion.ts, `backgroundFlash`).
+    arrival_step = "click:a[href='#dc-editor:values-production:8']"
+    arrival = subprocess.run(
         [
             sys.executable,
             "-m",
             "leaf_dev",
             "probe",
-            "deck",
+            "deploy-config",
             "--animations",
             "--do",
-            "click:lf-deck button[aria-label='Next']",
+            arrival_step,
         ],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert deck.returncode == 0, deck.stdout + deck.stderr
-    deck_reading = json.loads(deck.stdout)
+    assert arrival.returncode == 0, arrival.stdout + arrival.stderr
+    arrival_reading = json.loads(arrival.stdout)
     web = [
         item
-        for item in deck_reading["animations"]
-        if item["kind"] == "web"
-        and item["step"] == "click:lf-deck button[aria-label='Next']"
+        for item in arrival_reading["animations"]
+        if item["kind"] == "web" and item["step"] == arrival_step
     ]
-    assert web, deck_reading["animations"]
+    assert web, arrival_reading["animations"]
     assert all(item["duration"] > 0 and item["inputs"] > 0 for item in web), web

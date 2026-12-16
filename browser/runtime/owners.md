@@ -45,7 +45,7 @@ where a package answers with the browser's own call instead.
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
-| Which thread view an entry of session history shows, the `?thread=` its URL names                     | `records/thread/address.js` `createThreadAddress`                                      |
+| Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names       | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)            | `records/views.js` `viewMembers`                                                       |
@@ -152,6 +152,8 @@ where a package answers with the browser's own call instead.
 | What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `FIELD_READINGS`, `readField`                                |
 | Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                    | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |
+| Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                 | `lib/inline.js` `inlineFromHtml`, `drawInline`, `inlineText`                           |
+| Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                             | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                   |
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether the page can copy here, with or without the Clipboard API                                     | `transport/copy-control.js` `canCopy`                                                  |
@@ -195,4 +197,5 @@ where a package answers with the browser's own call instead.
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and what stood over each element, as the walk reading it met them               | `readings/passages.js` `documentOutline`, `headed`                                     |
+| Whether a framed page may notify its embedding host, and sending it a message                         | `base/embed-host.js` `embedParentOrigin`, `notifyParent`                               |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them   | `readings/passages.js` `PageWalk`                                                      |

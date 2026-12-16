@@ -3,7 +3,6 @@
 # saving pages, traces and arrival captures ready for live inspection or
 # `leaf-dev eval run --from RUN --judge discovery|pair --model gpt-6.2-sol`.
 # Add new prompt templates here (inline or `file://`) as variants.
-description: prompts/patch-review
 metadata:
   purpose: Author a single-turn page from a reusable prompt template under Leaf and plain HTML.
   authoring: true
@@ -13,8 +12,6 @@ metadata:
   conditions:
     - leaf
     - html
-vars:
-  prompt: file://patch-review/request.md
 assert: []
 variants:
   patch-review:

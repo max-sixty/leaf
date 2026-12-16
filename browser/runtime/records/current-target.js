@@ -482,7 +482,9 @@ export function stepWalk                ({
   arrive,
   position,
   onLanded,
+  onWrap,
 }
+
 
 
 
@@ -513,7 +515,7 @@ export function stepWalk                ({
     origin && cursor.tag === "stepping" && cursor.chaining
       ? { ...cursor, chaining: false }
       : cursor;
-  const { state, outcome } = beginStep                                       (
+  const { state, outcome, wrapped } = beginStep                                       (
     baseState                                                     ,
     {
       walk,
@@ -537,6 +539,7 @@ export function stepWalk                ({
     if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
     return Promise.resolve(false);
   }
+  if (wrapped) onWrap?.();
   const report = (stop   ) => {
     getService(Notifications).announce(
       beginWalk(walk, position.noun, position.read, {

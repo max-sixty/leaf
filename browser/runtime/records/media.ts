@@ -74,7 +74,7 @@ import {
   pageUrl,
   runtimeResource,
 } from "../state/context.js";
-import { inBaseLayer } from "../base/base-layer.js";
+import { inBaseLayer } from "../lib/base-layer.js";
 import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
@@ -93,10 +93,23 @@ import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { followDrawn, pageQueryAll, says } from "../readings/passages.js";
+import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
+import {
+  drawInline,
+  InlineSchema,
+  inlineText,
+  joinInline,
+  normalizeInline,
+  type Inline,
+} from "../lib/inline.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { followKeys, invalidateKeys, readAtom } from "../base/state-atom.js";
+import {
+  followKeys,
+  invalidateKeys,
+  readAtom,
+  weakFamily,
+} from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
@@ -195,14 +208,18 @@ export function writeAttachedMedia(text: string, paths: readonly string[]) {
 // What a press opens
 // ---------------------------------------------------------------------------
 
-type ImageCaption = { title: string; detail: string };
+type ImageCaption = { title: Inline; detail: Inline };
 
 const EMPTY_CAPTION: ImageCaption = { title: "", detail: "" };
 
-const captionSeparator = (title: string) => (/[.!?:]$/.test(title) ? " " : " · ");
+const captionSeparator = (title: Inline) =>
+  /[.!?:]$/.test(inlineText(title)) ? " " : " · ";
 
-const fullCaption = ({ title, detail }: ImageCaption) =>
-  title && detail ? `${title}${captionSeparator(title)}${detail}` : title || detail;
+const fullCaption = ({ title, detail }: ImageCaption) => {
+  const head = inlineText(title);
+  const body = inlineText(detail);
+  return head && body ? `${head}${captionSeparator(head)}${body}` : head || body;
+};
 
 // A capture in a table cell is named by the heads it stands under and beside, since a
 // table of captures labels each axis once rather than each frame (authoring-evidence.md,
@@ -236,36 +253,49 @@ const cellHeads = (from: Element): ImageCaption => {
       columns.push(head);
   }
   // A header row repeated before a later section stands above the capture twice.
-  const colWords = [...new Set(columns.map((head) => says(head)).filter(Boolean))];
-  const seen = new Set(colWords);
-  const rowWords = [...new Set(rows.map((head) => says(head)).filter(Boolean))].filter(
-    (word) => !seen.has(word),
-  );
-  if (!colWords.length) return { title: rowWords.join(" · "), detail: "" };
-  return { title: colWords.join(" · "), detail: rowWords.join(" · ") };
+  const dedupe = (heads: readonly Element[], seen: Set<string>) => {
+    const kept: Inline[] = [];
+    for (const head of heads) {
+      const value = saysInline(head);
+      const plain = inlineText(value);
+      if (!plain || seen.has(plain)) continue;
+      seen.add(plain);
+      kept.push(value);
+    }
+    return kept;
+  };
+  const seen = new Set<string>();
+  const colWords = dedupe(columns, seen);
+  const rowWords = dedupe(rows, seen);
+  if (!colWords.length) return { title: joinInline(rowWords, " · "), detail: "" };
+  return {
+    title: joinInline(colWords, " · "),
+    detail: joinInline(rowWords, " · "),
+  };
 };
 
 // A `<figcaption>` starting with a leading `<strong>` or `<b>` splits into title +
-// muted detail at a word boundary; plain unsplit captions stay muted detail.
+// muted detail at a word boundary; plain unsplit captions stay muted detail. Both halves
+// keep safe inline markup (`<code>`, `<em>`, etc.) via `saysInline`.
 const figureCaptionOf = (figcaption: Element): ImageCaption => {
-  const full = says(figcaption);
-  if (!full) return EMPTY_CAPTION;
-  let first: ChildNode | null = figcaption.firstChild;
-  while (first && first.nodeType === Node.TEXT_NODE && !first.textContent?.trim())
-    first = first.nextSibling;
+  const value = saysInline(figcaption);
+  if (!value || typeof value === "string") return { title: "", detail: value };
+  const [first, ...rest] = value;
   if (
-    first instanceof HTMLElement &&
-    (first.tagName === "STRONG" || first.tagName === "B")
-  ) {
-    const lead = says(first);
-    if (
-      lead &&
-      full.startsWith(lead) &&
-      (full.length === lead.length || full[lead.length] === " ")
-    )
-      return { title: lead, detail: full.slice(lead.length).trim() };
-  }
-  return { title: "", detail: full };
+    !first ||
+    typeof first === "string" ||
+    (first.tag !== "strong" && first.tag !== "b")
+  )
+    return { title: "", detail: value };
+  if (
+    rest.length > 0 &&
+    !inlineText(first.children).endsWith(" ") &&
+    !inlineText(rest).startsWith(" ")
+  )
+    return { title: "", detail: value };
+  const title = normalizeInline(first.children);
+  if (!title) return { title: "", detail: value };
+  return { title, detail: normalizeInline(rest) };
 };
 
 // What a press opens the viewer from: an inspection press a message or a draft draws,
@@ -362,7 +392,7 @@ const stepsFrom = (from: Element) => {
 // The images a step from `from` reaches, read again each time what the walk reads where
 // `from` stands changes (readings/passages.js, `followDrawn`), for the place, the keys
 // and the step alike.
-const galleryOf = Atom.family((from: Element) =>
+const galleryOf = weakFamily((from: Element) =>
   Atom.make((get) => {
     const surface = surfaceOf(from);
     if (surface) followDrawn(get, surface === document ? document.body : surface);
@@ -386,8 +416,8 @@ const ImageSchema = Schema.Struct({
   from: ElementRefSchema,
   source: SourceSchema,
   alt: Schema.String,
-  title: Schema.String,
-  detail: Schema.String,
+  title: InlineSchema,
+  detail: InlineSchema,
 });
 type Image = typeof ImageSchema.Type;
 
@@ -1023,11 +1053,15 @@ const viewerView = (
             .attr("hidden", captionText ? undefined : "")
             .onMount(TitleWhereCut({}))
             .children(
-              title ? h.span.class("lf-media-viewer-title").children(title) : null,
+              title
+                ? h.span.class("lf-media-viewer-title").children(drawInline(h, title))
+                : null,
               title && detail
                 ? h.span.class("lf-media-viewer-sep").children(captionSeparator(title))
                 : null,
-              detail ? h.span.class("lf-media-viewer-detail").children(detail) : null,
+              detail
+                ? h.span.class("lf-media-viewer-detail").children(drawInline(h, detail))
+                : null,
             ),
         ),
         h.div.class("lf-media-viewer-actions").children(
@@ -1132,8 +1166,8 @@ const viewerView = (
             ? h.div
                 .class("lf-media-viewer-details-caption")
                 .children(
-                  title ? h.strong.children(title) : null,
-                  detail ? h.p.children(detail) : null,
+                  title ? h.strong.children(drawInline(h, title)) : null,
+                  detail ? h.p.children(drawInline(h, detail)) : null,
                 )
             : null,
           facts.length

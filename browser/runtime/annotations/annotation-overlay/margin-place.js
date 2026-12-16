@@ -102,7 +102,6 @@ import { threadReading } from "../../features/margin-model.js";
 
 
 
-
 /** Matches an inventory thread item by its logged id, stable root key, or item id. */
 const matchesThread = (candidate      , idOrKey        ) =>
   candidate.thread.id === idOrKey ||
@@ -227,7 +226,6 @@ export function advanceCardIntent(
 export function decideCardTransition({
   prev,
   posture,
-  carriedByPass,
   inventory,
   targetThreadIds,
   seated,
@@ -250,10 +248,8 @@ export function decideCardTransition({
 
 
 
-
  )                 {
-  const closeLanding                    =
-    posture === "in-card" && !carriedByPass ? "target" : "none";
+  const closeLanding                    = posture === "in-card" ? "target" : "none";
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
@@ -285,14 +281,13 @@ export function decideCardTransition({
       kind: "stay",
       intent,
       moved: resolved.moved,
-      resetPlacement: resolved.moved || control.changed,
       landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }
 
   if (standing && seated.has(standing.id)) return { kind: "yield" };
   if (standing && (!standing.resolved || editing)) {
-    if (!carriedByPass && (posture === "in-card" || editing)) return { kind: "yield" };
+    if (posture === "in-card" || editing) return { kind: "yield" };
     return { kind: "close", landing: closeLanding };
   }
 

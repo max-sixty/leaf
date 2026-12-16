@@ -15,14 +15,15 @@ chromeRoot.className = "lf-chrome";
 // (document-root.js), taking no box of its own, so its children stand where they stood.
 chromeRoot.style.display = "contents";
 
-// The foreground: the floating panel, the hint layers and the chrome's own dialogs and
-// popovers, over the margin's rows. A plain box, which the accessibility tree exposes
+// The foreground: the hint layers and the chrome's own dialogs and popovers, over the
+// margin's rows; the floating panel draws a foreground box of its own, after this one
+// (panel/panel-host.js). A plain box, which the accessibility tree exposes
 // as generic: the native layers opened inside it stand in the top layer whatever holds
 // them, and their opening order is the browser's. Not an open nonmodal dialog: that
-// adds nothing to the order, and exposes an unnamed dialog around the panel, since ARIA
-// ignores `role="presentation"` on a focusable element and allows a dialog no generic
-// role. `tabindex="-1"` keeps it out of the Tab order while a press between the
-// panel's controls still focuses it rather than dropping focus to the body.
+// adds nothing to the order, and exposes an unnamed dialog around what it holds, since
+// ARIA ignores `role="presentation"` on a focusable element and allows a dialog no
+// generic role. `tabindex="-1"` keeps it out of the Tab order while a press between
+// the controls it holds still focuses it rather than dropping focus to the body.
 export const chromeForeground = document.createElement("div");
 chromeForeground.className = "lf-ui lf-foreground";
 chromeForeground.tabIndex = -1;

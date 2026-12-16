@@ -2577,9 +2577,11 @@ PRESS_AND_HEAD = """(toggle) => new Promise((done) =>
 )"""
 
 
-def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve):
+@pytest.mark.parametrize("press", ["pointer", "key"])
+def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve, press):
     """Opening a summary holds its toggle and the thread's head under the press,
-    while earlier messages open inside the view."""
+    while earlier messages open inside the view, a key's Enter on the toggle as a
+    pointer's press."""
     from browser.threads import summarize_thread
 
     url = serve(LONG_PAGE)
@@ -2616,7 +2618,11 @@ def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve)
     settled(page)
     toggle = ".lf-fp-view .lf-summary-checkpoint .lf-summary-expand"
     stood = page.evaluate(PRESS_AND_HEAD, toggle)
-    page.locator(toggle).click()
+    if press == "key":
+        page.locator(toggle).focus()
+        page.keyboard.press("Enter")
+    else:
+        page.locator(toggle).click()
     expect(page.locator(toggle)).to_have_attribute("aria-expanded", "true")
     settled(page)
     assert page.evaluate(PRESS_AND_HEAD, toggle) == pytest.approx(stood, abs=0.5)
@@ -7801,6 +7807,49 @@ def test_the_panel_follows_the_reading_column_and_falls_back_to_viewport_centre(
     assert back["panel"]["centre"] == pytest.approx(back["prose"]["centre"], abs=1), (
         back
     )
+
+
+def test_on_me_card_comment_button_opens_anchored_composer(browser, serve):
+    """Pressing Comment beside Show on a floating-panel On Me card travels to the
+    question, closes the panel, and opens the composer anchored to its group."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Panel comment",
+                """<h1>Panel comment</h1>
+                <lf-group id="ship-q">
+                  <h2>Ship the fix?</h2>
+                  <lf-options id="ship-choice">
+                    <lf-option id="ship-yes">Ship it</lf-option>
+                    <lf-option id="ship-wait">Wait</lf-option>
+                  </lf-options>
+                </lf-group>""",
+            )
+        ),
+    )
+    page.locator(".lf-fp-leaf").click()
+    card = page.locator(panel_view("queue")).locator(".lf-fp-on-item").first
+    comment_btn = card.locator(".lf-fp-comment")
+    show_btn = card.locator(".lf-fp-show")
+    expect(comment_btn).to_be_visible()
+    expect(show_btn).to_be_visible()
+    comment_box = comment_btn.bounding_box()
+    show_box = show_btn.bounding_box()
+    assert comment_box and show_box
+    assert comment_box["x"] + comment_box["width"] <= show_box["x"] + 1
+    assert abs(comment_box["y"] - show_box["y"]) <= 2
+
+    comment_btn.click()
+    editor = page.locator(".lf-fab-input")
+    expect(editor).to_be_focused()
+    section = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom).composing?.anchor?.section ?? null;
+    }""")
+    assert section == "ship-q"
+    editor.press("Escape")
 
 
 import pytest

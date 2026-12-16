@@ -207,7 +207,7 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
           let state = {state: 'engaged', expanded: true, popup: 'dialog',
             pressed: true, disabled: false, behavior: 'disclosure'};
           const read = () => ({entries: [{
-            key: 'inspect', icon: 'question', label: 'Inspect source',
+            key: 'inspect', icon: 'inbox', label: 'Inspect source',
             context: 'Patch ready', behavior: state.behavior, tone: 'negative',
             rank: 'reading', state: state.state, disabled: state.disabled,
             pressed: state.pressed,
@@ -848,6 +848,9 @@ def test_the_chrome_names_an_obligation_by_its_question(browser, serve):
     )
     expect(group).to_have_count(1)
     expect(group.locator(".lf-page-map-action")).to_have_text(["Waiting on me"])
+    expect(group.locator(".lf-page-map-action .lf-margin-kind")).to_have_attribute(
+        "data-lf-icon", "inbox"
+    )
 
 
 def test_g_hints_reach_a_late_visible_action_only_location(browser, serve):
@@ -1224,12 +1227,10 @@ def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
     ).to_be_visible()
 
 
-def test_a_mouse_finds_page_map_under_navigate_only_where_the_rail_falls(
-    browser, serve
-):
-    """A window too narrow for the margin's rail draws its markers as pins, so the
-    leaf's Navigate offers the whole map to a mouse too, with its count and keys. Where
-    the rail stands, the map stays a key's convenience the menu leaves out."""
+def test_a_mouse_finds_page_map_under_navigate_beside_pins_and_rail(browser, serve):
+    """The leaf's Navigate offers the whole map to a mouse, with its count and keys,
+    where a window too narrow for the margin's rail draws its markers as pins and where
+    the rail stands beside the page alike."""
     page = open_page(
         browser,
         serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
@@ -1252,7 +1253,7 @@ def test_a_mouse_finds_page_map_under_navigate_only_where_the_rail_falls(
     expect(
         page.locator('.lf-margin-cluster[data-lf-place="rail"]').first
     ).to_be_visible()
-    expect_panel_offers(page, "map", offered=False, at="navigate")
+    expect_panel_offers(page, "map", offered=True, at="navigate")
 
 
 @pytest.mark.parametrize("opener", ["keyboard", "finger"])

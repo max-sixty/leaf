@@ -76,7 +76,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -92,12 +92,14 @@ const PAUSE_MS = 1000;
 const ONE_PRESS = [
   ".lf-playground-preset",
   ".lf-playground-reset",
+  ".lf-playground-revert",
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
 const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
 const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
 const UNDO_WORDS = "Undo choice";
+const UPDATE_WORDS = "Update choice";
 
 function jsonSnapshot(value: unknown, path = "configuration"): Json {
   if (value === null || typeof value === "string" || typeof value === "boolean")
@@ -588,6 +590,16 @@ function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
   return reading && "action" in reading ? reading : null;
 }
 
+function recordedChoice(state: WidgetState | undefined) {
+  const choice = verbOf(state, "choose");
+  if (!choice?.action || !isRecord(choice.detail.values)) return null;
+  return {
+    values: choice.detail.values,
+    instruction:
+      typeof choice.detail.instruction === "string" ? choice.detail.instruction : null,
+  };
+}
+
 function tuneValues(state: WidgetState | undefined) {
   const tune = verbOf(state, "tune");
   return tune?.action && isRecord(tune.detail.values) ? tune.detail.values : null;
@@ -624,13 +636,14 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   AimedPreset: { index: Schema.NullOr(Schema.Number) },
   Choose: {},
   Reset: {},
+  Revert: {},
   CollectedReports: { reports: Schema.Array(PlaygroundReport) },
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number },
-  TipOpened: { name: Schema.String, value: Schema.String, words: Schema.String },
+  TipOpened: { name: Schema.String, value: Schema.String, words: InlineSchema },
   TipLeft: {},
   RestoreSampleFocus: {},
   SettledSetup: {},
@@ -702,7 +715,7 @@ const SampleHostScope = Html.component({
 const Tip = Schema.Struct({
   name: Schema.String,
   value: Schema.String,
-  words: Schema.String,
+  words: InlineSchema,
 });
 type Tip = typeof Tip.Type;
 
@@ -735,6 +748,23 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
 );
 
 const PlaygroundRoot = Renderer.ref<HTMLElement>("Playground.root");
+const SubmitButton = Renderer.ref<HTMLButtonElement>("Playground.submit");
+
+const FocusSubmit = Command.make("PlaygroundFocusSubmit", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const submit = Option.getOrNull(yield* refs.lookup(SubmitButton));
+    const active = document.activeElement;
+    if (
+      submit &&
+      (!active ||
+        active === document.body ||
+        active.classList.contains("lf-playground-revert"))
+    )
+      focusDestination(submit, "return");
+    return Component.noop;
+  }),
+);
 
 export const Refuse = Command.make(
   "PlaygroundRefusal",
@@ -786,6 +816,32 @@ const keepUnsent = (props: Props, model: Model) => {
 const scheduleTune = (props: Props, model: Model) =>
   isExplore(props) ? [] : [Pause.make(), ...keepUnsent(props, model)];
 
+function sanitizeValues(
+  defaults: Configuration,
+  fields: readonly Field[],
+  candidate: Readonly<Record<string, unknown>>,
+) {
+  const values: Record<string, Json> = {};
+  for (const [name, authored] of Object.entries(defaults)) {
+    if (!Object.hasOwn(candidate, name)) values[name] = authored;
+    else
+      try {
+        values[name] = typed(fields, name, candidate[name]);
+      } catch {
+        values[name] = authored;
+      }
+  }
+  const pending: Record<string, Json> = {};
+  for (const [name, value] of Object.entries(candidate))
+    if (!Object.hasOwn(defaults, name))
+      try {
+        pending[name] = jsonSnapshot(value, `slice ${name}`);
+      } catch {
+        // A value no slice could hold waits for none.
+      }
+  return { values, pending };
+}
+
 function restore(
   model: Model,
   fields: readonly Field[],
@@ -806,24 +862,7 @@ function restore(
     candidate[name] = value;
     unsent.push(name);
   }
-  const values: Record<string, Json> = {};
-  for (const [name, authored] of Object.entries(model.defaults)) {
-    if (!Object.hasOwn(candidate, name)) values[name] = authored;
-    else
-      try {
-        values[name] = typed(fields, name, candidate[name]);
-      } catch {
-        values[name] = authored;
-      }
-  }
-  const pending: Record<string, Json> = {};
-  for (const [name, value] of Object.entries(candidate))
-    if (!Object.hasOwn(model.defaults, name))
-      try {
-        pending[name] = jsonSnapshot(value, `slice ${name}`);
-      } catch {
-        // A value no slice could hold waits for none.
-      }
+  const { values, pending } = sanitizeValues(model.defaults, fields, candidate);
   return {
     ...model,
     values,
@@ -862,17 +901,22 @@ function commit(props: Props, model: Model) {
   };
 }
 
-function isChosen(state: WidgetState | undefined, model: Model, instruction: string) {
-  const choice = verbOf(state, "choose");
-  if (!choice?.action || !isRecord(choice.detail.values)) return false;
-  const recorded = choice.detail.values;
+function valuesMatchChoice(
+  recorded: NonNullable<ReturnType<typeof recordedChoice>>,
+  model: Model,
+) {
   const waiting = Object.entries(model.pending).filter(([name]) =>
-    Object.hasOwn(recorded, name),
+    Object.hasOwn(recorded.values, name),
   );
-  return (
-    choice.detail.instruction === instruction &&
-    same(recorded, { ...Object.fromEntries(waiting), ...model.values })
-  );
+  return same(recorded.values, { ...Object.fromEntries(waiting), ...model.values });
+}
+
+function matchesChoice(
+  recorded: NonNullable<ReturnType<typeof recordedChoice>>,
+  model: Model,
+  instruction: string,
+) {
+  return recorded.instruction === instruction && valuesMatchChoice(recorded, model);
 }
 
 const without = (names: readonly string[], dropped: Iterable<string>) => {
@@ -1085,7 +1129,7 @@ const TIPPED =
 
 const tipOf = (label: Element): Tip => {
   const radio = label.querySelector<HTMLInputElement>(":scope > input")!;
-  const words = labelWords(label.querySelector(":scope > small")!.textContent);
+  const words = inlineFromNodes(label.querySelector(":scope > small")!);
   return { name: radio.name, value: radio.value, words };
 };
 const radioSelector = ({ name, value }: Tip) =>
@@ -1741,12 +1785,45 @@ export const Playground = Html.component({
       const { unsent, commands } = commit($.props, next);
       return $.set({ ...next, unsent }).run(...commands);
     },
+    Revert: ($) => {
+      const choice = recordedChoice($.props.state);
+      if (!choice) return $;
+      const parsed = parseFormFromSource($.props);
+      const { values, pending } = sanitizeValues(
+        $.model.defaults,
+        parsed.fields,
+        choice.values,
+      );
+      const valuesChanged =
+        !same(values, $.model.values) || !same(pending, $.model.pending);
+      const restoredInstruction =
+        choice.instruction !== null &&
+        same(choice.values, { ...pending, ...values }) &&
+        (valuesChanged || $.model.instruction !== null)
+          ? choice.instruction
+          : null;
+      if (!valuesChanged && restoredInstruction === null) return $;
+      const next: Model = {
+        ...$.model,
+        values,
+        pending,
+        blank: [],
+        ...(restoredInstruction === null
+          ? {}
+          : $.model.instruction === null
+            ? { authoredInstruction: restoredInstruction }
+            : { instruction: restoredInstruction }),
+      };
+      const { unsent, commands } = commit($.props, next);
+      return $.set({ ...next, unsent }).run(...commands, FocusSubmit.make());
+    },
     Choose: ($) => {
       const { props, model } = $;
       if (isExplore(props)) return $;
       const instruction = instructionOf(model);
       const choose = verbOf(props.state, "choose");
-      if (isChosen(props.state, model, instruction))
+      const recorded = recordedChoice(props.state);
+      if (recorded && matchesChoice(recorded, model, instruction))
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
@@ -1857,12 +1934,21 @@ export const Playground = Html.component({
     const { instruction, customActions } = model;
     const text = instruction ?? model.authoredInstruction;
     const choose = verbOf(props.state, "choose");
-    const chosen = !explore && isChosen(props.state, model, text);
-    const submitWords = chosen ? UNDO_WORDS : submitLabel;
+    const recorded = explore ? null : recordedChoice(props.state);
+    const valuesMatch = recorded !== null && valuesMatchChoice(recorded, model);
+    const chosen = recorded !== null && valuesMatch && recorded.instruction === text;
+    const edited = recorded !== null && !chosen;
+    const revertible =
+      edited &&
+      Object.keys(model.defaults).every((name) =>
+        Object.hasOwn(recorded.values, name),
+      ) &&
+      (!valuesMatch || model.instruction !== null);
+    const submitWords = chosen ? UNDO_WORDS : edited ? UPDATE_WORDS : submitLabel;
     const choosable =
       !explore &&
       (chosen ? Boolean(choose?.undoable) : Boolean(choose?.available && text));
-    const submitRoom = `${submitLabel}\n${UNDO_WORDS}`;
+    const submitRoom = `${submitLabel}\n${UNDO_WORDS}\n${UPDATE_WORDS}`;
     // Submitting answers the playground's question, by its digit wherever the user is in
     // it and on On Me; child widgets that own actions send `PlaygroundMessage.Choose()`.
     // Explore playgrounds carry no decision or reset shortcut.
@@ -1937,6 +2023,7 @@ export const Playground = Html.component({
         .attrs({
           ...attributes,
           "data-lf-playground-chosen": interactive && chosen ? "" : undefined,
+          "data-lf-playground-edited": interactive && edited ? "" : undefined,
         })
         .style(hostStyles)
         .onMount(show)
@@ -2045,6 +2132,7 @@ export const Playground = Html.component({
                         { key: "lf-playground-submit" },
                         (press) =>
                           press
+                            .ref(SubmitButton)
                             .attr("data-lf-room", submitRoom)
                             .attr("aria-disabled", choosable ? undefined : "true")
                             .on("click", () =>
@@ -2104,6 +2192,23 @@ export const Playground = Html.component({
                                     : null,
                                 ),
                         ),
+                      revertible
+                        ? h.span.class("lf-playground-edited").children(
+                            h.span
+                              .attr("data-lf-voice", "leaf")
+                              .children("Edited from recorded choice"),
+                            " ",
+                            actionPress(
+                              h,
+                              "inline",
+                              "lf-playground-revert",
+                              undefined,
+                              { key: "revert" },
+                              (press) =>
+                                press.on("click", Message.Revert()).children("Revert"),
+                            ),
+                          )
+                        : null,
                       unavailable
                         ? h.span
                             .class("lf-playground-unavailable")
@@ -2119,7 +2224,7 @@ export const Playground = Html.component({
                     at: `${tipHost} > .lf-playground-controls > aside label:has(> ${tipSel}), ${tipHost} > form[method="dialog" i] label:has(> ${tipSel})`,
                     side: "bottom",
                     hoverable: true,
-                    detail: [model.tip.words],
+                    detail: [drawInline(h, model.tip.words)],
                     dismissed: Message.TipLeft(),
                   })
                 : null;

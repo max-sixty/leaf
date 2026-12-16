@@ -26,13 +26,16 @@ import { queueTitleWith } from "./queue-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 import { authoredTitleAtom,                    } from "../state/page-source.js";
+
 import { labelWords } from "../lib/words.js";
 
 
 
 
-/** The name Leaf gives `thing` in words, or "" where it gives none. Accepts a `SourceElement`,
- *  an element id string, a live `Element`, `Document`, `ThreadRecord`, or `ObligationRecord`. */
+/** The name Leaf gives `thing`, preserving safe inline markup (`lib/inline.js`), or ""
+ *  where it gives none. Accepts a `SourceElement`, an element id string, a live
+ *  `Element`, `Document`, `ThreadRecord`, or `ObligationRecord`. Draw with `drawInline`
+ *  or read plain text with `inlineText`. */
 export function nameOf(
   get          ,
   thing
@@ -44,7 +47,7 @@ export function nameOf(
 
 
                ,
-) {
+)         {
   if (!thing) return "";
   if (typeof thing === "string") {
     return addressableLabelWith(

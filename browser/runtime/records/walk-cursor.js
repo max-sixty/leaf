@@ -92,7 +92,11 @@ export function beginStep                     (
 
 
    ,
-)                                                                         {
+)
+
+
+
+  {
   if (!stops.length || (target !== undefined && !stops.includes(target))) {
     return {
       state:
@@ -100,18 +104,22 @@ export function beginStep                     (
           ? { ...state, chaining: false }
           : state,
       outcome: { kind: "empty" },
+      wrapped: false,
     };
   }
   const at = state.tag === "stepping" ? stops.indexOf(state.target) : -1;
   if (state.tag === "stepping" && state.chaining && state.walk === walk && at >= 0) {
-    const next =
+    const nextIndex =
       target !== undefined
-        ? target
-        : stops[ListNavigation.step(at, stops.length - 1, dir)] ;
+        ? stops.indexOf(target)
+        : ListNavigation.step(at, stops.length - 1, dir);
+    const next = stops[nextIndex] ;
+    const wrapped = target === undefined && at + dir !== nextIndex;
     if (next === state.target) {
       return {
         state,
         outcome: { kind: "reuse", token: state.token, target: next },
+        wrapped,
       };
     }
     const leftStops =
@@ -130,6 +138,7 @@ export function beginStep                     (
         fallback: state.fallback,
       },
       outcome: { kind: "arrive", token, target: next },
+      wrapped,
     };
   }
   const fallback =
@@ -148,10 +157,14 @@ export function beginStep                     (
           ? { ...state, chaining: false }
           : state,
       outcome: { kind: "empty" },
+      wrapped: false,
     };
   }
+  const from = current !== null ? stops.indexOf(current) : -1;
+  const to = stops.indexOf(next);
+  const wrapped = target === undefined && from >= 0 && to >= 0 && from + dir !== to;
   if (current !== null && next === current && stay) {
-    return { state: IDLE, outcome: { kind: "stay", target: next } };
+    return { state: IDLE, outcome: { kind: "stay", target: next }, wrapped };
   }
   const priorLeft =
     state.tag === "stepping" && state.walk === walk ? state.leftStops : [];
@@ -171,6 +184,7 @@ export function beginStep                     (
       fallback,
     },
     outcome: { kind: "arrive", token, target: next },
+    wrapped,
   };
 }
 

@@ -125,6 +125,7 @@
    placement, independently of whichever view draws a Thread. */
 import {
   Atom,
+  AtomRegistry,
   Cause,
   Effect,
   Equal,
@@ -140,12 +141,20 @@ import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
-import { replyThreadKey } from "./replies.js";
+import { replyControlDestination, replyThreadKey } from "./replies.js";
+import { EditorSessions } from "../editor-sessions.js";
+import { drawn as drawnNode } from "../../dom/focus-targets.js";
 import { draftThread, threadNamed, threadStateAtom } from "./state.js";
-import { currentLocationThreadId, heldThread, openingPart, threadIn } from "./focus.js";
+import {
+  currentLocationThreadId,
+  heldThread,
+  openingPart,
+  replyDestination,
+  threadIn,
+} from "./focus.js";
 import { showHeld } from "./held-news.js";
 import { surfaceFocusTarget } from "./surfaces.js";
-import { seatedThreadsAtom } from "./outlets.js";
+import { seatedThreadsAtom,                } from "./outlets.js";
 import { reveal } from "../../dom/widget-elements.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
@@ -236,6 +245,8 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
+
+
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
  *  when its layout has committed. */
 
@@ -274,8 +285,12 @@ export function createThreadDestinations({
   scrollToThread,
   revealThread,
   arrive,
+  travellingTo = () => false,
   preview = null,
 }
+
+
+
 
 
 
@@ -950,11 +965,14 @@ export function createThreadDestinations({
 
   // Where the user stands in the thread drawn, or a draw dropped them from in it: its
   // reply box, the thread, or nowhere in it.
+  // A margin entry standing for the thread is the thread's, as the card it opens is.
   const standingIn = ({ key, id }             )                            => {
     const at = holdCurrentLocation()?.node ?? null;
     if (!at) return null;
     if (replyThreadKey(at) === key) return "reply";
-    return drawnThreadId(threadIn(at)) === id ? "thread" : null;
+    return drawnThreadId(threadIn(at)) === id || preview?.standsFor(at) === id
+      ? "thread"
+      : null;
   };
   // Leaf moving the open thread into or out of the primary, as a window crossing the
   // card breakpoint, a thread reopened or a seat a widget comes to draw does (the
@@ -969,8 +987,7 @@ export function createThreadDestinations({
   // same opening, the latest move winning over one still waiting on its view.
   const carry = (drawn             , from                   ) =>
     Effect.gen(function* () {
-      // A user in a card a seat takes over is the thread pass's to carry.
-      const part = drawn.at === "seat" && from !== "primary" ? null : standingIn(drawn);
+      const part = standingIn(drawn);
       const intent = retainUserIntent();
       if (drawn.at === "primary") {
         if (part)
@@ -996,12 +1013,22 @@ export function createThreadDestinations({
           Effect.succeed(still),
         );
       }
+      // A seat taking the thread from a card stands where the page puts it, which may
+      // be out of the window, as a line far down its diff, so the landing brings it
+      // into view; a move out of the primary moves no scroller.
+      const shows = drawn.at === "seat" && from === "card";
       if (part) {
         const landed = yield* Effect.promise(() =>
           arrive(
             () => {
               const current = threadFocusTarget(drawn.id, { part, page: true });
-              return current && { where: current, focus: current, scroll: [] };
+              return (
+                current && {
+                  where: current,
+                  focus: current,
+                  scroll: shows ? [{ at: current, block: "nearest" }] : [],
+                }
+              );
             },
             { intent },
           ),
@@ -1012,53 +1039,168 @@ export function createThreadDestinations({
       // The seat holds the thread from here, as a route into one leaves it (`seatTakes`).
       if (drawn.at === "seat") release(drawn.key);
     });
-  // The opening and where it is drawn, whose change under the same opening, into or out
-  // of the primary or into a seat, is a move Leaf makes (`leafMove`). A user in a card a
-  // seat takes over is the thread pass's to carry across
-  // (records/thread/presentation.js, `holdReplies`; focus.js, `holdThreadPlace`).
+  // A thread a seat takes or lets go of that the opening doesn't name, as one a route put
+  // in a seat (`seatTakes`) or one standing for itself in the margin, and the user in it:
+  // on its reply box or Send, on a drawing of it or on a margin entry standing for it, or
+  // writing its reply elsewhere, read as the seat moves it (`userOn`). They go on with it
+  // where the page now draws it, as a route there without travel takes them (the
+  // header): in its reply box, on the same control there, with the editor's words, caret
+  // and undo history (records/editor-sessions.js; focus.js, `replyDestination`); on the
+  // thread, where a seat that takes it stands, brought into view; and a reply they were
+  // writing elsewhere goes on in the box where the thread stands, which takes no focus.
+  // A seat taking the thread waits for the seat to draw it. A travel to the thread lands
+  // the user itself (`travellingTo`), and a user who has gone on to another drawn node
+  // since stays there.
+
+
+
+
+
+
+
+
+
+  const sameSeat = (a                       , b                       ) =>
+    a?.outlet === b?.outlet && a?.datum === b?.datum;
+  const userOn = (
+    thread              ,
+    engaged                              ,
+  )                => {
+    const node = holdCurrentLocation()?.node ?? null;
+    if (node) {
+      const control = replyControlDestination(node);
+      if (control && replyThreadKey(node) === thread.key)
+        return { part: "reply", node, control };
+      if (
+        drawnThreadId(threadIn(node)) === thread.id ||
+        preview?.standsFor(node) === thread.id
+      )
+        return { part: "thread", node };
+    }
+    return engaged(replyContext(thread.key)) ? { part: "writing" } : null;
+  };
+  const goOn = (thread              , on        , seated         ) =>
+    Effect.gen(function* () {
+      const intent = retainUserIntent("node" in on ? { source: on.node } : undefined);
+      if (seated) {
+        const undrawn = Atom.make(
+          (get) => surfaceFocusTarget(get, thread.id, { part: "thread" }) === null,
+        );
+        yield* Stream.runForEachWhile(Atom.toStream(undrawn), (still) =>
+          Effect.succeed(still),
+        );
+      }
+      if (on.part === "writing") {
+        if (!seated)
+          yield* Effect.promise(() =>
+            route(thread.id, {
+              part: "reply",
+              focus: false,
+              travel: false,
+              scroll: false,
+              intent,
+            }),
+          );
+        return;
+      }
+      if (travellingTo(thread.id)) return;
+      const at = focused(readAtom);
+      if (at && at !== document.body && at !== on.node && drawnNode(at)) return;
+      if (on.part === "reply")
+        yield* Effect.promise(() =>
+          replyDestination(
+            thread.id,
+            (id, options) => openPageThread(id, { ...options, travel: false }),
+            intent,
+            { destination: on.control },
+          ),
+        );
+      else
+        yield* Effect.promise(() =>
+          route(thread.id, {
+            part: "thread",
+            reader: "page",
+            travel: false,
+            scroll: seated,
+            intent,
+          }),
+        );
+    });
+
+  // The opening, where it is drawn, and the threads seats draw. A change of where the
+  // open thread is drawn under the same opening, into or out of the primary or into a
+  // seat, is a move Leaf makes (`leafMove`), which `carry` follows; a seat taking or
+  // letting go of a thread the opening doesn't name is followed by `goOn`.
+
+
+
+
 
   const readingAtom = Atom.make((get)          => ({
     asked: get(opening.atom),
     drawn: get(drawnAtom),
+    seats: get(seatedThreadsAtom),
   })).pipe(
-    Atom.withEquality         ((a, b) => a.asked === b.asked && a.drawn === b.drawn),
+    Atom.withEquality         (
+      (a, b) => a.asked === b.asked && a.drawn === b.drawn && a.seats === b.seats,
+    ),
   );
-  const leafMove = ([before, { asked, drawn }]
-
-
-   ) =>
-    Option.isSome(before) &&
-    before.value.asked === asked &&
+  const leafMove = (before         , { asked, drawn }         ) =>
+    before.asked === asked &&
     drawn !== null &&
-    before.value.drawn?.key === drawn.key &&
-    before.value.drawn.at !== drawn.at &&
-    (before.value.drawn.at === "primary" ||
-      drawn.at === "primary" ||
-      drawn.at === "seat")
-      ? { drawn, from: before.value.drawn.at }
+    before.drawn?.key === drawn.key &&
+    before.drawn.at !== drawn.at &&
+    (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
+      ? { drawn, from: before.drawn.at }
       : null;
+  // The work a change of the reading asks for: a move Leaf makes of the open thread, or
+  // the user going on with a thread a seat took or let go of; none for a change of the
+  // opening, which ends the work under way; and nothing at all, leaving that work be,
+  // for seats moving no thread the user is on.
+  const workFor = (
+    [before, now]                                            ,
+    engaged                              ,
+  )                                                               => {
+    if (Option.isNone(before)) return null;
+    const was = before.value;
+    if (was.asked !== now.asked || was.drawn !== now.drawn) {
+      const move = leafMove(was, now);
+      return move ? carry(move.drawn, move.from) : Effect.void;
+    }
+    const threads = readAtom(threadStateAtom);
+    for (const id of new Set([...was.seats.keys(), ...now.seats.keys()])) {
+      if (sameSeat(was.seats.get(id), now.seats.get(id))) continue;
+      const thread = threadNamed(id, threads);
+      if (!thread || thread.key === now.asked?.key) continue;
+      const on = userOn(thread, engaged);
+      if (on) return goOn(thread, on, now.seats.has(id));
+    }
+    return null;
+  };
   const layer = Layer.effectDiscard(
     Atom.toStream(readingAtom).pipe(
       Stream.zipWithPrevious,
-      // Every change ends a carry still waiting on its view, a move or not.
-      Stream.switchMap((change) => {
-        const move = leafMove(change);
-        return move
-          ? Stream.fromEffect(
-              carry(move.drawn, move.from).pipe(
-                Effect.catchCause((cause) =>
-                  Effect.sync(() => {
-                    if (!Cause.hasInterruptsOnly(cause))
-                      getService(LayerClient).reportPageError(
-                        Cause.squash(cause),
-                        "Carrying a thread failed",
-                      );
-                  }),
-                ),
-              ),
-            )
-          : Stream.empty;
-      }),
+      Stream.map((change) =>
+        workFor(change, (context) => getService(EditorSessions).engaged(context)),
+      ),
+      Stream.filter((work) => work !== null),
+      // Every change of the opening ends work still waiting on its view, and so does
+      // the user going on with another thread.
+      Stream.switchMap((work) =>
+        Stream.fromEffect(
+          work.pipe(
+            Effect.catchCause((cause) =>
+              Effect.sync(() => {
+                if (!Cause.hasInterruptsOnly(cause))
+                  getService(LayerClient).reportPageError(
+                    Cause.squash(cause),
+                    "Carrying a thread failed",
+                  );
+              }),
+            ),
+          ),
+        ),
+      ),
       Stream.runDrain,
       Effect.forkScoped({ startImmediately: true }),
     ),

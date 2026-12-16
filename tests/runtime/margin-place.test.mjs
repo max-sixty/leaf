@@ -147,7 +147,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   const stayedMoved = decideCardTransition({
     prev: intentFor("id:p1@quote", "t1", 0),
     posture: "on-opener",
-    carriedByPass: false,
     inventory: [sectionEntry],
     targetThreadIds: ["t1"],
     seated: new Set(),
@@ -166,7 +165,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   const advancedFromCard = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
-    carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
     targetThreadIds: ["t2"],
     seated: new Set(),
@@ -182,7 +180,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   const advancedElsewhere = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
     posture: "elsewhere",
-    carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
     targetThreadIds: ["t2"],
     seated: new Set(),
@@ -197,7 +194,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   const seatedInOutlet = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
-    carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
     targetThreadIds: ["t1"],
     seated: new Set(["t1"]),
@@ -212,7 +208,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   const closedLastFromCard = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
-    carriedByPass: false,
     inventory: [],
     targetThreadIds: [],
     seated: new Set(),
@@ -226,7 +221,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   const yieldedNarrow = decideCardTransition({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
-    carriedByPass: false,
     inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
     targetThreadIds: ["t1"],
     seated: new Set(),
@@ -241,7 +235,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
 test("decideCardTransition yields a detached thread while the user is in the card or editing a reply", () => {
   const base = {
     prev: intentFor("e1", "t1", 0),
-    carriedByPass: false,
     inventory: [],
     targetThreadIds: [],
     seated: new Set(),
@@ -275,16 +268,6 @@ test("decideCardTransition yields a detached thread while the user is in the car
       editing: true,
     }),
     { kind: "yield" },
-  );
-  assert.deepEqual(
-    decideCardTransition({
-      ...base,
-      posture: "in-card",
-      carriedByPass: true,
-      standing: { id: "t1", resolved: true },
-      editing: true,
-    }),
-    { kind: "close", landing: "none" },
   );
   assert.deepEqual(
     decideCardTransition({

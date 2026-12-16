@@ -181,10 +181,7 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
-import {
-  carryingThreadPlace,
-  currentLocationThreadId,
-} from "../../records/thread/focus.js";
+import { currentLocationThreadId } from "../../records/thread/focus.js";
 import {
   createStateAtom,
   invalidate,
@@ -998,7 +995,6 @@ export function createMarginProjection({
       : transferThreadFocus || (prevOpener !== null && at === prevOpener)
         ? "on-opener"
         : "elsewhere";
-    const carriedByPass = carryingThreadPlace(at);
     const forcedKey = prevIntent?.forced ? prevIntent.entryKey : null;
     transferThreadFocus = false;
     if (!nav.isConnected) move(chromeRoot, nav, chromeForeground);
@@ -1181,7 +1177,6 @@ export function createMarginProjection({
       const decision = decideCardTransition({
         prev: prevIntent,
         posture: prevPosture,
-        carriedByPass,
         inventory: nextInventory,
         targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
         seated: readAtom(seatedThreadsAtom),
@@ -1427,16 +1422,12 @@ export function createMarginProjection({
   // Closing the card hands a user who was in it on (dom/focus-layers.js, `closeLayer`). A close
   // aimed at the card itself, its Close or its Escape, hands them back to the margin
   // entry it hangs from (`landOnEntry`); any other, a mode or a rerender, lets them go.
-  // A user the thread pass is carrying with its thread to where it now stands is that
-  // pass's to land (records/thread/focus.js, `carryingThreadPlace`), so the close places no one.
   const landOnEntry = layerLanding((button                            ) =>
     handBack(button, ...(button?.lfEntry ? mapControlPlaces(button.lfEntry) : [])),
   );
   function closePreview(land                                        = () => letGo()) {
     const button = card.opener(readAtom);
-    const at = focused(readAtom);
-    const heldInside =
-      currentLocationIn(readAtom, preview()) && !carryingThreadPlace(at);
+    const heldInside = currentLocationIn(readAtom, preview());
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
   function retirePreviewDisclosure(
@@ -2167,6 +2158,7 @@ export function createMarginProjection({
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,
       stands: standsCard,
+      standsFor: entryThread,
       control: (id        ) => {
         const entry = threadEntry(id);
         return entry ? shownEntryControl(entry) : null;

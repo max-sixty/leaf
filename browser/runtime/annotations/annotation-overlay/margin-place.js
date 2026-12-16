@@ -227,7 +227,6 @@ export function advanceCardIntent(
 export function decideCardTransition({
   prev,
   posture,
-  carriedByPass,
   inventory,
   targetThreadIds,
   seated,
@@ -250,10 +249,9 @@ export function decideCardTransition({
 
 
 
-
  )                 {
   const closeLanding                    =
-    posture === "in-card" && !carriedByPass ? "target" : "none";
+    posture === "in-card" ? "target" : "none";
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
@@ -292,7 +290,7 @@ export function decideCardTransition({
 
   if (standing && seated.has(standing.id)) return { kind: "yield" };
   if (standing && (!standing.resolved || editing)) {
-    if (!carriedByPass && (posture === "in-card" || editing)) return { kind: "yield" };
+    if (posture === "in-card" || editing) return { kind: "yield" };
     return { kind: "close", landing: closeLanding };
   }
 

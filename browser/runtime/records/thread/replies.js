@@ -38,7 +38,9 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
+import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { isReply, loadDraft, replyContext, threadDraft } from "../drafts.js";
+import { threadCollectionAtom } from "./state.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 import {                readAtom } from "../../base/state-atom.js";
@@ -153,3 +155,33 @@ export const standsOnPage = (
   drafted                     ,
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
+
+// A reply whose thread leaves the log, as one a withdrawal takes back, ends with it: the
+// writing in it ends and its dictation stops, since no box will show it again.
+const sameMembers = (a                   , b                   ) =>
+  a.length === b.length && a.every((context, at) => context === b[at]);
+const goneReplies = Atom.make((get) => {
+  const standing = new Set(
+    get(threadCollectionAtom).threads.map((thread) => replyContext(threadKey(thread))),
+  );
+  return [...get(engagedAtom)].filter(
+    (context) => isReply(context) && !standing.has(context),
+  );
+}).pipe(Atom.withEquality(sameMembers));
+export const endGoneReplies = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    yield* AtomRegistry.toStream(registry, goneReplies).pipe(
+      Stream.runForEach((contexts) =>
+        Effect.sync(() => {
+          const sessions = getService(EditorSessions);
+          for (const context of contexts) {
+            sessions.end(context);
+            sessions.cancelDictation(context);
+          }
+        }),
+      ),
+      Effect.forkScoped,
+    );
+  }),
+);

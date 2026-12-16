@@ -136,10 +136,3 @@ variants:
       purpose: Track running vs on-hold work items, correct a stale running item when prompted, settle all work, stamp, and cleanly close the page.
       conditions:
         - leaf
-  markdown-table-row:
-    metadata:
-      executor: leaf_dev.usability_eval
-      scenario: markdown-table-row
-      purpose: Read a row-anchored comment on a Markdown table in lf-text-document, answer with that row's details, and update only that row cleanly.
-      conditions:
-        - leaf

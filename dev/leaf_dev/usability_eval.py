@@ -26,7 +26,6 @@ from leaf.log.event_log import read_events
 from leaf.log.thread_context import thread_names
 from leaf.records.transaction import requires_agent_attention
 from leaf.source.anchor_capture import capture_anchor
-from leaf.source.data import PUBLICATION, source_file, value_revision
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
@@ -587,29 +586,6 @@ def build_work_lifecycle(run: Run, page: Path) -> None:
     )
 
 
-def build_markdown_table(run: Run, page: Path) -> None:
-    """A stamped page holding a Markdown service table inside `lf-text-document`."""
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text((FIXTURES / "markdown-table.html").read_text())
-    run.leaf(
-        "data",
-        "set",
-        str(page),
-        "cutover-md",
-        "--raw",
-        input_text=(FIXTURES / "markdown-table.md").read_text(),
-        check=True,
-    )
-    run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["markdown-table"]["stamp"],
-        check=True,
-    )
-
-
 BUILDERS = {
     "layout-shifts": build_layout_shifts,
     "diagnostics-report": build_diagnostics_report,
@@ -628,7 +604,6 @@ BUILDERS = {
     "plan": build_plan,
     "plan-resume": build_plan_resume,
     "work-lifecycle": build_work_lifecycle,
-    "markdown-table": build_markdown_table,
 }
 
 
@@ -847,20 +822,8 @@ def post_round(
         event = {**move, "revision": served["active"]["revision"]}
         if move["kind"] != "error":
             event["attempt"] = move.get("attempt", attempt_key(n, i))
-        raw_anchor = move.get("anchor")
-        if raw_anchor is not None and not isinstance(raw_anchor, dict):
-            event["anchor"] = anchor(html, *raw_anchor)
-        elif (
-            isinstance(raw_anchor, dict)
-            and (source := raw_anchor.get("source"))
-            and "source_revision" not in raw_anchor
-        ):
-            stored = PUBLICATION.read(source_file(page, source))
-            if stored is not None:
-                event["anchor"] = {
-                    **raw_anchor,
-                    "source_revision": value_revision(stored["value"]),
-                }
+        if "anchor" in move and not isinstance(move["anchor"], dict):
+            event["anchor"] = anchor(html, *move["anchor"])
         if move.get("undoes") == "previous":
             event["undoes"] = admitted[-1]["id"]
         if move.get("parent") == "latest":

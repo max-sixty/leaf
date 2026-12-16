@@ -44,7 +44,9 @@ its outcome (`standing.ended`).
 
 `gates` on a `todo`, open `task_status`, or `reply` carrying `todo` lists widget
 obligation ids (`widget:<id>`) that wait on the to-do (`obligations.apply_todo_gates`).
-Omitting `gates` on an open `task_status` keeps the to-do's existing gates intact.
+An answering `reply` that omits it gates the decisions the input it answers held
+(`thread.post_reply`). Omitting `gates` on an open `task_status` keeps the to-do's
+existing gates intact.
 
 A `task_status` names an open to-do, or — with `state="done"` — an owed page action,
 which settles that update (`workflows.handed_over`). A question the agent asked in a

@@ -137,9 +137,10 @@ Every answer declares whose move it leaves:
   Starts `active` (waking if unstarted/stalled at turn end); add `--running "<line>"` to
   start it immediately, `--later` for deferred work, `--on-hold "<what>"` when blocked
   externally (listed under `on_hold` on future deliveries per
-  [conversation loop](conversation-loop.md#delivered-event-batches)), or
-  `--gates widget:<id>` when a decision waits on it. Move existing to-dos between lanes via
-  `leaf task status`.
+  [conversation loop](conversation-loop.md#delivered-event-batches)). The to-do keeps
+  any decision the user's message was about off On Me until it ends
+  ([Long-running work](conversation-loop.md#long-running-work)). Move existing to-dos
+  between lanes via `leaf task status`.
 - `--done`: nobody's; delivers what was asked and leaves no user decision.
 - `--no-reply`: nobody's, quietly (no text, bubble, unread mark, or reopen), for pure
   acknowledgements such as 👍 or `"thanks!"`.

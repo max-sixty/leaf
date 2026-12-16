@@ -153,9 +153,13 @@ leaf thread reply <answer.ref> --todo "<what you owe>" --on-hold "<what it waits
 ```
 
 The to-do persists under the reply's id even if the user resolves the thread or the
-session ends. Add `--gates widget:<id>` (repeatable, on `--todo`, `task create`, or
-`task status`) to hold dependent decisions off On Me until the to-do ends. On
-`leaf thread reply --todo`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
+session ends. It holds the decisions the user's message was about off On Me until it
+ends, since the user is waiting on the work to decide; the reply's record lists them in
+`todo.gates`. `--gates widget:<id>` (repeatable, on `--todo`, `task create`, or
+`task status`) names the decisions that wait on a to-do instead. Work that no decision
+waits on, such as a follow-up the user mentioned in passing, goes in
+`leaf task create <page> <thread-id> --title "<what>"` beside a `--done` answer, which
+leaves the decision on On Me. On `leaf thread reply --todo`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
 (`threads.md`). On `leaf task create`, use `--status active|running|later|on-hold`
 (with `--text "<detail>"` required for `running` and `on-hold`), mirroring
 `leaf task status`. Move existing to-dos between `active`, `later`, and `on-hold` with

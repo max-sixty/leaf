@@ -1,7 +1,6 @@
 """Thread writes and addressed response admission."""
 
 import json
-import shlex
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
@@ -36,7 +35,7 @@ from leaf.log.events import (
     taken_back,
     thread_structure,
 )
-from leaf.log.obligations import questions_in_words
+from leaf.log.obligations import questions_in_words, thread_topics
 from leaf.log.projection import page_reading
 from leaf.log.thread_context import thread_message, thread_names
 from leaf.records.activity import answer_command
@@ -607,22 +606,27 @@ class _Obligation(NamedTuple):
     in_hand: str | None
     # What the command notes beside the reply once it is in.
     advice: tuple[Finding, ...] = ()
-    # Widget obligation ids on the agent before this reply.
-    gated_decisions: tuple[str, ...] = ()
+    # The widget decisions the answered input holds off On Me (`_held_decisions`).
+    held: tuple[str, ...] = ()
 
 
-def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
-    """The `leaf task status` command that keeps `returned` off On Me under the to-do
-    `record` opened, preserving any gates `record` already carries."""
-    spec = record["todo"]
-    state = spec.get("state") or "waiting"
-    status = {"waiting": "active", "on_hold": "on-hold"}.get(state, state)
-    parts = ["leaf", "task", "status", str(page_dir), record["id"], status]
-    if status == "on-hold":
-        parts.extend(["--text", spec["waiting_on"]])
-    for target in (*(spec.get("gates") or ()), *returned):
-        parts.extend(["--gates", target])
-    return shlex.join(parts)
+def _held_decisions(reading, thread_id: str) -> tuple[str, ...]:
+    """The open widget decisions the thread `thread_id` holds off On Me while its
+    newest input waits on the agent: those it is about (`obligations.thread_topics`)
+    and those asked in it. An answer that promises work keeps them off On Me until
+    that work ends, by naming them in its to-do's `gates` (`post_reply`)."""
+    thread = reading.threads.get(thread_id)
+    if thread is None:
+        return ()
+    records = reading.all_obligations["all"]
+    page = [record for record in records if record["thread"] is None]
+    about = thread_topics({thread_id: thread}, page, reading.within)[thread_id]
+    asked = [record for record in records if record["thread"] == thread_id]
+    return tuple(
+        record["id"]
+        for record in (*about, *asked)
+        if record["source"]["kind"] == "widget" and record["next_actor"] == "agent"
+    )
 
 
 @contract_writer
@@ -705,7 +709,9 @@ def post_reply(
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
     ``gates`` names widget obligation ids (`widget:<id>`) gated off On Me
-    until the to-do ends. ``running`` starts the newly opened to-do atomically
+    until the to-do ends. An answer that omits it gates the decisions the input it
+    answers held (`_held_decisions`): the user said something about them, and the
+    answer to that is the promised work. ``running`` starts the newly opened to-do atomically
     in the same transaction with that working line.
 
     ``resolve`` appends a `resolve` event in the same transaction (refused with
@@ -779,6 +785,8 @@ def post_reply(
         )
         if addressed is None:
             return None
+        if promise and gates is None and addressed.held:
+            promise["gates"] = list(addressed.held)
         record, published = _compose_and_append(
             page,
             addressed,
@@ -806,30 +814,8 @@ def post_reply(
             running=running,
             drawn=drawn,
         )
-        returned: list[str] = []
-        if claimed_session is None and promise and addressed.gated_decisions:
-            from leaf.agents.presence import read_work
-
-            after = read_work(page_dir, page.events)
-            returned = [
-                item["id"]
-                for item in after.durable.all_obligations["all"]
-                if item["id"] in addressed.gated_decisions
-                and item["next_actor"] == "user"
-            ]
     if claimed_session is None:
         note(*addressed.advice)
-        if returned:
-            note(
-                Finding(
-                    "decision-returned-to-on-me",
-                    values={
-                        "decisions": ", ".join(returned),
-                        "todo": record["id"],
-                        "command": _gate_command(page_dir, record, returned),
-                    },
-                )
-            )
         if record.get("unannounced") and not resolve:
             # The agent may not have heard of the user's resolve, and what it just
             # said may be news they would want to stop for, which only it can judge.
@@ -1040,18 +1026,8 @@ def _resolve_obligation(
         and not settlement.fence(page)
     ):
         return None
-    gated_decisions = (
-        tuple(
-            item["id"]
-            for item in work.durable.all_obligations["all"]
-            if item["source"]["kind"] == "widget" and item["next_actor"] == "agent"
-        )
-        if answers is not None
-        else ()
-    )
-    return _Obligation(
-        parent, thread_id, answers, in_hand, tuple(advice), gated_decisions
-    )
+    held = _held_decisions(work.durable, thread_id) if answers is not None else ()
+    return _Obligation(parent, thread_id, answers, in_hand, tuple(advice), held)
 
 
 def _compose_and_append(

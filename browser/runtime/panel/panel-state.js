@@ -367,8 +367,10 @@ export function createPanelStore(
   const atom = Atom.make((get) => get(shownAtom).state);
   // Composed again from what it showed last, since inside an `Atom.batch` a derived
   // atom keeps the value it held before the batch while its parents change.
-  const peek = () =>
-    shownOver(acted.peek(), registry.get(readingAtom), registry.get(shownAtom)).state;
+  const peek = () => {
+    const before = registry.get(shownAtom);
+    return shownOver(acted.peek(), before.reading, before).state;
+  };
   const dispatch = (action             )                      => {
     const prev = peek();
     const next = reducePanel(prev, action);

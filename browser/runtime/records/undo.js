@@ -145,10 +145,17 @@ import { Notifications } from "../transport/notifications.js";
 import {
   applicationState,
   readApplication,
+  selectPart,
   stateApplying,
   whenDocumentPresented,
 } from "../state/semantic-state.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
+import {
+  pageSourceIndexAtom,
+  sourceParentsOf,
+
+} from "../state/page-source.js";
+import { holdsForAttrs, registry } from "../state/registry.js";
 import {
   Atom,
   Command,
@@ -595,6 +602,96 @@ const newestDiscard = (get          ) => {
 const local = (get          ) => newestDiscard(get) ?? travelling(get);
 // The gesture the next press takes.
 const next = (get          ) => local(get) ?? head(get);
+
+const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
+const pendingWithdrawalsPart = selectPart(
+  (root) => root.effective.projection.pendingWithdrawals,
+);
+const NO_REGION_UNDO                                 = new Map();
+
+const declarationForTag = (
+  docRegistry                                                            ,
+  tag        ,
+) => docRegistry[tag] ?? registry[tag];
+
+const activeWidgetForRegionUndo = (
+  widget                           ,
+  doc                                                ,
+)          => {
+  if (!widget || widget.inExhibit) return false;
+  const id = widget.attrs.id;
+  if (!id || doc.descriptors.get(id)?.quoted) return false;
+  const awaits = declarationForTag(doc.registry, widget.tag)?.awaits
+
+               ;
+  return !awaits?.when || Boolean(holdsForAttrs(widget.attrs, { when: awaits.when }));
+};
+
+// File each undoable user widget action under the named elements above it, newest
+// first, stopping at the innermost named group (`reading-role: group`) so a nested
+// group owns its own Undo control and never duplicates it onto an enclosing group.
+// Only `action` events belong here: comments, replies, edits, resolves and reactions
+// already carry their own thread cards, margin pins or reaction chips.
+const regionUndoIndexAtom                                            = Atom.make(
+  (get)                                 => {
+    if (offlineInteractive || !get(hostAvailablePart.atom)) return NO_REGION_UNDO;
+    const sourceIndex = get(pageSourceIndexAtom);
+    if (!sourceIndex.size) return NO_REGION_UNDO;
+    const parents = sourceParentsOf(sourceIndex);
+    const doc = get(runtimeAtoms.document);
+    const withdrawn = get(pendingWithdrawalsPart.atom);
+    const byRegion = new Map                   ();
+    const file = (event           ) => {
+      if (event.kind !== "action" || !event.widget) return;
+      if (withdrawn.has(event.id)) return;
+      const widget = sourceIndex.get(event.widget);
+      if (!activeWidgetForRegionUndo(widget, doc)) return;
+      for (let cur                            = widget; cur; cur = parents.get(cur)) {
+        const id = cur.attrs.id;
+        if (id && !byRegion.has(id)) byRegion.set(id, event);
+        if (
+          cur !== widget &&
+          id &&
+          declarationForTag(doc.registry, cur.tag)?.["reading-role"] === "group"
+        )
+          break;
+      }
+    };
+    if (!dragHeld(get)) {
+      const unresolved = get(runtimeAtoms.unresolved);
+      for (let i = unresolved.length - 1; i >= 0; i--) {
+        const entry = unresolved[i] ;
+        if (entry.event.kind !== "action" || !applicationState.drawnLocally(entry))
+          continue;
+        if (entry.projection?.kind === "undo") continue;
+        file({
+          ...entry.event,
+          id: entry.localId,
+          ts: entry.timestamp,
+          meaning: { state: entry.projection?.e.meaning.state },
+        });
+      }
+    }
+    for (const { event } of get(runtimeAtoms.undo)) file(event);
+    return byRegion;
+  },
+);
+
+const regionUndoEvent = (get          , region        )                   =>
+  region ? (get(regionUndoIndexAtom).get(region) ?? null) : null;
+
+/** The latest undoable user widget action standing inside `region` (excluding actions
+ *  inside a nested named group, non-widget thread gestures, retired/settled asking
+ *  widgets, exhibits, and offline pages), or null when none stands. */
+export const readUndo = (
+  get          ,
+  region        ,
+)                                     => {
+  const event = regionUndoEvent(get, region);
+  return event
+    ? Object.freeze({ label: `Undo: ${inlineText(said(get, event))}` })
+    : null;
+};
 // Whether taking back this exact gesture now takes back what the user sees. The
 // ordered ledger sends the undo behind everything already queued, the target's own
 // unanswered send included, and the server remains final admission. Two things it
@@ -985,12 +1082,18 @@ export function createUndo({
     press: () => askKey(UNDO),
   });
 
+  const takeBackInRegion = (get          , region        ) => {
+    const event = regionUndoEvent(get, region);
+    return event ? withdraw(event) : null;
+  };
+
   return {
     // ⌘Z's Command, which the application provides.
     layer: UndoLast.toLayer(() => Effect.sync(undoLast)),
     offerUndo,
     returnToThread,
     retainGesture,
+    takeBackInRegion,
     undoLast,
     withdraw,
   };

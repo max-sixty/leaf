@@ -147,6 +147,7 @@ import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { replyControlDestination, replyIsEditing, replyThreadKey } from "./replies.js";
 import { drawn as drawnNode } from "../../dom/focus-targets.js";
 import { draftThread, threadNamed, threadStateAtom } from "./state.js";
+import { threadsInPanel } from "./threads-in-panel.js";
 import {
   currentLocationThreadId,
   heldThread,
@@ -1169,36 +1170,47 @@ export function createThreadDestinations({
     return writing;
   };
 
-  // The opening, where it is drawn, and the threads seats draw. A change of where the
-  // open thread is drawn under the same opening, into or out of the primary or into a
-  // seat, is a move Leaf makes (`leafMove`), which `carry` follows; a seat taking or
-  // letting go of another thread, or of the open thread beside where it is drawn, is
-  // followed by `seatWork`.
+  // What the user asked for, the opening and where they chose threads to open, where the
+  // open thread is drawn, and the threads seats draw. A change of where the open thread
+  // is drawn under the same request, into or out of the primary or into a seat, is a
+  // move Leaf makes (`leafMove`), which `carry` follows; a press that chooses where
+  // threads open, as the card's Open in panel, moves its thread by a route of its own
+  // (threads-in-panel.js). A seat taking or letting go of another thread, or of the open
+  // thread beside where it is drawn, is followed by `seatWork`.
   type Reading = {
     asked: ThreadOpening | null;
+    chosen: boolean;
     drawn: ThreadDrawn | null;
     seats: Seats;
   };
   const readingAtom = Atom.make((get): Reading => ({
     asked: get(opening.atom),
+    chosen: threadsInPanel(get),
     drawn: get(drawnAtom),
     seats: get(seatedThreadsAtom),
   })).pipe(
     Atom.withEquality<Reading>(
-      (a, b) => a.asked === b.asked && a.drawn === b.drawn && a.seats === b.seats,
+      (a, b) =>
+        a.asked === b.asked &&
+        a.chosen === b.chosen &&
+        a.drawn === b.drawn &&
+        a.seats === b.seats,
     ),
   );
-  const leafMove = (before: Reading, { asked, drawn }: Reading) =>
-    before.asked === asked &&
-    drawn !== null &&
-    before.drawn?.key === drawn.key &&
-    before.drawn.at !== drawn.at &&
-    (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
+  const asks = (a: Reading, b: Reading) => a.asked === b.asked && a.chosen === b.chosen;
+  const leafMove = (before: Reading, now: Reading) => {
+    const { drawn } = now;
+    return asks(before, now) &&
+      drawn !== null &&
+      before.drawn?.key === drawn.key &&
+      before.drawn.at !== drawn.at &&
+      (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
       ? { drawn, from: before.drawn.at }
       : null;
+  };
   // The work a change of the reading asks for: a move Leaf makes of the open thread and
   // the user going on with a thread a seat took or let go of, which one change can bring
-  // together; none for a change of the opening, which ends the work under way; and
+  // together; none for a change of the request, which ends the work under way; and
   // nothing at all, leaving that work be, for seats moving no thread the user is on.
   const workFor = ([before, now]: readonly [
     Option.Option<Reading>,
@@ -1207,11 +1219,9 @@ export function createThreadDestinations({
     if (Option.isNone(before)) return null;
     const was = before.value;
     const move = leafMove(was, now);
-    const seats =
-      was.asked === now.asked
-        ? seatWork(was.seats, now.seats, move?.drawn.key ?? null)
-        : null;
-    if (was.asked === now.asked && was.drawn === now.drawn && !seats) return null;
+    const same = asks(was, now);
+    const seats = same ? seatWork(was.seats, now.seats, move?.drawn.key ?? null) : null;
+    if (same && was.drawn === now.drawn && !seats) return null;
     return Effect.all(
       [move ? carry(move.drawn, move.from) : Effect.void, seats ?? Effect.void],
       {

@@ -38,8 +38,12 @@ import { sourceInline as publicSourceInline } from "/runtime/effect-widget.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { titleWhereCut } from "/runtime/lib/tooltip.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { openingLine } from "/runtime/records/thread/messages.js";
+import {
+  openingLine,
+  prepareAuthoredMessage,
+} from "/runtime/records/thread/messages.js";
 import { widgetMetaAtom } from "/runtime/state/widget-output.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 
 const DrawBox = Html.component({
   name: "InlineDrawBox",
@@ -218,16 +222,19 @@ test("named and sourceInline unify Source and DOM spacing, edge rules, and tag-c
     assert.deepEqual(fromDom, expected, `DOM named for ${markup}`);
   }
 
-  // sourceInline keeps `.lf-tag` content while skipping popovers and generated chrome.
+  // sourceInline preserves phrasing adjacency inside continuous prose while skipping popovers.
   const glossHost = document.createElement("div");
   glossHost.innerHTML =
-    "<lf-gloss><code>--render</code><span popover>Checks <em>output</em></span></lf-gloss>";
+    "<lf-gloss><code>npm</code>-based<span popover>H<sub>2</sub>O and <em>output</em></span></lf-gloss>";
   const [gloss] = walkSource(glossHost, { declarations });
   assert.deepEqual(sourceInline(gloss.children), [
-    { tag: "code", children: ["--render"] },
+    { tag: "code", children: ["npm"] },
+    "-based",
   ]);
-  assert.deepEqual(sourceInline(gloss.children[1]), [
-    "Checks ",
+  assert.deepEqual(sourceInline(gloss.children[2]), [
+    "H",
+    { tag: "sub", children: ["2"] },
+    "O and ",
     { tag: "em", children: ["output"] },
   ]);
 });
@@ -350,6 +357,42 @@ test("openingLine stops at breaks, list items, code fences, and wrapped paragrap
     { tag: "code", children: ["x"] },
   ]);
   assert.deepEqual(line("*First  \nsecond*"), [{ tag: "em", children: ["First"] }]);
+  assert.equal(line("| Amount | $5 |\n| --- | --- |\n| Tax | $1 |"), "Amount $5");
+
+  adoptRegistry({
+    $layer: { generation: "inline-opening-line" },
+    "lf-options": {},
+    "lf-option": {},
+  });
+  const authoredLine = (id, text) => {
+    const prepared = prepareAuthoredMessage({ id, text }, "t-authored");
+    return openingLine({
+      id,
+      text,
+      body: { kind: "authored", text: prepared.body.text },
+    });
+  };
+  assert.equal(
+    authoredLine(
+      "m-opt",
+      '<lf-options id="q-msg"><lf-option id="a">Ship now</lf-option><lf-option id="b">Wait</lf-option></lf-options>',
+    ),
+    "Ship now Wait",
+  );
+  assert.equal(
+    authoredLine(
+      "m-tbl",
+      "<table><tr><td>Amount</td><td>$5</td></tr><tr><td>Tax</td><td>$1</td></tr></table>",
+    ),
+    "Amount $5",
+  );
+  assert.equal(
+    authoredLine(
+      "m-ta",
+      "<textarea>secret</textarea><p>Visible <code>ok</code></p>",
+    )[0],
+    "Visible ",
+  );
 });
 
 test("lf-options answerWords preserves inline markup from picked options", async () => {

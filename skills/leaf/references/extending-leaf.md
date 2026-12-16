@@ -186,7 +186,15 @@ element once it resolves. Emit documented events from `<tag>` via the widget's
   author HTML. To keep focus across updates, pass the previous reading instead of `key`
   so kept elements reuse their keys. When a `Mount` writes code blocks directly, call
   `dressCode(node)` and run its resolved release function when the scope closes.
-- **Busy and failure**: render `Busy(h, {})` during async work (`aria-busy`; readiness waits for it). On invalid input, render `ShowFailure(h, { props: { reason, source } })` (notifies the agent once); pass the starting input value in error messages so stale failures don't clobber a newer draw. Reserve `failSoft` (`failure.js`) for custom elements drawing their own internals. Dispatch `new ErrorEvent("error")` for non-fatal failures; `lf-error` is for refused actions.
+- **Busy and failure**: include `Busy(h, {})` while async drawing runs (sets `aria-busy`;
+  page and data readiness wait for it). When input can't be drawn, include
+  `ShowFailure(h, { props: { reason, source } })` while that input is current (shows
+  `reason` and `source` in an error box, marks the widget failed, and notifies the agent
+  once); pass the starting input value with error messages to `update` so stale failures
+  don't clobber a newer draw. Reserve `failSoft` (`failure.js`) for custom elements
+  drawing their own internals (it replaces their contents). Dispatch
+  `new ErrorEvent("error")` from a drawn element for failures that leave the drawing
+  intact; `lf-error` is for refused actions.
 - **Announcements**: use `Announce` for screen readers (`keys: true` appends active
   shortcuts at the user's location, such as after a grab) and `quietWord(h, word)` for
   screen-reader prefixes.
@@ -286,20 +294,20 @@ verbs.
 
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
 `readObligations(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
-`sourceInline`, or from live DOM via `says`, `named`, `nameOf`, `anchorLabel`,
-`answerWords`, `data-body.js`, and `phrasing` (`drawnFrom(el)` returns an element's
-`Source`). `nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail`
-return `Inline` (`/runtime/lib/inline.js` — `drawInline` to draw, `inlineText` for
-attributes, templates, or comparisons, `InlineSchema` for Model/`Kept`). Mark generated page words with `data-lf-said`. On a generated view holder
-(`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`), search reads its active
-view and non-`datum` quotes resolve only in its first view.
+`sourceInline` inside atoms/queries, and use `says`, `named`, `data-body.js`, or
+`phrasing` inside `Mount`s and `Command`s so generated `data-lf-gen` chrome is excluded;
+`drawnFrom(element)` gives the `Source` an element was drawn from. `nameOf`,
+`anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
+`Inline` (see `/runtime/lib/inline.js`). Mark generated page words with `data-lf-said`.
+On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`),
+search reads its active view; quotes without `datum` resolve only in its first view,
+while `datum` anchors resolve in any.
 
-For a page-wide work list, read `const { phase, work } = readObligations(get)`.
-Wait for `phase` to be `ready` before showing counts. In `work`:
+For a page-wide work list, read `const { phase, work } = readObligations(get)` and wait
+for `phase === "ready"` before showing counts:
 
-- `questions` groups the prompts at each destination in On Me order. The first
-  obligation leads, the rest need their own answers. Count groups to match the
-  panel. `answered` lists the reader's past decisions, including withdrawals.
+- `questions` groups prompts at each destination in On Me order (first leads; count
+  groups to match the panel). `answered` lists past user decisions, withdrawals included.
 - `agent` lists open work with active tasks first. `finished` lists earlier
   results. Each entry has its `obligation`, a `status` in Leaf's words, and
   the current step or result in `detail` when available. An open update's

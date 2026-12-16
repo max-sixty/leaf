@@ -904,8 +904,9 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
     browser, serve, theme
 ):
     """Echoed inline markup (`<code>`, emphasis) in the image viewer, link previews,
-    contents outline, gloss tooltips, settled options, and Threads renders through
-    `.lf-inline` with the same inline-code face as the authored page in every theme."""
+    contents outline, gloss tooltips, settled options, Threads, On Me, and Activity
+    renders through `.lf-phrasing` with the same inline-code face as the authored page in
+    every theme."""
     body = f"""
       <h1>Inline markup audit</h1>
       <lf-toc id="toc" open></lf-toc>

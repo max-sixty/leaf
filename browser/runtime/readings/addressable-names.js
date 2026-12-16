@@ -125,8 +125,6 @@ const drawn = (node          )                  => "nodeType" in node;
 const tagOf = (node          ) => (drawn(node) ? node.localName : node.tag);
 const attributeOf = (node          , name        ) =>
   ((drawn(node) ? node.getAttribute(name) : node.attrs[name]) ?? "").trim();
-const inlineOf = (get          , node          )         =>
-  drawn(node) ? elementInlineReading(get, node, "named") : named(get, node);
 // The words a child of a drawn element holds bare, or null where it is an element: a
 // run of text, or the span a widget's view draws one in (readings/authored-tree.js,
 // `drawSource`).
@@ -213,11 +211,14 @@ const declaredName = (node          ) =>
   registeredTag(tagOf(node)) ? attributeOf(node, "label") : "";
 
 
+
+
 // Where a name comes from: an attribute's words, or an element whose words, in the
-// `named` reading, are the name. A reader that reads names as something else draws
-// them, as a preview reads them as the page draws them, reads the same source.
-const namingInline = (get          , naming                         )         =>
-  !naming ? "" : "words" in naming ? naming.words : inlineOf(get, naming.by);
+// `named` reading, are the name (captured once by `namedBy`). A reader that reads names
+// as something else draws them, as a preview reads them as the page draws them, reads
+// the same `by` element.
+const namingInline = (naming                         )         =>
+  !naming ? "" : "words" in naming ? naming.words : naming.inline;
 // What `addressableName` reads, by the rule above: its declared attribute, else its
 // leading title.
 function addressableNaming(get          , node          )                          {
@@ -230,9 +231,13 @@ function addressableNaming(get          , node          )                       
 const namedBy = (
   get          ,
   by                             ,
-)                          => (by && inlineOf(get, by) ? { by } : null);
+)                          => {
+  if (!by) return null;
+  const inline = named(get, by);
+  return inline ? { by, inline } : null;
+};
 export const addressableName = (node                             ) =>
-  node ? inlineText(namingInline(readAtom, addressableNaming(readAtom, node))) : "";
+  node ? inlineText(namingInline(addressableNaming(readAtom, node))) : "";
 
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
@@ -298,7 +303,7 @@ function firstControlIn(node               )                       {
   return null;
 }
 export const accessibleName = (element         ) =>
-  inlineText(namingInline(readAtom, accessibleNaming(readAtom, element)));
+  inlineText(namingInline(accessibleNaming(readAtom, element)));
 // The name an element has itself, before any holder lends it one, and where it comes
 // from. A drawn element's is read from how it is put together, its children and
 // attributes, which it follows (`followOwn`), and from the words of what names it.
@@ -314,7 +319,7 @@ export const ownNamingWith = (get          , element         ) =>
   ownNamingOf(get, element)                 ;
 export const ownNaming = (element         ) => ownNamingWith(readAtom, element);
 export const ownName = (element         ) =>
-  inlineText(namingInline(readAtom, ownNaming(element)));
+  inlineText(namingInline(ownNaming(element)));
 // Bare words a widget's view holds in its outlet (`authored`) are still its own. A table
 // row's cells are the fields of one record, so their words are the row's own, unlike a
 // list's items.
@@ -339,7 +344,7 @@ export function addressableLabelWith(
 )         {
   if (!node) return "";
   if (drawn(node)) followFiling(get);
-  const own = namingInline(get, ownNamingOf(get, node));
+  const own = namingInline(ownNamingOf(get, node));
   if (own) return own;
   const said = widgetSays(get, node);
   if (said) return excerptInline(said, LABEL_WORDS);
@@ -354,7 +359,7 @@ export function addressableLabelWith(
     const words = excerpt();
     if (words) return words;
   }
-  const held = namingInline(get, holderNaming(get, node));
+  const held = namingInline(holderNaming(get, node));
   if (held) return held;
   // A registered widget has a word of its own, which says more than its members' words
   // run together. Plain markup has none worth saying (a `div`), so its words are the

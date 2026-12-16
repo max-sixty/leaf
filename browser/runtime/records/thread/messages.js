@@ -88,8 +88,11 @@ import {
   elementById,
   followDrawn,
   followId,
+  inlineOfSegments,
+  phrasing,
   says,
   saysInline,
+  textNodesUnder,
 } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -174,14 +177,14 @@ const LINE_BLOCKS = new Set([
 
 const SKIP_LINE_TAGS = new Set(["template", "script", "style", "noscript"]);
 
-// The first non-empty line of rendered Markdown or authored HTML, stopping at `<br>`,
-// `<hr>`, a newline inside a text node (such as a code fence or soft wrap), or the end
-// of the first non-empty block element, while preserving inline markup on that line.
+// The first non-empty line of rendered Markdown, stopping at `<br>`, `<hr>`, a newline
+// inside a text node (such as a code fence or soft wrap), or the end of the first
+// non-empty block element, while preserving inline markup and cell spacing on that line.
 function openingInlineFromFragment(root            )         {
   let started = false;
   let stopped = false;
 
-  const visit = (nodes                )               => {
+  const visit = (nodes                , inRow         )               => {
     const out               = [];
     for (const child of nodes) {
       if (stopped) break;
@@ -199,7 +202,7 @@ function openingInlineFromFragment(root            )         {
               break;
             }
           } else if (started) {
-            if (i < lines.length - 1) {
+            if (i < lines.length - 1 && !inRow) {
               stopped = true;
               break;
             }
@@ -229,10 +232,12 @@ function openingInlineFromFragment(root            )         {
         stopped = true;
         break;
       }
-      const inner = visit(el.childNodes);
+      const inner = visit(el.childNodes, tag === "tr");
       if (INLINE_TAGS.has(tag)) {
         const attrs = safeInlineAttrs([...el.attributes].map((a) => [a.name, a.value]));
         if (inner.length > 0) out.push(inlineElement(tag, inner, attrs));
+      } else if (!phrasing(el) && inner.length > 0) {
+        out.push(" ", ...inner, " ");
       } else {
         out.push(...inner);
       }
@@ -244,7 +249,81 @@ function openingInlineFromFragment(root            )         {
     return out;
   };
 
-  return normalizeInline(visit(root.childNodes));
+  return normalizeInline(visit(root.childNodes, false));
+}
+
+// First-line reading for authored HTML messages (`sourceBox`), built over Leaf's own
+// passage walker so widget spacing (`Ship now Wait`), table cell spacing (`Amount $5`),
+// and passage-cell exclusions (`<textarea>`) stay identical to `says`.
+const AUTHORED_LINE_BLOCKS = new Set([
+  "p",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+  "pre",
+  "tr",
+  "dt",
+  "dd",
+  "figcaption",
+  "summary",
+]);
+
+function openingInlineFromPassages(root         )         {
+  const segments = textNodesUnder(root, "says");
+  const lineBlockOf = (seg                           )                 => {
+    for (
+      let at                 = seg.block ?? seg.node.parentElement;
+      at && at !== root;
+      at = at.parentElement
+    )
+      if (AUTHORED_LINE_BLOCKS.has(at.localName)) return at;
+    return null;
+  };
+  const first                              = [];
+  let block                 = null;
+  for (const seg of segments) {
+    const segBlock = lineBlockOf(seg);
+    if (first.length > 0 && (seg.breakBefore || (block !== null && segBlock !== block)))
+      break;
+    const raw = seg.node.data.slice(seg.start, seg.end);
+    const nl = raw.indexOf("\n");
+    if (nl < 0) {
+      if (first.length > 0 || raw.trim()) {
+        if (first.length === 0) block = segBlock;
+        first.push(seg);
+      }
+      continue;
+    }
+    const parts = raw.split("\n");
+    let offset = seg.start;
+    let ended = false;
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i] ;
+      const hasMore = i < parts.length - 1;
+      if (part.trim()) {
+        if (first.length === 0) block = segBlock;
+        first.push({ ...seg, start: offset, end: offset + part.length });
+        if (hasMore) {
+          ended = true;
+          break;
+        }
+      } else if (first.length > 0) {
+        if (part) first.push({ ...seg, start: offset, end: offset + part.length });
+        if (hasMore) {
+          ended = true;
+          break;
+        }
+      }
+      offset += part.length + 1;
+    }
+    if (ended) break;
+  }
+  return inlineOfSegments(first, root);
 }
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
@@ -318,6 +397,17 @@ export function messageText(message
   return message.suggestion ? (message.text ?? "") : proseReading(message).plainText;
 }
 
+const preparedAuthored = (
+  message                                                                    ,
+)                                 => {
+  const key = message.attempt ?? message.id;
+  return (
+    (key !== undefined && authoredMessages.get(key)?.get(message.text ?? "")) ||
+    (key !== undefined && adoptedMessages.get(key)) ||
+    null
+  );
+};
+
 // A whole message on one line, as a thread holds it: what it renders, keeping safe
 // inline markup from Markdown or authored HTML (its widgets' words and images' alt text
 // included), else Drawing for one drawn without words, or Deleted message.
@@ -329,12 +419,7 @@ export function messageWords(
 )         {
   let inline        ;
   if (message.body?.kind === "authored") {
-    const key = message.attempt ?? message.id;
-    const prepared =
-      (key !== undefined && authoredMessages.get(key)?.get(message.text ?? "")) ||
-      (key !== undefined && adoptedMessages.get(key)) ||
-      null;
-    inline = prepared?.inline ?? labelWords(message.body.text);
+    inline = preparedAuthored(message)?.inline ?? labelWords(message.body.text);
   } else if (message.emoji) {
     inline = message.emoji;
   } else if (message.suggestion) {
@@ -429,13 +514,8 @@ export const viewHeadingNodes =      (
 // Drawing for one drawn without words, preserving inline markup for Markdown prose.
 export const openingLine = (message                                    )         => {
   if (message.body?.kind === "authored") {
-    const key = message.attempt ?? message.id;
-    const prepared =
-      (key !== undefined && authoredMessages.get(key)?.get(message.text ?? "")) ||
-      (key !== undefined && adoptedMessages.get(key)) ||
-      null;
     return (
-      prepared?.openingInline ||
+      preparedAuthored(message)?.openingInline ||
       (message.body.text ?? "").split("\n").map(labelWords).find(Boolean) ||
       (message.drawing ? "Drawing" : "")
     );
@@ -750,7 +830,7 @@ export function prepareAuthoredMessage(
     const authored = stageAuthoredStates(sourceBox);
     const text = says(sourceBox);
     const inline = saysInline(sourceBox);
-    const openingInline = openingInlineFromFragment(sourceBox) || inline;
+    const openingInline = openingInlineFromPassages(sourceBox) || inline;
     const scope                     = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,

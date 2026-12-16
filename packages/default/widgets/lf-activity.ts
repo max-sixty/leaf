@@ -48,7 +48,6 @@ import {
   excerptInline,
   inlineFromHtml,
   InlineSchema,
-  joinInline,
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
@@ -104,7 +103,7 @@ const named = (words: string) => quoted(excerptWords(words, NAME));
 // it stands now, as every way there is.
 const topicOf = (get: typeof readAtom, served: ServedHistoryRow["thread"]): Inline => {
   const thread = served && readThreads(get).threads.find(({ id }) => id === served.id);
-  return thread ? excerptInline(nameOf(get, thread), 48) : "a thread";
+  return thread ? quotedInline(nameOf(get, thread), 48) : "“a thread”";
 };
 
 // What a widget gesture did, as the words before its widget and any after it.
@@ -156,7 +155,7 @@ function describe(
   const thread = (what: string, label: Inline | undefined = undefined) => ({
     what,
     thread: row.thread?.id,
-    label: label ?? joinInline(["“", topicOf(get, row.thread), "”"], ""),
+    label: label ?? topicOf(get, row.thread),
   });
   switch (row.kind) {
     case "comment":

@@ -14,6 +14,7 @@ import {
   drawInline,
   inlineText,
   joinInline,
+  quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
 import {
@@ -77,7 +78,7 @@ const WorkPlanReading = UiAtom.share(
               [
                 "Blocked by ",
                 joinInline(
-                  needed.map((gate) => joinInline(["“", gate, "”"], "")),
+                  needed.map((gate) => quotedInline(gate, Infinity)),
                   ", ",
                 ),
               ],

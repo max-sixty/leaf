@@ -1269,12 +1269,12 @@ const saying = (el      , options             ) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
 };
-// Reconstruct safe inline phrasing elements between each segment's text node and `root`
-// without running a second DOM walk, sharing `quoteFrom`'s spacing (`shownApart`) and
-// shadow-tree climbs (`readingParent`).
-function inlineFromSegments(
+/** Recover echoed `Inline` markup from `segments` produced by `textNodesUnder` (or
+ *  resolved passage anchors), sharing `quoteFrom`'s spacing (`shownApart`) and
+ *  shadow-tree climbs (`readingParent`). */
+export function inlineOfSegments(
   segments                       ,
-  root             ,
+  root              = null,
 )         {
   if (segments.length === 0) return "";
   const ancestorsOf = (text      )            => {
@@ -1314,12 +1314,8 @@ function inlineFromSegments(
     )
       common += 1;
 
-    if (previous && shownApart(seg, previous)) {
-      closeDownTo(common);
-      openLists.at(-1) .push(" ");
-    } else {
-      closeDownTo(common);
-    }
+    closeDownTo(common);
+    if (previous && shownApart(seg, previous)) openLists.at(-1) .push(" ");
 
     for (let i = common; i < inline.length; i += 1) {
       openEls.push(inline[i] );
@@ -1334,13 +1330,6 @@ function inlineFromSegments(
   closeDownTo(0);
   return normalizeInline(rootList);
 }
-
-/** Recover echoed `Inline` markup from `segments` produced by `textNodesUnder` (or
- *  resolved passage anchors), sharing `quoteFrom`'s spacing and shadow-tree climbs. */
-export const inlineOfSegments = (
-  segments                       ,
-  root              = null,
-)         => inlineFromSegments(segments, root);
 
 export const says = (el      , options              = {}) => saying(el, options);
 /** What an element says, preserving safe inline markup (`lib/inline.js`). */
@@ -1545,12 +1534,15 @@ function resolveEdges(raw                    )         {
   return normalizeInline(material(raw));
 }
 
-// The single Source walker for both `named` (following settlements and dropping
-// `.lf-tag` chips) and `sourceInline` (pure authored inline content).
+// The single Source walker for both `named` (following settlements, dropping `.lf-tag`
+// chips, and spacing abutting labels outside text blocks) and `sourceInline` (pure
+// authored prose fragments, preserving inline phrasing adjacency while separating
+// blocks).
 function sourceInlineOf(
   target                                    ,
   settled                    ,
   dropTagChips         ,
+  applyEdges         ,
 )         {
   if (typeof target === "string") return normalizeInline([target]);
   if (!Array.isArray(target) && (target                 ).markup !== undefined)
@@ -1626,23 +1618,23 @@ function sourceInlineOf(
   const raw            = [];
   if (Array.isArray(target)) {
     for (const child of target                         )
-      raw.push(...visit(child, null, false, 0));
+      raw.push(...visit(child, null, !applyEdges, 0));
   } else {
     const node = target                 ;
     const own = settled && node.attrs.id ? settled.get(node.attrs.id) : undefined;
     const startRetired = own && own.tag === node.tag ? own.retires : null;
-    const inTextBlock = TEXT_BLOCK_TAGS.has(node.tag);
+    const inTextBlock = !applyEdges || TEXT_BLOCK_TAGS.has(node.tag);
     for (const child of node.children)
       raw.push(...visit(child, startRetired, inTextBlock, 0));
   }
   return resolveEdges(raw);
 }
 
-/** Pure inline reading of authored `Source` content (for a widget echoing its own
- *  `children`, such as a gloss's phrase/card or an option's description), sharing
- *  `named`'s block/edge spacing and exclusion rules without reading settlements. */
+/** Pure inline reading of authored `Source` prose (for a widget echoing its own
+ *  `children`, such as a gloss's phrase/card or an option's description), preserving
+ *  phrasing adjacency while separating blocks and skipping popovers/chrome. */
 export const sourceInline = (target                                    )         =>
-  sourceInlineOf(target, null, false);
+  sourceInlineOf(target, null, false, false);
 
 // The words that name an element, preserving safe inline markup: what the author wrote
 // there, less a popover's, such as a gloss's explanation, and a tag chip's. A widget
@@ -1652,7 +1644,7 @@ export const sourceInline = (target                                    )        
 // through `get`: a Source element's follow the settlements, and a drawn element's what
 // `saysWith` follows.
 export const named = (get          , el                      )         => {
-  if (!("nodeType" in el)) return sourceInlineOf(el, settlementsWith(get), true);
+  if (!("nodeType" in el)) return sourceInlineOf(el, settlementsWith(get), true, true);
   followWords(get, el);
   return inlineOfSegments(textNodesUnder(el, "named"), el);
 };

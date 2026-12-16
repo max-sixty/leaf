@@ -101,7 +101,7 @@ const cutBoxInline = (box         )         =>
       );
 /** The inline markup `node` ends in an ellipsis, whole, or `""` where it shows all it
  *  says (skipping `.lf-quiet` suffixes). Preserves inline formatting (such as `<code>`
- *  and math) inside truncated rows for HTML tooltips while `titleWhereCut` reads
+ *  and emphasis) inside truncated rows for HTML tooltips while `titleWhereCut` reads
  *  `inlineText` for native `title`. */
 const cutInline = (node         )         =>
   joinInline([node, ...node.querySelectorAll("*")].filter(cuts).map(cutBoxInline), " ");

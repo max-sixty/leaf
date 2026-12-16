@@ -365,19 +365,26 @@ export function createPanelStore(
     shownOver(get(acted.atom), get(readingAtom), Option.getOrNull(get.self       ())),
   ).pipe(Atom.keepAlive);
   const atom = Atom.make((get) => get(shownAtom).state);
-  const peek = () => registry.get(atom);
+  // Composed again from what it showed last, since inside an `Atom.batch` a derived
+  // atom keeps the value it held before the batch while its parents change.
+  const peek = () =>
+    shownOver(acted.peek(), registry.get(readingAtom), registry.get(shownAtom)).state;
   const dispatch = (action             )                      => {
     const prev = peek();
     const next = reducePanel(prev, action);
     if (next === prev) return { prev, next, changed: false };
     const standing = prev.trail.at(-1)?.thread;
-    if (standing && next.trail.at(-1)?.thread !== standing) letGo(standing);
     const lists = next.trail.at(-1)?.thread
       ? next.trail === prev.trail
         ? acted.peek().trail
         : next.trail.slice(0, -1)
       : next.trail;
-    acted.set({ ...next, trail: lists });
+    // One change: a reader of the state never sees the thread gone before the lists the
+    // act leaves stand.
+    Atom.batch(() => {
+      if (standing && next.trail.at(-1)?.thread !== standing) letGo(standing);
+      acted.set({ ...next, trail: lists });
+    });
     return { prev, next: peek(), changed: true };
   };
   return {

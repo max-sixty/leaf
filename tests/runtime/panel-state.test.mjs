@@ -376,13 +376,21 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     },
   });
   const trail = () => store.peek().trail.map((route) => route.thread ?? route.view);
+  // Each trail a reader of the state hears.
+  const heard = [];
+  const stop = runtime.registry.subscribe(store.atom, (state) =>
+    heard.push(state.trail.map((route) => route.thread ?? route.view)),
+  );
   try {
-    // A thread with no list open stands over Threads, so its way back opens Threads.
+    // A thread with no list open stands over Threads, so its way back opens Threads,
+    // which a reader hears as one change.
     read("t-1");
     assert.deepEqual(trail(), ["threads", "t-1"]);
     const first = store.peek().openingId;
+    heard.length = 0;
     assert.equal(store.dispatch({ _tag: "Back" }).changed, true);
     assert.deepEqual(trail(), ["threads"]);
+    assert.deepEqual(heard, [["threads"]]);
     assert.deepEqual(let_go, ["t-1"]);
     assert.ok(store.peek().openingId > first);
 
@@ -429,7 +437,17 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     store.dispatch({ _tag: "Open", route: { view: "menu" } });
     assert.deepEqual(trail(), ["menu"]);
     assert.deepEqual(let_go, ["t-1", "t-4"]);
+
+    // Inside a batch, each act reads what the act before it left.
+    Atom.batch(() => {
+      store.dispatch({ _tag: "Open", route: { view: "threads" } });
+      assert.deepEqual(trail(), ["threads"]);
+      store.dispatch({ _tag: "Open", route: { view: "queue" } });
+      assert.deepEqual(trail(), ["queue"]);
+    });
+    assert.deepEqual(trail(), ["queue"]);
   } finally {
+    stop();
     runtime.registry.reset();
   }
 });

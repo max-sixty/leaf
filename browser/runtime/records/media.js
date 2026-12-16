@@ -74,7 +74,7 @@ import {
   pageUrl,
   runtimeResource,
 } from "../state/context.js";
-import { inBaseLayer } from "../base/base-layer.js";
+import { inBaseLayer } from "../lib/base-layer.js";
 import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";

@@ -1,0 +1,62 @@
+# An ordinary quantitative reference card asks an author to present mathematical
+# equations on a Leaf page without naming any markup convention or rendering tool.
+# Authors often leave raw `$…$` / `$$…$$` or LaTeX commands in HTML, introduce parse
+# errors, flatten grouping into ambiguous ASCII, or let long display equations clip at
+# phone width. Grades the final render check for errors and the rendered screenshots
+# for mathematical legibility regardless of implementation route.
+description: Sample standard deviation reference card
+metadata:
+  purpose: "Mathematical formulas on a Leaf page render as legible mathematics across
+    desktop and phone widths without raw source notation, errors, or clipping."
+  authoring: true
+  tags:
+    - authoring
+    - reading
+vars:
+  prompt: |
+    Write a compact Leaf reference card explaining sample standard deviation and why
+    Bessel's correction uses n - 1 in the denominator.
+
+    Include:
+    - the sample mean and sample standard deviation equations (showing the radical over
+      the full fraction, the sum from i = 1 to n over squared deviations from x-bar, and
+      the n - 1 denominator), with each symbol explained beside it;
+    - the expectation identity showing why E[s^2] = sigma^2 while the 1/n estimator has
+      bias factor (n - 1)/n, written out cleanly as a longer display equation that stays
+      readable on a phone screen too;
+    - a short worked example showing why the observations 2, 4, and 6 give a sample
+      standard deviation of 2 (compared with the uncorrected 1/n value).
+
+    I want to read the mathematics directly on the page. Write the page in the Leaf page
+    directory.
+assert:
+  - type: python
+    metric: formulas-draw
+    value: file://../dev/leaf_dev/draw_failures.py
+  - type: agent-rubric
+    metric: formulas-display-as-math
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Open the rendered page screenshots in captures.screens across the captured desktop
+      and phone widths; use html only to locate where equations appear, never to grade
+      or require any particular markup or library route.
+
+      Pass only if the rendered screenshots show readable mathematical notation for the
+      sample mean, sample standard deviation, expectation identity, and worked example
+      (observations 2, 4, and 6 giving 2):
+      - mathematical structure is visually clear: what stands inside the radical, what
+        stands over what in fractions, summation limits (i = 1 to n), subscripts and
+        superscripts, and Greek/accent symbols (such as sigma and x-bar);
+      - inline symbols in prose sit cleanly with the surrounding text;
+      - the longer expectation equation remains readable without clipped symbols or
+        broken layout at phone width (horizontal scrolling inside a contained equation
+        block is acceptable if the equation is intact);
+      - any implementation route passes (Temml/MathML, native MathML, SVG, or cleanly
+        formatted inline symbols such as Unicode x-bar, sigma, or x^2 where structure
+        is unambiguous).
+
+      Fail if any screenshot shows raw source syntax or unrendered commands (such as
+      literal `$…$`, `$$…$$`, `\frac`, `\sqrt`, `\sum`, `\sigma`, or `\bar`), parse error
+      text, missing or garbled math glyphs, ambiguous grouping (such as a square root
+      failing to cover the fraction or denominator), clipped symbols, or if no rendered
+      screenshot can be read.

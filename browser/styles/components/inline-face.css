@@ -13,7 +13,7 @@
  * squeezed to a few words a line, and the table runs tall and scrolls sideways for
  * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
  * break when a box's minimum is measured. */
-code,
+code:where(:not([data-lf-formula])),
 samp,
 kbd:where(:not(.lf-key-badge)) {
   overflow-wrap: anywhere;
@@ -21,7 +21,7 @@ kbd:where(:not(.lf-key-badge)) {
 
 /* Inline code keeps the line's flow and can fragment with its words. Slice the
    decoration across lines so side padding belongs only to the span's start and end. */
-code,
+code:where(:not([data-lf-formula])),
 samp,
 kbd {
   background: var(--lf-code-inline-bg);

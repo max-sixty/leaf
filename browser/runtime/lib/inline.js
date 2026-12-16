@@ -9,7 +9,23 @@
  * wherever they are drawn. Plain-text slots (`aria-label`, native `title`, search, logs)
  * read `inlineText`. */
 
-import { Html, Schema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  FiberHandle,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
+import {
+  FORMULA_CLASS,
+  formulasReady,
+  hasFormulaClass,
+  loadFormulas,
+  typesetFormula,
+} from "./formulas.js";
+import { PendingTaskEvent } from "./pending-task.js";
 import { capitalized, excerptEnd, excerptWords } from "./words.js";
 
 /** Non-interactive HTML phrasing elements safe inside buttons, links, tooltips, and
@@ -65,7 +81,7 @@ const HTML_PHRASING_TAGS                      = new Set([
   "wbr",
 ]);
 
-const SKIP_TAGS                      = new Set([
+export const SKIP_TAGS                      = new Set([
   "template",
   "script",
   "style",
@@ -104,12 +120,22 @@ export const InlineSchema                       = Schema.Union([
 // Construction, queries, equality, normalization, and composition
 // ---------------------------------------------------------------------------
 
-/** Keep only safe directional/language attributes (`dir`, `lang`) from `entries`. */
+/** Whether `node` is a canonical inline LaTeX formula (`<code class="language-math">`). */
+const isFormulaElement = (node            )          =>
+  typeof node !== "string" && node.tag === "code" && hasFormulaClass(node.attrs?.class);
+
+/** Keep only safe directional/language attributes (`dir`, `lang`), plus the canonical
+ *  `language-math` class token on `<code>`, stripping all other classes and attributes. */
 export const safeInlineAttrs = (
   entries                            ,
+  tag         ,
 )                                               => {
   let out                                    ;
   for (const [name, value] of entries) {
+    if (name === "class") {
+      if (tag === "code" && hasFormulaClass(value)) (out ??= {}).class = FORMULA_CLASS;
+      continue;
+    }
     if (!SAFE_HTML_ATTRS.has(name)) continue;
     const trimmed = value.trim();
     if (!trimmed) continue;
@@ -174,6 +200,7 @@ function trimTrailingSpace(nodes              )       {
       nodes.pop();
       continue;
     }
+    if (isFormulaElement(last)) return;
     const copy = [...last.children];
     trimTrailingSpace(copy);
     if (copy.length === 0) {
@@ -207,6 +234,15 @@ export function normalizeInline(raw                       )         {
         if (!stripped) continue;
         pushText(out, stripped);
         prevSpace = stripped.endsWith(" ");
+        continue;
+      }
+      if (isFormulaElement(node)) {
+        // Keep internal whitespace (such as a newline after a TeX `%` comment) verbatim
+        // inside a formula while trimming only outer padding.
+        const latex = inlineText(node.children).trim();
+        if (!latex) continue;
+        out.push(inlineElement(node.tag, [latex], node.attrs));
+        prevSpace = false;
         continue;
       }
       const children = collapse(node.children);
@@ -284,6 +320,18 @@ export function excerptInline(value        , cap        )         {
         }
         continue;
       }
+      if (isFormulaElement(node)) {
+        // Keep a formula atomic: include it whole if it fits, or stop before it rather
+        // than handing Temml a truncated LaTeX expression.
+        const pts = [...inlineText(node.children)];
+        if (pts.length <= remaining) {
+          kept.push(node);
+          remaining -= pts.length;
+        } else {
+          remaining = 0;
+        }
+        continue;
+      }
       const children = sliceNodes(node.children);
       if (children.length > 0) kept.push(inlineElement(node.tag, children, node.attrs));
     }
@@ -345,9 +393,23 @@ export function inlineFromNodes(
         if (imageAlt) out.push(el.getAttribute("alt")?.trim() || "Image");
         continue;
       }
+      if (tag === "code" && hasFormulaClass(el.getAttribute("class"))) {
+        const latex = el.textContent ?? "";
+        if (latex.trim()) {
+          const attrs = safeInlineAttrs(
+            [...el.attributes].map((a) => [a.name, a.value]),
+            tag,
+          );
+          out.push(inlineElement(tag, [latex], attrs));
+        }
+        continue;
+      }
       const inner = visitList(el.childNodes);
       if (INLINE_TAGS.has(tag)) {
-        const attrs = safeInlineAttrs([...el.attributes].map((a) => [a.name, a.value]));
+        const attrs = safeInlineAttrs(
+          [...el.attributes].map((a) => [a.name, a.value]),
+          tag,
+        );
         if (inner.length > 0) out.push(inlineElement(tag, inner, attrs));
       } else if (HTML_PHRASING_TAGS.has(tag)) {
         out.push(...inner);
@@ -374,15 +436,56 @@ export function inlineFromHtml(html        , options                   )        
 // Effect UI rendering
 // ---------------------------------------------------------------------------
 
+// Echoed `<code class="language-math">` draws with the same canonical element and
+// `typesetFormula` pass as authored formulas (`lib/formulas.js`), reporting no page
+// errors of its own (the authored source reports any parse failure once) and announcing
+// cold Temml loads via `PendingTaskEvent` so presentation waits for the painted MathML.
+const DrawFormula = Mount.make(
+  "leaf/DrawFormula",
+  { args: { latex: Schema.String } },
+  (element         , _args, changes) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dressing = yield* FiberHandle.make();
+        yield* Stream.runForEach(changes, () =>
+          FiberHandle.run(
+            dressing,
+            Effect.promise((signal) => {
+              if (formulasReady()) {
+                typesetFormula(element, false);
+                return Promise.resolve();
+              }
+              const done = loadFormulas().then((ok) => {
+                if (ok && !signal.aborted) typesetFormula(element, false);
+              });
+              element.dispatchEvent(new PendingTaskEvent(done));
+              return done;
+            }),
+          ),
+        );
+        return Component.noop;
+      }),
+    ),
+);
+
 const drawInlineNode =      (
   h             ,
   node            ,
+  index        ,
 )                             => {
   if (typeof node === "string") return node;
+  if (isFormulaElement(node)) {
+    const latex = inlineText(node.children);
+    return h.code
+      .key(`formula:${index}`)
+      .attrs(node.attrs )
+      .prop("textContent", latex)
+      .onMount(DrawFormula({ latex }));
+  }
   let el = h.el(node.tag);
   if (node.attrs) el = el.attrs(node.attrs);
   return node.children.length > 0
-    ? el.children(node.children.map((child) => drawInlineNode(h, child)))
+    ? el.children(node.children.map((child, i) => drawInlineNode(h, child, i)))
     : el;
 };
 
@@ -397,5 +500,5 @@ export function drawInline     (
   if (typeof value === "string") return value;
   return h.span
     .class("lf-phrasing")
-    .children(value.map((node) => drawInlineNode(h, node)));
+    .children(value.map((node, i) => drawInlineNode(h, node, i)));
 }

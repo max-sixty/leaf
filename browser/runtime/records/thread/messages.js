@@ -35,16 +35,12 @@ import {
 import {
   drawInline,
   excerptInline,
-  INLINE_TAGS,
-  inlineElement,
   inlineFromNodes,
   inlineText,
   joinInline,
-  normalizeInline,
-  safeInlineAttrs,
-
 
 } from "../../lib/inline.js";
+import { hasFormulaClass } from "../../lib/formulas.js";
 import { counted, excerptWords, labelWords } from "../../lib/words.js";
 import {
   isCanonicalMediaUrl,
@@ -90,7 +86,6 @@ import {
   followDrawn,
   followId,
   inlineOfSegments,
-  phrasing,
   says,
   saysInline,
   textNodesUnder,
@@ -170,150 +165,77 @@ export function drawWords(
 
 
 
-const LINE_BLOCKS = new Set([
-  "p",
-  "li",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "blockquote",
-  "pre",
-  "tr",
-  "dt",
-  "dd",
-  "div",
-  "section",
-  "article",
-  "figcaption",
-  "summary",
-  "hr",
-]);
-
-const SKIP_LINE_TAGS = new Set(["template", "script", "style", "noscript"]);
-
-// The first non-empty line of rendered Markdown, stopping at `<br>`, `<hr>`, a newline
-// inside a text node (such as a code fence or soft wrap), or the end of the first
-// non-empty block element, while preserving inline markup and cell spacing on that line.
-function openingInlineFromFragment(root            )         {
-  let started = false;
-  let stopped = false;
-
-  const visit = (nodes                , inRow         )               => {
-    const out               = [];
-    for (const child of nodes) {
-      if (stopped) break;
-      if (child.nodeType === Node.TEXT_NODE) {
-        const data = (child        ).data;
-        if (!data) continue;
-        const lines = data.split("\n");
-        for (let i = 0; i < lines.length; i += 1) {
-          const part = lines[i] ;
-          if (part.trim()) {
-            started = true;
-            out.push(part);
-            if (i < lines.length - 1) {
-              stopped = true;
-              break;
-            }
-          } else if (started) {
-            if (i < lines.length - 1 && !inRow) {
-              stopped = true;
-              break;
-            }
-            if (part) out.push(part);
-          }
-        }
-        continue;
-      }
-      if (child.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = child           ;
-      const tag = el.localName;
-      if (SKIP_LINE_TAGS.has(tag) || el.hasAttribute("popover")) continue;
-      if (tag === "br" || tag === "hr") {
-        if (started) {
-          stopped = true;
-          break;
-        }
-        continue;
-      }
-      if (tag === "img") {
-        started = true;
-        out.push(el.getAttribute("alt")?.trim() || "Image");
-        continue;
-      }
-      const isBlock = LINE_BLOCKS.has(tag);
-      if (isBlock && started) {
-        stopped = true;
-        break;
-      }
-      const inner = visit(el.childNodes, tag === "tr");
-      if (INLINE_TAGS.has(tag)) {
-        const attrs = safeInlineAttrs([...el.attributes].map((a) => [a.name, a.value]));
-        if (inner.length > 0) out.push(inlineElement(tag, inner, attrs));
-      } else if (!phrasing(el) && inner.length > 0) {
-        out.push(" ", ...inner, " ");
-      } else {
-        out.push(...inner);
-      }
-      if (isBlock && started) {
-        stopped = true;
-        break;
-      }
-    }
-    return out;
-  };
-
-  return normalizeInline(visit(root.childNodes, false));
+// The enclosing line-level container of a passage segment's non-phrasing `words` holder:
+// table cells share their `<tr>` row, nested custom elements share their outer custom
+// widget so sibling choices stay on one line, and every native non-phrasing element
+// (`<p>`, `<div>`, `<li>`, `<pre>`, headings, `<section>`, etc.) forms its own line.
+function lineUnitOf(words                , root         )                 {
+  if (!words || words === root) return null;
+  const tag = words.localName;
+  if (tag === "td" || tag === "th") {
+    let row = words.parentElement;
+    while (row && row !== root && row.localName !== "tr") row = row.parentElement;
+    return row && row !== root ? row : words;
+  }
+  if (tag.includes("-")) {
+    let outer = words;
+    while (
+      outer.parentElement &&
+      outer.parentElement !== root &&
+      outer.parentElement.localName.includes("-")
+    )
+      outer = outer.parentElement;
+    return outer;
+  }
+  return words;
 }
 
-// First-line reading for authored HTML messages (`sourceBox`), built over Leaf's own
-// passage walker so widget spacing (`Ship now Wait`), table cell spacing (`Amount $5`),
-// and passage-cell exclusions (`<textarea>`) stay identical to `says`.
-const AUTHORED_LINE_BLOCKS = new Set([
-  "p",
-  "li",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "blockquote",
-  "pre",
-  "tr",
-  "dt",
-  "dd",
-  "figcaption",
-  "summary",
-]);
+const insideElement = (
+  node      ,
+  root         ,
+  match                          ,
+)          => {
+  for (let at = node.parentElement; at && at !== root; at = at.parentElement)
+    if (match(at)) return true;
+  return false;
+};
 
-function openingInlineFromPassages(root         )         {
+// First-line `Inline` reader built over `textNodesUnder(..., "says")` and
+// `inlineOfSegments`, shared by rendered Markdown messages and authored HTML `sourceBox`
+// messages so both agree on block boundaries, `<br>` breaks, `<textarea>` exclusions,
+// table cells, widget choices, and atomic `<code class="language-math">` formulas.
+// `softNewlines` breaks on `\n` inside Markdown paragraphs (excluding inter-cell `\n`
+// between table cells); authored HTML breaks on `\n` only inside `<pre>`.
+function openingInlineFrom(root         , softNewlines         )         {
   const segments = textNodesUnder(root, "says");
-  const lineBlockOf = (seg                           )                 => {
-    for (
-      let at                 = seg.block ?? seg.node.parentElement;
-      at && at !== root;
-      at = at.parentElement
-    )
-      if (AUTHORED_LINE_BLOCKS.has(at.localName)) return at;
-    return null;
-  };
   const first                              = [];
-  let block                 = null;
+  let started = false;
+  let unit                 = null;
   for (const seg of segments) {
-    const segBlock = lineBlockOf(seg);
-    if (first.length > 0 && (seg.breakBefore || (block !== null && segBlock !== block)))
-      break;
+    const segUnit = lineUnitOf(seg.words, root);
     const raw = seg.node.data.slice(seg.start, seg.end);
-    const nl = raw.indexOf("\n");
-    if (nl < 0) {
-      if (first.length > 0 || raw.trim()) {
-        if (first.length === 0) block = segBlock;
-        first.push(seg);
+    if (!started && !raw.trim()) continue;
+    if (started && (seg.breakBefore || segUnit !== unit)) break;
+    const inFormula = insideElement(
+      seg.node,
+      root,
+      (el) => el.localName === "code" && hasFormulaClass(el.getAttribute("class")),
+    );
+    const inRowWhitespace =
+      !raw.trim() &&
+      (seg.words?.localName === "tr" ||
+        seg.words?.localName === "thead" ||
+        seg.words?.localName === "tbody");
+    const splitNewline =
+      !inFormula &&
+      !inRowWhitespace &&
+      (softNewlines || insideElement(seg.node, root, (el) => el.localName === "pre"));
+    if (!splitNewline || !raw.includes("\n")) {
+      if (!started) {
+        started = true;
+        unit = segUnit;
       }
+      first.push(seg);
       continue;
     }
     const parts = raw.split("\n");
@@ -323,13 +245,16 @@ function openingInlineFromPassages(root         )         {
       const part = parts[i] ;
       const hasMore = i < parts.length - 1;
       if (part.trim()) {
-        if (first.length === 0) block = segBlock;
+        if (!started) {
+          started = true;
+          unit = segUnit;
+        }
         first.push({ ...seg, start: offset, end: offset + part.length });
         if (hasMore) {
           ended = true;
           break;
         }
-      } else if (first.length > 0) {
+      } else if (started) {
         if (part) first.push({ ...seg, start: offset, end: offset + part.length });
         if (hasMore) {
           ended = true;
@@ -342,6 +267,11 @@ function openingInlineFromPassages(root         )         {
   }
   return inlineOfSegments(first, root);
 }
+
+const replaceImagesWithAlt = (root         ) => {
+  for (const img of root.querySelectorAll("img"))
+    img.replaceWith(document.createTextNode(img.alt.trim() || "Image"));
+};
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
 // with admission or edits; clock and receipt paint reuse the same HTML without
@@ -367,17 +297,19 @@ function proseReading(message                                   )               
       return codeAttributes(anchor);
     });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
-    const body = document.createElement("template");
+    const body = document.createElement("div");
     body.innerHTML = html;
-    const bodyInline = inlineFromNodes(body.content, { imageAlt: true });
-    const openingBody = openingInlineFromFragment(body.content) || bodyInline;
+    replaceImagesWithAlt(body);
+    const bodyInline = inlineFromNodes(body);
+    const openingBody = openingInlineFrom(body, true) || bodyInline;
     let mediaInline         = "";
     let mediaText = "";
     if (mediaHtml) {
-      const media = document.createElement("template");
+      const media = document.createElement("div");
       media.innerHTML = mediaHtml;
-      mediaInline = inlineFromNodes(media.content, { imageAlt: true });
-      mediaText = fragmentWords(media.content, true);
+      replaceImagesWithAlt(media);
+      mediaInline = inlineFromNodes(media);
+      mediaText = fragmentWords(media, false);
     }
     reading = Object.freeze({
       id: message.id,
@@ -387,8 +319,8 @@ function proseReading(message                                   )               
       codeBlocks,
       mediaHtml,
       links,
-      // An image counts as the thread names it, its alt text (`fragmentWords`).
-      plainText: fragmentWords(body.content, true) + mediaText,
+      // An image counts as the thread names it, its alt text (`replaceImagesWithAlt`).
+      plainText: fragmentWords(body, false) + mediaText,
       inline: joinInline([bodyInline, mediaInline], " "),
       openingInline: openingBody || mediaInline,
     });
@@ -851,7 +783,7 @@ export function prepareAuthoredMessage(
     const authored = stageAuthoredStates(sourceBox);
     const text = says(sourceBox);
     const inline = saysInline(sourceBox);
-    const openingInline = openingInlineFromPassages(sourceBox) || inline;
+    const openingInline = openingInlineFrom(sourceBox, false) || inline;
     const scope                     = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,

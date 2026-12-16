@@ -207,12 +207,15 @@ import {
 } from "./segment-text.js";
 import {
   INLINE_TAGS,
+  SKIP_TAGS,
   inlineElement,
+  inlineText,
   normalizeInline,
   safeInlineAttrs,
   type Inline,
   type InlineNode,
 } from "../lib/inline.js";
+import { hasFormulaClass } from "../lib/formulas.js";
 import {
   createQuoteIndex,
   eachPlace,
@@ -1299,8 +1302,19 @@ export function inlineOfSegments(
       const el = openEls.pop()!;
       const children = openLists.pop()!;
       if (children.length > 0) {
-        const attrs = safeInlineAttrs([...el.attributes].map((a) => [a.name, a.value]));
-        openLists.at(-1)!.push(inlineElement(el.localName, children, attrs));
+        const tag = el.localName;
+        const isFormula = tag === "code" && hasFormulaClass(el.getAttribute("class"));
+        const raw = isFormula ? inlineText(children) : "";
+        // Retain `language-math` only when the formula's entire source was captured; a
+        // partial passage or truncated excerpt degrades cleanly to ordinary `<code>`.
+        const wholeFormula = isFormula && raw === (el.textContent ?? "");
+        const attrs = safeInlineAttrs(
+          [...el.attributes].map((a) => [a.name, a.value]),
+          isFormula && !wholeFormula ? undefined : tag,
+        );
+        openLists
+          .at(-1)!
+          .push(inlineElement(tag, wholeFormula ? [raw] : children, attrs));
       }
     }
   };
@@ -1364,10 +1378,16 @@ export function excerpt(
     cut: segments.at(-1)?.cut === true,
   };
 }
-const withinSubtree = (node: Node, ancestor: Element): boolean => {
-  for (let at: Node | null = node; at; at = readingParent(at))
-    if (at === ancestor) return true;
-  return false;
+const formulaAncestor = (node: Node, root: Node): Element | null => {
+  for (let at = readingParent(node); at && at !== root; at = readingParent(at)) {
+    if (
+      at.nodeType === Node.ELEMENT_NODE &&
+      (at as Element).localName === "code" &&
+      hasFormulaClass((at as Element).getAttribute("class"))
+    )
+      return at as Element;
+  }
+  return null;
 };
 
 /** Bounded prose excerpt of `el`, preserving safe inline markup (`lib/inline.js`).
@@ -1387,12 +1407,21 @@ export function excerptInlineOf(
   if (options.after) {
     let last = -1;
     for (let i = 0; i < segments.length; i += 1)
-      if (withinSubtree(segments[i]!.node, options.after)) last = i;
+      if (readingUnder(segments[i]!.node, options.after)) last = i;
     if (last >= 0) kept = segments.slice(last + 1);
+  }
+  const cut = segments.at(-1)?.cut === true;
+  if (cut && kept.length > 0) {
+    const tail = kept.at(-1)!;
+    const formula = formulaAncestor(tail.node, el);
+    if (formula && tail.end < tail.node.data.length) {
+      const before = kept.filter((seg) => !readingUnder(seg.node, formula));
+      if (before.length > 0) kept = before;
+    }
   }
   return {
     inline: inlineOfSegments(kept, el),
-    cut: segments.at(-1)?.cut === true,
+    cut,
   };
 }
 // What the page draws now, by what the browser computes for the element each word is
@@ -1443,7 +1472,6 @@ export function drawsWithin(element: Element, visibility: boolean = true) {
   }
   return false;
 }
-const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
 const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 
 // An element's edge outside any text block, where the page reading reads a space unless
@@ -1559,7 +1587,7 @@ function sourceInlineOf(
     if (typeof child === "string") return child ? [child] : [];
     const { tag, attrs } = child;
     if (
-      SKIP_NAMED_TAGS.has(tag) ||
+      SKIP_TAGS.has(tag) ||
       Object.hasOwn(attrs, "popover") ||
       (dropTagChips && (attrs.class ?? "").split(/\s+/).includes("lf-tag")) ||
       Object.hasOwn(attrs, "data-lf-gen") ||
@@ -1575,21 +1603,28 @@ function sourceInlineOf(
     const childDepth = inlineTag ? depth + 1 : depth;
     let inner: RawNode[];
     if (child.markup !== undefined) {
-      const parsed = markupInline(child);
-      const wrapInline = (node: InlineNode): RawNode =>
-        typeof node === "string"
-          ? node
-          : {
-              kind: "el",
-              tag: node.tag,
-              children: node.children.map(wrapInline),
-              attrs: node.attrs,
-            };
-      inner = !parsed
-        ? []
-        : typeof parsed === "string"
-          ? [parsed]
-          : parsed.map(wrapInline);
+      if (tag === "code" && hasFormulaClass(attrs.class)) {
+        const scratch = document.createElement("code");
+        scratch.innerHTML = child.markup;
+        const latex = scratch.textContent ?? "";
+        inner = latex.trim() ? [latex] : [];
+      } else {
+        const parsed = markupInline(child);
+        const wrapInline = (node: InlineNode): RawNode =>
+          typeof node === "string"
+            ? node
+            : {
+                kind: "el",
+                tag: node.tag,
+                children: node.children.map(wrapInline),
+                attrs: node.attrs,
+              };
+        inner = !parsed
+          ? []
+          : typeof parsed === "string"
+            ? [parsed]
+            : parsed.map(wrapInline);
+      }
     } else {
       const own = settled && attrs.id ? settled.get(attrs.id) : undefined;
       const nextRetired = own && own.tag === tag ? own.retires : activeRetired;
@@ -1607,7 +1642,7 @@ function sourceInlineOf(
         kind: "el",
         tag,
         children: inner,
-        attrs: safeInlineAttrs(Object.entries(attrs)),
+        attrs: safeInlineAttrs(Object.entries(attrs), tag),
       });
     } else {
       out.push(...inner);

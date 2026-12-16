@@ -179,7 +179,7 @@ test("named and sourceInline unify Source and DOM spacing, edge rules, and tag-c
         "1280×720 (what ",
         { tag: "code", children: ["page check --render"] },
         " shows — ",
-        { tag: "code", children: ["x^2"] },
+        { tag: "code", attrs: { class: "language-math" }, children: ["x^2"] },
         ") gloss",
       ],
     ],
@@ -275,9 +275,32 @@ test("inlineOfSegments recovers inline markup across partial passage selections 
   } finally {
     titled.remove();
   }
+
+  // Partial slices of `<code class="language-math">` drop `language-math` so broken
+  // LaTeX is never fed to Temml, and `excerptInlineOf` stops before a cut formula.
+  const mathP = document.createElement("p");
+  mathP.innerHTML =
+    'Cost is <code class="language-math" data-lf-formula="inline">\\frac{unit}{total}</code> total.';
+  const mathSegs = textNodesUnder(mathP);
+  assert.deepEqual(inlineOfSegments(mathSegs, mathP), [
+    "Cost is ",
+    {
+      tag: "code",
+      attrs: { class: "language-math" },
+      children: ["\\frac{unit}{total}"],
+    },
+    " total.",
+  ]);
+  assert.deepEqual(inlineOfSegments([mathSegs[0], { ...mathSegs[1], end: 7 }], mathP), [
+    "Cost is ",
+    { tag: "code", children: ["\\frac{u"] },
+  ]);
+  const cutMath = excerptInlineOf(mathP, { drawn: false, upTo: 12 });
+  assert.equal(cutMath.cut, true);
+  assert.equal(cutMath.inline, "Cost is");
 });
 
-test("excerptInline truncates on word boundaries while keeping tags balanced", () => {
+test("excerptInline truncates on word boundaries while keeping tags balanced and formulas atomic", () => {
   const rich = inlineFromHtml(
     "Check <code>page check --render</code> and <em>other flags</em> carefully",
   );
@@ -291,6 +314,35 @@ test("excerptInline truncates on word boundaries while keeping tags balanced", (
   const mid = excerptInline(rich, 26);
   assert.equal(inlineText(mid), excerptWords(inlineText(rich), 26));
   assert.deepEqual(mid, ["Check ", { tag: "code", children: ["page check"] }, "…"]);
+
+  // Formulas are atomic: never sliced mid-LaTeX, and an opening formula longer than `cap`
+  // degrades to a plain truncated string rather than malformed `language-math`.
+  const withMath = inlineFromHtml(
+    'See <code class="language-math">\\frac{unit}{total}</code> next',
+  );
+  assert.equal(excerptInline(withMath, 12), "See…");
+  assert.deepEqual(excerptInline(withMath, 24), [
+    "See ",
+    {
+      tag: "code",
+      attrs: { class: "language-math" },
+      children: ["\\frac{unit}{total}"],
+    },
+    "…",
+  ]);
+  const onlyMath = inlineFromHtml(
+    '<code class="language-math">\\frac{numerator_long}{denominator_long}</code>',
+  );
+  assert.equal(typeof excerptInline(onlyMath, 12), "string");
+
+  // Internal newlines inside formulas (such as TeX `%` comments) survive normalization,
+  // while non-formula classes and `data-lf-formula` are stripped.
+  const commentMath = inlineFromHtml(
+    '<code class="foo language-math" data-lf-formula="inline">a % note\n+ b</code>',
+  );
+  assert.deepEqual(commentMath, [
+    { tag: "code", attrs: { class: "language-math" }, children: ["a % note\n+ b"] },
+  ]);
 });
 
 test("drawInline renders plain text unwrapped and formatted runs in .lf-phrasing", () => {
@@ -309,6 +361,7 @@ test("drawInline renders plain text unwrapped and formatted runs in .lf-phrasing
   assert.equal(codes[0].textContent, "page check --render");
   assert.equal(codes[0].hasAttribute("id"), false);
   assert.equal(codes[1].textContent, "E = mc^2");
+  assert.equal(codes[1].getAttribute("class"), "language-math");
 });
 
 test("nameOf, saysInline, addressableLabelWith, and sectionLabelWith return Inline on sections", () => {
@@ -358,6 +411,9 @@ test("openingLine stops at breaks, list items, code fences, and wrapped paragrap
   ]);
   assert.deepEqual(line("*First  \nsecond*"), [{ tag: "em", children: ["First"] }]);
   assert.equal(line("| Amount | $5 |\n| --- | --- |\n| Tax | $1 |"), "Amount $5");
+  assert.deepEqual(line("```math\n\\frac{a}{\nb}\n```"), [
+    { tag: "code", attrs: { class: "language-math" }, children: ["\\frac{a}{\nb}"] },
+  ]);
 
   adoptRegistry({
     $layer: { generation: "inline-opening-line" },
@@ -381,17 +437,31 @@ test("openingLine stops at breaks, list items, code fences, and wrapped paragrap
   );
   assert.equal(
     authoredLine(
+      "m-opt-wrap",
+      '<div><lf-options id="q-wrap"><lf-option id="a">Ship\nnow</lf-option><lf-option id="b">Wait</lf-option></lf-options></div>',
+    ),
+    "Ship now Wait",
+  );
+  assert.equal(
+    authoredLine("m-p-wrap", "<p>Line one\nwrapped continues</p>"),
+    "Line one wrapped continues",
+  );
+  assert.equal(authoredLine("m-div", "<div>One</div><div>Two</div>"), "One");
+  assert.equal(
+    authoredLine("m-loose", "<div>Loose text<p>Para</p><p>Two</p></div>"),
+    "Loose text",
+  );
+  assert.equal(authoredLine("m-pre", "<pre>line1\nline2</pre>"), "line1");
+  assert.equal(
+    authoredLine(
       "m-tbl",
       "<table><tr><td>Amount</td><td>$5</td></tr><tr><td>Tax</td><td>$1</td></tr></table>",
     ),
     "Amount $5",
   );
-  assert.equal(
-    authoredLine(
-      "m-ta",
-      "<textarea>secret</textarea><p>Visible <code>ok</code></p>",
-    )[0],
-    "Visible ",
+  assert.deepEqual(
+    authoredLine("m-ta", "<textarea>secret</textarea><p>Visible <code>ok</code></p>"),
+    ["Visible ", { tag: "code", children: ["ok"] }],
   );
 });
 

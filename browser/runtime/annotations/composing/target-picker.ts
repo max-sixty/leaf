@@ -75,7 +75,7 @@ import {
 import {
   beginWalk,
   CLICKABLE_PIPS_AT_MOST,
-  walkPosition,
+  walkPositionAtom,
   walkPositionLabel,
   type StopMark,
 } from "../../records/walk-position.js";
@@ -698,24 +698,25 @@ export function createTargetPicker({
     }));
   }
 
-  function matchWalkPosition(query: string) {
-    const found = matches.peek();
+  function matchWalkPosition(get: AtomRead, query: string) {
+    const found = get(matches.atom);
     const selected = found[active];
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
     // selection instead; leaving that selection retires both its readout and refresh.
-    if (!pageSearchOpen(readAtom) && !selectionIs(selected)) return null;
+    if (!pageSearchOpen(get) && !selectionIs(selected)) return null;
     return {
       target: matchIdentity(query, selected),
       position: active + 1,
       total: found.length,
+      noun: "Match",
       qualifier: "",
       marks: matchMarks(found),
     };
   }
 
   const beginMatchWalk = (query: string, press: FieldPress | null = null) =>
-    beginWalk("page-search", "Match", () => matchWalkPosition(query), {
+    beginWalk("page-search", (get) => matchWalkPosition(get, query), {
       press,
       jump: (next) => jumpToMatch(query, next),
     }) ?? matchPlace();
@@ -860,7 +861,7 @@ export function createTargetPicker({
   // Layout invalidation refreshes an active search walk's reading when the page changed
   // under it. The read handed to the shared walk remains a cheap cached lookup.
   function refreshMatchWalk() {
-    if (walkPosition()?.kind !== "page-search") return;
+    if (readAtom(walkPositionAtom)?.kind !== "page-search") return;
     refreshMatches();
     repaint();
   }

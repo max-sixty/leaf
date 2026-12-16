@@ -73,8 +73,13 @@ import { onLetGo } from "../dom/focus-layers.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
-import { beginWalk, walkPositionLabel } from "./walk-position.js";
-import type { WalkPosition } from "./walk-position.js";
+import {
+  beginWalk,
+  onWalkLeavingInput,
+  onWalkLocation,
+  walkPositionLabel,
+  type WalkReader,
+} from "./walk-position.js";
 import {
   IDLE,
   beginStep,
@@ -311,8 +316,8 @@ let flightHandle: {
 // A selected tab enters its panel instead of being on an obligation it may hold. Each
 // names the element it was read from, `node`, and the thread the user is in, `thread`;
 // `place` is null for a thread with no place on the page.
-export function currentLocationOrigin(): WalkOrigin | null {
-  for (const { node, place, thread } of locations()) {
+export function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
+  for (const { node, place, thread } of locations(get)) {
     // A thread or an obligation with no page place, such as a general thread open in the
     // panel or a to-do on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
@@ -337,12 +342,12 @@ export function currentLocationOrigin(): WalkOrigin | null {
 // from the id the hold read with it. That id names only a thread drawn in Leaf's chrome
 // (`readPlace`, history.js), so a node still alive, as on a seat in the page's flow,
 // names its own.
-function* locations(): Generator<{
+function* locations(get: AtomRead = readAtom): Generator<{
   node: Element | null;
   place: Element | null;
   thread: string | null;
 }> {
-  const at = focused(readAtom);
+  const at = focused(get);
   const caret = userCaret()?.element;
   for (const node of [
     at === document.body ? null : at,
@@ -351,7 +356,7 @@ function* locations(): Generator<{
     if (node)
       yield {
         node,
-        place: placeOf(readAtom, node),
+        place: placeOf(get, node),
         thread: threadOf(node),
       };
   const held = heldPlace();
@@ -393,11 +398,12 @@ onLetGo((node) => {
     });
   }
 });
-onCurrentLocation((node) => {
+onCurrentLocation((node, cause, left) => {
   const hasTarget = Boolean(
     node && (placeOf(readAtom, node) || closestAcross(node, PLACELESS)),
   );
   cursor = onLocationEvent(cursor, hasTarget);
+  if (cause !== "drop" && cursor.tag !== "stepping") onWalkLocation(node, left);
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
@@ -414,13 +420,16 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     flightHandle.keys.some((key) => answers(key, event))
       ? cursor.walk
       : null;
+  const leavingPage = LEAVING.has(event.type) && !inChrome(eventSource(event));
+  const scrollKey = scrollsFor(event);
   cursor = onInputEvent(cursor, {
-    leavingPage: LEAVING.has(event.type) && !inChrome(eventSource(event)),
-    scrollKey: scrollsFor(event),
+    leavingPage,
+    scrollKey,
     modifier,
     keepsWalk,
   });
   if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
+  if (leavingPage || scrollKey) onWalkLeavingInput();
 });
 
 // Where a walk starts: the user's current location, else what they let go of while they
@@ -500,11 +509,12 @@ export function stepWalk<T, K = unknown>({
   arrive: (stop: T) => boolean | Promise<boolean | undefined>;
   position: {
     noun: string | null;
-    read: () => WalkPosition | null;
+    read: WalkReader;
     about?: string | null;
     qualifier?: string;
     press?: FieldPress | null;
     jump?: ((index: number) => unknown) | null;
+    atRest?: boolean;
   };
   onLanded?: (closeLeft: readonly K[]) => void;
   onWrap?: () => void;
@@ -542,10 +552,11 @@ export function stepWalk<T, K = unknown>({
   if (wrapped) onWrap?.();
   const report = (stop: T) => {
     getService(Notifications).announce(
-      beginWalk(walk, position.noun, position.read, {
+      beginWalk(walk, position.read, {
         about: position.about ?? null,
         press: position.press ?? null,
         jump: position.jump ?? null,
+        atRest: position.atRest,
       }) ??
         walkPositionLabel(
           position.noun,

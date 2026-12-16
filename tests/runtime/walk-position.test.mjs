@@ -9,12 +9,17 @@ import test from "node:test";
 import { setImmediate } from "node:timers";
 
 import "./boot.mjs";
-import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
+import { Atom, Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
 import {
   beginWalk,
+  onWalkLeavingInput,
+  onWalkLocation,
+  retireWalk,
   walkPosition,
+  walkPositionAtom,
   walkStops,
   WalkStop,
   widgetPlace,
@@ -173,19 +178,28 @@ test("focus moving elsewhere leaves a place said on a stop that never held it", 
 
 test("a walk whose stops have a standing says each stop's mark", (t) => {
   row(t);
+  t.after(retireWalk);
   const marks = [
     { mark: "user", unread: true, working: false },
     { mark: "thread", unread: false, working: true },
     { mark: "draft", unread: false, working: false },
   ];
-  const read = () => ({ target: "b", position: 2, total: 3, qualifier: "", marks });
-  assert.equal(beginWalk("marked", "Thread", read), "Thread 2 of 3");
+  const read = () => ({
+    target: "b",
+    position: 2,
+    total: 3,
+    noun: "Thread",
+    qualifier: "",
+    marks,
+  });
+  assert.equal(beginWalk("marked", read), "Thread 2 of 3");
   assert.deepEqual(walkPosition()?.marks, marks);
   // A walk whose stops have none says no marks.
-  beginWalk("plain", "Match", () => ({
+  beginWalk("plain", () => ({
     target: 4,
     position: 4,
     total: 9,
+    noun: "Match",
     qualifier: "",
   }));
   assert.equal(walkPosition()?.marks, null);
@@ -208,4 +222,101 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
     walkStops({ marks: null, position: 2, total: 3, text: "Change 2 of 3" }),
     { stops: [plain, plain, plain], at: 1, label: "Change 2 of 3" },
   );
+});
+
+test("walkPositionAtom reacts to list changes and retires on departure or leaving input", (t) => {
+  row(t);
+  t.after(retireWalk);
+  const { registry } = documentRuntime;
+  const chrome = document.body.appendChild(document.createElement("div"));
+  chrome.className = "lf-chrome";
+  const card = chrome.appendChild(document.createElement("div"));
+  const pageNode = document.body.appendChild(document.createElement("button"));
+  t.after(() => {
+    chrome.remove();
+    pageNode.remove();
+  });
+
+  const listAtom = Atom.make({
+    stops: ["a", "b"],
+    current: /** @type {string | null} */ ("a"),
+    noun: /** @type {string | null} */ ("Thread"),
+    qualifier: "",
+  });
+  const read = (get) => {
+    const { stops, current, noun, qualifier } = get(listAtom);
+    if (!stops.length) return null;
+    const index = current ? stops.indexOf(current) : -1;
+    return {
+      target: index >= 0 ? current : null,
+      position: index + 1,
+      total: stops.length,
+      noun,
+      qualifier,
+      has: (key) => stops.includes(/** @type {string} */ (key)),
+    };
+  };
+
+  assert.equal(beginWalk("thread", read), "Thread 1 of 2");
+  assert.equal(readAtom(walkPositionAtom)?.text, "Thread 1 of 2");
+
+  // Moving to another stop of the same walk and updating noun/qualifier stays live.
+  registry.set(listAtom, {
+    stops: ["a", "b", "d1"],
+    current: "b",
+    noun: null,
+    qualifier: "threads and drafts",
+  });
+  onWalkLocation(card, card);
+  assert.equal(readAtom(walkPositionAtom)?.text, "2 of 3 threads and drafts");
+
+  // When the stop stood on leaves the list and its chrome closes onto the page,
+  // remaining stops stand at rest until a leaving input retires the walk.
+  registry.set(listAtom, {
+    stops: ["a"],
+    current: null,
+    noun: "Thread",
+    qualifier: "",
+  });
+  onWalkLocation(null, card);
+  assert.equal(readAtom(walkPositionAtom)?.position, 0);
+  assert.equal(readAtom(walkPositionAtom)?.text, "1 thread");
+
+  onWalkLeavingInput();
+  assert.equal(readAtom(walkPositionAtom), null);
+
+  // Leaving a stop that still stands in the list retires the walk immediately.
+  registry.set(listAtom, {
+    stops: ["a", "b"],
+    current: "a",
+    noun: "Thread",
+    qualifier: "",
+  });
+  assert.equal(beginWalk("thread", read), "Thread 1 of 2");
+  registry.set(listAtom, {
+    stops: ["a", "b"],
+    current: null,
+    noun: "Thread",
+    qualifier: "",
+  });
+  onWalkLocation(null, card);
+  assert.equal(readAtom(walkPositionAtom), null);
+
+  // Leaving an answered page stop (`!inChrome`) also retires the walk.
+  registry.set(listAtom, {
+    stops: ["a", "b"],
+    current: "a",
+    noun: null,
+    qualifier: "waiting on me",
+  });
+  assert.equal(beginWalk("queue", read), "1 of 2 waiting on me");
+  registry.set(listAtom, {
+    stops: ["b"],
+    current: null,
+    noun: null,
+    qualifier: "waiting on me",
+  });
+  assert.equal(readAtom(walkPositionAtom)?.text, "1 waiting on me");
+  onWalkLocation(null, pageNode);
+  assert.equal(readAtom(walkPositionAtom), null);
 });

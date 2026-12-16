@@ -78,6 +78,7 @@ import {
   threadCollectionAtom,
   threadNamed,
   threadStateAtom,
+
 } from "../records/thread/state.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { engagedAtom } from "../records/editor-sessions.js";
@@ -91,13 +92,10 @@ import {
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import {
-  listWalkPosition,
 
-
-} from "../records/walk-position.js";
 import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
+
 
 
 
@@ -148,7 +146,8 @@ export function hasThreadStops(get          )          {
 
 // The walk's stops, in the page's order (records/thread/placement.js,
 // `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
-// by its id, and each comment the user began and hasn't sent, by its draft's context
+// by its permanent key (`thread.key`, constant across pending -> canonical server ID
+// upgrades), and each comment the user began and hasn't sent, by its draft's context
 // (records/drafts.js, the drafts list), placed at its passage or element, so the walk
 // reaches every draft Threads lists. A reply or a rewrite is its thread's, whose stop
 // opens the thread, a resolved one included. A comment whose subject this version no
@@ -160,45 +159,44 @@ export function hasThreadStops(get          )          {
 // with the move the agent's or no one's, as a thread's margin marker is
 // (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether
 // the agent works on it now.
-function walkStops()        {
+const threadWalkStopsAtom = Atom.make((get)        => {
   const places = new Map                        ();
-  const { state, threads, drafts } = threadStopSources(readAtom);
-  for (const thread of threads)
-    places.set(thread.id, resolveThreadPlace(readAtom, thread));
+  const { state, threads, drafts } = threadStopSources(get);
+  for (const thread of threads) places.set(thread.key, resolveThreadPlace(get, thread));
   for (const [context, anchor] of drafts)
-    places.set(context, draftPlace(readAtom, { context, anchor }));
+    places.set(context, draftPlace(get, { context, anchor }));
   const placeOf = (key        ) => places.get(key) ?? null;
   const keys = byRenderedOrder([...places.keys()], placeOf);
-  const marks = () =>
-    keys.map((key)           => {
-      const thread = drafts.has(key) ? null : threadNamed(key, state);
-      if (!thread) return DRAFT_MARK;
-      const reading = threadTurn(thread);
-      const label = threadName(thread);
-      return {
-        mark: thread.resolved
-          ? "settled"
-          : reading?.turn === "user"
-            ? "user"
-            : "thread",
-        unread: isNews(thread),
-        working: reading?.turn === "agent" && reading.record.state === "running",
-        ...(label ? { label } : {}),
-      };
-    });
-  return { keys, placeOf, drafts, marks };
-}
+  const marks = keys.map((key)           => {
+    const thread = drafts.has(key) ? null : threadNamed(key, state);
+    if (!thread) return DRAFT_MARK;
+    const reading = threadTurn(thread);
+    const label = threadName(thread);
+    return {
+      mark: thread.resolved ? "settled" : reading?.turn === "user" ? "user" : "thread",
+      unread: isNews(thread),
+      working: reading?.turn === "agent" && reading.record.state === "running",
+      ...(label ? { label } : {}),
+    };
+  });
+  return { keys, state, placeOf, drafts, marks };
+}).pipe(Atom.keepAlive);
+const walkStops = (get           = readAtom)        => get(threadWalkStopsAtom);
 
 // The stop the walk stands on. A thread's is the one the origin's current location is
 // in, wherever it is drawn; its target, with the thread's card beside it, is at the
 // thread, not on it (records/current-target.js, `walkOrigin`). A comment's is the one whose
 // box the user stands on (records/draft-editors.js, `standsOnDraft`), as the walk's arrival leaves
 // them; in its editor, a walk key is a letter of the comment.
-function currentStop({ keys, drafts }       , origin                   ) {
-  for (const context of drafts.keys()) if (standsOnDraft(context)) return context;
+function currentStop(
+  { keys, drafts, state }       ,
+  origin                   ,
+  get           = readAtom,
+) {
+  for (const context of drafts.keys()) if (standsOnDraft(context, get)) return context;
   if (origin?.kind !== "current-location") return null;
-  const id = origin.thread;
-  return id != null && keys.includes(id) ? id : null;
+  const key = origin.thread ? threadNamed(origin.thread, state)?.key : null;
+  return key != null && keys.includes(key) ? key : null;
 }
 
 // What a position names its list: by its stops' noun where they are all of one kind,
@@ -274,12 +272,21 @@ function stepThread(
   const target = targetIndex !== undefined ? keys[targetIndex] : undefined;
   if (targetIndex !== undefined && target === undefined) return;
   const { noun, qualifier } = listNames(stops);
-  const position = ()                      => {
-    const now = walkStops();
-    const at = listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
-      qualifier,
-    });
-    return at && { ...at, marks: now.marks() };
+  const position = (get          )                      => {
+    const now = walkStops(get);
+    if (!now.keys.length) return null;
+    const names = listNames(now);
+    const current = currentStop(now, currentLocationOrigin(get), get);
+    const index = current ? now.keys.indexOf(current) : -1;
+    return {
+      target: current,
+      position: index + 1,
+      total: now.keys.length,
+      noun: names.noun,
+      qualifier: names.qualifier,
+      marks: now.marks,
+      has: (key) => now.keys.includes(key          ),
+    };
   };
   return stepWalk({
     walk: "thread",
@@ -295,7 +302,8 @@ function stepThread(
         settled.kind !== "enter" &&
         (settled.thread ??
           destinations.threadAtCurrentLocation(readAtom, settled.node));
-      const atTarget = targetId && keys.includes(targetId) ? targetId : null;
+      const targetKey = targetId ? threadNamed(targetId, stops.state)?.key : null;
+      const atTarget = targetKey && keys.includes(targetKey) ? targetKey : null;
       const next = current
         ? keys[ListNavigation.step(keys.indexOf(current), keys.length - 1, dir)]
         : stepFrom(keys, settled, dir, placeOf, atTarget);

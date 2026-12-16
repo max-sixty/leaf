@@ -35,7 +35,7 @@ import {
 
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import {
   Atom,
@@ -62,7 +62,6 @@ import { Notifications } from "../transport/notifications.js";
 import {
   beginWalk,
   CLICKABLE_PIPS_AT_MOST,
-  walkPosition,
 
 
 } from "../records/walk-position.js";
@@ -87,9 +86,8 @@ const currentChange = (list                   , origin = currentLocationOrigin()
 // "Change 1 of 5 since v2", or "5 changes since v2" at rest (`position: 0`, `at: -1`)
 // before the first `h` step. The changes are the comparison's (`about`), which the
 // panel's field says while it stands, "5 changes since v2" (field-controller.ts,
-// `standing`), so the field says the walk's place alone. Using the active base as
-// `target` keeps the walk standing across Comparison mode until the mode closes or
-// switches base.
+// `standing`), so the field says the walk's place alone. Passing `atRest: true` keeps
+// the walk standing across Comparison mode until the mode closes.
 const changeQualifier = () => {
   const base = readAtom(comparisonBaseAtom);
   return base ? `since ${base.name}` : "";
@@ -105,19 +103,20 @@ const changeMarks = (list                   )                         =>
           : addressableLabel(change.blocks[0]) || "Changed block",
       }))
     : undefined;
-const position = ()                      => {
-  const base = readAtom(comparisonBaseAtom);
+const position = (get          )                      => {
+  const base = get(comparisonBaseAtom);
   if (!base) return null;
-  const list = comparisonChanges(readAtom);
+  const list = comparisonChanges(get);
   if (!list.length) return null;
-  const current = currentChange(list);
+  const current = currentChange(list, currentLocationOrigin(get));
   const index = current
     ? list.findIndex((change) => landing(change) === landing(current))
     : -1;
   return {
-    target: base,
+    target: current ? landing(current) : null,
     position: index + 1,
     total: list.length,
+    noun: "Change",
     qualifier: `since ${base.name}`,
     marks: changeMarks(list),
   };
@@ -171,6 +170,7 @@ function step(dir      , targetIndex         ) {
       qualifier: changeQualifier(),
       press: NEXT_CHANGE,
       jump: jumpToChange,
+      atRest: true,
     },
   });
 }
@@ -215,17 +215,24 @@ const comparisonKeys = Atom.make((get)                      => {
 export const changeWalkLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    let started                                       = null;
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         registry.subscribe(
           comparisonChangesAtom,
           (changes) => {
             const base = registry.get(comparisonBaseAtom);
-            if (changes.length && base && walkPosition()?.target !== base) {
-              beginWalk("change", "Change", position, {
+            if (!changes.length || !base) {
+              started = null;
+              return;
+            }
+            if (started !== base) {
+              started = base;
+              beginWalk("change", position, {
                 about: "comparison",
                 press: NEXT_CHANGE,
                 jump: jumpToChange,
+                atRest: true,
               });
             }
           },

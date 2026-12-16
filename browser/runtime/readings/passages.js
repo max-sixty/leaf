@@ -199,9 +199,11 @@ import {
   linesFrom,
   neighbourhood,
   readSegments,
+  shownApart,
   spacedFrom,
   spanOf,
 } from "./segment-text.js";
+import { inlineFromSegments, inlineFromSource,             } from "../lib/inline.js";
 import {
   createQuoteIndex,
   eachPlace,
@@ -1260,7 +1262,22 @@ const saying = (el      , options             ) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
 };
+/** Recover echoed `Inline` markup from `segments` produced by `textNodesUnder` (or
+ *  resolved passage anchors), sharing `quoteFrom`'s spacing and shadow-tree climbs. */
+export const inlineOfSegments = (
+  segments                       ,
+  root              = null,
+)         =>
+  inlineFromSegments(segments, {
+    root,
+    spaced: shownApart,
+    parentOf: readingParent,
+  });
+
 export const says = (el      , options              = {}) => saying(el, options);
+/** What an element says, preserving safe inline markup (`lib/inline.js`). */
+export const saysInline = (el      , options              = {})         =>
+  inlineOfSegments(textNodesUnder(el, "says", null, options.format, options), el);
 /** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
  * it follows the words the page draws there and the settlements, which take words off
  * the page (`followWords`). */
@@ -1285,6 +1302,21 @@ export function excerpt(
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return {
     text: options.format === "lines" ? linesFrom(segments) : quoteFrom(segments),
+    cut: segments.at(-1)?.cut === true,
+  };
+}
+/** Bounded prose excerpt of `el`, preserving safe inline markup (`lib/inline.js`). */
+export function excerptInlineOf(
+  el      ,
+  options
+
+
+
+   ,
+)                                   {
+  const segments = textNodesUnder(el, "says", null, "prose", options);
+  return {
+    inline: inlineOfSegments(segments, el),
     cut: segments.at(-1)?.cut === true,
   };
 }
@@ -1416,6 +1448,22 @@ export const named = (get          , el                      ) => {
   if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));
   followWords(get, el);
   return quoteFrom(textNodesUnder(el, "named"));
+};
+/** The words that name `el`, preserving safe inline markup (`lib/inline.js`). */
+export const namedInline = (get          , el                      )         => {
+  if (!("nodeType" in el)) {
+    const settled = settlementsWith(get);
+    return inlineFromSource(el, {
+      named: true,
+      isBlock: (node) => !phrasing(node                 ),
+      retiredFor: (node) => {
+        const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
+        return own && own.tag === node.tag ? own.retires : null;
+      },
+    });
+  }
+  followWords(get, el);
+  return inlineOfSegments(textNodesUnder(el, "named"), el);
 };
 
 // The page's reading is a function of its document and the user's settlements, so those
@@ -2556,6 +2604,14 @@ export const elementReading = (
 ) => {
   followWords(get, element);
   return quoteFrom(textNodesUnder(element, reading));
+};
+export const elementInlineReading = (
+  get          ,
+  element         ,
+  reading          = "says",
+)         => {
+  followWords(get, element);
+  return inlineOfSegments(textNodesUnder(element, reading), element);
 };
 // The walk itself, over the page's words under `root`, by the page's rules for any root
 // the page reading reaches (`walk`, `frame`): each word's segment, with its cell chain and

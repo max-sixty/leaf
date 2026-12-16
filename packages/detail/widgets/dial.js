@@ -62,8 +62,8 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { drawInline, inlineFromSource,             } from "/runtime/lib/inline.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { labelWords } from "/runtime/lib/words.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 
@@ -272,6 +272,8 @@ const sourceEnters = (node               )          =>
     "group" &&
   !isSourceLine(node);
 
+const isSourceBlock = (node               ) => !phrasing(node);
+
 const outermostSourceHeadingNames = (blocks                          )           => {
   const names           = [];
   let top = 7;
@@ -280,8 +282,11 @@ const outermostSourceHeadingNames = (blocks                          )          
       const r = Number(node.tag[1]);
       if (r <= top) {
         top = r;
-        const text = labelWords(sourceText(node));
-        if (text) names.push(text);
+        const inline = inlineFromSource(node, {
+          named: true,
+          isBlock: isSourceBlock,
+        });
+        if (inline) names.push(inline);
       }
       return;
     }
@@ -814,7 +819,10 @@ const drawGapMarker = (
         {
           key: `gap:${run.token}`,
           action: "more",
-          detail: [...listed, rest > 0 && `and ${rest} more`],
+          detail: [
+            ...listed.map((item) => drawInline(h, item)),
+            rest > 0 && `and ${rest} more`,
+          ],
         },
         (press) => press.on("click", () => Message.GapPressed({ gap: run.token })),
       ),

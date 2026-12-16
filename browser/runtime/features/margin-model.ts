@@ -43,6 +43,7 @@ import type {
 } from "../base/contribution-model.js";
 import type { Workflow } from "../../types/domain.js";
 import type { Words } from "../base/voice.js";
+import type { Inline } from "../lib/inline.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 
 export type Offer = ContributionModel;
@@ -117,6 +118,7 @@ export type MarginGroup<O extends Offer = Offer> = {
   key: string;
   targetId: string;
   title: string;
+  titleInline?: Inline;
   offers: readonly O[];
   items: readonly AnnotationItem[];
   workflowReceipt?: Workflow | null;

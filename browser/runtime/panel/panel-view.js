@@ -59,6 +59,7 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
+import { InlineSchema } from "../lib/inline.js";
 import { contents, noop, Press, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -137,7 +138,7 @@ const JoinedNoticeProps = Schema.Struct({
 
 const ThreadHeadingWords = Schema.Struct({
   pending: Schema.Boolean,
-  name: Schema.String,
+  name: InlineSchema,
   titled: Schema.Boolean,
 });
 

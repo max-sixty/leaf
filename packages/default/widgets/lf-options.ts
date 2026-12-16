@@ -67,6 +67,13 @@ import {
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
+import {
+  inlineFromHtml,
+  inlineFromSource,
+  inlineText,
+  prependInline,
+  type Inline,
+} from "/runtime/lib/inline.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { Choice } from "./choice-schema.js";
@@ -165,12 +172,53 @@ function choiceDescription(option: SourceElement | undefined): string {
 const optionValue = (option: SourceElement): string =>
   option.attrs.value || option.attrs.id || "";
 
-type GroupRef = Readonly<{ target: string; text: string }>;
+const isBlockNode = (node: SourceElement) => !phrasing(node);
+
+const NAMING_HEADING_TAGS = new Set([
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "caption",
+  "figcaption",
+  "summary",
+]);
+
+function namingInlineOf(block: SourceElement, plain: string): Inline {
+  const tryNode = (node: SourceElement | undefined): Inline | null => {
+    if (!node) return null;
+    const inline = inlineFromSource(node, { named: true, isBlock: isBlockNode });
+    return inlineText(inline) === plain ? inline : null;
+  };
+  if (NAMING_HEADING_TAGS.has(block.tag)) return tryNode(block) ?? plain;
+  for (const child of block.children) {
+    if (typeof child === "string") {
+      if (child.trim()) break;
+      continue;
+    }
+    if (NAMING_HEADING_TAGS.has(child.tag)) return tryNode(child) ?? plain;
+    if (child.tag === "hgroup") {
+      const heading = child.children.find(
+        (c): c is SourceElement =>
+          typeof c !== "string" && NAMING_HEADING_TAGS.has(c.tag),
+      );
+      return tryNode(heading) ?? plain;
+    }
+    if (block.tag === "figure" || block.tag === "table" || block.tag === "details")
+      continue;
+    break;
+  }
+  return tryNode(block) ?? plain;
+}
+
+type GroupRef = Readonly<{ target: string; text: Inline }>;
 type GroupFacts = Readonly<{
   asking: boolean;
   changes: number;
   refs: Readonly<Record<string, GroupRef>>;
-  labels: Readonly<Record<string, string>>;
+  labels: Readonly<Record<string, Inline>>;
 }>;
 
 // Narrow boolean projection of whether the page currently asks this group's question, so
@@ -201,16 +249,28 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
     for (const target of key.targets) {
       if (!target || refs[target]) continue;
       const block = sourceById(get, target) as SourceElement | undefined;
+      const plain = nameOf(get, block);
+      const label: Inline =
+        plain && block
+          ? namingInlineOf(block, plain)
+          : plain || addressableWord(block) || target;
       refs[target] = {
         target,
-        text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
+        text: prependInline("§ ", label),
       };
     }
-    const labels: Record<string, string> = {};
+    const labels: Record<string, Inline> = {};
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
+        if (id && !option.attrs.label?.trim()) {
+          const plain = named(get, option);
+          const inline = inlineFromSource(option, {
+            named: true,
+            isBlock: isBlockNode,
+          });
+          labels[id] = inlineText(inline) === plain ? inline : plain;
+        }
       }
     }
     return { asking, changes, refs, labels };
@@ -295,6 +355,7 @@ const factsKeyFor = (props: OptionsProps): FactsKey => {
 type OptionEntry = Readonly<{
   id: string;
   label: string;
+  labelInline: Inline;
   name: string;
   value: string;
   recommended: boolean;
@@ -309,11 +370,13 @@ const allOptions = (
   const { authored } = groupConfig(props);
   const authoredEntries: OptionEntry[] = authored.map((option) => {
     const id = option.attrs.id ?? "";
-    const text = option.attrs.label?.trim() || facts.labels[id] || "";
+    const labelInline: Inline = option.attrs.label?.trim() || facts.labels[id] || "";
+    const text = inlineText(labelInline);
     const target = option.attrs.for;
     return {
       id,
       label: text,
+      labelInline,
       name: text || id,
       value: optionValue(option),
       recommended: Object.hasOwn(option.attrs, "recommended"),
@@ -324,10 +387,12 @@ const allOptions = (
   const addedEntries: OptionEntry[] = additions(props.state)
     .filter(({ id }) => !authoredEntries.some((o) => o.id === id))
     .map(({ id, text }) => {
+      const labelInline = inlineFromHtml(addedWordsHtml(text));
       const words = addedWords(text);
       return {
         id,
         label: words,
+        labelInline: labelInline || words,
         name: words || id,
         value: id,
         recommended: false,
@@ -763,7 +828,7 @@ export const Options = Html.component({
                     controls: options.map((option) => option.id),
                     names: options
                       .filter((option) => picked.has(option.id))
-                      .map((option) => option.label)
+                      .map((option) => option.labelInline)
                       .filter(Boolean),
                     changes,
                     toggled: OptionsMessage.ToggledSettled(),

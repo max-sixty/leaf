@@ -42,6 +42,7 @@ import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
+import { drawInline, InlineSchema } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -109,7 +110,7 @@ const PlanCardProps = Schema.Struct({
 
 
 const LatestResult = Schema.Struct({
-  title: Schema.String,
+  title: InlineSchema,
   outcome: VoiceWord,
   detail: Schema.NullOr(Schema.String),
   ended: Schema.NullOr(AgeProps),
@@ -133,12 +134,12 @@ const WorkSummaryProps = Schema.Struct({
 const ItemHeadingProps = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("text"),
-    text: Schema.String,
+    text: InlineSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal("thread"),
     pending: Schema.Boolean,
-    name: Schema.String,
+    name: InlineSchema,
   }),
 ]);
 
@@ -202,7 +203,7 @@ const LineEndProps = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("where"),
-    text: Schema.String,
+    text: InlineSchema,
   }),
 ]);
 
@@ -215,11 +216,11 @@ const QueueItemProps = Schema.Struct({
   opened: Schema.Boolean,
   obligationId: Schema.NullOr(Schema.String),
   walked: Schema.Boolean,
-  where: Schema.String,
+  where: InlineSchema,
   kind: Schema.String,
   heading: ItemHeadingProps,
   name: ItemHeadingProps,
-  title: Schema.String,
+  title: InlineSchema,
   prompt: Schema.String,
   message: Schema.NullOr(MessageOutletProps),
   carried: Schema.Array(CarriedItemProps),
@@ -237,7 +238,7 @@ const QueueItemProps = Schema.Struct({
 
 const QueueGroupProps = Schema.Struct({
   key: Schema.String,
-  title: Schema.String,
+  title: InlineSchema,
   items: Schema.Array(Schema.Union([QueueItemProps, PlanCardProps])),
   count: Schema.Union([Schema.Number, Schema.String]),
   folds: Schema.Boolean,
@@ -283,7 +284,7 @@ const headingNodes =      (
   heading                  ,
 )                            =>
   heading.kind === "text"
-    ? [heading.text]
+    ? [drawInline(h, heading.text)]
     : threadHeadingNodes(h, {
         pending: heading.pending,
         name: heading.name,
@@ -377,7 +378,7 @@ const latestView =      (h             , result                          ) =>
           voicedNodes(h, result.outcome),
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
-      h.div.class("lf-fp-result-title").children(result.title),
+      h.div.class("lf-fp-result-title").children(drawInline(h, result.title)),
       result.detail ? h.div.class("lf-fp-result-detail").children(result.detail) : null,
     );
 
@@ -735,7 +736,9 @@ const queueItemView =      (
           .class("lf-fp-on-head")
           .children(
             first,
-            item.where ? h.span.class("lf-fp-on-place").children(item.where) : null,
+            item.where
+              ? h.span.class("lf-fp-on-place").children(drawInline(h, item.where))
+              : null,
             show,
           ),
         rest,
@@ -761,7 +764,7 @@ const queueItemView =      (
             item.end.age ? [" ", PanelAge(h, item.end.age)] : [],
           )
       : item.end.kind === "where"
-        ? h.span.class("lf-fp-value").children(item.end.text)
+        ? h.span.class("lf-fp-value").children(drawInline(h, item.end.text))
         : null;
   const carded =
     item.opened &&

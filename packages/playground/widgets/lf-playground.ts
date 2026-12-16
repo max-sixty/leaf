@@ -76,7 +76,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { drawInline, inlineFromElement, InlineSchema } from "/runtime/lib/inline.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -648,7 +648,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number, railAbove: Schema.Boolean },
-  TipOpened: { name: Schema.String, value: Schema.String, words: Schema.String },
+  TipOpened: { name: Schema.String, value: Schema.String, words: InlineSchema },
   TipLeft: {},
   RestoreSampleFocus: {},
   SettledSetup: {},
@@ -716,7 +716,7 @@ const SampleHostScope = Html.component({
 const Tip = Schema.Struct({
   name: Schema.String,
   value: Schema.String,
-  words: Schema.String,
+  words: InlineSchema,
 });
 type Tip = typeof Tip.Type;
 
@@ -1101,7 +1101,7 @@ const TIPPED =
 
 const tipOf = (label: Element): Tip => {
   const radio = label.querySelector<HTMLInputElement>(":scope > input")!;
-  const words = labelWords(label.querySelector(":scope > small")!.textContent);
+  const words = inlineFromElement(label.querySelector(":scope > small")!);
   return { name: radio.name, value: radio.value, words };
 };
 const radioSelector = ({ name, value }: Tip) =>
@@ -2316,7 +2316,7 @@ export const Playground = Html.component({
                     at: `${tipHost} > aside label:has(> ${tipSel}), ${tipHost} > form[method="dialog" i] label:has(> ${tipSel}), ${tipHost} > .lf-playground-rail > aside label:has(> ${tipSel})`,
                     side: "bottom",
                     hoverable: true,
-                    detail: [model.tip.words],
+                    detail: [drawInline(h, model.tip.words)],
                     dismissed: Message.TipLeft(),
                   })
                 : null;

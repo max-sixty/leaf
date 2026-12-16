@@ -52,8 +52,15 @@ import {
 import type { View } from "effect/ui";
 import type { PreviewCardTriggerElement } from "effect/ui/kit";
 import { contents, listenEvents } from "./effect-helpers.js";
+import {
+  drawInline,
+  inlineFromElement,
+  InlineSchema,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "./inline.js";
 import { keeps } from "./keeps.js";
-import { labelWords } from "./words.js";
 
 // The presses that reach a control, each the chips of its steps, as `g` then `t`.
 const Keys = Schema.Array(Schema.Array(Schema.String));
@@ -81,19 +88,23 @@ const cuts = (box: Element) => {
     (webkitLineClamp !== "none" && box.scrollHeight > box.clientHeight)
   );
 };
-/** The words `node` ends in an ellipsis, whole, or "" where it shows all it says. */
-const cutWords = (node: Element) =>
-  [node, ...node.querySelectorAll("*")]
-    .filter(cuts)
-    .map((box) =>
-      labelWords([...box.childNodes].map((part) => part.textContent).join(" ")),
-    )
-    .join(" ");
+/** The inline markup `node` ends in an ellipsis, whole, or `""` where it shows all it
+ *  says. Preserves inline formatting (such as `<code>` and math) inside truncated rows
+ *  for HTML tooltips while `titleWhereCut` reads `inlineText` for native `title`. */
+const cutInline = (node: Element): Inline =>
+  joinInline(
+    [node, ...node.querySelectorAll("*")].filter(cuts).map((box) =>
+      inlineFromElement(box, {
+        skip: (el) => el.classList.contains("lf-quiet"),
+      }),
+    ),
+    " ",
+  );
 /** Has `node` say the words it cuts as its `title` while the pointer is on it. */
 export const titleWhereCut = (node: Element, signal?: AbortSignal) =>
   node.addEventListener(
     "pointerenter",
-    () => keeps(node, "title", cutWords(node) || null),
+    () => keeps(node, "title", inlineText(cutInline(node)) || null),
     { passive: true, ...(signal && { signal }) },
   );
 /** `titleWhereCut` for a line a view draws. */
@@ -323,7 +334,7 @@ const Control = Renderer.ref<any>("Tooltip.control");
 const ControlTooltipMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
-  Read: { keys: Keys, cut: Schema.String },
+  Read: { keys: Keys, cut: InlineSchema },
 });
 
 /** Asks the page whether the tooltip may open, and opens it in the answer, so one refused
@@ -334,7 +345,7 @@ const ReadControl = Command.make("Tooltip.readControl", {}, () =>
     const control = Option.getOrNull(yield* refs.lookup(Control));
     if (!control) return Component.noop;
     const reading = yield* Effect.serviceOption(TooltipReading);
-    const cut = cutWords(control);
+    const cut = cutInline(control);
     if (Option.isNone(reading)) return ControlTooltipMessage.Read({ keys: [], cut });
     const opens = yield* Effect.promise(() => reading.value.opens(control));
     return opens
@@ -373,7 +384,7 @@ const ControlTooltipProps = Schema.Struct({
 // The keys the opened tooltip shows and the words its control cuts, or null while it is
 // closed.
 const ControlTooltipModel = Schema.Struct({
-  shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: Schema.String })),
+  shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: InlineSchema })),
 });
 // Whether the tooltip stands: opened, held open by the kit (not `disabled`), and with
 // something to say now. One whose view's words go while it is open, as a grip's do while
@@ -484,7 +495,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
           [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
-      const name = words.name || tip.cut;
+      const name = words.name || drawInline(h, tip.cut);
       return contents(h, [
         tip.trigger(control),
         tip.open

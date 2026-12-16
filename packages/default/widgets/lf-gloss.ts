@@ -38,12 +38,17 @@ import {
   drawSource,
   type SourceElement,
   type SourceNode,
-  sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { aimedAt } from "/runtime/widget-api.js";
+import { aimedAt, phrasing } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import {
+  drawInline,
+  inlineFromSource,
+  inlineText,
+  type Inline,
+} from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -64,20 +69,24 @@ const drawsHiddenTopLayer = firefox !== null && Number(firefox[1]) < 163;
 const isCardNode = (node: SourceNode): node is SourceElement =>
   typeof node !== "string" && Object.hasOwn(node.attrs, "popover");
 
-const collapseWords = (text: string) => text.replace(/\s+/g, " ").trim();
+const isBlockNode = (node: SourceElement) => !phrasing(node);
 
 function parseGloss(children: readonly SourceNode[] | undefined) {
   const list = children ?? [];
   const card = list.find(isCardNode) ?? null;
-  if (!card) return { card: null, phrase: "", words: null as string | null };
-  const phrase = collapseWords(
-    list
-      .filter((node) => node !== card)
-      .map(sourceText)
-      .join(""),
+  if (!card)
+    return {
+      card: null,
+      phrase: "",
+      phraseInline: "" as Inline,
+      words: null as Inline | null,
+    };
+  const phraseInline = inlineFromSource(
+    list.filter((node) => node !== card),
+    { isBlock: isBlockNode },
   );
-  const words = collapseWords(sourceText(card));
-  return { card, phrase, words };
+  const words = inlineFromSource(card, { isBlock: isBlockNode });
+  return { card, phrase: inlineText(phraseInline), phraseInline, words };
 }
 
 // The author's popover card, drawn in the gloss's own `<lf-gloss>`.
@@ -220,7 +229,7 @@ export const Gloss = Html.component({
   },
   view: (h, { open, away }) => {
     const children = h.props.children ?? [];
-    const { card, phrase, words } = parseGloss(children);
+    const { card, phrase, phraseInline, words } = parseGloss(children);
     const cardId = card?.attrs.id ?? `lf-gloss${h.id("card")}`;
     const rendered = children.map((node) => {
       if (node === card) {
@@ -255,7 +264,12 @@ export const Gloss = Html.component({
             // Nothing more to say while its card stands open.
             open
               ? { key: "mark" }
-              : { key: "mark", forParent: true, name: phrase, detail: [words] },
+              : {
+                  key: "mark",
+                  forParent: true,
+                  name: drawInline(h, phraseInline),
+                  detail: [drawInline(h, words)],
+                },
           ),
           rendered,
         ),

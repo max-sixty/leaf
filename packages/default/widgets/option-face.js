@@ -13,6 +13,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { drawInline, InlineSchema,             } from "/runtime/lib/inline.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
 
 // The title of the keys a mark and its group answer.
@@ -33,7 +34,7 @@ export const Face = Schema.Struct({
   word: Schema.String,
   name: Schema.String,
   available: Schema.Boolean,
-  ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: Schema.String })),
+  ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: InlineSchema })),
   form: Schema.Literals(["card", "row"]),
   settled: Schema.Boolean,
 });
@@ -208,7 +209,7 @@ const Reference =      (
       .attr("part", "ref")
       .attr("href", `#${target}`),
     `${option}:${target}`,
-  ).children(text);
+  ).children(drawInline(h, text));
 
 const optionChrome =      (
   h             ,

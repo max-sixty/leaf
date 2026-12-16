@@ -135,7 +135,8 @@ import {
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { addressableLabelWith } from "../readings/addressable-names.js";
+import { addressableInlineWith } from "../readings/addressable-names.js";
+import type { Inline } from "../lib/inline.js";
 import { preference } from "../state/storage.js";
 import {
   obligationPlaceNames,
@@ -147,7 +148,7 @@ import {
   listWalkPosition,
   type StopMark,
 } from "../records/walk-position.js";
-import { queueTitleWith } from "./queue-title.js";
+import { queueTitleInlineWith } from "./queue-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
@@ -403,9 +404,9 @@ export function createQueueWalk({
     get(chosenGrouping) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
-  const placeWith = (get: AtomRead, item: QueueItem) => {
+  const placeWith = (get: AtomRead, item: QueueItem): Inline => {
     const { heading } = seatsWith(get)(item);
-    return heading ? addressableLabelWith(get, heading) : "";
+    return heading ? addressableInlineWith(get, heading) : "";
   };
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
@@ -451,13 +452,13 @@ export function createQueueWalk({
     const basis = inWalkOrder([...keyed.values()], seatOf);
     type Group = {
       key: string;
-      title: string;
+      title: Inline;
       order: number;
       named: string[] | null;
       held: { rank: number; items: QueueItem[] }[];
     };
     const groups = new Map<string, Group>();
-    function group(key: string, title: string, named: string[] | null = null) {
+    function group(key: string, title: Inline, named: string[] | null = null) {
       const previous = groups.get(key);
       if (previous) return previous;
       const created: Group = { key, title, order: groups.size, named, held: [] };
@@ -480,7 +481,7 @@ export function createQueueWalk({
       const { heading } = seatOf(item);
       return group(
         placeRuns.get(item.id)!,
-        heading ? addressableLabelWith(get, heading) : "The whole page",
+        heading ? addressableInlineWith(get, heading) : "The whole page",
       );
     };
     // By place, a group is a run of items standing under one heading in page order, so
@@ -542,7 +543,7 @@ export function createQueueWalk({
   // that asking which holds a place costs the place's depth (`placeStop`).
   function stopsAmong(get: AtomRead, items: readonly QueueItem[]): Stops {
     const list: PlacedStop[] = [];
-    const labels: string[] = [];
+    const labels: Inline[] = [];
     const listed = new Set();
     const inventory = get(obligationsAtom);
     for (const item of items) {
@@ -557,7 +558,7 @@ export function createQueueWalk({
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
-      labels.push(queueTitleWith(get, item.obligation));
+      labels.push(queueTitleInlineWith(get, item.obligation));
     }
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],

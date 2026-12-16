@@ -118,8 +118,10 @@ import { leafSays } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import type { SettlementProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
-import { addressableLabelWith } from "../../readings/addressable-names.js";
+import { addressableInlineWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
+import { inlineOfSegments } from "../../readings/passages.js";
+import { joinInline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
@@ -211,9 +213,14 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
       : changed
         ? leafSays("Changed")
         : null;
+  const quoteInline =
+    !moved && words && placement?.kind === "passage"
+      ? inlineOfSegments(placement.segments, placement.place) || words
+      : words;
   return Object.freeze({
     place,
     words,
+    quoteInline,
     detached,
     status,
     // Whether the page leaves what the thread is about unmarked where the thread
@@ -228,10 +235,12 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     localReading: Boolean(words) && (placement?.kind !== "passage" || moved),
     trail:
       !detached && placement?.place
-        ? partTrail(get, placement.place)
-            .map((part) => addressableLabelWith(get, part))
-            .filter(Boolean)
-            .join(" › ") || get(authoredTitleAtom)
+        ? joinInline(
+            partTrail(get, placement.place).map((part) =>
+              addressableInlineWith(get, part),
+            ),
+            " › ",
+          ) || get(authoredTitleAtom)
         : "",
   });
 }

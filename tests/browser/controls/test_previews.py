@@ -27,7 +27,7 @@ from render_harness import (
     told,
 )
 
-from browser.threads import open_panel_thread
+from browser.threads import open_panel_thread, thread_row
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
 
@@ -896,3 +896,158 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
         }"""
     )
     assert named == "Changed heading"
+
+
+@pytest.mark.parametrize("theme", ["reading", "ui"])
+def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
+    browser, serve, theme
+):
+    """Echoed inline markup (`<code>`, emphasis) in the image viewer, link previews,
+    contents outline, gloss tooltips, settled options, and Threads renders through
+    `.lf-inline` with the same inline-code face as the authored page in every theme."""
+    body = f"""
+      <h1>Inline markup audit</h1>
+      <lf-toc id="toc" open></lf-toc>
+      <section id="sec-render">
+        <h2>What <code>page check --render</code> shows</h2>
+        <figure id="fig-render">
+          <img id="img-render" src="{IMAGE_PATH}" alt="Render output">
+          <figcaption>1280×720 (what <code>page check --render</code> shows — fits)</figcaption>
+        </figure>
+        <p>
+          Jump to <a id="to-fig" href="#fig-render">the figure</a> or read
+          <lf-gloss id="gloss-render"><code>--render</code><span popover>Runs <code>page check --render</code> in Chromium.</span></lf-gloss>.
+        </p>
+        <lf-options id="opt-render" settled>
+          <lf-option id="opt-a" selected>Use <code>page check --render</code></lf-option>
+          <lf-option id="opt-b">Skip render</lf-option>
+        </lf-options>
+      </section>
+    """
+    url = serve(
+        leaf_page("Inline markup", body),
+        media={IMAGE_PATH: IMAGE},
+        packages=["default", theme],
+        reading=(theme == "reading"),
+    )
+    thread_id = panel_comment(
+        serve.page_dir,
+        "Why does `page check --render` differ?",
+        {"section": "fig-render"},
+    )
+    passage_thread_id = panel_comment(
+        serve.page_dir,
+        "Quoted inline code",
+        {
+            "section": "fig-render",
+            "quote": "what page check --render shows",
+        },
+    )
+    page = open_page(browser, url)
+
+    style_of = """(selector) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return {
+        text: el.textContent,
+        fontFamily: cs.fontFamily,
+        backgroundColor: cs.backgroundColor,
+        paddingTop: cs.paddingTop,
+        paddingLeft: cs.paddingLeft,
+        borderTopLeftRadius: cs.borderTopLeftRadius,
+      };
+    }"""
+
+    authored = page.evaluate(style_of, "#fig-render figcaption code")
+    assert authored is not None
+    assert authored["text"] == "page check --render"
+    assert "mono" in authored["fontFamily"].lower()
+    if theme == "reading":
+        assert authored["backgroundColor"] != "rgba(0, 0, 0, 0)"
+    else:
+        assert authored["backgroundColor"] == "rgba(0, 0, 0, 0)"
+
+    # 1. Contents outline (`lf-toc`) and settled options row (`lf-options`)
+    expect(page.locator('#toc a[href="#sec-render"] .lf-inline code')).to_have_text(
+        "page check --render"
+    )
+    assert (
+        page.evaluate(style_of, '#toc a[href="#sec-render"] .lf-inline code')
+        == authored
+    )
+
+    expect(page.locator("#opt-render .lf-settled .lf-inline code")).to_have_text(
+        "page check --render"
+    )
+    assert (
+        page.evaluate(style_of, "#opt-render .lf-settled .lf-inline code") == authored
+    )
+
+    # 2. Image lightbox top bar + details popover (`MediaViewer`)
+    page.locator("#img-render").click()
+    viewer = page.get_by_role("dialog", name="Image preview")
+    expect(viewer).to_be_visible()
+    expect(viewer.locator(".lf-media-viewer-caption .lf-inline code")).to_have_text(
+        "page check --render"
+    )
+    assert (
+        page.evaluate(style_of, ".lf-media-viewer-caption .lf-inline code") == authored
+    )
+    viewer.get_by_role("button", name="Image details").click()
+    expect(
+        viewer.locator(".lf-media-viewer-details-caption .lf-inline code")
+    ).to_have_text("page check --render")
+    assert (
+        page.evaluate(style_of, ".lf-media-viewer-details-caption .lf-inline code")
+        == authored
+    )
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+
+    # 3. Link hover preview (`place-preview`)
+    page.locator("#to-fig").hover()
+    expect(page.locator(f"{PREVIEW} .lf-inline code").first).to_have_text(
+        "page check --render"
+    )
+    assert page.evaluate(style_of, f"{PREVIEW} .lf-inline code") == authored
+    put_preview_away(page)
+
+    # 4. Gloss hover tooltip (`lf-gloss`)
+    page.locator("#gloss-render").hover()
+    expect(page.locator(f"{PREVIEW} .lf-preview-detail .lf-inline code")).to_have_text(
+        "page check --render"
+    )
+    assert (
+        page.evaluate(style_of, f"{PREVIEW} .lf-preview-detail .lf-inline code")
+        == authored
+    )
+    put_preview_away(page)
+
+    # 5. Floating panel Threads list + thread quote header & quoted passage
+    row = thread_row(page, thread_id)
+    expect(row.locator(".lf-inline code")).to_have_text("page check --render")
+    assert (
+        page.evaluate(
+            style_of,
+            f'.lf-fp-thread[data-lf-key="{thread_id}"] .lf-inline code',
+        )
+        == authored
+    )
+    open_panel_thread(page, thread_id)
+    expect(
+        page.locator(f"{PANEL_THREAD} .lf-quote-label .lf-inline code")
+    ).to_have_text("page check --render")
+    assert (
+        page.evaluate(style_of, f"{PANEL_THREAD} .lf-quote-label .lf-inline code")
+        == authored
+    )
+    open_panel_thread(page, passage_thread_id)
+    expect(
+        page.locator(f"{PANEL_THREAD} .lf-thread-quote .lf-inline code")
+    ).to_have_text("page check --render")
+    assert (
+        page.evaluate(style_of, f"{PANEL_THREAD} .lf-thread-quote .lf-inline code")
+        == authored
+    )

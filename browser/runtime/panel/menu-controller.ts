@@ -14,7 +14,7 @@ import {
 } from "../features/version-picker.js";
 import { actionName } from "../lib/icon-paths.js";
 import type { readPlace } from "../records/history.js";
-import { threadName } from "../records/thread/messages.js";
+import { threadName, threadNameInline } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { getService } from "../base/document-context.js";
@@ -271,7 +271,7 @@ export function createMenuController({
           kind: "thread" as const,
           key: `thread:${thread.key}`,
           threadKey: thread.key,
-          name: threadName(thread),
+          name: threadNameInline(thread),
         })),
         ...versions.map((entry) => ({
           kind: "version" as const,

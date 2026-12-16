@@ -9,6 +9,12 @@
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
 import type { Html } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "/runtime/lib/controls.js";
+import {
+  drawInline,
+  joinInline,
+  prependInline,
+  type Inline,
+} from "/runtime/lib/inline.js";
 
 export const SettledRow = <Msg>(
   h: Html.H<Msg>,
@@ -20,7 +26,7 @@ export const SettledRow = <Msg>(
     toggled,
   }: {
     open: boolean;
-    names: readonly string[];
+    names: readonly Inline[];
     changes: number;
     controls: readonly string[];
     toggled: Msg;
@@ -37,6 +43,10 @@ export const SettledRow = <Msg>(
       h.span
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
-        .children(names.length ? `Settled: ${names.join(", ")}` : "Settled"),
+        .children(
+          names.length
+            ? drawInline(h, prependInline("Settled: ", joinInline(names, ", ")))
+            : "Settled",
+        ),
       changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,
     );

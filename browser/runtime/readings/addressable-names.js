@@ -35,14 +35,17 @@ import { registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
+  elementInlineReading,
   elementReading,
   followFiling,
   followOwn,
   HEADING,
   named,
+  namedInline,
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
+import { excerptInline, joinInline,             } from "../lib/inline.js";
 import {
   PAGE_OUTPUT_SCOPE,
   sourceLabelsOf,
@@ -126,6 +129,8 @@ const attributeOf = (node          , name        ) =>
   ((drawn(node) ? node.getAttribute(name) : node.attrs[name]) ?? "").trim();
 const wordsOf = (get          , node          ) =>
   drawn(node) ? elementReading(get, node, "named") : named(get, node);
+const inlineOf = (get          , node          )         =>
+  drawn(node) ? elementInlineReading(get, node, "named") : namedInline(get, node);
 // The words a child of a drawn element holds bare, or null where it is an element: a
 // run of text, or the span a widget's view draws one in (readings/authored-tree.js,
 // `drawSource`).
@@ -217,6 +222,8 @@ const declaredName = (node          ) =>
 // them, as a preview reads them as the page draws them, reads the same source.
 const namingWords = (get          , naming                         )         =>
   !naming ? "" : "words" in naming ? naming.words : wordsOf(get, naming.by);
+const namingInline = (get          , naming                         )         =>
+  !naming ? "" : "words" in naming ? naming.words : inlineOf(get, naming.by);
 // What `addressableName` reads, by the rule above: its declared attribute, else its
 // leading title.
 function addressableNaming(get          , node          )                          {
@@ -356,6 +363,30 @@ export function addressableLabelWith(get          , node                        
   // last resort.
   return registeredTag(tagOf(node)) ? "" : excerpt();
 }
+export function addressableInlineWith(
+  get          ,
+  node                             ,
+)         {
+  if (!node) return "";
+  if (drawn(node)) followFiling(get);
+  const own = namingInline(get, ownNamingOf(get, node));
+  if (own) return own;
+  const said = widgetSays(get, node);
+  if (said) return excerptWords(said, LABEL_WORDS);
+  if (drawn(node)) followOwn(get, authoredHolder(node));
+  const excerpt = () =>
+    excerptInline(
+      drawn(node) ? elementInlineReading(get, node) : namedInline(get, node),
+      LABEL_WORDS,
+    );
+  if (saysItself(node)) {
+    const words = excerpt();
+    if (words) return words;
+  }
+  const held = namingInline(get, holderNaming(get, node));
+  if (held) return held;
+  return registeredTag(tagOf(node)) ? "" : excerpt();
+}
 export const addressableLabel = (element                            ) =>
   addressableLabelWith(readAtom, element);
 
@@ -401,5 +432,13 @@ export const sectionLabelWith = (
   [kindWordWith(get, addressable), addressableLabelWith(get, addressable)]
     .filter(Boolean)
     .join(" · ");
+export const sectionInlineWith = (
+  get          ,
+  addressable                             ,
+)         =>
+  joinInline(
+    [kindWordWith(get, addressable), addressableInlineWith(get, addressable)],
+    " · ",
+  );
 export const sectionLabel = (addressable                            ) =>
   sectionLabelWith(readAtom, addressable);

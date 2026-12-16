@@ -304,6 +304,11 @@ DOCUMENT_LAYER_ORDER = f"@layer {', '.join(DOCUMENT_LAYERS)};\n"
 DRAWN_TEXT = ":where(.lf-msg-body, .lf-summary-text, .lf-markdown-body)"
 DRAWN_SCOPE = f"{DRAWN_TEXT}, {DRAWN_TEXT} [data-lf-authored]"
 DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]"
+# Echoed inline phrasing drawn by `drawInline` (`lib/inline.ts`) in chrome, tooltips,
+# and generated widget UI wears the same inline face (`inline-face.css`) as page prose,
+# plus `line-height: 0` on `sub`/`sup` so scripts keep single-line rows from clipping.
+DRAWN_INLINE = ".lf-inline"
+DRAWN_INLINE_SCRIPTS = "sub,\nsup {\n  line-height: 0;\n}\n"
 
 # tinycss2 currently decodes surrogate escapes to lone surrogates. CSS requires
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
@@ -566,7 +571,12 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
         shadow.insert(0, stylesheet(leading, kernel))
     place(theme, "lf-theme", kernel, "styles/markup.css")
     place(theme, "lf-theme", kernel, "base.css")
-    drawn_faces = "".join(
+    inline_face = (
+        stylesheet(source, kernel)
+        if (source := kernel / "styles/components/inline-face.css").is_file()
+        else ""
+    )
+    drawn_faces = inline_face + "".join(
         stylesheet(source, kernel)
         for name in (
             "styles/components/code-face.css",
@@ -585,6 +595,12 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
             f"{drawn_faces}}}\n}}\n}}\n"
         )
+    if inline_face:
+        parts.append(
+            f"@layer lf-base {{\n@layer lf-reading-face {{\n"
+            f"@scope ({DRAWN_INLINE}) {{\n"
+            f"{inline_face}{DRAWN_INLINE_SCRIPTS}}}\n}}\n}}\n"
+        )
     if drawn_controls:
         parts.append(
             f"@layer lf-base {{\n@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
@@ -599,6 +615,12 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
             f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
             f"{drawn_faces}}}\n}}\n}}\n"
+        )
+    if inline_face:
+        shadow.append(
+            f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
+            f"@scope ({DRAWN_INLINE}) {{\n"
+            f"{inline_face}{DRAWN_INLINE_SCRIPTS}}}\n}}\n}}\n"
         )
     if (shadow_controls := kernel / "styles/vendor/page-controls.css").is_file():
         shadow.append(

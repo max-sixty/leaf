@@ -14,6 +14,7 @@ import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";
+import { inlineText } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { paintProxyRing } from "../readings/target-paint.js";
@@ -29,6 +30,7 @@ import {
   messageReading,
   threadHeadingWords,
   threadName,
+  threadNameInline,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep } from "../records/thread/workflow.js";
@@ -56,7 +58,7 @@ import {
   threadByKey,
 } from "./panel-routes.js";
 import type { PanelControlsProps } from "./panel-view.js";
-import { queueTitleWith } from "./queue-title.js";
+import { queueTitleInlineWith } from "./queue-title.js";
 import {
   workStatus,
   workGroups,
@@ -654,17 +656,17 @@ export function createQueueController({
         ? (message.thread.title ??
           (message.thread.root.id === message.reading.id
             ? ""
-            : threadName(message.thread)))
+            : threadNameInline(message.thread)))
         : asking && thread
-          ? threadName(thread)
-          : queueTitleWith(get, item.obligation);
+          ? threadNameInline(thread)
+          : queueTitleInlineWith(get, item.obligation);
     const said = message
       ? ""
       : asking
         ? messageReading(asking, { agent: get(agentAtom), workflows: [] }).body
             .plainText
         : record?.prompt.text;
-    const prompt = said && said.trim() !== title.trim() ? said : "";
+    const prompt = said && said.trim() !== inlineText(title).trim() ? said : "";
     const obligations = also.length ? get(obligationsAtom) : null;
     const carried = also.flatMap((id) => {
       const other = obligations?.byId.get(id);
@@ -681,7 +683,7 @@ export function createQueueController({
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading: ItemHeadingProps =
-      thread && title === threadName(thread)
+      thread && inlineText(title) === threadName(thread)
         ? threadHeadingProp(thread)
         : { kind: "text", text: title };
     const answered = Boolean(record && record.state === "done");
@@ -774,7 +776,7 @@ export function createQueueController({
         ? heading
         : thread
           ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitleWith(get, item.obligation) };
+          : { kind: "text", text: queueTitleInlineWith(get, item.obligation) };
     return {
       key,
       list,
@@ -1029,7 +1031,7 @@ export function createQueueController({
   function latestResult(item: PanelQueueItem, get: AtomRead) {
     const { ended } = itemEnding(item);
     return {
-      title: queueTitleWith(get, item.obligation),
+      title: queueTitleInlineWith(get, item.obligation),
       outcome: itemOutcome(item),
       detail: workResult(get, item),
       ended: ended ? ageProps(ended, get) : null,

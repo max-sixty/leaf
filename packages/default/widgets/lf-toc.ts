@@ -45,6 +45,7 @@ import {
   landingInsets,
   named,
   nameOf,
+  phrasing,
   type readAtom,
   readObligations,
   readPageSource,
@@ -62,6 +63,12 @@ import {
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
+import {
+  drawInline,
+  inlineFromSource,
+  inlineText,
+  type Inline,
+} from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import {
   createSearchCountsFamily,
@@ -82,6 +89,7 @@ type StandingMarks = Marks & { matches: number; activeMatch: boolean };
 type SourceSection = SourceMarkedSection & {
   readonly key: string;
   readonly label: string;
+  readonly inline: Inline;
   readonly href: string | null;
   readonly depth: number;
 };
@@ -89,6 +97,7 @@ type SourceSection = SourceMarkedSection & {
 type Row = Readonly<{
   key: string;
   label: string;
+  inline: Inline;
   href: string | null;
   depth: number;
   marks: Marks;
@@ -237,9 +246,21 @@ export function readSourceOutline(
   const { scope, isViewMember } = locateTocScope(pageNodes, tocId);
   if (!scope) return { scope: null, sections: [] };
 
+  const isBlock = (node: SourceElement) => !phrasing(node);
+  const headingInline = (node: SourceElement): { label: string; inline: Inline } => {
+    const label = named(get, node);
+    if (!label) return { label: "", inline: "" };
+    const inline = inlineFromSource(node, { named: true, isBlock });
+    return { label, inline: inlineText(inline) === label ? inline : label };
+  };
+
   let titleEntry: { heading: SourceElement; path: SourceElement[] } | null = null;
-  const headings: { heading: SourceElement; label: string; path: SourceElement[] }[] =
-    [];
+  const headings: {
+    heading: SourceElement;
+    label: string;
+    inline: Inline;
+    path: SourceElement[];
+  }[] = [];
 
   const stack: SourceElement[] = [scope];
   // A Markdown body (`.lf-markdown-body`) is its widget's data, drawn from words the
@@ -262,8 +283,8 @@ export function readSourceOutline(
         if (child.tag === "h1") {
           if (!titleEntry) titleEntry = { heading: child, path: [...stack] };
         } else if (sourceLevel(child) <= maxLevel) {
-          const label = named(get, child);
-          if (label) headings.push({ heading: child, label, path: [...stack] });
+          const { label, inline } = headingInline(child);
+          if (label) headings.push({ heading: child, label, inline, path: [...stack] });
         }
       } else {
         walk(child);
@@ -276,10 +297,10 @@ export function readSourceOutline(
   if (!headings.length) return { scope, sections: [] };
 
   const title = titleEntry as { heading: SourceElement; path: SourceElement[] } | null;
+  const startHeading = title ? headingInline(title.heading) : null;
   const startLabel =
-    (title && named(get, title.heading)) ||
-    (isViewMember ? nameOf(get, scope) : "") ||
-    "Top";
+    startHeading?.label || (isViewMember ? nameOf(get, scope) : "") || "Top";
+  const startInline: Inline = startHeading?.label ? startHeading.inline : startLabel;
   const startDest = title ? sourceDestinationFor(scope, title.path) : scope;
   const startId = authoredId(startDest);
   const floor = Math.min(...headings.map(({ heading }) => sourceLevel(heading)));
@@ -297,12 +318,13 @@ export function readSourceOutline(
     {
       key: "start",
       label: startLabel,
+      inline: startInline,
       href: startId ? `#${startId}` : null,
       depth: 0,
       heading: title ? title.heading : null,
       destination: startDest,
     },
-    ...headings.map(({ heading, label }, index) => {
+    ...headings.map(({ heading, label, inline }, index) => {
       const destination = destinations[index]!;
       const destId = authoredId(destination);
       const headingId = authoredId(heading);
@@ -317,6 +339,7 @@ export function readSourceOutline(
       return {
         key,
         label,
+        inline,
         href: destId ? `#${destId}` : null,
         depth: Math.min(sourceLevel(heading) - floor, 4),
         heading,
@@ -439,6 +462,7 @@ export const TocOutlineAtom = UiAtom.family(
         rows: sections.map((section, index) => ({
           key: section.key,
           label: section.label,
+          inline: section.inline,
           href: section.href,
           depth: section.depth,
           marks: marks[index] ?? NO_MARKS,
@@ -1257,7 +1281,7 @@ export const Toc = Html.component({
               preventDefault: "always",
             })
           : base
-        ).children(row.label),
+        ).children(drawInline(h, row.inline)),
         // What its marks stand for. The row's words already name the place it opens.
         {
           key: `row:${row.key}`,

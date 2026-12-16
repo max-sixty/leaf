@@ -62,8 +62,8 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { drawInline, inlineFromSource, type Inline } from "/runtime/lib/inline.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { labelWords } from "/runtime/lib/words.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -272,16 +272,21 @@ const sourceEnters = (node: SourceElement): boolean =>
     "group" &&
   !isSourceLine(node);
 
-const outermostSourceHeadingNames = (blocks: readonly SourceElement[]): string[] => {
-  const names: string[] = [];
+const isSourceBlock = (node: SourceElement) => !phrasing(node);
+
+const outermostSourceHeadingNames = (blocks: readonly SourceElement[]): Inline[] => {
+  const names: Inline[] = [];
   let top = 7;
   const visit = (node: SourceElement) => {
     if (SOURCE_RANKED.has(node.tag)) {
       const r = Number(node.tag[1]);
       if (r <= top) {
         top = r;
-        const text = labelWords(sourceText(node));
-        if (text) names.push(text);
+        const inline = inlineFromSource(node, {
+          named: true,
+          isBlock: isSourceBlock,
+        });
+        if (inline) names.push(inline);
       }
       return;
     }
@@ -299,7 +304,7 @@ type SourceFoldRun = Readonly<{
   after: SourceElement | null;
   lastInFirstBox: SourceElement;
   blocks: readonly SourceElement[];
-  previewItems: readonly string[];
+  previewItems: readonly Inline[];
 }>;
 
 const gapPrefixOf = (dialId: string) => `${encodeURIComponent(dialId)}:`;
@@ -814,7 +819,10 @@ const drawGapMarker = (
         {
           key: `gap:${run.token}`,
           action: "more",
-          detail: [...listed, rest > 0 && `and ${rest} more`],
+          detail: [
+            ...listed.map((item) => drawInline(h, item)),
+            rest > 0 && `and ${rest} more`,
+          ],
         },
         (press) => press.on("click", () => Message.GapPressed({ gap: run.token })),
       ),

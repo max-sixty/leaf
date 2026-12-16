@@ -3,10 +3,11 @@
    the name the author's Source gives the obligation or widget it names
    (readings/addressable-names.js), without interpreting events. */
 
-import { addressableLabelWith } from "../readings/addressable-names.js";
+import { inlineText,             } from "../lib/inline.js";
+import { addressableInlineWith } from "../readings/addressable-names.js";
 import { obligationsAtom } from "../records/obligations/place.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { threadName } from "../records/thread/messages.js";
+import { threadNameInline } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 
 
@@ -15,11 +16,11 @@ import { sourceNodeById } from "../state/widget-output.js";
  *  a view reads it through `get`: a widget's is the name its Source gives it, so the
  *  view follows the page's Source, the settlements that take its words off the page
  *  and the widget modules' options, as well as the threads and the obligations. */
-export function queueTitleWith(get          , record                  ) {
+export function queueTitleInlineWith(get          , record                  )         {
   const thread = record.thread
     ? threadNamed(record.thread, get(threadStateAtom))
     : null;
-  const topic = thread ? threadName(thread) : "";
+  const topic = thread ? threadNameInline(thread) : "";
   // An obligation's prompt, which a to-do's title is.
   const title = record.prompt.text;
   if (title) return title;
@@ -45,11 +46,14 @@ export function queueTitleWith(get          , record                  ) {
     const sourceOf = (id                           ) =>
       id ? (sourceNodeById(get, id, scope)                             ) : undefined;
     return (
-      addressableLabelWith(get, held && sourceOf(held.prompt.target)) ||
-      addressableLabelWith(get, sourceOf(widget)) ||
+      addressableInlineWith(get, held && sourceOf(held.prompt.target)) ||
+      addressableInlineWith(get, sourceOf(widget)) ||
       topic ||
       record.id
     );
   }
   return topic || record.id;
 }
+
+export const queueTitleWith = (get          , record                  ) =>
+  inlineText(queueTitleInlineWith(get, record));

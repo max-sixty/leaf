@@ -131,12 +131,14 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
   }
 });
 
-test("figure captions split a leading bold title at a word boundary and keep plain captions muted", () => {
+test("figure captions split a leading bold title at a word boundary, keep plain captions muted, and preserve inline markup", () => {
   const host = document.createElement("div");
   host.innerHTML = `
     <figure><img id="lead-period" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Panel and rail.</strong> On wide screens the panel floats.</figcaption></figure>
     <figure><img id="lead-only" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Only strong</strong></figcaption></figure>
     <figure><img id="lead-midword" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Pre</strong>fix stays plain</figcaption></figure>
+    <figure><img id="inline-code" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption>1280×720 (what <code>page check --render</code> shows — fits)</figcaption></figure>
+    <figure><img id="lead-and-code" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Check <code>--render</code>.</strong> Keeps <em>emphasis</em> too.</figcaption></figure>
     <figure><img id="plain" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption>Plain single sentence.</figcaption></figure>
     <button id="explicit" class="lf-media-open" data-lf-media-url="/media/051bee487bfb5d13.png" data-lf-media-caption="before: the rail">Open</button>
   `;
@@ -160,7 +162,19 @@ test("figure captions split a leading bold title at a word boundary and keep pla
     });
     assert.deepEqual(click("lead-midword"), {
       title: "",
-      detail: "Prefix stays plain",
+      detail: [{ tag: "strong", children: ["Pre"] }, "fix stays plain"],
+    });
+    assert.deepEqual(click("inline-code"), {
+      title: "",
+      detail: [
+        "1280×720 (what ",
+        { tag: "code", children: ["page check --render"] },
+        " shows — fits)",
+      ],
+    });
+    assert.deepEqual(click("lead-and-code"), {
+      title: ["Check ", { tag: "code", children: ["--render"] }, "."],
+      detail: ["Keeps ", { tag: "em", children: ["emphasis"] }, " too."],
     });
     assert.deepEqual(click("plain"), {
       title: "",

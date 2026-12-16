@@ -96,13 +96,21 @@ def context_case(source: dict, address: str) -> dict:
 
 
 def load_case(path: Path) -> dict[str, dict]:
-    """Expand one case YAML (primary plus named variants) under its task name."""
+    """Expand one case YAML under its task name: its primary case when the top
+    level defines a prompt or scenario (or has no variants), plus each named
+    variant."""
     source = yaml.safe_load(path.read_text())
     task = path.parent.name if path.stem == "case" else path.stem
+    variants = source.get("variants") or {}
+    has_primary = (
+        not variants
+        or bool((source.get("vars") or {}).get("prompt"))
+        or bool((source.get("metadata") or {}).get("scenario"))
+    )
     cases = {}
     for address in [
-        task,
-        *(f"{task}/{name}" for name in source.get("variants", {})),
+        *([task] if has_primary else []),
+        *(f"{task}/{name}" for name in variants),
     ]:
         case = context_case(source, address)
         metadata = case.get("metadata", {})

@@ -1752,3 +1752,49 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
         assert woken[-1]["result"] == "Handled."
     finally:
         child.raw.close()
+
+
+def test_control_legibility_captures_real_views_from_live_dom(tmp_path):
+    """Control-legibility captures real rendered Leaf views and live DOM accessible
+    names without an icon table or private `icon-paths` imports."""
+    experiment = Path(__file__).resolve().parents[2] / "evals" / "control-legibility"
+    assert not (experiment / "actions.json").exists()
+    for source in (*experiment.glob("*.py"), *experiment.glob("*.mjs")):
+        assert "icon-paths" not in source.read_text()
+
+    subprocess.run(
+        [sys.executable, str(experiment / "views.py"), "--out", str(tmp_path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tests = json.loads((tmp_path / "tests.json").read_text())
+    reading = [t for t in tests if t["metadata"]["mode"] == "reading"]
+    discovery = [t for t in tests if t["metadata"]["mode"] == "discovery"]
+    assert len(reading) >= 4
+    assert [t["metadata"]["view"] for t in reading] == [
+        t["metadata"]["view"] for t in discovery
+    ]
+
+    png_magic = b"\x89PNG\r\n\x1a\n"
+    for read_test, disc_test in zip(reading, discovery, strict=True):
+        numbered = Path(read_test["vars"]["image"])
+        clean = Path(disc_test["vars"]["image"])
+        assert clean != numbered
+        assert Path(disc_test["metadata"]["numbered_image"]) == numbered
+        for image in (clean, numbered):
+            assert image.is_file() and image.stat().st_size > 1024
+            assert image.read_bytes().startswith(png_magic)
+
+        controls = read_test["metadata"]["controls"]
+        assert controls
+        assert [c["n"] for c in controls] == list(range(1, len(controls) + 1))
+        assert all(c["name"].strip() for c in controls)
+        assert any(not c["has_word_label"] for c in controls)
+
+        valid_ns = {c["n"] for c in controls}
+        tasks = disc_test["metadata"]["tasks"]
+        assert len(tasks) >= 3
+        for task in tasks:
+            assert task["controls"]
+            assert all(c["n"] in valid_ns for c in task["controls"])

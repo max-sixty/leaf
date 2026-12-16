@@ -1,59 +1,80 @@
 # Control legibility
 
-What does each item in a view do, to someone who has only seen it? Leaf's controls
-show a symbol wherever a standard one exists (`browser/AGENTS.md`, "Controls are few
-and quiet"),
-so a reader must tell from the symbol alone what pressing it does. This eval shows a
-model a view with every control numbered, asks what each one does, and has a judge
-compare each reading with what the control does. A control read as another action is
-what it exists to find, as an Undo drawn with Lucide's and VS Code's reply arrow
-could read as Reply beside a message.
+Do Leaf's real controls and UI idioms read as what they do to someone seeing the app for
+the first time? Leaf shows a symbol wherever a standard one exists (`browser/AGENTS.md`,
+"Controls are few and quiet") and uses compact idioms like margin marks, inline choices,
+and a floating leaf bar. This experiment captures real rendered Leaf views in place and
+tests a cold vision reader (given zero Leaf documentation) in two complementary ways on
+every view:
+
+1. **Numbered-control reading in context (`reading`).** Shows the view with
+   collision-free magenta numbers on every visible interactive control and asks what
+   clicking each one appears to do before hovering. The judge checks each reading
+   against the control's live DOM accessible name and flags misreadings, unclear
+   controls, and **same-view collisions** (two distinct controls read as the same
+   action).
+2. **Cold task discovery (`discovery`).** Shows the same view clean and unnumbered and
+   asks concrete lay-user tasks ("Throw away your unsaved edits", "Jump to the passage
+   this comment thread is about", "Open the panel showing items waiting on you"). The
+   judge verifies each click description visually against the aligned numbered capture,
+   catching invisible or non-idiomatic affordances that a numbered sweep misses.
 
 ## Run
 
 ```sh
-pnpm run eval:legibility --repeat 3
+pnpm run eval:legibility -- --repeat 3
 pnpm run eval:view
 ```
 
-The first command captures the views from this working tree into
-`.tmp/control-legibility/` (`views.py`, a `leaf-dev probe` journey), then runs
-Promptfoo over them and writes `results.json` there. Each sample makes two calls on
-the host's Claude login: the reader's, with the picture, and the judge's, in text.
+The command first runs `evals/control-legibility/views.py` to serve real example pages
+from this working tree through `leaf_dev.visits` and `leaf_dev.states`, capture both
+clean and numbered screenshots into `.tmp/control-legibility/`, and write `tests.json`
+with live DOM ground truth. Promptfoo then evaluates every view on the host's Claude
+login (`MODELS` and `JUDGE_MODELS` in `dev/leaf_dev/arms.py`).
+
+To capture the views alone without calling any model:
+
+```sh
+uv run python evals/control-legibility/views.py
+```
+
+## Views
+
+- `thread-panel` (`ship-review`, `floating_thread`): floating panel thread header
+  (`Back to Threads`, `Show on page`, `Expand`, `Resolve thread`, `Close`), per-message
+  actions (`Add reaction`, `Copy link to message`, `Copy as Markdown`), inline choices
+  and `Done`, `Dictate`, and the bottom leaf badge.
+- `thread-card-edit` (`review-a-plan`, margin card with open message rewrite):
+  `Open in panel`, `Dismiss thread view`, `Discard`, `Save`, and `Dictate` in real
+  margin context — directly testing Undo/Discard vs Dismiss/Close collisions.
+- `on-me-panel` (`ship-review`, On Me panel open over the document): `Show` locate
+  buttons, inline choices + `Done` + `Discuss`, panel tabs (`Menu`, `On Me`,
+  `On Claude`, `Threads`), `Group On Me` arrange chooser, `Close`, bottom `Next On Me`,
+  and the leaf button.
+- `find-bar` (`review-a-plan`, page search with a visible highlighted match):
+  `Previous match`, `Next match`, `Close search`, and `Page menu` in search context.
+- `page-surface` (`ship-review`, `leaf_folded`): margin comment marks, group `Comment`
+  mark, page-level `<lf-options>` picks, and the folded corner leaf with badge and news
+  dot.
 
 ## Reading the results
 
-A view's score is the share of its controls read as one of their actions, and its
-reason lists every other reading as `misread as …` or `unclear`. Readings vary from
-run to run, so repeat and act on what recurs. A symbol drawn alone has no context:
-the find bar's chevrons read as expand and collapse on the sheet, where the find bar
-would settle them.
+- `legible`: fraction of numbered controls in the view read as their actual action.
+- `symbol_legible`: same fraction restricted to non-worded controls (icons, marks,
+  checkboxes, and badge-only buttons), so worded tabs do not mask symbol failures.
+- `collision_free`: `1` when no two distinct controls in the view were read as the same
+  action, `0` when a same-view collision occurred (which also fails the row).
+- `discovery`: fraction of cold user tasks on the clean screenshot that landed on the
+  intended control rather than clicking the wrong control or failing to find one.
+
+Readings vary from run to run; repeat (`--repeat 3`) and act on failures that recur.
 
 ## Parts
 
-- `views.py` draws each view and numbers its controls. Today's one view is every
-  icon an action shows, drawn alone through the library's `offerAction`; an icon
-  several actions share stands for all of them.
-- `actions.json` says what pressing each action does, the truth the judge reads. It
-  names exactly the actions `ACTIONS` in `browser/runtime/lib/icon-paths.js` holds, and
-  the capture refuses to run until a new action has its line.
-- `provider.mjs` is the reader, given only the picture and a line about the app;
-  `grade.mjs` is the judge. `MODELS` and `JUDGE_MODELS` in `dev/leaf_dev/arms.py` pin
-  their models.
-
-## Growing it
-
-The question is general, and the parts above are built for more views than the sheet:
-
-- **Controls in place.** Number a `leaf-dev stills` state, such as a thread card's
-  head or the draft's toolbar, with the same `NUMBER`. A control there would stand for
-  its own action, which the DOM doesn't record yet; `offerAction` marking each press
-  with its action would give the truth without reading labels.
-- **Every item, not only symbols.** The numbers work for word buttons, menu rows,
-  margin marks and status chips, asking what each means or does. Items that aren't
-  actions need a source of truth like `actions.json`.
-- **Collisions within a view.** Two items read as the same action in one view.
-- **More readers.** A Codex reader beside Claude (`ui-review-detection/provider.mjs`
-  shows that transport), and a phone viewport.
-- **A check on a change.** Run against the merge base when a change touches
-  `icon-paths.js` or a control's face, and compare the readings.
+- `views.py`: drives real Leaf states, extracts live DOM accessible names and visible
+  labels, places collision-free callout badges, validates every discovery task target
+  against live controls, and writes clean/numbered PNGs plus `tests.json`.
+- `provider.mjs`: cold vision reader (`reading` and `discovery` modes).
+- `grade.mjs`: grades readings + same-view collisions and visually verifies discovery
+  answers against the aligned numbered capture.
+- `promptfooconfig.yaml`: Promptfoo wiring over `.tmp/control-legibility/tests.json`.

@@ -412,8 +412,7 @@ function createAnchorPlacement(
       // its pending name until placement reads it again, found by its key, which the
       // answer doesn't change.
       const answered = names.has(id) ? null : threadNamed(id, get(threadStateAtom));
-      const key =
-        names.get(id)?.id ?? (answered && names.get(threadKey(answered))?.id) ?? id;
+      const key = names.get(id)?.id ?? (answered && names.get(answered.key)?.id) ?? id;
       followKeys(get, [placedKey(key)]);
       return placed.get(key);
     },

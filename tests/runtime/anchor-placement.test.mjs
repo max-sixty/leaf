@@ -38,7 +38,7 @@ import { shadowStage } from "/runtime/shadow-stage.js";
 
 import { random } from "./seeded.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState, servedThread } from "../served.mjs";
+import { servedMessage, servedState, servedThread } from "../served.mjs";
 
 const STAGED = '<p id="s4">Mu nu shared phrase xi.</p>';
 const PAGE =
@@ -507,7 +507,6 @@ test("placement tells a thread whose section moves or comes, wherever it then st
 test("where a thread stands follows a suggestion's decision and its undoing", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { applicationState } = await import("/runtime/state/semantic-state.js");
   const { placeThreads, placedThread } =
     await import("/runtime/records/thread/anchor-placement.js");
   const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
@@ -1142,16 +1141,12 @@ test("a thread the log answers stands where it stood under its pending name unti
                 threads: [
                   servedThread(
                     [
-                      {
-                        id: "t1",
+                      servedMessage("t1", {
                         kind: "comment",
                         author: "user",
-                        text: "Keep it",
                         anchor,
                         attempt: "a1",
-                        seq: 1,
-                        ts: "2026-03-01T12:00:00Z",
-                      },
+                      }),
                     ],
                     { anchor },
                   ),

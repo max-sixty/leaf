@@ -1826,13 +1826,20 @@ export function createThreadPreview({
     const closed = cardPlace.peek();
     if (!closed) return;
     const showing = previewOpen();
-    landing = null;
-    settle(null, false);
     Atom.batch(() => {
-      cardPlace.set(null);
+      yieldPlace();
       if (showing) opening.release(closed.threadKey);
     });
     onClose(closed);
+  }
+  // The card gives up its place, and so its thread, which stays open: while the card
+  // holds a place the reading draws the thread there (`stands`), so a thread the card
+  // can no longer stand beside its passage goes to a seat or the floating panel only
+  // once the card lets go (margin-place.js, `decideCardTransition`'s yield).
+  function yieldPlace() {
+    landing = null;
+    settle(null, false);
+    cardPlace.set(null);
   }
 
   function focusTarget(name        , { part = null }                        = {}) {
@@ -1876,6 +1883,7 @@ export function createThreadPreview({
     show,
     setIntent,
     close,
+    yieldPlace,
     place: () => asked?.(true),
     schedulePosition: () => asked?.(false),
     focusTarget,

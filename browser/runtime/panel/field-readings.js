@@ -84,6 +84,14 @@
  * selected words do or at its end as a thread's Reply does, keeps the room of that
  * press's key while the key stands elsewhere (floating-panel.css); a thread's in a
  * stance offers the stance's Close at its end, so it names no press.
+ * Trial (pointer-control field end): external actions (`BoxPress` without `hint: true`,
+ * such as Next On Me, Next thread, Next change, Open latest, Undo, Show changes, Reopen)
+ * are rendered as clickable pointer controls (`data-lf-control`) across mouse and touch,
+ * showing their key cap where keys apply. Self-entry strings (`Comment… [c]`, `Reply… [c]`,
+ * `[⌘↩]`) and duplicate stance exits (`Close [esc]` beside `✕`, marked `hint: true`) stay
+ * quiet placeholder/key hints gated on live keys, since clicking the field or `✕` already
+ * performs them.
+ *
  * Every reading is said by the agent or by Leaf, each in its face (base/voice.js). The field carries the agent's words, so nothing in it is nobody's: Leaf
  * says a stance's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
@@ -98,7 +106,14 @@ import {
 } from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
 /** A press a field offers at its end (records/comment-field.js, `enters`):
- *  its word, the keys that make it now, and what it does. */
+ *  its word, the keys that make it now, what it does, whether it is a quiet shortcut hint
+ *  (duplicate stance exit `Close [esc]`), and an optional tone. */
+
+
+
+
+
+
 
 
 
@@ -214,7 +229,7 @@ export const FIELD_READINGS                          = Object.freeze([
     end: "moment",
   },
   // An open thread's reply box, while the thread stands open, says whose turn it is and
-  // a walk's position beside the leaf (field-controller.ts, `turnLead`), since the field
+  // a walk's position beside the leaf (field-controller.ts, `replyTurn`), since the field
   // there says no status they would hide, and its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
@@ -253,7 +268,7 @@ export const FIELD_READINGS                          = Object.freeze([
  * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
  * waits for a key; else on the page a walk's position for a notice's moment from each
  * step (transport/notifications.js, `answerStep`). In a thread the position stands before Reply
- * instead (field-controller.ts, `turnLead`): the user asked for that, since "Thread 11 of
+ * instead (field-controller.ts, `replyTurn`): the user asked for that, since "Thread 11 of
  * 11" in Reply's place leaves nothing saying how to reply to the thread they are
  * reading. */
 export const passingWords = (

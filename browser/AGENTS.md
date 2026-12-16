@@ -155,8 +155,9 @@ header lists what it credits.
   `test_whatever_the_field_holds_the_row_keeps_its_line`, `tests/swap_watch.js`.
 - **A runtime region whose contents rearrange inside it declares `data-lf-reflow`** on
   the box that owns the space: `text` where its labels may rewrap while its controls
-  stay put, `append` where it grows only at its end. A nested region keeps every
-  guarantee of the regions around it.
+  stay put, `controls` where its own controls may repack inside the stationary box (as
+  walk pips in `slot="start"` do when stops join or leave), `append` where it grows only
+  at its end. A nested region keeps every guarantee of the regions around it.
 
 ### Typed words survive
 

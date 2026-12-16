@@ -95,6 +95,7 @@ import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { draftAtom, type DraftReading, widgetDraft } from "./drafts.js";
+import { StopPips, WalkStopsSchema } from "./walk-position.js";
 import {
   editorsForContext,
   registerDraftEditor,
@@ -278,13 +279,16 @@ export const ShelfDrawing = Schema.Struct({
 });
 export type ShelfDrawing = typeof ShelfDrawing.Type;
 
-/** The one press a box offers at rest at its field's end, such as a passing notice's
- *  Undo: its word and the keys that make it now. */
-const RestPress = Schema.Struct({
+/** The one press a box offers at rest at its field's end, such as Next On Me or a
+ *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
+ *  shortcut hint (duplicate stance exit `Close [esc]`), and an optional tone. */
+export const RestPressSchema = Schema.Struct({
   word: Schema.String,
   keys: Schema.Array(Schema.String),
+  hint: Schema.optional(Schema.Boolean),
+  tone: Schema.optional(Schema.Literals(["user", "thread"])),
 });
-export type RestPress = typeof RestPress.Type;
+export type RestPress = typeof RestPressSchema.Type;
 
 /** What makes a box hold something to send: any character (`words`), words beyond
  *  space (`text`), as an option's title, or always, as a rewrite, which an empty box
@@ -310,9 +314,13 @@ export const CommentFieldProps = Schema.Struct({
   hint: Schema.String,
   hintParts: Schema.optional(Schema.NullOr(HintWordsSchema)),
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
+  // Walk pips or track drawn in `slot="start"` ahead of the placeholder text.
+  pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
   // What entering the box says beside its key, or the one press it offers at rest at
   // its field's end; null where no key enters it at rest.
-  enters: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, RestPress]))),
+  enters: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
+  ),
   // Whether the box takes no words now, as the panel's field while a stance stands.
   closed: Schema.optional(Schema.Boolean),
   // Whether the corner shows Dictate or Send while the user isn't writing in the box.
@@ -408,6 +416,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   PressedCover: {},
   PressedDictate: {},
   PressedRest: {},
+  PressedStop: { index: Schema.Number },
   RemovedMedia: { index: Schema.Number },
   UndidStroke: {},
   RemovedDrawing: {},
@@ -425,6 +434,7 @@ const CommentFieldEvents = UiSchema.TaggedEnum({
   // A key of the owner's rows, or the press at the field's end.
   PressedKey: { command: Schema.String },
   PressedRest: {},
+  PressedStop: { index: Schema.Number },
   // The drawing's own presses in the shelf.
   RequestedUndoStroke: {},
   RequestedRemoveDrawing: {},
@@ -1174,6 +1184,7 @@ const CommentFieldNoDeps = Html.component({
     // The frame asks for a dictation only of a microphone that would act.
     PressedDictate: ($) => $.run(acting("dictate", $.props)),
     PressedRest: ($) => $.emit(CommentFieldEvents.PressedRest()),
+    PressedStop: ($, { index }) => $.emit(CommentFieldEvents.PressedStop({ index })),
     RemovedMedia: ($, { index }) => {
       const { text, paths: before } = shownDraft($.props, $.reads.draft);
       const after = before.filter((_path, at) => at !== index);
@@ -1229,11 +1240,18 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    const pressText =
-      press && advertises && press.keys.length
-        ? [press.word, ...press.keys].join(" ")
-        : "";
-    const rest = pressText && !status ? press : null;
+    // Trial (pointer-control field end): external actions (!press.hint) remain clickable
+    // controls on touch and while focus sits elsewhere, showing their key cap only when
+    // keys are advertised; duplicate stance exits (press.hint, i.e. Close [esc]) stay
+    // quiet shortcut hints gated on live keys.
+    const showKeys = Boolean(press && advertises && press.keys.length);
+    const rest =
+      press && (showKeys || !press.hint)
+        ? { ...press, keys: showKeys ? press.keys : [] }
+        : null;
+    const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
+    const startPips = !writing && !holds && !status && props.pips ? props.pips : null;
+    const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
     const lineHint = place.here && !status ? lineKeyOf(sendKey) : "";
     const entering = suffix && typeof offered === "string" ? offered : "";
@@ -1249,7 +1267,10 @@ const CommentFieldNoDeps = Html.component({
     const parts = status ? null : (props.hintParts ?? null);
     const lead = status ? "" : (props.hintLead ?? "");
     const hint: HintProps = {
-      rich: Boolean(((suffix || rest) && !status) || parts !== null || lead),
+      rich: Boolean(
+        ((suffix || rest || startPips) && !status) || parts !== null || lead,
+      ),
+      reflow: !carriesPips,
       lead,
       words: parts ?? word,
       entering,
@@ -1294,6 +1315,15 @@ const CommentFieldNoDeps = Html.component({
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
       .attr("aria-busy", uploading ? "true" : undefined)
+      // On a field that can hold a `slot="start"` walk strip (the floating panel's empty
+      // boxes), the stationary `leaf-text` owns the reflow allowance across strip entry
+      // and exit (`"text"` at rest so controls still cannot shift passively; `"controls"`
+      // while a strip stands so joining/leaving stops may repack). Other boxes keep the
+      // narrower `data-lf-reflow="text"` on `BoxHint`.
+      .attr(
+        "data-lf-reflow",
+        carriesPips ? (startPips ? "controls" : "text") : undefined,
+      )
       .attr("aria-keyshortcuts", ariaKeys(Object.values(shortcuts).flat()) ?? undefined)
       // A pasted picture is the box's to take or refuse, ahead of the editor reading
       // the paste as text; a paste of words alone is the editor's.
@@ -1320,6 +1350,11 @@ const CommentFieldNoDeps = Html.component({
         }),
       )
       .children(
+        startPips
+          ? StopPips(h, startPips, (index) =>
+              FieldMessage.PressedStop({ index }),
+            ).onMount(StandsWhereTheUserIs({}))
+          : null,
         BoxHint(h, { key: "hint", props: hint }),
         rest ? restPress(h, rest) : null,
       );
@@ -1450,12 +1485,14 @@ const StandsWhereTheUserIs = Mount.make(
       return Component.noop;
     }),
 );
-const restPress = (h: Html.H<Msg>, { word, keys }: RestPress) =>
+const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
   h.span
     .key("rest")
     .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
     .attr("slot", "end")
-    .attr("data-lf-hint", "")
+    .attr("data-lf-hint", hint ? "" : undefined)
+    .attr("data-lf-control", hint ? undefined : "")
+    .attr("data-lf-tone", !hint && tone ? tone : undefined)
     .attr("tabindex", "-1")
     .attr(NOTICE_PRESS, "")
     .on("mousedown", () => undefined, { preventDefault: "always" })

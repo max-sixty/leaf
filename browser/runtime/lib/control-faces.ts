@@ -38,11 +38,15 @@
      line's size with no frame. One that announces news waiting says so with
      `data-lf-news` and keeps the accent ink, and one whose words say
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
-     quieter words (`data-lf-hint`) wears their face: a passing notice's Undo among a
-     box's empty words at the floating panel field's end, as the word and key that
-     enter the box do (records/comment-field.js, `restPress`), a summary's count at its
-     head, set as a message's time is (records/thread/transcript.js), and a quote's label
-     where it opens the whole quote (records/thread/thread-card.js). One that opens the
+     quieter words (`data-lf-hint`) wears their face: a duplicate stance exit like
+     `Close [esc]` at the field's end (records/comment-field.js, `restPress`), a summary's
+     count at its head, set as a message's time is (records/thread/transcript.js), and a
+     quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
+     an external field-end action with no adjacent control (`data-lf-control`, with
+     `data-lf-tone="user"` for On Me or `"thread"` for Threads) wears a compact framed
+     button face that stays strictly within one line height so swapping occupants never
+     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-position.js)
+     takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
      item its words name elsewhere (`data-lf-link`), as a promise's word opens its row
      in On Claude (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they

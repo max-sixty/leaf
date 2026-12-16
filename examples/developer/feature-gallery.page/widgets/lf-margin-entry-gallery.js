@@ -195,7 +195,7 @@ const GROUPS = [
       {
         name: "Label + context",
         detail: "hover or focus reveals both lines",
-        icon: "question",
+        icon: "inbox",
         behavior: "disclosure",
         rank: "reading",
         context: "Patch ready",
@@ -219,7 +219,7 @@ const GROUPS = [
       {
         name: "Hover or focus",
         detail: "direct pointer and keyboard feedback",
-        icon: "question",
+        icon: "inbox",
         behavior: "disclosure",
         rank: "reading",
         context: "Inspect the source",
@@ -230,7 +230,7 @@ const GROUPS = [
       {
         name: "Open",
         detail: "expanded disclosure",
-        icon: "question",
+        icon: "inbox",
         behavior: "disclosure",
         rank: "reading",
         expanded: true,
@@ -385,7 +385,7 @@ const Gallery = Html.component({
               entries: [
                 {
                   key: "inspect-projection",
-                  icon: "question",
+                  icon: "inbox",
                   label: "Inspect projection",
                   context: "Compact face · full row",
                   behavior: "disclosure",

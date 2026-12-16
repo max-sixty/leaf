@@ -12,10 +12,12 @@
 lf-playground {
   --lf-block-frame: 1;
   /* An action row pairs symbol buttons (`.lf-icon-action`) with a word button
-   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), so
-   * stacked or wrapped rows stand their two reaches apart. */
-  --lf-playground-action-row-gap: calc(
-    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room)
+   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), and
+   * Submit's key hangs half its height above Submit's corner, so stacked or wrapped
+   * rows stand far enough apart that neither lies over the row above. */
+  --lf-playground-action-row-gap: max(
+    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room),
+    var(--lf-key-badge-size) / 2
   );
   --lf-playground-top: var(--lf-top);
   --lf-playground-choice-bg: color-mix(

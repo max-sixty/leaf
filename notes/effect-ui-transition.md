@@ -266,6 +266,11 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     settle which Escape closes what when 1d moves them.
+  - Design mode (item 11) shows no aim when turned on from the menu under full motion
+    with the pointer left still, until the pointer moves: its legend reads the aim
+    (`annotations/design.ts`, `PaintLegend`) while the closing panel card still covers
+    the point. Reduced motion is unaffected. Suggested fix: read the aim again when the
+    panel's cover stops moving, which `box-motion-controller.ts` reports (`watchCovers`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift.

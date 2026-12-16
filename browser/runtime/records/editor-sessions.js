@@ -19,8 +19,7 @@
 
    A session lives while anything holds it (`RcMap`): a field presenting it (`attach`),
    the user engaged in it, an upload running in it, or an owner keeping it (`keep`), as
-   the comment box keeps its own for the page's life and a thread pass keeps a reply it
-   carries to its next surface. It holds nothing once the last of those lets go, and a
+   the comment box keeps its own for the page's life. It holds nothing once the last of those lets go, and a
    batch of arrivals takes the old field away before it connects the new one
    (dom/arrivals.ts), so a field replaced while nothing else holds its session takes up
    no caret or history: a box the user is writing in is engaged. A dictation holds
@@ -146,9 +145,6 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
-
-
-
 
 
 
@@ -752,7 +748,6 @@ export class EditorSessions extends Context.Service
           if (session && (presenting(session) ?? session.last)?.field === field)
             session.released = true;
         },
-        released: (key) => Boolean(live.get(key)?.released),
         engage,
         end,
         engaged,

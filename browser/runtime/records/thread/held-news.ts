@@ -85,7 +85,8 @@
 
    - pressing its notice;
    - opening the thread: the floating panel's view opening it, or a package's reader
-     changing what it shows (primary-reader.js, `release`);
+     changing what it shows, which shows it in the places that reader draws
+     (primary-reader.js, `release`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, an obligation, a link, Tab, whatever route took them (focus.js,
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
@@ -754,7 +755,8 @@ export type Measure = Readonly<{
  *  - `Measured`: the place `place` measured `reading` against what it draws, `against`
  *    (null where it draws the thread as it stands), whose news is `change`;
  *  - `Released`: a gesture that takes the user to the thread shows what every place
- *    holds;
+ *    holds, or each place `places` names where it names some, as a primary reader's
+ *    layout shows its own (primary-reader.js, `release`);
  *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
 export type PlaceNews =
   | Readonly<{
@@ -766,7 +768,7 @@ export type PlaceNews =
       change: ThreadChange | null;
       measure: Measure;
     }>
-  | Readonly<{ _tag: "Released" }>
+  | Readonly<{ _tag: "Released"; places?: readonly string[] }>
   | Readonly<{ _tag: "Left"; place: string; by: string }>;
 
 /** One place's state: what it draws (`shown`), the reading it last measured
@@ -865,7 +867,9 @@ export function decide(state: Places, news: PlaceNews, facts: Facts): Places {
         Object.fromEntries(
           entries.map(([name, place]) => [
             name,
-            place.shown.held ? show(place) : place,
+            place.shown.held && (!news.places || news.places.includes(name))
+              ? show(place)
+              : place,
           ]),
         ),
       ),
@@ -954,12 +958,16 @@ export const ThreadPlaces = UiAtom.family(placesAtom, { name: "ThreadPlaces" });
 
 const RELEASED: PlaceNews = Object.freeze({ _tag: "Released" });
 /** Shows what every place holds of the thread `id` names, a message's id naming its
- *  thread: a gesture that takes the user to it, or a route whose destination it holds.
- *  Each place that holds it draws the thread as it stands in the flush this starts
- *  (`decide`). */
-export function showHeld(id: string) {
+ *  thread: a gesture that takes the user to it, or a route whose destination it holds;
+ *  or what the places `places` name hold, as a primary reader shows its own. Each place
+ *  that holds it draws the thread as it stands in the flush this starts (`decide`). */
+export function showHeld(id: string, places?: readonly string[]) {
   const record = threadNamed(id, readAtom(threadStateAtom));
-  if (record) documentRuntime.registry.set(placesAtom(threadKey(record)), RELEASED);
+  if (record)
+    documentRuntime.registry.set(
+      placesAtom(threadKey(record)),
+      places ? Object.freeze({ _tag: "Released", places }) : RELEASED,
+    );
 }
 
 // A growth change can wait while it would move the reader's place.

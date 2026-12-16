@@ -51,6 +51,7 @@ import {
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { landInThread } from "./landing.js";
 import {
+  PANEL,
   PartNews,
   PARTS,
   placesAtom,
@@ -68,6 +69,10 @@ import { turns } from "../../state/thread/model.js";
 
 
 
+
+// The places a primary reader draws its threads at: its own layout, its message and
+// reply parts, and the floating panel's view (held-news.js).
+const OWN_PLACES = Object.freeze([READER, PANEL, PARTS]);
 
 /* A selected primary reader joins the required thread presentation. It draws complete
    conversations or retained fragments in the outlets its presentation's view draws and
@@ -834,13 +839,16 @@ export function createPrimaryReader(
   return Object.freeze({
     owner,
     update,
-    // Every place shows what it holds of each thread the reader holds news of, and of
-    // each the reader or its presentation draws a card of (held-news.js, `showHeld`).
+    // The reader's own places show what they hold of each thread the reader holds news
+    // of, and of each the reader or its presentation draws a card of (held-news.js,
+    // `showHeld`): its parts, and the cards it or the floating panel's view draws. A
+    // seat drawing the same thread keeps what it holds back, so its words stay where
+    // the user reads them.
     release: () => {
-      for (const [key, thread] of shown) if (thread.held) showHeld(key);
+      for (const [key, thread] of shown) if (thread.held) showHeld(key, OWN_PLACES);
       for (const card of cards()) {
         const id = card.getAttribute("data-lf-thread");
-        if (id) showHeld(id);
+        if (id) showHeld(id, OWN_PLACES);
       }
     },
     prepare,

@@ -166,8 +166,7 @@ widget with `widgetProps` and each declared input's reading. Your `view` draws `
 via `drawRoot(h, (root) => root…)`, which attaches Leaf's attributes (authored
 attributes, recorded values, `data-lf-rendered` or `data-lf-failed`). Add your own
 attributes, classes, styles, handlers, `Mount`, and children on `root` (pass arrays as
-`.children(rows)` without spreading, which breaks type inference and hits argument
-limits); authored inline styles win. While loading or failed, Leaf draws `<tag>` itself
+`.children(rows)` without spreading; Effect UI flattens array arguments); authored inline styles win. While loading or failed, Leaf draws `<tag>` itself
 (inert while loading; authored children plus the failure on error), replacing the DOM
 element once it resolves. Emit documented events from `<tag>` via the widget's
 `Command`.

@@ -501,7 +501,7 @@ export function createFieldController({
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
     // The walk's pips lead the page's field for as long as a walk whose stops have marks
-    // stands (records/walk-position.js, `walkStops`), before whatever the field says, so
+    // stands (records/walk-position.js, `walkStops`), before whatever it says at rest, so
     // they keep their place at the field's start while the user steps and while a notice
     // or selected words pass. They stand in for the walk's position in words, which the
     // user found they made redundant, so the field goes on saying what it would without

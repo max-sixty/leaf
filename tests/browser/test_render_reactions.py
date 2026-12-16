@@ -1713,6 +1713,31 @@ def test_a_visual_proxy_resolves_a_rebuilt_part_and_reveals_it_on_focus(browser,
     assert_drawn_in(ring, token_colour(page, "--lf-ok"), 2)
 
 
+def test_a_focused_proxy_s_ring_follows_its_part_as_the_drawing_redraws(browser, serve):
+    """A drawing that redraws while the user stands on one of its parts' proxies draws
+    the part anew; the ring goes with the user to the part as drawn now, rather than
+    staying on the one the drawing replaced."""
+    page = open_page(browser, serve(PART_DIAGRAM_PAGE))
+    control = page.locator(".lf-visual-action").filter(
+        has_text=re.compile(r"^Respond to Start request$")
+    )
+    control.evaluate("control => control.focus({ preventScroll: true })")
+    part = page.locator('#flow g[data-id="S"]')
+    expect(part.locator("[data-lf-proxied]")).to_have_count(1)
+    page.locator("#flow").evaluate(
+        """flow => {
+          window.oldPart = flow.querySelector('g[data-id="S"]');
+          flow.style.width = '200px';
+        }"""
+    )
+    page.wait_for_function(
+        """() => document.querySelector('#flow g[data-id="S"]') !== window.oldPart"""
+    )
+    expect(control).to_be_focused()
+    expect(part.locator("[data-lf-proxied]")).to_have_count(1)
+    expect(page.locator("[data-lf-proxied]")).to_have_count(1)
+
+
 def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     browser, serve
 ):
@@ -1779,6 +1804,114 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
             .filter(node => node.lfAnchor.section === 'flow').at(-1) ===
               window.lfRetainedVisualControl"""
     )
+
+
+def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
+    browser, serve
+):
+    """A script that draws a commented picture anew, saying nothing of it, leaves the
+    new picture naming both its comment note and its responses, as the old one did."""
+    url = serve(
+        leaf_page(
+            "replaced picture",
+            '<h1 id="rp-h">Pictures</h1>'
+            '<svg id="pic" viewBox="0 0 20 20" role="img" aria-label="Square">'
+            '<rect width="20" height="20"/></svg>',
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c-pic",
+            "author": "user",
+            "revision": 1,
+            "text": "Why square?",
+            "anchor": {"section": "pic"},
+        },
+    )
+    page = open_page(browser, url)
+    named = """() => (document.querySelector('#pic').ariaDetailsElements ?? [])
+      .map(node => node.className).sort()"""
+    page.wait_for_function(f"({named})().length === 2")
+    before = page.evaluate(named)
+    page.evaluate(
+        """() => {
+          const old = document.querySelector('#pic');
+          window.__lfOldPicture = old;
+          const drawn = old.cloneNode(true);
+          drawn.querySelector('rect').setAttribute('width', '18');
+          old.replaceWith(drawn);
+        }"""
+    )
+    page.wait_for_function(
+        f"""() => document.querySelector('#pic') !== window.__lfOldPicture
+          && ({named})().length === 2"""
+    )
+    assert page.evaluate(named) == before
+    expect(
+        page.locator(".lf-visual-action").filter(has_text=re.compile("^Respond to"))
+    ).to_have_count(1)
+
+
+def test_pictures_sharing_a_section_give_it_one_response_at_the_first(browser, serve):
+    """Two drawings without ids of their own are both addressed by their section, so
+    the section takes one "Respond to…", which the first drawing's disclosure names;
+    the second disclosure stands no group of its own."""
+    picture = (
+        '<details open><summary>{name}</summary><svg viewBox="0 0 20 20" '
+        'width="40" height="40"><circle cx="10" cy="10" r="{r}"/></svg></details>'
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "shared section",
+                '<h1 id="top">Shared section</h1><section id="figs"><h2 id="figs-h">'
+                "Figures</h2>"
+                + picture.format(name="First", r=8)
+                + picture.format(name="Second", r=6)
+                + "</section>",
+            )
+        ),
+    )
+    expect(page.locator(".lf-visual-action")).to_have_count(1)
+    expect(page.locator(".lf-visual-actions")).to_have_count(1)
+    assert page.evaluate(
+        """() => [...document.querySelectorAll('#figs details')].map(
+          d => (d.ariaDetailsElements ?? []).filter(
+            n => n.matches('.lf-visual-actions')).length)"""
+    ) == [1, 0]
+
+
+def test_a_picture_a_control_comes_to_hold_loses_its_proxy_and_regains_it(
+    browser, serve
+):
+    """An element round a picture that becomes a control takes the picture as its own
+    rendering, so its proxy goes; once the element is a control no longer, the proxy
+    comes back. The widget says it moved, as one does after changing what it holds."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "control round a picture",
+                '<h1 id="top">Control round a picture</h1><div id="wrap">'
+                '<svg id="pic" viewBox="0 0 20 20" width="40" height="40" role="img" '
+                'aria-label="Dot"><circle cx="10" cy="10" r="8"/></svg></div>',
+            )
+        ),
+    )
+    proxies = page.locator(".lf-visual-action")
+    expect(proxies).to_have_count(1)
+    moved = """role => {
+      const wrap = document.querySelector('#wrap');
+      if (role) wrap.setAttribute('role', role); else wrap.removeAttribute('role');
+      wrap.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
+    }"""
+    page.evaluate(moved, "button")
+    expect(proxies).to_have_count(0)
+    page.evaluate(moved, None)
+    expect(proxies).to_have_count(1)
 
 
 def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, serve):

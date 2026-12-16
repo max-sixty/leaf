@@ -662,8 +662,7 @@ export function createBoxMotionController({
   });
 
   // A list takes its room as soon as it stands at what it fits: in the paint that
-  // first draws it, the frame after a refit settles (`refit`), or once Leaf's reader has
-  // drawn the messages its cards ask (`floating-panel.js`), and never before what it
+  // first draws it, or the frame after a refit settles (`refit`), and never before what it
   // lists has arrived (`listed`), so a list opened before the page's state came stands
   // at its rows rather than at the line saying it loads. Taking it then writes only
   // the height the list already stands at, and before news can arrive: Chromium suspends
@@ -677,7 +676,7 @@ export function createBoxMotionController({
     if (!top || top.thread || opening.room !== null || refitting) return false;
     if (!opening.drawn || !listed(top)) return false;
     const view = shownView();
-    if (!view || view.querySelector(".lf-fp-asked:empty")) return false;
+    if (!view) return false;
     const height = heightOf(view);
     if (height === null) return false;
     opening.room = height;

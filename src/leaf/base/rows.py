@@ -60,6 +60,10 @@ ROW = Record(
                                 "The claimant session's working directory, or null.",
                                 {"type": ["string", "null"]},
                             ),
+                            "agent": described(
+                                "The name the page calls its agent (`presence.page_agent`).",
+                                STRING,
+                            ),
                             "activity": described(
                                 "The page's activity, bounded to the fields a row "
                                 "shows (`compact_activity`).",
@@ -74,20 +78,44 @@ ROW = Record(
                                     "required": sorted(ACTIVITY_FIELDS),
                                 },
                             ),
-                            "on_user": described(
-                                "How many rows On Me holds, none on a developer "
-                                "preview (`PageStateService.activity_row`).",
-                                COUNT,
-                            ),
-                            "on_user_names": described(
-                                "The names of On Me's rows that have one, in On Me's "
-                                "order (`service._on_user_names`).",
-                                {"type": "array", "items": STRING},
+                            "on_user_items": described(
+                                "On Me's rows in On Me's order (`service._on_user_items`), "
+                                "empty on a developer preview: each row's obligation id, "
+                                "source kind, collapsed title when named, scroll target id "
+                                "when on the page, and thread id when in a thread.",
+                                {
+                                    "type": "array",
+                                    "items": object_schema(
+                                        {
+                                            "id": STRING,
+                                            "kind": {
+                                                "enum": ["widget", "message", "update"]
+                                            },
+                                            "title": {"type": ["string", "null"]},
+                                            "target": {"type": ["string", "null"]},
+                                            "thread": {"type": ["string", "null"]},
+                                        }
+                                    ),
+                                },
                             ),
                             "threads": described(
                                 "What the Leaf panel counts of the threads (`thread_counts`): "
                                 "the open threads, and of those the ones the user hasn't read.",
                                 object_schema({"open": COUNT, "unread": COUNT}),
+                            ),
+                            "unread_threads": described(
+                                "Open threads holding words the user hasn't read, each "
+                                "named by its id and collapsed title when titled "
+                                "(`service._unread_threads`).",
+                                {
+                                    "type": "array",
+                                    "items": object_schema(
+                                        {
+                                            "id": STRING,
+                                            "title": {"type": ["string", "null"]},
+                                        }
+                                    ),
+                                },
                             ),
                         }
                     ),
@@ -95,7 +123,7 @@ ROW = Record(
             }
         ),
     ),
-    since=73,
+    since=74,
 )
 
 

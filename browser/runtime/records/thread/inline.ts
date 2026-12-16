@@ -59,6 +59,7 @@ import { repliesTo } from "./replies.js";
 import { engagedAtom } from "../editor-sessions.js";
 import { seatedThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
+import { surfaceFocusTarget } from "./surfaces.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
 /** What a surface draws its threads by besides their records: what the page calls its
@@ -158,8 +159,6 @@ const SeatMessage = UiSchema.TaggedEnum({
   Toggled: { open: Schema.Boolean },
   // The seat's threads or the replies being written in them changed.
   Placed: {},
-  // Put the user on the card of the thread `thread` (`HandOn`).
-  Reach: { thread: Schema.String },
 });
 
 const SummaryRef = Html.ref("SeatThreads.summary", "summary");
@@ -168,7 +167,6 @@ type SeatModel = {
   readonly shown: Readonly<Record<string, boolean>>;
   readonly folded: readonly string[];
   readonly open: boolean;
-  readonly focus: { readonly thread: string; readonly n: number } | null;
 };
 type SeatProps = {
   readonly outlet: string;
@@ -202,16 +200,9 @@ const placing = (
   // The thread the disclosure's going leaves standing outside it.
   const reopened = folded.length
     ? null
-    : (was.folded.find((key) => props.threads.some((thread) => thread.key === key)) ??
-      null);
-  // A card the seat asked to take the user, while it still stands in the seat; one
-  // that leaves and comes back takes no one (`Reach`).
-  const focus =
-    model.focus && props.threads.some(({ key }) => key === model.focus?.thread)
-      ? model.focus
-      : null;
+    : (props.threads.find((thread) => was.folded.includes(thread.key))?.id ?? null);
   return {
-    model: { ...model, folded, focus },
+    model: { ...model, folded },
     hand:
       into.length || reopened
         ? HandOn.make({ folded: into, reopened, reveal, outlet: props.outlet })
@@ -225,11 +216,12 @@ const placing = (
 // it folded (`reveal`), the summary comes into view, since a long thread's stands where
 // its head stood, which may be above the window, and a reader who scrolled away from the
 // thread stays where they read. A user on the summary as the disclosure goes, as its
-// only thread reopens, goes on to that thread's card (`Reach`), which takes them once it
-// stands outside. Where the user stood is read as Leaf last knew it: a place the draw
-// moved or took away still names it (dom/focus.ts, `getLastLocation`), since this runs
-// after the draw where the change came with the seat's props; a summary the draw took
-// away names the outlet it stood in, so only this seat's own hands the user on.
+// only thread reopens, goes on to that thread's card, which stands outside by then,
+// where the page draws it (surfaces.js, `surfaceFocusTarget`). Where the user stood is
+// read as Leaf last knew it: a place the draw moved or took away still names it
+// (dom/focus.ts, `getLastLocation`), since this runs after the draw where the change
+// came with the seat's props; a summary the draw took away names the outlet it stood
+// in, so only this seat's own hands the user on.
 const HandOn = Command.make(
   "SeatThreads.handOn",
   {
@@ -252,7 +244,11 @@ const HandOn = Command.make(
         (!before.isConnected &&
           before.matches(".lf-resolved-summary") &&
           before.getAttribute("data-lf-outlet") === outlet);
-      if (reopened && onSummary) return SeatMessage.Reach({ thread: reopened });
+      if (reopened && onSummary) {
+        const card = surfaceFocusTarget(readAtom, reopened, { part: "thread" });
+        if (card) focusDestination(card, "return");
+        return Component.noop;
+      }
       const card = before.closest(".lf-page-thread");
       const id = card?.getAttribute("data-lf-thread");
       const fold = summary?.parentElement;
@@ -292,8 +288,6 @@ export const SeatThreads = Html.component({
     shown: Schema.Record(Schema.String, Schema.Boolean),
     folded: Schema.Array(Schema.String),
     open: Schema.Boolean,
-    // The card to put the user on, counted up each time (`HandOn`).
-    focus: Schema.NullOr(Schema.Struct({ thread: Schema.String, n: Schema.Number })),
   }),
   message: SeatMessage,
   slots: ["composer"],
@@ -305,7 +299,6 @@ export const SeatThreads = Html.component({
         return {
           thread: key,
           surface: "outlet",
-          focus: $.model.focus,
           folded: Boolean(thread && folds($.model, $.props, thread) && !$.model.open),
         };
       },
@@ -320,7 +313,7 @@ export const SeatThreads = Html.component({
     }),
   }),
 }).make({
-  init: () => ({ shown: {}, folded: [], open: false, focus: null }),
+  init: () => ({ shown: {}, folded: [], open: false }),
   onPropsChange: () => SeatMessage.Placed(),
   update: {
     Shown: ($, { thread, resolved, seen }) => {
@@ -332,8 +325,6 @@ export const SeatThreads = Html.component({
       const { model, hand } = placing($.model, $.model, $.props, true);
       return hand ? $.set(model).run(hand) : $.set(model);
     },
-    Reach: ($, { thread }) =>
-      $.set({ ...$.model, focus: { thread, n: ($.model.focus?.n ?? 0) + 1 } }),
     Toggled: ($, { open }) =>
       open === $.model.open
         ? $.model

@@ -98,8 +98,9 @@ Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `child
 `property`, which none of those names may be), Model, `h.queries`, and Effect UI `reads`.
 In a widget that declares `views`, each child that its `views.members` selector matches
 carries `view: true`.
-Guard interactive handlers and controls on `h.props.exhibit` (`true` in quoted exhibits
-and `<lf-sample>`). `h.props.surface` is `"page"` or `"message"`; use it only when
+Guard interactive handlers and controls on `h.props.exhibit` (`true` inside any element
+whose `exhibit` declaration quotes its contents, such as a non-interactive `<lf-sample>`).
+`h.props.surface` is `"page"` or `"message"`; use it only when
 thread-message context changes behavior (such as omitting a secondary text field above
 the thread's reply box, or skipping document-edge sticky headers in a transcript).
 

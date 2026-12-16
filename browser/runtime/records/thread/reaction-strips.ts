@@ -42,8 +42,9 @@ import type { MessageReading } from "./messages.js";
 
 export type ReactionCommands = {
   actions: Pick<ReturnType<typeof createThreadActions>, "setReaction">;
-  // What the thread holds back, shown once a reaction is pressed (thread-card.ts).
-  pressed?: () => void;
+  // What the thread `thread` names holds back, shown once a reaction is pressed
+  // (thread-card.ts).
+  pressed?: (thread: string) => void;
 };
 type StripReading = NonNullable<MessageReading["reactions"]>;
 

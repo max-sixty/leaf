@@ -1114,20 +1114,17 @@ summary {
   visibility: hidden;
 }
 /* An answer waiting past the foot of the box that scrolls the thread (answers.js,
-   `fit`): a press at that foot, where the answer begins, standing on the box's
-   ground, paper unless its surface names another, which fades in above it so what
-   passes under reads as under a layer. New reply announces news waiting, an inline
-   press in the accent ink (controls.css, `data-lf-news`), centred on
-   it, as tall as a thread's other actions. */
+   `fit`): a press at that foot, where the answer begins, standing on the ground of the
+   surface around it (`--lf-ground`), which fades in above it so what passes under
+   reads as under a layer. New reply announces news waiting, an inline press in the
+   accent ink (controls.css, `data-lf-news`), centred on it, as tall as a thread's
+   other actions. */
 .lf-awaited {
   position: sticky;
   --lf-head-inset: 0px;
   bottom: 0;
   padding-block-start: 10px;
-  background: linear-gradient(
-    transparent,
-    var(--lf-awaited-ground, var(--lf-paper)) 10px
-  );
+  background: linear-gradient(transparent, var(--lf-ground) 10px);
 }
 .lf-awaited > .lf-new-reply {
   display: flex;

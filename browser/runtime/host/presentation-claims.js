@@ -55,6 +55,8 @@ export const presentationClaims = (name        ) =>
       };
     };
     return {
+      /** Holds `claim` until the returned end is called. */
+      hold,
       /** Runs `work` under `claim`. */
       during:          (claim       , work                        ) =>
         Effect.acquireUseRelease(

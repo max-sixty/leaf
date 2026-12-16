@@ -33,9 +33,11 @@
  * the least extent, on each axis, of the window and of every landing band clipping it
  * there, less the clearance each region the landing moves leaves at its top, and the
  * destination's own at its foot: what a landing can show of it at once. `fitsWhole`
- * compares it with that room. Where a landing would leave a destination (`landedBox`)
- * is read by the same arithmetic, so a surface that would stand over it there can give
- * way first (panel/panel-keyboard-controller.ts, `clearFor`).
+ * compares it with that room, and `fitsRun` checks whether the vertical run from a
+ * start element's top to a later element's foot fits its room. Where a landing would
+ * leave a destination (`landedBox`) is read by the same arithmetic, so a surface that
+ * would stand over it there can give way first (panel/panel-keyboard-controller.ts,
+ * `clearFor`).
  *
  * Every nearest landing first asks whether the destination is already shown
  * (`alreadyShown`), so one that follows the user, a Tab's arrival, entering a reply or
@@ -287,7 +289,7 @@ function topMargin(
 // `scrollIntoReadingBand` reads it. With `until`, the height is the room for the run
 // from `where`'s top to `until`'s foot, which is what a landing at `where`'s start
 // promises of a later node; only the boxes holding the whole run bound it.
-export const landingRoom = (where: Destination, until?: Element) =>
+const landingRoom = (where: Destination, until?: Element) =>
   roomAround(shownFor(where), where, until);
 
 // The same room for `where` shown as `shown`, the box it or its ring stands in. The
@@ -336,6 +338,21 @@ export function fitsWhole(where: Destination) {
   const box = destinationBox(where);
   const room = landingRoom(where);
   return box.height <= room.height && box.width <= room.width;
+}
+
+// Whether landing at `start`'s top keeps the vertical run down to `end`'s foot inside
+// `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
+// `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the
+// document's origin) with `start` at or above `end`.
+export function fitsRun(start: Element, end: Element) {
+  const from = placeBox(start);
+  const to = placeBox(end);
+  return (
+    from.height > 0 &&
+    to.height > 0 &&
+    from.top <= to.top &&
+    to.bottom - from.top <= landingRoom(start, end).height
+  );
 }
 
 // `where`'s box (`destinationBox`) out to its margins, the ring's room. A negative
@@ -538,6 +555,7 @@ function placementBy(
 function readingBandMoves(
   target: LandingTarget,
   block: ScrollLogicalPosition,
+  through?: Destination,
 ): { moves: ScrollMove[]; moved: number } {
   const where = landingNode(target);
   const shown = shownFor(where);
@@ -549,6 +567,7 @@ function readingBandMoves(
   });
   return whereGlidesLand(boxes, () => {
     const landed = placeBox(shown);
+    const tail = through ? Math.max(0, placeBox(through).bottom - landed.bottom) : 0;
     const moves: ScrollMove[] = [];
     let margin = 0;
     // How far the moves found so far carry the destination up the window.
@@ -568,6 +587,7 @@ function readingBandMoves(
         // from the enclosing region, rather than reading the destination's reset slot.
         band.top = Math.max(band.top + exterior, readingTop(inner, box, band));
         let { top, bottom } = rect;
+        bottom += tail;
         if (block === "start") top -= margin;
         else if (block === "end") {
           top = bottom - 1;
@@ -608,13 +628,15 @@ function scrollIntoReadingBand(
     kept = false,
     held = false,
     aim,
+    through,
   }: {
     kept?: boolean;
     held?: boolean;
     aim?: (box: Element) => () => number | null;
+    through?: Destination | undefined;
   } = {},
 ) {
-  const { moves } = readingBandMoves(target, block);
+  const { moves } = readingBandMoves(target, block, through);
   for (const { box, local, moved, ahead } of moves)
     if (Math.abs(moved) >= 1 || (Math.abs(ahead) >= 1 && !glides(box, behavior)))
       land(box, { top: local }, behavior, {
@@ -656,7 +678,8 @@ function landingAim(
         if (move.box === box) return box.scrollTop + move.by.top;
       return null;
     }
-    const move = readingBandMoves(aligned, block).moves.find(
+    const through = aligned === target ? undefined : where;
+    const move = readingBandMoves(aligned, block, through).moves.find(
       (move) => move.box === box,
     );
     return move ? scrollGoal(box) + move.local : null;
@@ -747,7 +770,8 @@ export function landTarget(
     return;
   }
   if (!targetScroller) return;
-  scrollIntoReadingBand(aligned, block, behavior, { kept, aim });
+  const through = aligned === intended ? undefined : where;
+  scrollIntoReadingBand(aligned, block, behavior, { kept, aim, through });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),

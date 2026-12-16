@@ -111,8 +111,6 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
 4. **In-flight PR disposition (reconcile deleted `notes/effect-ui-census.tsv` on every
    open branch against `main`):**
    - `#9659` (`item6-box`) and `#9692` (`item6-reply`): superseded by 1a's cutover.
-   - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
-     sequence under Milestone `1b` once the serial proofs land.
 
 ## Milestones, failure modes, and gates
 
@@ -144,12 +142,15 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   path, and `OptionAddition` with its `AddField` Mount. Still open from 1a: outlet
   refusal is judged as the outlet's bar mounts (`StandBox`), after the home released
   the box, rather than in the seat's reading before.
-- **1b. Item 9 (Margin rail, anchor controls/notes, contribution controls) & Item 8's
-  tail:** `CommentMarkSurface` hears the page's click and opens a marked passage's thread on a
+- **1b. Item 9 (Margin rail and contribution controls) & Item 8's tail:** A commented
+  block's note, a picture's "Respond to…" proxies and a message's links to missing
+  sections are views already (#9671; the headers of `annotations/comment-notes.ts`,
+  `annotations/visual-actions.ts` and `records/thread/message-links.ts`).
+  `CommentMarkSurface` hears the page's click and opens a marked passage's thread on a
   plain press of its words through `ThreadActions` (`annotations/comment-marks.ts`),
   asking `composing/surface.ts` what the click means (`pageClick`, which answers Design
-  mode's itself); `markAt` is gone (#9788). Move the margin rail, anchor controls/notes, and contribution controls into views
-  reading `annotationInventory` (#9605) and reporting card placement availability
+  mode's itself); `markAt` is gone (#9788). Move the margin rail and contribution
+  controls into views reading `annotationInventory` (#9605) and reporting card placement availability
   (#9669; today the facade's `stands`, which the card view then reports itself,
   drawing the thread `drawnAtom` puts in the card, `records/thread/destination.ts`),
   retiring `margin-projection.ts` imperative DOM writes. The margin's thread card is
@@ -204,8 +205,21 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
     the same reading. It deleted `followReading`, the trail's stored thread level, the
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
-  - Open: On Me's messages drawn in the panel's tree (PR B); the panel drawn under the
-    document's root (PR C).
+  - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
+    carried message draws once as a part of its thread (`records/thread/message-part.ts`,
+    `MessagePart`, the contract's home) in the queue view, every part acting by one set
+    of commands (`partCommands`), and the On Me list measures each thread's news once
+    across every part it draws (`MeasureParts`, the parts place, with the one movement
+    test `partsMove`, the watch on held parts and the handling of arrivals in them the
+    primary reader shares), showing what a thread holds as it takes up a thread or a
+    new message of one. A primary reader measures only the
+    threads its outlets offer or it draws, and a thread it stops measuring leaves the
+    parts place. It deleted `ChromeOutlets`, `chromeParts`,
+    On Me's empty outlets and their reports, `seatOnItems`/`presentQueue`,
+    `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
+    `drawsThreads`; a package's reader keeps its own root for parts it places
+    (`partView`).
+  - Open: the panel drawn under the document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
@@ -375,8 +389,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
   state (#9752), one reading of where the open thread is drawn (#9782), the margin's
   card under the document root with no counter prop on `ThreadCard` (#9803).
-- **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
-  (#9657), marks opening their threads (#9788).
+- **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
+  `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
+  and message links drawn by views (#9671).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).

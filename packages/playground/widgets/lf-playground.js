@@ -3,10 +3,11 @@
  * The author writes ordinary HTML directly inside `<lf-playground>`:
  * - A direct `<form method="dialog">` holds local preview/scene controls excluded from
  *   submission and Reset, styled as a detached Preview bar and forwarded to `<lf-sample>`.
- * - A direct `<aside>` holds shared submitted controls, shown in a sticky top bar by
- *   default or in a sticky right rail with `controls="rail"` (moving above a preview too
- *   wide to stand beside it).
- * - Everything else is the stage, left unwrapped directly inside `<lf-playground>` via
+ * - A direct `<aside>` holds shared submitted controls, wrapped with presets and actions
+ *   in one `.lf-playground-controls` deck so all three stick and respond to container
+ *   width as one unit: row 1 above the stage by default, or column 2 on the right at
+ *   `>= 44rem` with `controls="rail"`.
+ * - Everything else is the unwrapped stage, left directly inside `<lf-playground>` via
  *   `contents(h, [...])` so authored DOM structure, child/sibling selectors, and narrow
  *   grids stay intact with no `overflow: clip` pane wrapper.
  * - Boolean `explore` turns the playground into a zero-obligation appearance explorer
@@ -16,10 +17,9 @@
  * Single-tree Effect UI architecture:
  * - Reads fields, local dialog fields, presets, and optional output directly from
  *   `props.children` (`SourceNode[]`) and `props.attrs`.
- * - Renders stage children, `<form method="dialog">`, and top-bar `<aside>` directly
- *   inside `<lf-playground>` via `contents` + `drawSource`, groups presets in one
- *   `.lf-playground-presets` heading band, and, in `controls="rail"`, places presets,
- *   `<aside>`, and actions in one sticky `.lf-playground-rail` card.
+ * - Renders stage children and `<form method="dialog">` directly inside `<lf-playground>`
+ *   via `contents` + `drawSource`, and groups presets, `<aside>`, and actions in one
+ *   shared `.lf-playground-controls` container for both top-bar and `controls="rail"`.
  * - Exposes `{ values, instruction, chosen, choosable }` to descendant widgets through
  *   `PlaygroundShare` (`shares` with `receives: ["SetValues", "SetInstruction", "Choose",
  *   "Reset"]` and `collects` for slice and custom-action registration).
@@ -629,7 +629,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
-  MeasuredControls: { height: Schema.Number, railAbove: Schema.Boolean },
+  MeasuredControls: { height: Schema.Number },
   TipOpened: { name: Schema.String, value: Schema.String, words: Schema.String },
   TipLeft: {},
   RestoreSampleFocus: {},
@@ -718,7 +718,6 @@ const Model = Schema.Struct({
   blank: Schema.Array(Schema.String),
   authoredInstruction: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
-  railAbove: Schema.Boolean,
   customActions: Schema.Boolean,
   instruction: Schema.NullOr(Schema.String),
   focusedSample: Schema.Boolean,
@@ -953,8 +952,7 @@ const ownFormOf = (host             ) =>
 
 function inControls(host             , node         ) {
   for (let at                 = node; at && at !== host; at = at.parentElement) {
-    if (at.parentElement === host && at.matches("aside, form, [data-lf-gen]"))
-      return true;
+    if (at.parentElement === host && at.matches("form, [data-lf-gen]")) return true;
   }
   return false;
 }
@@ -1231,9 +1229,8 @@ const hearing = (
         owner !== null &&
         owner !== undefined &&
         (owner.parentElement === host ||
-          (owner.localName === "aside" &&
-            owner.parentElement?.parentElement === host &&
-            owner.parentElement.classList.contains("lf-playground-rail")));
+          (owner.parentElement?.parentElement === host &&
+            owner.parentElement.classList.contains("lf-playground-controls")));
       return label && ownsTip ? Message.TipOpened(tipOf(label)) : Message.TipLeft();
     }),
   );
@@ -1425,9 +1422,10 @@ const showing = (host             , args          , changes                     
     }),
   );
 
-/* Measures the sticking controls bar so stage sticky headers and keyboard landings
- * clear it (`--lf-playground-controls-height`), and detects when `controls="rail"` has
- * wrapped above a stage too wide to sit beside it (`data-lf-playground-rail="above"`). */
+/* Measures a sticking `.lf-playground-controls` deck so stage sticky headers and
+ * keyboard landings clear it (`--lf-playground-controls-height`). Beside-stage rails
+ * override stage `--lf-top` back to `--lf-playground-top` in CSS, so the measured height
+ * applies only when the deck sits above the stage. */
 const measuring = (
   host             ,
   args          ,
@@ -1436,51 +1434,17 @@ const measuring = (
   Stream.callback     ((queue) =>
     Effect.gen(function* () {
       let lastHeight                = null;
-      let lastRailAbove                 = null;
-      const firstStage = () =>
-        [...host.children].find(
-          (el)                    =>
-            el instanceof HTMLElement &&
-            !el.hidden &&
-            !el.matches(
-              'form.lf-playground-form, form[method="dialog" i], aside, [data-lf-gen]',
-            ),
-        ) ?? null;
-
       const measure = () => {
-        const railEl = host.querySelector             (":scope > .lf-playground-rail");
-        let railAbove = false;
-        let height = 0;
-        if (railEl) {
-          const stage = firstStage();
-          const railBox = railEl.getBoundingClientRect();
-          const stageBox = stage?.getBoundingClientRect();
-          railAbove = Boolean(
-            stageBox &&
-            railBox.width > 0 &&
-            railBox.left < stageBox.right &&
-            railBox.right > stageBox.left,
-          );
-          if (railAbove && getComputedStyle(railEl).position === "sticky")
-            height = Math.round(railBox.height * 64) / 64;
-        } else {
-          const bars = [
-            host.querySelector             (":scope > aside"),
-            host.querySelector             (":scope > footer.lf-playground-actions"),
-          ].filter(
-            (el)                    =>
-              el !== null && getComputedStyle(el).position === "sticky",
-          );
-          if (bars.length)
-            height =
-              Math.round(
-                Math.max(...bars.map((el) => el.getBoundingClientRect().height)) * 64,
-              ) / 64;
-        }
-        if (height === lastHeight && railAbove === lastRailAbove) return;
+        const controls = host.querySelector             (
+          ":scope > .lf-playground-controls",
+        );
+        const height =
+          controls && getComputedStyle(controls).position === "sticky"
+            ? Math.round(controls.getBoundingClientRect().height * 64) / 64
+            : 0;
+        if (height === lastHeight) return;
         lastHeight = height;
-        lastRailAbove = railAbove;
-        Queue.offerUnsafe(queue, Message.MeasuredControls({ height, railAbove }));
+        Queue.offerUnsafe(queue, Message.MeasuredControls({ height }));
       };
 
       const observer = yield* Effect.acquireRelease(
@@ -1493,17 +1457,8 @@ const measuring = (
         if (nextChildren === lastChildren) return;
         lastChildren = nextChildren;
         observer.disconnect();
-        const railEl = host.querySelector(":scope > .lf-playground-rail");
-        if (railEl) {
-          observer.observe(railEl);
-          const stage = firstStage();
-          if (stage) observer.observe(stage);
-        } else {
-          const aside = host.querySelector(":scope > aside");
-          const footer = host.querySelector(":scope > footer.lf-playground-actions");
-          if (aside) observer.observe(aside);
-          if (footer) observer.observe(footer);
-        }
+        const controls = host.querySelector(":scope > .lf-playground-controls");
+        if (controls) observer.observe(controls);
       };
       watch(args.children);
 
@@ -1702,7 +1657,6 @@ export const Playground = Html.component({
       blank: [],
       authoredInstruction: parsed.initialInstruction,
       controlsHeight: null,
-      railAbove: false,
       customActions: false,
       instruction: null,
       focusedSample: false,
@@ -1850,10 +1804,8 @@ export const Playground = Html.component({
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     TipOpened: ($, { name, value, words }) => $.evolve({ tip: { name, value, words } }),
     TipLeft: ($) => ($.model.tip ? $.evolve({ tip: null }) : $),
-    MeasuredControls: ($, { height, railAbove }) =>
-      $.model.controlsHeight === height && $.model.railAbove === railAbove
-        ? $
-        : $.evolve({ controlsHeight: height, railAbove }),
+    MeasuredControls: ($, { height }) =>
+      $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
     // Child widgets can supply slices and an instruction during setup.
     SettledSetup: ($) => {
       const { props, model } = $;
@@ -1985,8 +1937,6 @@ export const Playground = Html.component({
         .attrs({
           ...attributes,
           "data-lf-playground-chosen": interactive && chosen ? "" : undefined,
-          "data-lf-playground-rail":
-            interactive && rail && model.railAbove ? "above" : undefined,
         })
         .style(hostStyles)
         .onMount(show)
@@ -2166,7 +2116,7 @@ export const Playground = Html.component({
             const optionTip =
               model.tip && tipHost && tipSel
                 ? placedTip(h, {
-                    at: `${tipHost} > aside label:has(> ${tipSel}), ${tipHost} > form[method="dialog" i] label:has(> ${tipSel}), ${tipHost} > .lf-playground-rail > aside label:has(> ${tipSel})`,
+                    at: `${tipHost} > .lf-playground-controls > aside label:has(> ${tipSel}), ${tipHost} > form[method="dialog" i] label:has(> ${tipSel})`,
                     side: "bottom",
                     hoverable: true,
                     detail: [model.tip.words],
@@ -2174,9 +2124,9 @@ export const Playground = Html.component({
                   })
                 : null;
 
-            const drawAside = (child               , insideRail         ) =>
+            const drawAside = (child               ) =>
               drawAimed(h, child, changes, {
-                ...(insideRail ? { "data-lf-authored": "" } : {}),
+                "data-lf-authored": "",
                 "data-lf-scroll": "controls",
                 role: child.attrs.role ?? "region",
                 "aria-label": child.attrs["aria-label"] ?? "Controls",
@@ -2190,72 +2140,37 @@ export const Playground = Html.component({
                 child === singleStageNode ? { "data-lf-scroll": "preview" } : undefined,
               );
 
-            const renderedChildren            = [];
-            if (rail) {
-              for (const child of authoredNodes) {
-                if (typeof child === "string") {
-                  renderedChildren.push(drawSource(h, child));
-                  continue;
-                }
-                if (child.tag === "aside" || child.tag === "lf-playground-preset")
-                  continue;
-                if (child.tag === "lf-playground-output") {
-                  if (!explore && customActions)
-                    renderedChildren.push(drawOutput(h, child, instruction));
-                  continue;
-                }
-                renderedChildren.push(drawDirectChild(child));
-              }
-              if (presetsBar || asideNodes.length || actionsFooter) {
-                renderedChildren.push(
-                  h.div
-                    .class("lf-playground-rail")
+            const actionsInDeck = Boolean(asideNodes.length || rail);
+            const controlsDeck =
+              presetsBar || asideNodes.length || (rail && actionsFooter)
+                ? h.div
+                    .class("lf-playground-controls")
                     .attr("data-lf-gen", "1")
                     .children(
                       presetsBar,
-                      asideNodes.map((node) => drawAside(node, true)),
-                      actionsFooter,
-                    ),
-                );
+                      asideNodes.map((node) => drawAside(node)),
+                      actionsInDeck ? actionsFooter : null,
+                    )
+                : null;
+            const renderedChildren            = [];
+            if (!rail && controlsDeck) renderedChildren.push(controlsDeck);
+            for (const child of authoredNodes) {
+              if (typeof child === "string") {
+                renderedChildren.push(drawSource(h, child));
+                continue;
               }
-            } else {
-              const lastAsideIndex = authoredNodes.findLastIndex(
-                (node) => typeof node !== "string" && node.tag === "aside",
-              );
-              let emittedPresets = false;
-              const emitPresets = () => {
-                if (emittedPresets || !presetsBar) return;
-                renderedChildren.push(presetsBar);
-                emittedPresets = true;
-              };
-              for (let i = 0; i < authoredNodes.length; i += 1) {
-                const child = authoredNodes[i] ;
-                if (typeof child === "string") {
-                  renderedChildren.push(drawSource(h, child));
-                  continue;
-                }
-                if (child.tag === "lf-playground-preset") {
-                  emitPresets();
-                  continue;
-                }
-                if (child.tag === "lf-playground-output") {
-                  if (!explore && customActions)
-                    renderedChildren.push(drawOutput(h, child, instruction));
-                  continue;
-                }
-                if (child.tag === "aside") {
-                  emitPresets();
-                  renderedChildren.push(drawAside(child, false));
-                  if (i === lastAsideIndex && actionsFooter)
-                    renderedChildren.push(actionsFooter);
-                  continue;
-                }
-                if (isDialogSourceForm(child)) emitPresets();
-                renderedChildren.push(drawDirectChild(child));
-              }
-              if (lastAsideIndex < 0 && actionsFooter)
-                renderedChildren.push(actionsFooter);
+              if (
+                child.tag === "aside" ||
+                child.tag === "lf-playground-preset" ||
+                child.tag === "lf-playground-output"
+              )
+                continue;
+              renderedChildren.push(drawDirectChild(child));
             }
+            if (rail && controlsDeck) renderedChildren.push(controlsDeck);
+            if (!actionsInDeck && actionsFooter) renderedChildren.push(actionsFooter);
+            if (!explore && customActions && output)
+              renderedChildren.push(drawOutput(h, output, instruction));
 
             return wrapPlaygroundScope(
               h,

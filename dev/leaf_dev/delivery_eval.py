@@ -97,8 +97,11 @@ def execute_scenario(
     condition: str = "leaf",
 ) -> dict:
     moves = comments(case)
-    workload = DEFINITION["workload"] if CASES[case]["inputs"].get("workload") else None
-    observation = (workload or DEFINITION)["observation_seconds"]
+    inputs = CASES[case]["inputs"]
+    workload = DEFINITION["workload"] if inputs.get("workload") else None
+    observation = inputs.get(
+        "observation_seconds", (workload or DEFINITION)["observation_seconds"]
+    )
     checks = dict.fromkeys(expected_checks(case), False)
     diagnostics, texts, injections = {}, {}, []
     with scratch() as cwd:

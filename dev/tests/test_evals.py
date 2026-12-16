@@ -1627,6 +1627,51 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
 
 
+def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch):
+    """Prompts past `INLINE_PROMPT_BYTES` spill into one read-only prompt file."""
+    from leaf_dev import antigravity_judge
+
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "agy"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, re, sys\n"
+        "argv = sys.argv[1:]\n"
+        "settings = json.loads(argv[argv.index('--settings') + 1])\n"
+        "msg = json.loads(sys.stdin.read())['message']['content']\n"
+        "path = re.search(r'`([^`]+prompt\\.txt)`', msg).group(1)\n"
+        "body = pathlib.Path(path).read_text(encoding='utf-8')\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'settings': settings, 'msg': msg, 'path': path, 'body': body}}))\n"
+        'print(json.dumps({"event": "result", "result": {"conversation_id": "c2", "status": "SUCCESS", "response": "ok", "structured_output": {"pass": True, "score": 1, "reason": "ok"}}}))\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setattr(antigravity_judge, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(antigravity_judge, "private_program", lambda exe, *_owned: exe)
+    monkeypatch.setattr(antigravity_judge, "INLINE_PROMPT_BYTES", 300)
+
+    prompt = (
+        "HEADER\n"
+        + ("line-é\n" * 6)
+        + ('{"blob":"' + ("x" * 350) + '—end"}\n')
+        + "TAIL_RUBRIC\n"
+    )
+    result = antigravity_judge.run_judge(
+        prompt,
+        {
+            "model": "gemini-4-neon-high",
+            "screenshots": None,
+            "output_schema": module.VERDICT,
+        },
+    )
+    assert json.loads(result["output"])["pass"] is True
+    recorded = json.loads(seen.read_text())
+    assert recorded["body"] == prompt
+    allow = recorded["settings"]["permissions"]["allow"]
+    assert allow == [f"read_file({Path(recorded['path']).parent})"]
+    assert "read_file(*)" not in recorded["settings"]["permissions"]["deny"]
+    assert "TAIL_RUBRIC" not in recorded["msg"]
+
+
 def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
     """A stale summary after `session/prompt` never starts a phantom turn, while a
     new Leaf turn starts and finishes cleanly once Leaf and the summary report idle."""

@@ -1,10 +1,10 @@
 """Configure and run isolated Antigravity (`agy`) Promptfoo grading providers.
 
-Used for both text `llm-rubric` grading (no tools) and static screenshot
-`agent-rubric` grading (read-only access to the run's screenshot tree under
-`private_program`). `antigravity_judge.mjs` owns the Promptfoo provider adapter;
-this module builds its config and executes each grading call in a disposable
-isolated home.
+Used for both text `llm-rubric` grading (no tools while inline; read-only prompt
+spill file when oversized) and static screenshot `agent-rubric` grading (read-only
+access to the run's screenshot tree under `private_program`).
+`antigravity_judge.mjs` owns the Promptfoo provider adapter; this module builds
+its config and executes each grading call in a disposable isolated home.
 """
 
 from __future__ import annotations
@@ -24,6 +24,9 @@ from leaf_dev.sandbox import (
 )
 
 JUDGE_TIMEOUT = 15 * 60
+# `agy` truncates a single user message near 190 KiB; spill larger prompts into
+# a single read-only file that `read_file` pages through via `ByteOffset`.
+INLINE_PROMPT_BYTES = 150_000
 
 
 def antigravity_judge(
@@ -44,7 +47,25 @@ def antigravity_judge(
     }
 
 
-def _judge_settings(screenshots: Path | None) -> dict:
+def _stage_prompt(prompt: str, work: Path) -> tuple[str, Path | None]:
+    """Keep normal prompts inline; spill oversized prompts to a read-only file."""
+    if len(prompt.encode("utf-8")) <= INLINE_PROMPT_BYTES:
+        return prompt, None
+    prompt_dir = work / "prompt"
+    prompt_dir.mkdir()
+    prompt_path = (prompt_dir / "prompt.txt").resolve()
+    prompt_path.write_text(prompt, encoding="utf-8")
+    pointer = (
+        "The grading prompt is too long to send inline. Read "
+        f"`{prompt_path}` to its end, paging it by `ByteOffset` "
+        "(each read returns at most 46,080 bytes, so once the first read gives its "
+        "size you can request the remaining pages in parallel), "
+        "and follow it as if it had been sent here."
+    )
+    return pointer, prompt_dir
+
+
+def _judge_settings(read_dirs: list[Path]) -> dict:
     deny = [
         "command(*)",
         "write_file(*)",
@@ -52,11 +73,9 @@ def _judge_settings(screenshots: Path | None) -> dict:
         "execute_url(*)",
         "mcp(*)",
     ]
-    allow: list[str] = []
-    if screenshots is None:
+    allow = [f"read_file({directory.resolve()})" for directory in read_dirs]
+    if not allow:
         deny.append("read_file(*)")
-    else:
-        allow.append(f"read_file({screenshots.resolve()})")
     return {"permissions": {"deny": deny, **({"allow": allow} if allow else {})}}
 
 
@@ -73,6 +92,8 @@ def run_judge(prompt: str, config: dict) -> dict:
         work.mkdir()
         tdir = work / "tmp"
         tdir.mkdir()
+        effective_prompt, prompt_dir = _stage_prompt(prompt, work)
+        read_dirs = [d for d in (screenshots, prompt_dir) if d is not None]
         owned = (work, *([screenshots] if screenshots is not None else ()))
         launcher = private_program(executable, home, *owned)
         command = [
@@ -81,7 +102,7 @@ def run_judge(prompt: str, config: dict) -> dict:
             model,
             "--disable-slash-commands",
             "--settings",
-            json.dumps(_judge_settings(screenshots)),
+            json.dumps(_judge_settings(read_dirs)),
             "--input-format",
             "stream-json",
             "--output-format",
@@ -90,7 +111,10 @@ def run_judge(prompt: str, config: dict) -> dict:
             *(("--json-schema", json.dumps(schema)) if schema else ()),
         ]
         env = environment(HOME=str(home), TMPDIR=str(tdir))
-        message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+        message = (
+            json.dumps({"event": "user", "message": {"content": effective_prompt}})
+            + "\n"
+        )
         proc = subprocess.Popen(
             command,
             cwd=work,

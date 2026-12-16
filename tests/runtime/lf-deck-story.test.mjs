@@ -26,6 +26,7 @@ const makeCards = (count) =>
     key: `card-${index}`,
     attrs: { id: `card-${index}` },
     children: [],
+    view: true,
   }));
 
 const tell = (story) =>
@@ -45,14 +46,9 @@ const tell = (story) =>
     s.expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
 
-const switchCard = (s, next, reason) => {
+const assertMoved = (s, next, reason) => {
   const move = s.model.move;
   assert.deepEqual([move.next, move.reason], [at(next), reason]);
-  // The motion measures the departing card before it tells the model to switch.
-  assert.notEqual(s.model.open, at(next));
-  s.send(
-    Msg.SwitchedCard({ id: move.id, leaving: false, leaveTop: null, settling: false }),
-  );
   assert.equal(s.model.open, at(next));
   return move.id;
 };
@@ -84,27 +80,31 @@ test("Forward and Back step through cards in authored order", () =>
   tell((s) => {
     // Card 1 is answered, yet Forward still steps to it in authored order.
     s.send(Msg.Forward());
-    const first = switchCard(s, 1, "step");
+    const first = assertMoved(s, 1, "step");
+    assert.equal(s.model.move.rapid, false);
+    // Another step before cooldown ends suppresses motion.
     s.send(Msg.Back());
-    const second = switchCard(s, 0, "back");
-    s.send(Msg.FinishedMotion({ id: first }));
-    assert.equal(s.model.move.id, second);
-    s.send(Msg.FinishedMotion({ id: second }));
-    assert.equal(s.model.move, null);
+    const second = assertMoved(s, 0, "back");
+    assert.equal(s.model.move.rapid, true);
+    assert.notEqual(first, second);
+    // Stale cooldown is ignored; current cooldown re-enables deliberate motion.
+    s.send(Msg.Cooled({ id: first }));
+    assert.equal(s.model.cooling, true);
+    s.send(Msg.Cooled({ id: second }));
+    assert.equal(s.model.cooling, false);
   }));
 
 test("A card moves only when an answer settles its wait", () =>
   tell((s) => {
     s.shared(DeckReading, reading(withAgent));
     assert.equal(s.model.move, null);
-    s.send(Msg.Aimed());
     s.shared(DeckReading, reading(answered));
-    assert.equal(s.model.move.aimed, null);
-    const pendingMoveId = s.model.move.id;
+    const id = assertMoved(s, 2, "answer");
+    assert.equal(s.model.settling, true);
     s.shared(DeckReading, { ...reading(answered), count: "2" });
-    assert.equal(s.model.move.id, pendingMoveId);
-    s.send(Msg.CheckedAim({ id: s.model.move.id, aimed: true }));
-    const id = switchCard(s, 2, "answer");
+    assert.equal(s.model.move.id, id);
+    s.send(Msg.EndedSettling({ id }));
+    assert.equal(s.model.settling, false);
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
     assert.equal(command.name, "leaf/Navigate");
@@ -115,16 +115,18 @@ test("A card moves only when an answer settles its wait", () =>
 test("A native reveal supersedes a move without starting motion for the reveal", () =>
   tell((s) => {
     s.send(Msg.Forward());
-    const { id } = s.model.move;
-    s.send(Msg.Revealed({ card: 1 }));
-    assert.equal(s.model.open, at(1));
+    const id = assertMoved(s, 1, "step");
+    s.send(Msg.Revealed({ card: 2 }));
+    assert.equal(s.model.open, at(2));
     assert.equal(s.model.move, null);
+    assert.equal(s.model.settling, false);
     const [{ command }] = s.pending;
     assert.equal(command.name, "ShowDeckCards");
     assert.equal(command.args.route, "revealed");
     s.resolve(command, Component.noop);
-    s.send(Msg.SwitchedCard({ id, leaving: false, leaveTop: null, settling: false }));
-    assert.equal(s.model.open, at(1));
+    s.send(Msg.FocusReady({ id }));
+    s.send(Msg.EndedSettling({ id }));
+    assert.equal(s.model.open, at(2));
   }));
 
 test("A prose-only card advances on reply, and an earlier answer never makes a later withdrawal advance", () => {
@@ -183,8 +185,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       ]),
       count: "2 left to answer",
     });
-    const id = switchCard(s, 1, "answer");
-    s.send(Msg.FinishedMotion({ id }));
+    const movedId = assertMoved(s, 1, "answer");
 
     // Card 1 starts with widget:a and message:b waiting. Answering widget:a narrows
     // waitedIds to ["message:b"] without advancing.
@@ -197,7 +198,8 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       ]),
       count: "1 left to answer",
     });
-    assert.equal(s.model.move, null);
+    assert.equal(s.model.move.id, movedId);
+    assert.equal(s.model.open, at(1));
     assert.deepEqual(s.model.waitedIds, ["message:b"]);
 
     // Withdrawing message:b later (answered: false) must NOT advance even though
@@ -211,7 +213,8 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       ]),
       count: "Answered",
     });
-    assert.equal(s.model.move, null);
+    assert.equal(s.model.move.id, movedId);
+    assert.equal(s.model.open, at(1));
     s.expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -312,8 +315,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       ]),
       count: "1 left to answer",
     });
-    const id = switchCard(s, 1, "answer");
-    s.send(Msg.FinishedMotion({ id }));
+    assertMoved(s, 1, "answer");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -325,30 +327,25 @@ test("Deck Jump and Review move between cards and Summary with matching directio
 
     // Jumping ahead uses forward step direction.
     s.send(Msg.Jump({ card: 2 }));
-    s.send(Msg.FinishedMotion({ id: switchCard(s, 2, "step") }));
-    assert.equal(s.model.open, at(2));
+    assertMoved(s, 2, "step");
 
     // Jumping to an earlier card uses back direction.
     s.send(Msg.Jump({ card: 0 }));
-    s.send(Msg.FinishedMotion({ id: switchCard(s, 0, "back") }));
-    assert.equal(s.model.open, at(0));
+    assertMoved(s, 0, "back");
 
     // Jumping directly to Summary (card: null) moves forward to open === null.
     s.send(Msg.Jump({ card: null }));
-    s.send(Msg.FinishedMotion({ id: switchCard(s, null, "step") }));
-    assert.equal(s.model.open, at(null));
+    const summaryId = assertMoved(s, null, "step");
 
     // Forward is a no-op on Summary; Review jumps to the first waiting card.
     s.send(Msg.Forward());
-    assert.equal(s.model.move, null);
+    assert.equal(s.model.move.id, summaryId);
     s.send(Msg.Review());
-    s.send(Msg.FinishedMotion({ id: switchCard(s, 0, "step") }));
-    assert.equal(s.model.open, at(0));
+    assertMoved(s, 0, "step");
 
     // Jumping from Summary into a specific card opens that card.
     s.send(Msg.Jump({ card: null }));
-    s.send(Msg.FinishedMotion({ id: switchCard(s, null, "step") }));
+    assertMoved(s, null, "step");
     s.send(Msg.Jump({ card: 1 }));
-    s.send(Msg.FinishedMotion({ id: switchCard(s, 1, "step") }));
-    assert.equal(s.model.open, at(1));
+    assertMoved(s, 1, "step");
   }));

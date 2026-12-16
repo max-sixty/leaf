@@ -1,6 +1,6 @@
 # Leaf evals
 
-Each `evals/<task>/case.yaml` is a Promptfoo test that runs on Claude Code and Codex.
+Each `evals/<task>/case.yaml` is a Promptfoo test that runs on Claude Code, Codex and Antigravity.
 `leaf-dev eval run` builds the Leaf arms, turns the selected cases into a Promptfoo
 config, and runs `promptfoo eval`; Promptfoo does the rest.
 
@@ -16,7 +16,8 @@ uv run leaf-dev eval run page-reads-at-every-width --harness claude-code
 uv run leaf-dev eval run reading document/resume --harness codex
 uv run leaf-dev eval run 'website-replies*' --harness codex --base -j 1
 uv run leaf-dev eval run parent-keeps-leaf-responsive --harness claude-code --base
-uv run leaf-dev eval run document --harness both --condition both --repeat 3
+uv run leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
+uv run leaf-dev eval run prompts/patch-review --harness antigravity --condition both
 pnpm run eval:view
 ```
 
@@ -35,11 +36,17 @@ pnpm run eval:view
   can't look up another version of Leaf through it. The hosted `website-replies` experiment
   requires producer-owned hosted-turn diagnostics in each arm; an arm without
   them is refused before a native turn starts.
-- **Harnesses.** `--harness claude-code`, `codex` or `both`, with no default. Author
-  models use `MODELS` in `dev/leaf_dev/arms.py`; judging uses the separate
-  `JUDGE_MODELS` pins. The hill-climbing playbook owns judge selection. `--model MODEL`
-  overrides the author model (or the judge model when passed with `--from --judge`), for
-  example `--harness claude-code --model claude-fable-5-2` or
+- **Harnesses.** `--harness claude-code`, `codex`, `antigravity` or `all` (repeatable),
+  with no default. Author models use `MODELS` in `dev/leaf_dev/arms.py`; judging uses the
+  separate `JUDGE_MODELS` pins. Runs on `--harness antigravity` alone default their text,
+  screenshot, live and simulated-user agents to Antigravity; mixed runs use one shared
+  judge and simulated-user instrument across all columns. `--judge-harness HARNESS`
+  overrides the judge harness on any run or `--from` regrade (for example
+  `--from RUN --judge pair --judge-harness antigravity --model gemini-4-neon-xhigh`, or
+  `--judge-harness codex` to cross-check with `JUDGE_MODELS["codex"]`). The
+  hill-climbing playbook owns judge selection. `--model MODEL` overrides the author model
+  (or the judge model when passed with `--from`), for example
+  `--harness claude-code --model claude-fable-5-2` or
   `--from RUN --judge discovery --model gpt-6.2-sol`.
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
@@ -410,10 +417,14 @@ defaults to serial provider calls and assertions for browser load. The decision 
 user agent drives the page with the pinned Playwright CLI from development dependencies.
 `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user
 pins; `JUDGE_MODELS` owns quality judges independently. Native Codex author turns
-use `MODELS["codex"]`; final live, pair and static screenshot judges use
-`JUDGE_MODELS["codex"]`. Native Codex author, live and pair turns use medium reasoning
-effort. Text grading uses the Codex judge pin for Codex-only runs and the Claude
-judge pin for other runs, and the browser user runs on Codex with `MODELS["user"]`. Hosted response
+use `MODELS["codex"]`, with medium reasoning effort for author, live and pair turns.
+Antigravity runs isolate `HOME` (sharing only the host's Keychain login) under macOS
+`authoring_sandbox` with host plugin and rule paths denied; authors use
+`MODELS["antigravity"]`, the simulated user uses `MODELS["user-antigravity"]`, and
+judges use `JUDGE_MODELS["antigravity"]`. When `--judge-harness` is omitted on other or
+mixed runs, final live, pair and static screenshot judges use `JUDGE_MODELS["codex"]`,
+text grading uses the Codex judge pin for Codex-only runs and the Claude judge pin
+otherwise, and the browser user runs on Codex with `MODELS["user"]`. Hosted response
 cases instead read the model, reasoning effort and
 instructions from each arm's website adapter, so they follow the deployed agent
 configuration. They use the local login and adapter, without the Worker, container
@@ -433,15 +444,11 @@ Successful execution does not prove the judge understood every image. Read its
 actions, screenshots and reasons before accepting a judgment.
 
 Another judge may grade the same samples differently, so a judged difference is
-partly the judge's. For static screenshot cases, point `screenshot_judge` in
-`dev/leaf_dev/commands/eval/run.py` at another model or provider (an `anthropic:claude-agent-sdk`
-grader restricted to `Read` on the screenshot tree works), grade the same run again
-with `--from`, and compare the runs in the viewer, starting with the
-`dashboard/reader-*` calibration. That setting does not change complete-task live
-judges. Their model follows the Codex judge pin, `JUDGE_MODELS["codex"]`, which
-`--from` reads from the checkout it runs in: grading a run again from a checkout
-with that pin changed cross-checks its live judgments with another Codex model,
-on the original authored pages and runtimes.
+partly the judge's. Pass `--judge-harness` and `--model` with `--from` to grade
+saved samples again with another judge harness or model (across text rubrics,
+static screenshot rubrics, live authoring judges, and `--judge pair|discovery`),
+starting with the `dashboard/reader-*` calibration, on the original authored
+pages and runtimes.
 Both live and pair judges receive each author's recorded decision handover alongside
 the common task: the actual page events or copied/typed message can differ from the
 prescribed decision summary. Those inputs establish what the final revision responds

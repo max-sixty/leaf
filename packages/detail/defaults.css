@@ -21,6 +21,7 @@ html[data-lf-interactive] lf-dial[inert]::before {
   margin-block: var(--lf-sp-3);
   margin-inline-start: auto;
   min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
+  anchor-scope: --lf-dial-skim, --lf-dial-read, --lf-dial-all;
 }
 /* The three depths are one width, the widest one's, so the row reads as one control
    and what stands under each depth lines up with it. In a column too narrow for that,
@@ -34,6 +35,15 @@ html[data-lf-interactive] lf-dial[inert]::before {
 .lf-dial-depth {
   justify-content: center;
   text-align: center;
+}
+.lf-dial-depth[data-lf-dial="skim"] {
+  anchor-name: --lf-dial-skim;
+}
+.lf-dial-depth[data-lf-dial="read"] {
+  anchor-name: --lf-dial-read;
+}
+.lf-dial-depth[data-lf-dial="all"] {
+  anchor-name: --lf-dial-all;
 }
 
 /* A block Skim folds takes no room. Until-found keeps it findable but keeps its
@@ -105,10 +115,9 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
    takes the pointer across the gaps between the sheets, so the pointer moving down onto
    them or across them never leaves the dial. */
 .lf-dial-hang-panel {
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline: 0;
-  padding-block-start: 5px;
+  position: static;
+  block-size: 0;
+  overflow: visible;
   color: var(--lf-ink);
 }
 .lf-dial-hang-panel:not([data-lf-open]) {
@@ -116,12 +125,31 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 }
 /* The sheets and the frame arrive as one, a short drop and a fade as quick as a
    disclosure, so the frame stands round its sheet from the first frame, as a ring
-   stands round the place a walk lands on. */
+   stands round the place a walk lands on. Each sheet and the accent frame anchor
+   directly to its `.lf-dial-depth` radio button via `.lf-dial-bar` as their shared
+   containing block, keeping alignment even when a narrow column makes the three radio
+   tracks unequal or `controls.css` changes its inset. The `::before` layer bridges the
+   pointer across the gap above and between the sheets so leaving one sheet for another
+   never leaves `.lf-dial-bar`. */
 .lf-dial-hang {
-  position: relative;
-  display: block;
-  /* The tallest sheet with its padding and border, and the frame around it. */
-  block-size: calc(var(--tall) + 13px);
+  display: contents;
+}
+.lf-dial-hang::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  block-size: calc(var(--tall) + 18px);
+}
+.lf-dial-hang-column {
+  position: absolute;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-start: anchor(start);
+  inline-size: anchor-size(width);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding-inline: 3px;
   transition:
     translate var(--lf-motion-disclosure) var(--lf-motion-ease),
     opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
@@ -130,13 +158,14 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
     opacity: 0;
   }
 }
-.lf-dial-hang-column {
-  position: absolute;
-  inset-block-start: 0;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding-inline: 3px;
+:is(.lf-dial-hang-column, .lf-dial-hang-frame)[data-lf-dial="skim"] {
+  position-anchor: --lf-dial-skim;
+}
+:is(.lf-dial-hang-column, .lf-dial-hang-frame)[data-lf-dial="read"] {
+  position-anchor: --lf-dial-read;
+}
+:is(.lf-dial-hang-column, .lf-dial-hang-frame)[data-lf-dial="all"] {
+  position-anchor: --lf-dial-all;
 }
 .lf-dial-hang-page {
   --lf-ground: var(--lf-card);
@@ -187,7 +216,9 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 }
 .lf-dial-hang-frame {
   position: absolute;
-  inset-block-start: -3px;
+  inset-block-start: calc(100% + 2px);
+  inset-inline-start: anchor(start);
+  inline-size: anchor-size(width);
   box-sizing: border-box;
   block-size: calc(var(--sheet) + 6px);
   border: 1.5px solid var(--lf-accent);
@@ -195,7 +226,13 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:
+    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
+    opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
     inset-inline-start var(--lf-motion-fold) var(--lf-motion-ease),
     inline-size var(--lf-motion-fold) var(--lf-motion-ease),
     block-size var(--lf-motion-fold) var(--lf-motion-ease);
+  @starting-style {
+    translate: 0 -4px;
+    opacity: 0;
+  }
 }

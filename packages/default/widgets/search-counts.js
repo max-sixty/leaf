@@ -11,13 +11,14 @@
  * - The family's output atom returns `EMPTY_SEARCH_COUNTS` whenever the scope holds zero
  *   matches (avoiding re-renders on unrelated widgets) and reuses its prior reference via
  *   `get.self()` when stepping stays within the same slot. */
-import { Atom, Option, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Option, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { PageSearch } from "/runtime/effect-widget.js";
 
-
-
-
-
+export const SearchCountsSchema = Schema.Struct({
+  open: Schema.Boolean,
+  counts: Schema.Array(Schema.Number),
+  active: Schema.Number,
+});
 
 
 export const EMPTY_SEARCH_COUNTS                    = Object.freeze({
@@ -140,7 +141,7 @@ export function createSearchCountsFamily                                        
           rev,
         };
       }
-      const index = build(scope);
+      const index = build(scope, get);
       const counts = index.count(matches);
       return {
         index,

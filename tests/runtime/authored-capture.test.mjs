@@ -237,8 +237,7 @@ test("worktree presentation keeps native disclosure and authored evidence while 
     // The evidence is the author's, held in the disclosure's body.
     assert.equal(host.querySelector("p"), evidence);
     assert.equal(evidence.textContent, "Kept evidence");
-    assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
-    assert.ok(evidence.closest("[data-lf-authored]"));
+    assert.equal(evidence.closest("[data-lf-authored]")?.parentElement, disclosure);
     assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
     assert.ok(

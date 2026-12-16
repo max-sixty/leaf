@@ -60,7 +60,7 @@ lf-diff-note code {
   background: var(--lf-pre-bg);
 }
 /* A note whose line is gone says which address it lost, at its card's head, which
-   its outlet states (lf-diff.ts, `noteOutlet`). */
+   its outlet states (lf-diff.ts, `drawNote`). */
 [data-lf-unmatched] > lf-diff-note::before {
   content: var(--lf-diff-unmatched);
   display: block;

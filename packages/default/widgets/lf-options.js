@@ -25,7 +25,9 @@
 import {
   Atom,
   Command,
+  Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -41,7 +43,6 @@ import {
   named,
   nameOf,
   phrasing,
-  readAtom,
   readObligations,
   scrollIntoView,
   sourceById,
@@ -68,7 +69,8 @@ import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
 import { labelWords } from "/runtime/lib/words.js";
-import { FilterShare,                   } from "./filter-share.js";
+import { Choice } from "./choice-schema.js";
+import { FilterReport, FilterShare } from "./filter-share.js";
 import { AnotherOption, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
@@ -116,13 +118,6 @@ const available = (
   verb                             ,
 )          => Boolean(state?.[verb]?.available);
 
-// Whether the page asks the user the group's question now, as the log reads it and this
-// tab's own gestures leave it.
-const asking = (id        )          => {
-  const record = readObligations(readAtom).byId.get(`widget:${id}`);
-  return record !== undefined && record.state !== "done";
-};
-
 const doneAvailable = (state                         )          => {
   const answer = state?.answer;
   return answer && "action" in answer && answer.action
@@ -142,7 +137,7 @@ const authoredOptionsOf = (
   children                                   ,
 )                  => (children ?? []).filter(isSourceOption);
 
-const optionLabel = (get                 , option               )         =>
+const optionLabel = (get                             , option               )         =>
   option.attrs.label?.trim() || named(get, option);
 
 // A card's leading strong is its visible title, which can differ from its
@@ -175,18 +170,33 @@ const optionValue = (option               )         =>
 
 
 
-const EMPTY_REFS                                     = Object.freeze({});
-const EMPTY_FACTS             = Object.freeze({ changes: 0, refs: EMPTY_REFS });
-const EMPTY_FACTS_ATOM = Atom.make            (EMPTY_FACTS);
 
-/** What a group's page facts read: its id, whether it is `settled`, and the distinct
- *  `for` targets its options point at. */
+
+
+// Narrow boolean projection of whether the page currently asks this group's question, so
+// answering an unrelated obligation stops propagating at `boolean === boolean`.
+const askingAtom = Atom.family((id        ) =>
+  Atom.make((get)          => {
+    const record = readObligations(get).byId.get(`widget:${id}`);
+    return record !== undefined && record.state !== "done";
+  }),
+);
+
+/** What a group's page facts read: its id, whether it is `settled`, whether its
+ *  single-choice obligation may be open (`checkAsking`), the distinct `for` targets its
+ *  options point at, and its children when any option omits an explicit `label`. */
+
+
+
+
+
+
 
 
 const pageFactsOf = Atom.family((key          ) =>
   Atom.make((get)             => {
+    const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
-    if (!key.targets.length) return { changes, refs: EMPTY_REFS };
     const refs                           = {};
     for (const target of key.targets) {
       if (!target || refs[target]) continue;
@@ -196,18 +206,20 @@ const pageFactsOf = Atom.family((key          ) =>
         text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
       };
     }
-    return { changes, refs };
-  }),
+    const labels                         = {};
+    if (key.children) {
+      for (const option of authoredOptionsOf(key.children)) {
+        const id = option.attrs.id ?? "";
+        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
+      }
+    }
+    return { asking, changes, refs, labels };
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 
-// A group reads page facts only when it is `settled` (its comparison change count) or
-// its options point at more than one distinct `for` target block. Every other group
-// shares one constant atom that subscribes to nothing.
-const GroupPageFacts = UiAtom.family(
-  (key          ) =>
-    key.settled || key.targets.length ? pageFactsOf(key) : EMPTY_FACTS_ATOM,
-  { name: "Options.pageFacts" },
-);
+// A group subscribes only to the page facts its key actually reads, and structural
+// equality keeps unchanged projections from re-rendering the group.
+export const GroupPageFacts = UiAtom.family(pageFactsOf, { name: "Options.pageFacts" });
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
@@ -269,8 +281,15 @@ const groupConfig = (props              )              => {
 };
 
 const factsKeyFor = (props              )           => {
-  const { id, settled, forTargets } = groupConfig(props);
-  return { id, settled, targets: forTargets };
+  const { id, settled, multiple, choosable, authored, forTargets } = groupConfig(props);
+  const hasBare = authored.some((option) => !option.attrs.label?.trim());
+  return {
+    id,
+    settled,
+    checkAsking: choosable && !multiple && Boolean(id),
+    targets: forTargets,
+    children: hasBare ? props.children : undefined,
+  };
 };
 
 
@@ -285,12 +304,12 @@ const factsKeyFor = (props              )           => {
 
 const allOptions = (
   props              ,
-  refs                                     = EMPTY_REFS,
+  facts                                     ,
 )                => {
   const { authored } = groupConfig(props);
   const authoredEntries                = authored.map((option) => {
     const id = option.attrs.id ?? "";
-    const text = optionLabel(readAtom, option);
+    const text = option.attrs.label?.trim() || facts.labels[id] || "";
     const target = option.attrs.for;
     return {
       id,
@@ -299,7 +318,7 @@ const allOptions = (
       value: optionValue(option),
       recommended: Object.hasOwn(option.attrs, "recommended"),
       selected: Object.hasOwn(option.attrs, "selected"),
-      ref: target ? (refs[target] ?? null) : null,
+      ref: target ? (facts.refs[target] ?? null) : null,
     };
   });
   const addedEntries                = additions(props.state)
@@ -341,10 +360,14 @@ const choiceOutput = (
   };
 };
 
-const optionsFilterReport = (props              )               => {
+const EMPTY_FILTER_REPORT               = Object.freeze([]);
+
+const optionsFilterReport = (
+  props              ,
+  options                        ,
+  picked                     ,
+)               => {
   const { authored } = groupConfig(props);
-  const options = allOptions(props);
-  const picked = new Set(pickedIds(props, options));
   const authoredById = new Map(authored.map((o) => [o.attrs.id ?? "", o]));
   const groupData                         = {};
   for (const [k, v] of Object.entries(props.attrs ?? {})) {
@@ -366,6 +389,30 @@ const optionsFilterReport = (props              )               => {
     };
   });
 };
+
+// Logic-only child reporting reactive `choice` output and `FilterShare` items derived
+// from `GroupPageFacts`, avoiding direct atom reads inside `reads.*.report`.
+const OptionsReport = Component.define({
+  name: "OptionsReport",
+  props: Schema.Struct({
+    choice: Choice,
+    filter: Schema.optional(FilterReport),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    output: {
+      provider: WidgetOutput,
+      optional: true,
+      report: (_model, props) => ({ choice: props.choice }),
+    },
+    filter: {
+      provider: FilterShare,
+      optional: true,
+      report: (_model, props) => props.filter ?? EMPTY_FILTER_REPORT,
+    },
+  },
+}).logic({ init: () => null, update: {} });
 
 const identitiesOf = (config             , optionIds                   ) =>
   config.choosable
@@ -548,17 +595,6 @@ export const Options = Html.component({
   model: OptionsModel,
   message: OptionsMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
-      optional: true,
-      report: (_model, props) => {
-        const options = allOptions(props);
-        const picked = new Set(pickedIds(props, options));
-        return {
-          choice: choiceOutput(options, picked, available(props.state, "choose")),
-        };
-      },
-    },
     facts: {
       provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
@@ -566,7 +602,6 @@ export const Options = Html.component({
     filter: {
       provider: FilterShare,
       optional: true,
-      report: (_model, props) => optionsFilterReport(props),
     },
   },
 }).make({
@@ -592,7 +627,7 @@ export const Options = Html.component({
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
       if (!config.choosable || !available($.props.state, "choose")) return $.model;
-      const options = allOptions($.props);
+      const options = allOptions($.props, $.reads.facts);
       const option = options.find((o) => o.id === id);
       if (!option) return $.model;
       const was = pickedIds($.props, options);
@@ -600,7 +635,7 @@ export const Options = Html.component({
       // While a single choice's question is asked, a press on the pick it shows answers
       // with that pick rather than taking it back: a version that asks again keeps the
       // user's pick, as an authored default is shown picked.
-      const dropped = was.includes(id) && (config.multiple || !asking(config.id));
+      const dropped = was.includes(id) && (config.multiple || !$.reads.facts.asking);
       if (!dropped) next.push(id);
       const says = !next.length
         ? "Cleared selection"
@@ -615,7 +650,7 @@ export const Options = Html.component({
     Asked: ($, { value, words }) => {
       const config = groupConfig($.props);
       if (!config.choosable || !available($.props.state, "choose")) return $.model;
-      const ids = allOptions($.props)
+      const ids = allOptions($.props, $.reads.facts)
         .filter((option) => option.value === value)
         .map((option) => option.id);
       return ids.length === (value ? 1 : 0) ? $.run(choose(ids, words)) : $.model;
@@ -662,12 +697,12 @@ export const Options = Html.component({
       card,
       authored,
     } = config;
-    const { changes, refs } = h.reads.facts;
+    const { changes } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
     const authoredById = new Map(authored.map((o) => [o.attrs.id ?? "", o]));
-    const options = allOptions(props, refs);
+    const options = allOptions(props, h.reads.facts);
     const picked = new Set(pickedIds(props, options));
     const { open } = model;
     const collapsed = settled && !open;
@@ -709,6 +744,15 @@ export const Options = Html.component({
         .ref(OptionsRoot)
         .onMount(ShowChoice({}))
         .children(
+          OptionsReport(h, {
+            key: "report",
+            props: {
+              choice: choiceOutput(options, picked, canChoose),
+              ...(filter !== undefined
+                ? { filter: optionsFilterReport(props, options, picked) }
+                : {}),
+            },
+          }),
           withKeys(
             h,
             groupKeys(config, state, model.numbered, faces, picked),
@@ -864,7 +908,7 @@ export default defineWidget("lf-options", Options, {
   kept: ["settledOpen"],
   // What the obligation was answered with: the picked options' names, the group's own
   // in its order and then the user's in the order they added them.
-  answerWords(value         , source         , state             ) {
+  answerWords(value         , source         , state             , get) {
     if (!isSourceElement(source)) return "";
     const picked = new Set(choiceIds(value));
     const added = additions(state);
@@ -878,7 +922,7 @@ export default defineWidget("lf-options", Options, {
     return (
       [
         ...authored.map(
-          (option) => optionLabel(readAtom, option) || (option.attrs.id ?? ""),
+          (option) => optionLabel(get, option) || (option.attrs.id ?? ""),
         ),
         ...words.map(({ text }) => addedWords(text)),
       ].join(", ") || "No options selected"

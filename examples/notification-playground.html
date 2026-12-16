@@ -41,9 +41,11 @@
       /* The two formats are lanes down the stage: a stage the window holds taller than
          the burst gives each lane its full height, so the chosen lane's frame reads as
          a column and the room below a short feed is the lane's, not the stage's. */
-      #notification-playground .lf-playground-stage {
+      #notification-playground .notification-stage {
+        display: grid;
         grid-template-rows: auto 1fr;
         align-content: stretch;
+        gap: var(--lf-sp-3);
       }
 
       .notification-demo-candidates {
@@ -303,6 +305,7 @@
         <h1>Stress-test the deployment notification</h1>
         <lf-playground
           id="notification-playground"
+          controls="rail"
           contract="notification-playground-values"
           submit-label="Create notification"
         >
@@ -373,64 +376,68 @@
             <lf-playground-setting for="accent" value="#b6533c"></lf-playground-setting>
           </lf-playground-preset>
 
-          <p>
-            Increase Concurrent release events to compare both formats with more
-            notifications. Both show the same events. Select the format to build beside
-            its preview.
-          </p>
-          <div id="notification-simulator">
-            <fieldset id="format" class="notification-demo-candidates">
-              <legend>Format</legend>
-              <figure class="notification-demo-candidate" id="format-banner">
-                <div class="notification-demo-caption">
-                  <label
-                    ><input type="radio" name="format" value="banner" checked />
-                    Banner</label
-                  >
-                  <span class="notification-demo-metric" aria-live="polite"
-                    ><output for="events">2</output> cards · full detail</span
-                  >
-                </div>
-                <template>
-                  <article class="notification-demo-card notification-demo-card-banner">
-                    <header class="notification-demo-card-head">
-                      <span><span data-word="service"></span> update</span>
+          <div class="notification-stage">
+            <p>
+              Increase Concurrent release events to compare both formats with more
+              notifications. Both show the same events. Select the format to build
+              beside its preview.
+            </p>
+            <div id="notification-simulator">
+              <fieldset id="format" class="notification-demo-candidates">
+                <legend>Format</legend>
+                <figure class="notification-demo-candidate" id="format-banner">
+                  <div class="notification-demo-caption">
+                    <label
+                      ><input type="radio" name="format" value="banner" checked />
+                      Banner</label
+                    >
+                    <span class="notification-demo-metric" aria-live="polite"
+                      ><output for="events">2</output> cards · full detail</span
+                    >
+                  </div>
+                  <template>
+                    <article
+                      class="notification-demo-card notification-demo-card-banner"
+                    >
+                      <header class="notification-demo-card-head">
+                        <span><span data-word="service"></span> update</span>
+                        <time class="notification-demo-time" data-word="time"></time>
+                      </header>
+                      <h2 class="notification-demo-title" data-word="title"></h2>
+                      <p class="notification-demo-detail" data-word="detail"></p>
+                      <p class="notification-demo-owner">
+                        Owner: <span data-word="owner"></span>
+                      </p>
+                    </article>
+                  </template>
+                  <div class="notification-demo-feed"></div>
+                </figure>
+                <figure class="notification-demo-candidate" id="format-status-strip">
+                  <div class="notification-demo-caption">
+                    <label
+                      ><input type="radio" name="format" value="status strip" /> Status
+                      strip</label
+                    >
+                    <span class="notification-demo-metric" aria-live="polite"
+                      ><output for="events">2</output> rows · compact summary</span
+                    >
+                  </div>
+                  <template>
+                    <article
+                      class="notification-demo-card notification-demo-card-status-strip"
+                    >
+                      <span class="notification-demo-state" data-word="service"></span>
+                      <h2 class="notification-demo-title" data-word="title"></h2>
                       <time class="notification-demo-time" data-word="time"></time>
-                    </header>
-                    <h2 class="notification-demo-title" data-word="title"></h2>
-                    <p class="notification-demo-detail" data-word="detail"></p>
-                    <p class="notification-demo-owner">
-                      Owner: <span data-word="owner"></span>
-                    </p>
-                  </article>
-                </template>
-                <div class="notification-demo-feed"></div>
-              </figure>
-              <figure class="notification-demo-candidate" id="format-status-strip">
-                <div class="notification-demo-caption">
-                  <label
-                    ><input type="radio" name="format" value="status strip" /> Status
-                    strip</label
-                  >
-                  <span class="notification-demo-metric" aria-live="polite"
-                    ><output for="events">2</output> rows · compact summary</span
-                  >
-                </div>
-                <template>
-                  <article
-                    class="notification-demo-card notification-demo-card-status-strip"
-                  >
-                    <span class="notification-demo-state" data-word="service"></span>
-                    <h2 class="notification-demo-title" data-word="title"></h2>
-                    <time class="notification-demo-time" data-word="time"></time>
-                    <span class="notification-demo-strip-owner"
-                      >Owner · <span data-word="owner"></span
-                    ></span>
-                  </article>
-                </template>
-                <div class="notification-demo-feed"></div>
-              </figure>
-            </fieldset>
+                      <span class="notification-demo-strip-owner"
+                        >Owner · <span data-word="owner"></span
+                      ></span>
+                    </article>
+                  </template>
+                  <div class="notification-demo-feed"></div>
+                </figure>
+              </fieldset>
+            </div>
           </div>
           <section id="notification-artifact" hidden>
             <lf-text-document

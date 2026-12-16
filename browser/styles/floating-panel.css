@@ -79,12 +79,18 @@
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
-     measurement after DOM commit (`panel/box-motion-controller.ts`). */
+     measurement after DOM commit (`panel/box-motion-controller.ts`). On column pages the
+     panel centres under the reading column (`--lf-column`, layouts.css) and clamps inside
+     the viewport gutter; everywhere else it falls back to the viewport centre (`50%`). */
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
     bottom: calc(var(--lf-floating-gap) + var(--lf-safe-bottom));
-    --lf-fp-left: calc((100% - var(--lf-fp-width)) / 2);
+    --lf-fp-left: clamp(
+      calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
+      anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
+      calc(100% - var(--lf-fp-width) - var(--lf-fp-gutter) / 2 - var(--lf-safe-right))
+    );
     font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
@@ -1061,14 +1067,13 @@
       inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
-  /* The pointer's fold: a corner mark (controls.css) riding the box's top-left corner,
-     standing out past it as every corner mark does (tokens.css, `--lf-mark-overhang`),
-     shown while the pointer is near that corner (panel/floating-panel.js, `data-lf-corner`).
-     It fades rather than moves, so nothing shifts under the pointer. An open view's
-     head line holds that corner, so the mark waits for the view to go rather than
-     stand over its first words. */
+  /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
+     corner on both the row and open views, standing out past it as every corner mark
+     does (tokens.css, `--lf-mark-overhang`), shown while the pointer is near that
+     corner (panel/floating-panel.ts, `data-lf-corner`). It fades rather than moves, so
+     nothing shifts under the pointer. */
   .lf-fp-minimize {
-    top: calc(-1 * var(--lf-mark-overhang));
+    bottom: calc(-1 * var(--lf-mark-overhang));
     left: calc(-1 * var(--lf-mark-overhang));
     opacity: 0;
     visibility: hidden;
@@ -1077,8 +1082,7 @@
       visibility 0s var(--lf-motion-disclosure);
   }
   @media (hover: hover) {
-    .lf-floating-panel[data-lf-rest="row"][data-lf-corner]:not([data-lf-open])
-      .lf-fp-minimize {
+    .lf-floating-panel[data-lf-rest="row"][data-lf-corner] .lf-fp-minimize {
       opacity: 1;
       visibility: visible;
       transition: opacity var(--lf-motion-disclosure);

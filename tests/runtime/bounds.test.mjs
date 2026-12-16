@@ -5,9 +5,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { holdBound, boundedBlockOf } = await import("/runtime/readings/bounds.js");
-const { readingRegions, registerReadingRegion } =
+const { holdBound } = await import("/runtime/readings/bounds.js");
+const { readingRegionOfBody, readingRegions, registerReadingRegion } =
   await import("/runtime/readings/reading-regions.js");
+const boundHost = (/** @type {Element} */ box) =>
+  readingRegionOfBody(box)?.host ?? null;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -47,8 +49,8 @@ test("a bounded host adopts its own [data-lf-bound-box], skips nested bounds, an
     outer.remove();
   });
 
-  assert.equal(boundedBlockOf(ownBox), outer);
-  assert.equal(boundedBlockOf(nestedBox), inner);
+  assert.equal(boundHost(ownBox), outer);
+  assert.equal(boundHost(nestedBox), inner);
   assert.equal(outer.hasAttribute("data-lf-bound-inner"), true);
   assert.equal(inner.hasAttribute("data-lf-bound-inner"), true);
   assert.deepEqual(
@@ -63,14 +65,14 @@ test("a bounded host adopts its own [data-lf-bound-box], skips nested bounds, an
   // Removing `data-lf-bound-box` in place reverts the host to scrolling itself.
   ownBox.removeAttribute("data-lf-bound-box");
   await settle();
-  assert.equal(boundedBlockOf(outer), outer);
-  assert.equal(boundedBlockOf(ownBox), null);
+  assert.equal(boundHost(outer), outer);
+  assert.equal(boundHost(ownBox), null);
   assert.equal(outer.hasAttribute("data-lf-bound-inner"), false);
 
   // Re-adding `data-lf-bound-box` delegates again and stamps `data-lf-bound-inner`.
   ownBox.setAttribute("data-lf-bound-box", "");
   await settle();
-  assert.equal(boundedBlockOf(ownBox), outer);
+  assert.equal(boundHost(ownBox), outer);
   assert.equal(outer.hasAttribute("data-lf-bound-inner"), true);
 
   // Replacing the inner box hands the region to the successor without dropping the mark.
@@ -79,14 +81,14 @@ test("a bounded host adopts its own [data-lf-bound-box], skips nested bounds, an
   replacement.setAttribute("data-lf-bound-box", "");
   ownBox.replaceWith(replacement);
   await settle();
-  assert.equal(boundedBlockOf(replacement), outer);
-  assert.equal(boundedBlockOf(ownBox), null);
+  assert.equal(boundHost(replacement), outer);
+  assert.equal(boundHost(ownBox), null);
   assert.equal(outer.hasAttribute("data-lf-bound-inner"), true);
 
   // Stopping the hold, as the view's Mount does once the view unbounds the block or the
   // block goes, releases its region and clears `data-lf-bound-inner`.
   letGoOuter();
-  assert.equal(boundedBlockOf(replacement), null);
+  assert.equal(boundHost(replacement), null);
   assert.equal(outer.hasAttribute("data-lf-bound-inner"), false);
   assert.equal(
     readingRegions().some(({ host }) => host === outer),

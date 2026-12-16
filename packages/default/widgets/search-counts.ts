@@ -11,14 +11,15 @@
  * - The family's output atom returns `EMPTY_SEARCH_COUNTS` whenever the scope holds zero
  *   matches (avoiding re-renders on unrelated widgets) and reuses its prior reference via
  *   `get.self()` when stepping stays within the same slot. */
-import { Atom, Option, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Option, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { PageSearch } from "/runtime/effect-widget.js";
 
-export type SearchCountsState = {
-  readonly open: boolean;
-  readonly counts: readonly number[];
-  readonly active: number;
-};
+export const SearchCountsSchema = Schema.Struct({
+  open: Schema.Boolean,
+  counts: Schema.Array(Schema.Number),
+  active: Schema.Number,
+});
+export type SearchCountsState = typeof SearchCountsSchema.Type;
 
 export const EMPTY_SEARCH_COUNTS: SearchCountsState = Object.freeze({
   open: false,
@@ -106,7 +107,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
 }: {
   readonly name: Name;
   readonly ready: (scope: Scope) => boolean;
-  readonly build: (scope: Scope) => SearchIndex;
+  readonly build: (scope: Scope, get: <A>(atom: Atom.Atom<A>) => A) => SearchIndex;
   readonly revision?: (get: <A>(atom: Atom.Atom<A>) => A) => unknown;
 }): UiAtom.Family<Name, Scope, SearchCountsState> {
   const member = Atom.family((scope: Scope): Atom.Atom<SearchCountsState> => {
@@ -140,7 +141,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
           rev,
         };
       }
-      const index = build(scope);
+      const index = build(scope, get);
       const counts = index.count(matches);
       return {
         index,

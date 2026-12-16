@@ -175,10 +175,14 @@ function holdReplies(
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
  *  (`parts`, outlets.js), read through `get`, what it is told the reader holds
- *  (`PrimaryParts`), and how it opens a thread (`reveal`). */
+ *  (`PrimaryParts`), how it opens a thread (`reveal`), and which threads it takes by its
+ *  own choice, read through `get` (`takes`), where it declines some, as the floating
+ *  panel declines a thread about a passage under the cards choice
+ *  (records/thread/destination.js). */
 export type PresentationSpec = PrimaryParts & {
   parts: (get: AtomRead) => readonly PartOffer[];
   reveal: OpenPrimary;
+  takes?: (get: AtomRead, key: string) => boolean;
 };
 type YieldingPresentationSpec = PresentationSpec & {
   yielded: () => (() => void) | null;
@@ -210,7 +214,6 @@ export function createThreadPresentation({
   readDraft,
   openThread,
   continueThread,
-  returnToPage,
   threadAt,
   travellingTo,
   marginCommitted,
@@ -229,7 +232,6 @@ export function createThreadPresentation({
   readDraft: (get: AtomRead) => ThreadDraft;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: (id: string, intent: UserIntent) => Promise<Element | null>;
-  returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
   threadAt: (node: Element) => string | null;
   travellingTo: (id: string) => boolean;
   marginCommitted: () => unknown;
@@ -401,14 +403,11 @@ export function createThreadPresentation({
       // pass before then, a write in its own commit included, ends it there, and the
       // pass that supersedes it holds where the user is as this one left them.
       // Continuity may reveal a route needing this very presenter, and never joins the
-      // ticket it is completing. Once the user is placed, a thread the primary held as
-      // the last resort goes back to the page where the page now draws its place
-      // (records/thread/destination.js, `returnToPage`).
+      // ticket it is completing.
       yield* Effect.promise(() => Promise.resolve().then(marginCommitted));
       repliesContinued = true;
       void replyHold
         .finish(restorePlace)
-        .then(returnToPage)
         .catch((error) =>
           getService(LayerClient).reportPageError(error, `Reply continuation failed`),
         );
@@ -445,7 +444,7 @@ export function createThreadPresentation({
   // registration, as that reader may ask it to present.
   const attachPresentation = (
     owner: Element,
-    { parts, held, reveal }: PresentationSpec,
+    { parts, held, reveal, takes }: PresentationSpec,
     onFailure: (() => void) | undefined = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
@@ -456,8 +455,9 @@ export function createThreadPresentation({
       () => present(),
       { ...(onFailure ? { onFailure } : {}) },
     );
-    const registration = { owner, open: reveal, reader, parts };
+    const registration = { owner, open: reveal, reader, parts, takes };
     primary = registration;
+    onPrimaryChange?.();
     void present();
     return {
       reader,

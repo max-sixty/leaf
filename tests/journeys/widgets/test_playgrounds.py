@@ -444,7 +444,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
 
     page = open_page(browser, serve(named_source("code-comparison")))
     resized(page, 1280, 540)
-    preview = page.locator("#code-comparison-playground .lf-playground-stage")
+    preview = page.locator("#code-comparison-playground > lf-code-reader-comparison")
     assert preview.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(preview).to_have_attribute("data-lf-more-below", "")
     assert cue(page, preview) > 100
@@ -463,9 +463,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
-    controls = playground.locator(
-        ".lf-playground-controls-region > .lf-playground-asides"
-    )
+    controls = playground.locator(".lf-playground-rail > aside")
     assert controls.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(controls).to_have_attribute("data-lf-more-below", "")
     # The cue fades whatever reaches the box's foot, and where a gap between two
@@ -474,7 +472,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     controls.evaluate(
         """el => {
             const foot = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
-            const cut = [...el.querySelectorAll(":scope > aside > *")].find(
+            const cut = [...el.querySelectorAll(":scope > *")].find(
                 (c) => c.getBoundingClientRect().bottom > foot
             );
             el.scrollTop += Math.max(0, cut.getBoundingClientRect().top - foot + 20);

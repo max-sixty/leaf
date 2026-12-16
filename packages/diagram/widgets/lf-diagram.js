@@ -35,8 +35,8 @@ import {
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
-// Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
-// classic track consume this same padding, retaining 1px around the marks.
+// Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
+// track consume this same padding, retaining 1px around the marks (`defaults.css`).
 const drawingPadding = 16;
 
 // Every diagram awaits the one promise the first load made, since in Chromium and Firefox
@@ -333,8 +333,8 @@ export const Diagram = Html.component({
     Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
     ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
-  // A drawing too wide for its box scrolls there (defaults.css), so once drawn its box is
-  // a scroll surface whose cut edges fade, held from a part beside the Mount that paints.
+  // A drawing too wide for its box scrolls there (defaults.css), so its box is a scroll
+  // surface whose cut edges fade, held from a part beside the Mount that paints.
   // The drawing takes focus and the host shows it (`data-lf-focus-face`), so the ring
   // stands on the host's perimeter with the section's marks and outranks them there.
   view: (h, model) =>
@@ -347,7 +347,8 @@ export const Diagram = Html.component({
           ReadingRegions(h, {
             key: "drawing",
             view: (regions) =>
-              (model.drawn ? regions.region(h.div, { name: "" }) : h.div)
+              regions
+                .region(h.div, { name: "" })
                 .class("lf-diagram-drawing")
                 .attr("data-lf-gen", "1")
                 .attr("data-lf-focus-face", "control")

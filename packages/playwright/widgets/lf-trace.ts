@@ -10,7 +10,7 @@
  * One chronology includes every original operation, checkpoint and frame. The
  * timeline (timeline.ts) draws it on one time scale: a mark's left edge is its
  * recorded time, intervals are bars from start to end, and labels only annotate.
- * Viewer.js owns image inspection.
+ * A single native image inside a container-sized canvas owns image inspection.
  *
  * Words at rest are the recording's facts, not how to read them. Times count from
  * the recording's start, which a reader assumes, so nothing says so; a basis that
@@ -42,13 +42,11 @@
  * capture taken from that checkpoint on. An input still to come shows only in the Input
  * lane: marking its target through the call's wait for actionability read as a
  * click that had already happened. It never implies a held key. At rest the badge
- * also says whether the
- * shown capture comes just before, during or after the input's call; during
- * playback it names the input alone, since that relation changes faster than it
- * can be read at recorded pace. During
- * playback a plain image shows each capture in time over the Viewer, which takes
- * over again when playback stops; the clock waits only when the image on screen
- * would trail it by more than MAX_LAG.
+ * also says whether the shown capture comes just before, during or after the input's
+ * call; during playback it names the input alone, since that relation changes faster
+ * than it can be read at recorded pace. During playback each capture decodes before
+ * replacing the image on screen; the clock waits only when the image on screen would
+ * trail it by more than MAX_LAG.
  * The stage preserves a useful image minimum and grows in document flow when
  * its transport, evidence and tools cannot fit the viewport. Scope and saved
  * moments follow the evidence in normal flow, so their number cannot shrink the image.
@@ -62,10 +60,10 @@
  * equal labels or clocks never establish correspondence between recordings.
  *
  * Scope-specific image views and time windows outlive their renderers. Same-page
- * captures retain inspected scale and origin; fitted images continue to fit. A
- * pending Viewer prepares offscreen, then atomically commits decoded pixels, caption
- * and comment identity before retiring the old surface. Inspection can settle on the
- * still-visible capture during that wait. Filmstrip frames retain the latest
+ * captures retain inspected scale and origin; fitted images continue to fit. Each
+ * incoming capture decodes offscreen, then atomically replaces the single image's
+ * pixels, caption and comment identity. Inspection can settle on the still-visible
+ * capture during that wait. Filmstrip frames retain the latest
  * same-page saved checkpoint and its exact comment identity. Saved elements has one
  * stable disclosure, a reading region whose subject is the checkpoint whose tree it
  * shows: the runtime keeps the reader's place in each checkpoint's tree, and returns
@@ -84,12 +82,12 @@
  * and reopen, or a reload, draws the recording as the user left it; playback and a
  * scrub in flight start over. Everything else is derived where it is read, from an
  * index each delivery builds once (`indexOf`). Playback is a Subscription to animation
- * frames that lasts while the Model plays. Each Viewer is a Mount on the image surface
- * the view draws for a capture (`ViewPicture`): it prepares offscreen while the view
- * draws its surface pending, tells `update` once its pixels stand, and follows the
- * scope's image view, which the Model holds, so a zoom, a fit or a comparison's shared
- * inspection is a value the Mount applies. During playback a frame decodes while
- * playback waits on it (`decodeFrame`), before the view draws it over the Viewer. */
+ * frames that lasts while the Model plays. Incoming captures decode via a Subscription
+ * (`decodePicture`) before replacing `shown` on the single image; during playback the
+ * next few captures warm alongside it. `PictureCanvas` is the single Mount on the image
+ * canvas: it observes container size (`MeasuredCanvas`), translates pointer drag-to-pan
+ * and two-finger touch pinch-to-zoom into `InspectionView` fractions, and notifies Leaf
+ * (`layoutChanged`) when view geometry or container size changes. */
 import {
   Command,
   Component,
@@ -139,7 +137,6 @@ import {
 import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
-import { keeps } from "/runtime/lib/keeps.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -162,16 +159,7 @@ import {
   type TimelineMarks,
 } from "./timeline.js";
 
-import { Viewer, css as imageCss } from "/vendor/images.esm.js";
 import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
-// Dependency styles apply only inside recording widgets. Keeping them in their
-// module makes the same presentation available in an offline export.
-if (!document.querySelector("#lf-trace-library-styles")) {
-  const styles = document.createElement("style");
-  styles.id = "lf-trace-library-styles";
-  styles.textContent = `@layer lf-base {\n@scope (lf-trace) { ${imageCss} }\n}`;
-  document.head.append(styles);
-}
 
 type Recording = DataPlaywrightTrace;
 type TraceAction = Recording["actions"][number];
@@ -269,6 +257,9 @@ const MAX_LAG = 150;
 const INPUT_HOLD = 500;
 // How far an arrow key pans the image, in pixels.
 const PAN = 40;
+// Zoom ratio bounds relative to a capture's natural pixels.
+const MIN_IMAGE_RATIO = 0.01;
+const MAX_IMAGE_RATIO = 100;
 
 const checkpointOf = (
   action: TraceAction | null | undefined,
@@ -355,7 +346,7 @@ function indexOf(trace: Recording): Index {
     origin.start = Math.min(origin.start, timestamp);
   }
   // Every recording/page scope reserves its complete captured extent, including
-  // earlier empty stops. Viewer fits each original inside this stable canvas.
+  // earlier empty stops. The canvas fits each capture inside this stable frame.
   const sizes = new Map<string | null, { width: number; height: number }>();
   for (const image of trace.images)
     for (const scope of [image.pageId, image.stream]) {
@@ -854,15 +845,12 @@ const Model = Schema.Struct({
     Schema.Struct({ pointerId: Schema.Number, pause: Schema.Boolean }),
   ),
   scaleOpen: Schema.Boolean,
-  // The capture whose Viewer stands, whether its pixels did, and the scale and canvas
-  // the Viewer reported.
+  // The capture currently standing on screen, whether its pixels decoded cleanly, the
+  // measured canvas box, and the last capture that failed during playback so playback
+  // passes it by without replacing the previous frame.
   shown: Schema.NullOr(Schema.String),
   viewed: Schema.Boolean,
-  ratio: Schema.Number,
   canvas: Schema.NullOr(Size),
-  // The capture a playback frame decoded, which the view draws over the Viewer, and
-  // the last one that failed to decode, which playback passes by.
-  frame: Schema.NullOr(Schema.String),
   failed: Schema.NullOr(Schema.String),
   // The last point with an action, whose details stay in place under a frame.
   metadata: Schema.NullOr(Schema.String),
@@ -878,9 +866,9 @@ const Model = Schema.Struct({
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
   appliedInspectionSeq: Schema.Number,
-  // The image viewport's width, zero while the recording is hidden, and -1 until
-  // measured.
-  viewportWidth: Schema.Number,
+  // Whether the recording currently has a laid-out box (`FollowTimeline` width > 0),
+  // assumed visible until measured as zero so initial paint holds readiness.
+  visible: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -965,22 +953,16 @@ const Message = UiSchema.TaggedEnum({
   ZoomedImage: { factor: Schema.Number },
   PannedImage: { x: Schema.Number, y: Schema.Number },
   CommittedPicture: { id: Schema.String, viewed: Schema.Boolean },
-  InspectedPicture: { id: Schema.String, view: ImageView, ratio: Schema.Number },
-  ScaledPicture: { id: Schema.String, ratio: Schema.Number, canvas: Size },
-  GrabbedPicture: { touch: Schema.Boolean },
-  DecodedFrame: { id: Schema.String, decoded: Schema.Boolean },
-  MeasuredViewport: { width: Schema.Number },
+  InspectedPicture: { view: ImageView },
+  MeasuredCanvas: { canvas: Schema.NullOr(Size) },
+  GrabbedPicture: {},
   Ticked: { delta: Schema.Number },
   ChangedVisibility: { visible: Schema.Boolean },
-  Paused: {},
-  Played: {},
   PausedForReading: {},
   InspectedEvidence: {},
   // A part Leaf asks to see, on a trip of its own (`WidgetReveal`) where `trip` names one.
   Revealed: { id: Schema.String, trip: Schema.optional(Schema.Number) },
-  Reached: { id: Schema.Number, at: Schema.NullOr(Schema.String) },
-  Paired: { key: Schema.NullOr(Schema.String) },
-  SetInspection: { view: Schema.NullOr(ImageView) },
+  Delivered: {},
   SyncedComparison: { shared: TraceCompareState },
   ReachedMoment: {
     bookmark: Schema.Number,
@@ -1108,16 +1090,51 @@ function selectDefault(ctx: Context, model: Model): Model {
 const selectScope = (model: Model, scope: string): Model =>
   scope === model.scope ? model : { ...paused(model), scope };
 
+// Keeps derived point state in step with the selected point: the latest action's
+// details stay in place under a filmstrip frame, a point with no image clears any
+// earlier capture, and an active `WidgetReveal` trip settles as soon as its datum
+// stands or can no longer be reached (action, phase and tree rows render from the
+// Model; an image settles once `CommittedPicture` marks it or fails).
+function syncPoint(ctx: Context, model: Model): Model {
+  const { index } = ctx;
+  let next = model;
+  const place = placeOf(ctx, next);
+  if (place?.point?.action && next.metadata !== here(next).selected)
+    next = { ...next, metadata: here(next).selected };
+  if (
+    index &&
+    next.shown !== null &&
+    place &&
+    !evidenceAt(index, place.scope, place.point).image
+  )
+    next = { ...next, shown: null, viewed: false, failed: null };
+  if (!next.trip) return next;
+  const { id, key, selected } = next.trip;
+  const target = index?.targets.get(key);
+  const answer = (at: string | null): Model => ({
+    ...next,
+    trip: null,
+    answered: { id, at },
+  });
+  if (!target || here(next).selected !== selected) return answer(null);
+  if (!target.image) return answer(target.node && !next.treeOpen ? null : key);
+  const picture = pictureOf(ctx, next);
+  const imageId = target.image.id;
+  const drawn = next.viewed && picture.shown?.id === imageId;
+  return drawn ? answer(key) : picture.pending?.id === imageId ? next : answer(null);
+}
+
 // The Model as it stands for this delivery: a new archive starts over, keeping how the
 // user reads, the paired moment and an image view set while it waited; a scope the
 // delivery lacks becomes the one its authored moments open in, or its first; a point
 // it lacks becomes the default one; a pairing still owed lands once its target is
-// here; and a point with no image shows none. A draw and every update read the Model
-// through this. Until a delivery names its archive, the Model, the tab's view among it,
-// stands as it is.
+// here; and a point with no image shows none. Runs on `init`, prop deliveries
+// (`onPropsChange`), scope switches and paired-moment updates so `view`,
+// `subscriptions` and handlers always read a settled Model. Until a delivery names its
+// archive, the Model, the tab's view among it, stands as it is.
 function settle(ctx: Context, model: Model): Model {
   const { index } = ctx;
-  if (!index) return model;
+  if (!index) return syncPoint(ctx, model);
   let next = model;
   if (model.archive !== index.trace.archive.sha256)
     next = {
@@ -1143,16 +1160,7 @@ function settle(ctx: Context, model: Model): Model {
   const { selected } = here(next);
   if (selected === null || !scopeIndex(index, next.scope).positions.has(selected))
     next = selectDefault(ctx, next);
-  const place = placeOf(ctx, next);
-  if (place?.point?.action && next.metadata !== here(next).selected)
-    next = { ...next, metadata: here(next).selected };
-  if (
-    next.shown !== null &&
-    place &&
-    !evidenceAt(index, place.scope, place.point).image
-  )
-    next = { ...next, shown: null, viewed: false, frame: null };
-  return next;
+  return syncPoint(ctx, next);
 }
 
 // What a new archive keeps of the Model: how the user reads and the paired moment.
@@ -1165,13 +1173,12 @@ const fresh = (model: Model): Model => ({
   pressedPlay: null,
   shown: null,
   viewed: false,
-  frame: null,
   failed: null,
   metadata: null,
 });
 
 const paused = (model: Model): Model =>
-  model.playing ? { ...model, playing: false } : model;
+  model.playing ? { ...model, playing: false, failed: null } : model;
 
 // Keep the playhead in the timeline's window.
 function revealTime(ctx: Context, model: Model, mode: "center" | "page"): Model {
@@ -1406,84 +1413,83 @@ function tick(ctx: Context, model: Model, delta: number): Model {
   return next === last.timestamp ? paused(moved) : moved;
 }
 
-// What the image stands on: the capture the point wants, the one whose Viewer stands,
-// a capture still preparing, and the frame that playback draws over the Viewer. During
-// playback a capture of the committed one's page and size shows at once as a frame,
-// once it has decoded; one that fails to decode is passed by, the frame before it
-// staying. Captures of another size or page wait for the Viewer, as do all of them
-// once playback stops. A point with no image shows none (`settle`).
+// What the image stands on: the capture the point wants, the one currently committed
+// on screen, and a newer capture still decoding before swapping in. During playback a
+// capture that fails to decode is passed by so the previous pixels stay on screen; at
+// rest a failure commits as unavailable. A point with no image shows none (`syncPoint`).
 function pictureOf(ctx: Context, model: Model) {
   const place = placeOf(ctx, model);
   const wanted = place ? evidenceAt(place.index, place.scope, place.point).image : null;
   const shown = ctx.index ? imageOf(ctx.index, model.shown) : null;
-  const fast =
-    model.playing &&
-    model.viewed &&
-    !!shown &&
-    !!wanted &&
-    shown.pageId === wanted.pageId &&
-    shown.width === wanted.width &&
-    shown.height === wanted.height;
-  const pending = wanted && wanted.id !== model.shown && !fast ? wanted : null;
-  const frameId =
-    model.frame !== null &&
-    model.frame !== model.shown &&
-    (model.playing || model.frame === wanted?.id)
-      ? model.frame
-      : null;
-  const frame = ctx.index ? imageOf(ctx.index, frameId) : null;
-  const displayed = frame ?? shown;
-  const passed = wanted !== null && wanted.id === model.failed;
+  const displayed = model.viewed ? shown : null;
+  const passed = model.playing && wanted !== null && wanted.id === model.failed;
+  const pending = wanted && wanted.id !== model.shown && !passed ? wanted : null;
   return {
     place,
     wanted,
     shown,
     pending,
-    frame,
-    // The frame playback still decodes.
-    decoding:
-      fast && wanted && wanted.id !== model.shown && wanted.id !== frameId && !passed
-        ? wanted
-        : null,
     displayed,
-    waiting: !!wanted && wanted.id !== displayed?.id && !passed,
+    waiting: !!pending,
   };
 }
 
 // A review gesture freezes the pixels actually on screen, including when another
-// capture is still preparing.
+// capture is still decoding.
 function inspectEvidence(ctx: Context, model: Model): Model {
   const next = paused(model);
   const picture = pictureOf(ctx, model);
-  return (picture.pending || picture.frame) && picture.displayed && ctx.index
+  return picture.pending && picture.displayed && ctx.index
     ? reveal(ctx, next, idOf(ctx.index, "image", picture.displayed.id))
     : next;
 }
 
-// The image view of the scope shown, as the Viewer stands it: the one inspected, or
-// the fit.
+const sameView = (a: InspectionView | null, b: InspectionView | null) =>
+  a === b ||
+  (a !== null && b !== null && a.width === b.width && a.x === b.x && a.y === b.y);
+const clampViewWidth = (width: number, canvasWidth: number, imageWidth: number) =>
+  Math.max(
+    (MIN_IMAGE_RATIO * imageWidth) / canvasWidth,
+    Math.min((MAX_IMAGE_RATIO * imageWidth) / canvasWidth, width),
+  );
+const fitViewOf = (
+  canvas: { readonly width: number; readonly height: number },
+  image: { readonly width: number; readonly height: number },
+): InspectionView => {
+  const ratio = Math.min(canvas.width / image.width, canvas.height / image.height);
+  return {
+    width: (image.width * ratio) / canvas.width,
+    x: (canvas.width - image.width * ratio) / 2 / canvas.width,
+    y: (canvas.height - image.height * ratio) / 2 / canvas.width,
+  };
+};
+// The image view of the scope shown: the one inspected, or the fit.
 function viewOf(model: Model, image: TraceImage | null): InspectionView | null {
   const view = here(model).image;
-  if (view || !image || !model.canvas?.width) return view;
-  const { width, height } = model.canvas;
-  const ratio = Math.min(width / image.width, height / image.height);
-  return {
-    width: (image.width * ratio) / width,
-    x: (width - image.width * ratio) / 2 / width,
-    y: (height - image.height * ratio) / 2 / width,
-  };
+  if (view || !image || !model.canvas?.width || !model.canvas.height) return view;
+  return fitViewOf(model.canvas, image);
+}
+// The displayed scale relative to the capture's natural pixels.
+function ratioOf(model: Model, image: TraceImage | null): number {
+  if (!image || !model.canvas?.width || !model.canvas.height) return 1;
+  const view = here(model).image;
+  return view
+    ? (view.width * model.canvas.width) / image.width
+    : Math.min(model.canvas.width / image.width, model.canvas.height / image.height);
 }
 const withImageView = (model: Model, view: InspectionView | null): Model =>
   withHere(model, { image: view });
-// The view zoomed about the canvas's middle, as Viewer zooms a press.
+// The view zoomed about the canvas's middle.
 function zoomView(model: Model, image: TraceImage | null, factor: number) {
   const view = viewOf(model, image);
-  if (!view || !model.canvas?.width) return model;
+  if (!view || !image || !model.canvas?.width) return model;
+  const width = clampViewWidth(view.width * factor, model.canvas.width, image.width);
+  const actual = width / view.width;
   const middle = { x: 0.5, y: model.canvas.height / model.canvas.width / 2 };
   return withImageView(model, {
-    width: view.width * factor,
-    x: middle.x - (middle.x - view.x) * factor,
-    y: middle.y - (middle.y - view.y) * factor,
+    width,
+    x: middle.x - (middle.x - view.x) * actual,
+    y: middle.y - (middle.y - view.y) * actual,
   });
 }
 
@@ -1544,9 +1550,10 @@ const OpenTree = Command.make("OpenTraceTree", {}, () =>
   }),
 );
 
-// The update and its draw: the next Model, tab persistence, and the saved tree opened
-// where the next Model opens it.
-function commit($: Update, next: Model, ...commands: Issued[]) {
+// The update and its draw: sync point invariants, persist tab state, and open the
+// saved tree where the next Model opens it.
+function commit($: Update, model: Model, ...commands: Issued[]) {
+  const next = syncPoint(contextOf($.props), model);
   const opened = next.treeOpen && !$.model.treeOpen ? [OpenTree.make()] : [];
   const id = traceIdOf($.props);
   const nextKept = keptOf(next);
@@ -1559,244 +1566,217 @@ function commit($: Update, next: Model, ...commands: Issued[]) {
 
 // Mounts -----------------------------------------------------------------------------
 
-type CompletedViewer = Viewer & {
-  image: HTMLImageElement;
-  viewer: HTMLDivElement;
-  imageData: { width: number; x: number; y: number; ratio: number };
-  onResize: () => void;
-};
-const completedViewer = (viewer: Viewer | null): viewer is CompletedViewer =>
-  !!viewer &&
-  viewer.viewed &&
-  viewer.image instanceof HTMLImageElement &&
-  viewer.viewer instanceof HTMLDivElement &&
-  typeof viewer.onResize === "function" &&
-  typeof viewer.imageData.width === "number" &&
-  typeof viewer.imageData.x === "number" &&
-  typeof viewer.imageData.y === "number" &&
-  typeof viewer.imageData.ratio === "number";
-
-// A part's datum marks (`marks`), which Viewer's image takes while it is on screen.
-const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
-const MARKS = Object.keys(datumMarks("", null));
-
-// One capture's Viewer, on the capture's source image, which the view draws filling
-// its canvas and unseen, and beside which Viewer draws, in the canvas. The source
-// decodes in the Mount's scope before any Viewer stands, so a Mount released first, as
-// a switch of recording or a scrub past a capture releases it, builds none. It prepares
-// once the image has room, with a `Busy` holding readiness until Viewer views the
-// source and its pixels decode before the Mount fits or applies the scope's image view
-// and tells `update` they stand, or that they could not. From then it follows the view
-// the args name, tells `update` what the reader's drags and pinches made of it, refits
-// on a resize, and marks Viewer's image as the comment target while it is the one on
-// screen. Its release retires the Viewer.
-const ViewPicture = Mount.makeStream(
-  "ViewTracePicture",
+// The image canvas's Mount: observes container size (`MeasuredCanvas`), drives
+// pointer drag-to-pan and two-finger touch pinch-to-zoom into `InspectionView`, and
+// notifies Leaf (`layoutChanged`) whenever view geometry or container size changes so
+// drawing annotations and overlays stay aligned with the capture.
+const PictureCanvas = Mount.makeStream(
+  "TracePictureCanvas",
   {
     args: {
-      id: Schema.String,
-      width: Schema.Number,
-      height: Schema.Number,
+      image: Schema.NullOr(Size),
       view: Schema.NullOr(ImageView),
-      marks: Schema.NullOr(Marks),
       playing: Schema.Boolean,
+      quoted: Schema.Boolean,
     },
   },
-  (source: HTMLImageElement, initial, changes) =>
+  (canvas: HTMLElement, initial, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const decoded = yield* Effect.promise(() =>
-          source.decode().then(
-            () => true,
-            () => false,
-          ),
-        );
-        if (!decoded) {
-          send(Message.CommittedPicture({ id: args.id, viewed: false }));
-          return;
-        }
-        let viewer: Viewer | null = null;
-        let committed: CompletedViewer | null = null;
-        let applying = false;
-        let applied: InspectionView | null | undefined;
-        // The image's size the last fit filled. A hidden image has none, so a fit asked
-        // for there waits for `resized` to bring it back.
-        let fitted: { width: number; height: number } | null = null;
-        const fit = (shown: CompletedViewer) => {
-          const { clientWidth: width, clientHeight: height } = source;
-          fitted = width ? { width, height } : null;
-          if (!fitted) return;
-          const view = args.view;
-          applying = true;
-          try {
-            // Capture encodings differ in native size. Scope-relative extent and
-            // origin preserve the inspection across them, empty points, and resizing.
-            const ratio = view
-              ? (view.width * width) / args.width
-              : Math.min(width / args.width, height / args.height);
-            shown.zoomTo(ratio);
-            shown.moveTo(
-              view ? view.x * width : (width - args.width * ratio) / 2,
-              view ? view.y * width : (height - args.height * ratio) / 2,
-            );
-          } finally {
-            applying = false;
-          }
-          applied = view;
-          send(
-            Message.ScaledPicture({
-              id: args.id,
-              ratio: shown.imageData.ratio,
-              canvas: { width, height },
-            }),
+        let measuredSize: { width: number; height: number } | null = null;
+        const pointers = new Map<number, { x: number; y: number; type: string }>();
+        let dragging = false;
+        let origin = { x: 0, y: 0 };
+        let liveView: InspectionView | null = null;
+
+        const currentView = (): InspectionView | null => {
+          if (liveView) return liveView;
+          if (args.view) return args.view;
+          if (!args.image || !canvas.clientWidth || !canvas.clientHeight) return null;
+          return fitViewOf(
+            { width: canvas.clientWidth, height: canvas.clientHeight },
+            args.image,
           );
         };
-        const report = (shown: CompletedViewer) => {
-          if (applying || shown !== committed) return;
-          const width = source.clientWidth;
-          const { width: pixels, x, y, ratio } = shown.imageData;
-          applied = { width: pixels / width, x: x / width, y: y / width };
-          send(Message.InspectedPicture({ id: args.id, view: applied, ratio }));
-          layoutChanged(source);
-        };
-        const mark = () => {
-          const image = committed?.image;
-          if (!image) return;
-          const marks = args.marks;
-          if (!marks) {
-            for (const name of MARKS) image.removeAttribute(name);
-            return;
+        const capture = (id: number) => {
+          try {
+            if (!canvas.hasPointerCapture(id)) canvas.setPointerCapture(id);
+          } catch {
+            // Synthetic pointer events have no active browser pointer to capture.
           }
-          for (const name of MARKS) keeps(image, name, marks[name] ?? null);
-          keeps(image, "width", String(args.width));
-          keeps(image, "height", String(args.height));
         };
-        const failed = () => {
-          if (committed) return;
-          viewer?.destroy();
-          viewer = null;
-          send(Message.CommittedPicture({ id: args.id, viewed: false }));
-        };
-        const prepare = () => {
-          if (viewer || committed || !source.clientWidth) return;
-          // Viewer clears its canvas before decoding a replacement. Prepare its complete
-          // surface separately; only public viewed + decoded pixels can replace the
-          // committed capture and its exact comment identity.
-          const made: Viewer = new Viewer(source, {
-            inline: true,
-            // The page owns this inline surface. Viewer backdrop dismissal emulates a
-            // click after touch scrolling, even without a tap.
-            backdrop: false,
-            title: false,
-            navbar: false,
-            toolbar: false,
-            button: false,
-            tooltip: false,
-            transition: false,
-            keyboard: false,
-            focus: false,
-            initialCoverage: 1,
-            minWidth: 1,
-            minHeight: 1,
-            rotatable: false,
-            scalable: false,
-            rotateOnGesture: false,
-            zoomOnWheel: false,
-            slideOnWheel: false,
-            toggleOnDblclick: false,
-            move: (event) => {
-              // Before the browser claims pan-y, even a page swipe can produce
-              // horizontal movement. Playback leaves touch movement to the page; a tap
-              // pauses for inspection and enables image dragging.
-              const original = event.detail.originalEvent;
-              if (
-                original instanceof PointerEvent &&
-                original.pointerType === "touch" &&
-                args.playing
-              ) {
-                event.preventDefault();
-                return;
-              }
-              if (original) send(Message.InspectedEvidence());
-            },
-            zoom: (event) => {
-              if (event.detail.originalEvent) send(Message.InspectedEvidence());
-            },
-            view: (event) =>
-              event.detail.image.addEventListener("error", failed, { once: true }),
-            viewed: (event) => {
-              event.detail.image.decode().then(() => {
-                if (viewer !== made || committed) return;
-                if (!completedViewer(made)) return failed();
-                // Leaf owns container resize so unchanged window signals leave the
-                // inspected image alone. Viewer otherwise refits it on every signal.
-                window.removeEventListener("resize", made.onResize);
-                committed = made;
-                // The commit's message goes first, so `update` takes the scale the
-                // fit reports as the shown capture's.
-                send(Message.CommittedPicture({ id: args.id, viewed: true }));
-                fit(made);
-                mark();
-              }, failed);
-            },
-            moved: () => {
-              if (completedViewer(made)) report(made);
-            },
-            zoomed: () => {
-              if (completedViewer(made)) report(made);
-            },
-          });
-          viewer = made;
-        };
-        // A hidden image has no room to prepare in, and releases the page.
-        const resized = () => {
-          if (!source.clientWidth) {
-            if (!committed) {
-              viewer?.destroy();
-              viewer = null;
-            }
-            return;
-          }
-          if (!committed) return prepare();
+        const measure = () => {
+          const width = canvas.clientWidth;
+          const height = canvas.clientHeight;
+          const next = width > 0 && height > 0 ? { width, height } : null;
           if (
-            fitted?.width === source.clientWidth &&
-            fitted.height === source.clientHeight
+            measuredSize?.width === next?.width &&
+            measuredSize?.height === next?.height
           )
             return;
-          committed.resize();
-          fit(committed);
-          layoutChanged(source);
+          const hadSize = measuredSize !== null;
+          measuredSize = next;
+          send(Message.MeasuredCanvas({ canvas: next }));
+          if (hadSize && next) layoutChanged(canvas);
         };
-        const sizes = sizeObserver(resized);
-        sizes.observe(source);
+        const onPointerDown = (event: PointerEvent) => {
+          if (
+            args.quoted ||
+            !args.image ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            (event.pointerType === "mouse" && event.button !== 0)
+          )
+            return;
+          // Mouse/pen press stops playback and focuses the viewport so arrows pan;
+          // a touch press may start vertical page scrolling, so its tap or drag decides.
+          if (event.pointerType !== "touch") send(Message.GrabbedPicture());
+          pointers.set(event.pointerId, {
+            x: event.clientX,
+            y: event.clientY,
+            type: event.pointerType,
+          });
+          if (pointers.size === 1) {
+            dragging = false;
+            origin = { x: event.clientX, y: event.clientY };
+          } else if (pointers.size === 2) {
+            dragging = true;
+            liveView = currentView();
+            for (const id of pointers.keys()) capture(id);
+            canvas.toggleAttribute("data-lf-dragging", true);
+            if (args.playing) send(Message.InspectedEvidence());
+          }
+        };
+        const onPointerMove = (event: PointerEvent) => {
+          const prev = pointers.get(event.pointerId);
+          if (!prev || !args.image) return;
+          const cw = canvas.clientWidth;
+          if (!cw) return;
+          if (pointers.size === 1) {
+            // Before the browser claims pan-y, even a page swipe can produce
+            // horizontal movement. Playback leaves single-finger touch to the page.
+            if (event.pointerType === "touch" && args.playing) return;
+            if (!dragging) {
+              if (
+                event.pointerType === "touch" &&
+                !args.view &&
+                Math.abs(event.clientY - origin.y) > Math.abs(event.clientX - origin.x)
+              )
+                return;
+              if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) < 3)
+                return;
+              dragging = true;
+              liveView = currentView();
+              capture(event.pointerId);
+              canvas.toggleAttribute("data-lf-dragging", true);
+              if (args.playing) send(Message.InspectedEvidence());
+            }
+            if (!liveView) return;
+            const dx = (event.clientX - prev.x) / cw;
+            const dy = (event.clientY - prev.y) / cw;
+            pointers.set(event.pointerId, {
+              x: event.clientX,
+              y: event.clientY,
+              type: event.pointerType,
+            });
+            if (dx === 0 && dy === 0) return;
+            liveView = {
+              width: liveView.width,
+              x: liveView.x + dx,
+              y: liveView.y + dy,
+            };
+            send(Message.InspectedPicture({ view: liveView }));
+            return;
+          }
+          // Two-finger pinch-to-zoom (+ pan) around the pinch midpoint.
+          const entries = [...pointers.entries()];
+          const first = entries[0];
+          const second = entries[1];
+          if (!first || !second) return;
+          const [idA, pA] = first;
+          const [idB, pB] = second;
+          if (event.pointerId !== idA && event.pointerId !== idB) return;
+          const oldMidX = (pA.x + pB.x) / 2;
+          const oldMidY = (pA.y + pB.y) / 2;
+          const oldDist = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+          pointers.set(event.pointerId, {
+            x: event.clientX,
+            y: event.clientY,
+            type: event.pointerType,
+          });
+          const nA = pointers.get(idA)!;
+          const nB = pointers.get(idB)!;
+          const newMidX = (nA.x + nB.x) / 2;
+          const newMidY = (nA.y + nB.y) / 2;
+          const newDist = Math.hypot(nB.x - nA.x, nB.y - nA.y);
+          if (!liveView) liveView = currentView();
+          if (!liveView) return;
+          const rect = canvas.getBoundingClientRect();
+          const ox = rect.left + canvas.clientLeft;
+          const oy = rect.top + canvas.clientTop;
+          const oldMx = (oldMidX - ox) / cw;
+          const oldMy = (oldMidY - oy) / cw;
+          const newMx = (newMidX - ox) / cw;
+          const newMy = (newMidY - oy) / cw;
+          const factor = oldDist > 1 && newDist > 1 ? newDist / oldDist : 1;
+          const nextWidth = clampViewWidth(
+            liveView.width * factor,
+            cw,
+            args.image.width,
+          );
+          const actualFactor = nextWidth / liveView.width;
+          liveView = {
+            width: nextWidth,
+            x: newMx - (oldMx - liveView.x) * actualFactor,
+            y: newMy - (oldMy - liveView.y) * actualFactor,
+          };
+          send(Message.InspectedPicture({ view: liveView }));
+        };
+        const onPointerEnd = (event: PointerEvent) => {
+          if (!pointers.delete(event.pointerId)) return;
+          if (pointers.size === 0) {
+            dragging = false;
+            liveView = null;
+            canvas.toggleAttribute("data-lf-dragging", false);
+          }
+        };
+
+        const lifetime = new AbortController();
+        const { signal } = lifetime;
+        canvas.addEventListener(
+          "dragstart",
+          (event) => {
+            if (!args.quoted) event.preventDefault();
+          },
+          { signal },
+        );
+        canvas.addEventListener("pointerdown", onPointerDown, { signal });
+        canvas.addEventListener("pointermove", onPointerMove, { signal });
+        canvas.addEventListener("pointerup", onPointerEnd, { signal });
+        canvas.addEventListener("pointercancel", onPointerEnd, { signal });
+        canvas.addEventListener("lostpointercapture", onPointerEnd, { signal });
+        const sizes = sizeObserver(measure);
+        sizes.observe(canvas);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            lifetime.abort();
             sizes.disconnect();
-            const image = committed?.image;
-            if (image) for (const name of MARKS) image.removeAttribute(name);
-            viewer?.destroy();
-            viewer = null;
-            committed = null;
+            pointers.clear();
+            canvas.toggleAttribute("data-lf-dragging", false);
           }),
         );
-        prepare();
-        // Effect publishes the latest args first, which the decode may have outlived.
-        yield* Stream.runForEach(changes, (next) =>
+        measure();
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
+            const prevView = args.view;
             args = next;
-            if (!committed) return;
-            const view = next.view;
-            const same =
-              view === applied ||
-              (view !== null &&
-                applied != null &&
-                view.width === applied.width &&
-                view.x === applied.x &&
-                view.y === applied.y);
-            if (!same) fit(committed);
-            mark();
+            if (!sameView(prevView, next.view)) {
+              if (pointers.size === 0) liveView = null;
+              layoutChanged(canvas);
+            }
           }),
         );
       }),
@@ -1818,53 +1798,39 @@ const PAN_ROWS = (
   message: Message.PannedImage({ x, y }),
 }));
 
-// The viewport's width, which a hidden recording reads as no room to show a capture.
-const MeasureViewport = Mount.makeStream(
-  "MeasureTraceViewport",
-  {},
-  (viewport: HTMLElement) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          let width = -1;
-          const sizes = sizeObserver(() => {
-            if (viewport.clientWidth === width) return;
-            width = viewport.clientWidth;
-            Queue.offerUnsafe(queue, Message.MeasuredViewport({ width }));
-          });
-          sizes.observe(viewport);
-          return sizes;
-        }),
-        (sizes) => Effect.sync(() => sizes.disconnect()),
-      ),
-    ),
-);
-
-// Fetch and decode a capture playback will show: the frame it waits on, which the view
-// draws over the Viewer once decoded, and the next few, which warm it. One load per
-// capture serves both, and goes with its delivery. A frame that fails to decode ends
-// the wait without taking the image's place, so playback moves past it.
-const loads = new WeakMap<TraceImage, Promise<boolean>>();
+// Fetch and decode a capture before swapping it onto the visible image, and warm
+// upcoming frames during playback. Keeping the loader Image inside the WeakMap entry
+// pins its decoded bitmap in the document's list of available images for the delivery's
+// lifetime so swapping the visible `<img>` `src` resolves synchronously with no blank
+// frame. A capture that fails to decode commits as unavailable at rest, or is skipped
+// during playback so the previous frame stays on screen.
+const loads = new WeakMap<
+  TraceImage,
+  { readonly image: HTMLImageElement; readonly done: Promise<boolean> }
+>();
 const decoded = (image: TraceImage) =>
   Effect.promise(() => {
-    let load = loads.get(image);
-    if (!load) {
+    let entry = loads.get(image);
+    if (!entry) {
       const loader = new globalThis.Image();
       loader.src = scopedMediaUrl(image.url);
-      load = loader.decode().then(
-        () => true,
-        () => false,
-      );
-      loads.set(image, load);
+      entry = {
+        image: loader,
+        done: loader.decode().then(
+          () => true,
+          () => false,
+        ),
+      };
+      loads.set(image, entry);
     }
-    return load;
+    return entry.done;
   });
-const decodeFrame = (image: TraceImage) =>
+const decodePicture = (image: TraceImage) =>
   Subscription.make(
-    `frame:${image.id}`,
+    `picture:${image.id}`,
     Stream.fromEffect(
-      Effect.map(decoded(image), (done) =>
-        Message.DecodedFrame({ id: image.id, decoded: done }),
+      Effect.map(decoded(image), (viewed) =>
+        Message.CommittedPicture({ id: image.id, viewed }),
       ),
     ),
   );
@@ -1939,24 +1905,15 @@ const ReviewGestures = Mount.makeStream(
 
 // What Leaf reads off the recording, on its own element, for as long as it stands: its
 // parts, each labeled and revealed from the index; and, once each draw that changes the
-// drawn data commits, the parts' new places (`lf-layout`). It says what a trip to a datum
-// comes to (`trip`), since only the page shows when Viewer's image has committed its
-// pixels: the datum, once it stands; or nothing, once the point that shows it is drawn
-// with no capture pending and nothing will mark it, as where its image failed to load,
-// once the playhead moves on from that point, or once a delivery lacks the key. `marked`
-// says which datums the draw marks, as one key, and `viewer` the one Viewer's image
-// will carry.
+// drawn data commits, the parts' new places (`lf-layout`). `marked` says which datums
+// the draw marks, as one key.
 const ConnectTrace = Mount.makeStream(
   "ConnectTrace",
   {
     args: {
       value: Itself,
-      selected: Schema.NullOr(Schema.String),
       marked: Schema.String,
-      pending: Schema.Boolean,
-      viewer: Schema.NullOr(Schema.String),
       compare: Schema.NullOr(TraceCompareState),
-      trip: Schema.NullOr(Trip),
     },
   },
   (host: HTMLElement, initial, changes) =>
@@ -1980,37 +1937,7 @@ const ConnectTrace = Mount.makeStream(
           if (initial.compare)
             send(Message.SyncedComparison({ shared: initial.compare }));
           const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
-          const stands = (key: string) =>
-            [...host.querySelectorAll<HTMLElement>("[data-lf-datum]")].some(
-              (element) => element.dataset.lfDatum === key,
-            );
-          // The trip under way, whether the playhead has reached its point, and whether
-          // the trip has been answered.
-          let asked: { trip: Trip; reached: boolean; answered: boolean } | null = null;
-          const check = () => {
-            if (args.trip && args.trip.id !== asked?.trip.id)
-              asked = { trip: args.trip, reached: false, answered: false };
-            if (!asked || asked.answered) return;
-            const { id, key, selected } = asked.trip;
-            const at = args.selected === selected;
-            asked.reached ||= at;
-            const drawn = stands(key);
-            if (
-              !drawn &&
-              index()?.targets.has(key) &&
-              (!asked.reached || (at && (args.pending || args.viewer === key)))
-            )
-              return;
-            asked.answered = true;
-            send(Message.Reached({ id, at: drawn ? key : null }));
-          };
-          const marks = new MutationObserver(check);
-          marks.observe(host, {
-            subtree: true,
-            childList: true,
-            attributeFilter: ["data-lf-datum"],
-          });
-          declare(host, {
+          const undeclare = declare(host, {
             lfParts: {
               // The point's call and checkpoint, then the image on screen, then the
               // saved tree's rows.
@@ -2020,9 +1947,6 @@ const ConnectTrace = Mount.makeStream(
                     id: element.dataset.lfDatum ?? "",
                     element,
                     label: element.dataset.lfDatumLabel ?? "",
-                    surface: element.matches(".lf-trace-canvas")
-                      ? (element.querySelector(".lf-trace-playback-image") ?? element)
-                      : element,
                   }))
                   .toSorted((a, b) => partRank(a.element) - partRank(b.element)),
               label: (id: string) => index()?.targets.get(id)?.label ?? null,
@@ -2030,7 +1954,6 @@ const ConnectTrace = Mount.makeStream(
             },
           });
           const show = (shown: typeof args, previous: typeof args | null) => {
-            check();
             if (
               previous &&
               previous.value === shown.value &&
@@ -2039,11 +1962,7 @@ const ConnectTrace = Mount.makeStream(
               return;
             layoutChanged(host);
           };
-          yield* Effect.addFinalizer(() =>
-            Effect.sync(() => {
-              marks.disconnect();
-            }),
-          );
+          yield* Effect.addFinalizer(() => Effect.sync(undeclare));
           show(args, null);
           yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
             Effect.sync(() => {
@@ -2409,7 +2328,7 @@ function MomentList(
 function draw(
   h: Html.H<Msg>,
   props: Props,
-  stored: Model,
+  model: Model,
   compare: TraceCompareState | null,
 ) {
   const id = traceIdOf(props);
@@ -2417,7 +2336,6 @@ function draw(
   const dataOrigin = props.value?.origin ?? null;
   const quoted = Boolean(props.exhibit);
   const ctx = contextOf(props);
-  const model = settle(ctx, stored);
   const { index } = ctx;
   const trace = index?.trace ?? null;
   const picture = pictureOf(ctx, model);
@@ -2451,7 +2369,8 @@ function draw(
   const displayed = picture.displayed;
   const viewed = model.viewed && !!shown;
   const fitView = !here(model).image;
-  const percent = `${Math.round((viewed ? model.ratio : 1) * 100)}%`;
+  const ratio = ratioOf(model, displayed);
+  const percent = `${Math.round((viewed ? ratio : 1) * 100)}%`;
   const scaleWords = fitView ? "Fit" : percent;
   const preview =
     !!displayed &&
@@ -2525,8 +2444,7 @@ function draw(
     pointAction && point?.phase && phaseDatum
       ? marks(phaseDatum, `${pointAction.title} · ${PHASES[point.phase]}`, dataOrigin)
       : {};
-  // Comments name the image on screen, during playback too: the frame's canvas is the
-  // part there, with the frame its surface.
+  // Comments name the image on screen, during playback too.
   const imageMarks = (image: TraceImage) => {
     if (!index) return null;
     const datum = idOf(index, "image", image.id);
@@ -2535,84 +2453,104 @@ function draw(
       attrs: marks(datum, index.targets.get(datum)?.label ?? datum, dataOrigin),
     };
   };
-  const frameMarks = picture.frame && viewed ? imageMarks(picture.frame) : null;
-  const viewerMarks = !picture.frame && viewed && shown ? imageMarks(shown) : null;
+  const shownMarks = viewed && shown ? imageMarks(shown) : null;
   const treeScope =
     treePoint && index ? phaseId(index, treePoint.action, treePoint.phase) : null;
-  // Which datums the draw marks, and whether the frame's canvas or Viewer's image carries
-  // the image's, as one key, so a draw that marks the same says nothing, and a pause,
-  // which moves the image's mark from the frame to Viewer, says so.
+  // Which datums the draw marks, as one key, so a draw that marks the same says nothing.
   const marked = [
     actionDatum,
     phaseDatum,
-    frameMarks ? `${frameMarks.datum} frame` : viewerMarks?.datum,
+    shownMarks?.datum,
     model.treeOpen ? treeScope : null,
   ].join("|");
 
   const imageView = here(model).image;
-  const surface = (image: TraceImage, standing: boolean) => {
-    const pending = !standing;
-    const failed = standing && !model.viewed;
-    const label = index?.targets.get(idOf(index, "image", image.id))?.label ?? "";
-    const canvas = h.div
-      .class("lf-trace-canvas")
-      .attrs(standing && frameMarks ? frameMarks.attrs : {})
-      // A press on the image stops playback to inspect it, and puts the user on it,
-      // since Viewer takes the press's default. A touch press may start page
-      // scrolling; its tap or drawing claim decides.
-      .on("pointerdown", ({ pointerType }) =>
-        Message.GrabbedPicture({ touch: pointerType === "touch" }),
-      )
-      .children(
-        h.img
-          .attrs({
-            src: scopedMediaUrl(image.url),
-            alt: label,
-            width: String(image.width),
-            height: String(image.height),
-          })
-          .onMount(
-            ViewPicture({
-              id: image.id,
-              width: image.width,
-              height: image.height,
-              view: imageView,
-              marks: standing && viewerMarks ? viewerMarks.attrs : null,
-              playing: model.playing,
-            }),
-          ),
-        h.span
-          .class("lf-trace-image-status")
-          .children(
-            failed ? "Captured image could not load." : "Loading captured image…",
-          ),
-        standing && picture.frame
-          ? h.img.class("lf-trace-playback-image").attrs({
-              src: scopedMediaUrl(picture.frame.url),
-              alt: "",
-              "aria-hidden": "true",
-              width: String(picture.frame.width),
-              height: String(picture.frame.height),
+  const showFigure = !!shown || !!picture.pending;
+  const failed = !!shown && !model.viewed;
+  const shownLabel = shown
+    ? (index?.targets.get(idOf(index, "image", shown.id))?.label ?? "")
+    : "";
+  const pictureStyle =
+    viewed && shown
+      ? imageView
+        ? `--lf-trace-aspect: ${shown.width / shown.height}; --lf-trace-x: ${imageView.x}; --lf-trace-y: ${imageView.y}; --lf-trace-w: ${imageView.width}`
+        : `--lf-trace-aspect: ${shown.width / shown.height}`
+      : undefined;
+  const figure = showFigure
+    ? h.figure
+        .class(
+          [
+            "lf-trace-image",
+            !shown ? "lf-trace-image-pending" : "",
+            failed ? "lf-trace-image-loading" : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        )
+        .attrs({
+          inert: !shown ? "" : undefined,
+          "aria-hidden": !shown ? "true" : undefined,
+        })
+        .children(
+          h.div
+            .class("lf-trace-canvas")
+            .attrs({
+              "data-lf-pannable":
+                !quoted && viewed && !model.playing && imageView !== null
+                  ? ""
+                  : undefined,
             })
-          : null,
-      );
-    return h.figure
-      .key(image.id)
-      .class(
-        [
-          "lf-trace-image",
-          pending ? "lf-trace-image-pending" : "",
-          pending || failed ? "lf-trace-image-loading" : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      )
-      .attrs({
-        inert: pending ? "" : undefined,
-        "aria-hidden": pending ? "true" : undefined,
-      })
-      .children(canvas);
-  };
+            .onMount(
+              PictureCanvas({
+                image:
+                  viewed && shown ? { width: shown.width, height: shown.height } : null,
+                view: imageView,
+                playing: model.playing,
+                quoted,
+              }),
+            )
+            .children(
+              viewed && shown
+                ? h.img
+                    .class("lf-trace-picture")
+                    .attrs({
+                      src: scopedMediaUrl(shown.url),
+                      alt: shownLabel,
+                      width: String(shown.width),
+                      height: String(shown.height),
+                      decoding: "sync",
+                      draggable: "false",
+                      "data-lf-inspected": imageView ? "" : undefined,
+                      "data-lf-interactive": quoted ? undefined : "",
+                      style: pictureStyle,
+                    })
+                    .attrs(shownMarks ? shownMarks.attrs : {})
+                : null,
+              h.span
+                .class("lf-trace-image-status")
+                .children(
+                  failed ? "Captured image could not load." : "Loading captured image…",
+                ),
+              // The point marks where the input lands in the shown capture's viewport,
+              // placed on the capture via CSS Anchor Positioning as the reader pans and
+              // zooms it.
+              h.span
+                .class("lf-trace-input-point")
+                .attrs({
+                  hidden: pointShown ? undefined : "",
+                  "data-lf-x":
+                    pointShown && coordinate && inputViewport
+                      ? String(coordinate.x / inputViewport.width)
+                      : undefined,
+                  "data-lf-y":
+                    pointShown && coordinate && inputViewport
+                      ? String(coordinate.y / inputViewport.width)
+                      : undefined,
+                })
+                .attr("title", pointShown && action ? inputLabel(action) : undefined),
+            ),
+        )
+    : null;
 
   const choices = index?.choices ?? [];
   const playLabel = model.playing ? "Pause" : "Play";
@@ -2932,8 +2870,7 @@ function draw(
               .class("lf-trace-images")
               .attrs({
                 hidden: trace ? undefined : "",
-                "aria-busy":
-                  picture.pending && model.viewportWidth !== 0 ? "true" : undefined,
+                "aria-busy": picture.pending && model.visible ? "true" : undefined,
               })
               .children(
                 withKeys(
@@ -2965,8 +2902,7 @@ function draw(
                                     "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
                                 }
                               : {}),
-                          })
-                          .onMount(MeasureViewport({})),
+                          }),
                       )
                       .children(
                         h.p
@@ -2979,8 +2915,7 @@ function draw(
                                 ? "Loading captured image…"
                                 : "No captured image is available at or before this timeline point.",
                           ),
-                        shown ? surface(shown, true) : null,
-                        picture.pending ? surface(picture.pending, false) : null,
+                        figure,
                         h.span
                           .class("lf-trace-input-badge")
                           .attrs({
@@ -3003,26 +2938,6 @@ function draw(
                               : model.playing
                                 ? inputLabel(action)
                                 : `${relation === "next" ? "next:" : relation} ${inputLabel(action)}`,
-                          ),
-                        // The point marks where the input lands in the shown capture's
-                        // viewport, which the stylesheet places on the capture as the
-                        // reader pans and zooms it.
-                        h.span
-                          .class("lf-trace-input-point")
-                          .attrs({
-                            hidden: pointShown ? undefined : "",
-                            "data-lf-x":
-                              pointShown && coordinate && inputViewport
-                                ? String(coordinate.x / inputViewport.width)
-                                : undefined,
-                            "data-lf-y":
-                              pointShown && coordinate && inputViewport
-                                ? String(coordinate.y / inputViewport.width)
-                                : undefined,
-                          })
-                          .attr(
-                            "title",
-                            pointShown && action ? inputLabel(action) : undefined,
                           ),
                       ),
                 ),
@@ -3093,7 +3008,7 @@ function draw(
                           "actual",
                           "100%",
                           "Actual size",
-                          !fitView && actualSize(model.ratio),
+                          !fitView && actualSize(ratio),
                         ],
                       ] as const
                     ).map(([scale, text, label, pressed]) =>
@@ -3218,7 +3133,7 @@ function draw(
       ),
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
-  const hold = picture.pending && model.viewportWidth !== 0 && Busy(h, {});
+  const hold = picture.pending && model.visible && Busy(h, {});
   // A labelled recording is a region, unless its author gave it a role of their own.
   const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
   return drawRoot(h, (root) =>
@@ -3234,12 +3149,8 @@ function draw(
       .onMount(
         ConnectTrace({
           value: props.value?.value ?? null,
-          selected: here(model).selected,
           marked,
-          pending: !!picture.pending,
-          viewer: viewerMarks?.datum ?? null,
           compare,
-          trip: model.trip,
         }),
       )
       .children(
@@ -3272,9 +3183,7 @@ const initialModel = (props: Props): Model => {
     scaleOpen: false,
     shown: null,
     viewed: false,
-    ratio: 1,
     canvas: null,
-    frame: null,
     failed: null,
     metadata: null,
     compared: null,
@@ -3284,7 +3193,7 @@ const initialModel = (props: Props): Model => {
     trip: null,
     answered: null,
     appliedInspectionSeq: 0,
-    viewportWidth: -1,
+    visible: true,
     treeOpen: false,
   };
 };
@@ -3318,15 +3227,25 @@ export const Trace = Html.component({
   },
 }).make({
   init: ({ props }) => settle(contextOf(props), initialModel(props)),
-  // Playback is a clock that runs while the Model plays, and stops as the page hides;
-  // while it plays, the frame it waits on and the next few captures decode.
+  onPropsChange: (props, previous) =>
+    props.value !== previous.value ||
+    props.bookmarks !== previous.bookmarks ||
+    props.children !== previous.children
+      ? Message.Delivered()
+      : undefined,
+  // Incoming captures decode before replacing the image on screen; while the Model
+  // plays, animation frames drive the clock, hidden tabs pause it, and upcoming
+  // captures warm alongside.
   subscriptions: ({ props, model }) => {
     const ctx = contextOf(props);
-    const settled = settle(ctx, model);
-    const picture = pictureOf(ctx, settled);
-    if (!model.playing) return [];
+    const picture = pictureOf(ctx, model);
+    const decode =
+      picture.pending && (model.playing || model.canvas !== null)
+        ? decodePicture(picture.pending)
+        : null;
+    if (!model.playing) return decode ? [decode] : [];
     const place = picture.place;
-    const at = positionOf(place, settled);
+    const at = positionOf(place, model);
     const upcoming = new Map(
       place
         ? place.scope.items.slice(at + 1, at + 9).flatMap((next) => {
@@ -3340,41 +3259,42 @@ export const Trace = Html.component({
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),
       ),
-      picture.decoding && decodeFrame(picture.decoding),
+      decode,
       ...[...upcoming.values()].map(warm),
     ];
   },
   update: {
+    Delivered: ($) => {
+      const next = settle(contextOf($.props), $.model);
+      return next === $.model ? $ : commit($, next);
+    },
     MeasuredTimeline: ($, { width, font }) => {
-      const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const place = placeOf(ctx, model);
+      if (width === 0)
+        return $.model.playing
+          ? commit($, { ...paused($.model), visible: false, canvas: null })
+          : $.model.visible || $.model.canvas !== null
+            ? $.evolve({ visible: false, canvas: null })
+            : $;
+      const place = placeOf(contextOf($.props), $.model);
       const duration = place
         ? Math.max(1, place.scope.bounds.end - place.scope.bounds.start)
         : 1;
-      return commit(
-        $,
-        withFrame(model, measured(duration, frameOf(model), width, font)),
-      );
+      return commit($, {
+        ...withFrame($.model, measured(duration, frameOf($.model), width, font)),
+        visible: true,
+      });
     },
     PointedMark: ($, { tip }) => $.evolve({ pointed: tip }),
-    PannedTimeline: ($, { start }) => {
-      const model = settle(contextOf($.props), $.model);
-      return commit($, withHere(paused(model), { start }));
-    },
-    SeekedTimeline: ($, { time }) => {
-      const ctx = contextOf($.props);
-      return commit($, seek(ctx, settle(ctx, $.model), time));
-    },
+    PannedTimeline: ($, { start }) => commit($, withHere(paused($.model), { start })),
+    SeekedTimeline: ($, { time }) => commit($, seek(contextOf($.props), $.model, time)),
     PickedMark: ($, { lane, id, time }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
       if (lane === "moments") {
         const moment = ctx.moments.find((one) => String(one.number) === id);
-        if (moment?.scope) return visitMoment($, ctx, model, moment, false);
+        if (moment?.scope) return visitMoment($, ctx, $.model, moment, false);
         return $;
       }
-      return commit($, pick(ctx, model, lane, id, time));
+      return commit($, pick(ctx, $.model, lane, id, time));
     },
     ZoomedTimeline: ($, { factor, anchor }) =>
       zoomTimeline($, (duration, frame, time) =>
@@ -3392,24 +3312,18 @@ export const Trace = Html.component({
       ),
     PressedFirst: ($) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const place = placeOf(ctx, model);
-      return commit($, navigate(ctx, model, place?.scope.items.at(0)?.id ?? null));
+      const place = placeOf(ctx, $.model);
+      return commit($, navigate(ctx, $.model, place?.scope.items.at(0)?.id ?? null));
     },
     PressedLast: ($) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const place = placeOf(ctx, model);
-      return commit($, navigate(ctx, model, place?.scope.items.at(-1)?.id ?? null));
+      const place = placeOf(ctx, $.model);
+      return commit($, navigate(ctx, $.model, place?.scope.items.at(-1)?.id ?? null));
     },
-    Stepped: ($, { delta }) => {
-      const ctx = contextOf($.props);
-      return commit($, step(ctx, settle(ctx, $.model), delta));
-    },
+    Stepped: ($, { delta }) => commit($, step(contextOf($.props), $.model, delta)),
     SteppedEvent: ($, { delta }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      return commit($, navigate(ctx, model, eventStop(ctx, model, delta)));
+      return commit($, navigate(ctx, $.model, eventStop(ctx, $.model, delta)));
     },
     PressedPlay: ($, { pointerId }) =>
       $.evolve({ pressedPlay: { pointerId, pause: $.model.playing } }),
@@ -3418,81 +3332,66 @@ export const Trace = Html.component({
     // canceled mouse press cannot decide a later keyboard or command action.
     ClickedPlay: ($, { pointerId, pointer }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const pressed = model.pressedPlay;
+      const pressed = $.model.pressedPlay;
       const pause =
         pressed && pointer && pressed.pointerId === pointerId
           ? pressed.pause
-          : model.playing;
-      const next = { ...model, pressedPlay: null };
-      if ($.props.exhibit || (placeOf(ctx, model)?.scope.items.length ?? 0) < 2)
+          : $.model.playing;
+      const next = { ...$.model, pressedPlay: null };
+      if ($.props.exhibit || (placeOf(ctx, $.model)?.scope.items.length ?? 0) < 2)
         return commit($, next);
       return commit($, pause ? paused(next) : play(ctx, next));
     },
-    Played: ($) => {
-      const ctx = contextOf($.props);
-      return commit($, play(ctx, settle(ctx, $.model)));
-    },
-    Paused: ($) => commit($, paused(settle(contextOf($.props), $.model))),
-    ChangedVisibility: ($, { visible }) =>
-      visible ? $ : commit($, paused(settle(contextOf($.props), $.model))),
-    PausedForReading: ($) =>
-      $.model.playing ? commit($, paused(settle(contextOf($.props), $.model))) : $,
-    InspectedEvidence: ($) => {
-      const ctx = contextOf($.props);
-      return commit($, inspectEvidence(ctx, settle(ctx, $.model)));
-    },
-    Ticked: ($, { delta }) => {
-      const ctx = contextOf($.props);
-      return commit($, tick(ctx, settle(ctx, $.model), delta));
-    },
+    ChangedVisibility: ($, { visible }) => (visible ? $ : commit($, paused($.model))),
+    PausedForReading: ($) => ($.model.playing ? commit($, paused($.model)) : $),
+    InspectedEvidence: ($) => commit($, inspectEvidence(contextOf($.props), $.model)),
+    Ticked: ($, { delta }) => commit($, tick(contextOf($.props), $.model, delta)),
     ChosePace: ($, { pace }) =>
-      pace === "recorded" || pace === "review"
-        ? commit($, { ...settle(contextOf($.props), $.model), pace })
-        : $,
+      pace === "recorded" || pace === "review" ? commit($, { ...$.model, pace }) : $,
     ChoseScope: ($, { scope }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      if (!ctx.index?.choices.some(([id]) => id === scope) || scope === model.scope)
+      if (!ctx.index?.choices.some(([id]) => id === scope) || scope === $.model.scope)
         return $;
-      return commit($, settle(ctx, selectScope(model, scope)));
+      return commit($, settle(ctx, selectScope($.model, scope)));
     },
     PressedMoment: ($, { index }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
       const moment = ctx.moments.find((one) => one.index === index);
-      return moment?.scope ? visitMoment($, ctx, model, moment, true) : $;
+      return moment?.scope ? visitMoment($, ctx, $.model, moment, true) : $;
     },
     ToggledTree: ($, { open }) =>
-      open === $.model.treeOpen
-        ? $
-        : commit($, { ...settle(contextOf($.props), $.model), treeOpen: open }),
+      open === $.model.treeOpen ? $ : commit($, { ...$.model, treeOpen: open }),
     ToggledScale: ($, { open }) => {
       if (open === $.model.scaleOpen) return $;
       const step = $.evolve({ scaleOpen: open });
       if (!open) return step;
+      const ctx = contextOf($.props);
       const fitView = !here($.model).image;
+      const ratio = ratioOf(
+        $.model,
+        ctx.index ? imageOf(ctx.index, $.model.shown) : null,
+      );
       return step.run(
         HtmlCommand.focus(
-          ScaleOptionRef.at(!fitView && actualSize($.model.ratio) ? "actual" : "fit"),
+          ScaleOptionRef.at(!fitView && actualSize(ratio) ? "actual" : "fit"),
           noop,
         ),
       );
     },
     PressedScale: ($, { scale }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const image = ctx.index ? imageOf(ctx.index, model.shown) : null;
+      const image = ctx.index ? imageOf(ctx.index, $.model.shown) : null;
       const next =
         scale === "fit"
-          ? withImageView(model, null)
-          : image && model.canvas?.width
+          ? withImageView($.model, null)
+          : image && $.model.canvas?.width
             ? zoomView(
-                model,
+                $.model,
                 image,
-                image.width / ((viewOf(model, image)?.width ?? 1) * model.canvas.width),
+                image.width /
+                  ((viewOf($.model, image)?.width ?? 1) * $.model.canvas.width),
               )
-            : model;
+            : $.model;
       return commit(
         $,
         { ...next, scaleOpen: false },
@@ -3501,7 +3400,7 @@ export const Trace = Html.component({
     },
     ZoomedImage: ($, { factor }) => {
       const ctx = contextOf($.props);
-      const model = inspectEvidence(ctx, settle(ctx, $.model));
+      const model = inspectEvidence(ctx, $.model);
       return commit(
         $,
         zoomView(model, ctx.index ? imageOf(ctx.index, model.shown) : null, factor),
@@ -3509,7 +3408,7 @@ export const Trace = Html.component({
     },
     PannedImage: ($, { x, y }) => {
       const ctx = contextOf($.props);
-      const model = inspectEvidence(ctx, settle(ctx, $.model));
+      const model = inspectEvidence(ctx, $.model);
       const image = ctx.index ? imageOf(ctx.index, model.shown) : null;
       const view = viewOf(model, image);
       if (!view || !model.canvas?.width) return commit($, model);
@@ -3524,39 +3423,27 @@ export const Trace = Html.component({
     },
     CommittedPicture: ($, { id, viewed }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const next = { ...model, shown: id, viewed, frame: null };
-      return commit($, next);
+      if (id !== pictureOf(ctx, $.model).wanted?.id) return $;
+      if (!viewed && $.model.playing) return $.evolve({ failed: id });
+      return commit($, { ...$.model, shown: id, viewed, failed: null });
     },
-    InspectedPicture: ($, { id, view, ratio }) =>
-      id === $.model.shown ? commit($, { ...withImageView($.model, view), ratio }) : $,
-    ScaledPicture: ($, { id, ratio, canvas }) =>
-      id === $.model.shown ? $.evolve({ ratio, canvas }) : $,
-    GrabbedPicture: ($, { touch }) => {
-      const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
-      return model.shown ? step.run(HtmlCommand.focus(ImageViewportRef, noop)) : step;
+    InspectedPicture: ($, { view }) =>
+      commit($, withImageView(inspectEvidence(contextOf($.props), $.model), view)),
+    MeasuredCanvas: ($, { canvas }) =>
+      $.model.canvas?.width === canvas?.width &&
+      $.model.canvas?.height === canvas?.height
+        ? $
+        : $.evolve({ canvas }),
+    GrabbedPicture: ($) => {
+      const step = commit($, inspectEvidence(contextOf($.props), $.model));
+      return $.model.shown ? step.run(HtmlCommand.focus(ImageViewportRef, noop)) : step;
     },
-    DecodedFrame: ($, { id, decoded }) =>
-      !decoded
-        ? $.evolve({ failed: id })
-        : $.model.playing && $.model.viewed
-          ? $.evolve({ frame: id, failed: null })
-          : $,
-    MeasuredViewport: ($, { width }) =>
-      width === 0 && $.model.playing
-        ? commit($, {
-            ...paused(settle(contextOf($.props), $.model)),
-            viewportWidth: width,
-          })
-        : $.evolve({ viewportWidth: width }),
     Revealed: ($, { id, trip }) => {
       const ctx = contextOf($.props);
       const selected = ctx.index && destinationOf(ctx.index, id);
       if (trip !== undefined && !selected)
-        return $.evolve({ answered: () => ({ id: trip, at: null }) });
-      const model = reveal(ctx, settle(ctx, $.model), id);
+        return $.evolve({ trip: null, answered: () => ({ id: trip, at: null }) });
+      const model = reveal(ctx, $.model, id);
       return commit(
         $,
         trip === undefined || !selected
@@ -3564,25 +3451,13 @@ export const Trace = Html.component({
           : { ...model, trip: { id: trip, key: id, selected } },
       );
     },
-    Reached: ($, { id, at }) => $.evolve({ answered: () => ({ id, at }) }),
-    // A pairing lands once this recording's data holds its target (`settle`); `null`
-    // clears it.
-    Paired: ($, { key }) => {
-      const ctx = contextOf($.props);
-      return commit($, settle(ctx, { ...$.model, compared: key, pairing: key }));
-    },
-    SetInspection: ($, { view }) => {
-      const ctx = contextOf($.props);
-      if (!ctx.index) return $.evolve({ pendingInspection: { view } });
-      return commit($, withImageView(settle(ctx, $.model), view));
-    },
     SyncedComparison: ($, { shared }) => {
       const myId = traceIdOf($.props);
       const ctx = contextOf($.props);
       let next = $.model;
       let changed = false;
       if (shared.activeId !== null && shared.activeId !== myId && next.playing) {
-        next = paused(settle(ctx, next));
+        next = paused(next);
         changed = true;
       }
       if (
@@ -3606,7 +3481,7 @@ export const Trace = Html.component({
         const view = shared.inspection.view;
         next = ctx.index
           ? {
-              ...withImageView(settle(ctx, next), view),
+              ...withImageView(next, view),
               appliedInspectionSeq: shared.inspection.seq,
             }
           : {
@@ -3623,23 +3498,19 @@ export const Trace = Html.component({
     // panel can keep it from them.
     ReachedMoment: ($, { bookmark, stands, shown }) => {
       const ctx = contextOf($.props);
-      const next = settle(ctx, $.model);
       const target =
         ctx.moments.find((moment) => moment.index === bookmark)?.target ?? null;
-      if (!stands || next.chosenBookmark !== bookmark || !target)
-        return commit($, next);
+      if (!stands || $.model.chosenBookmark !== bookmark || !target) return $;
       if (ctx.index?.targets.get(target)?.node)
-        return commit($, next, LandOnRow.make({ row: target }));
+        return $.run(LandOnRow.make({ row: target }));
       return !shown
-        ? commit(
-            $,
-            next,
+        ? $.run(
             HtmlCommand.scrollIntoView(StageRef, noop, {
               block: "center",
               behavior: "smooth",
             }),
           )
-        : commit($, next);
+        : $;
     },
   },
   view: (h, model) => draw(h, h.props, model, h.reads.compare ?? null),
@@ -3651,16 +3522,15 @@ function zoomTimeline(
   change: (duration: number, frame: TimelineFrame, time: number) => TimelineFrame,
 ) {
   const ctx = contextOf($.props);
-  const model = settle(ctx, $.model);
-  const place = placeOf(ctx, model);
-  const time = playheadOf(place, model);
-  if (!place || time === null) return $.set(model);
+  const place = placeOf(ctx, $.model);
+  const time = playheadOf(place, $.model);
+  if (!place || time === null) return $;
   const duration = Math.max(1, place.scope.bounds.end - place.scope.bounds.start);
   return commit(
     $,
     withFrame(
-      paused(model),
-      change(duration, frameOf(model), time - place.scope.bounds.start),
+      paused($.model),
+      change(duration, frameOf($.model), time - place.scope.bounds.start),
     ),
   );
 }

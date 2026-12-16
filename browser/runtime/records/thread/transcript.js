@@ -122,9 +122,8 @@ import {
   saveRewrite,
   sendRewrite,
 } from "./message-edit.js";
-import { CommentField, SeatedSendHeld } from "../comment-field.js";
+import { CommentField, SeatedSend } from "../comment-field.js";
 import { draftAtom, rewriteContext } from "../drafts.js";
-import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -491,8 +490,6 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   // send of them, Escape keeping it, Discard, or ↑ to the message before
   // (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
-  // Save pressed in the message's head, which the box sends as its send key would.
-  PressedSave: {},
   ClickedTodo: { todo: Schema.String },
   ClickedReaction: { emoji: Schema.String },
   // The kit asking to open or close the reply's reactions, or their trigger leaving
@@ -866,15 +863,14 @@ function leavesView(h          , { leaves, opens }                ) {
 // The rewrite's Discard and Save, among the message's head controls where its Edit
 // stood (message-edit.js), and the Escape that closes it from its box and these alike,
 // keeping an edit, in a scope of the editor's own, which its box and its controls name.
+// Save is the box's own send, seated here, which a press asks of as its send key would.
 function rewriteControls(
   h          ,
   message                ,
   words        ,
   editScope        ,
-  held         ,
 ) {
   const field = rewriteField(message.id, message.body.text, message.base, words, false);
-  const label = field.sends === "delete" ? "Delete" : "Save";
   return [
     KeyScopeHere(h, {
       key: "keys:edit",
@@ -902,21 +898,14 @@ function rewriteControls(
           .on("mousedown", () => undefined, { preventDefault: "always" })
           .on("click", ThreadMessageMessage.Rewrote({ act: "discard", value: "" })),
     ),
-    actionPress(
-      h,
-      "symbol",
-      `${field.sendClass} lf-compose-submit`,
-      label,
-      { key: "save", action: field.action, keys: [[spell("Enter")]] },
-      (press) =>
-        press
-          .attr("aria-label", label)
-          .attr("aria-disabled", held ? "true" : "false")
-          .attr("data-lf-tone", "accent")
-          .attr("aria-keyshortcuts", ariaKeys(["Enter", "Mod+Enter", "Mod+s"]) ?? "")
-          .attr("data-lf-session", field.draft)
-          .on("click", ThreadMessageMessage.PressedSave()),
-    ),
+    SeatedSend(h, {
+      key: "save",
+      props: field,
+      onEmit: (event) =>
+        event._tag === "RequestedSend"
+          ? ThreadMessageMessage.Rewrote({ act: "send", value: event.raw })
+          : undefined,
+    }),
   ];
 }
 
@@ -927,7 +916,6 @@ function controlsView(
   { palette, reacting }                                        ,
   editScope        ,
   words        ,
-  held         ,
 ) {
   const { markdown } = message;
   if (editing)
@@ -940,7 +928,7 @@ function controlsView(
           .class("lf-msg-edit-actions")
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
-          .children(rewriteControls(h, message, words, editScope, held)),
+          .children(rewriteControls(h, message, words, editScope)),
       );
   return h.span
     .key("controls")
@@ -1162,9 +1150,6 @@ export const ThreadMessage = Html.component({
     entering: Schema.NullOr(EnteringEditSchema),
     // Whether ↑ opened the open rewrite, a rung below the thread's reply box.
     walked: Schema.Boolean,
-    // How many times Save in the message's head asked the rewrite's box to send
-    // (records/comment-field.js, `asked`).
-    saves: Schema.Number,
     // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
     reacting: Schema.Boolean,
   }),
@@ -1178,13 +1163,6 @@ export const ThreadMessage = Html.component({
       select: (_model, { message }) =>
         message.editable ? rewriteContext(message.id) : "",
     },
-    // Whether a press of the rewrite's Save would send nothing now, which Save then
-    // says (records/comment-field.js, `SeatedSendHeld`).
-    saveHeld: {
-      provider: SeatedSendHeld,
-      select: (_model, { message }) =>
-        message.editable ? rewriteContext(message.id) : "",
-    },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
   },
@@ -1194,7 +1172,6 @@ export const ThreadMessage = Html.component({
     entering: null,
     walked: false,
     reacting: false,
-    saves: 0,
   }),
   update: {
     PressedKey: ($, { command }) => {
@@ -1249,7 +1226,6 @@ export const ThreadMessage = Html.component({
           land: $.props.commands.edit.land,
         }),
       ),
-    PressedSave: ($) => $.evolve({ saves: $.model.saves + 1 }),
     Rewrote: ($, { act, value }) => {
       const { message, commands } = $.props;
       return $.run(
@@ -1373,7 +1349,6 @@ export const ThreadMessage = Html.component({
               { palette, reacting: model.reacting },
               editScope(model.surface),
               rewriteWords,
-              h.reads.saveHeld,
             ),
           ),
       );
@@ -1408,16 +1383,13 @@ export const ThreadMessage = Html.component({
                 .children(
                   CommentField(h, {
                     key: rewriteContext(message.id),
-                    props: {
-                      ...rewriteField(
-                        message.id,
-                        message.body.text,
-                        message.base,
-                        rewriteWords,
-                        commands.edit.hasPrevious(message.id),
-                      ),
-                      asked: model.saves,
-                    },
+                    props: rewriteField(
+                      message.id,
+                      message.body.text,
+                      message.base,
+                      rewriteWords,
+                      commands.edit.hasPrevious(message.id),
+                    ),
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),

@@ -16,17 +16,15 @@ import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   EMPTY_TAB_SEARCH,
   FocusDrawer,
+  FollowStrip,
   HideDrawer,
   OpenPanel,
   PageStrip,
   ShowTab,
-  TabFacts,
   TabSearch,
-  TabSet,
+  TabViews,
   TabsMessage,
-  FollowReveals,
-  MeasureBar,
-  MeasureStrip,
+  WatchDrawerBar,
   TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
@@ -53,19 +51,21 @@ const memberNodes = (panels) =>
     key: p.id,
     attrs: { id: p.id, label: p.label, ...(p.group ? { group: p.group } : {}) },
     children: [],
+    view: true,
   }));
 
 /** @param {object} given */
 const buildStoryInputs = (given = {}) => {
   const panels = given.panels ?? defaultPanels;
   const side = given.side ?? false;
+  const children = memberNodes(panels);
   const widgetProps = {
     id: "tabs",
     attrs: {
       id: "tabs",
       ...(side ? { list: "side" } : {}),
     },
-    children: memberNodes(panels),
+    children,
     activeView: given.initialOpen ?? "one",
   };
   const facts = {
@@ -75,7 +75,18 @@ const buildStoryInputs = (given = {}) => {
     label: given.label ?? "Views",
     agent: given.agent ?? "Claude",
   };
-  return { widgetProps, facts };
+  const viewProps = {
+    panels,
+    label: facts.label,
+    side,
+    flow: facts.flow,
+    root: facts.root,
+    agent: facts.agent,
+    activeView: widgetProps.activeView,
+    search: EMPTY_TAB_SEARCH,
+    children,
+  };
+  return { widgetProps, facts, viewProps };
 };
 
 /** Resolve the opening the story's last message asked for, after checking which panel
@@ -95,20 +106,16 @@ const opened = (s, expected) => {
  * @param {(s: any) => void} story @param {object} [given] */
 const tell = (story, given = {}) =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs(given);
-    const s = yield* Story.make(TabSet, widgetProps);
-    s.shared(TabFacts, facts);
-    s.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const { viewProps } = buildStoryInputs(given);
+    const s = yield* Story.make(TabViews, viewProps);
     s.resolve(OpenPanel, Component.noop);
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the set opens on the panel the runtime chose for it, and dresses its panels", () =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs({ initialOpen: "two" });
-    const s = yield* Story.make(TabSet, widgetProps);
-    s.shared(TabFacts, facts);
-    s.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const { viewProps } = buildStoryInputs({ initialOpen: "two" });
+    const s = yield* Story.make(TabViews, viewProps);
     assert.equal(s.model.open, "two");
     opened(s, { open: "two", how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
@@ -207,30 +214,16 @@ test("a vertical side list never enables underline travel on pointer selection",
     { side: true },
   ));
 
-test("a resized strip draws its measure, ends the travel and keeps its open tab in it", () =>
+test("a resized horizontal strip ends underline travel and keeps its open tab in it", () =>
   tell((s) => {
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
       OpenPanel,
       Component.noop,
     );
-    s.send(
-      TabsMessage.ResizedStrip({
-        vertical: true,
-        holds: true,
-        thin: false,
-        rtl: false,
-      }),
-    )
+    s.send(TabsMessage.ResizedStrip())
       .expectExact(ShowTab.make({ id: "two" }))
       .resolve(ShowTab, Component.noop);
-    assert.deepEqual(
-      {
-        travel: s.model.travel,
-        vertical: s.model.vertical,
-        holds: s.model.holds,
-      },
-      { travel: false, vertical: true, holds: true },
-    );
+    assert.equal(s.model.travel, false);
   }));
 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
@@ -259,14 +252,7 @@ test("a thin side list's popover drawer opens, steps, and closes on Tab or widen
         FocusDrawer,
         Component.noop,
       );
-      s.send(
-        TabsMessage.ResizedStrip({
-          vertical: true,
-          holds: true,
-          thin: false,
-          rtl: false,
-        }),
-      );
+      s.send(TabsMessage.DrawerWidened());
       s.expectExact(HideDrawer.make(), ShowTab.make({ id: "two" }))
         .resolve(HideDrawer, Component.noop)
         .resolve(ShowTab, Component.noop);
@@ -280,20 +266,22 @@ test("a root side list closes its thin drawer when widened back to a side rail",
       s.send(TabsMessage.DrawerChanged({ open: true }))
         .expectExact(FocusDrawer.make({ id: "one" }))
         .resolve(FocusDrawer, Component.noop);
-      s.send(
-        TabsMessage.ResizedStrip({
-          vertical: true,
-          holds: true,
-          thin: false,
-          rtl: false,
-        }),
-      );
+      s.send(TabsMessage.DrawerWidened());
       s.expectExact(HideDrawer.make(), ShowTab.make({ id: "one" }))
         .resolve(HideDrawer, Component.noop)
         .resolve(ShowTab, Component.noop);
     },
     { side: true, root: true, flow: true },
   ));
+
+test("an arrival sync updates the open tab without re-opening or travelling", () =>
+  tell((s) => {
+    s.send(TabsMessage.SyncedOpen({ id: "two" })).expectNone();
+    assert.deepEqual(
+      { open: s.model.open, travel: s.model.travel },
+      { open: "two", travel: false },
+    );
+  }));
 
 test("a press naming no panel the set holds opens nothing", () =>
   tell((s) => {
@@ -398,51 +386,49 @@ function pick({ answer, icon, description }) {
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs({
+    const { viewProps } = buildStoryInputs({
       side: true,
       panels: [
-        panel("one", { group: "Alpha" }),
+        panel("one", { group: "Alpha", asked: asked({ words: "Alpha" }) }),
         panel("two", { group: "Alpha" }),
         panel("three", { group: "Beta" }),
       ],
     });
-    const scene = yield* HtmlScene.make(TabSet, widgetProps);
-    scene.shared(TabFacts, facts);
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const scene = yield* HtmlScene.make(TabViews, viewProps);
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene
-      .expectMount(FollowReveals)
-      .expectMount(MeasureStrip)
-      .expectMount(MeasureBar)
-      .expectMount(TrackTravel);
-    for (const id of ["one", "two", "three"])
-      scene.expectMount(Locator.attr("aria-controls", id), TitleWhereCut({}));
-    // In a side list each panel is a reading region, and so is the list once it holds
-    // more tabs than it shows.
+    scene.expectMount(FollowStrip({ watchWidth: false }));
+    // Side lists omit horizontal-only edges, selection underline, and idle observers.
+    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
+    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 0);
+    // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
+    scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
+    // In a side list each panel and the list itself are reading regions immediately.
     for (const id of ["one", "two", "three"])
       scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "panel" }));
-    const list = () =>
-      scene.all(Locator.attr("role", "tablist"))[0].attrs["data-lf-scroll"];
-    assert.equal(list(), "");
-    scene
-      .mounted(
-        MeasureStrip,
-        TabsMessage.ResizedStrip({ vertical: true, holds: true, rtl: false }),
-      )
-      .resolve(ShowTab, Component.noop)
-      .resolve(HideDrawer, Component.noop);
-    assert.equal(list(), "list");
+    const [strip] = scene.all(Locator.className("lf-tabstrip"));
+    assert.equal(strip.attrs["data-lf-scroll"], "list");
+    assert.equal(strip.attrs["aria-orientation"], "vertical");
 
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
     assert.equal(toggle.attrs["aria-expanded"], "false");
     // The toggle opens this set's own strip, by the id the strip wears.
-    const [strip] = scene.all(Locator.className("lf-tabstrip"));
     assert.ok(toggle.attrs.popovertarget);
     assert.equal(toggle.attrs.popovertarget, strip.attrs.id);
+    // Opening the thin drawer mounts the bar width watcher (`layer-stack.js` keeps
+    // `aria-expanded` current on `beforetoggle`).
+    scene
+      .fire(Locator.className("lf-tabstrip"), "toggle", { open: true })
+      .resolve(FocusDrawer, Component.noop);
+    scene.expectMount(WatchDrawerBar);
+    scene
+      .mounted(WatchDrawerBar, TabsMessage.DrawerWidened())
+      .resolve(HideDrawer, Component.noop)
+      .resolve(ShowTab, Component.noop);
+    scene.fire(Locator.className("lf-tabstrip"), "toggle", { open: false });
     assert.equal(
       scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
       "Alpha",
@@ -495,7 +481,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       },
     ]);
 
-    scene.shared(TabSearch, { open: true, counts: [2, 0, 1], active: 2 });
+    scene.props({ ...viewProps, search: { open: true, counts: [2, 0, 1], active: 2 } });
     assert.deepEqual(chips(), [
       { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
       {
@@ -508,12 +494,12 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       { hidden: "true", count: "1", tone: "ok", match: "active", children: [] },
     ]);
     assert.deepEqual(descriptions(), [
-      "Alpha group. 2 matches",
+      "Alpha group. 2 matches. Answered",
       "Alpha group",
       "Beta group. 1 match",
     ]);
 
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.props({ ...viewProps, search: EMPTY_TAB_SEARCH });
     assert.deepEqual(chips(), [
       {
         hidden: "true",
@@ -537,7 +523,35 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
         children: [],
       },
     ]);
-    assert.deepEqual(descriptions(), ["Alpha group", "Alpha group", "Beta group"]);
+    assert.deepEqual(descriptions(), [
+      "Alpha group. Answered",
+      "Alpha group",
+      "Beta group",
+    ]);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("horizontal TabViews watches strip width and only mounts TrackTravel while travelling", () =>
+  Effect.gen(function* () {
+    const { viewProps } = buildStoryInputs({ side: false });
+    const scene = yield* HtmlScene.make(TabViews, viewProps);
+    scene.shared(InKeyScope, false);
+    scene.shared(ScopeBindings, {});
+    scene.shared(AdvertisesKeys, true);
+    scene.resolve(OpenPanel, Component.noop);
+    scene.expectMount(FollowStrip({ watchWidth: true }));
+    for (const id of ["one", "two", "three"])
+      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "" }));
+    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
+    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 1);
+    scene
+      .click(Locator.attr("aria-controls", "two"))
+      .resolve(OpenPanel, Component.noop);
+    scene.expectMount(TrackTravel);
+    scene.mounted(TrackTravel, TabsMessage.EndedTravel());
+    assert.equal(
+      scene.all(Locator.className("lf-tabstrip"))[0].attrs["data-lf-selection-travel"],
+      undefined,
+    );
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {

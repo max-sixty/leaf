@@ -55,6 +55,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
+    RELEASE_FOCUS,
     SAID_PAGE,
     SELECTED_ANCHOR,
     WORD_AT,
@@ -2041,7 +2042,6 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
       const block = root.querySelector('.lf-code-source');
       const line = root.querySelector('.lf-code-line');
       const note = root.querySelector('.lf-code-note');
-      const prose = note.querySelector('lf-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
       const blockRect = block.getBoundingClientRect();
@@ -2055,8 +2055,8 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: getComputedStyle(prose).fontFamily,
-        noteSize: parseFloat(getComputedStyle(prose).fontSize),
+        noteFont: noteStyle.fontFamily,
+        noteSize: parseFloat(noteStyle.fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
           .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),
@@ -5295,7 +5295,8 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # they do on a fast machine, and the margin places the marker by the card it measures.
     # So read the marker once the card has landed and a margin pass has measured it there.
     page.wait_for_function(
-        "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
+        "() => ![...document.querySelectorAll('lf-deck > [data-lf-view], lf-deck > .lf-deck-end')]"
+        ".some((el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'paused'))"
     )
     margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()
@@ -5357,6 +5358,9 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
     page.evaluate("location.hash = 'title'")
     page.evaluate("scrollTo(0, 0)")
+    # Hash navigation focuses `#title`, whose resting comment box covers the
+    # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
+    page.evaluate(RELEASE_FOCUS)
     entries = page.evaluate("history.length")
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")

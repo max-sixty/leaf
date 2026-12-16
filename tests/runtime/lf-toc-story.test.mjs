@@ -1,13 +1,14 @@
 /* The contents' disclosure on an element: the reader's fold, which the tab keeps, across
-   a departure and a return, and how live page search marks matching sections via
-   `PageSearch` / `TocSearch`. Its forms, its map and where the reader is are the browser
-   suite's. */
+   a departure and a return, which part of the page it outlines, and how live page search
+   marks matching sections via `PageSearch` / `TocSearch`. Its forms, its map and where the
+   reader is are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
@@ -18,10 +19,10 @@ import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   EMPTY_TOC_SEARCH,
-  FitMap,
-  FollowPosture,
-  FollowReading,
+  FollowOutline,
+  readSourceOutline,
   Toc,
+  TocMessage,
   TocOutlineAtom,
   TocSearch,
 } from "../../packages/default/widgets/lf-toc.js";
@@ -86,6 +87,31 @@ test("the contents the reader opened stay open when the element leaves and comes
   assert.equal(disclosure().open, true);
 });
 
+test("contents in a view outline that view, and contents beside a holder's views outline the page", () => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<main><h2 id="before">Before</h2><lf-steps id="steps">' +
+    '<aside><lf-toc id="aside-contents"></lf-toc></aside>' +
+    '<section id="step"><h2 id="first-step">First step</h2>' +
+    '<lf-toc id="step-contents"></lf-toc><h3 id="detail">Detail</h3></section>' +
+    '</lf-steps><h2 id="after">After</h2></main>';
+  // The holder's views are its sections; the aside beside them is none of them.
+  const nodes = walkSource(tpl.content, {
+    declarations: { "lf-steps": { views: { members: "section" } }, "lf-toc": {} },
+  });
+  const headings = (tocId) =>
+    readSourceOutline(readAtom, nodes, tocId, 6)
+      .sections.slice(1)
+      .map(({ label }) => label);
+  assert.deepEqual(headings("step-contents"), ["First step", "Detail"]);
+  assert.deepEqual(headings("aside-contents"), [
+    "Before",
+    "First step",
+    "Detail",
+    "After",
+  ]);
+});
+
 test("Toc marks matching and active-match sections and rolls off-map matches up in a Scene", () =>
   Effect.gen(function* () {
     const noMarks = { threads: 0, onMe: 0, changes: 0 };
@@ -122,9 +148,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     const hrefs = ["#title", "#s1", "#s2"];
     const keys = ["start", "#s1", "#s2"];
-    scene.expectMount(FollowReading({ maxLevel: 6, hrefs, keys }));
-    scene.expectMount(FollowPosture());
-    scene.expectMount(FitMap({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
+    scene.expectMount(FollowOutline({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
 
     const markerStates = () =>
       scene
@@ -139,7 +163,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     assert.deepEqual(itemStates(), ["match", "active"]);
 
     // Dropping section 2 off the map rolls its matches and active state up to section 1.
-    scene.mounted(FitMap, [2]);
+    scene.mounted(FollowOutline, TocMessage.Fitted({ offMap: [2] }));
     assert.deepEqual(markerStates(), ["match", "active", undefined]);
     assert.deepEqual(itemStates(), ["active", undefined]);
 

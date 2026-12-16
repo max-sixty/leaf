@@ -323,7 +323,7 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab {
 lf-text-document[preview]
   .lf-text-document-view
   > lf-tabs
-  > lf-tab:has(> .lf-text-document-listing) {
+  > lf-tab.lf-text-document-source-tab {
   color-scheme: var(--lf-code-scheme, inherit);
   background: var(--lf-pre-bg);
 }
@@ -357,7 +357,7 @@ lf-text-document iframe.lf-text-document-preview {
       &:not([data-lf-all]) > .lf-text-document-listing > pre {
         max-block-size: var(--lf-bound, 28rem);
       }
-      &:not([data-lf-all]) > lf-tabs > lf-tab:has(> .lf-text-document-listing) {
+      &:not([data-lf-all]) > lf-tabs > lf-tab.lf-text-document-source-tab {
         block-size: min(var(--lf-preview-block), var(--lf-bound, 28rem));
       }
       &[data-lf-all] > lf-tabs > lf-tab {

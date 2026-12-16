@@ -1368,17 +1368,26 @@ def test_drawing_ink_follows_pixels_inside_their_ancestor_viewport(browser, serv
         )
 
 
-# Comment length and device are independent, so each length takes one device.
+# Comment length and device are independent, so each length takes one device. In a
+# 1000×700 window the card caps its height to keep its subject clear
+# (comment-placement.ts, `clearHeight`), so its transcript is shorter than the draft's
+# field was: there, keeping the draft's distance from the end differs from keeping its
+# offset from the top.
 @pytest.mark.parametrize(
-    "long, touch",
-    [(False, True), (True, False)],
-    ids=["short-touch", "scrolled-desktop"],
+    "long, touch, window",
+    [
+        (False, True, None),
+        (True, False, None),
+        (True, False, {"width": 1000, "height": 700}),
+    ],
+    ids=["short-touch", "scrolled-desktop", "scrolled-capped"],
 )
 def test_sent_drawing_keeps_its_reference_in_the_transcript_after_the_text(
-    browser, serve, long, touch
+    browser, serve, long, touch, window
 ):
     """The transcript carries the editor's place and holds its drawing reference."""
-    context = browser.new_context(has_touch=touch, is_mobile=touch)
+    size = {"viewport": window} if window else {}
+    context = browser.new_context(has_touch=touch, is_mobile=touch, **size)
     page = open_page(
         browser,
         serve(
@@ -1398,7 +1407,7 @@ def test_sent_drawing_keeps_its_reference_in_the_transcript_after_the_text(
     # Where the field's first line of words stands: inside its padding, which the box
     # a field running to its frame's edges takes in (browser/AGENTS.md).
     before = field.evaluate(
-        "node => ({height:node.clientHeight, scroll:node.scrollTop, "
+        "node => ({fromEnd:node.scrollHeight - node.clientHeight - node.scrollTop, "
         "words:node.getBoundingClientRect().top"
         " + parseFloat(getComputedStyle(node).paddingTop)})"
     )
@@ -1431,12 +1440,14 @@ def test_sent_drawing_keeps_its_reference_in_the_transcript_after_the_text(
         transcript.evaluate("node => node.scrollHeight > node.clientHeight + 1") == long
     )
     after = transcript.evaluate(
-        "node => ({scroll:node.scrollTop, limit:node.scrollHeight - node.clientHeight})"
+        "node => ({limit:node.scrollHeight - node.clientHeight,"
+        " fromEnd:node.scrollHeight - node.clientHeight - node.scrollTop})"
     )
-    # The sent card may wrap fewer lines than the draft. Its transcript now owns
-    # the viewport and clamps the retained offset to its own scroll range.
-    assert after["scroll"] == pytest.approx(
-        min(before["scroll"], after["limit"]), abs=1
+    # The sent transcript keeps how far the draft's words stood above their end
+    # (thread-preview.ts, `showArrival`), clamped to its own scroll range, whatever
+    # height the card's placement gives it.
+    assert after["fromEnd"] == pytest.approx(
+        min(before["fromEnd"], after["limit"]), abs=1
     )
     if long:
         resized(page, 1280, 600)

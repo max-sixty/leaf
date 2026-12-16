@@ -68,14 +68,9 @@ const rounding = (value        , digits                    ) =>
 const figure = (value        , digits                    ) =>
   new Intl.NumberFormat(undefined, rounding(value, digits)).format(value);
 
-// The number a figure shows, read back from a plain rendering of it.
-const shown = (value        , digits                    ) =>
-  Number(
-    new Intl.NumberFormat("en-US", {
-      ...rounding(value, digits),
-      useGrouping: false,
-    }).format(value),
-  );
+// Smallest magnitude that rounds up to 1 under `rounding` (3 significant figures near 1
+// is 3 decimal places), so duration unit selection matches `figure` without formatting.
+const roundsToOne = (digits                    ) => 1 - 0.5 * 10 ** -(digits ?? 3);
 
 const DURATIONS = [
   [86400, "d"],
@@ -95,9 +90,9 @@ const parts = (
   if (value === null) return [NONE, "", ""];
   if (unit === "s") {
     // The unit is chosen by the figure as rounded, so 59.98 s reads 1 min, not 60 s.
+    const cutoff = roundsToOne(digits);
     const [size, symbol] =
-      DURATIONS.find(([size]) => Math.abs(shown(value / size, digits)) >= 1) ??
-      DURATIONS[4];
+      DURATIONS.find(([size]) => Math.abs(value / size) >= cutoff) ?? DURATIONS[4];
     return [figure(value / size, digits), "\u00a0", symbol];
   }
   if (!unit) return [figure(value, digits), "", ""];

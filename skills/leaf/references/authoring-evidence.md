@@ -48,9 +48,10 @@ and patch at one commit), and reuse one source id only for live working views.
 Import images, video, and audio with `leaf page media <page> <file>…` (one argument per
 file, e.g. `shots/*.png`) and reference the printed `/media/…` paths rather than inlining
 bytes. A reader opens a standalone `/media/…` image full size by clicking it or pressing
-Enter on it; give a decorative image `alt=""`. The `reading` theme frames images with an
-outline and shadow; remove it on badges or transparent logos with
-`box-shadow: none; border-radius: 0`.
+Enter on it; give a decorative image `alt=""`. Editorial prose (the `reading` theme and
+`.reading-prose`) frames `figure > img` with an outline and shadow while leaving bare
+inline images unframed; remove the frame on transparent diagrams or logos placed directly
+inside `<figure>` with `box-shadow: none; border-radius: 0`.
 
 Keep each capture in its own image file rather than stitching captures together. For
 captures varying across axes (time, case, width, colour scheme), default to a `<table>`

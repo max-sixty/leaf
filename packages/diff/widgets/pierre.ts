@@ -6,15 +6,3 @@
  * paint a frame or two with no rows before its rows arrived. */
 let renderer: Promise<typeof import("/vendor/pierre-diffs.esm.js")> | undefined;
 export const pierre = () => (renderer ??= import("/vendor/pierre-diffs.esm.js"));
-
-// Keep Shiki styles intact; the marker lets the render gate inspect themed glyphs.
-export function markSyntax(root: ParentNode, foreground: string) {
-  for (const token of root.querySelectorAll("span"))
-    if (
-      (token.style.color && token.style.color !== foreground) ||
-      token.style.fontStyle ||
-      token.style.fontWeight ||
-      token.style.textDecoration
-    )
-      token.dataset.lfSyn = "";
-}

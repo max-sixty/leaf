@@ -360,7 +360,6 @@ def test_bundled_widget_packages_read_paper_only_through_ground():
         "packages/default/styles/sample.css",
         "packages/file-editor/defaults.css",
         "packages/file-editor/widgets/editor.ts",
-        "packages/playground/defaults.css",
     } <= ground_resets, (
         "this reading has stopped finding bundled package `--lf-ground` resets"
     )

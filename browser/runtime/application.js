@@ -592,7 +592,6 @@ function createApplication({
     act: actOn,
     renderAnnotations,
     openPageThread,
-    returnToPage: () => threadDestinations.returnToPage(),
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || regionCapture.active(),
@@ -601,6 +600,13 @@ function createApplication({
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
+    // The thread destinations are built once the margin's card they read stands.
+    drawn: (get) => threadDestinations.drawn(get),
+    opening: {
+      record: (id, reader) => threadDestinations.record(id, reader),
+      advance: (from, to) => threadDestinations.advance(from, to),
+      release: (key) => threadDestinations.release(key),
+    },
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
@@ -630,7 +636,6 @@ function createApplication({
         scroll: false,
         intent,
       }),
-    returnToPage: threadDestinations.returnToPage,
     // The thread a margin entry stands for, which a user on it goes on with when the
     // thread leaves the margin.
     threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
@@ -639,7 +644,7 @@ function createApplication({
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
-    onPrimaryChange: threadDestinations.cancelOpen,
+    onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
   const stateApplicationLayer = StateApplication.layer({
     prepareActivation: (state) => version.prepareActivation(state),
@@ -892,6 +897,7 @@ function createApplication({
       openThreadSubject: (id, options) =>
         threadDestinations.openThreadSubject(id, options),
       showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
+      threadOpening: threadDestinations,
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
@@ -1016,6 +1022,7 @@ function createApplication({
     Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
       Layer.provideMerge(AnchorPlacement.layer),
     ),
+    threadDestinations.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,

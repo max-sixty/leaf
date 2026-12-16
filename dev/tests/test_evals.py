@@ -773,7 +773,9 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     )
     judged = []
 
-    def judge(pages, widths, prompt, schema, evidence, *, handovers, model=None):
+    def judge(
+        pages, widths, prompt, schema, evidence, *, handovers, harness=None, model=None
+    ):
         assert evidence.parent == tmp_path / "out" / "judgments"
         judged.append((set(pages), prompt))
         if "overall" not in schema["properties"]:
@@ -879,7 +881,9 @@ def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatc
     (assertion,) = (a for a in current["assert"] if a["metric"] == "quality")
     judged = []
 
-    def judge(pages, widths, prompt, schema, evidence, *, handovers, model=None):
+    def judge(
+        pages, widths, prompt, schema, evidence, *, handovers, harness=None, model=None
+    ):
         judged.append(pages)
         assert evidence.parent == work
         assert assertion["config"]["rubric"] in prompt
@@ -1308,3 +1312,329 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
     assert [
         a["value"] for a in regraded["tests"][0]["assert"] if a["type"] == "llm-rubric"
     ] == ["Updated rubric."]
+
+
+def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
+    """Antigravity normalizes tool calls, tool errors, and streamed text deltas;
+    single-harness Antigravity runs default judges/user to Antigravity while mixed
+    runs keep one instrument across columns; `--judge-harness` sets working_dir for
+    Claude Code screenshot grading and propagates overrides on `--from`."""
+    from leaf_dev.antigravity_judge import antigravity_judge
+    from leaf_dev.authoring_eval import check_log
+    from leaf_dev.eval_antigravity import StreamNormalizer
+    from leaf_dev.traces import trace_summary
+
+    events = [
+        {
+            "event": "step_update",
+            "step_update": {
+                "step_index": 2,
+                "state": "ACTIVE",
+                "step_type": "tool",
+                "tool_name": "run_command",
+                "tool_info": {
+                    "name": "run_command",
+                    "parameters": {"CommandLine": "leaf page check ./page"},
+                },
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
+                "step_index": 2,
+                "state": "DONE",
+                "step_type": "tool",
+                "tool_name": "run_command",
+                "tool_info": {
+                    "name": "run_command",
+                    "parameters": {"CommandLine": "leaf page check ./page"},
+                    "output": "page check ok\n",
+                },
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
+                "step_index": 3,
+                "state": "ACTIVE",
+                "step_type": "tool",
+                "tool_name": "edit_file",
+                "tool_info": {"name": "edit_file", "parameters": {"Path": "a.html"}},
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
+                "step_index": 3,
+                "state": "ERROR",
+                "step_type": "tool",
+                "tool_name": "edit_file",
+                "tool_info": {
+                    "name": "edit_file",
+                    "error": {"type": "TOOL_ERROR", "message": "target not found"},
+                },
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
+                "step_index": 4,
+                "state": "ACTIVE",
+                "step_type": "agent_response",
+                "text_delta": "Built ",
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
+                "step_index": 4,
+                "state": "DONE",
+                "step_type": "agent_response",
+                "text_delta": "the page.",
+            },
+        },
+        {
+            "event": "result",
+            "result": {
+                "conversation_id": "conv-1",
+                "status": "SUCCESS",
+                "response": '{"ok": true}',
+                "structured_output": {"ok": True},
+                "duration_seconds": 12.5,
+                "num_turns": 1,
+                "usage": {
+                    "input_tokens": 3000,
+                    "cache_read_tokens": 7000,
+                    "output_tokens": 250,
+                },
+            },
+        },
+    ]
+    normalizer = StreamNormalizer()
+    trace = [record for event in events for record in normalizer.feed(event)]
+    log = check_log(trace)
+    assert len(log) == 2
+    assert log[0]["tool"] == "Bash"
+    assert log[0]["input"]["command"] == "leaf page check ./page"
+    assert log[0]["output"] == "page check ok\n"
+    assert log[1]["tool"] == "edit_file"
+    tool_results = [
+        block
+        for rec in trace
+        if rec.get("type") == "user"
+        for block in rec["message"]["content"]
+        if block.get("type") == "tool_result"
+    ]
+    assert tool_results[1] == {
+        "type": "tool_result",
+        "tool_use_id": "step-3",
+        "content": "target not found",
+        "is_error": True,
+    }
+    text_blocks = [
+        block["text"]
+        for rec in trace
+        if rec.get("type") == "assistant"
+        for block in rec["message"]["content"]
+        if block.get("type") == "text"
+    ]
+    assert text_blocks == ["Built the page."]
+    summary = trace_summary(trace)
+    assert summary["completed"] is True
+    assert summary["input_tokens"] == 10000
+    assert summary["output_tokens"] == 250
+
+    cases = module.select_cases(
+        (
+            "configuration",
+            "dashboard/reader-clean",
+            "page-reads-at-every-width/dashboard",
+        )
+    )
+    config = module.prepare(
+        cases,
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch",
+        ("antigravity",),
+        ("leaf", "html"),
+        tmp_path / "samples",
+    )
+    assert (
+        config["defaultTest"]["options"]["provider"]["id"]
+        == antigravity_judge(None)["id"]
+    )
+    assert (
+        config["defaultTest"]["options"]["provider"]["config"]["model"]
+        == arms.JUDGE_MODELS["antigravity"]
+    )
+    assert all(
+        p["config"]["user_harness"] == "antigravity" for p in config["providers"]
+    )
+    reader = next(
+        t for t in config["tests"] if t["metadata"]["case"] == "dashboard/reader-clean"
+    )
+    (agent_rubric,) = (a for a in reader["assert"] if a["type"] == "agent-rubric")
+    assert agent_rubric["provider"]["id"] == antigravity_judge(None)["id"]
+    cfg_test = next(
+        t for t in config["tests"] if t["metadata"]["case"] == "configuration"
+    )
+    (quality,) = (a for a in cfg_test["assert"] if a["metric"] == "quality")
+    assert quality["config"]["harness"] == "antigravity"
+
+    # Mixed runs keep one judge and simulated-user harness across every column, and
+    # `--judge-harness claude-code` grants read-only tools via `working_dir`.
+    mixed = module.prepare(
+        cases,
+        {"head": tmp_path / "arm"},
+        tmp_path / "mixed-scratch",
+        ("codex", "antigravity"),
+        ("leaf",),
+        tmp_path / "mixed-samples",
+        judge_harness="claude-code",
+    )
+    assert all(p["config"]["user_harness"] == "codex" for p in mixed["providers"])
+    mixed_reader = next(
+        t for t in mixed["tests"] if t["metadata"]["case"] == "dashboard/reader-clean"
+    )
+    (cc_rubric,) = (a for a in mixed_reader["assert"] if a["type"] == "agent-rubric")
+    assert cc_rubric["provider"]["id"] == "anthropic:claude-agent-sdk"
+    assert cc_rubric["provider"]["config"]["working_dir"] == str(
+        tmp_path / "screenshots"
+    )
+    assert "allowed_tools" not in cc_rubric["provider"]["config"]
+
+    # `--judge-harness` changes only the judge, never the simulated user.
+    codex_with_agy_judge = module.prepare(
+        cases,
+        {"head": tmp_path / "arm"},
+        tmp_path / "codex-judge-scratch",
+        ("codex",),
+        ("leaf",),
+        tmp_path / "codex-judge-samples",
+        judge_harness="antigravity",
+    )
+    assert all(
+        p["config"]["user_harness"] == "codex"
+        for p in codex_with_agy_judge["providers"]
+    )
+
+    # `--from --judge pair --judge-harness antigravity --model ...` overrides Codex runs.
+    run = saved_run(tmp_path / "saved-codex")
+    paired = module.saved_config(
+        (run,),
+        (),
+        "pair",
+        tmp_path / "out",
+        tmp_path / "pair-scratch",
+        model="gemini-4-neon-xhigh",
+        judge_harness="antigravity",
+    )
+    assert paired["tests"][0]["assert"][0]["config"]["harness"] == "antigravity"
+    assert paired["tests"][0]["assert"][0]["config"]["model"] == "gemini-4-neon-xhigh"
+    assert paired["defaultTest"]["options"]["provider"]["config"]["model"] == (
+        "gemini-4-neon-xhigh"
+    )
+
+
+def test_antigravity_judge_runs_isolated_and_returns_structured_output(
+    tmp_path, monkeypatch
+):
+    """End-to-end model-free check of `antigravity_judge.run_judge` with a stub CLI."""
+    from leaf_dev import antigravity_judge
+
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "agy"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'home': os.environ['HOME']}}))\n"
+        'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ignored", "structured_output": {"pass": True, "score": 1, "reason": "ok"}, "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20}}}))\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setattr(antigravity_judge, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(antigravity_judge, "private_program", lambda exe, *_owned: exe)
+
+    result = antigravity_judge.run_judge(
+        "Grade this output.",
+        {
+            "model": "gemini-4-neon-high",
+            "screenshots": None,
+            "output_schema": module.VERDICT,
+        },
+    )
+    assert json.loads(result["output"]) == {"pass": True, "score": 1, "reason": "ok"}
+    assert result["tokenUsage"] == {
+        "prompt": 150,
+        "completion": 20,
+        "cached": 50,
+        "total": 170,
+    }
+    recorded = json.loads(seen.read_text())
+    assert recorded["home"] != str(Path.home())
+    assert json.loads(recorded["stdin"]) == {
+        "event": "user",
+        "message": {"content": "Grade this output."},
+    }
+    assert "--json-schema" in recorded["argv"]
+    assert "--disable-slash-commands" in recorded["argv"]
+    assert str(arms.ROOT) not in " ".join(recorded["argv"])
+
+
+def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
+    """A stale summary after `session/prompt` never starts a phantom turn, while a
+    new Leaf turn starts and finishes cleanly once Leaf and the summary report idle."""
+    from leaf_dev.eval_antigravity import AntigravityChild
+
+    child = AntigravityChild(
+        tmp_path,
+        "hello",
+        stderr=tmp_path / "err.txt",
+        limit=60,
+        timed_out=tmp_path / "timed-out",
+    )
+    child.session = "conv-1"
+    child.child_env = {}
+    child.raw = (tmp_path / "err.agy.jsonl").open("w")
+    try:
+        state = {"leaf": (False, None), "summary": True}
+        monkeypatch.setattr(child, "_leaf_turn_state", lambda: state["leaf"])
+        monkeypatch.setattr(child, "_summary_running", lambda: state["summary"])
+        monkeypatch.setattr(child, "_read_woken_usage", lambda: None)
+
+        # Prompt turn finishes while summary SQLite still reports RUNNING.
+        child.pending_prompt_id = 1
+        child.turn_chunks = ["Answer"]
+        child._hear({"id": 1, "result": {"stopReason": "end_turn"}})
+        emitted = list(child.queue)
+        child.queue.clear()
+        assert [r["type"] for r in emitted] == ["assistant", "result"]
+        assert emitted[-1]["result"] == "Answer"
+
+        # Polling while summary stays RUNNING emits nothing without a new turn.
+        child._poll_woken_state()
+        assert list(child.queue) == []
+
+        # A real Leaf wake opens a turn, streams a reply, and closes back to IDLE.
+        state["leaf"] = (True, "turn-2")
+        child._poll_woken_state()
+        assert [r["type"] for r in child.queue] == ["turn_started"]
+        child.queue.clear()
+        child._hear(
+            {
+                "method": "session/update",
+                "params": {
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {"type": "text", "text": "Handled."},
+                    }
+                },
+            }
+        )
+        state["leaf"] = (False, "turn-2")
+        state["summary"] = False
+        child._poll_woken_state()
+        woken = list(child.queue)
+        assert [r["type"] for r in woken] == ["assistant", "result"]
+        assert woken[-1]["result"] == "Handled."
+    finally:
+        child.raw.close()

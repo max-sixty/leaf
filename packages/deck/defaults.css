@@ -5,13 +5,6 @@ lf-deck {
   position: relative;
   margin-block: var(--lf-sp-3);
 }
-/* An arriving card slides in from the side, and the deck grows to fit it. Clip
-   both to `<lf-deck>`, with room for the stack's edges, and only while they move,
-   so the open card's focus ring stands whole. */
-lf-deck[data-lf-deck-flying] {
-  overflow: clip;
-  overflow-clip-margin: calc(2 * var(--lf-deck-edge));
-}
 
 .lf-deck-bar {
   display: flex;
@@ -125,9 +118,11 @@ lf-deck[data-lf-deck-flying] {
   }
 }
 /* Where the cards stood once the pass is over: a quiet dashed frame while cards still
-   wait, and a solid card frame once every card is answered. */
-.lf-deck-end:not([hidden]) {
-  display: flex;
+   wait, and a solid card frame once every card is answered. Keep its flex and frame
+   properties on `[hidden]` too so an exiting recap stays styled while `allow-discrete`
+   holds its `display: flex`. */
+.lf-deck-end {
+  display: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -137,7 +132,7 @@ lf-deck[data-lf-deck-flying] {
   border-radius: var(--lf-r);
   color: var(--lf-muted);
 }
-.lf-deck-end[data-lf-complete]:not([hidden]) {
+.lf-deck-end[data-lf-complete] {
   border-style: solid;
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
@@ -177,9 +172,31 @@ lf-deck[data-lf-deck-flying] {
  * Without the runtime and on paper, cards stand one after another. */
 @media screen {
   @scope (html[data-lf-interactive] lf-deck) {
-    /* The room under the open card holds the edges of the cards waiting under it. */
+    /* The room under the open card holds the edges of the cards waiting under it.
+       A grid stacks the open card, any exiting card, and the end frame in row 2 so
+       transitions overlap without absolute positioning; `align-items: start` keeps
+       each card and the end frame at its content height rather than stretching to
+       the deck's floor height. */
     :scope:is(lf-deck) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      align-items: start;
       padding-block-end: calc(2 * var(--lf-deck-edge));
+    }
+
+    /* Clip sliding cards only while a move is in flight so Back's outset key badge,
+       focus rings, and wide card children stand whole at rest across all engines.
+       Plain `12px` (`2 * --lf-deck-edge`): Chromium drops `calc()` in
+       `overflow-clip-margin` to `0px` (browser/browser-support.md). */
+    :scope:is(lf-deck)[data-lf-deck-moving] {
+      overflow: clip;
+      overflow-clip-margin: 12px;
+    }
+
+    :scope:is(lf-deck) > .lf-deck-bar {
+      grid-column: 1;
+      grid-row: 1;
     }
 
     /* While the deck's code loads, the authored opening card already has its face; only
@@ -188,14 +205,25 @@ lf-deck[data-lf-deck-flying] {
       padding-block-start: var(--lf-deck-bar-h);
     }
 
-    :scope:is(lf-deck) > [data-lf-view]:not([hidden]),
-    :scope:is(lf-deck) > [data-lf-deck-leaving] {
-      display: block;
+    /* Cards and the end frame share row 2 even while `[hidden]` so an exiting item stays
+       styled and stacked while `display ... allow-discrete` holds it drawn. Defaulting to
+       `transition: none` cancels any running exit transition immediately when
+       `data-lf-deck-dir` is removed on an external reveal or rapid step. */
+    :scope:is(lf-deck) > [data-lf-view],
+    :scope:is(lf-deck) > .lf-deck-end {
+      grid-column: 1;
+      grid-row: 2;
+      transition: none;
+    }
+
+    :scope:is(lf-deck) > [data-lf-view] {
+      display: none;
       box-sizing: border-box;
       margin: 0;
       padding: var(--lf-sp-3) var(--lf-sp-4);
       border: 1px solid var(--lf-rule);
       border-radius: var(--lf-r);
+      --lf-block-frame: 1;
       --lf-ground: var(--lf-card);
       background: var(--lf-ground);
       /* The card draws a frame with the deck's bar flush above it, so its marks stand
@@ -222,27 +250,25 @@ lf-deck[data-lf-deck-flying] {
         calc(2 * var(--lf-deck-edge));
     }
 
-    /* The deck holds the tallest height it has stood at (lf-deck.js, `measuredFloor`) so a
-       shorter card does not shrink the deck or pull the page down behind Back. The open
-       card and the end frame keep their content height so the card's frame and focus
-       ring wrap its content rather than empty space (the user rejected stretching the
-       card to fill the deck's height). */
-    :scope:is(lf-deck)[data-lf-deck-floor] {
-      min-block-size: attr(data-lf-deck-floor px);
+    /* The open card springs back via CSS when a touch drag releases without committing,
+       even before the deck has made its first step (`data-lf-deck-dir` absent). */
+    :scope:is(lf-deck) > [data-lf-view]:not([hidden]) {
+      display: block;
+      z-index: 1;
+      transition:
+        translate var(--lf-motion-fold) var(--lf-motion-ease),
+        rotate var(--lf-motion-fold) var(--lf-motion-ease);
     }
 
-    :scope:is(lf-deck) > [data-lf-view] > :first-child {
-      margin-block-start: 0;
+    :scope:is(lf-deck) > .lf-deck-end:not([hidden]) {
+      display: flex;
+      z-index: 1;
     }
-    :scope:is(lf-deck) > [data-lf-view] > :last-child {
-      margin-block-end: 0;
-    }
-    :scope:is(lf-deck)[data-lf-deck-behind="1"]
-      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
+
+    :scope:is(lf-deck)[data-lf-deck-behind="1"] > [data-lf-view]:not([hidden]) {
       box-shadow: var(--lf-deck-first-edge);
     }
-    :scope:is(lf-deck)[data-lf-deck-behind="2"]
-      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
+    :scope:is(lf-deck)[data-lf-deck-behind="2"] > [data-lf-view]:not([hidden]) {
       box-shadow: var(--lf-deck-first-edge), var(--lf-deck-second-edge);
     }
     /* A card that just came up takes no press until it settles, so a quick second
@@ -250,21 +276,44 @@ lf-deck[data-lf-deck-flying] {
     :scope:is(lf-deck) > [data-lf-deck-settling] {
       pointer-events: none;
     }
-    /* The incoming card or recap slides over the outgoing one. The exit animation
-       supplies its opacity until it finishes; a skipped exit is invisible at once. */
-    :scope:is(lf-deck) > [data-lf-deck-leaving],
-    .lf-deck-end[data-lf-deck-leaving] {
-      position: absolute;
-      inset-inline: 0;
-      inset-block-start: var(--lf-deck-leave-top, auto);
+    /* Deliberate steps, answers, and swipes cross-slide incoming and outgoing items in
+       row 2 using CSS `allow-discrete` and `@starting-style`; browsers without discrete
+       `display` transitions hide the outgoing item at once while sliding the incoming one
+       in. Omitting `data-lf-deck-dir` suppresses motion on initial paint, external reveals,
+       and rapid repeated steps. */
+    :scope:is(lf-deck)[data-lf-deck-dir="1"] {
+      --lf-deck-dir: 1;
+    }
+    :scope:is(lf-deck)[data-lf-deck-dir="-1"] {
+      --lf-deck-dir: -1;
+    }
+    :scope:is(lf-deck)[data-lf-deck-dir] > [data-lf-view],
+    :scope:is(lf-deck)[data-lf-deck-dir] > .lf-deck-end {
+      transition:
+        translate var(--lf-motion-fold) var(--lf-motion-ease),
+        rotate var(--lf-motion-fold) var(--lf-motion-ease),
+        opacity var(--lf-motion-fold) var(--lf-motion-ease),
+        display var(--lf-motion-fold) allow-discrete;
+    }
+    :scope:is(lf-deck)[data-lf-deck-dir] > [data-lf-view][hidden],
+    :scope:is(lf-deck)[data-lf-deck-dir] > .lf-deck-end[hidden] {
       opacity: 0;
+      translate: calc(var(--lf-deck-dir) * -14%);
+      rotate: calc(var(--lf-deck-dir) * -1.5deg);
       pointer-events: none;
     }
-    :scope:is(lf-deck)[data-lf-deck-flying]
-      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]),
-    :scope:is(lf-deck)[data-lf-deck-flying] > .lf-deck-end:not([data-lf-deck-leaving]) {
-      position: relative;
-      z-index: 1;
+    :scope:is(lf-deck)[data-lf-deck-swipe] > [data-lf-view][hidden],
+    :scope:is(lf-deck)[data-lf-deck-swipe] > .lf-deck-end[hidden] {
+      translate: calc(var(--lf-deck-dir) * -32%);
+      rotate: calc(var(--lf-deck-dir) * -3deg);
+    }
+    :scope:is(lf-deck)[data-lf-deck-dir] > [data-lf-view]:not([hidden]),
+    :scope:is(lf-deck)[data-lf-deck-dir] > .lf-deck-end:not([hidden]) {
+      @starting-style {
+        opacity: 0;
+        translate: calc(var(--lf-deck-dir) * 24%);
+        rotate: calc(var(--lf-deck-dir) * 2deg);
+      }
     }
   }
 }

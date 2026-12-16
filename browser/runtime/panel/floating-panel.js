@@ -11,12 +11,16 @@
  *   with its count of what waits on the user as a badge over its corner and a dot for
  *   threads with news, the row gathered into it where it stands at the row's end. The
  *   user folds it from the leaf's menu or with `.`, or by a pointer with the small round
- *   button that rides the box's top-left corner while the pointer is near it and no
- *   view's head line holds that corner. It folds itself where focus lands on a place
- *   the row alone would hide (`giveWay`). Workspaces start folded to the leaf and
- *   document layouts start as the row; a press on the folded leaf unfolds it (and opens
- *   On Me in the same click when `leafOpens` points to On Me), and either stays as it
- *   was left across pages (`rest`).
+ *   button that rides the box's bottom-left corner while the pointer is near it, on the
+ *   row and on an open view alike. The maintainer accepted the bottom-left corner as a
+ *   stopgap and wants a better place for it: desktop windows keep minimize in a top
+ *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
+ *   view's head line holds its back press at the top-left and its Close at the top-right,
+ *   and the leaf's count badge holds the row's top-right. It folds itself where focus
+ *   lands on a place the row alone would hide (`giveWay`). Workspaces start folded to the
+ *   leaf and document layouts start as the row; a press on the folded leaf unfolds it
+ *   (and opens On Me in the same press when `leafOpens` points to On Me), and either
+ *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
@@ -80,10 +84,15 @@
  *   its tabs, on the row, which its growing view never moves, so a
  *   tab, filter, search or Close the user presses stays under the pointer as the list
  *   fits what it shows; a line for ✕ alone read as a missing name (browser/AGENTS.md,
- *   "A control takes only its own room"). A thread has no foot, so its reply stands
- *   right under its messages. Where a view's presses don't fit beside its ‹, as on a
- *   phone beside Next unread and Show on page, they take a line of their own under its
- *   name, Close still last; a thread's news stands with its name, so its arrival never
+ *   "A control takes only its own room"). The maintainer kept this split for Close as a
+ *   stopgap and wants a better design. Putting Close at the top-right of headered views
+ *   and at the bottom-right of the On view's tabs makes ✕ jump corners as the user moves
+ *   between a list and a thread, so the panel has no single place for closing an open
+ *   view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a thread
+ *   header, diverge from thread cards and dialogs, and still need a permanent control on
+ *   touch. A thread has no foot, so its reply stands right under its messages. Where a
+ *   view's presses don't fit beside its ‹, as on a phone beside Next unread and Show on
+ *   page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
  *   moves them. The user chose
  *   this over a row of controls between a thread and its reply, where Resolve and
  *   Close stand with the way back as ‹ Threads
@@ -260,6 +269,9 @@ import { landSent } from "../records/thread/landing.js";
 import { threadQuestion } from "../records/thread/thread-keys.js";
 
 
+
+
+
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 
 import { retainUserIntent,                 } from "../dom/user-intent.js";
@@ -380,6 +392,12 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
+
+
+
+
+
+
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
 
 export function createFloatingPanel({
@@ -394,6 +412,7 @@ export function createFloatingPanel({
   withdraw,
   openThreadSubject,
   showsOnPage,
+  threadOpening,
   resumeDraft,
   commentBox,
 }                      ) {
@@ -775,25 +794,17 @@ export function createFloatingPanel({
   const opened = shell("opened");
   const stage = shell("stage");
   const head = shell("head");
-  // The fold mark rides the box's top-left corner, where macOS keeps a window's
-  // minimize, at the far end from the leaf it folds to. The user chose it over the
-  // top-right corner, where the leaf's count badge stands since the leaf took the
-  // row's end, and over dropping the mark, which leaves a pointer two presses from a
-  // fold, through the menu's row. That row and `.` provide its keyboard and touch
-  // routes. It shows only while the pointer is near the corner it rides, so the panel
-  // at rest, and under a pointer passing over the field or the leaf, carries no
-  // control the user did not reach for. Near is the box's top-left corner, a mark's
-  // width in and half a row down, or the button itself where it stands out past the
-  // box, and never a draft's pictures, which the panel holds above the box: a pointer
-  // on one shows the picture's own marks and leaves its press to the picture. The
-  // corner moves when the box changes size under a still pointer, as a view opening
-  // above a press on Send carries it up, so nearness is read again then (`follow`): a
-  // button left showing where the pointer no longer is would ride the box's next
-  // change, such as a refused send taking that view back, across the window without
-  // input.
-  const CORNER = { across: 64, down: 24 };
-  const foldMark = shell("minimize");
-  let pointer                                                   = null;
+  // The fold mark rides the box's bottom-left corner on both the row and open views,
+  // clear of an open view's head controls, the leaf's count badge, and draft pictures
+  // above the box (the module header records the maintainer's caveat on that placement).
+  // The menu's row and `.` provide its keyboard and touch routes. It shows only while
+  // the pointer is within `CORNER` of the bottom-left corner, so the panel at rest, and
+  // under a pointer passing over the field or the leaf, carries no control the user did
+  // not reach for. Nearness is read again when the box changes size under a still pointer
+  // (`follow`), such as expanding or un-expanding a thread or field, so the mark does not
+  // stay shown after its corner moves away.
+  const CORNER = { across: 64, up: 24 };
+  let pointer                                  = null;
   const readCorner = () => {
     if (!pointer) {
       pointerState.set("out");
@@ -801,17 +812,11 @@ export function createFloatingPanel({
     }
     const box = card.getBoundingClientRect();
     const near =
-      (pointer.onMark || (pointer.x >= box.left && pointer.y >= box.top)) &&
-      pointer.x <= box.left + CORNER.across &&
-      pointer.y <= box.top + CORNER.down;
+      pointer.x <= box.left + CORNER.across && pointer.y >= box.bottom - CORNER.up;
     pointerState.set(near ? "corner" : "in");
   };
   host.addEventListener("pointermove", (event) => {
-    pointer = {
-      x: event.clientX,
-      y: event.clientY,
-      onMark: event.target instanceof Node && foldMark.contains(event.target),
-    };
+    pointer = { x: event.clientX, y: event.clientY };
     readCorner();
   });
   host.addEventListener("pointerleave", () => {
@@ -940,12 +945,11 @@ export function createFloatingPanel({
     observeFeedback,
     getStatus: status,
     getTop: (get = readAtom) => get(store.trailAtom).at(-1),
-    getTrailLength: () => getTrail().length,
     isFolded: (get = readAtom) => isFolded(get(store.atom), get),
     hasPointerAtom,
     hasActiveSearch: (get = readAtom) => Boolean(activeSearch(get(store.atom), get)),
     streamSend: () => streamSend(),
-    open,
+    showThread,
     openPageField,
     writeOnPage,
     whenCommitted,
@@ -1139,9 +1143,7 @@ export function createFloatingPanel({
   // returns them to (`back`).
   const places = new WeakMap                       ();
   // A thread lands the user in its reply (`focusView`), or on the thread itself
-  // (`part`), as the thread a send starts does. A thread opened where the user stands,
-  // as a send's is, passes `travel: false` to a package's reader, so its route adds no
-  // Back step (records/history.js, `prepareNavigationStep`).
+  // (`part`), as the thread a send starts does.
   function open(
     route            ,
     {
@@ -1149,10 +1151,8 @@ export function createFloatingPanel({
       reopen = false,
       focus = true,
       part = "reply",
-      travel = true,
       keepMode = false,
     }
-
 
 
 
@@ -1170,10 +1170,6 @@ export function createFloatingPanel({
       return;
     }
     if (!viewOf(route).launcher && !keepMode) leavePageModes();
-    if (route.thread && isPackageReader()) {
-      openInPackage(route.thread, { focus, part, travel });
-      return;
-    }
     const place = before && placeOf();
     const { next } = store.dispatch({ _tag: "Open", route, replace });
     if (place && next.trail.at(-2) === before) places.set(before, place);
@@ -1374,10 +1370,15 @@ export function createFloatingPanel({
     // press elsewhere does (records/thread/replies.js), keeping the draft: the field no longer
     // draws that reply, and a session left standing would carry the user back to it.
     // A thread the page takes from the panel takes the session with it (`handedOn`).
-    if (changed && before?.thread && !handedOn)
-      dismissReply(
-        threadByKey(before.thread, readAtom(threadStateAtom))?.key ?? before.thread,
-      );
+    // The panel's own way back, Close or a door taking the view away from its thread
+    // closes that thread too, unless a route has opened another meanwhile
+    // (records/thread/destination.js, `release`).
+    if (changed && before?.thread && !handedOn) {
+      const left =
+        threadByKey(before.thread, readAtom(threadStateAtom))?.key ?? before.thread;
+      dismissReply(left);
+      threadOpening.release(left);
+    }
     // The view going away goes in the paint that draws the one arriving, whose words
     // fade in as the card transitions to its new height.
     if (changed) extendViewMotion();
@@ -1533,6 +1534,8 @@ export function createFloatingPanel({
     getTrail,
     getOpening,
     open,
+    record: (key) => threadOpening.record(key, "primary"),
+    showThread,
     back,
     close,
     clearQuery: () => {
@@ -2011,13 +2014,67 @@ export function createFloatingPanel({
     pressLeaf,
   });
 
-  // A thread's view draws a thread of the reading. One the reading no longer holds,
-  // as a refused send's or an undone comment's, leaves it nothing to draw, so it goes
-  // with its thread, as a card does (margin-projection.js), whoever opened it.
-  const missingThreadAtom = Atom.make((get) => {
-    const top = get(store.trailAtom).at(-1);
-    return Boolean(top?.thread && !threadOf(top, get(threadStateAtom)));
-  });
+  // Where the open thread is drawn, and whether the page has taken on its move away from
+  // the primary (records/thread/destination.js, `drawnAtom`, `handedOn`), which the
+  // panel's view follows (`followReading`).
+  const readingAtom = Atom.make((get) => ({
+    drawn: threadOpening.drawn(get),
+    handedOn: threadOpening.handedOn(get),
+  })).pipe(
+    Atom.withEquality                                                             (
+      (a, b) => a.drawn === b.drawn && a.handedOn === b.handedOn,
+    ),
+  );
+  // A thread the panel's own act opens here, as a page comment's send starts one or a
+  // live sample's host shows one: the opening records it in the primary, the view
+  // follows (`followReading`), and the user lands in it as in any view the panel opens
+  // (`focusView`).
+  function showThread(
+    key        ,
+    { part, focus = true }                                               ,
+  ) {
+    if (isPackageReader()) {
+      openInPackage(key, { part, focus, travel: false });
+      return;
+    }
+    threadOpening.record(key, "primary");
+    const top = getTrail().at(-1);
+    if (focus && top?.thread === threadByKey(key, readAtom(threadStateAtom))?.key)
+      focusView(top, present(), null, part);
+  }
+  // The thread the panel's view shows while it is the page's primary reader: the open
+  // thread the reading puts in the primary, or one the reading has moved to the page,
+  // until the user has landed on the page's drawing of it (`handedOn`), so the view
+  // they are in goes only once they have left it. A thread closed, or one the reading
+  // no longer holds, as a refused send's or an undone comment's, leaves the view nothing
+  // to draw. The view's thread level follows that thread, over the list it opened from,
+  // or Threads: the one place a thread's view opens or goes but for the user's own way
+  // back, Close and doors (`transition`). It lands no one; the route that opened the
+  // thread, or the move Leaf made, does (records/thread/destination.js, `carry`). A
+  // thread Leaf placed here keeps the page's mode, as a send's last resort does
+  // (dom/keyboard/AGENTS.md, "Escape").
+  function followReading({
+    drawn,
+    handedOn,
+  }
+
+
+   ) {
+    const shown = getTrail().at(-1)?.thread ?? null;
+    // The reading still names the thread the view shows, wherever it puts it.
+    const named = drawn !== null && shown === drawn.key;
+    const thread =
+      hasPrimaryReader() && (drawn?.at === "primary" || (named && handedOn !== drawn))
+        ? drawn
+        : null;
+    if ((thread?.key ?? null) === shown) return;
+    if (thread)
+      open(
+        { view: "thread", thread: thread.key },
+        { reopen: true, focus: false, keepMode: thread.placed },
+      );
+    else if (shown) close({ handedOn: named });
+  }
 
   function mount(parent         ) {
     parent.append(mountPoint);
@@ -2039,13 +2096,7 @@ export function createFloatingPanel({
     };
     registry.subscribe(gestureAtom, playGesture);
     playGesture(registry.get(gestureAtom));
-    registry.subscribe(
-      missingThreadAtom,
-      (missing) => {
-        if (missing) close();
-      },
-      { immediate: true },
-    );
+    registry.subscribe(readingAtom, followReading, { immediate: true });
     const panelSizeStateAtom = Atom.make((get) => {
       const state = get(store.atom);
       const top = state.trail.at(-1) ?? null;
@@ -2095,8 +2146,7 @@ export function createFloatingPanel({
     showTodo,
     captureCurrentLocation,
     restoreCurrentLocation,
-    // The thread whose view stands open above the row, read through the trail, and
-    // putting that view away: what the entry's thread address follows and asks for
+    // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
     // back, which returns the list as the panel kept it (`back`); else the list opens,
@@ -2109,7 +2159,6 @@ export function createFloatingPanel({
     // keeps (records/history.js). The lists it names are those whose route is the view's name
     // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
     // menu group or Errors, stays shut.
-    shownThreadAtom,
     // Whether an element is one of the controls a stance puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the

@@ -54,8 +54,6 @@ import {
   TraceCompareState,
 } from "./lf-trace.js";
 
-const SKIP_VIEW_TAGS = new Set(["script", "style", "template"]);
-
 const findTraceInSource = (node               )                       => {
   if (node.tag === "lf-trace") return node;
   if (node.tag === "template" || node.opaque) return null;
@@ -98,7 +96,7 @@ function viewsFromProps(props       )              {
   const views                  = [];
   const members           = [];
   for (const child of children) {
-    if (typeof child === "string" || SKIP_VIEW_TAGS.has(child.tag)) continue;
+    if (typeof child === "string" || !child.view) continue;
     const recording = findTraceInSource(child);
     if (!recording)
       throw new Error(

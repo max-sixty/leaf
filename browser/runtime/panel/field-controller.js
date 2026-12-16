@@ -233,6 +233,7 @@ const whereTo = (thread                              ) =>
 
 
 
+
 export function createFieldController({
   host,
   field,
@@ -241,12 +242,11 @@ export function createFieldController({
   observeFeedback,
   getStatus,
   getTop,
-  getTrailLength,
   isFolded,
   hasPointerAtom,
   hasActiveSearch,
   streamSend,
-  open,
+  showThread,
   openPageField,
   writeOnPage,
   whenCommitted,
@@ -731,7 +731,7 @@ export function createFieldController({
   function sendPage(raw        ) {
     streamSend();
     const viewing = sectionsInView();
-    let route                    = null;
+    let started                = null;
     const handle = sendMessage(
       PAGE_DRAFT,
       () => loadDraft(PAGE_DRAFT)?.text === raw,
@@ -742,18 +742,19 @@ export function createFieldController({
           ...(viewing.length && { viewing }),
         })?.delivery,
       // A refusal takes back the thread the send drew, which the server never held, and
-      // its view closes with it (`missingThreadAtom`); the words go back to the page's
-      // draft. Unless the user has opened another view since, the field stands for the
-      // page again holding them, and the user who has done nothing since in it
-      // (records/draft-delivery.js, `sendMessage`).
+      // its view closes with it (floating-panel.js, `followReading`); the words go back
+      // to the page's draft. Unless the user has opened another view since, the field
+      // stands for the page again holding them, and the user who has done nothing since
+      // in it (records/draft-delivery.js, `sendMessage`).
       () => {
-        if (getTrailLength() && getTop() !== route) return;
+        const top = getTop();
+        if (top && top.thread !== started) return;
         focusPageField(document.documentElement);
       },
     );
     if (!handle) return;
-    route = { view: "thread", thread: handle.attempt };
-    open(route, { replace: true, part: "thread", travel: false });
+    started = handle.attempt;
+    showThread(started, { part: "thread" });
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

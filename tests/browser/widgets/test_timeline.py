@@ -542,7 +542,7 @@ document.getElementById('toggle').addEventListener('click', () => {
   document.getElementById('holder').classList.toggle('narrow');
 });
 </script>""",
-        head="<style>#holder { width: 700px; } #holder.narrow { width: 500px; }</style>",
+        head="<style>#holder { width: 1100px; } #holder.narrow { width: 400px; }</style>",
     )
     page = open_page(browser, serve(source, packages=("timeline",)))
     read_rows = """() => [...document.querySelectorAll('#narrowing .lf-timeline-lane')]

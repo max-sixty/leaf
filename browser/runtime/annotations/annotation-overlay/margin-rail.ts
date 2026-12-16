@@ -141,19 +141,20 @@ export type Landing = {
   readonly to: "first" | "last" | "toggle" | "thread";
 };
 
-/** What the rail asks of the projection that draws it. */
-export type RailHost = {
+/** What the rail asks of the projection that draws it, `Registered` being what a row
+ *  registers (margin-projection.js, `registration`). */
+export type RailHost<Registered = unknown> = {
   // The rows, in the inventory's order, and how many locations the inventory holds.
   readonly rows: Atom.Atom<{ readonly keys: readonly string[]; readonly count: number }>;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   readonly landing: Atom.Atom<Landing | null>;
   readonly mountRail: (toolbar: HTMLElement, nav: HTMLElement) => void;
   // What a drawn row registers, read through `get`, which the row follows (`RowMount`).
-  readonly registration: (key: string) => Atom.Atom<unknown>;
+  readonly registration: (key: string) => Atom.Atom<Registered>;
   // Takes a drawn row up, until the release it returns, registering it again as what
   // it registers changes (`registered`).
   readonly follow: (row: RailRow) => {
-    readonly registered: () => void;
+    readonly registered: (now: Registered) => void;
     readonly release: () => void;
   };
   readonly pressMarker: (entry: string, marker: HTMLElement) => void;
@@ -331,7 +332,7 @@ const RowMessage = UiSchema.TaggedEnum({
   PressedSpill: {},
 });
 
-export function createMarginRail(host: RailHost) {
+export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
   const Landings = UiAtom.share(host.landing, { name: "MarginRail.landing" });
@@ -633,7 +634,7 @@ export function createMarginRail(host: RailHost) {
     return [primary, "first-option", "first-entry"].filter((id) => id !== null);
   }
 
-  const MarginRowNoDeps = Html.component({
+  const MarginRow = Html.component({
     name: "MarginRow",
     props: Schema.Struct({ key: Schema.String }),
     model: Schema.Struct({ at: Schema.NullOr(At) }),
@@ -956,17 +957,20 @@ export function createMarginRail(host: RailHost) {
             role: "group",
             "aria-label": "Changes, threads, items on me, delivery status, and activity",
           }),
+          // The seats stand in their keys' order, which no inventory change reorders: a
+          // seat holds its row only until the layout seats it, and the layout orders the
+          // rows (`order`), so moving an empty seat would draw nothing new.
           h.div
             .key("seats")
             .class("lf-margin-seats")
             .style({ display: "contents" })
             .children(
-              ...keys.map((key) =>
+              ...[...keys].sort().map((key) =>
                 h.div
                   .key(key)
                   .class("lf-margin-seat")
                   .style({ display: "contents" })
-                  .children(MarginRowNoDeps(h, { key, props: { key } })),
+                  .children(MarginRow(h, { key, props: { key } })),
               ),
             ),
         );

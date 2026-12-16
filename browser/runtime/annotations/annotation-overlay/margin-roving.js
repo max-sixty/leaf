@@ -81,6 +81,7 @@ export function createMarginRoving({
   rowOf,
   opener,
   optionsOpen,
+  expandedOptions,
   hasEntries,
   setOptionsOpen,
   inRetainedContext,
@@ -111,9 +112,10 @@ export function createMarginRoving({
 
 
 
+
+
  ) {
   const markerRows = () => rows().map((row) => row.marker);
-  const expandedOptions = () => readAtom(optionsOpen);
 
   let rovingFrame = 0;
 

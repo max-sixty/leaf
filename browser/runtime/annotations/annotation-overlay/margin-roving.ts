@@ -81,6 +81,7 @@ export function createMarginRoving({
   rowOf,
   opener,
   optionsOpen,
+  expandedOptions,
   hasEntries,
   setOptionsOpen,
   inRetainedContext,
@@ -99,8 +100,10 @@ export function createMarginRoving({
     rows: (get: AtomRead) => KeyRow[];
     press: (command: string) => void;
   };
-  // The entry whose options stand open (margin-projection.js, `openOptions`).
+  // The entry whose options stand open (margin-projection.js, `openOptions`), through
+  // `get` or as it stands.
   optionsOpen: Atom.Atom<{ key: string | null; owner: string | null }>;
+  expandedOptions: () => { key: string | null; owner: string | null };
   // Whether the margin holds entries, which its keys stand on.
   hasEntries: (get: AtomRead) => boolean;
   setOptionsOpen: (
@@ -113,7 +116,6 @@ export function createMarginRoving({
   onLeaveCluster: () => void;
 }) {
   const markerRows = () => rows().map((row) => row.marker);
-  const expandedOptions = () => readAtom(optionsOpen);
 
   let rovingFrame = 0;
 

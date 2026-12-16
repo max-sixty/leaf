@@ -172,6 +172,23 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   it (`endGoneReplies`, `records/thread/replies.ts`). It deleted `holdReplies`,
   `holdThreadPlace`, `carryingThreadPlace` and the pass's wait for the margin's commit.
   The thread stage keeps placement and the primary reader's paint.
+  The rail is drawn (F2): `MarginRail` and one `MarginRow` per entry
+  (`annotations/annotation-overlay/margin-rail.ts`, the contract's home) draw under the
+  margin's chrome feature from what the projection reads for each row (`rowReading`), each
+  row in a seat the margin's layout moves it out of into its home; one Mount per row
+  registers it with layout and roving, one per control writes the contribution owner's host
+  attributes, and one per contributed control adopts today's shared native node (F1 deletes
+  that adoption). Which options stand open is a reading (`openOptions`); the card follows its
+  thread from a host service in the chrome's layer (`followCard`), deciding from what the
+  rail is about to draw; a gesture whose own draw puts its target up posts a landing the row
+  runs after its commit, and a row puts a user its draw dropped back on what stands in its
+  place. It deleted `renderNow`'s drawing, `presentCluster`, `paintMarker`, `presentReading`,
+  `materializeReadingItem`, `readingMarginEntries`, `hosts`, `drawnFrom`, `walkPlace`,
+  `margin-cluster-view.ts`, the `lfEntry`, `lfChoice`, `lfTakeFocus` and
+  `lfFirstSpilledOption` expandos and the rail's `lfTarget`, the property `onclick`
+  handlers, `overlay.paint` in the annotations stage, `renderAnnotations`, `refreshAfterFold`
+  and `Fold.changed`, `marginDrawn`, and both rail `holdFocus` sites. Still open from F2:
+  F1 draws the margin's contribution controls as views, deleting the adoption.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -412,7 +429,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   thread's continuity out of the document pass (#9856).
 - **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
-  and message links drawn by views (#9671).
+  and message links drawn by views (#9671), the margin rail drawn by views (F2).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).

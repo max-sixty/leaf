@@ -228,7 +228,6 @@ import {
   SEARCH_PROMPTS,
   drawPanel,
   drawnPanelHost,
-  initialPanelProps,
   tellPanel,
 } from "./panel-host.js";
 import {
@@ -437,7 +436,6 @@ export function createFloatingPanel({
         pendingLeaveReply = retainUserIntent();
     }
   });
-  const mountedAtom = createStateAtom(false, { registry });
   const pointerState = createStateAtom                         ("out", { registry });
   const hasPointerAtom = Atom.make((get) => get(pointerState.atom) !== "out");
   const longDraftAtom = createStateAtom(false, { registry });
@@ -581,10 +579,10 @@ export function createFloatingPanel({
         return;
     }
   }
-  // One Effect UI root (`mountChrome` with `panelPropsAtom`) owns `<leaf-floating-panel>`,
-  // its host attributes, views, and editor placement. Its detached initial drawing
-  // (`mountedAtom` false) establishes the retained nodes that setup wires below. The peek
-  // must follow the leaf in the tree so it can anchor to it.
+  // The panel's props, which the document's root draws once the panel mounts
+  // (panel-host.js, `drawPanel`): until then it draws the panel's starting shell, whose
+  // nodes the setup below wires. The peek must follow the leaf in the tree so it can
+  // anchor to it.
   // The leaf's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
@@ -668,8 +666,7 @@ export function createFloatingPanel({
             : {
                 name: leafLabel,
                 counts: leafMarks(onUser, news, kept),
-                status:
-                  folded && get(mountedAtom.atom) ? statusModel.explanationParts : null,
+                status: folded ? statusModel.explanationParts : null,
                 observeFeedback,
               },
       },
@@ -684,10 +681,6 @@ export function createFloatingPanel({
       callbacks: panelCallbacks,
     };
   }
-  const initialProps = initialPanelProps(panelCallbacks);
-  const panelPropsAtom = Atom.make((get) =>
-    get(mountedAtom.atom) ? panelProps(get) : initialProps,
-  );
   // A press that changes the view brings other controls under a pointer that hasn't
   // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
   // menu's Undo comes. No control in the panel means anything by a second click, so a
@@ -737,43 +730,10 @@ export function createFloatingPanel({
   );
   let committedOpening = "";
   let pendingLeaveReply                    = null;
-  // The document's root draws the panel from its props (panel-host.js), and the
-  // controller holds where the user is in the panel across each of its draws: where a
-  // draw takes their node away, they land on the node its key (`data-lf-key`) marks
-  // now, else on the view the same opening still shows, else, where they left a
-  // thread's reply for no view, on the leaf (dom/focus-holds.js, `holdFocus`). Once a
-  // draw of new props has written, the panel's own work after it runs (`afterCommit`).
-  // Each event the view says comes to `heardPanel`, and the open thread's card reads the
-  // field's place for its reply box, the view's landing and its settlement's hold
-  // (records/thread/card.js, `PanelThread`).
+  // Where the user stood as a draw of the panel began, and whether it draws new props
+  // (`drawPanel`, in `mount`).
   let keeping                               = null;
   let drawing = false;
-  drawPanel({
-    props: panelPropsAtom,
-    before: (props) => {
-      drawing = props;
-      keeping = holdFocus(host, { key: "data-lf-key" });
-    },
-    after: () => {
-      const keep = keeping;
-      keeping = null;
-      void keep?.(
-        () => (store.peek().opening === committedOpening ? shownView() : null),
-        () =>
-          pendingLeaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch()
-            ? leaf
-            : null,
-      );
-      if (!drawing) return;
-      drawing = false;
-      afterCommit();
-    },
-    heard: heardPanel,
-    thread: {
-      drawn: (key) => threadDrawn(key),
-      settling: (key, reopen) => settling(key, reopen),
-    },
-  });
   const panelFocusedAtom = Atom.make((get) => currentLocationIn(get, host));
   const shell = (name        ) => {
     const node = host.querySelector(`.lf-fp-${name}`);
@@ -1976,7 +1936,41 @@ export function createFloatingPanel({
         );
       prevSize = next;
     });
-    mountedAtom.set(true);
+    // The document's root draws the panel from its props from here on (panel-host.js),
+    // and the controller holds where the user is in the panel across each of its draws:
+    // where a draw takes their node away, they land on the node its key
+    // (`data-lf-key`) marks now, else on the view the same opening still shows, else,
+    // where they left a thread's reply for no view, on the leaf (dom/focus-holds.js,
+    // `holdFocus`). Once a draw of new props has written, the panel's own work after it
+    // runs (`afterCommit`). Each event the view says comes to `heardPanel`, and the open
+    // thread's card reads the field's place for its reply box, the view's landing and
+    // its settlement's hold (records/thread/card.js, `PanelThread`).
+    drawPanel({
+      props: Atom.make((get) => panelProps(get)),
+      before: (props) => {
+        drawing = props;
+        keeping = holdFocus(host, { key: "data-lf-key" });
+      },
+      after: () => {
+        const keep = keeping;
+        keeping = null;
+        void keep?.(
+          () => (store.peek().opening === committedOpening ? shownView() : null),
+          () =>
+            pendingLeaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch()
+              ? leaf
+              : null,
+        );
+        if (!drawing) return;
+        drawing = false;
+        afterCommit();
+      },
+      heard: heardPanel,
+      thread: {
+        drawn: (key) => threadDrawn(key),
+        settling: (key, reopen) => settling(key, reopen),
+      },
+    });
   }
 
   return {

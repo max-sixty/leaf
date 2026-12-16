@@ -410,7 +410,7 @@ export function createPanelThreadController({
   ) {
     leavePageModes();
     if (getTrail().length) close();
-    void threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
+    return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
       focus,
       message,
@@ -444,6 +444,7 @@ export function createPanelThreadController({
   // while the caret stands in the field or its editor holds words, since the caret never
   // passes between editors and the words would leave the screen under no key or press
   // of the user's.
+  const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }: { thread?: string | null }) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
     if (thread && !wanted) return Promise.resolve(false);
@@ -455,6 +456,14 @@ export function createPanelThreadController({
         loadDraft(draftAt(fieldInput()) ?? "")?.text.trim())
     )
       return Promise.resolve(false);
+    // A package's reader shows the thread itself, and says when it has; the panel draws
+    // no view for it to wait on.
+    if (wanted && isPackageReader())
+      return openInPackage(wanted.key, {
+        part: "thread",
+        focus: false,
+        travel: false,
+      }).then(() => true);
     if (wanted) {
       showThread(wanted.key, { part: "thread", focus: false });
     } else {
@@ -638,7 +647,7 @@ export function createPanelThreadController({
     settling,
     present,
     hasPrimaryReader: () => presentation?.primary !== false,
-    isPackageReader: () => Boolean(presentation && !presentation.primary),
+    isPackageReader,
     setReplyLanding,
     openInPackage,
     openRow,

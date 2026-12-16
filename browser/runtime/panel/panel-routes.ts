@@ -167,8 +167,7 @@ export interface Opening {
 }
 
 export function createOpening(id: string): Opening {
-  let markShown = () => {};
-  const shown = new Promise<void>((resolve) => (markShown = resolve));
+  const { promise: shown, resolve: markShown } = Promise.withResolvers<void>();
   return {
     shown,
     markShown,

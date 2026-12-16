@@ -112,9 +112,9 @@ const propsAtom = Atom.make((get) => {
 });
 const PanelProps = UiAtom.share(propsAtom, { name: "FloatingPanel.props" });
 
-const host = createStateAtom                    (null);
+let host                     = null;
 /** The panel's host as the root draws it, which its controller binds to. */
-export const drawnPanelHost = () => host.peek();
+export const drawnPanelHost = () => host;
 
 // The panel's host, from the box drawing it, for as long as the box stands.
 const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
@@ -122,10 +122,10 @@ const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
     const drawn = box.firstElementChild;
     if (!(drawn instanceof HTMLElement))
       throw new Error("The floating panel's box drew no host");
-    host.set(drawn);
+    host = drawn;
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        if (host.peek() === drawn) host.set(null);
+        if (host === drawn) host = null;
       }),
     );
     return Component.noop;

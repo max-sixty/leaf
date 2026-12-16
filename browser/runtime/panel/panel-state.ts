@@ -381,10 +381,15 @@ export function composed(acted: PanelUiState, reading: PanelReading): PanelUiSta
   return { ...base, trail, opening, unreadSeat };
 }
 
-// Two trails stand for the same views.
+// Two trails stand for the same views. The composition makes a thread's route, and the
+// Threads under one arriving with no list, afresh as it runs, so those compare by what
+// they name; every other route carries what its view shows, as Errors does its errors.
+const sameRoute = (a: PanelRoute, b: PanelRoute) =>
+  a === b ||
+  ((a.view === "thread" || a.view === "threads") &&
+    panelRouteKey(a) === panelRouteKey(b));
 const sameTrail = (a: readonly PanelRoute[], b: readonly PanelRoute[]) =>
-  a.length === b.length &&
-  a.every((route, at) => panelRouteKey(route) === panelRouteKey(b[at]!));
+  a.length === b.length && a.every((route, at) => sameRoute(route, b[at]!));
 
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
  *  `AtomRegistry`. Its state is what the panel's acts left, composed with the reading

@@ -29,9 +29,11 @@
    widget's stops are. The user asked that every walk show its place this one way.
    After them the field says what it would without the walk, so the pips lead the
    field, still, while the user steps, and leave it to the status once the user leaves
-   the stop. The folded leaf's peek still says the position for its step's moment. The
-   user chose this for
-   the thread walk, in a playground of where the pips stand, how long, and whether `t`
+   the stop. They lead only a field at rest: a field the user writes in says where the
+   words go, and the pips leave it meanwhile (records/comment-field.js), though the
+   walk goes on standing at the stop the user came to the panel from. The folded leaf's
+   peek still says the position for its step's moment. The user chose this for the
+   thread walk, in a playground of where the pips stand, how long, and whether `t`
    enters a mode, over pips after the list's name, which move with the words before
    them; pips beside the walk's press, which keep the status in view; standing for the
    step's moment, which swaps the pips for the status four seconds after each step; and

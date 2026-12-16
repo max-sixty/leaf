@@ -120,11 +120,11 @@ def test_a_formula_temml_refuses_keeps_its_source_and_says_why(browser, serve):
 
 
 def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, serve):
-    """Echoed `<code class="language-math">` in headings (`lf-toc`), figure captions
+    r"""Echoed `<code class="language-math">` in headings (`lf-toc`), figure captions
     (`MediaViewer`), Threads rows, and On Me options renders as the same Temml MathML
     `code[data-lf-formula="inline"]` as authored prose, handles repeated identical
     formulas and malformed echoes silently, and replaces cleanly on live revisions
-    (`x^2` → `y^3` → plain `<code>hello</code>`)."""
+    (`x^2` → `\frac{a}{b}` → plain `<code>hello</code>`)."""
     body = f"""
       <h1>Formula echoes</h1>
       <lf-toc id="toc" open></lf-toc>
@@ -141,6 +141,9 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
             <lf-option id="opt-no">Keep <code class="language-math">\\frac{{a}}{{</code></lf-option>
           </lf-options>
         </lf-group>
+      </section>
+      <section id="sec-rev">
+        <h2><code class="language-math">x^2</code></h2>
       </section>
     """
     url = serve(
@@ -229,20 +232,22 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
     assert malformed[1]["text"] == "\\frac{a}{"
     page.locator(".lf-fp-exit").click()
 
-    # 5. Live revisions on the heading: `x^2` → `y^3` → plain `<code>hello</code>`
-    # leave no stale shadow root or `data-lf-formula` in the TOC echo.
+    # 5. Live revisions on a trailing heading (`x^2` → `\frac{a}{b}` → plain
+    # `<code>hello</code>`) leave no stale shadow root or `data-lf-formula` in the TOC
+    # echo. Putting the revised heading last with no prose beside the formula keeps its
+    # own height change from shifting earlier landmarks on an unscrolled page.
     source = serve.page_dir / "index.html"
     source.write_text(
         source.read_text().replace(
-            '<h2>Rate <code class="language-math">x^2</code></h2>',
-            '<h2>Rate <code class="language-math">y^3</code></h2>',
+            '<h2><code class="language-math">x^2</code></h2>',
+            '<h2><code class="language-math">\\frac{a}{b}</code></h2>',
         )
     )
     assert revisioning_model.activate_source(serve.page_dir).error is None
     page.wait_for_function(
         """() => {
-          const code = document.querySelector('#toc a[href="#sec-math"] .lf-phrasing code.language-math');
-          return code?.textContent === 'y^3'
+          const code = document.querySelector('#toc a[href="#sec-rev"] .lf-phrasing code.language-math');
+          return code?.textContent === '\\\\frac{a}{b}'
             && code.dataset.lfFormula === 'inline'
             && Boolean(code.firstElementChild?.shadowRoot?.querySelector('math'));
         }"""
@@ -250,14 +255,14 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
 
     source.write_text(
         source.read_text().replace(
-            '<h2>Rate <code class="language-math">y^3</code></h2>',
-            "<h2>Rate <code>hello</code></h2>",
+            '<h2><code class="language-math">\\frac{a}{b}</code></h2>',
+            "<h2><code>hello</code></h2>",
         )
     )
     assert revisioning_model.activate_source(serve.page_dir).error is None
     page.wait_for_function(
         """() => {
-          const code = document.querySelector('#toc a[href="#sec-math"] .lf-phrasing code');
+          const code = document.querySelector('#toc a[href="#sec-rev"] .lf-phrasing code');
           return code?.textContent === 'hello'
             && !code.classList.contains('language-math')
             && !code.hasAttribute('data-lf-formula')

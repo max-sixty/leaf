@@ -85,6 +85,8 @@ import {
   MARKER,
   readingId,
   rowFaces,
+  threadControl,
+  controlId,
   type Landing,
   type Place,
   type RailRow,
@@ -295,10 +297,16 @@ export function createMarginProjection({
   const rowsInOrder = () =>
     railNow().keys.flatMap((key) => rows.get(key) ?? []);
   // Whether the layout stands the row for `key` folded (`foldedRowsAtom`).
-  const foldedAt = (get: AtomRead, key: string) => {
-    const row = rows.get(key);
-    return row ? get(foldedRowsAtom).has(row.element) : false;
-  };
+  const foldedAt = (get: AtomRead, key: string) => get(foldedRow(key));
+  // Whether the layout stands one row folded, which follows the layout's folded rows
+  // only as far as that row's answer, so a fold elsewhere reads no other row again.
+  const foldedRow = Atom.family((key: string) =>
+    Atom.make((get) => {
+      const folded = get(foldedRowsAtom);
+      const row = rows.get(key);
+      return row ? folded.has(row.element) : false;
+    }),
+  );
 
   // Which entry's options a gesture stood open (`key`), and the one contribution an
   // explicit mode focuses inside the target's existing cluster (`owner`): the rail then
@@ -340,11 +348,22 @@ export function createMarginProjection({
   // A row consumes the request it lands (`landed`), so the same one asked again lands too.
   const landing = createStateAtom<Landing | null>(null);
   let pendingLanding: { landing: Landing; intent: UserIntent } | null = null;
-  function postLanding(entry: string, to: Landing["to"]) {
-    const asked: Landing = Object.freeze({ entry, to });
-    pendingLanding = { landing: asked, intent: retainUserIntent() };
+  function postLanding(
+    entry: string,
+    to: Landing["to"],
+    { intent = retainUserIntent(), control }: { intent?: UserIntent; control?: string } = {},
+  ) {
+    const asked: Landing = Object.freeze({ entry, to, ...(control && { control }) });
+    pendingLanding = { landing: asked, intent };
     landing.set(asked);
   }
+  // The landing asked of one row, which that row alone reads.
+  const landingFor = Atom.family((key: string) =>
+    Atom.make((get) => {
+      const asked = get(landing.atom);
+      return asked?.entry === key ? asked : null;
+    }),
+  );
 
   // The rail's own controls, by row and id, as each one's Mount draws or lets it go,
   // which the card's opener reads (`openerControl`).
@@ -354,13 +373,6 @@ export function createMarginProjection({
   // At the window's edge, toward a comment box holding the caret that a scroll carried away.
   createWritingBeacon();
 
-  // The id of the control in an entry's row that the entry's threads open from: the
-  // marker, while it shows a thread reading, else the thread reading among the options.
-  const threadControlId = (entry: Entry, faces: ReturnType<typeof rowFaces>) => {
-    if (faces.markerShown && primaryReading(entry)?.kind === "comment") return MARKER;
-    const choice = threadReading(entry);
-    return choice ? readingId(choice) : null;
-  };
   // Whether the row shows the control `id`: the marker as it stands, an option while the
   // options stand open.
   const shows = (faces: ReturnType<typeof rowFaces>, id: string) =>
@@ -384,7 +396,7 @@ export function createMarginProjection({
   ) {
     const reading = get(rowReading(entry.key));
     if (!reading) return null;
-    const thread = threadControlId(entry, rowFaces(reading));
+    const thread = threadControl(entry, rowFaces(reading));
     const control = (id: string | null) => {
       if (id === null) return null;
       followKeys(get, [controlKey(entry.key, id)]);
@@ -509,8 +521,20 @@ export function createMarginProjection({
     };
   };
   const registration = Atom.family((key: string) =>
-    Atom.make((get) => readRegistration(get, key)),
+    Atom.make((get) => readRegistration(get, key)).pipe(
+      Atom.withEquality(
+        (a: Registration, b: Registration) =>
+          a === b ||
+          (a !== null &&
+            b !== null &&
+            a.entry === b.entry &&
+            a.order === b.order &&
+            a.expanded === b.expanded &&
+            a.folded === b.folded),
+      ),
+    ),
   );
+  type Registration = ReturnType<typeof readRegistration>;
 
   // Where a marker stands, as its name says while it holds focus (`markerName`,
   // margin-rail.js): its place among the markers and how far down the column its target
@@ -586,7 +610,7 @@ export function createMarginProjection({
       if (shown?.entry.key !== key) return reading;
       // The control the card hangs from, as the rail draws it (`openerControlFor`).
       const faces = rowFaces(reading);
-      const thread = threadControlId(entry, faces);
+      const thread = threadControl(entry, faces);
       const opener = !shown.intent.accompanies
         ? thread
         : thread && shows(faces, thread)
@@ -747,7 +771,11 @@ export function createMarginProjection({
       preservePreview?: boolean;
     } = {},
   ) {
-    const previous = options();
+    // A close lets go of what a gesture left open, standing or not, so options a resize
+    // took off the row don't come back with a later resize. A close for an entry closes
+    // that entry's options alone; for none, whichever stand open.
+    const previous = open ? options() : optionsOpen.peek();
+    if (!open && entry && previous.key !== entry.key) return;
     const nextKey = open ? (entry?.key ?? null) : null;
     const nextOwner = open ? owner : null;
     if (previous.key === nextKey && previous.owner === nextOwner) return;
@@ -764,6 +792,13 @@ export function createMarginProjection({
       );
     if (previous.owner === "responses")
       document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
+  }
+
+  // Closes the options another entry than `entry` left open, as acting on `entry` leaves
+  // them.
+  function closeOtherOptions(entry: Entry) {
+    const open = optionsOpen.peek().key;
+    if (open !== null && open !== entry.key) setOptionsOpen(null, false);
   }
 
   // Obligation decisions name a semantic entry through whichever retained projection control
@@ -1298,7 +1333,7 @@ export function createMarginProjection({
     entry: Entry,
     { focusMap = true }: { focusMap?: boolean } = {},
   ) {
-    if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
+    closeOtherOptions(entry);
     closeLayer(
       () => {
         closePreview();
@@ -1325,7 +1360,7 @@ export function createMarginProjection({
   function openThreadChoice(entry: Entry, button: Element) {
     const choice = threadReading(entry);
     if (!choice) return;
-    if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
+    closeOtherOptions(entry);
     togglePinned(entry, choice, button);
   }
 
@@ -1732,20 +1767,18 @@ export function createMarginProjection({
   }
 
   // Puts the user back on the entry `focus` names in `entry`'s row, by its contribution's
-  // key and owner, once the rail has drawn it there: now where it stands, else as the
-  // control comes back (`returning`), while the intent holds.
+  // key and owner, now where it stands, else as the row draws it again (`landing`),
+  // while the intent holds.
   function restoreEntryFocus(
     entry: Entry,
     focus: Extract<SavedFocus, { kind: "entry" }>,
     intent: UserIntent,
   ) {
-    const find = () =>
-      clusterMarginEntries(rows.get(entry.key)?.element).find(
-        (candidate) =>
-          contributionEntryRecord(candidate).key === focus.key &&
-          (contributionEntryRecord(candidate).owner ?? null) === focus.owner,
-      ) ?? null;
-    const control = find();
+    const control = clusterMarginEntries(rows.get(entry.key)?.element).find(
+      (candidate) =>
+        contributionEntryRecord(candidate).key === focus.key &&
+        (contributionEntryRecord(candidate).owner ?? null) === focus.owner,
+    );
     if (control && focused(readAtom) === control) return true;
     if (control) {
       // Roving tabindex is painted in the margin's next layout frame. The semantic
@@ -1753,16 +1786,26 @@ export function createMarginProjection({
       intent.handoff(() => focusDestination(control, "return"));
       return true;
     }
-    returning = { entry: entry.key, find, intent };
+    const id = savedControl(entry, focus);
+    if (id) postLanding(entry.key, "control", { intent, control: id });
     return false;
   }
-  // The entry a restore waits for the rail to draw again, as a borrowed disclosure's
-  // release brings back the options it covered, which the row's next draw lands.
-  let returning: {
-    entry: string;
-    find: () => HTMLElement | null;
-    intent: UserIntent;
-  } | null = null;
+  // The id the rail draws a control under (margin-rail.js), from the key and owner its
+  // contribution owner records: a contribution's by both, the rail's own by their keys,
+  // a reading on the marker where the marker shows it.
+  function savedControl(
+    entry: Entry,
+    { key, owner }: { key?: string | undefined; owner: string | null },
+  ) {
+    if (!key) return null;
+    if (owner) return controlId({ owner, key });
+    if (key === "options") return "more";
+    if (key === "all-options") return "spill";
+    if (!key.startsWith("reading:")) return null;
+    const faces = facesOf(entry);
+    const primary = primaryReading(entry);
+    return faces?.markerShown && primary && readingId(primary) === key ? MARKER : key;
+  }
 
   // The margin's chrome: its thread card and its rail, which the document's root draws
   // (annotations/margin-chrome.js), with what follows the page's readings from it: the
@@ -1770,7 +1813,7 @@ export function createMarginProjection({
   const drawnRail = createMarginRail({
     rows: railRows,
     row: rowReading,
-    landing: landing.atom,
+    landing: landingFor,
     mountRail: (toolbar, nav) => {
       railNav = nav;
       mountMarginLayer(toolbar, nav);
@@ -1791,7 +1834,11 @@ export function createMarginProjection({
     },
     landed: (asked) => {
       const pending = pendingLanding;
-      if (pending?.landing.entry !== asked.entry || pending.landing.to !== asked.to)
+      if (
+        pending?.landing.entry !== asked.entry ||
+        pending.landing.to !== asked.to ||
+        pending.landing.control !== asked.control
+      )
         return false;
       pendingLanding = null;
       landing.set(null);
@@ -1803,14 +1850,6 @@ export function createMarginProjection({
       if (drawn) controls.set(key, node);
       else if (controls.get(key) === node) controls.delete(key);
       invalidateKeys([controlKey(entry, id)]);
-      const waiting = returning;
-      if (waiting?.entry === entry) {
-        const control = waiting.find();
-        if (control) {
-          returning = null;
-          waiting.intent.handoff(() => focusDestination(control, "return"));
-        }
-      }
     },
   });
   // What follows the page's readings for the margin's chrome, from its layer: the
@@ -1869,7 +1908,7 @@ export function createMarginProjection({
           options: { accompanies: boolean; forced: boolean },
         ): { state: ControlState; changed: boolean } => {
           const faces = facesOf(entry);
-          const thread = faces ? threadControlId(entry, faces) : null;
+          const thread = faces ? threadControl(entry, faces) : null;
           const row = rows.get(entry.key);
           const withheld = Boolean(row && standsWithheld(row.element));
           const visible = (id: string | null) =>
@@ -1923,7 +1962,7 @@ export function createMarginProjection({
             room,
             accompaniesOnMove: (entry) => {
               const faces = facesOf(entry);
-              const thread = faces ? threadControlId(entry, faces) : null;
+              const thread = faces ? threadControl(entry, faces) : null;
               const row = rows.get(entry.key);
               return !(
                 thread &&
@@ -2019,7 +2058,7 @@ export function createMarginProjection({
     // away from the card, or from the cluster whose options stand unfolded, puts it away.
     onPressAway(pressedAway, () => closePreview());
     const unfolded = () => {
-      const key = openKey();
+      const key = optionsOpen.peek().key;
       return key === null ? null : (rows.get(key)?.element ?? null);
     };
     onPressAway(
@@ -2035,7 +2074,7 @@ export function createMarginProjection({
   }
   return {
     releaseForMap: (entry: Entry) => {
-      if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
+      closeOtherOptions(entry);
       closePreview();
     },
     mapFocusTarget: (entry: Entry) => rows.get(entry.key)?.marker ?? null,

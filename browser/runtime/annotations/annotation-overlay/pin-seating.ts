@@ -463,23 +463,29 @@ function coverIn(
 
 // The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
 // rail draws a row folded from `foldedRowsAtom` (margin-projection.js, `rowReading`), as
-// the margin's keys read it, through `get`, and the layout writes it once per pass.
+// the margin's keys read it, through `get`. A pass folds and unfolds its rows in the
+// set it works on (`folding`) and publishes it once, as it ends (`publishFolded`), so the
+// readings that follow it read each pass's folds once rather than once a row.
 const foldedRows = createStateAtom<ReadonlySet<Element>>(new Set());
 export const foldedRowsAtom = foldedRows.atom;
-export const standsFolded = (row: Element) => foldedRows.peek().has(row);
+let folding: Set<Element> | null = null;
+export const standsFolded = (row: Element) => (folding ?? foldedRows.peek()).has(row);
 export function clearFolded(row: Element) {
-  if (!foldedRows.peek().has(row)) return;
-  const rows = new Set(foldedRows.peek());
-  rows.delete(row);
+  standFolded(row, false);
+  publishFolded();
+}
+export function publishFolded() {
+  if (!folding) return;
+  const rows = folding;
+  folding = null;
   foldedRows.set(rows);
 }
 
-function standFolded(row: HTMLElement, on: boolean) {
+function standFolded(row: Element, on: boolean) {
   if (standsFolded(row) === on) return;
-  const rows = new Set(foldedRows.peek());
-  if (on) rows.add(row);
-  else rows.delete(row);
-  foldedRows.set(rows);
+  folding ??= new Set(foldedRows.peek());
+  if (on) folding.add(row);
+  else folding.delete(row);
 }
 
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`

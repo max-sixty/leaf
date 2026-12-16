@@ -393,23 +393,19 @@ export function createMarginRoving({
     const row = rowOf(left);
     if (!row || (node && under(node, row.element))) return;
     onLeaveCluster();
-    const current = row.entry;
-    if (expandedOptions().key === current.key && !inRetainedContext(node))
-      setOptionsOpen(current, false);
+    if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
   });
 
   // The margin's keys, as the keyboard reads where the user is (key-location.ts): the
   // rail carries the margin's scope, each row one of its own (margin-rail.js,
   // `rowScope`), and each marker the walk's.
-  // The cluster the user is in, by the name it carries.
+  // The cluster the user is in, while they are in the margin.
   const clusterHere = (get: AtomRead) => {
     const { on, around } = get(keyLocation);
-    const names = new Set([
-      ...on,
-      ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
-    ]);
-    if (!names.has(MARGIN_SCOPE)) return null;
-    return rows().find((row) => names.has(row.keyScope)) ?? null;
+    const inMargin =
+      on.includes(MARGIN_SCOPE) ||
+      around.some((at) => "scope" in at && at.scope === MARGIN_SCOPE);
+    return inMargin ? rowOf(focused(get)) : null;
   };
   // The walk answers from a marker, not from the entries beside it, which Left and
   // Right move between. It walks the markers in view as the key goes down, which stand

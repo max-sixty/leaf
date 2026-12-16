@@ -117,6 +117,7 @@ import {
   SURFACES,
   clearFolded,
   pinSeating,
+  publishFolded,
   seatEntry,
   standsFolded,
 } from "./pin-seating.js";
@@ -1445,6 +1446,7 @@ function writeLayout(
   }
 
   readWindow = checked;
+  publishFolded();
   document.dispatchEvent(new CustomEvent("lf-margin-layout"));
 }
 

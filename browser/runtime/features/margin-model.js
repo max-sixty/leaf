@@ -166,7 +166,6 @@ import { inlineText,             } from "../lib/inline.js";
 
 
 
-
 const RESTING_MARGIN_ENTRY_BUDGET = 2;
 // The options toggle uses the shared kind face when folded; each face retains identity.
 const TOGGLE = Object.freeze({ action: "more", label: "More options" });
@@ -222,10 +221,8 @@ const contributionItem =                  (
   offered   ,
   record             ,
   carrier                        ,
-  cluster                        = null,
 )                       =>
   Object.freeze({
-    cluster,
     kind: "contribution",
     offered,
     record,
@@ -493,16 +490,12 @@ function optionItems                 (
   if (focusedOffer) {
     return focusedOffer.reading.entries
       .filter((record) => record.visible)
-      .map((record) =>
-        contributionItem(focusedOffer, record, entry.workflowCarrier, entry),
-      );
+      .map((record) => contributionItem(focusedOffer, record, entry.workflowCarrier));
   }
   return [
-    ...entry.controls
-      .slice(primary ? 1 : 0)
-      .map((item) => Object.freeze({ ...item, cluster: entry })),
+    ...entry.controls.slice(primary ? 1 : 0),
     ...secondaryReadings(entry, primary).map((choice) => readingItem(entry, choice)),
-    ...entry.afterControls.map((item) => Object.freeze({ ...item, cluster: entry })),
+    ...entry.afterControls,
   ];
 }
 

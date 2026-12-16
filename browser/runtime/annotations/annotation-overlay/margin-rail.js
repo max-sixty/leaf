@@ -27,9 +27,11 @@
    - A gesture that names where the user goes, and whose own draw puts that control up,
      posts it (`landing`): More's press and a keyboard arrival at a folded toggle opening
      the options, the fold's Escape handing the user back to the toggle, the card carrying
-     its user to the control it now hangs from. The row it names lands the user once its
-     draw commits, while the gesture is still their latest (`landed`). A close posts only
-     the landing `closeLayer` runs, so an outer close's landing still wins.
+     its user to the control it now hangs from, and a surface that stood over the row
+     handing its user back to the control they left from. The row it names, and only
+     that row, reads it, and lands the user once its draw commits, while the gesture is
+     still their latest (`landed`). A close posts only the landing `closeLayer` runs, so
+     an outer close's landing still wins.
    - A draw that takes away the control the user is on (`at`) puts them on what stands
      in its place: the same control where it moved, else the primary, else the first
      option or entry, or the marker where the row has no options left (`restore`). It
@@ -134,8 +136,10 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
+/** Where a gesture asks a row to put the user once its draw commits (header): on its
+ *  first or last option, back on its toggle, on the control the card hangs from, or on
+ *  one control by its id (`controlId`, `readingId`, `MARKER`). */
 
-/** Where a gesture asks a row to put the user once its draw commits (header). */
 
 
 
@@ -143,6 +147,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
+
 
 
 
@@ -184,7 +189,7 @@ export const MARKER = "marker";
 const MORE = "more";
 const SPILL = "spill";
 export const readingId = (choice                     ) => `reading:${choice.key}`;
-const controlId = (record                                ) =>
+export const controlId = (record                                ) =>
   `control:${JSON.stringify([record.owner, record.key])}`;
 const noticeId = (offered                   ) => `notice:${offered.key}`;
 
@@ -223,6 +228,14 @@ export function rowFaces(reading            ) {
       ...(cluster.options.spill && !cluster.options.hidden ? [SPILL] : []),
     ],
   };
+}
+
+// The id of the control in an entry's row that the entry's threads open from: the
+// marker, while it shows a thread reading, else the thread reading among the options.
+export function threadControl(entry       , faces                             ) {
+  if (faces.markerShown && primaryReading(entry)?.kind === "comment") return MARKER;
+  const choice = entry.choices.find((one) => one.kind === "comment");
+  return choice ? readingId(choice) : null;
 }
 
 // A marker's name: what it holds and its subject, and, only while it holds focus, where
@@ -335,7 +348,7 @@ const RowMessage = UiSchema.TaggedEnum({
 export function createMarginRail            (host                      ) {
   const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
-  const Landings = UiAtom.share(host.landing, { name: "MarginRail.landing" });
+  const Landings = UiAtom.family(host.landing, { name: "MarginRail.landing" });
 
   const RowRef = Html.ref("MarginRow.row", "div");
   const MarkerRef = Html.ref("MarginRow.marker", "span");
@@ -359,7 +372,6 @@ export function createMarginRail            (host                      ) {
         element,
         marker: part(":scope > .lf-margin-marker"),
         more: part(":scope > .lf-margin-more"),
-        options: part(":scope > .lf-margin-options"),
         keyScope: rowScope(key),
       });
       const stop = documentRuntime.registry.subscribe(
@@ -457,11 +469,14 @@ export function createMarginRail            (host                      ) {
             host.activate,
             host.place,
           )(record);
-          if (held !== node) letGoOf();
+          if (held !== node) {
+            // A registration replaced under the same key draws a node of its own.
+            if (held?.parentNode === slot) held.remove();
+            letGoOf();
+          }
           held = node;
           move(slot, node);
           node.toggleAttribute("data-lf-margin-entry-primary", args.primary);
-          node.removeAttribute("data-lf-margin-entry-overflow");
           presentContributionReceipts(node, args.receipt                   , false);
           host.drew(args.entry, id, node, true);
         }),
@@ -492,16 +507,23 @@ export function createMarginRail            (host                      ) {
     {
       args: {
         entry: Schema.String,
-        to: Schema.Literals(["first", "last", "toggle", "thread"]),
+        to: Schema.Literals(["first", "last", "toggle", "thread", "control"]),
+        control: Schema.NullOr(Schema.String),
       },
     },
-    ({ entry, to }) =>
+    ({ entry, to, control: id }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const found =                    (ref                 ) =>
           Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
-        if (!row || !host.landed({ entry, to })) return Component.noop;
+        if (!row || !host.landed({ entry, to, ...(id !== null && { control: id }) }))
+          return Component.noop;
+        if (to === "control") {
+          const control = id === null ? null : yield* drawnControl(id);
+          if (control?.checkVisibility()) focusDestination(control, "return");
+          return Component.noop;
+        }
         if (to === "toggle") {
           const more = yield* found(MoreRef);
           if (more?.checkVisibility()) focusDestination(more, "return");
@@ -511,13 +533,8 @@ export function createMarginRail            (host                      ) {
         if (to === "thread") {
           // The control the card hangs from as this commit drew it.
           const reading = readAtom(host.row(entry));
-          const thread = reading ? threadControl(reading, rowFaces(reading)) : null;
-          const control =
-            thread === MARKER
-              ? yield* found(MarkerRef)
-              : thread
-                ? yield* found(ReadingRef.at(thread))
-                : null;
+          const thread = reading ? threadControl(reading.entry, rowFaces(reading)) : null;
+          const control = thread ? yield* drawnControl(thread) : null;
           if (control?.checkVisibility()) focusDestination(control, "return");
           return Component.noop;
         }
@@ -531,6 +548,20 @@ export function createMarginRail            (host                      ) {
         return Component.noop;
       }),
   );
+
+  // A control of the row by its id, as the commit drew it.
+  const drawnControl = (id        ) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const found =                    (ref                 ) =>
+        Effect.map(refs.lookup(ref), Option.getOrNull);
+      if (id === MARKER) return yield* found(MarkerRef);
+      if (id === MORE) return yield* found(MoreRef);
+      if (id === SPILL) return yield* found(SpillRef);
+      if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
+      const slot = yield* found(SlotRef.at(id));
+      return slot?.firstElementChild instanceof HTMLElement ? slot.firstElementChild : null;
+    });
 
   // Puts the user a draw dropped back on the first of `to` that stands: a control by its
   // id, the first option or the first entry. A user standing on anything, wherever, stays.
@@ -553,15 +584,7 @@ export function createMarginRail            (host                      ) {
               ? clusterMarginEntries(yield* found(OptionsRef))[0]
               : id === "first-entry"
                 ? clusterMarginEntries(row)[0]
-                : id === MARKER
-                  ? yield* found(MarkerRef)
-                  : id === MORE
-                    ? yield* found(MoreRef)
-                    : id === SPILL
-                      ? yield* found(SpillRef)
-                      : id.startsWith("reading:")
-                        ? yield* found(ReadingRef.at(id))
-                        : (yield* found(SlotRef.at(id)))?.firstElementChild;
+                : yield* drawnControl(id);
           if (control instanceof HTMLElement && control.checkVisibility()) {
             focusDestination(control, "return");
             break;
@@ -601,14 +624,6 @@ export function createMarginRail            (host                      ) {
       }),
   );
 
-  // Where a posted landing takes the user in this row: the control the card hangs from
-  // for a thread, as the row draws it.
-  const threadControl = (reading            , faces                             ) => {
-    const choice = primaryReading(reading.entry);
-    if (faces.markerShown && choice?.kind === "comment") return MARKER;
-    const thread = reading.entry.choices.find((one) => one.kind === "comment");
-    return thread ? readingId(thread) : null;
-  };
 
   // What a draw that took the user's control away puts them on (header).
   function restoreTo(at    , faces                             ) {
@@ -645,7 +660,11 @@ export function createMarginRail            (host                      ) {
         select: (_model, props) => props.key,
         onChange: () => RowMessage.Redrawn(),
       },
-      landing: { provider: Landings, onChange: () => RowMessage.Asked() },
+      landing: {
+        provider: Landings,
+        select: (_model, props) => props.key,
+        onChange: () => RowMessage.Asked(),
+      },
     },
   }).make({
     init: () => ({ at: null }),
@@ -663,8 +682,15 @@ export function createMarginRail            (host                      ) {
       },
       Asked: ($) => {
         const landing = $.reads.landing;
-        if (!landing || landing.entry !== $.props.key) return $.model;
-        return $.run(Land.make({ entry: landing.entry, to: landing.to }));
+        return landing
+          ? $.run(
+              Land.make({
+                entry: landing.entry,
+                to: landing.to,
+                control: landing.control ?? null,
+              }),
+            )
+          : $.model;
       },
       PressedMarker: ($) =>
         $.run(Press.make({ entry: $.props.key, on: "marker", reading: null })),

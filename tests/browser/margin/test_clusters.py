@@ -799,6 +799,30 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     assert sent["emoji"] == "👍" and sent["anchor"] == {"section": "sug-refill"}
 
 
+def test_escape_from_reactions_raised_over_open_options_returns_to_the_option(
+    browser, serve
+):
+    """`e` raised from an option of a cluster the user opened stands the reactions in
+    place of its options; Escape puts the options back and the user on the option they
+    pressed from, once the rail draws it again."""
+    page = open_page(browser, serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]))
+    resized(page, 1440, 900)
+    row = page.locator('[data-lf-margin-for="sug-refill"]')
+    row.locator(":scope > .lf-margin-more").click()
+    reject = row.locator(":scope > .lf-margin-options").get_by_role(
+        "button", name=re.compile(r"Reject")
+    )
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    reactions = row.locator('[data-lf-margin-entry-owner="responses"]')
+    expect(reactions.first).to_be_visible()
+    expect(reject).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(reactions).to_have_count(0)
+    expect(reject).to_be_focused()
+    expect(row.locator(":scope > .lf-margin-options")).to_be_visible()
+
+
 def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
     browser, serve
 ):

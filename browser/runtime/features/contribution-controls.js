@@ -257,12 +257,6 @@ export function presentContributionHost(
   records.set(control, record);
   keeps(control, "data-lf-margin-entry-key", record.key);
   keeps(control, "data-lf-margin-entry-owner", record.owner || null);
-  // The entry's whole identity, which a hold across a projection keys on.
-  keeps(
-    control,
-    "data-lf-margin-entry-identity",
-    JSON.stringify([record.owner, record.key]),
-  );
   keeps(control, "data-lf-behavior", record.behavior);
   keeps(control, "data-lf-tone", record.tone);
   keeps(control, "data-lf-rank", record.rank);
@@ -508,24 +502,6 @@ export function presentContributionEntry(
   control             ,
   offered                             ,
   options
-
-
-
-    = {},
-) {
-  return presentFace(control, offered, options);
-}
-
-// Runtime-internal reading presenter: lets a thread margin entry state whether its
-// unread dot represents an On Me thread independently of whether another, already-read
-// thread on the same target waits on the user, and whether any of its threads holds an
-// unsent draft.
-export function presentContributionReading(
-  control             ,
-  offered                             ,
-  options
-
-
 
 
 

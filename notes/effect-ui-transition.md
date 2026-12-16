@@ -181,7 +181,7 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   `floating-panel.ts`, `page-status.ts`, menu rows (`base/page-controls.ts`), and
   `host/sample-child.ts` commands. Retires the panel's `mountChrome` root and
   `tests/write_watch.js`'s `panelBodyKeyFlip`.
-  - **Done: the panel's view draws the reading's thread, with one settlement (PR A).**
+  - **Done: the panel's view draws the reading's thread, with one settlement (#9797).**
     The panel's store holds only the lists its own acts open; the thread whose view
     stands over them is the one `drawnAtom` puts in the primary while the panel is the
     primary, or one the reading has moved to the page until `handedOn` says the user
@@ -191,10 +191,12 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     (`records/thread/destination.ts`), which closes one the reading puts in the
     primary and hands on one it has moved to the page, so Back during a move no longer
     closes the thread. A thread arriving through a route or the panel's own send opens
-    as any view does (`arrive`). The head line's Resolve and Reopen run the card's
-    `SettleThread`, which reads the panel's card and landing from `PanelThread`
-    (`settling`). It deleted `followReading`, the trail's stored thread level, the
-    panel's `settle` and its `PressedSettlement` event, and `arriveAt`.
+    as any view does (`arrive`). One operation settles a thread as a press of its
+    settlement means (`records/thread/card.ts`, `settle`): a card's press and the
+    head line's run it through `SettleThread`, which reads the panel's card and
+    landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
+    the same reading. It deleted `followReading`, the trail's stored thread level, the
+    panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
   - Open: On Me's messages drawn in the panel's tree (PR B); the panel drawn under the
     document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
@@ -368,7 +370,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
   (#9657), marks opening their threads (#9788).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
-  (#9666); the panel's view draws the reading's thread, with one settlement (1c, PR A).
+  (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).

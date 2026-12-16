@@ -179,6 +179,69 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         assert reading["background"] == "rgba(0, 0, 0, 0)"
 
 
+def test_themed_choice_labels_stretch_in_a_grid_while_lf_choice_stays_at_start(
+    browser, serve
+):
+    """A CSS Grid of themed page choice labels stretches each `<label>` to its track
+    width rather than shrinking it to its words (`controls.css`, `Face: Choice`),
+    while Leaf's own `.lf-choice` keeps `justify-self: start` so unframed runtime
+    choices stay sized to their mark and words."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Choice cards",
+                '<h1>Choice cards</h1><div id="cards">'
+                '<label id="card-a" class="card">'
+                '<input type="radio" name="pick" value="a" checked>Alpha</label>'
+                '<label id="card-b" class="card">'
+                '<input type="radio" name="pick" value="b">Beta</label>'
+                "</div>",
+                head="""<style>
+                  #cards {
+                    display: grid;
+                    grid-template-columns: repeat(2, 220px);
+                    gap: 16px;
+                  }
+                  .card {
+                    border: 1px solid var(--lf-rule);
+                    border-radius: var(--lf-r);
+                  }
+                </style>""",
+            )
+        ),
+    )
+    page.evaluate("""async () => {
+      const {offer} = await import("/runtime/lib/controls.js");
+      const choice = offer("label", "lf-choice");
+      choice.id = "leaf-choice";
+      const input = offer("input", "", undefined, "radio");
+      input.name = "leaf-pick";
+      choice.append(input, "Alpha");
+      document.getElementById("cards").append(choice);
+    }""")
+    measure = """id => {
+      const el = document.getElementById(id);
+      const style = getComputedStyle(el);
+      const mark = getComputedStyle(el.querySelector('input'));
+      return {
+        justifySelf: style.justifySelf,
+        width: el.getBoundingClientRect().width,
+        markAppearance: mark.appearance,
+      };
+    }"""
+    card_a = page.evaluate(measure, "card-a")
+    card_b = page.evaluate(measure, "card-b")
+    leaf_choice = page.evaluate(measure, "leaf-choice")
+    for card in (card_a, card_b):
+        assert card["markAppearance"] == "none", card
+        assert card["justifySelf"] == "auto", card
+        assert card["width"] == pytest.approx(220, abs=0.5), card
+    assert leaf_choice["markAppearance"] == "none", leaf_choice
+    assert leaf_choice["justifySelf"] == "start", leaf_choice
+    assert leaf_choice["width"] < 150, leaf_choice
+
+
 def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     """A theme's time expressions reach both consumers through native CSS resolution."""
     source = leaf_page(

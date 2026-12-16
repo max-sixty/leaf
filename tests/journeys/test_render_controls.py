@@ -306,15 +306,19 @@ RING_CASES = (
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
             "heat-loss": ((".lf-visual-action", "[data-lf-proxied]"),),
-            # The rail's working density, where a choice's gap is narrowest beside the
-            # next face, and a candidate's radio in its card: each is the page's own
-            # label, which wears the plain choice face's ring (page-controls.css).
-            "notification-playground": tuple(
+            # The rail's working density, where a capsule's gap is narrowest beside the
+            # next, and a candidate's radio in its card: the capsule's label wears the
+            # kernel radio capsule's ring (idioms.css), the card's the plain choice
+            # face's (page-controls.css).
+            "notification-playground": (
                 (
-                    f"#{field} input[type=radio]",
+                    "#tone input[type=radio]",
+                    'fieldset > label:has(> input[type="radio"]:focus-visible)',
+                ),
+                (
+                    "#format input[type=radio]",
                     ':has(input:where([type="checkbox"], [type="radio"]):focus-visible)',
-                )
-                for field in ("tone", "format")
+                ),
             ),
             "pr-walkthrough": (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),

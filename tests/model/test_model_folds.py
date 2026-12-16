@@ -552,6 +552,50 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
     )
     assert ends(done_todo, claimed_gen) == {"e3": None}
 
+    # A step tied to a widget pick's start holds while that workflow runs — even though
+    # a widget pick is not a user message owed in the thread — and ends once settled.
+    started_pick = (
+        {
+            **agent,
+            "kind": "comment",
+            "text": "Choose a route.\n\n"
+            '<lf-options id="routes">'
+            '<lf-option id="route-a">A</lf-option>'
+            '<lf-option id="route-b">B</lf-option>'
+            "</lf-options>",
+        },
+        {
+            "kind": "action",
+            "widget": "routes",
+            "action": "choose",
+            "detail": {"value": ["route-a"]},
+            "answered": True,
+        },
+        {
+            **agent,
+            "kind": "reply",
+            "parent": "e1",
+            "text": "Recording your pick on the page.",
+            "ephemeral": True,
+            "start": {"item": "e2"},
+            "turn": "turn-1",
+        },
+    )
+    assert ends(started_pick, claimed_gen) == {}
+    assert ends(started_pick, {**claimed_gen, "turn_closed": model.NOW}) == {}
+    assert ends(started_pick, ended) == {"e3": None}
+    done_pick = (
+        *started_pick,
+        {
+            **agent,
+            "kind": "reply",
+            "parent": "e1",
+            "responds": "e2",
+            "text": "Recorded route A.",
+        },
+    )
+    assert ends(done_pick, claimed_gen) == {"e3": "e4"}
+
 
 def test_the_agent_s_emoji_ends_a_step_and_another_thread_s_message_none():
     """The agent's emoji is its next message, so it ends the step before it and is

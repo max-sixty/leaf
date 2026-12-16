@@ -112,15 +112,20 @@ def browser_state(
     undo_reading = UndoReading(events, withdrawn=withdrawn)
     workflows = work.workflows
 
-    active_todo_starts = {
+    active_starts = {
         start["seq"]
         for item in work.activity["todos"]
         if item["state"] == "running" and (start := item["start"])
+    } | {
+        start["seq"]
+        for item in work.activity["workflows"]
+        if item["state"] == "running"
+        for start in item["started_by"]
     }
 
     def progress_holds(event: dict) -> bool:
         if "start" in event:
-            return event["seq"] in active_todo_starts
+            return event["seq"] in active_starts
         return event.get("session") == work.presence.get(
             "claim_session"
         ) and start_holds(event, work.presence)

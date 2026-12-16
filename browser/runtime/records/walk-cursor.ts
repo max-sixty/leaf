@@ -74,6 +74,7 @@ export function beginStep<TKey, TNode, TPlace>(
   {
     walk,
     dir,
+    target,
     stops,
     resolveSettled,
     nextToken,
@@ -81,6 +82,7 @@ export function beginStep<TKey, TNode, TPlace>(
   }: {
     walk: WalkId;
     dir: Step;
+    target?: TKey | undefined;
     stops: readonly TKey[];
     resolveSettled: () => {
       current: TKey | null;
@@ -91,7 +93,7 @@ export function beginStep<TKey, TNode, TPlace>(
     trackLeft?: (key: TKey) => boolean;
   },
 ): { state: WalkCursor<TKey, TNode, TPlace>; outcome: StepOutcome<TKey> } {
-  if (!stops.length) {
+  if (!stops.length || (target !== undefined && !stops.includes(target))) {
     return {
       state:
         state.tag === "stepping" && state.chaining
@@ -102,7 +104,10 @@ export function beginStep<TKey, TNode, TPlace>(
   }
   const at = state.tag === "stepping" ? stops.indexOf(state.target) : -1;
   if (state.tag === "stepping" && state.chaining && state.walk === walk && at >= 0) {
-    const next = stops[ListNavigation.step(at, stops.length - 1, dir)]!;
+    const next =
+      target !== undefined
+        ? target
+        : stops[ListNavigation.step(at, stops.length - 1, dir)]!;
     if (next === state.target) {
       return {
         state,
@@ -133,7 +138,9 @@ export function beginStep<TKey, TNode, TPlace>(
       : state.tag === "stepping" && !state.chaining
         ? state.fallback
         : null;
-  const { current, next, stay = true } = resolveSettled();
+  const settled = resolveSettled();
+  const { current, stay = true } = settled;
+  const next = target !== undefined ? target : settled.next;
   if (next === null) {
     return {
       state:

@@ -4,7 +4,6 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import {                readAtom } from "../base/state-atom.js";
-import { coarsePointer } from "../base/pointer.js";
 import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { shortcutOf } from "./page-keys/touch-controls.js";
@@ -69,10 +68,6 @@ import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 // has gained since.
 const versionKey = (entry                 )         =>
   `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
-
-// Keyboard conveniences also stand under Navigate where a finger needs them.
-const groupOf = (entry                  )         =>
-  entry.group === "keys" && coarsePointer.matches ? "navigate" : (entry.group ?? "");
 
 export function createMenuController({
   stateAtom,
@@ -169,7 +164,7 @@ export function createMenuController({
     // the page's rows follow in their rank's order.
     const lead                    = ownViews.map((route) => route.view);
     const page = all
-      .filter((entry) => groupOf(entry) === "page" && listed(entry, get))
+      .filter((entry) => entry.group === "page" && listed(entry, get))
       .sort(
         (a, b) =>
           (lead.includes(a.key) ? lead.indexOf(a.key) : lead.length) -
@@ -178,7 +173,7 @@ export function createMenuController({
     const keyboard = all.find((entry) => entry.key === "keyboard");
     const fold = all.find((entry) => entry.key === `command:${FOLD}`);
     const groups = GROUPS.filter((group) =>
-      all.some((entry) => groupOf(entry) === group.name && listed(entry, get)),
+      all.some((entry) => entry.group === group.name && listed(entry, get)),
     );
     const errors = get(errorsAtom);
     return [
@@ -235,14 +230,14 @@ export function createMenuController({
         (entry) =>
           !entry.exit &&
           (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
-          (groupOf(entry) === "page" ||
-            GROUPS.some((group) => group.name === groupOf(entry))) &&
+          (entry.group === "page" ||
+            GROUPS.some((group) => group.name === entry.group)) &&
           holds(entry.copies ? `Copy ${entry.label}` : entry.label),
       );
       const lists = GROUPS.filter(
         (group) =>
           holds(group.label) &&
-          all.some((entry) => groupOf(entry) === group.name && listed(entry, get)),
+          all.some((entry) => entry.group === group.name && listed(entry, get)),
       );
       const errors = holds("Errors") ? get(errorsAtom) : [];
       const named = get(threadStateAtom).collection.threads.filter((thread) =>
@@ -322,7 +317,7 @@ export function createMenuController({
     return {
       status: null,
       rows: readPageControls(get, { includeGroup: true })
-        .filter((entry) => groupOf(entry) === group && listed(entry, get))
+        .filter((entry) => entry.group === group && listed(entry, get))
         .map(menuControlRow),
       searchQuery: null,
       observeFeedback,

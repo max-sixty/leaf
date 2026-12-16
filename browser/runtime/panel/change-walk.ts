@@ -36,6 +36,8 @@ import {
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { readAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { addressableLabel } from "../readings/addressable-names.js";
 import { Atom, Equal, ListNavigation } from "/vendor/effect-ui.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
@@ -51,7 +53,13 @@ import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { Notifications } from "../transport/notifications.js";
-import { listWalkPosition } from "../records/walk-position.js";
+import {
+  beginWalk,
+  CLICKABLE_PIPS_AT_MOST,
+  walkPosition,
+  type StopMark,
+  type WalkPosition,
+} from "../records/walk-position.js";
 import { getService } from "../base/document-context.js";
 
 // Where a change stands in the page's order.
@@ -70,19 +78,43 @@ const currentChange = (list: readonly Change[], origin = currentLocationOrigin()
       ) ?? null)
     : null;
 
-// "Change 1 of 5 since v2". The changes are the comparison's (`about`), which the
+// "Change 1 of 5 since v2", or "5 changes since v2" at rest (`position: 0`, `at: -1`)
+// before the first `h` step. The changes are the comparison's (`about`), which the
 // panel's field says while it stands, "5 changes since v2" (field-controller.ts,
-// `standing`), so the field says the walk's place alone, "1 of 5".
+// `standing`), so the field says the walk's place alone. Using the active base as
+// `target` keeps the walk standing across Comparison mode until the mode closes or
+// switches base.
 const changeQualifier = () => {
   const base = readAtom(comparisonBaseAtom);
   return base ? `since ${base.name}` : "";
 };
-const position = () => {
+const changeMarks = (list: readonly Change[]): StopMark[] | undefined =>
+  list.length <= CLICKABLE_PIPS_AT_MOST
+    ? list.map((change) => ({
+        mark: "plain",
+        unread: false,
+        working: false,
+        label: !change.blocks.length
+          ? "Removed block"
+          : addressableLabel(change.blocks[0]) || "Changed block",
+      }))
+    : undefined;
+const position = (): WalkPosition | null => {
+  const base = readAtom(comparisonBaseAtom);
+  if (!base) return null;
   const list = comparisonChanges(readAtom);
-  return listWalkPosition(list, currentChange(list), {
-    identity: landing,
-    qualifier: changeQualifier(),
-  });
+  if (!list.length) return null;
+  const current = currentChange(list);
+  const index = current
+    ? list.findIndex((change) => landing(change) === landing(current))
+    : -1;
+  return {
+    target: base,
+    position: index + 1,
+    total: list.length,
+    qualifier: `since ${base.name}`,
+    marks: changeMarks(list),
+  };
 };
 
 const CHANGE_WALK = [
@@ -90,14 +122,32 @@ const CHANGE_WALK = [
   { command: "change.previous", key: "Shift+h", title: "Previous change", dir: -1 },
 ] as const;
 const CHANGE_WALK_KEYS = CHANGE_WALK.map(({ key }) => key);
-const NEXT_CHANGE = Object.freeze({ action: "next-change", command: "change.next" });
+const NEXT_CHANGE = Object.freeze({
+  action: "next-change",
+  command: "change.next",
+});
 
-function step(dir: Step) {
+function arriveAtChange(change: Change) {
+  // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
+  if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
+    scrollIntoView(change.at, { behavior: scrollBehavior(), block: "start" });
+  focusDestination(landing(change), "move");
+  return true;
+}
+
+function jumpToChange(index: number) {
+  step(1, index);
+}
+
+function step(dir: Step, targetIndex?: number) {
   const list = comparisonChanges(readAtom);
+  const target = targetIndex !== undefined ? list[targetIndex] : undefined;
+  if (targetIndex !== undefined && !target) return;
   void stepWalk({
     walk: "change",
     keys: CHANGE_WALK_KEYS,
     dir,
+    ...(target !== undefined ? { target } : {}),
     stops: list,
     identity: landing,
     resolveSettled: (origin) => {
@@ -107,19 +157,14 @@ function step(dir: Step) {
         : stepFrom(list, origin, dir, start);
       return { current, next };
     },
-    arrive: (change) => {
-      // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
-      if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
-        scrollIntoView(change.at, { behavior: scrollBehavior(), block: "start" });
-      focusDestination(landing(change), "move");
-      return true;
-    },
+    arrive: arriveAtChange,
     position: {
       noun: "Change",
       read: position,
       about: "comparison",
       qualifier: changeQualifier(),
       press: NEXT_CHANGE,
+      jump: jumpToChange,
     },
   });
 }
@@ -159,6 +204,19 @@ const comparisonKeys = Atom.make((get): readonly KeyScope[] => {
 }).pipe(Atom.withEquality(Equal.equals));
 
 export function createChangeWalk() {
+  // Start the change walk at rest (`position: 0`, `at: -1`) when a comparison loads with
+  // marked changes so clickable pips (and `Next change [h]` for > 1 change) stand right
+  // away through the shared walk mechanism rather than mode-specific branches.
+  documentRuntime.registry.subscribe(comparisonChangesAtom, (changes) => {
+    const base = readAtom(comparisonBaseAtom);
+    if (changes.length && base && walkPosition()?.target !== base) {
+      beginWalk("change", "Change", position, {
+        about: "comparison",
+        press: NEXT_CHANGE,
+        jump: jumpToChange,
+      });
+    }
+  });
   declareKeys(comparisonKeys, (row, _scope, binding) => {
     sayRan(row, binding);
     if (row.command === "comparison.mode.exit") return void endComparison();

@@ -472,9 +472,9 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
     rendered(page)
 
     expect(view).to_be_focused()
-    expect(
-        page.locator(".lf-fp-field .lf-compose-placeholder-lead .lf-stops")
-    ).to_have_attribute("aria-label", "Thread 1 of 1")
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
+        "aria-label", "Thread 1 of 1"
+    )
     result = page.evaluate(
         """() => ({
         sameNode: document.querySelector(".lf-fp-view") === window.__beforeView,

@@ -473,6 +473,7 @@ export function stepWalk                ({
   walk,
   keys,
   dir,
+  target,
   stops,
   identity,
   origin,
@@ -482,6 +483,8 @@ export function stepWalk                ({
   position,
   onLanded,
 }
+
+
 
 
 
@@ -515,6 +518,7 @@ export function stepWalk                ({
     {
       walk,
       dir,
+      ...(target !== undefined ? { target: identity(target) } : {}),
       stops: stopKeys,
       nextToken: () => ++nextFlightToken,
       ...(trackLeft ? { trackLeft } : {}),
@@ -538,6 +542,7 @@ export function stepWalk                ({
       beginWalk(walk, position.noun, position.read, {
         about: position.about ?? null,
         press: position.press ?? null,
+        jump: position.jump ?? null,
       }) ??
         walkPositionLabel(
           position.noun,

@@ -76,7 +76,12 @@ import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
-import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
+import {
+  landOn,
+  walkKeys,
+  WalkStopsSchema,
+  walkTarget,
+} from "../records/walk-position.js";
 import {
   LATEST_VERSION_COMMAND,
   LEAF,
@@ -87,7 +92,7 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
-import { CommentField } from "../records/comment-field.js";
+import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
@@ -309,12 +314,8 @@ const FieldWords = {
   label: Schema.String,
   hint: Schema.String,
   hintParts: Schema.NullOr(HintWordsSchema),
-  enters: Schema.NullOr(
-    Schema.Union([
-      Schema.String,
-      Schema.Struct({ word: Schema.String, keys: Schema.Array(Schema.String) }),
-    ]),
-  ),
+  enters: Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
+  pips: Schema.NullOr(WalkStopsSchema),
   closed: Schema.Boolean,
   marks: Schema.Record(Schema.String, Schema.String),
 };
@@ -410,6 +411,7 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PageSent: { raw: Schema.String },
   PageKey: { command: Schema.String },
   PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
+  PressedWalkStop: { index: Schema.Number },
   ReplySent: { thread: Schema.String },
   ReplyEditLast: { id: Schema.String },
 });
@@ -695,6 +697,7 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                 hint: page.hint,
                 hintParts: page.hintParts,
                 enters: page.enters,
+                pips: page.pips,
                 closed: page.closed,
                 cornerAtRest: false,
                 sends: "send",
@@ -718,6 +721,8 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                   emit(FloatingPanelEvents.PageKey({ command })),
                 PressedRest: () =>
                   emit(FloatingPanelEvents.PressedFieldEnd({ thread: null })),
+                PressedStop: ({ index }) =>
+                  emit(FloatingPanelEvents.PressedWalkStop({ index })),
                 RequestedUndoStroke: () => undefined,
                 RequestedRemoveDrawing: () => undefined,
               },
@@ -741,6 +746,7 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                     hintParts: reply.hintParts,
                     hintLead: reply.hintLead,
                     enters: reply.enters,
+                    pips: reply.pips,
                     closed: reply.closed,
                     cornerAtRest: false,
                     marks: reply.marks,
@@ -757,6 +763,8 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                       emit(
                         FloatingPanelEvents.PressedFieldEnd({ thread: reply.thread }),
                       ),
+                    PressedStop: ({ index }) =>
+                      emit(FloatingPanelEvents.PressedWalkStop({ index })),
                   },
                 })
               : null,

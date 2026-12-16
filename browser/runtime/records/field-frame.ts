@@ -648,6 +648,9 @@ const HintProps = Schema.Struct({
   // Whether the placeholder says more than its plain words, which the field draws itself
   // while this one stands out of its slot.
   rich: Schema.Boolean,
+  // Whether this span owns `data-lf-reflow="text"` directly (false on empty panel fields
+  // that may host a `slot="start"` walk strip, where `leaf-text` owns the allowance).
+  reflow: Schema.Boolean,
   lead: HintWordsSchema,
   words: HintWordsSchema,
   // What entering the box does, the key that enters or sends it, and where Return
@@ -662,11 +665,10 @@ export type HintProps = typeof HintProps.Type;
  *  slotted into the editor's placeholder (text-field.js), which hides it from assistive
  *  technology, as the field reads its words as its `aria-placeholder`. While the
  *  placeholder says only its plain words, the span stands out of the slot, so the field
- *  draws them itself. Its words follow the box owner's live reading, so they can move
- *  along its line with no input, as the words after a walk's pips do when a stop joins
- *  or leaves (panel/field-controller.ts, `turnLead`). It holds no control, so it
- *  declares itself a region whose words reflow (browser/AGENTS.md, "The page holds
- *  still under the user's aim"). */
+ *  draws them itself. It declares `data-lf-reflow="text"` while no `slot="start"` pips
+ *  stand beside it, so its words may rewrap inside it while controls elsewhere stay put;
+ *  while interactive walk pips occupy `slot="start"`, the enclosing `leaf-text` declares
+ *  `data-lf-reflow="controls"` instead. */
 export const BoxHint = Html.component({
   name: "BoxHint",
   props: HintProps,
@@ -676,10 +678,10 @@ export const BoxHint = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { rich, lead, words, entering, key, line } = h.props;
+    const { rich, reflow, lead, words, entering, key, line } = h.props;
     return h.span
       .class("lf-compose-placeholder")
-      .attr("data-lf-reflow", "text")
+      .attr("data-lf-reflow", reflow ? "text" : undefined)
       .attr("slot", rich ? "placeholder" : undefined)
       .children(
         rich

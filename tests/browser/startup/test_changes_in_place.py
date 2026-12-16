@@ -296,13 +296,22 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
     press = page.locator(".lf-fp-field .lf-compose-press")
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Close")
-    expect(press.locator("kbd")).to_have_text("esc")
+    pips = page.locator(".lf-fp-field .lf-stops")
+    # Comparison mode at rest offers clickable change pips and Next change [h] right away
+    # (the mode chip's ✕ closes the mode).
+    expect(pips).to_have_attribute("aria-label", "2 changes since v1")
+    expect(pips.locator(".lf-stop-press")).to_have_count(2)
+    expect(pips.locator(".lf-stop[data-lf-current]")).to_have_count(0)
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next change")
+    expect(press.locator("kbd")).to_have_text("h")
+    # Clicking the second pip jumps straight to Change 2 of 2 without focusing the editor.
+    pips.locator(".lf-stop-press").nth(1).click()
+    expect(pips).to_have_attribute("aria-label", "Change 2 of 2 since v1")
+    expect(panel_field(page)).not_to_be_focused()
     page.locator("body").focus()
     page.keyboard.press("h")
     # The change's place is a pip per change, plain since a change has no standing,
     # before the words that name the comparison.
-    pips = page.locator(".lf-fp-field .lf-stops")
     expect(pips).to_have_attribute("aria-label", "Change 1 of 2 since v1")
     expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).to_have_count(2)
     expect(panel_field(page)).to_have_attribute(

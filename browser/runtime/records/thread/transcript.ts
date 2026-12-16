@@ -1433,6 +1433,7 @@ export const ThreadMessage = Html.component({
                               })
                             : undefined,
                       PressedRest: () => undefined,
+                      PressedStop: () => undefined,
                       RequestedUndoStroke: () => undefined,
                       RequestedRemoveDrawing: () => undefined,
                     },

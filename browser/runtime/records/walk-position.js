@@ -22,7 +22,7 @@
    place before an open thread's Reply show.
 
    Every walk draws its stops as pips at the start of the panel's fields for as long as
-   it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and `turnLead`), in
+   it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and `replyTurn`), in
    place of its position's words, which name the pips for a listener: each stop marked
    by its standing where the walk's stops have one, as the thread walk's and On Me's do,
    and plain where they don't, as a comparison's changes, a search's matches and a
@@ -63,13 +63,16 @@ import {
   Atom,
   Component,
   Effect,
+  Html,
   ListNavigation,
   Mount,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
+import { selectableAttributes } from "../lib/controls.js";
+import { tooltip } from "../lib/tooltip.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized, counted } from "../lib/words.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 
@@ -94,15 +97,22 @@ import { renderedUnder } from "../lib/shadow-tree.js";
  *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
  *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
  *  whether it holds news the user hasn't read; and whether the agent works on it now. */
-
-
-
-
+export const StopMarkSchema = Schema.Struct({
+  mark: Schema.Literals(["user", "thread", "draft", "settled", "plain"]),
+  unread: Schema.Boolean,
+  working: Schema.Boolean,
+  label: Schema.optional(Schema.String),
+});
 
 /** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
- *  from 0), and the walk's words for a reader who can't see them (`label`). */
-
-
+ *  from 0, or -1 when standing before stepping), the walk's words for a reader who can't
+ *  see them (`label`), and whether clicking a pip jumps directly to its stop. */
+export const WalkStopsSchema = Schema.Struct({
+  stops: Schema.Array(StopMarkSchema),
+  at: Schema.Number,
+  label: Schema.String,
+  interactive: Schema.optional(Schema.Boolean),
+});
 
 
 
@@ -136,13 +146,17 @@ let walking                 = null;
 const SAID = "said";
 
 // "Thread 2 of 5"; for a walk over several kinds, which names its list in the
-// qualifier, "2 of 5 waiting on me".
+// qualifier, "2 of 5 waiting on me"; before stepping (`position <= 0`), "2 changes since v1".
 export function walkPositionLabel(
   noun               ,
   position        ,
   total        ,
   qualifier         = "",
 ) {
+  if (position <= 0)
+    return [noun ? counted(total, noun.toLowerCase()) : String(total), qualifier]
+      .filter(Boolean)
+      .join(" ");
   return [noun, `${position} of ${total}`, qualifier].filter(Boolean).join(" ");
 }
 
@@ -164,9 +178,144 @@ export function listWalkPosition   (
 }
 
 const PLAIN           = Object.freeze({ mark: "plain", unread: false, working: false });
+// The most stops the strip draws as a pip each: past it a stop's share of the strip's
+// 180px (floating-panel.css, `.lf-stops`) falls under 4px, too narrow to tell one from
+// the next.
+const PIPS_AT_MOST = 45;
+// The most stops drawn as clickable pip buttons in `slot="start"` before falling back
+// to the read-only track + count so narrow strips stay hit-testable.
+export const CLICKABLE_PIPS_AT_MOST = 15;
+
+// The track's fill: a band of colour per run of stops that share a mark, in the ink the
+// mark's pips take (floating-panel.css, `--lf-stop-ink-*`), each as wide as its stops'
+// share of the track, in the walk's order from the line's start (floating-panel.css
+// turns it for a right-to-left page).
+const trackFill = (stops                    ) => {
+  const bands           = [];
+  let from = 0;
+  stops.forEach((stop, index) => {
+    if (stops[index + 1]?.mark === stop.mark) return;
+    const pct = (at        ) => `${((at / stops.length) * 100).toFixed(3)}%`;
+    bands.push(`var(--lf-stop-ink-${stop.mark}) ${pct(from)} ${pct(index + 1)}`);
+    from = index + 1;
+  });
+  return `linear-gradient(to right, ${bands.join(", ")})`;
+};
+
+const stopBar =      (h             , stop          , current         ) =>
+  h.span
+    .class("lf-stop")
+    .attr("data-lf-stop", stop.mark)
+    .attr("data-lf-current", current ? "" : undefined)
+    .attr("data-lf-working", stop.working ? "" : undefined)
+    .children(
+      stop.unread
+        ? h.span
+            .class("lf-unread-dot")
+            .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
+        : null,
+    );
+
+/** A walk's stops as pips (`WalkStops`), drawn in `slot="start"` ahead of the field's
+ *  placeholder words, each marked for the theme to colour (floating-panel.css), the one
+ *  the user is at among them, with news's one dot on a stop holding unread news. The pips
+ *  stand in for the walk's position in words, so a reader who can't see them hears those
+ *  words as the strip's name. When `interactive` and `onPress` are supplied and the walk
+ *  has at most `CLICKABLE_PIPS_AT_MOST` stops, each pip sits inside a transparent button
+ *  wrapper with Leaf's tooltip so clicking jumps straight to that stop without focusing
+ *  the editor. A walk of more stops than the strip can draw a pip each for (`PIPS_AT_MOST`,
+ *  or `CLICKABLE_PIPS_AT_MOST` when interactive) draws a track instead, coloured by its
+ *  stops' marks, with the stop the user is at on it and the place in figures after it,
+ *  "37 of 240", since a step moves that stop by less than a pixel. It keeps in view where
+ *  the stops of each standing lie across the whole walk, which a window of the pips around
+ *  the user's place would hide past its ends, and shows a long walk the way a short one
+ *  shows, where words past some count would show a walk two ways. */
+export const StopPips =      (
+  h             ,
+  { stops, at, label, interactive }           ,
+  onPress                         ,
+) => {
+  const clickable = Boolean(
+    interactive && onPress && stops.length <= CLICKABLE_PIPS_AT_MOST,
+  );
+  const limit = interactive ? CLICKABLE_PIPS_AT_MOST : PIPS_AT_MOST;
+  if (!clickable && stops.length > limit) {
+    const here = at >= 0 ? stops[at] : null;
+    return h.span
+      .key("pips")
+      .class("lf-stops")
+      .attr("slot", "start")
+      .attr("role", "img")
+      .attr("aria-label", label)
+      .attr("data-lf-track", "")
+      .children([
+        h.span
+          .class("lf-stops-track")
+          .attr("style", `--lf-track-fill: ${trackFill(stops)}`)
+          .children(
+            here
+              ? h.span
+                  .class("lf-stop")
+                  .attr("data-lf-stop", here.mark)
+                  .attr("data-lf-current", "")
+                  .attr(
+                    "style",
+                    `--lf-stop-at: ${((at + 0.5) / stops.length).toFixed(4)}`,
+                  )
+              : null,
+          ),
+        h.span
+          .class("lf-stops-place")
+          .children(
+            at >= 0 ? walkPositionLabel(null, at + 1, stops.length) : `${stops.length}`,
+          ),
+      ]);
+  }
+  if (clickable && onPress) {
+    return h.span
+      .key("pips")
+      .class("lf-stops")
+      .attr("slot", "start")
+      .attr("data-lf-interactive", "")
+      .attr("role", "group")
+      .attr("aria-label", label)
+      .attr("style", `--lf-stops: ${stops.length}`)
+      .children(
+        stops.map((stop, index) => {
+          const title = stop.label
+            ? `${index + 1} of ${stops.length} · ${stop.label}`
+            : `${index + 1} of ${stops.length}`;
+          return tooltip(
+            h,
+            h.button
+              .attrs(selectableAttributes("button", "lf-stop-press", "inline"))
+              .attr("type", "button")
+              .attr("data-lf-pip", "")
+              .attr("tabindex", "-1")
+              .attr("aria-label", title)
+              .attr("aria-current", index === at ? "true" : undefined)
+              .on("mousedown", () => undefined, { preventDefault: "always" })
+              .on("click", onPress(index))
+              .children(stopBar(h, stop, index === at)),
+            { key: `pip:${index}`, name: title },
+          );
+        }),
+      );
+  }
+  return h.span
+    .key("pips")
+    .class("lf-stops")
+    .attr("slot", "start")
+    .attr("role", "img")
+    .attr("aria-label", label)
+    .attr("style", `--lf-stops: ${stops.length}`)
+    .children(stops.map((stop, index) => stopBar(h, stop, index === at)));
+};
+
 /** The walk's stops as pips, each marked by its standing where the walk's stops have
  *  one, else plain (header). */
 export const walkStops = (walk
+
 
 
 
@@ -176,6 +325,7 @@ export const walkStops = (walk
     stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
     at: walk.position - 1,
     label: walk.text,
+    ...(walk.jump ? { interactive: true } : {}),
   });
 
 export function walkPosition() {
@@ -200,6 +350,7 @@ export function walkPosition() {
     marks: position.marks ?? null,
     about: walking.about,
     press: walking.press,
+    jump: walking.jump,
     stance: walking.stance,
   };
 }
@@ -251,7 +402,7 @@ export function beginWalk(
   key        ,
   noun               ,
   read                           ,
-  { list = null, about = null, press = null }            = {},
+  { list = null, about = null, press = null, jump = null }            = {},
 ) {
   const position = read();
   if (!position) {
@@ -265,6 +416,7 @@ export function beginWalk(
       read,
       about,
       press,
+      jump,
       stance: keyReading(readAtom)?.reading.stance?.exit.command ?? null,
       target: position.target,
     },
@@ -351,6 +503,7 @@ export const WalkStop = Mount.make(
         read: reading,
         about: null,
         press: null,
+        jump: null,
         stance: null,
         target: node,
       };

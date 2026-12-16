@@ -683,7 +683,8 @@
      (records/comment-field.js, `enters`), or the press the field's end offers in its place,
      such as a Resolve's Next thread, keeps that face whatever ink the words before it
      wear, in Leaf's italic whatever voice theirs is. */
-  .lf-fp-field :is(.lf-compose-placeholder-enters, .lf-compose-press-word) {
+  .lf-fp-field
+    :is(.lf-compose-placeholder-enters, [data-lf-hint] .lf-compose-press-word) {
     color: var(--lf-quiet);
     font-style: italic;
   }
@@ -778,9 +779,41 @@
     --lf-stop-ink-plain: var(--lf-muted);
     display: inline-flex;
     align-items: center;
+    align-self: center;
     gap: calc(var(--lf-stop-pitch) * 0.45);
-    margin-inline-end: 0.5em;
-    vertical-align: middle;
+    padding-inline-end: 0.45em;
+    margin-inline-end: 0.55em;
+    border-inline-end: 1px solid color-mix(in srgb, var(--lf-ink) 12%, transparent);
+  }
+  /* Read-only strips (widget walks and long-walk tracks) pass clicks straight through
+     to the comment editor beneath them. */
+  .lf-fp-field .lf-stops:not([data-lf-interactive]) {
+    pointer-events: none;
+  }
+  /* Interactive walk pips absorb the inter-pip gap as horizontal padding on each
+     `.lf-stop-press` button wrapper (opting out of the per-button aim floor like
+     `lf-deck-pip`) so there are no dead clicks between pips while the strip keeps its
+     compact pitch on narrow screens. */
+  .lf-fp-field .lf-stops[data-lf-interactive] {
+    gap: 0;
+    padding-inline-end: 0.35em;
+  }
+  .lf-fp-field .lf-stop-press {
+    --lf-aim-floor: 0px;
+    display: inline-flex;
+    align-items: center;
+    block-size: 1lh;
+    padding-inline: calc(var(--lf-stop-pitch) * 0.225);
+    flex: none;
+  }
+  .lf-fp-field .lf-stop-press:first-child {
+    padding-inline-start: 0;
+  }
+  @media (hover: hover) {
+    .lf-fp-field .lf-stop-press:hover > .lf-stop {
+      opacity: 0.9;
+      transform: scaleY(1.2);
+    }
   }
   .lf-fp-field .lf-stop {
     position: relative;
@@ -835,7 +868,7 @@
     )::before {
     box-shadow: inset 0 0 0 2px var(--lf-stop-ink);
   }
-  /* A walk of more stops than the strip draws a pip each for (panel-helpers.ts,
+  /* A walk of more stops than the strip draws a pip each for (walk-position.ts,
      `StopPips`) draws one track, faded as the pips the user isn't at are and coloured
      by its stops' marks, with the stop the user is at on it at full strength and the
      place in figures after it. Track and figures together take about the room the

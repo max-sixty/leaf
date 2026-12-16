@@ -438,11 +438,14 @@ function legendPainter(root             , pageShifted               ) {
   };
 }
 
-// What the legend's own observers say moved the page, so everything over it follows
-// (panel/page-geometry.js, `pageShifted`).
-class LegendShifts extends Context.Service                             ()(
-  "leaf/LegendShifts",
-) {}
+// What the standing legend tells the rest of the page: that its own observers saw the
+// page move, so everything over it follows (`shifted`, panel/page-geometry.js,
+// `pageShifted`), and that the mode came or went, so the aim reads what the pointer is
+// over (`aim`, composing/aim.js, `refreshAim`).
+class LegendShifts extends Context.Service
+
+
+ ()("leaf/LegendShifts") {}
 
 // What moves the legend and what scrolls its tags, which the page's geometry says
 // (panel/page-geometry.js, `queueLegend`, `legendScrolled`) and the standing legend
@@ -453,19 +456,25 @@ export const queueLegend = () => invalidate(legendMoved);
 export const legendScrolled = () => invalidate(legendScrollEnded);
 
 // The legend paints in the box it stands on, from the first draw, and follows what moves
-// it until the box goes with the mode.
+// it until the box goes with the mode. The aim reads what the pointer is over as the
+// legend comes and as it goes, once the draw that brings or takes it has committed, so
+// the name it shows is read from the page that draw left, not from a view the same act
+// is putting away, as a menu row that turns the mode on is.
 const PaintLegend = Mount.make("Design.legend", {}, (root             ) =>
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const painter = legendPainter(root, yield* LegendShifts);
+    const { shifted, aim } = yield* LegendShifts;
+    const painter = legendPainter(root, shifted);
     const stop = [
       registry.subscribe(legendMoved, () => painter.queue()),
       registry.subscribe(legendScrollEnded, () => painter.scrolled()),
     ];
+    aim();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         for (const end of stop) end();
         painter.destroy();
+        aim();
       }),
     );
     return Component.noop;
@@ -562,7 +571,6 @@ export function createDesignMode({
     else leavePageMode("design");
     designMode.set(on);
     kept.set(on);
-    refreshAim(); // the box and name follow the mode, not only the pointer
     repaint();
   }
 
@@ -600,7 +608,7 @@ export function createDesignMode({
     // restore after a reload, changes nothing the user asked for here, so it says nothing.
     // The words say what the mode does, and the reading the keys that leave it.
     layer: Layer.merge(
-      Layer.succeed(LegendShifts, pageShifted),
+      Layer.succeed(LegendShifts, { shifted: pageShifted, aim: refreshAim }),
       SetDesignMode.toLayer(
         Effect.gen(function* () {
           const notifications = yield* Notifications;

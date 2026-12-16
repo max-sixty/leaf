@@ -344,10 +344,10 @@ _DELIVERED_EVENT = {
                 },
             ),
             "discussed": described(
-                "On the user's words owed an answer in a thread about a page "
-                "decision, the open decisions the thread is about, which left On Me "
-                "when they wrote and return there once the agent answers, unless an "
-                "open to-do names them in `gates` "
+                "On the user's words owed an answer in a thread, the widget "
+                "decisions the thread's unanswered turn holds off On Me: those it is "
+                "about and those its own widgets ask. Each returns to On Me once the "
+                "agent answers unless an open to-do names it in `gates` "
                 "(`obligations.discussed_in_thread`). Each is the obligation's `id` "
                 "and the `text` that asked it.",
                 {
@@ -666,7 +666,6 @@ def batch_data(
             work.durable.all_obligations["all"],
             work.durable.threads,
             work.durable.within,
-            work.durable.log.owed,
         )
         if speaking
         else None

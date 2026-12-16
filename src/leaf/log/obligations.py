@@ -684,39 +684,36 @@ def waiting_in_thread(
 
 
 def discussed_in_thread(
-    records: list[dict], threads: dict, within: dict, owed_todos: Sequence[dict]
+    records: list[dict], threads: dict, within: dict
 ) -> Callable[[str], list[dict]]:
     """The widget decisions a thread's unanswered turn holds off On Me, as a function
     of the thread: the page decisions it is about (`thread_topics`,
     `anchors_with_agent`) and those its own widgets ask
-    (`thread_obligation_readings`). The agent's answer returns each to On Me unless an
-    open to-do names it in `gates` (`apply_todo_gates`), so one an open to-do already
-    names is left out. Each is its `id` and the words that asked it."""
-    gated = {target for todo in owed_todos for target in (todo.get("gates") or ())}
-    held = [
-        record
-        for record in records
-        if record["source"]["kind"] == "widget"
-        and record["next_actor"] == "agent"
-        and record["id"] not in gated
-    ]
+    (`thread_obligation_readings`), each while it waits on the agent. The agent's
+    answer returns each to On Me unless an open to-do names it in `gates`
+    (`apply_todo_gates`). Each is its `id` and the words that asked it."""
+    widgets = [record for record in records if record["source"]["kind"] == "widget"]
     about = discussed_by(
-        [record for record in held if record["thread"] is None], within
+        [record for record in widgets if record["thread"] is None], within
     )
     asked: dict[str, list[dict]] = {}
-    for record in held:
+    for record in widgets:
         if record["thread"] is not None:
             asked.setdefault(record["thread"], []).append(record)
 
     def discussed(thread: str) -> list[dict]:
         anchor = threads[thread]["anchor"] if thread in threads else None
-        messages = (
-            {m["id"]: m for m in threads[thread]["msgs"]} if asked.get(thread) else {}
-        )
+        own = [
+            record
+            for record in asked.get(thread, ())
+            if record["next_actor"] == "agent"
+        ]
+        messages = {m["id"]: m for m in threads[thread]["msgs"]} if own else {}
         return [
             *(
                 {"id": record["id"], "text": record["prompt"]["text"]}
                 for record in (about(anchor) if anchor and "section" in anchor else ())
+                if record["next_actor"] == "agent"
             ),
             *(
                 {
@@ -724,7 +721,7 @@ def discussed_in_thread(
                     "text": record["prompt"]["text"]
                     or messages[record["message"]]["text"],
                 }
-                for record in asked.get(thread, ())
+                for record in own
             ),
         ]
 

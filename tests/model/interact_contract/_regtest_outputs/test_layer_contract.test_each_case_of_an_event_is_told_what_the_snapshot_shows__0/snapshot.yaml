@@ -122,11 +122,12 @@
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
-#              they left On Me when the user wrote and return there when you answer.
-#              Where your answer is a `--todo` that one of them waits on, such as what
-#              the user asked to see before deciding or carrying out an answer they
-#              gave in words, add `--gates <id>` for it: the decision then stays off
-#              On Me until the to-do ends. Leave out one the user can decide now.
+#              they left On Me when the user wrote and return there once you answer,
+#              unless an open to-do names them in `gates`. Where your answer is a
+#              `--todo` that one of them waits on, such as what the user asked to see
+#              before deciding or carrying out an answer they gave in words, add
+#              `--gates <id>` for it: the decision then stays off On Me until the
+#              to-do ends. Leave out one the user can decide now.
 #      clause 10, applies:
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
@@ -371,11 +372,12 @@ comment on a decision:
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
-        they left On Me when the user wrote and return there when you answer. Where
-        your answer is a `--todo` that one of them waits on, such as what the user
-        asked to see before deciding or carrying out an answer they gave in words,
-        add `--gates <id>` for it: the decision then stays off On Me until the to-do
-        ends. Leave out one the user can decide now.
+        they left On Me when the user wrote and return there once you answer, unless
+        an open to-do names them in `gates`. Where your answer is a `--todo` that
+        one of them waits on, such as what the user asked to see before deciding
+        or carrying out an answer they gave in words, add `--gates <id>` for it:
+        the decision then stays off On Me until the to-do ends. Leave out one the
+        user can decide now.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own

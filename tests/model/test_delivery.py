@@ -1341,15 +1341,15 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
 def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
     """The user's comment on a decision takes it off On Me until the agent answers,
     and an answer's `--todo` returns it unless `--gates` names it. So the comment's
-    delivery carries the decision in `discussed`, with the clause that says so, while
-    one elsewhere and one an open to-do already gates stay out."""
+    delivery carries in `discussed` each decision it is about, with the clause that
+    says so: one option's decision alone, both of a group's from its heading, and
+    none from elsewhere."""
     source = PAGE.replace(
         "</section>",
         '</section><lf-group id="ship-ask"><h2 id="ship-ask-h">Ship on Friday?</h2>'
         '<lf-options id="permit"><lf-option id="publish">Publish</lf-option>'
-        '<lf-option id="hold">Keep it private</lf-option></lf-options></lf-group>'
-        '<lf-group id="name-ask"><h2 id="name-ask-h">Rename the export?</h2>'
-        '<lf-options id="rename"><lf-option id="keep">Keep it</lf-option>'
+        '<lf-option id="hold">Keep it private</lf-option></lf-options>'
+        '<lf-options id="rename"><lf-option id="keep">Keep the name</lf-option>'
         '<lf-option id="change">Rename it</lf-option></lf-options></lf-group>'
         '<p id="aside">An aside.</p>',
     )
@@ -1371,24 +1371,17 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
         [event] = batch["events"]
         return batch, event
 
-    batch, event = delivered("ship-ask")
+    batch, event = delivered("publish")
     assert event["discussed"] == [{"id": "widget:permit", "text": "Ship on Friday?"}]
     assert any(
         "`discussed`" in batch["handling"][clause] for clause in event["handling"]
     )
+    heading = delivered("ship-ask-h")[1]["discussed"]
+    assert [decision["id"] for decision in heading] == [
+        "widget:permit",
+        "widget:rename",
+    ]
     assert "discussed" not in delivered("aside")[1]
-    append_command(
-        page_dir,
-        {
-            "kind": "todo",
-            "author": "agent",
-            "agent": "Claude",
-            "subject": {"kind": "page"},
-            "title": "Rename study",
-            "gates": ["widget:rename"],
-        },
-    )
-    assert "discussed" not in delivered("name-ask")[1]
 
 
 def test_a_message_on_a_playground_carries_the_settings_it_showed(

@@ -49,10 +49,9 @@ import {
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { Presence } from "/runtime/state/presence.js";
-import { tabValue } from "/runtime/state/storage.js";
+import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState } from "../served.mjs";
 import "./boot.mjs";
-import { preference } from "/runtime/state/storage.js";
 import {
   documentStage,
   applicationRegionsPresented,
@@ -296,13 +295,10 @@ test("presentDocument claims every presenter at once and each paints once the sc
 });
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
-  const originalChrome = window.lfChrome;
-  window.lfChrome = {
-    rest: "row",
-    setRest(next) {
-      this.rest = next;
-    },
-  };
+  const priorLayout = document.documentElement.getAttribute("data-lf-layout");
+  document.documentElement.setAttribute("data-lf-layout", "column");
+  localStorage.removeItem("lf-chrome-rest");
+  window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
   const liveCount = createStateAtom("initial-row-value");
   registerPageControl({
     key: "test:dynamic-atom-row",
@@ -352,7 +348,11 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   t.after(() => {
     panel.host.remove();
     container.remove();
-    window.lfChrome = originalChrome;
+    if (priorLayout === null)
+      document.documentElement.removeAttribute("data-lf-layout");
+    else document.documentElement.setAttribute("data-lf-layout", priorLayout);
+    localStorage.removeItem("lf-chrome-rest");
+    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
   });
 
   panel.mount(container);
@@ -485,6 +485,29 @@ test("a write shows at once to a reader in the same batch", (t) => {
     assert.equal(readAtom(choice), "summary");
   });
   assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
+});
+
+test("chromeRest defaults to row only for column-only layouts and mark otherwise", (t) => {
+  const priorLayout = document.documentElement.getAttribute("data-lf-layout");
+  t.after(() => {
+    if (priorLayout === null)
+      document.documentElement.removeAttribute("data-lf-layout");
+    else document.documentElement.setAttribute("data-lf-layout", priorLayout);
+    localStorage.removeItem("lf-chrome-rest");
+    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+  });
+  const readDefault = (layout) => {
+    localStorage.removeItem("lf-chrome-rest");
+    if (layout === null) document.documentElement.removeAttribute("data-lf-layout");
+    else document.documentElement.setAttribute("data-lf-layout", layout);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+    return readAtom(chromeRest);
+  };
+  assert.equal(readDefault("column"), "row");
+  assert.equal(readDefault("workspace"), "mark");
+  assert.equal(readDefault("column workspace"), "mark");
+  assert.equal(readDefault("workspace column"), "mark");
+  assert.equal(readDefault(null), "mark");
 });
 
 test("background service layers use MixedScheduler('async') while mountRoot keeps MixedScheduler('sync')", async (t) => {

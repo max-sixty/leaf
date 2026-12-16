@@ -1319,12 +1319,20 @@ LIFETIMES = {
 
 
 def serve_flags(*lifetimes: str):
-    """The statements a serve takes: `--lifetime`, among `lifetimes`, and `--host`.
-    `server start` hands both to the `server _serve` it spawns
-    (`hosting._starting_server`), so one spelling keeps the pair from drifting. The values are the `lifetime` a started
-    server prints (`hosting.server_reading`)."""
+    """The statements a serve takes: `--lifetime`, among `lifetimes`, `--host`,
+    and `--port`. `server start` hands them to the `server _serve` it spawns
+    (`hosting._starting_server`), so one spelling keeps them from drifting.
+    The values are the `lifetime` a started server prints
+    (`hosting.server_reading`)."""
 
     def decorate(command):
+        command = click.option(
+            "--port",
+            type=click.IntRange(1, 65535),
+            metavar="PORT",
+            help="listen on PORT instead of an OS-assigned port; recorded in "
+            "service.json",
+        )(command)
         command = click.option(
             "--host",
             metavar="NAME",
@@ -1349,20 +1357,26 @@ def serve_flags(*lifetimes: str):
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
-def start(page_dir: Path, host: str | None, lifetime: str, alongside: bool) -> dict:
+def start(
+    page_dir: Path,
+    host: str | None,
+    port: int | None,
+    lifetime: str,
+    alongside: bool,
+) -> dict:
     """Start a page's server and print its URL.
 
     Returns once the server and this harness's watcher are ready; the server
     itself keeps running in a session of its own. `leaf server stop` takes one
     down, and a session server goes down with the session that claimed it
     besides. A page already served reconnects delivery and prints that server's
-    URL, restarting it in place where another Leaf started it or `--host` or
-    `--lifetime persistent` changes how it serves. A persistent server claims
-    no page and prepares no agent delivery. Refuses a session claim while this
-    session already holds another page unless `--alongside` is passed. Beside
-    the URL it prints the server's lifetime and the Leaf serving it; a session
-    server also activates saved source and prints `on_user`, `on_agent`, and
-    `source_error`.
+    URL, restarting it in place where another Leaf started it or `--host`,
+    `--port`, or `--lifetime persistent` changes how it serves. A persistent
+    server claims no page and prepares no agent delivery. Refuses a session claim
+    while this session already holds another page unless `--alongside` is passed.
+    Beside the URL it prints the server's lifetime and the Leaf serving it; a
+    session server also activates saved source and prints `on_user`, `on_agent`,
+    and `source_error`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1372,7 +1386,9 @@ def start(page_dir: Path, host: str | None, lifetime: str, alongside: bool) -> d
     harness = session_harness()
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
-    started = start_page(page_dir, host, lifetime == "persistent", alongside=alongside)
+    started = start_page(
+        page_dir, host, lifetime == "persistent", port=port, alongside=alongside
+    )
     result = started_server(page_dir, started.url, harness=harness)
     if harness is not None and lifetime != "persistent":
         result |= handoff_page(page_dir)
@@ -1383,13 +1399,14 @@ def start(page_dir: Path, host: str | None, lifetime: str, alongside: bool) -> d
 # Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
-def run(page_dir: Path, host: str | None, lifetime: str) -> None:
+def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> None:
     """Serve a page in the foreground, printing its URL and running until stopped.
 
     Run this in a terminal of your own to hold a page up where you can watch it.
     Browser harnesses use `--lifetime temporary`; a user page in an agent session
-    uses `server start`. A page already served with matching flags prints that server's
-    URL and exits; differing `--host` or `--lifetime persistent` replaces it.
+    uses `server start`. A page already served with matching flags prints that
+    server's URL and exits; differing `--host`, `--port`, or
+    `--lifetime persistent` replaces it.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1405,12 +1422,13 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":
-        cmd_serve_temporary(page_dir, host, write=write)
+        cmd_serve_temporary(page_dir, host, port=port, write=write)
         return
     cmd_serve(
         page_dir,
         host,
         lifetime == "persistent",
+        port=port,
         harness=harness,
         acquire=True,
         write=write,
@@ -1429,6 +1447,7 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
 def _serve(
     page_dir: Path,
     host: str | None,
+    port: int | None,
     lifetime: str,
     revive: bool,
     acquire: bool,
@@ -1452,6 +1471,7 @@ def _serve(
             host,
             lifetime == "persistent",
             revive,
+            port=port,
             harness=harness_from_argument(harness),
             handshake=answer,
             acquire=acquire,

@@ -102,7 +102,7 @@ Usage: leaf server start [OPTIONS] PAGE
   itself keeps running in a session of its own. `leaf server stop` takes one
   down, and a session server goes down with the session that claimed it besides.
   A page already served reconnects delivery and prints that server's URL,
-  restarting it in place where another Leaf started it or `--host` or
+  restarting it in place where another Leaf started it or `--host`, `--port`, or
   `--lifetime persistent` changes how it serves. A persistent server claims no
   page and prepares no agent delivery. Refuses a session claim while this
   session already holds another page unless `--alongside` is passed. Beside the
@@ -123,6 +123,8 @@ Options:
                                   recorded in service.json. A page with no
                                   service.json takes NAME from `host` in
                                   ~/.config/leaf/config.toml where that is set
+  --port PORT                     listen on PORT instead of an OS-assigned port;
+                                  recorded in service.json  [1<=x<=65535]
   --alongside                     claim PAGE while this session holds other
                                   pages
   --help                          Show this message and exit.

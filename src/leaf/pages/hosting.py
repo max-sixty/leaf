@@ -204,6 +204,8 @@ class LeafHTTPServer:
             # A page speaks HTTP. Left on, an upgrade would arrive as a scope the
             # page's own gate never sees, ahead of the key and the page's routes.
             ws="none",
+            # `http_security.apply_loopback_proxy_headers` owns loopback proxy headers.
+            proxy_headers=False,
         )
         config.load()
         config.get_loop_factory()
@@ -399,6 +401,7 @@ def cmd_serve_temporary(
     page_dir: Path,
     host: str | None = None,
     *,
+    port: int | None = None,
     write: Callable[[dict], object] = write_json_line,
 ) -> None:
     """Run the process-owned page server used by browser automation, which binds
@@ -411,7 +414,10 @@ def cmd_serve_temporary(
     if host:
         raise Refused("a temporary server is loopback-only; omit --host")
     exited = caller_exited()
-    server = TemporaryPageServer(page_dir)
+    try:
+        server = TemporaryPageServer(page_dir, port=port or 0)
+    except OSError as error:
+        raise Refused(f"can't serve {page_dir}: {error}") from error
     write(with_held({"url": server.url, "lifetime": "temporary"}))
 
     def stop_with_caller() -> None:
@@ -492,21 +498,23 @@ def _serve_claim(
 
 
 def _reuse_differs(
-    existing: RunningService, host: str | None, persistent: bool
+    existing: RunningService,
+    host: str | None,
+    persistent: bool,
+    *,
+    port: int | None,
 ) -> bool:
-    """Whether serve flags (`--host`, `--lifetime persistent`) ask to replace a
-    running server rather than reuse it."""
+    """Whether serve flags (`--host`, `--port`, `--lifetime persistent`) ask to
+    replace a running server rather than reuse it."""
     return bool(
         (host and urlsplit(existing["url"]).hostname != host.lower())
+        or (port is not None and existing["port"] != port)
         or (persistent and existing["lifetime"] != "persistent")
     )
 
 
 def _preflight_replace(
-    page_dir: Path,
-    host: str | None,
-    persistent: bool,
-    harness: Harness | None,
+    page_dir: Path, host: str | None, persistent: bool, harness: Harness | None
 ) -> None:
     """Validate flags, servability, and hold ownership before stopping a running
     server to replace it, so any refusal leaves the existing server untouched."""
@@ -517,7 +525,13 @@ def _preflight_replace(
         refuse_held(page_dir, harness)
 
 
-def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | None:
+def _reuse_server(
+    page_dir: Path,
+    host: str | None,
+    persistent: bool,
+    *,
+    port: int | None = None,
+) -> str | None:
     """Read a compatible running server's URL, or say a fresh bind is needed.
 
     A server another Leaf started keeps serving a page this Leaf cannot write, so the
@@ -529,7 +543,7 @@ def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | N
     if not existing:
         return None
     layer_metadata(page_dir)
-    if _reuse_differs(existing, host, persistent):
+    if _reuse_differs(existing, host, persistent, port=port):
         return None
     return existing["url"]
 
@@ -795,6 +809,7 @@ def cmd_serve(
     persistent: bool = False,
     revive: bool = False,
     *,
+    port: int | None = None,
     harness: Harness | None,
     handshake: Handshake | None = None,
     acquire: bool = False,
@@ -833,7 +848,9 @@ def cmd_serve(
         if handshake is None:
             held.enter_context(serving_locked(page_dir))
             existing = running_server(page_dir) if acquire else None
-            if existing is not None and _reuse_differs(existing, host, persistent):
+            if existing is not None and _reuse_differs(
+                existing, host, persistent, port=port
+            ):
                 _preflight_replace(page_dir, host, persistent, harness)
                 _stop(page_dir)
         with page_locked(page_dir):
@@ -846,12 +863,12 @@ def cmd_serve(
                         page_dir, page, service, persistent, revive, harness
                     )
                 )
-            url = _reuse_server(page_dir, host, persistent)
+            url = _reuse_server(page_dir, host, persistent, port=port)
             if url is None:
                 if not claimed:
                     # A serve that takes no claim starts a server for no session.
                     refuse_held(page_dir, harness)
-                access = page_access(page_dir, host)
+                access = page_access(page_dir, host, port)
                 token = host_key()
                 endpoint = page_endpoint(page_dir, token)
                 lease = _take_server_lease(page_dir)
@@ -972,6 +989,7 @@ def _starting_server(
     persistent: bool = False,
     revive: bool = False,
     *,
+    port: int | None = None,
     harness: Harness | None,
     acquire: bool = False,
     claim: dict | None = None,
@@ -989,6 +1007,7 @@ def _starting_server(
                 "_serve",
                 str(page_dir),
                 *(["--host", host] if host else []),
+                *(["--port", str(port)] if port is not None else []),
                 "--lifetime",
                 "persistent" if persistent else "session",
                 *(["--revive"] if revive else []),
@@ -1073,28 +1092,33 @@ def claim_and_start(
 
 
 def start_page(
-    page_dir: Path, host: str | None, persistent: bool, *, alongside: bool = False
+    page_dir: Path,
+    host: str | None,
+    persistent: bool,
+    *,
+    port: int | None = None,
+    alongside: bool = False,
 ) -> PageStart:
     """`leaf server start`: take and serve the page (`claim_and_start`) with this
     Leaf, restarting in place when another Leaf started the running server
-    (`layer.other_serving_leaf`) or when `--host` or `--lifetime persistent` asks
-    to change how it serves (`_reuse_differs`).
+    (`layer.other_serving_leaf`) or when `--host`, `--port`, or
+    `--lifetime persistent` asks to change how it serves (`_reuse_differs`).
 
     A server keeps the Leaf it started under, and markup and layout contracts move
     between commits with no protocol change, so the agent asking to serve a page
     must get the Leaf whose `page check` it read, not one an older session or a
     deleted checkout left running.
 
-    Whether this Leaf can serve the page (and whether `--host` is valid and
-    `--lifetime persistent` isn't targeting another live session's page) is decided
-    first, before claiming or stopping, so a refusal leaves the page with its owner
-    and the running server untouched. The decision and the start or restart that
-    follows hold the page's serving lock (`leases.serving_locked`). The restart is
-    `page init`'s (`restarting_server`), preserving the port; one that can't start
-    again leaves the service enabled and down, for a revival to bring back. A
-    server follows an update in place to its copy
-    (`server_lifetime.stop_when_service_ends`), and the session's hooks move one
-    another Leaf started (`reconnect`); a watch reviving a page restarts
+    Whether this Leaf can serve the page (and whether `--host`/`--port` are valid
+    and `--lifetime persistent` isn't targeting another live session's page) is
+    decided first, before claiming or stopping, so a refusal leaves the page with
+    its owner and the running server untouched. The decision and the start or
+    restart that follows hold the page's serving lock (`leases.serving_locked`).
+    The restart is `page init`'s (`restarting_server`), preserving the port unless
+    `--port` changes it; one that can't start again leaves the service enabled and
+    down, for a revival to bring back. A server follows an update in place to its
+    copy (`server_lifetime.stop_when_service_ends`), and the session's hooks move
+    one another Leaf started (`reconnect`); a watch reviving a page restarts
     nothing."""
     harness = session_harness()
     claim = None
@@ -1108,7 +1132,7 @@ def start_page(
         existing = running_server(page_dir)
         if existing is not None and (
             other_serving_leaf(page_dir) is not None
-            or _reuse_differs(existing, host, persistent)
+            or _reuse_differs(existing, host, persistent, port=port)
         ):
             _preflight_replace(page_dir, host, persistent, harness)
             if claim is not None:
@@ -1118,13 +1142,20 @@ def start_page(
                 page_dir,
                 harness,
                 host=host,
+                port=port,
                 persistent=persistent or harness is None,
             ) as restarted:
                 pass
             if restarted:
                 return restarted[0]
         with _starting_server(
-            page_dir, host, persistent, harness=harness, acquire=True, claim=claim
+            page_dir,
+            host,
+            persistent,
+            port=port,
+            harness=harness,
+            acquire=True,
+            claim=claim,
         ) as started:
             pass
         return started
@@ -1218,6 +1249,7 @@ def restarting_server(
     harness: Harness | None,
     *,
     host: str | None = None,
+    port: int | None = None,
     persistent: bool = False,
 ):
     """Hold a page's service down for the block, and start it again after, for the
@@ -1293,6 +1325,7 @@ def restarting_server(
         with _starting_server(
             page_dir,
             host=host,
+            port=port,
             persistent=effective_persistent,
             revive=True,
             harness=harness,

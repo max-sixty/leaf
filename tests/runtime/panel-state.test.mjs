@@ -503,6 +503,20 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     store.dispatch({ _tag: "Back" });
     assert.deepEqual(trail(), ["threads"]);
     assert.equal(runtime.registry.get(reading).drawn, going);
+
+    // A route carrying what its view shows keeps its own, as Errors does its errors.
+    store.dispatch({
+      _tag: "Open",
+      route: { view: "errors", errors: [{ id: 1 }, { id: 2 }] },
+    });
+    store.dispatch({ _tag: "ReplaceErrors", id: 1 });
+    assert.deepEqual(
+      store
+        .peek()
+        .trail.at(-1)
+        .errors.map(({ id }) => id),
+      [2],
+    );
   } finally {
     stop();
     runtime.registry.reset();

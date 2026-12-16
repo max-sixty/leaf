@@ -1463,23 +1463,25 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
     assert proxies.evaluate("node => node.lfAnchor") == {"section": "unlinked"}
-    bar = page.locator(".lf-fab-bar")
+    # Each press moves focus to an element beside which the empty box may rest where
+    # the margin has room, as it does beside the slider at this width; a raised bar is
+    # one that is not resting.
+    raised = page.locator(".lf-fab-bar:not([data-lf-rest])")
     field = page.locator(".lf-fab-input")
 
     with subtests.test(picture="linked"):
         page.locator("#linked").click()
         expect(page).to_have_url(re.compile(r"#after$"))
-        # The link hands focus to its destination paragraph, beside which the empty
-        # box may rest where the margin has room; the press opens no bar.
-        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
+        # The link hands focus to its destination paragraph; the press opens no bar.
+        expect(raised).to_be_hidden()
 
     with subtests.test(picture="button icon"):
         page.locator("#button-picture").click()
-        expect(bar).to_be_hidden()
+        expect(raised).to_be_hidden()
 
     with subtests.test(picture="in an ARIA widget"):
         page.locator("#gain-picture").click()
-        expect(bar).to_be_hidden()
+        expect(raised).to_be_hidden()
 
     with subtests.test(picture="in an anchor without a destination"):
         page.locator("#unlinked").click()

@@ -3511,9 +3511,7 @@ export const Diff = Html.component({
             return {
               path: entry.path,
               drawn:
-                unit === "file"
-                  ? !$.props.singleFile || entry.path === derived.active
-                  : entry.open && entry.current,
+                !entry.filtered && (unit === "file" || (entry.open && entry.current)),
               first: found[0] ?? null,
               last: found.at(-1) ?? null,
             };

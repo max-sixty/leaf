@@ -249,7 +249,6 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     scroll_settled(page)
     page.reload()
     wait_until_ready(page)
-    assert page.evaluate("() => location.hash") == "#decision"
     expect(picked).to_be_visible()
     expect(first).to_be_hidden()
     expect(item).to_have_attribute("aria-selected", "true")

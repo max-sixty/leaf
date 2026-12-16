@@ -41,19 +41,21 @@
    (`composing/floating-response.js`).
 
    Both stand in one boundary (`commentBoundary`), the room the rules' `room-*` rows
-   give: the part of the window the page shows, within the region whose flow holds the
-   pointed row, else the target, where that region holds a card, else within the page
-   shell. That region is the box that scrolls the row (`enclosingScroller`), unless the row
-   is in a bounded block; then it is the box that scrolls the block (margin-layout.js,
-   `flowOf`), which also decides where the row's margin row stands, so the card and the
-   row follow one rule. The boundary's `cut` holds the region's edges and each edge of
-   a block around the row that the row has crossed (`scroll-cut`). The cut never bounds
+   give: the part of the window the page shows, within the place whose flow holds the
+   pointed row, else the target, where that place holds a card, else within the page
+   shell. `flowOf` (margin-layout.js) walks outward from `enclosingScroller` past every
+   scrolling box inside the flow (`blocks`) to the place holding them (`flow`), which
+   also decides where the row's margin entry stands, so the card and the row follow one
+   rule. The boundary's `cut` holds the place's edges and each edge of a scrolling box
+   around the row that the row has crossed (`scroll-cut`). The cut never bounds
    the room, so a crossed edge never moves the card (`scroll-with-text`). A region in
    flow scrolls nothing itself, so a surface on words in a pane the page scrolls stands
    in the page, or in whatever box scrolls that pane; which boxes scroll is the
    stylesheet's to say (readings/reading-regions.js). Rejected: the
    block that scrolls the row, which capped a card on a log row at the log's height and,
-   once a short log filled, moved its card from the rail into the log. Also rejected:
+   once a short log filled, moved its card from the rail into the log; and unwrapping
+   only `data-bound` blocks, which trapped cards inside short widget scrollers such as a
+   playground's sticky toolbar or a trace's metadata box. Also rejected:
    the innermost reading region around the row, whether or not it scrolled, which
    stopped a card on words in a pane the page scrolls at that pane's foot while the
    window had room; the innermost box with rows to scroll, which stood a comment in a
@@ -465,8 +467,8 @@ const AXES: readonly ("x" | "y")[] = ["x", "y"];
 // which carries the surface rather than withdrawing a draft the user is writing. The
 // boundary names the box that scrolls that room (`scroller`), which makes room for a
 // surface, and the edges that cut the card (`cut`), or null where none do: the
-// region's, and each edge of a bounded block around the row that the attachment `at`
-// (the row's line and column) has crossed. Crossing an edge cuts
+// region's, and each edge of a scrolling box around the row (`blocks`) that the
+// attachment `at` (the row's line and column) has crossed. Crossing an edge cuts
 // the card and never moves it: bounding the room there pushed a card hanging past a
 // log's foot up over its row once the row's line passed the foot. Its
 // `key` is what holds the side (`choose`): the window's size and the room's right

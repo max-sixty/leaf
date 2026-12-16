@@ -161,6 +161,7 @@ SUBJECTS = {
     "wide-code": "a block of code wider than the column",
     "choice": "a choice widget",
     "choice-q": "a decision group",
+    "toolbar-lens": "a control in a playground toolbar",
     "moved": "a chart of dots",
     "wide": "a section holding a table wider than the column",
     "wide-table": "a table wider than the column",
@@ -336,6 +337,14 @@ CASES = (
         windows=(MIDDLE, LAPTOP, NARROW, SIDECAR),
     ),
     Case(
+        "toolbar",
+        "A long question on a control in a playground toolbar",
+        "toolbar-lens",
+        None,
+        (LONG,),
+        route="marker",
+    ),
+    Case(
         "chart-point",
         "A question on one point of a chart",
         "moved",
@@ -499,6 +508,32 @@ Sunday batch jobs.</lf-option>
 <lf-option id="choice-days" label="Keep it for three days"><strong>Keep it for three days</strong> Saves most of the
 cost.</lf-option>
 </lf-options>
+</lf-group>
+<lf-group id="toolbar-q" label="Which bar design?">
+<lf-playground id="toolbar-playground" controls="toolbar" data-width="available">
+<form method="dialog" id="toolbar-lenses">
+<fieldset id="toolbar-lens">
+<legend>Scenario</legend>
+<label><input type="radio" name="scenario" value="ab" checked> In-place A/B</label>
+<label><input type="radio" name="scenario" value="multi"> Small multiples</label>
+<label><input type="radio" name="scenario" value="explore"> Pure explore</label>
+</fieldset>
+<fieldset id="toolbar-palette">
+<legend>Palette</legend>
+<label><input type="radio" name="palette" value="light" checked> Light</label>
+<label><input type="radio" name="palette" value="dark"> Dark</label>
+</fieldset>
+</form>
+<aside id="toolbar-axes">
+<fieldset id="toolbar-look">
+<legend>Control look</legend>
+<label><input type="radio" name="look" value="capsules" checked> Capsules</label>
+<label><input type="radio" name="look" value="tracks"> Tracks</label>
+</fieldset>
+</aside>
+<div class="toolbar-stage"><p>Live preview canvas below the sticky toolbar.</p></div>
+<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>
+</lf-playground>
 </lf-group>
 {after}""",
     )

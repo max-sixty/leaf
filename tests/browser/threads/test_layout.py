@@ -1015,7 +1015,10 @@ const IdiomTree = Html.component({
 export default defineWidget('lf-idiom-tree', IdiomTree);
 """)
     (look / "defaults.css").write_text(
-        ".lf-tag { background-color: rgb(0, 128, 0); }\ndt { color: rgb(0, 0, 255); }\n"
+        ".lf-tag { background-color: rgb(0, 128, 0); }\n"
+        "dt { color: rgb(0, 0, 255); }\n"
+        ':where(fieldset.lf-radio-group > label:has(> input[type="radio"]:checked))'
+        " { color: rgb(128, 0, 128); }\n"
     )
     (look / "widget-shadow.css").write_text(
         ":host(lf-idiom-tree) :where(dt) { color: rgb(0, 0, 255); }\n"
@@ -1027,6 +1030,9 @@ export default defineWidget('lf-idiom-tree', IdiomTree);
                 "Idioms",
                 '<h1>Idioms</h1><p><span class="lf-tag warn" id="tag">late</span></p>'
                 '<dl class="lf-facts"><dt id="label">Owner</dt><dd>Imani</dd></dl>'
+                '<fieldset class="lf-radio-group"><legend>Mode</legend>'
+                '<label id="radio-a"><input type="radio" name="m" value="a" checked> A</label>'
+                '<label><input type="radio" name="m" value="b"> B</label></fieldset>'
                 '<lf-idiom-tree id="tree"></lf-idiom-tree>',
             ),
             packages=("./look",),
@@ -1039,6 +1045,8 @@ export default defineWidget('lf-idiom-tree', IdiomTree);
         tag: cs(document.getElementById('tag')).backgroundColor,
         label: cs(document.getElementById('label')).color,
         labelWeight: cs(document.getElementById('label')).fontWeight,
+        radioChecked: cs(document.getElementById('radio-a')).color,
+        radioInputOpacity: cs(document.querySelector('#radio-a input')).opacity,
         treeLabel: cs(tree.querySelector('dt')).color,
         treeFacts: cs(tree.querySelector('dl')).display,
       };
@@ -1047,6 +1055,8 @@ export default defineWidget('lf-idiom-tree', IdiomTree);
         "tag": "rgb(0, 128, 0)",
         "label": "rgb(0, 0, 255)",
         "labelWeight": "400",
+        "radioChecked": "rgb(128, 0, 128)",
+        "radioInputOpacity": "0",
         "treeLabel": "rgb(0, 0, 255)",
         "treeFacts": "grid",
     }, drawn

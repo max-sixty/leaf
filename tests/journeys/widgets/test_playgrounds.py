@@ -462,7 +462,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-rail > aside")
+    controls = playground.locator(".lf-playground-controls > aside")
     assert controls.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(controls).to_have_attribute("data-lf-more-below", "")
     # The cue fades whatever reaches the box's foot, and where a gap between two
@@ -628,7 +628,7 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(save).to_have_text("Keep this size")
     expect(save).to_have_attribute("data-lf-room", "Keep this size\nUndo choice")
     expect(
-        playground.locator(".lf-playground-rail, .lf-playground-actions")
+        playground.locator(".lf-playground-controls, .lf-playground-actions")
     ).to_have_count(0)
     # The widget owns the whole surface. It can draw up to either edge without knowing
     # what elements Leaf generated around its controls.

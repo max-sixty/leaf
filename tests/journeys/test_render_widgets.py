@@ -1310,7 +1310,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     assert "12px radius" in page.evaluate("navigator.clipboard.readText()")
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
-    aside_box = playground.locator(":scope > aside").bounding_box()
+    aside_box = playground.locator(".lf-playground-controls > aside").bounding_box()
     card_box = playground.locator("#playground-card").bounding_box()
     assert aside_box["y"] + aside_box["height"] <= card_box["y"] + 1
 

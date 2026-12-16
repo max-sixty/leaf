@@ -14,6 +14,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -36,6 +37,124 @@ def codex_program() -> Path:
     return Path(installed).resolve()
 
 
+def antigravity_program() -> Path:
+    """Resolve the host CLI used to install plugins and run isolated Antigravity tasks."""
+    if (installed := shutil.which("agy")) is None:
+        raise click.ClickException(
+            "Antigravity tasks require the Antigravity CLI (`agy`); install it"
+        )
+    return Path(installed).resolve()
+
+
+EVAL_OPTIONS = frozenset(
+    {
+        "--tools",
+        "--plugin-dir",
+        "--resume",
+        "--json-schema",
+        "--append-system-prompt",
+    }
+)
+
+
+def parse_eval_options(args: tuple[str, ...], *, harness: str) -> dict[str, str]:
+    """Parse shared `run_agent` / `LiveChild` option pairs."""
+    options: dict[str, str] = {}
+    values = iter(args)
+    for name in values:
+        if name not in EVAL_OPTIONS:
+            raise ValueError(f"unsupported {harness} eval option: {name}")
+        options[name] = next(values)
+    return options
+
+
+def kill_process_group(proc: subprocess.Popen) -> None:
+    """Send SIGKILL to `proc`'s process group if still alive."""
+    proc.poll()
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def terminate_process_group(proc: subprocess.Popen, *, timeout: float = 5) -> None:
+    """Terminate `proc`, escalating to `kill_process_group` after `timeout` s."""
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_process_group(proc)
+            proc.wait()
+    kill_process_group(proc)
+
+
+def keychain_home(path: Path) -> Path:
+    """Make `path` a private home (`HOME`) sharing only the host's macOS Keychain
+    login, so a child reads none of the host's plugins, rules, skills or settings."""
+    path.mkdir(mode=0o700, exist_ok=True)
+    path.chmod(0o700)
+    keychains = Path.home() / "Library/Keychains"
+    if keychains.is_dir() and not (path / "Library/Keychains").is_symlink():
+        (path / "Library").mkdir(parents=True, exist_ok=True)
+        (path / "Library/Keychains").symlink_to(keychains)
+    return path
+
+
+def _run_logged(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    output: IO[str] | None = None,
+) -> subprocess.CompletedProcess:
+    result = subprocess.run(
+        command,
+        cwd=cwd,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if output is not None:
+        output.write(result.stdout)
+        output.write(result.stderr)
+        output.flush()
+    result.check_returncode()
+    return result
+
+
+def install_antigravity_plugin(
+    agy: Path,
+    payload: Path,
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    output: IO[str] | None = None,
+) -> Path:
+    """Install a complete Leaf payload into an isolated Antigravity home via
+    `agy plugin install` and pre-warm its launcher's uv environment so the first
+    hook call never races the 20 s hook timeout on cold dependency sync."""
+    with tempfile.TemporaryDirectory(prefix="leaf-agy-plugin-") as staging:
+        staged = Path(staging) / "leaf"
+        # `build_arm` pre-builds `.venv`, whose Python symlink points outside the
+        # arm directory; `agy plugin install` refuses external symlinks.
+        shutil.copytree(
+            payload, staged, symlinks=True, ignore=shutil.ignore_patterns(".venv")
+        )
+        _run_logged(
+            [str(agy), "plugin", "install", str(staged)],
+            cwd=cwd,
+            env=env,
+            output=output,
+        )
+    installed = Path(env["HOME"]) / ".gemini" / "config" / "plugins" / "leaf"
+    _run_logged(
+        [str(installed / "bin/leaf"), "--root"], cwd=cwd, env=env, output=output
+    )
+    return installed
+
+
 def install_codex_plugin(
     codex: Path,
     payload: Path,
@@ -51,27 +170,22 @@ def install_codex_plugin(
     task's environment and its CLI. Command output is captured on failures and
     copied whole to `output` when the caller keeps a log.
     """
-
-    def run(command: list[str]) -> subprocess.CompletedProcess:
-        result = subprocess.run(
-            command,
-            cwd=cwd,
-            env=env,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if output is not None:
-            output.write(result.stdout)
-            output.write(result.stderr)
-            output.flush()
-        result.check_returncode()
-        return result
-
-    run([str(codex), "plugin", "marketplace", "add", str(payload), "--json"])
-    result = run([str(codex), "plugin", "add", "leaf@leaf", "--json"])
+    _run_logged(
+        [str(codex), "plugin", "marketplace", "add", str(payload), "--json"],
+        cwd=cwd,
+        env=env,
+        output=output,
+    )
+    result = _run_logged(
+        [str(codex), "plugin", "add", "leaf@leaf", "--json"],
+        cwd=cwd,
+        env=env,
+        output=output,
+    )
     installed = Path(json.loads(result.stdout)["installedPath"])
-    run([str(installed / "bin/leaf"), "--root"])
+    _run_logged(
+        [str(installed / "bin/leaf"), "--root"], cwd=cwd, env=env, output=output
+    )
     return installed
 
 
@@ -130,13 +244,7 @@ def claude_home(path: Path) -> Path:
     Code child run under it reads none of the host's settings, plugins, hooks,
     instructions or sessions. A macOS login is in the keychain, which the home
     links to; elsewhere it is a copy of the host's credentials."""
-    # The home may hold a copy of the user's login, so no one else may enter it.
-    path.mkdir(mode=0o700, exist_ok=True)
-    path.chmod(0o700)
-    keychains = Path.home() / "Library/Keychains"
-    if keychains.is_dir() and not (path / "Library/Keychains").is_symlink():
-        (path / "Library").mkdir(parents=True, exist_ok=True)
-        (path / "Library/Keychains").symlink_to(keychains)
+    keychain_home(path)
     credentials = claude_code_config() / ".credentials.json"
     if credentials.is_file():
         (path / ".claude").mkdir(parents=True, exist_ok=True)
@@ -253,6 +361,8 @@ def authoring_sandbox(*owned: Path) -> str:
     host_plugins = (
         host_codex_home() / "plugins",
         claude_code_config() / "plugins",
+        Path.home() / ".gemini" / "config" / "plugins",
+        Path.home() / ".gemini" / "config" / "rules",
     )
     return "\n".join(
         [
@@ -301,3 +411,21 @@ def private_program(executable: Path, home: Path, *owned: Path) -> Path:
     launcher.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
     launcher.chmod(0o700)
     return launcher
+
+
+def sandboxed_browser(executable: str, home: Path) -> str:
+    """Return a headless Chrome path usable inside `authoring_sandbox`.
+
+    macOS refuses Chromium's nested Seatbelt sandbox inside `sandbox-exec`,
+    crashing its GPU/renderer processes right after printing the DevTools
+    endpoint unless `--no-sandbox` is passed. Wrapping `executable` in `home`
+    supplies `--no-sandbox` automatically without repeating it in prompts.
+    """
+    if shutil.which("sandbox-exec") is None:
+        return executable
+    launcher = home / "headless-chrome"
+    launcher.write_text(
+        f'#!/bin/sh\nexec {shlex.quote(executable)} --no-sandbox "$@"\n'
+    )
+    launcher.chmod(0o700)
+    return str(launcher)

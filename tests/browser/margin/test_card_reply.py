@@ -239,7 +239,7 @@ def test_the_margin_reply_outside_the_transcript_shows_its_whole_ring(
     [ring] = [
         ring
         for ring in rings_drawn(page)
-        if ring["sample"] and ".lf-compose-field" in ring["rule"]
+        if ring["sample"] and "lf-compose-field" in ring["who"]
     ]
     assert ring["cuts"] == []
     # The scrollport keeps the last message's half-gap band flush above the reply row,
@@ -280,8 +280,8 @@ def test_a_margin_card_is_one_frame_that_rings_for_its_thread(browser, serve):
     drawn = rings_drawn(page)
     worn = [(seen["who"].split(" ")[0], seen["rule"]) for seen in drawn if seen["here"]]
     assert [who for who, _rule in worn] == ["div.lf-margin-preview-card"], drawn
-    # The card reads its thread's keyboard focus and wears the ring for it.
-    assert ".lf-margin-preview-card:has(" in worn[0][1], drawn
+    # The card reads its thread's keyboard focus via `data-lf-focus-face="over"` and wears the ring for it.
+    assert '[data-lf-focus-face="over"]' in worn[0][1], drawn
     assert not (faults := ring_faults(drawn, "on a card the keyboard opened")), (
         "\n".join(faults)
     )
@@ -325,8 +325,9 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply.focus()
     expect(reply).to_be_focused()
     reply.evaluate(
-        "async (subject) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable', {subject})"
+        "async (box) => (await window.__lfCheckApi())"
+        ".raiseError('That writing place is unavailable',"
+        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
     )
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
@@ -387,7 +388,7 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     page.keyboard.press("m")
     options = page.locator(".lf-margin-preview lf-options#merge")
     expect(options).to_be_focused()
-    expect(options).to_have_attribute("data-lf-projected-location", "")
+    expect(options).to_have_attribute("data-lf-obligation", "1")
     drawn = rings_drawn(page)
     assert any(seen["who"] == options.evaluate(NAMED) for seen in drawn), drawn
     assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (
@@ -2648,10 +2649,13 @@ def test_an_agent_reply_into_an_open_card_cues_only_its_own_words(browser, serve
     assert preview.evaluate(cued) == ["reply"]
 
 
+# Each window leaves too little room beside the column for the card: a tall one stands
+# it under its words, a short one over them.
 @pytest.mark.parametrize(
-    ("size", "how"), [((1200, 900), "key"), ((1000, 520), "press")]
+    ("size", "how", "side"),
+    [((1000, 900), "key", "below"), ((1000, 520), "press", "above")],
 )
-def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how):
+def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
     """Over its words a card keeps its foot, and so its reply's, through the send, its
     admission, an answer, and the next draft typed in the box Send emptied. Under its
     words it keeps its top, so the sent turn and the answer move the reply row down:
@@ -2707,6 +2711,7 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how):
         return reading["settled"]
 
     before = observe()
+    assert before["side"] == side, before
     send = preview.locator(".lf-thread-reply .lf-compose-submit")
     with hold_routes(
         page,
@@ -2908,10 +2913,14 @@ def test_a_press_on_a_cards_news_leaves_the_caret_in_its_reply(browser, serve):
         serve.page_dir, "Where should this explanation go?", {"section": "how-store"}
     )
     page = open_page(browser, url)
+    # Too narrow for the card beside the column, which shows the answer at once and
+    # keeps the line being written still; under its words the card holds the answer.
+    resized(page, 1000, 900)
     page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
     preview = page.locator(".lf-margin-preview")
     reply = text_field(preview, name="Reply", exact=True)
     write(reply, "Drafting while the answer arrives")
+    expect(preview).to_have_attribute("data-lf-thread-placement", "below")
     append_carried_log_record(
         serve.page_dir,
         {

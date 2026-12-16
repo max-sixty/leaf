@@ -14,7 +14,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_checks import rendered, wait_until_ready
 
 RACE = """<h1>Race</h1>
 <lf-timeline id="race" aria-label="The race">
@@ -223,9 +223,9 @@ def test_timeline_labels_stay_clear_at_any_width_and_on_paper(browser, serve):
     assert chart.bounding_box() == before
     assert_labels_clear(page)
 
-    # A narrower window lays the labels out again before the next frame paints.
+    # A narrower window lays the labels out again on the next render pass.
     page.set_viewport_size({"width": 390, "height": 900})
-    page.evaluate(NEXT_FRAME)
+    rendered(page)
     assert_labels_clear(page)
 
     page.set_viewport_size({"width": 1280, "height": 900})
@@ -236,7 +236,7 @@ def test_timeline_labels_stay_clear_at_any_width_and_on_paper(browser, serve):
     expect(page.locator("#race .lf-timeline-step").first).to_be_visible()
     expect(page.get_by_role("button", name="Next")).to_be_hidden()
     page.set_viewport_size({"width": 700, "height": 900})
-    page.evaluate(NEXT_FRAME)
+    rendered(page)
     assert_labels_clear(page)
 
 
@@ -252,7 +252,7 @@ def test_a_label_with_no_room_beside_its_mark_keeps_its_stroke_there(browser, se
     assert not any(labels[event]["clipped"] for event in crowded), labels
     # One reads on from its mark, the other back from it, as each has more room.
     page.set_viewport_size({"width": 390, "height": 900})
-    page.evaluate(NEXT_FRAME)
+    rendered(page)
     labels = assert_labels_clear(page, "#handover")
     assert all(labels[event]["clipped"] for event in crowded), labels
 
@@ -516,5 +516,49 @@ def test_a_timeline_s_unavailable_arrow_reaches_no_command_around_it(browser, se
     page.evaluate(NEXT_FRAME)
     assert page.evaluate(
         """() => [...document.querySelectorAll('#deck > section')]
-          .filter((card) => card.matches('[data-lf-view]:not([hidden], [data-lf-deck-leaving])')).map((card) => card.id)"""
+          .filter((card) => card.matches('[data-lf-view]:not([hidden])')).map((card) => card.id)"""
     ) == ["card-one"]
+
+
+def test_narrowing_a_timeline_to_stack_labels_raises_no_resize_loop(browser, serve):
+    """Narrowing a timeline's container so colliding labels stack into an extra row
+    grows the timeline without triggering a `ResizeObserver loop` error on the page."""
+    source = leaf_page(
+        "Resize loop",
+        """<h1>Resize loop</h1>
+<button id="toggle" type="button">Toggle width</button>
+<div id="holder">
+  <lf-timeline id="narrowing" aria-label="Deployment steps">
+    <lf-lane label="Pipeline">
+      <lf-event id="ev-build" at="0" label="Build container image"></lf-event>
+      <lf-event id="ev-stage" at="2200" label="Deploy canary to staging"></lf-event>
+      <lf-event id="ev-prod" at="4500" label="Promote release to prod"></lf-event>
+    </lf-lane>
+  </lf-timeline>
+</div>
+<div style="height: 1000px">Keeps document.body taller than the viewport so timeline growth changes body height.</div>
+<script>
+document.getElementById('toggle').addEventListener('click', () => {
+  document.getElementById('holder').classList.toggle('narrow');
+});
+</script>""",
+        head="<style>#holder { width: 1100px; } #holder.narrow { width: 400px; }</style>",
+    )
+    page = open_page(browser, serve(source, packages=("timeline",)))
+    read_rows = """() => [...document.querySelectorAll('#narrowing .lf-timeline-lane')]
+      .map((lane) => Number(lane.style.getPropertyValue('--lf-timeline-rows')))"""
+
+    wide_rows = page.evaluate(read_rows)
+    assert wide_rows == [1], wide_rows
+    assert_labels_clear(page, "#narrowing")
+
+    page.locator("#toggle").click()
+    rendered(page)
+    narrow_rows = page.evaluate(read_rows)
+    assert sum(narrow_rows) > sum(wide_rows), (wide_rows, narrow_rows)
+    assert_labels_clear(page, "#narrowing")
+
+    page.locator("#toggle").click()
+    rendered(page)
+    assert page.evaluate(read_rows) == wide_rows
+    assert_labels_clear(page, "#narrowing")

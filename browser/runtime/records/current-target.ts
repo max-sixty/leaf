@@ -109,7 +109,7 @@ import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
 import {
-  live,
+  threadAskedObligations,
   type ObligationContexts,
   type ObligationPlaceNames,
 } from "../state/obligations/source.js";
@@ -196,7 +196,7 @@ export const obligationAt = (get: AtomRead, node: Node | null | undefined) =>
 
 // The obligation, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
-// (`obligationAt`). The location ring and the digits read it.
+// (`obligationAt`). The decision stamp and the digits read it.
 export const obligationIn = (get: AtomRead, node: Node | null | undefined) =>
   questionAsked(get, node) ?? obligationAt(get, node);
 
@@ -208,10 +208,10 @@ export const obligationIn = (get: AtomRead, node: Node | null | undefined) =>
 // reading, while the obligation stands on the page, where they answer it. A message
 // asking several moves the user on to the next one still open as they answer, as a form
 // does. Once none is open the thread asks nothing, and the view stands for the
-// obligation it is about again, whose ring shows the user where the next digit goes, so
-// a digit there never revises an answer given in the thread; Tab and a click reach the
-// question for that. The thread asks what its newest agent message asks: a question an
-// older message left open stays in On Me, where `m` reaches it.
+// obligation it is about again, so a digit there never revises an answer given in the
+// thread; Tab and a click reach the question for that. The thread asks what its newest
+// agent message asks: a question an older message left open stays in On Me, where `m`
+// reaches it.
 export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   const view = closestAcross(node ?? null, THREAD);
   if (!view) return null;
@@ -220,15 +220,14 @@ export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   const held = obligationHolding(inventory, node ?? null);
   if (held && under(obligationPlace(held, inventory, whole).source, whole)) return null;
   const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
-  const latest = thread?.msgs.findLast((message) => message.author === "agent");
-  const asked =
-    (latest && thread?.obligations.filter((item) => item.message === latest.id)) || [];
-  // The live ones this drawing of the thread draws, each at its own source in it.
+  // The live open widget questions this drawing of the thread draws, in rendered order.
   const drawn = byRenderedOrder(
-    asked.filter((item) => live(item) && obligationSource(item, whole) !== null),
+    threadAskedObligations(thread).filter(
+      (item) => obligationSource(item, whole) !== null,
+    ),
     (item) => obligationSource(item, whole),
   );
-  return drawn.find((item) => item.state !== "done") ?? null;
+  return drawn[0] ?? null;
 }
 
 function placeFrom(
@@ -474,6 +473,7 @@ export function stepWalk<T, K = unknown>({
   walk,
   keys,
   dir,
+  target,
   stops,
   identity,
   origin,
@@ -486,6 +486,7 @@ export function stepWalk<T, K = unknown>({
   walk: WalkId;
   keys: readonly string[];
   dir: Step;
+  target?: T | undefined;
   stops: readonly T[];
   identity: (stop: T) => K;
   origin?: WalkOrigin;
@@ -502,6 +503,7 @@ export function stepWalk<T, K = unknown>({
     about?: string | null;
     qualifier?: string;
     press?: FieldPress | null;
+    jump?: ((index: number) => unknown) | null;
   };
   onLanded?: (closeLeft: readonly K[]) => void;
 }): Promise<boolean> {
@@ -516,6 +518,7 @@ export function stepWalk<T, K = unknown>({
     {
       walk,
       dir,
+      ...(target !== undefined ? { target: identity(target) } : {}),
       stops: stopKeys,
       nextToken: () => ++nextFlightToken,
       ...(trackLeft ? { trackLeft } : {}),
@@ -539,6 +542,7 @@ export function stepWalk<T, K = unknown>({
       beginWalk(walk, position.noun, position.read, {
         about: position.about ?? null,
         press: position.press ?? null,
+        jump: position.jump ?? null,
       }) ??
         walkPositionLabel(
           position.noun,

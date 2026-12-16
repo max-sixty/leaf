@@ -34,6 +34,7 @@ test("a press before the region is found asks nothing", () => {
     const s = yield* Story.make(Tally, { id: "tally", attrs: { next: "" } });
     s.shared(TallyReading, reading);
     s.send({ _tag: "ClickedNext" });
-    assert.deepEqual(s.model, {});
+    assert.equal(s.model, null);
+    s.expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -394,6 +394,31 @@ def test_a_keyboard_press_on_add_leaves_the_user_in_the_field(browser, serve):
     expect(field).to_be_focused()
 
 
+def test_a_press_on_add_that_takes_no_focus_puts_the_user_back_in_the_field(
+    firefox_browser, serve
+):
+    """A press on Add that takes no focus, as a click does in Firefox and Safari, adds
+    the option and puts the user back in the field from wherever they stood, so the
+    next option they type goes into it rather than onto the page."""
+    page = open_page(firefox_browser, live_url(serve(OBLIGATION_PAGE)))
+    form = page.locator("#jobs .lf-another")
+    field = text_field(form, name="Another option", exact=True)
+    write(field, "Ask the neighbours first")
+    page.keyboard.press("Escape")
+    expect(field).not_to_be_focused()
+    send = form.locator(".lf-compose-submit")
+    send.hover()
+    expect(form.locator(".lf-compose-field")).to_have_attribute(
+        "data-lf-send-armed", ""
+    )
+    with sending(page, "the pressed add"):
+        send.click()
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
+    expect(field).to_be_focused()
+    page.keyboard.type("Then the council")
+    expect(field).to_have_js_property("value", "Then the council")
+
+
 PASTE_IMAGE = """(textarea, encoded) => {
   const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
   const transfer = new DataTransfer();
@@ -433,6 +458,11 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     cover = form.locator(".lf-compose-error")
     expect(cover).to_have_text("Images can be added to comments, not options")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
+    # A second paste while the refusal stands is answered too, rather than only lifting
+    # the cover.
+    field.evaluate(PASTE_IMAGE, base64.b64encode(pixels).decode())
+    expect(cover).to_be_visible()
+    expect(cover).to_have_text("Images can be added to comments, not options")
     cover.click()
     expect(cover).to_be_hidden()
     expect(field).to_be_focused()

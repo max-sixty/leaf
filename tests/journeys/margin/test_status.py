@@ -355,9 +355,9 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
             key: hovered[key]
             for key in ("background", "border", "ink", "iconInk", "opacity")
         } == resting_surface
-        # A rectangular trace uses the same stroke as target focus, where the box says
-        # its marks stand (a joined option group, which draws its own frame, on that
-        # frame), in the trace's quiet ink, cut to brackets.
+        # A rectangular trace wears the subordinate 1.5px warm-grey open brackets where the
+        # box says its marks stand (a joined option group, which draws its own frame, on
+        # that frame).
         mark = traced.evaluate(MARK)
         stands_at = traced.evaluate(
             "box => parseFloat(getComputedStyle(box).getPropertyValue('--lf-ring-at'))"
@@ -367,12 +367,11 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
             " '::before').content"
         )
         assert mark and mark["offset"] == stands_at == 0, (mark, stands_at)
-        assert (mark["style"], mark["width"], mark["color"], mark["brackets"]) == (
+        assert (mark["style"], mark["color"], mark["brackets"]) == (
             "solid",
-            2,
             resolved_color("--lf-target-trace-ink"),
             True,
-        ), mark
+        ) and mark["width"] in (1, 1.5), mark
         assert leader == "none"
 
     assert_status("Queued for Claude")

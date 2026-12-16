@@ -114,20 +114,6 @@
   .lf-diff-head :is(.lf-diff-source-path, .lf-diff-destination-path) .lf-diff-dir {
     flex: 1 1 0;
   }
-  /* The path observer reads the width of a wide letter and this font's native ellipsis
-     without adding words or allocating another column. It paints the folder only where
-     both fit, since a box's first character is clipped rather than ellipsed (CSS
-     Overflow, `text-overflow`), as Firefox draws it: a box with room for the ellipsis
-     alone shows a cut letter and no ellipsis there. */
-  .lf-diff-head .lf-diff-dir::before {
-    content: "m…" / "";
-    position: absolute;
-    visibility: hidden;
-    inline-size: max-content;
-  }
-  .lf-diff-head .lf-diff-dir[data-lf-folder-hidden] {
-    opacity: 0;
-  }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
     min-width: 0;
@@ -144,7 +130,7 @@
     flex: none;
   }
   /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
-     where a resting pointer reads it in the row's title (lf-diff.js, `pathSizes`). The
+     where a resting pointer reads it in the row's title (lf-diff.js, `Connect`). The
      row stands taller only while it holds the keyboard. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary:focus-visible {
     block-size: auto;
@@ -155,9 +141,6 @@
     display: block;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  .lf-diff-head:focus-visible .lf-diff-dir[data-lf-folder-hidden] {
-    opacity: 1;
   }
   .lf-diff-head:focus-visible .lf-diff-break {
     display: inline;
@@ -284,9 +267,6 @@
   .lf-diff-fold-all {
     --lf-icon-action-face: calc(var(--lf-line) - 2px - 2 * var(--lf-clear));
     margin-inline-end: -3px;
-  }
-  .lf-diff-fold-all:focus-visible {
-    outline: none;
   }
   .lf-diff-fold-all[inert] {
     visibility: hidden;
@@ -667,9 +647,6 @@
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
-    .lf-diff-head .lf-diff-dir[data-lf-folder-hidden] {
-      opacity: 1;
-    }
     .lf-diff-head .lf-diff-break {
       display: inline;
     }
@@ -709,7 +686,7 @@
 
 /* Author prose follows a source row without taking its code face or change tint. Like
    conversations, its width and sideways position belong to the reader: the outlet the
-   view draws for a note under its row (lf-diff.ts, `noteOutlet`) holds it across the
+   view draws for a note under its row (lf-diff.ts, `drawNote`) holds it across the
    code's visible width while the rows scroll beneath. */
 .lf-diff-rows > .lf-diff-note-outlet {
   position: sticky;

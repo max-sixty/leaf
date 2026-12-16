@@ -32,7 +32,7 @@
    page-wide answer. */
 
 import { capitalized } from "../../lib/words.js";
-import { landingRoom } from "../../readings/landing-scroll.js";
+import { fitsRun } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { elementById, PageWalk } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
@@ -392,25 +392,14 @@ export function createObligationView({
     currentLocation         ,
   ) {
     if (group && group === currentLocation) return group;
-    // A region has to be somewhere the user can be taken, beginning at or above the
-    // obligation: an element generating no box measures (0,0) at the document's origin,
-    // which is not a degenerate answer but a wrong one naming the top of the page
-    // (dom/geometry.js says so at shownBox). The screen the user can use is the room a
-    // landing at the region's start leaves for the run down to the obligation's foot
-    // (readings/landing-scroll.js, `landingRoom`): clear of the window's head over its top and the
-    // floating panel's room over its bottom, so an obligation's foot that fits is one the
-    // user can read rather than one under the panel.
-    const fits = (region                            ) => {
-      if (!region) return false;
-      const start = shownBox(region);
-      const target = shownBox(item);
-      return (
-        start.height > 0 &&
-        start.top <= target.top &&
-        target.bottom - start.top <= landingRoom(region, item).height
-      );
-    };
-    return [group, closestAcross(item, TEXT_BLOCK)].find(fits) ?? item;
+    // A region has to draw a box at or above the obligation, and the vertical run down to
+    // the obligation's foot has to fit the landing room (readings/landing-scroll.js,
+    // `fitsRun`), clear of the window's head and the floating panel.
+    return (
+      [group, closestAcross(item, TEXT_BLOCK)].find((region)                    =>
+        Boolean(region && fitsRun(region, item)),
+      ) ?? item
+    );
   }
 
   // The arrival the user already has. The press then moves the ring and the focus and
@@ -551,12 +540,16 @@ export function createObligationView({
           : [];
         const focus = arrivalFocus(next, !unansweredIds().has(next.id), scope);
         // The thread's place is where a card's arrival lands, so a fold in the card
-        // holding the obligation opens as one around the place would.
-        if (landing) return { ...landing, reveal: [target, ...reveal], focus };
+        // holding the obligation opens as one around the place would. Explicit travel
+        // arrivals show visible focus (`focusVisible: true`) whether triggered by keyboard
+        // (`m`) or pointer (clicking an On Me or Page Map row).
+        if (landing)
+          return { ...landing, reveal: [target, ...reveal], focus, focusVisible: true };
         return {
           where: target,
           reveal,
           focus,
+          focusVisible: true,
           // Reveal the obligation's source through its own inner scrollports before
           // aligning its region, which may stand outside them, as a group round a card
           // that scrolls its answer does. An obligation already arrived at requests no

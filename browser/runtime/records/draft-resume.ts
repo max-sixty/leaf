@@ -224,7 +224,7 @@ export function createWritingResume({
       // Coming back to the words is the user dealing with any error over them, as a
       // press on it is (transport/errors.js, `passErrorsAt`).
       intent.handoff(() => {
-        getService(Errors).passErrorsAt(field, place.context);
+        getService(Errors).passErrorsAt(place.context);
         if (within && within !== box) focusDestination(within, "return");
         else focusDestination(field, "move", { caret: place.selection });
       });
@@ -279,7 +279,7 @@ export function createWritingResume({
             through: { command: GO_TO_OPEN, binding: "i" },
             does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
             travels: true,
-            touch: { words: "Resume writing", group: "keys" },
+            touch: { words: "Resume writing", group: "navigate" },
           },
         ],
       },

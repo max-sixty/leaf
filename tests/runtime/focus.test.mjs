@@ -151,9 +151,10 @@ test("a placement reaches every reader with the cause it names", () => {
   assert.throws(() => focusDestination(first), TypeError);
 });
 
-test("a control's face is the box it names, and a ring stands on it while it holds focus", () => {
+test("a control's face is the nearest enclosing focus face, and a ring stands on it while it holds focus", () => {
   const { box, first, second } = scene();
-  first.style.setProperty("--lf-focus-box", "section");
+  box.setAttribute("data-lf-focus-face", "");
+  first.setAttribute("data-lf-focus-face", "control");
   assert.equal(focusBox(first), box);
   assert.equal(ringBox(first), first);
   focusDestination(first, "move");
@@ -163,18 +164,54 @@ test("a control's face is the box it names, and a ring stands on it while it hol
   assert.equal(ringBox(second), second);
 });
 
-test("a face named by something that isn't a selector is reported, and names no box", () => {
-  const { first } = scene();
-  const reported = [];
-  const report = globalThis.reportError;
-  globalThis.reportError = (error) => reported.push(error);
-  first.style.setProperty("--lf-focus-box", '"section"');
-  try {
-    assert.equal(focusBox(first), null);
-  } finally {
-    globalThis.reportError = report;
-  }
-  assert.equal(reported.length, 1);
+test("focus delegation stops at the nearest face, requires explicit opt-in for overlay scrollers, and narrows choice labels", () => {
+  const { box, first } = scene();
+  box.setAttribute("data-lf-focus-face", "over");
+  const inner = document.createElement("div");
+  inner.setAttribute("data-lf-focus-face", "");
+  const nested = document.createElement("button");
+  nested.setAttribute("data-lf-focus-face", "control");
+  inner.append(nested);
+  box.append(inner);
+  assert.equal(focusBox(nested), inner);
+
+  // An overlay face's scroll child only delegates when it opts in with `control`.
+  const scroller = document.createElement("div");
+  scroller.setAttribute("data-lf-scroll", "");
+  box.append(scroller);
+  assert.equal(focusBox(scroller), null);
+  scroller.setAttribute("data-lf-focus-face", "control");
+  assert.equal(focusBox(scroller), box);
+
+  const pane = document.createElement("div");
+  pane.setAttribute("data-lf-reading-role", "pane");
+  const paneScroller = document.createElement("div");
+  paneScroller.setAttribute("data-lf-scroll", "");
+  pane.append(paneScroller);
+  document.body.append(pane);
+  assert.equal(focusBox(paneScroller), pane);
+
+  const label = document.createElement("label");
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  label.append(radio);
+  box.append(label);
+  assert.equal(focusBox(radio), label);
+
+  const chrome = document.createElement("div");
+  chrome.className = "lf-chrome";
+  const chromeLabel = document.createElement("label");
+  const chromeCheck = document.createElement("input");
+  chromeCheck.type = "checkbox";
+  chromeLabel.append(chromeCheck);
+  chrome.append(chromeLabel);
+  document.body.append(chrome);
+  assert.equal(focusBox(chromeCheck), null);
+  chromeLabel.classList.add("lf-choice");
+  assert.equal(focusBox(chromeCheck), chromeLabel);
+
+  first.setAttribute("data-lf-focus-face", "control");
+  assert.equal(focusBox(first), box);
 });
 
 test("a hold gives way to a placement, not to typing where it holds", () => {

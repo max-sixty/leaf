@@ -21,6 +21,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.arrangement_eval import judge_pages
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import definition
@@ -40,7 +41,14 @@ WIDTHS = {
 }
 
 
-def match(defects: list[dict], response: dict, evidence: Path) -> tuple[dict, dict]:
+def match(
+    defects: list[dict],
+    response: dict,
+    evidence: Path,
+    *,
+    harness: str = CodexHarness.name,
+    model: str | None = None,
+) -> tuple[dict, dict]:
     """Set each defect beside what the final and in-session checks reported, with
     the turn's accounting."""
     metadata = response["metadata"]
@@ -60,7 +68,8 @@ def match(defects: list[dict], response: dict, evidence: Path) -> tuple[dict, di
             json.dumps(DEFINITION["schemas"]["match"]),
             out=evidence / "stream.jsonl",
             err=evidence / "err.txt",
-            harness="codex",
+            harness=harness,
+            model=model,
         )
     output = trace_result(trace).get("structured_output")
     if output is None:
@@ -78,6 +87,9 @@ def get_assert(output: str, context: dict) -> dict:
         return unscored(
             f"No authored page to inspect at {work / 'page' / 'index.html'}"
         )
+    config = context.get("config") or {}
+    judge_harness = config.get("harness") or CodexHarness.name
+    judge_model = config.get("model")
     evidence = Path(tempfile.mkdtemp(prefix="defects-", dir=work))
     judged = judge_pages(
         {
@@ -93,13 +105,21 @@ def get_assert(output: str, context: dict) -> dict:
         ),
         DEFINITION["schemas"]["defects"],
         evidence / "judge",
+        harness=judge_harness,
+        model=judge_model,
     )
     if "error" in judged:
         return unscored(judged["error"], evidence)
     verdict = judged["output"]
     if verdict["status"] == "insufficient_evidence":
         return unscored(verdict["reason"], evidence)
-    readings, matching = match(verdict["defects"], response, evidence / "match")
+    readings, matching = match(
+        verdict["defects"],
+        response,
+        evidence / "match",
+        harness=judge_harness,
+        model=judge_model,
+    )
     indices = [reading.pop("index") for reading in readings["defects"]]
     if sorted(indices) != list(range(len(verdict["defects"]))):
         return unscored(

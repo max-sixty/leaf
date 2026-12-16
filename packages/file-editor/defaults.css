@@ -1,5 +1,4 @@
-/* The optional file editor reserves its frame before CodeMirror arrives, and its view
- * draws inside that frame, in the page's own tree (below).
+/* The optional file editor's frame and its view, drawn in the page's own tree (below).
  * Public host input: --lf-file-editor-height chooses the editing region height in flow;
  * in a definite-height grid or flex container the editor stretches or shrinks to fill
  * the cell through the view's flex basis. The source takes the theme's code size
@@ -21,19 +20,6 @@ lf-file-editor {
   --lf-file-editor-default-height: clamp(24rem, 60vh, 42rem);
   /* Claims the height a question's group has left (layouts.css). */
   --lf-full-height: inherit;
-}
-lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
-  content: "";
-  flex: 1 1
-    calc(
-      var(--lf-file-editor-height, var(--lf-file-editor-default-height)) + 2.5rem - 2px
-    );
-  min-block-size: 0;
-}
-@container (width <= 36rem) {
-  lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
-    --lf-file-editor-default-height: max(22rem, 60vh);
-  }
 }
 /* As a pane's body, the editor wears the pane's frame rather than a second one inside
  * it, with no inset or margin of its own. */
@@ -186,25 +172,15 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error))::before {
     height: 100%;
     font-size: var(--lf-code-size);
   }
-  /* The scrollport clips a content outline on every side. Carry its one shared
-   * focus cue inside the editor frame, above the scroller's own stacking context
-   * (its positioned gutters otherwise cover the left edge). Editing focus stays
-   * on the content and the cue never receives pointer input. */
+  /* The scrollport clips a content outline on every side. `.cm-editor` carries
+   * `data-lf-focus-face="over"` and `.cm-content` `data-lf-focus-face="control"`
+   * (widgets/editor.ts), painting the shared inset focus ring above the scroller's
+   * positioned gutters while editing focus stays on the content. */
   :scope .cm-content {
-    --lf-focus-box: .cm-editor;
     padding-block-end: 4px;
   }
-  :scope .cm-content:focus-visible {
-    outline: none;
-  }
-  :scope .cm-editor:has(.cm-content:focus-visible)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  :scope .cm-editor::after {
     z-index: 1;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   /* The editing region keeps the height the host states while typing grows the file. */
   :scope .cm-scroller {

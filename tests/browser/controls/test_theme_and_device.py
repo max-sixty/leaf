@@ -91,12 +91,34 @@ def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, 
     expect(ui_choice).to_be_checked()
 
 
+def test_ui_theme_resets_body_margin_on_layoutless_pages_and_yields_to_page_css(
+    browser, serve
+):
+    """The `ui` theme drops the UA 8px `body` margin on Layout-less pages while staying
+    in `lf-theme` so a page's `base` layer or unlayered CSS still wins."""
+    source = leaf_page(
+        "Layoutless UI",
+        '<h1>Layoutless UI</h1><p id="p">Canvas flush to the viewport.</p>',
+        layout=None,
+    )
+    page = open_page(browser, serve(source, packages=("ui",), reading=False))
+    margins = """() => {
+      const style = getComputedStyle(document.body);
+      return [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft];
+    }"""
+    assert page.evaluate(margins) == ["0px", "0px", "0px", "0px"]
+    assert page.locator("main").bounding_box()["x"] == 0
+    page.add_style_tag(content="@layer base { body { margin: 12px; } }")
+    assert page.evaluate(margins) == ["12px", "12px", "12px", "12px"]
+
+
 @pytest.mark.parametrize("touch", [False, True])
 def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, touch):
     """Authored choices share their label's hit area and focus ring without boxing
     selection or enlarging the native mark for a finger. Their words stand on the line
-    of the words beside them, whichever mark is checked, and run as one paragraph beside
-    the mark, however the page marks them up."""
+    of the words beside them, whichever mark is checked, run as one paragraph beside
+    the mark however the page marks them up, and leave `justify-self` unset so grid
+    and block choice labels fill their container by default."""
     source = leaf_page(
         "Preview settings",
         '<h1>Preview settings</h1><div role="group" aria-labelledby="detail">'
@@ -108,11 +130,14 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         '<label id="notes"><span>Include notes</span>'
         '<input type="checkbox" name="notes"></label>'
         '<div id="rich"><label><input type="checkbox" name="hq">'
-        "Use <strong>high quality</strong> for every image in this report</label></div>",
+        "Use <strong>high quality</strong> for every image in this report</label></div>"
+        '<div id="grid-choices"><label id="grid-choice">'
+        '<input type="radio" name="grid-pick" value="a" checked>Alpha</label></div>',
         head="""<style>
           #rich { inline-size: 12em; }
           #notes { display: flex; justify-content: space-between; }
           #notes input { margin: 0; }
+          #grid-choices { display: grid; grid-template-columns: 220px; }
         </style>""",
     )
     context = browser.new_context(has_touch=touch)
@@ -177,6 +202,13 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         assert reading["mark"] < reading["floor"]
         assert reading["border"] == "none"
         assert reading["background"] == "rgba(0, 0, 0, 0)"
+    # Leaving `justify-self` unset lets choice labels stretch in grid and block layouts.
+    grid_choice = page.locator("#grid-choice").evaluate("""el => ({
+      justifySelf: getComputedStyle(el).justifySelf,
+      width: el.getBoundingClientRect().width,
+    })""")
+    assert grid_choice["justifySelf"] == "auto", grid_choice
+    assert grid_choice["width"] == pytest.approx(220, abs=0.5), grid_choice
 
 
 def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
@@ -203,7 +235,9 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
       arrival.dataset.lfAgentArrival = '1';
       chrome.append(arrival);
       const cssArrival = getComputedStyle(arrival).animationDuration;
-      const cssFold = getComputedStyle(document.querySelector('lf-old')).transitionDuration;
+      // The fold may carry several properties; every one takes the theme's fold time.
+      const cssFold = [...new Set(getComputedStyle(document.querySelector('lf-old'))
+        .transitionDuration.split(', '))].join(', ');
       const animation = backgroundFlash(document.querySelector('#subject'));
       const played = animation.effect.getTiming().duration;
       animation.finish();

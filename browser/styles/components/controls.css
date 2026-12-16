@@ -560,7 +560,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * region's end, faded to nothing. The user there already has the platform's
  * scroll affordance. The focus-within mark reads it, since it follows focus out of a
  * vendor control's tree, which `:has()` can't see into. A box mark
- * (element-marks.css: aim, comment, trace, proxy or location ring) also draws outside
+ * (element-marks.css: aim, comment, trace or proxy ring) also draws outside
  * the border box where `mask-image` clips to `border-box`, so it lifts the mask through
  * `--lf-more-mask` too without inheriting into nested scrollers.
  *
@@ -827,8 +827,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * padded by it, so a choice at a clipped toolbar edge keeps all four sides, and so
  * does every mark on it. A list that sets its marks on a heading's edge hangs each
  * face out by that padding, `--lf-choice-pad`. A page's own label around a radio or
- * checkbox takes this face too (above), so the label is the face its mark names
- * (`--lf-focus-box`), and it rings while its mark shows focus: a click focuses the
+ * checkbox takes this face too (above), so the label is its mark's focus face
+ * (`dom/focus-box.js`), and it rings while its mark shows focus: a click focuses the
  * mark too, and rings nothing.
  *
  * The words after the mark form one paragraph, including any inline markup
@@ -846,7 +846,6 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
   display: inline-block;
   align-content: center;
-  justify-self: start;
   padding: var(--lf-choice-pad);
   min-block-size: var(--lf-aim-floor);
   min-inline-size: var(--lf-aim-floor);
@@ -888,16 +887,14 @@ input[data-lf-voice="leaf"]::placeholder {
     appearance: auto;
   }
 }
-.lf-choice input:where([type="checkbox"], [type="radio"]) {
-  --lf-focus-box: label;
-}
 .lf-choice input:where([type="checkbox"], [type="radio"]):focus-visible {
   outline: none;
 }
 .lf-choice:has(input:where([type="checkbox"], [type="radio"]):focus-visible) {
   outline: var(--lf-focus-ring);
   clip-path: none;
-  --lf-band-ink: initial;
+  --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: var(--lf-ok);
 }
 /* #endregion */
 
@@ -1211,7 +1208,7 @@ input[data-lf-voice="leaf"]::placeholder {
    standing before the number once the keys stand on it. Its seat shows the + for the
    line under the pointer too, and places it over the gutter's width. The + stands one
    band in from its line's start edge, clear of the band a mark on the line draws just
-   inside it (base.css, "Where it stands"), so the line's brackets show beside it. */
+   inside it (tokens.css, "Where it stands"), so the line's mark shows beside it. */
 .lf-gutter {
   border: 0;
   border-radius: 0;
@@ -1479,7 +1476,7 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 /* The entry of the reading the user stands in and its compact Page Map projection
-   share the user's ink (`--lf-ok`), as the location ring round that reading does.
+   share the user's ink (`--lf-ok`), as the focus ring round that reading does.
    Reuse the entry's existing contour: category still owns its weight, and focus can
    add the one outer ring that says where input will land. */
 .lf-margin-face[data-lf-target-selected] {
@@ -1588,8 +1585,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Every annotation has the same pin face when it stands on the block it is about, over
    the block's own words: the rail marker's paper face, with its corners save one, left
    square to point into the block. It is smaller than a rail marker with a mouse,
-   because it covers what it stands on. A thread pin under a finger keeps the same small
-   paper face inside its full-size tap target.
+   because it covers what it stands on. Under a finger, a pin's marker keeps the same
+   small paper face inside its full-size tap target.
 
    On paper the pin keeps what a rail marker says: an annotation on the user stands on
    the user's turn's wash with a green glyph, a suggestion's Accept and Reject keep
@@ -1653,9 +1650,6 @@ input[data-lf-voice="leaf"]::placeholder {
    rings while its `leaf-text` holds focus, which a field's words always show, so the
    field reads the host's own `:focus`, which a shadow host matches, not its
    `:focus-visible`, which a host never does. */
-.lf-compose-field > leaf-text {
-  --lf-focus-box: .lf-compose-field;
-}
 .lf-comment-box leaf-composition-field > .lf-compose-field,
 .lf-response-control,
 .lf-response-face {
@@ -1663,7 +1657,10 @@ input[data-lf-voice="leaf"]::placeholder {
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus),
+.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus) {
+  --lf-ring-at: 0px;
+  border-color: transparent;
+}
 .lf-response-control:is(:focus-visible, leaf-text:focus),
 .lf-response-face:focus-visible {
   outline: var(--lf-focus-ring);
@@ -2015,8 +2012,8 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* Leaf's search field: a light-DOM frame holding a native `<input type="search">`, a
    Clear mark when non-empty, and any trailing reading such as a match count. The frame
-   wears the field's border, ground and focus band (`--lf-focus-box`, base.css) so the
-   editor and its trailing controls share one line (`--lf-line`) and one ring. */
+   wears the field's border, ground and focus band (`data-lf-focus-face`, element-marks.css)
+   so the editor and its trailing controls share one line (`--lf-line`) and one ring. */
 .lf-search-field {
   display: flex;
   align-items: center;
@@ -2034,10 +2031,6 @@ input[data-lf-voice="leaf"]::placeholder {
   font: var(--lf-font-ui);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-.lf-search-field:has(> :is(.lf-search-input, button):focus-visible) {
-  outline: var(--lf-focus-ring);
-  outline-offset: var(--lf-focus-ring-inset);
-}
 .lf-search-field > .lf-search-input {
   flex: 1 1 auto;
   min-inline-size: 0;
@@ -2054,14 +2047,6 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-search-input::-webkit-search-cancel-button {
   appearance: none;
 }
-.lf-search-field > .lf-search-input,
-.lf-search-field > button {
-  --lf-focus-box: .lf-search-field;
-}
-.lf-search-field > .lf-search-input:focus-visible,
-.lf-search-field > .lf-search-clear:focus-visible {
-  outline: none;
-}
 .lf-search-clear {
   flex: none;
 }
@@ -2074,7 +2059,7 @@ input[data-lf-voice="leaf"]::placeholder {
    underline. Their words take the choice type and the word role's height, which that
    face leaves alone; the row wraps where it runs out of room, and a long name wraps
    inside its radio. */
-.lf-radio-group {
+.lf-radio-group:not(fieldset) {
   box-sizing: border-box;
   display: inline-flex;
   flex-wrap: wrap;
@@ -2106,6 +2091,136 @@ input[data-lf-voice="leaf"]::placeholder {
     color: var(--lf-ink);
     text-decoration: underline;
     text-underline-offset: var(--lf-link-underline-offset);
+  }
+}
+
+/* Native radio `<fieldset class="lf-radio-group">` (and any radio `<fieldset>` inside a
+   container setting `--lf-radio-group: 1`, such as a playground's `<aside>` or
+   `<form method="dialog">`) shares the same capsule face without wrapping `<legend>`
+   inside the pill track: a `--lf-ground` capsule with transparent unselected options,
+   accent toggle selection, visually hidden radio inputs, and focus delegated to the
+   active `<label>` (`focus-box.ts`). Keying on a style query keeps first paint free of
+   native-radio flash without runtime class stamping or duplicate package CSS. */
+fieldset.lf-radio-group {
+  --lf-radio-group: 1;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@container style(--lf-radio-group: 1) {
+  fieldset:has(> label > input[type="radio"]) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  fieldset > legend {
+    float: none;
+    margin: 0 0 3px;
+    padding: 0;
+    color: var(--lf-ink-2);
+    font: var(--lf-font-status);
+  }
+  fieldset > label:has(> input[type="radio"]) {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    margin: 0;
+    padding: 4px 10px;
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
+    min-inline-size: var(--lf-aim-floor);
+    box-sizing: border-box;
+    border-block: 1px solid var(--lf-rule);
+    border-inline: 0;
+    border-radius: 0;
+    background: var(--lf-ground);
+    color: var(--lf-ink-2);
+    font: var(--lf-font-choice);
+    cursor: pointer;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    --lf-ring-at: 0px;
+  }
+  fieldset > label:has(> input[type="radio"])::before {
+    content: "";
+    position: absolute;
+    inset: 2px 1px;
+    border: 1px solid transparent;
+    border-radius: calc(var(--lf-r) * 2 - 2px);
+    z-index: -1;
+    pointer-events: none;
+  }
+  fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
+    border-inline-start: 1px solid var(--lf-rule);
+    border-start-start-radius: calc(var(--lf-r) * 2);
+    border-end-start-radius: calc(var(--lf-r) * 2);
+  }
+  fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *)::before {
+    inset-inline-start: 2px;
+  }
+  fieldset > label:has(> input[type="radio"]):last-child {
+    border-inline-end: 1px solid var(--lf-rule);
+    border-start-end-radius: calc(var(--lf-r) * 2);
+    border-end-end-radius: calc(var(--lf-r) * 2);
+  }
+  fieldset > label:has(> input[type="radio"]):last-child::before {
+    inset-inline-end: 2px;
+  }
+  fieldset > label > input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    float: none;
+  }
+  fieldset > label > input[type="radio"]:focus-visible {
+    outline: none;
+  }
+  fieldset > label:has(> input[type="radio"]:focus-visible) {
+    z-index: 2;
+    outline: var(--lf-focus-ring);
+    clip-path: none;
+    --lf-band-w: var(--lf-focus-ring-w);
+    --lf-band-ink: var(--lf-ok);
+  }
+  fieldset > label:has(> input[type="radio"]:checked) {
+    color: var(--lf-accent);
+  }
+  fieldset > label:has(> input[type="radio"]:checked)::before {
+    border-color: var(--lf-accent);
+    background: var(--lf-accent-tint);
+  }
+  fieldset > label:has(> input[type="radio"]:disabled) {
+    opacity: 1;
+    color: color-mix(in srgb, var(--lf-ink-2) 50%, transparent);
+    cursor: not-allowed;
+  }
+  fieldset > label:has(> input[type="radio"]:checked:disabled) {
+    color: color-mix(in srgb, var(--lf-accent) 50%, transparent);
+  }
+  fieldset > label:has(> input[type="radio"]:checked:disabled)::before {
+    opacity: 0.5;
+  }
+  @media (hover: hover) {
+    fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover {
+      color: var(--lf-ink);
+      text-decoration-line: underline;
+      text-underline-offset: var(--lf-link-underline-offset);
+    }
   }
 }
 
@@ -2159,17 +2274,75 @@ input[data-lf-voice="leaf"]::placeholder {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Trial (pointer-control field end): an external action at the floating panel field's end
+   that has no adjacent control in the row (`data-lf-control`) wears a compact framed
+   button face within one line height so swapping with placeholder text never shifts row
+   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions. */
+.lf-inline-action[data-lf-control] {
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
+  border-radius: var(--lf-r-s);
+  background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
+  color: var(--lf-ink);
+  font: var(--lf-font-status);
+  text-decoration: none;
+  cursor: pointer;
+}
+.lf-inline-action[data-lf-control][data-lf-tone="user"] {
+  color: var(--lf-ok-ink);
+  background-color: var(--lf-ok-tint);
+  border-color: color-mix(in srgb, var(--lf-ok) 35%, transparent);
+}
+.lf-inline-action[data-lf-control][data-lf-tone="thread"] {
+  color: var(--lf-accent);
+  background-color: color-mix(in srgb, var(--lf-accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
+}
+/* Inside a framed field-end control, the key badge drops its own box so it never crowds
+   the control's top and bottom edges while keeping its monospace key ink (`--lf-ink-2`). */
+.lf-inline-action[data-lf-control] .lf-key-badge {
+  min-width: 0;
+  height: auto;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+}
+/* Clickable walk pip wrapper (`data-lf-pip`): transparent hit target around its `.lf-stop`
+   bar so all stop mark styles stay in one place without duplicating role faces. */
+.lf-inline-action[data-lf-pip] {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
 /* It declines the wash every generated press takes under the pointer (surfaces.css),
    which a finger's tap leaves behind too, and so does one among a box's empty words,
    which the user chose to read as those words do. */
 :where(button).lf-inline-action:hover,
-.lf-inline-action[data-lf-hint]:hover {
+.lf-inline-action[data-lf-hint]:hover,
+.lf-inline-action[data-lf-control]:hover,
+.lf-inline-action[data-lf-pip]:hover {
   box-shadow: none;
 }
 @media (hover: hover) {
-  :where(button).lf-inline-action:hover {
+  :where(button).lf-inline-action:not([data-lf-control], [data-lf-pip]):hover {
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  .lf-inline-action[data-lf-control]:hover {
+    background-color: color-mix(in srgb, var(--lf-ink) 9%, transparent);
+    border-color: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+  }
+  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover {
+    background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
+    border-color: var(--lf-ok);
+  }
+  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
+    background-color: color-mix(in srgb, var(--lf-accent) 16%, transparent);
+    border-color: var(--lf-accent);
   }
 }
 /* The row face: one row of a list or menu, such as the floating panel's Threads, menu
@@ -2180,7 +2353,7 @@ input[data-lf-voice="leaf"]::placeholder {
    so a list's own tint shows through it; a listbox's selected option is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
-   beside a hovered tab. In forced colours the tint disappears, so the stripe
+   beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
    marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
@@ -2242,6 +2415,9 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
     background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
+       stronger fill, so what qualifies the open tab, such as its summary, steps up. */
+    --lf-muted: var(--lf-ink-2);
     @media (forced-colors: active) {
       border-inline-start-color: CanvasText;
     }

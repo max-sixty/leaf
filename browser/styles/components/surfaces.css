@@ -278,30 +278,29 @@ a[data-lf-external]::after,
  * would be a floor the newest kind of widget is the one to fall through. */
 /* A focused box whose band something would cover or cut, such as positioned content
    painting over its outline or a scrollport clipping it, wears the band on a later box
-   laid over it, its ::after, one band inside its edge. Two kinds of box draw it:
-   - a ring frame (`.lf-ring-frame`) for the scroll surface it frames, the child marked
-     `data-lf-scroll`, such as a scroller of positioned lines, and a pane for its body
-     (base.css), while that child shows focus. The child names it as its face
-     (`--lf-focus-box`, base.css). Whatever else it holds, such as a pane's header or a
-     listing's Copy, wears its own ring, and the frame's own focus wears the ordinary
-     band;
-   - a ring overlay (`.lf-ring-overlay`) for its own focus, such as a box whose
-     positioned contents would paint over its outline. It wears no outline of its own
-     while focused, the browser's ring included.
-   Either is a positioned box, so its ::after covers it. That ::after is at no weight
-   and no height of its own: the box's own rule says how high it stacks over what the
-   box holds, and where it stands when that isn't the box's edge, such as an anchor or
-   a grid area. */
-.lf-ring-frame > [data-lf-scroll],
-[data-lf-reading-role="pane"] > [data-lf-scroll] {
-  --lf-focus-box: .lf-ring-frame, [data-lf-reading-role=pane];
-}
-.lf-ring-overlay:focus-visible,
-:is(.lf-ring-frame, [data-lf-reading-role="pane"]) > [data-lf-scroll]:focus-visible {
+   laid over it, its ::after, one band inside its edge (`data-lf-focus-face="over"`):
+   - for its own focus (`[data-lf-focus-face="over"]:focus-visible`), such as a seated thread or
+     image viewport whose positioned contents would paint over an outline;
+   - for a delegated inner control (`data-lf-focus-face="control"`), such as a code editor,
+     tab panel, listing, diff block, or floating panel view;
+   - or on an authored pane (`[data-lf-reading-role="pane"]`) whose direct `[data-lf-scroll]`
+     body holds visible focus.
+   The box is positioned so its ::after covers it at zero specificity; a surface's own
+   rule sets only `z-index` or `inset` when it needs custom stacking or anchor bounds. */
+[data-lf-reading-role="pane"] > [data-lf-scroll]:focus-visible {
   outline: none;
 }
-:where(.lf-ring-overlay:focus-visible)::after,
-:where(.lf-ring-frame:has(> [data-lf-scroll]:focus-visible))::after,
+:where([data-lf-focus-face="over"]:focus-visible)::after,
+:where(
+  [data-lf-focus-face="over"]:has(
+      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+    ):not(
+      :has(
+        :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+      )
+    )
+)::after,
 :where([data-lf-reading-role="pane"]:has(> [data-lf-scroll]:focus-visible))::after {
   content: "";
   position: absolute;
@@ -495,7 +494,7 @@ summary {
    (`overflow: clip`), and draws its 1px frame as an inset shadow on its `::after`
    overlay so message grounds never notch the curved corners. Focus within it paints no
    ground; focus on the thread itself rings the card's edge on that same `::after` overlay
-   (`.lf-ring-overlay`), whose ring comes after every row in tree order and so paints
+   (`data-lf-focus-face="over"`), whose ring comes after every row in tree order and so paints
    over the positioned ones without a z-index that would also lift it over the page.
    A seat's cards stand a gap apart. The comment box the seat opens under them stands
    that gap below them too, where the card it becomes will: flush, a card's reply box and the comment
@@ -1115,20 +1114,17 @@ summary {
   visibility: hidden;
 }
 /* An answer waiting past the foot of the box that scrolls the thread (answers.js,
-   `fit`): a press at that foot, where the answer begins, standing on the box's
-   ground, paper unless its surface names another, which fades in above it so what
-   passes under reads as under a layer. New reply announces news waiting, an inline
-   press in the accent ink (controls.css, `data-lf-news`), centred on
-   it, as tall as a thread's other actions. */
+   `fit`): a press at that foot, where the answer begins, standing on the ground of the
+   surface around it (`--lf-ground`), which fades in above it so what passes under
+   reads as under a layer. New reply announces news waiting, an inline press in the
+   accent ink (controls.css, `data-lf-news`), centred on it, as tall as a thread's
+   other actions. */
 .lf-awaited {
   position: sticky;
   --lf-head-inset: 0px;
   bottom: 0;
   padding-block-start: 10px;
-  background: linear-gradient(
-    transparent,
-    var(--lf-awaited-ground, var(--lf-paper)) 10px
-  );
+  background: linear-gradient(transparent, var(--lf-ground) 10px);
 }
 .lf-awaited > .lf-new-reply {
   display: flex;

@@ -16,9 +16,9 @@
 
    A phone's button that moves the card puts the user on its grip once the board has
    drawn the move, and a press on the grip puts them there too, so Escape reaches the
-   drag. The card reads its writing direction
-   once, which names its Left and Right keys, and as an arrow is pressed whether its
-   board stacks its columns, from `--lf-board-stacked` (board.css). */
+   drag. The board passes its writing direction in `CardFace`, which names the Left and
+   Right keys and resolves column arrow steps, and as an arrow is pressed the card reads
+   whether its board stacks its columns from `--lf-board-stacked` (board.css). */
 import {
   Command,
   Component,
@@ -26,7 +26,6 @@ import {
   Html,
   HtmlCommand,
   ListNavigation,
-  Mount,
   Option,
   Renderer,
   Schema,
@@ -43,14 +42,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { PRESS } from "/runtime/lib/keys.js";
-
-/** A `choice` value, as the registry's `$data.contracts` declares it. */
-export const Choice = Schema.Struct({
-  value: Schema.String,
-  options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
-  disabled: Schema.Boolean,
-});
-export type Choice = typeof Choice.Type;
+import { Choice } from "./choice-schema.js";
 
 /** Which of a card's grip rows the board's drawing makes available: a grab, and the
  *  steps and drop of a keyboard grab. Escape cancels whatever holds the card (`held`). */
@@ -71,6 +63,7 @@ export const CardFace = Schema.Struct({
   held: Schema.Boolean,
   pressing: Schema.Boolean,
   shows: Schema.Boolean,
+  rtl: Schema.Boolean,
   open: CardOpen,
   destinations: Schema.Array(
     Schema.Struct({
@@ -144,7 +137,6 @@ const CardRoot = Renderer.ref<HTMLElement>("Card.root");
 const Grip = Html.ref("Card.grip", "button");
 
 const CardMessage = UiSchema.TaggedEnum({
-  ReadDirection: { rtl: Schema.Boolean },
   PressedGrab: {},
   PressedArrow: { binding: Schema.String },
   ResolvedStep: { column: Schema.Number, row: Schema.Number, crosses: Schema.Boolean },
@@ -158,14 +150,6 @@ const CardMessage = UiSchema.TaggedEnum({
   CancelledPointer: {},
 });
 type CardMsg = typeof CardMessage.Type;
-
-// The writing direction the card stands in, which says which arrow is the previous
-// column's.
-const ReadDirection = Mount.make("CardDirection", {}, (node: HTMLElement) =>
-  Effect.sync(() =>
-    CardMessage.ReadDirection({ rtl: getComputedStyle(node).direction === "rtl" }),
-  ),
-);
 
 const ResolveArrow = Command.make(
   "CardResolveArrow",
@@ -193,8 +177,8 @@ const returning = HtmlCommand.focus(Grip, () => Component.noop, {
   preventScroll: true,
 });
 
-const gripRows = (face: CardFace, rtl: boolean): readonly DrawnRow<CardMsg>[] => {
-  const back = ListNavigation.arrowKeys("horizontal", rtl).previous;
+const gripRows = (face: CardFace): readonly DrawnRow<CardMsg>[] => {
+  const back = ListNavigation.arrowKeys("horizontal", face.rtl).previous;
   const columnTitle = (binding: string) =>
     `Move it to the ${binding === back ? "previous" : "next"} column`;
   // A card showing a choice only changes column, so it has no up or down.
@@ -246,7 +230,7 @@ export const Card = Html.component({
     ...widgetProps,
     choice: Schema.optional(InputReading<Choice>()),
   }),
-  model: Schema.Struct({ rtl: Schema.Boolean }),
+  model: Schema.Null,
   message: CardMessage,
   reads: {
     face: {
@@ -259,9 +243,8 @@ export const Card = Html.component({
     },
   },
 }).make({
-  init: () => ({ rtl: false }),
+  init: () => null,
   update: {
-    ReadDirection: ($, { rtl }) => ($.model.rtl === rtl ? $.model : $.evolve({ rtl })),
     PressedGrab: ($) => {
       const card = $.props.id ?? "";
       return card
@@ -269,7 +252,7 @@ export const Card = Html.component({
         : $.model;
     },
     PressedArrow: ($, { binding }) =>
-      $.run(ResolveArrow.make({ binding, rtl: $.model.rtl })),
+      $.run(ResolveArrow.make({ binding, rtl: $.reads.face?.rtl ?? false })),
     ResolvedStep: ($, step) =>
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
@@ -312,110 +295,99 @@ export const Card = Html.component({
     CancelledPointer: ($) =>
       $.send(BoardCardShare, BoardCardMessage.CancelledPointer()),
   },
-  view: (h, model) => {
+  view: (h) => {
     const face = h.reads.face ?? null;
     const pressing = Boolean(face?.pressing);
     return drawRoot(h, (root) =>
-      root
-        .ref(CardRoot)
-        .onMount(ReadDirection({}))
-        .children(
-          face
-            ? withKeys(
+      root.ref(CardRoot).children(
+        face
+          ? withKeys(h, { title: "On a card grip", rows: gripRows(face) }, (keys) =>
+              actionPress(
                 h,
-                { title: "On a card grip", rows: gripRows(face, model.rtl) },
-                (keys) =>
+                "symbol",
+                "lf-grip",
+                `Move: ${face.title} — ${face.column}`,
+                {
+                  action: "move",
+                  key: "grip",
+                  detail: [GRAB],
+                  // Held, the card is moving, so the grip raises no tooltip over it
+                  // until it drops, and Escape reaches the grab rather than a tooltip
+                  // first.
+                  disabled: face.held,
+                },
+                (press) =>
+                  keys
+                    .control(keys.scope(press))
+                    .ref(Grip)
+                    // A page styles it as `lf-card [part~="grip"]`.
+                    .attr("part", "grip")
+                    // A revision that rewrites any card replaces the board, and a
+                    // user on this grip is on the same card's grip in the
+                    // replacement (records/carry.js).
+                    .attr("data-lf-carry", "grip")
+                    .attr("aria-description", GRAB)
+                    .attr("aria-disabled", face.movable ? "false" : "true")
+                    .attr("tabindex", face.movable ? "0" : "-1")
+                    .on(
+                      "pointerdown",
+                      ({ button, x, y, pointerId, pointerType }) =>
+                        button === 0 && face.movable
+                          ? CardMessage.PressedGrip({
+                              at: { x, y },
+                              pointer: pointerId,
+                              touch: pointerType === "touch",
+                            })
+                          : undefined,
+                      { capturePointer: true },
+                    )
+                    .on("pointermove", ({ x, y }) =>
+                      pressing ? CardMessage.MovedPointer({ at: { x, y } }) : undefined,
+                    )
+                    .on("pointerup", ({ x, y }) =>
+                      pressing
+                        ? CardMessage.ReleasedPointer({ at: { x, y } })
+                        : undefined,
+                    )
+                    .on("pointercancel", () =>
+                      pressing ? CardMessage.CancelledPointer() : undefined,
+                    ),
+              ),
+            )
+          : null,
+        drawSource(h, h.props.children ?? []),
+        face?.destinations.length
+          ? h.div
+              .key("destinations")
+              .attrs(offerAttributes("div", "lf-board-destinations"))
+              .attr("hidden", face.destinations.some((d) => d.offered) ? undefined : "")
+              .attr("role", "group")
+              .attr("aria-label", `Move ${face.title} to`)
+              .children(
+                h.span
+                  .class("lf-board-destinations-label")
+                  .attr("data-lf-gen", "1")
+                  .children("Move to"),
+                face.destinations.map(({ column, label, offered }) =>
                   actionPress(
                     h,
-                    "symbol",
-                    "lf-grip",
-                    `Move: ${face.title} — ${face.column}`,
-                    {
-                      action: "move",
-                      key: "grip",
-                      detail: [GRAB],
-                      // Held, the card is moving, so the grip raises no tooltip over it
-                      // until it drops, and Escape reaches the grab rather than a tooltip
-                      // first.
-                      disabled: face.held,
-                    },
+                    "word",
+                    "lf-board-destination",
+                    undefined,
+                    { key: column },
                     (press) =>
-                      keys
-                        .control(keys.scope(press))
-                        .ref(Grip)
-                        // A page styles it as `lf-card [part~="grip"]`.
-                        .attr("part", "grip")
-                        // A revision that rewrites any card replaces the board, and a
-                        // user on this grip is on the same card's grip in the
-                        // replacement (records/carry.js).
-                        .attr("data-lf-carry", "grip")
-                        .attr("aria-description", GRAB)
-                        .attr("aria-disabled", face.movable ? "false" : "true")
-                        .attr("tabindex", face.movable ? "0" : "-1")
-                        .on(
-                          "pointerdown",
-                          ({ button, x, y, pointerId, pointerType }) =>
-                            button === 0 && face.movable
-                              ? CardMessage.PressedGrip({
-                                  at: { x, y },
-                                  pointer: pointerId,
-                                  touch: pointerType === "touch",
-                                })
-                              : undefined,
-                          { capturePointer: true },
-                        )
-                        .on("pointermove", ({ x, y }) =>
-                          pressing
-                            ? CardMessage.MovedPointer({ at: { x, y } })
-                            : undefined,
-                        )
-                        .on("pointerup", ({ x, y }) =>
-                          pressing
-                            ? CardMessage.ReleasedPointer({ at: { x, y } })
-                            : undefined,
-                        )
-                        .on("pointercancel", () =>
-                          pressing ? CardMessage.CancelledPointer() : undefined,
-                        ),
+                      press
+                        .attr("hidden", offered ? undefined : "")
+                        .attr("data-lf-board-target", column)
+                        .attr("aria-label", `Move ${face.title} to ${label}`)
+                        .attr("disabled", face.movable ? undefined : "")
+                        .on("click", CardMessage.PressedDestination({ column }))
+                        .children(label),
                   ),
+                ),
               )
-            : null,
-          drawSource(h, h.props.children ?? []),
-          face?.destinations.length
-            ? h.div
-                .key("destinations")
-                .attrs(offerAttributes("div", "lf-board-destinations"))
-                .attr(
-                  "hidden",
-                  face.destinations.some((d) => d.offered) ? undefined : "",
-                )
-                .attr("role", "group")
-                .attr("aria-label", `Move ${face.title} to`)
-                .children(
-                  h.span
-                    .class("lf-board-destinations-label")
-                    .attr("data-lf-gen", "1")
-                    .children("Move to"),
-                  face.destinations.map(({ column, label, offered }) =>
-                    actionPress(
-                      h,
-                      "word",
-                      "lf-board-destination",
-                      undefined,
-                      { key: column },
-                      (press) =>
-                        press
-                          .attr("hidden", offered ? undefined : "")
-                          .attr("data-lf-board-target", column)
-                          .attr("aria-label", `Move ${face.title} to ${label}`)
-                          .attr("disabled", face.movable ? undefined : "")
-                          .on("click", CardMessage.PressedDestination({ column }))
-                          .children(label),
-                    ),
-                  ),
-                )
-            : null,
-        ),
+          : null,
+      ),
     );
   },
 });

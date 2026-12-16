@@ -147,6 +147,7 @@ import {
   listWalkPosition,
   type StopMark,
 } from "../records/walk-position.js";
+import { queueTitleWith } from "./queue-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
@@ -192,6 +193,7 @@ const QUEUE_WALK_KEYS = QUEUE_WALK.map(({ key }) => key);
 export const NEXT_ON_ME = Object.freeze({
   action: "next-on-me",
   command: QUEUE_WALK[0].command,
+  tone: "user" as const,
 });
 const NOUNS = Object.freeze({
   thread: "Thread",
@@ -260,7 +262,7 @@ export const groupingLabel = (grouping: Grouping, agent: string) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
 // and whether a step, or one under it, names something asked of the user.
-export const namedIn = (step: PlanStep): string[] => [
+const namedIn = (step: PlanStep): string[] => [
   ...(step.item ? [step.item.id] : []),
   ...step.steps.flatMap(namedIn),
 ];
@@ -540,6 +542,7 @@ export function createQueueWalk({
   // that asking which holds a place costs the place's depth (`placeStop`).
   function stopsAmong(get: AtomRead, items: readonly QueueItem[]): Stops {
     const list: PlacedStop[] = [];
+    const labels: string[] = [];
     const listed = new Set();
     const inventory = get(obligationsAtom);
     for (const item of items) {
@@ -554,14 +557,17 @@ export function createQueueWalk({
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
+      labels.push(queueTitleWith(get, item.obligation));
     }
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],
     );
     const threads = get(threadStateAtom);
-    const marks = list.map((stop) => {
+    const marks = list.map((stop, index): StopMark => {
       const thread = stop.thread && threadNamed(stop.thread, threads);
-      return thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
+      const base = thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
+      const label = labels[index];
+      return label ? { ...base, label } : base;
     });
     return { list, marks, records, placeNames: obligationPlaceNames(records) };
   }
@@ -762,14 +768,18 @@ export function createQueueWalk({
     region: Element | null = null,
     explicitOrigin?: Origin,
     explicitStopKey: string | null = null,
-  ) {
+    targetIndex?: number,
+  ): Promise<boolean> {
     const stops = stopsOf(region);
     const { list } = stops;
     if (!list.length) return Promise.resolve(false);
+    const target = targetIndex !== undefined ? list[targetIndex] : undefined;
+    if (targetIndex !== undefined && !target) return Promise.resolve(false);
     return stepWalk({
       walk: "queue",
       keys: region === null ? QUEUE_WALK_KEYS : [],
       dir,
+      ...(target !== undefined ? { target } : {}),
       stops: list,
       identity: (stop) => stop.key,
       ...(explicitOrigin ? { origin: explicitOrigin } : {}),
@@ -786,6 +796,7 @@ export function createQueueWalk({
         read: () => position(region),
         qualifier: qualifier(region, list),
         press: region === null ? NEXT_ON_ME : null,
+        jump: (index) => walk(1, region, undefined, null, index),
       },
     });
   }
@@ -811,8 +822,10 @@ export function createQueueWalk({
     const ready = arriveAtRecord(record, from).then((arrived) => {
       if (!arrived) return false;
       const said =
-        beginWalk("queue", null, own, { press: NEXT_ON_ME }) ??
-        (record.state !== "done" ? null : obligationEnding(record));
+        beginWalk("queue", null, own, {
+          press: NEXT_ON_ME,
+          jump: (index) => walk(1, null, undefined, null, index),
+        }) ?? (record.state !== "done" ? null : obligationEnding(record));
       if (said) getService(Notifications).announce(said);
       return true;
     });

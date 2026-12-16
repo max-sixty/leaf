@@ -151,71 +151,6 @@ const showDomMembers = (holder: Element, member: Element | null) => {
   }
 };
 
-const matchesSimpleSelector = (child: SourceElement, raw: string): boolean => {
-  const sel = raw.trim();
-  if (!sel || sel === "*") return true;
-  if (sel.startsWith(":not(") && sel.endsWith(")")) {
-    return !sel
-      .slice(5, -1)
-      .split(",")
-      .some((part) => matchesSimpleSelector(child, part));
-  }
-  let rest = sel;
-  const tagMatch = /^[a-z][a-z0-9-]*/i.exec(rest);
-  if (tagMatch) {
-    if (child.tag !== tagMatch[0].toLowerCase()) return false;
-    rest = rest.slice(tagMatch[0].length);
-  }
-  if (!rest) return true;
-  const tokens = rest.match(/#[a-z0-9_-]+|\.[a-z0-9_-]+|\[[^\]]+\]|:not\([^)]+\)/gi);
-  if (!tokens || tokens.join("") !== rest) return false;
-  const classes = (child.attrs.class ?? "").split(/\s+/).filter(Boolean);
-  for (const token of tokens) {
-    if (token.startsWith("#")) {
-      if (child.attrs.id !== token.slice(1)) return false;
-    } else if (token.startsWith(".")) {
-      if (!classes.includes(token.slice(1))) return false;
-    } else if (token.startsWith(":not(")) {
-      if (!matchesSimpleSelector(child, token)) return false;
-    } else if (token.startsWith("[")) {
-      const m =
-        /^\[\s*([^\s=~|^$*\]]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\s*\]$/.exec(
-          token,
-        );
-      if (!m) return false;
-      const attr = m[1]!.toLowerCase();
-      if (!Object.hasOwn(child.attrs, attr) && !Object.hasOwn(child.marks ?? {}, attr))
-        return false;
-      const expected = m[2] ?? m[3] ?? m[4]?.trim();
-      if (expected !== undefined) {
-        const actual = child.attrs[attr] ?? child.marks?.[attr];
-        if (actual !== expected) return false;
-      }
-    }
-  }
-  return true;
-};
-
-export const matchesSourceSelector = (
-  child: SourceElement,
-  selector: string,
-): boolean => {
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i];
-    if (ch === "(") depth++;
-    else if (ch === ")") depth--;
-    else if (ch === "," && depth === 0) {
-      parts.push(selector.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(selector.slice(start));
-  return parts.some((part) => matchesSimpleSelector(child, part));
-};
-
 const firstSourceId = (ids: ReadonlyMap<string, SourceElement>): string | null =>
   ids.keys().next().value ?? null;
 
@@ -224,19 +159,16 @@ const firstSourceId = (ids: ReadonlyMap<string, SourceElement>): string | null =
 export const sourceViewMemberId = (node: SourceElement): string | null =>
   node.attrs.id || firstSourceId(indexSourceById([node]));
 
-/** The member id a views widget opens on, which its seat passes as `activeView` before
- *  the widget mounts (`openingOf`), each direct child matched against the declared
- *  `views.members` selector over `Source` alone. */
+/** The member id a views widget opens on, of its `children`, which its seat passes as
+ *  `activeView` before the widget mounts (`openingOf`). */
 export function activeViewId(
   get: AtomRead,
   holderId: string,
   children: readonly SourceNode[],
-  selector: string,
 ): string | null {
   const members = children
     .filter(
-      (child): child is SourceElement =>
-        typeof child !== "string" && matchesSourceSelector(child, selector),
+      (child): child is SourceElement => typeof child !== "string" && !!child.view,
     )
     .map((entry) => indexSourceById([entry]));
   const last = holderId ? get(lastShownAtom(holderId)) : null;

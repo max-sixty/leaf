@@ -405,7 +405,7 @@ def test_a_head_s_words_take_its_controls_room_while_they_hide(
             "ts": (datetime.now().astimezone() - timedelta(days=3)).isoformat(),
         },
     )
-    context = browser.new_context(viewport={"width": 1456, "height": 900})
+    context = browser.new_context(viewport={"width": 1216, "height": 900})
     page = open_page(browser, url, context=context)
     page.locator(".lf-margin-marker").first.click()
     message = page.locator(".lf-margin-preview .lf-msg[data-lf-author=user]").first
@@ -729,12 +729,15 @@ def test_opening_message_reactions_does_not_reflow_the_thread(browser, serve):
 def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
     the controls a widget builds in the document as they dress its prose. They stop at
-    the chrome, which
-    rolls a page rule as light as one class back to Leaf's own faces
+    the chrome, which rolls a page rule as light as one class back to Leaf's own faces
     (styles/chrome-guard.css): without that, a page's `button` rule turned all of the
-    panel's buttons cursive and red. A face set on body reaches prose by inheritance and
-    stops at controls and chrome, which state their own. A token set on :root, a
-    condition on an ancestor and a pseudo-element keep working as page CSS does."""
+    panel's buttons cursive and red. In Chromium, a single-line select in the chrome
+    keeps `overflow: clip` and `overflow-clip-margin: content-box` under
+    `appearance: base-select`, where Chromium 152 crashes resolving the guard's
+    `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
+    on body reaches prose by inheritance and stops at controls and chrome, which state
+    their own. A token set on :root, a condition on an ancestor and a pseudo-element
+    keep working as page CSS does."""
     draft = (
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
         '<p>See <a href="#d">the draft</a>.</p>'
@@ -757,15 +760,29 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
             )
         ),
     )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+m")
+    expect(page.locator(".lf-fp-chooser > select")).to_be_attached()
     faces = page.evaluate("""() => {
         const adopted = new CSSStyleSheet();
-        adopted.replaceSync('p { border-top-color: rgb(0, 0, 255); }');
+        adopted.replaceSync(
+            'p { border-top-color: rgb(0, 0, 255); }'
+            + '.lf-fp-chooser > select { appearance: base-select; }'
+        );
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
         const face = el => { const cs = getComputedStyle(el);
             return [el.className, cs.fontFamily, cs.color, cs.fontStyle, cs.letterSpacing]; };
+        const selectStyle = getComputedStyle(
+            document.querySelector('.lf-fp-chooser > select')
+        );
         return {
             controls: [...document.querySelectorAll('main button.lf-ui')].map(face),
             chrome: [...document.querySelectorAll('.lf-chrome button')].map(face),
+            chromeSelect: [
+                selectStyle.appearance,
+                selectStyle.overflow,
+                selectStyle.overflowClipMargin,
+            ],
             prose: face(document.querySelector('main p > a')),
             chromeToken: getComputedStyle(document.querySelector('.lf-chrome'))
                 .getPropertyValue('--page-token').trim(),
@@ -799,6 +816,10 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
         or face[4] == "3px"
     ]
     assert not reached, reached
+    if engine == "browser":
+        assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
+            "chromeSelect"
+        ]
 
 
 def test_a_sheet_a_page_script_writes_later_stops_at_the_chrome(browser, serve):

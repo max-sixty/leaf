@@ -25,11 +25,13 @@
    carries distant document rows with their subjects. Focus in a carried row refreshes
    its seat synchronously. Native Tab scrolls toward the old seat, then the focus
    reader corrects it in the same task before it paints. A scroll into a stale band
-   refreshes it when Leaf hears the scroll. A browser scroll off the main thread,
+   refreshes it in the frame pass of the update that delivers the scroll, before it
+   paints; a pass inside the scroll event's dispatch would trip Gecko's scroll-linked
+   positioning warning. A browser scroll off the main thread,
    such as End, Home or a scrollbar drag, can cross the band and paint before that
-   pass. So can a native focus scroll during an animation-frame callback, and another
-   script's write in a frame callback or resize delivery, which Leaf hears only by its
-   scroll event (dom/arrivals.js).
+   pass. So can a native focus scroll during an animation-frame callback, a scroll write
+   in a resize delivery, and another script's write in a frame callback, which Leaf hears
+   only by its scroll event (dom/arrivals.js).
    Scrolling moves a row with its target in the frame that scrolls it, whether the
    document scrolls or a pane does.
    Mutation checkpoints and resize deliveries run the pass before native paint;
@@ -84,7 +86,8 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
-import { boundedBlockOf } from "../../readings/bounds.js";
+import { readingRegionOfBody } from "../../readings/reading-regions.js";
+import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { LEAF_SURFACE, layoutBox } from "../../readings/passages.js";
@@ -325,21 +328,50 @@ let laidOutScrollX = 0;
 // The margin follows `main` or, on a page without one, the body.
 export const marginColumn = () => layoutBox() || document.body;
 
-// Where the rows `scroller` scrolls stand: the bounded blocks around them, innermost
-// first, each by the box that scrolls it (`blocks`), and the box whose flow holds the
-// outermost (`flow`). A bounded block scrolls inside the box around it as a paragraph
-// does, so the flow is the first box out that is not one: the page, or a pane.
+// Whether a scrolling reading region is a place of its own rather than a scrolling box
+// inside a flow: an authored pane (`data-lf-reading-role="pane"` without
+// `data-lf-generated`), or an unbounded, non-sticky region filling a definite workspace
+// height (`--lf-full-height: 1` on its rendered parent, such as a workspace body, a
+// workspace playground's panes, or a side-list tab panel). Sticky bars, bounded blocks,
+// and in-flow widget scrollers unwrap into their enclosing flow.
+const ownPlace = (scroller         ) => {
+  const host = readingRegionOfBody(scroller)?.host;
+  if (
+    host?.getAttribute(marks["reading-role"].attribute) === "pane" &&
+    !host.hasAttribute("data-lf-generated")
+  )
+    return true;
+  if (
+    scroller.hasAttribute(marks.bound.attribute) ||
+    host?.hasAttribute(marks.bound.attribute)
+  )
+    return false;
+  const parent = renderedParent(scroller);
+  if (
+    !parent ||
+    getComputedStyle(parent).getPropertyValue("--lf-full-height").trim() !== "1"
+  )
+    return false;
+  return (
+    getComputedStyle(scroller).position !== "sticky" &&
+    (!host || host === scroller || getComputedStyle(host).position !== "sticky")
+  );
+};
+
+// Where the rows `scroller` scrolls stand: the scrolling boxes around them that belong
+// to their enclosing flow, innermost first (`blocks`), and the flow holding them
+// (`flow`): the page, or a place of its own (`ownPlace`).
 export const flowOf = (scroller         ) => {
   const blocks            = [];
-  for (let block                ; (block = boundedBlockOf(scroller));) {
+  while (scroller !== pageScroller && !ownPlace(scroller)) {
     blocks.push(scroller);
-    scroller = enclosingScroller(block);
+    scroller = enclosingScroller(scroller);
   }
   return { blocks, flow: scroller };
 };
 // The rail lies beside the column, so it stands beside the rows of what flows in the
-// column: the document's own, and a bounded block's. A pane is not in that flow, so its
-// rows pin wherever it stands.
+// column: the document's own, and any scrolling box inside that flow. A place of its
+// own (a pane or workspace body) pins its rows wherever it stands.
 const railBeside = (scroller         ) => flowOf(scroller).flow === pageScroller;
 // Whether the rail stands beside `target`, so its rows stand in the rail rather than
 // as pins: the margin layer is mounted, the rail stands, and `target` flows in the
@@ -540,8 +572,9 @@ export function mountMarginLayer(root             , projection             ) {
   hearTargetChanges(document);
   watchScrolls((source) => {
     if (!source) return;
-    if (source === pageScroller) afterScript(refreshWindow);
-    else if (!inChrome(source)) pageMoved = pass;
+    if (source === pageScroller) {
+      if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
+    } else if (!inChrome(source)) pageMoved = pass;
   });
   watchScrollEnds((box) => {
     if (inChrome(box)) return;
@@ -943,18 +976,6 @@ const pushes = new Map                     ();
 // by final rectangles already seated: news moves nothing already seated.
 let pass = 0;
 let came = new Map              ();
-
-// Read a stale band when `watchScrolls` hears a scroll into it, which may come after the
-// browser has painted that scroll (the header).
-function refreshWindow() {
-  const top = scrollY;
-  if (
-    (pending && pageMoved === pass) ||
-    top < readWindow.top ||
-    top > readWindow.bottom
-  )
-    layoutMarginRows();
-}
 
 export function layoutMarginRows() {
   // Face changes this pass would otherwise take back with its own writes.

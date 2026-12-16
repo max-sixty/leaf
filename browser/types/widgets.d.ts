@@ -1,6 +1,6 @@
 /* Native custom-element queries resolve the package class that owns the tag. */
 interface HTMLElementTagNameMap {
-  "lf-sample": import("../../packages/default/widgets/lf-sample.js").Sample;
+  "lf-sample": HTMLElement;
   "lf-option": HTMLElement;
   "lf-column": HTMLElement;
   "lf-card": HTMLElement;

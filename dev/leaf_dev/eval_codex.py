@@ -29,6 +29,7 @@ from leaf_dev.sandbox import (
     codex_home,
     codex_program,
     install_codex_plugin,
+    parse_eval_options,
     private_program,
 )
 from leaf_dev.traces import now
@@ -183,23 +184,11 @@ class CodexChild:
         self.usage_baseline = None
         self.started_at = time.monotonic()
         self.deadline = threading.Timer(limit, self._give_up)
-        options = {}
-        values = iter(args)
-        for name in values:
-            if name not in {
-                "--tools",
-                "--plugin-dir",
-                "--resume",
-                "--json-schema",
-                "--append-system-prompt",
-            }:
-                raise ValueError(f"unsupported Codex eval option: {name}")
-            options[name] = next(values)
-        self.options = options
+        self.options = parse_eval_options(args, harness="Codex")
         # Claude Code's `--json-schema`, which App Server takes as the turn's
         # `outputSchema`; the result then carries the answer as `structured_output`,
         # as Claude Code's does.
-        schema = options.get("--json-schema")
+        schema = self.options.get("--json-schema")
         self.schema = json.loads(schema) if schema else None
         home = child_home(cwd)
         home.mkdir(mode=0o700, exist_ok=True)

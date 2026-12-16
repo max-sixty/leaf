@@ -161,7 +161,7 @@ def local_package_dirs(page_dir: Path) -> list[Path]:
 def lint_page_packages(page_dir: Path) -> list[Finding]:
     """Lint local packages copied into `page_dir` and page-local `page/widgets/*.js`
     modules, leaving ordinary authored page scripts and styles outside `widgets/`
-    untouched (`AGENTS.md`, "Leaf's role")."""
+    untouched (`skills/leaf/SOUL.md`, "Primitives, not a template")."""
     findings: list[Finding] = []
     for root in local_package_dirs(page_dir):
         findings.extend(lint_package(root))

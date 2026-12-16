@@ -106,7 +106,7 @@ def test_a_questions_words_keep_the_column_beside_a_wider_block(browser, serve):
           return [el.id, [Math.round(box.left), Math.round(box.right)]];
         }))""")
     column = boxes["prose"]
-    assert column == [504, 1224]
+    assert column == [384, 1104]
     for question_id in ("plain", "holds", "wrapped", "kept"):
         for part in ("head", "premise", "options"):
             assert boxes[f"{question_id}-{part}"] == column, (question_id, part, boxes)
@@ -129,12 +129,11 @@ def test_a_questions_words_keep_the_column_beside_a_wider_block(browser, serve):
 
 
 @pytest.mark.parametrize("direction", ["ltr", "rtl"])
-def test_a_flow_written_the_other_way_grows_toward_the_room(browser, serve, direction):
-    """A question or section written in the other direction from the page takes the
-    same room as the page's own blocks: an available block reaches the page's room, and
-    a wide one grows from the prose toward its own end, within the room. A flow that
-    placed its blocks by the page's direction would start the available block at the
-    prose's other edge, past the window's edge."""
+def test_a_flow_written_the_other_way_stays_in_the_column(browser, serve, direction):
+    """A question or section written in the opposite direction from an asymmetric
+    reading column keeps its blocks at the prose measure rather than breaking out
+    across mismatched margins, while the page's own LTR or RTL blocks still reach the
+    full room with zero sideways overflow."""
     other = "rtl" if direction == "ltr" else "ltr"
     options = '<lf-options id="{id}-o"><lf-option id="{id}-y">Yes</lf-option>'
     question = (
@@ -162,13 +161,22 @@ def test_a_flow_written_the_other_way_grows_toward_the_room(browser, serve, dire
       }))""")
     prose, room = boxes["prose"], boxes["room"]
     assert room != prose and 0 <= room[0] and room[1] <= 1726, boxes
-    for block in ("reaches-block", "reaches", "section-block"):
-        assert boxes[block] == room, (block, boxes)
-    widens, start = boxes["widens-block"], 0 if other == "ltr" else 1
-    assert widens != prose and room[0] <= widens[0] and widens[1] <= room[1], boxes
-    assert widens[start] == prose[start] and boxes["widens"] == widens, boxes
-    for held in ("reaches-h", "widens-h"):
+    for held in (
+        "reaches-block",
+        "reaches",
+        "widens-block",
+        "widens",
+        "section-block",
+        "reaches-h",
+        "widens-h",
+    ):
         assert boxes[held] == prose, (held, boxes)
+    assert (
+        page.evaluate(
+            "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+        )
+        == 0
+    )
 
 
 def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
@@ -289,3 +297,65 @@ def test_annotations_read_the_native_prose_track_with_authored_geometry(
     assert reading["computed"]["right"] == pytest.approx(
         reading["actual"]["right"], abs=0.5
     )
+
+
+def test_column_centres_its_wide_band_with_start_floor_and_isolates_nested_and_print(
+    browser, serve
+):
+    """On screen, a page `layout-column` centres its 960px wide band with a 56px start
+    margin floor once the shell exceeds the prose measure, clamping to 0px below it.
+    Nested `.layout-column` boxes and print keep `margin-inline: auto` and zero room."""
+    source = leaf_page(
+        "Wide band spine",
+        '<h1>Spine</h1><p id="prose">Prose at 720px.</p>'
+        '<div id="wide" data-width="wide">Wide band.</div>'
+        '<div id="wrap" data-width="available"><div id="nested" class="layout-column">'
+        '<p id="nested-prose">Nested column.</p>'
+        '<div id="nested-wide" data-width="wide">Nested wide.</div></div></div>',
+    )
+    page = open_page(browser, serve(source))
+    read = """() => {
+      const box = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+      };
+      return {
+        prose: box('#prose'),
+        wide: box('#wide'),
+        wrap: box('#wrap'),
+        nestedProse: box('#nested-prose'),
+        nestedWide: box('#nested-wide'),
+        panel: box('.lf-floating-panel'),
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    }"""
+    # Narrow viewport (< 768px): non-negative start room, zero overflow.
+    resized(page, 600, 900)
+    at = page.evaluate(read)
+    assert at["prose"]["left"] == 24 and at["overflow"] == 0, at
+    # Mid-width (964px): 56px start-margin floor (prose at 80..800), wide grows rightward to right gutter (940).
+    resized(page, 964, 900)
+    at = page.evaluate(read)
+    assert at["prose"] == {"left": 80, "right": 800, "width": 720}, at
+    assert at["wide"] == {"left": 80, "right": 940, "width": 860}, at
+    # Desktop (1728px): 960px wide band centred symmetrically; prose starts flush with wide band.
+    resized(page, 1728, 900)
+    at = page.evaluate(read)
+    assert at["prose"] == {"left": 384, "right": 1104, "width": 720}, at
+    assert at["wide"] == {"left": 384, "right": 1344, "width": 960}, at
+    assert at["wide"]["left"] == 1728 - at["wide"]["right"], at
+    assert at["overflow"] == 0, at
+    # Nested `.layout-column` stays centred in its wrapper, gives no breakout room, and
+    # does not claim the `--lf-column` anchor from `main`.
+    assert at["nestedProse"]["left"] - at["wrap"]["left"] == (
+        at["wrap"]["right"] - at["nestedProse"]["right"]
+    ), at
+    assert at["nestedWide"] == at["nestedProse"], at
+    panel_centre = (at["panel"]["left"] + at["panel"]["right"]) / 2
+    prose_centre = (at["prose"]["left"] + at["prose"]["right"]) / 2
+    assert panel_centre == pytest.approx(prose_centre, abs=1), at
+    # Print media centres `main` symmetrically and drops breakout room.
+    page.emulate_media(media="print")
+    printed = page.evaluate(read)
+    assert printed["prose"]["left"] == 1728 - printed["prose"]["right"], printed
+    assert printed["wide"] == printed["prose"], printed

@@ -102,12 +102,11 @@ import {
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { openedChangeAtom } from "../../features/version.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
-import { CARET_KEYS, selectsAll, WORKS } from "../../dom/control-selectors.js";
+import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
-import { landGlides, stopGlide } from "../../dom/scrolling.js";
-import { carriersOf } from "../../readings/scroll-containers.js";
+import { landGlides } from "../../dom/scrolling.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import {
   targetElement,
@@ -143,24 +142,19 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox } from "./input.js";
-import { takesNoWords } from "../../records/composition-input.js";
+import { coveredBox } from "../../records/comment-field.js";
+import { takesNoWords } from "../../records/comment-field.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
-import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
+import { under, upFrom } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
 import { heldObligation } from "../../records/current-target.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 
-import {
-  coarsePointer,
-  eventSource,
-  pointerAt,
-  pressIsKeyboardActivation,
-} from "../../base/pointer.js";
+import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { landInThread } from "../../records/thread/landing.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
@@ -169,13 +163,11 @@ import { livePoint } from "../../readings/pointed-place.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-import type { Anchor, ComposerOptions } from "./selection.js";
+import type { Anchor, ComposerBox, ComposerOptions } from "./selection.js";
 import type { EventMap } from "../../../types/contract.js";
-import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
-import type { createAnchorControls } from "../anchor-controls.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
@@ -194,7 +186,7 @@ export type ResponseState = {
   resolved: ReturnType<typeof resolveAnchor>;
   captured: boolean;
   pointIn: (target: Element | null) => Element | null;
-  composition: () => ReturnType<InputSync["composition"]> | null;
+  composition: () => { field: HTMLElement | null; frame: HTMLElement } | null;
   input: () => HTMLElement | null;
 };
 type Placement = ReturnType<typeof createFloatingResponsePlacement>;
@@ -214,8 +206,7 @@ type ResponseOptions = Pick<
   threadAtCurrentLocation: (get: AtomRead) => string | null;
   threadTarget: ThreadDestinations["threadTarget"];
   currentTarget: ReturnType<typeof createCurrentTarget>;
-  markAt?: ((x: number, y: number) => string | null) | undefined;
-  visualActionAnchor: ReturnType<typeof createAnchorControls>["visualActionAnchor"];
+  visualActionAnchor: (anchor: Anchor | null) => Element | null;
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
   isReactArmed: () => boolean;
@@ -224,7 +215,7 @@ type ResponseOptions = Pick<
   captureActive: () => boolean;
   dismissThreadView: () => unknown;
   pageComment: {
-    box: HTMLElement;
+    box: HTMLElement | null;
     open: () => unknown;
     offer: (passage: { quote: string; comment: () => unknown } | null) => unknown;
   };
@@ -241,7 +232,6 @@ export function createResponseSurface({
   threadAtCurrentLocation,
   threadTarget,
   currentTarget,
-  markAt,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -373,13 +363,9 @@ export function createResponseSurface({
   // A bar's box stands (comment-bar.js): once its field stands in its composer, one in
   // flow, as an outlet or the floating panel's row draws it, stands for those waiting on
   // where the box is (`placed`); a floating one stands once its placement places it.
-  function standBox(
-    bar: HTMLElement,
-    composerNode: HTMLElement | null,
-    inline: boolean,
-  ) {
+  function standBox(box: ComposerBox, inline: boolean) {
     return {
-      ...composer.standBox(bar, composerNode),
+      go: composer.standBox(box),
       placed: () => {
         if (inline || !createPlacement) answerFabPosition(true);
       },
@@ -530,7 +516,6 @@ export function createResponseSurface({
   // target is chosen and what it is called from the same state (comment-bar.js).
   function paintFab() {
     composer.syncResponseOptions(fabAnchor.peek());
-    commentBox()?.sync();
   }
   // The bar taken down: no anchor, no placement, no open responses or composer. Both
   // ways it goes, put away and refused room on opening, end here.
@@ -1128,7 +1113,6 @@ export function createResponseSurface({
     openPageThread,
     anchorTravelAt,
     fabAnchorAt,
-    fabHoldAt,
     fabPointAt,
     fabFrameAt,
     fabPositioned,
@@ -1200,7 +1184,6 @@ export function createResponseSurface({
     composerStands.set(true);
     onPageModeEnter(standDown);
     onPageModesLeave(standDown);
-    composer.mount();
     coarsePointer.addEventListener("change", observeSelection);
     document.addEventListener(
       "pointerdown",
@@ -1331,83 +1314,49 @@ export function createResponseSurface({
       } else observeSelection();
     });
     onPressAway(pressedAway, standDown);
-    // What a plain click on the page means, decided once. Design mode explicitly changes
-    // the grammar, and a visible mark opens its thread. Unadorned authored content keeps
-    // the browser's native meaning; Comment targeting belongs to Alt-click, `s`, and the
-    // visual proxies instead.
-    //
-    // Once, because the hit-test reads layout and opening a thread rewrites it: a second
-    // handler asking `markAt` after the first had opened the mark's thread would miss
-    // that mark and raise the comment field over it, leaving an element anchor set, which
-    // `midComposition` reads (engagement.js), so the page would stop following new
-    // versions.
-    document.addEventListener("click", (ev) => {
-      if (drawModeActive()) return;
-      const target = eventSource(ev);
-      if (!pageWords(target)) return;
-      // A press that ends holding words it did not begin with took them, and is that
-      // selection's mouseup rather than a click on whatever lies under it: the user was
-      // reaching for the words, and the 💬 is already up on them (updateFab, on the same
-      // mouseup). The same complaint `offer` answers for a press on a control
-      // (reachedForWords), and it governs the whole of
-      // what a click on prose means — the block design mode comments on, and the thread a
-      // mark opens. Marked words show it most: a gesture inside one would travel to its
-      // thread, and with Threads open the reply box it lands in would collapse the
-      // selection the user just made, taking the words and the 💬 with it.
-      //
-      // Asked of what this press changed rather than of the current selection those two
-      // have to read, because a mark is a painted range with no element to put the question
-      // to — and because the state alone is too strict: a press landing inside words
-      // already selected keeps them through its own mousedown, so it would refuse the press
-      // that opens the very mark the user just picked out. That press is also the only
-      // way the two readings can come out the same, since every other gesture moves the
-      // selection before its click.
-      //
-      // Changed, and not "dragged": how far the pointer travelled covers one of the three
-      // ways a user takes words, and a double-click's second press and a shift-click's
-      // extension both arrive here having just taken some without moving it at all.
-      const words = pageSelection();
-      const press = pagePresses.kept();
-      if (words && words.toString() !== (press?.words ?? "")) return;
-      // A plain click comments on the block it landed in. Read where it landed rather than
-      // at a widget host, since a Leaf surface the widget seats in its shadow tree answers
-      // for itself (annotations/design.js).
-      if (designModeActive()) {
-        const design = designTarget(target);
-        if (design) openOnDesign(design);
-        return;
-      }
-      // Marked words may stand in a working control or editing region, whose native
-      // click keeps its meaning over the mark. So does a click a widget took, which it
-      // says by preventing the click's default (extending-leaf.md, "Focus, step landings, and popovers"), as
-      // the keyboard reads a key (dom/keyboard/keyboard.js): a press on an option card's marked
-      // words picks the option and opens no thread.
-      if (ev.defaultPrevented || closestAcross(target, WORKS)) return;
-      // The record rather than this event's own coordinates, for the reason the record is
-      // kept from a pointer event at all (base/pointer.js): `click` is a legacy mouse event and
-      // carries the pointer's place rounded to a whole pixel, while markAt measures against
-      // getClientRects, whose edges are floats. Asked at the rounded point, this can answer
-      // a different thread than the marks' aim just promised at the true one — a quote lit
-      // up under the hand and a press on it opening nothing.
-      //
-      // A click with no press behind it carries 0,0 rather than a position — `offer` calls
-      // click() to supply the keys a span doesn't come with — and the record would answer
-      // for wherever the pointer is parked, so that one keeps reading the event.
-      const point = pressIsKeyboardActivation(ev)
-        ? { x: ev.clientX, y: ev.clientY }
-        : pointerAt();
-      const threadId = markAt?.(point.x, point.y);
-      if (!threadId) return;
-      // The press picked words where they stood, and the thread opens without travel,
-      // so a glide under way that carries them stops there, as a spatial command stops
-      // one (dom/scrolling.js, `stopGlide`): the card the thread opens moves no scroller of
-      // its own (readings/scroll-containers.js, `scrollersOf`), so its landing would leave a
-      // walk's glide carrying the clicked words out of the window.
-      const clicked =
-        target instanceof Element ? target : (target?.parentElement ?? null);
-      for (const box of carriersOf(clicked)) stopGlide(box);
-      void openPageThread(threadId, { travel: false });
-    });
+  }
+
+  // What a plain click on the page means, decided once, for the one listener that hears
+  // it (annotations/comment-marks.js, `CommentMarkSurface`): whether the click is left
+  // to what it lands on, which a mark answers by opening its thread. Design mode
+  // changes the grammar: a click comments on the block it landed in, read where it
+  // landed rather than at a widget host, since a Leaf surface the widget seats in its
+  // shadow tree answers for itself (annotations/design.js). Unadorned authored content
+  // keeps the browser's native meaning; Comment targeting belongs to Alt-click, `s`, and
+  // the visual proxies instead.
+  //
+  // A press that ends holding words it did not begin with took them, and is that
+  // selection's mouseup rather than a click on whatever lies under it: the user was
+  // reaching for the words, and the 💬 is already up on them (updateFab, on the same
+  // mouseup). The same complaint `offer` answers for a press on a control
+  // (reachedForWords), and it governs the whole of what a click on prose means: the
+  // block Design mode comments on, and the thread a mark opens. Marked words show it
+  // most: a gesture inside one would travel to its thread, and with Threads open the
+  // reply box it lands in would collapse the selection the user just made, taking the
+  // words and the 💬 with it.
+  //
+  // Asked of what this press changed rather than of the current selection those two
+  // have to read, because a mark is a painted range with no element to put the question
+  // to, and because the state alone is too strict: a press landing inside words already
+  // selected keeps them through its own mousedown, so it would refuse the press that
+  // opens the very mark the user just picked out. That press is also the only way the
+  // two readings can come out the same, since every other gesture moves the selection
+  // before its click.
+  //
+  // Changed, and not "dragged": how far the pointer travelled covers one of the three
+  // ways a user takes words, and a double-click's second press and a shift-click's
+  // extension both arrive here having just taken some without moving it at all.
+  function pageClick(ev: MouseEvent) {
+    if (drawModeActive()) return false;
+    const target = eventSource(ev);
+    if (!pageWords(target)) return false;
+    const words = pageSelection();
+    const press = pagePresses.kept();
+    if (words && words.toString() !== (press?.words ?? "")) return false;
+    if (!designModeActive()) return true;
+    const design = designTarget(target);
+    if (design) openOnDesign(design);
+    return false;
   }
 
   // ---------- where "comment" goes ----------
@@ -1612,7 +1561,7 @@ export function createResponseSurface({
     return { box, label: commentKeys(readAtom).join(" ") };
   };
   /** The box `c` enters from where the user is, and while its words cover its
-   *  placeholder, the corner its key is worn in (input.js, `coveredBox`), for the hints
+   *  placeholder, the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
    *  that show the key on the box. */
   const commentBadge = (get: AtomRead) => {
     const { box, onWords } = commentDestination(get);
@@ -1803,6 +1752,7 @@ export function createResponseSurface({
     hasPageSelectionTarget,
     updateFab,
     fabAnchorAt,
+    pageClick,
     // What the bars standing on each surface act by (comment-bar.js, `CommentBox`).
     bar: {
       admits,
@@ -1813,6 +1763,12 @@ export function createResponseSurface({
       pressRest,
       pressSuggest: composer.pressSuggest,
       closeOptions: composer.closeResponseOptions,
+      leaveOptions: composer.leaveResponseOptions,
+      toggleOptions: composer.toggleOptions,
+      save: composer.saveComment,
+      send: composer.sendComment,
+      undoStroke: composer.undoStroke,
+      removeDrawing: composer.removeDrawing,
     },
     mount,
   };

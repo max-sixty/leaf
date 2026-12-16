@@ -47,6 +47,7 @@ import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 
 
+
 /** The id of the trigger of the list `palette` names, which the list hangs from. */
 const triggerOf = (palette        ) => `${palette}-trigger`;
 
@@ -111,8 +112,8 @@ const Departs = Mount.makeStream(
 
 /** The keys of the open list `palette`, which stands over whatever the user is in and
  *  keeps every key but `?` from the scopes around them: a digit presses its reaction,
- *  an arrow or Tab steps to the next, Escape closes the list, and any other printed key
- *  puts it away. */
+ *  an arrow or Tab steps to the next, Escape closes the list, and any other key puts it
+ *  away. */
 export const reactionKeys = (palette        , choices        )           => {
   const count = Math.min(choices, 9);
   const rows           = [
@@ -132,7 +133,7 @@ export const reactionKeys = (palette        , choices        )           => {
       repeat: true,
       does: "runs",
     },
-    // A printed key no row binds puts the list away too, and runs nothing else.
+    // A key no row binds puts the list away too, and a printed one runs nothing else.
     {
       command: "reaction.cancel",
       keys: ["Escape"],

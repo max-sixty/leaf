@@ -1,32 +1,46 @@
 /* The face a control is shown by, for the readers of geometry: the box that stands for
    the control on screen and wears its focus ring.
 
-   A control whose face is a box around it, as a choice's words and radio are one face,
-   names that box with a selector in `--lf-focus-box` (base.css). The browser draws the
-   ring: the face's own rule rings it while the control shows focus
-   (`.face:has(> .control:focus-visible)`, or `:focus` for a closed text field), so no
-   script marks focus anywhere. The declaration is what the geometry readers ask of a control
-   that may not be focused: pins keep off a tile's whole face (pin-seating.js), Go-to
-   hints a transparent select by the icon it lies over (go-to-sequence.js), a card
-   stands past a decision's ring (mark-room.js), and a landing shows the whole ring
-   (landing-scroll.js). */
-import { isElement, renderedParent } from "../lib/shadow-tree.js";
+   A delegated control wears `data-lf-focus-face="control"` inside a face wearing
+   `data-lf-focus-face=""` or `data-lf-focus-face="over"`, a direct `[data-lf-scroll]` child
+   inside `[data-lf-reading-role="pane"]` delegates to that pane, and a choice radio or
+   checkbox delegates to its enclosing `<label>` (controls.css, page-controls.css). Core
+   paints the ring in CSS (element-marks.css, surfaces.css), and geometry reads the same
+   relationship straight from the DOM without a `getComputedStyle` pass: pins keep off a
+   tile's whole face (pin-seating.js), Go-to hints a transparent select by the icon it
+   lies over (go-to-sequence.js), a card stands past a decision's ring (mark-room.js),
+   and a landing shows the whole ring (landing-scroll.js). */
+import { closestAcross, isElement, renderedParent } from "../lib/shadow-tree.js";
 
-// The box that shows `node`'s focus: the nearest around it that matches the selector
-// `node` names in `--lf-focus-box`, short of the document roots, or none. A name that
-// isn't a selector, such as a quoted one, is reported and names no box.
+const FACE = '[data-lf-focus-face=""], [data-lf-focus-face="over"]';
+// Mirrors `PAGE_CONTROL` in `build/styles.mjs` (`Face: Choice`), held equal by
+// `build/registry.test.mjs`. Evaluated one selector at a time so happy-dom and real
+// browsers agree on `.lf-chrome *`.
+const PAGE_CONTROL_EXCLUDED = ["[data-lf-offer]", ".lf-chrome *"] as const;
+
+// The box that shows `node`'s focus, or null when `node` carries its own ring.
 export function focusBox(node: Element) {
-  const selector = getComputedStyle(node).getPropertyValue("--lf-focus-box").trim();
-  if (!selector) return null;
-  try {
-    for (
-      let box = renderedParent(node);
-      isElement(box) && box !== document.body && box !== document.documentElement;
-      box = renderedParent(box)
+  if (node.getAttribute("data-lf-focus-face") === "control") {
+    const parent = renderedParent(node);
+    const face = isElement(parent) ? closestAcross(parent, FACE) : null;
+    if (face && face !== document.body && face !== document.documentElement)
+      return face;
+    return null;
+  }
+  if (node.hasAttribute("data-lf-scroll")) {
+    const parent = renderedParent(node);
+    if (isElement(parent) && parent.getAttribute("data-lf-reading-role") === "pane")
+      return parent;
+  }
+  if (node.matches('input[type="radio"], input[type="checkbox"]')) {
+    const label = node.closest("label");
+    if (
+      label &&
+      (label.classList.contains("lf-choice") ||
+        (!node.hasAttribute("data-lf-offer") &&
+          !PAGE_CONTROL_EXCLUDED.some((selector) => label.matches(selector))))
     )
-      if (box.matches(selector)) return box;
-  } catch (error) {
-    reportError(error);
+      return label;
   }
   return null;
 }

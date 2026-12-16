@@ -46,7 +46,7 @@ lf-toc:empty {
   font: var(--lf-font-heading);
   min-block-size: max(calc(1lh + 14px), var(--lf-aim-floor));
 }
-lf-toc:has(.lf-toc-nav[data-lf-toc-empty]) {
+lf-toc[data-lf-toc-empty] {
   display: none;
 }
 lf-toc .lf-toc-nav {
@@ -248,12 +248,13 @@ lf-toc .lf-toc-start-says {
 }
 
 /* In a reading column (`--lf-allocates-space: 1`) with room in its start gutter
- * (`width >= 55rem`, giving at least 80px beside the 720px column) on a screen at least
- * 30rem tall under a mouse, the map fixes itself `--lf-sp-4 + --lf-focus-region-room`
- * (32px) from the viewport's start edge. Inside a non-flow `lf-tabs` (such as a side-rail
- * view list), `anchor(--lf-tab-panel start, 0px)` pins the same 32px inset to the open
- * panel's start edge (`tabs.css`), so placement never depends on `--lf-col` or how the
- * column centres itself. Being fixed, it holds still through scroll and rubber-band
+ * (`width >= 55rem`, giving at least 80px beside the 720px column: 56px start margin
+ * plus 24px column padding) on a screen at least 30rem tall under a mouse, the map
+ * fixes itself `--lf-sp-4 + --lf-focus-region-room` (32px) from the viewport's start
+ * edge. Inside a non-flow `lf-tabs` (such as a side-rail view list),
+ * `anchor(--lf-tab-panel start, 0px)` pins the same 32px inset to the open panel's
+ * start edge (`tabs.css`), so placement never depends on `--lf-col` or how the column
+ * positions itself. Being fixed, it holds still through scroll and rubber-band
  * overscroll and adds no flow height to short or single-heading sections.
  * Hovering, focusing or arming Go-to lifts the spine from `z-index: 0` to `z-index: 5`
  * (within `css-page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
@@ -298,6 +299,9 @@ lf-toc .lf-toc-start-says {
       }
       lf-toc .lf-toc-disclosure {
         display: contents;
+      }
+      lf-toc .lf-toc-disclosure:not([open])::details-content {
+        content-visibility: visible;
       }
       /* The track the spine runs down, and its own stacking context, so the markers stand
        over the lens, and a changed stretch and the labels' paper under it, among

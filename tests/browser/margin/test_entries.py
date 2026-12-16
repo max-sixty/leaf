@@ -74,10 +74,7 @@ def _refreshes_restate_no_margin_name(page, population):
           const text = nodes => [...nodes].map(node => node.textContent).join('');
           const layer = document.querySelector('nav.lf-margin-projection');
           const hosts = [...document.querySelectorAll('.lf-margin-cluster')];
-          // Viewer.js owns its inline viewer's geometry during a resize.
-          // This reading covers Leaf's placement writes on authored boxes.
-          const pageBoxes = [...document.querySelectorAll('main, main *')]
-            .filter(box => !box.closest('.viewer-container'));
+          const pageBoxes = [...document.querySelectorAll('main, main *')];
           const roots = [layer, ...document.querySelectorAll(
               'div.lf-ui[data-lf-margin-for]:not(.lf-margin-cluster)')];
           // Collected from the callback rather than by `takeRecords` alone: letting a

@@ -34,7 +34,7 @@
    takes up its editing session, and a user who was in the box goes on in it, unless they
    have acted since. A reply whose box the user put away, as with a closed margin card,
    waits for the next surface on its thread instead, and a thread gone ends its reply. */
-import { Atom, Cause, Effect } from "/vendor/effect-ui.js";
+import { Atom, Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { getService } from "../../base/document-context.js";
@@ -64,14 +64,15 @@ import { surfaceContext } from "./inline.js";
 import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { settlementsWith } from "../../readings/passages.js";
-import { alike, draftAnchor, draftsAtom } from "../drafts.js";
 import {
-  hearPlacements,
-  placeThreads,
-  type PlacementReading,
-  type ThreadDraft,
-} from "./anchor-placement.js";
+  authoredScope,
+  pageDocument,
+  settlementsWith,
+} from "../../readings/passages.js";
+import { inChrome } from "../../base/ui-marks.js";
+import { LAYOUT } from "../../lib/widget-events.js";
+import { alike, draftAnchor, draftsAtom } from "../drafts.js";
+import { hearPlacements, placeThreads, type ThreadDraft } from "./anchor-placement.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
@@ -175,10 +176,14 @@ function holdReplies(
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
  *  (`parts`, outlets.js), read through `get`, what it is told the reader holds
- *  (`PrimaryParts`), and how it opens a thread (`reveal`). */
+ *  (`PrimaryParts`), how it opens a thread (`reveal`), and which threads it takes by its
+ *  own choice, read through `get` (`takes`), where it declines some, as the floating
+ *  panel declines a thread about a passage under the cards choice
+ *  (records/thread/destination.js). */
 export type PresentationSpec = PrimaryParts & {
   parts: (get: AtomRead) => readonly PartOffer[];
   reveal: OpenPrimary;
+  takes?: (get: AtomRead, key: string) => boolean;
 };
 type YieldingPresentationSpec = PresentationSpec & {
   yielded: () => (() => void) | null;
@@ -204,13 +209,11 @@ type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
 
 export function createThreadPresentation({
   surfaceView,
-  anchorControls,
   drawingPaint,
   pageGeometry,
   readDraft,
   openThread,
   continueThread,
-  returnToPage,
   threadAt,
   travellingTo,
   marginCommitted,
@@ -220,16 +223,11 @@ export function createThreadPresentation({
   surfaceView: ThreadCommands & {
     composition: CompositionSurface;
   };
-  anchorControls: {
-    render: (reading: PlacementReading) => unknown;
-    withholdVisualActions: () => unknown;
-  };
   drawingPaint: { paint: () => unknown };
   pageGeometry: { pageShifted: () => unknown };
   readDraft: (get: AtomRead) => ThreadDraft;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: (id: string, intent: UserIntent) => Promise<Element | null>;
-  returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
   threadAt: (node: Element) => string | null;
   travellingTo: (id: string) => boolean;
   marginCommitted: () => unknown;
@@ -324,11 +322,31 @@ export function createThreadPresentation({
   // Placement places again the threads, or the comment box's anchor, a script's change
   // to the page moved, and tells which after the script; where an outlet is offered for
   // one of them, the outlets are drawn again.
-  const layer = hearPlacements("thread presentation", ({ threads, pending }) => {
-    const offered = readAtom(offeredAtom);
-    if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
-      void present();
-  });
+  // Authored content that says its layout changed (`lf-layout`) asks for a pass: its
+  // parts can move or be replaced without a publication, and a pass asks a widget that
+  // seats threads for its outlets again. That is the page, and a message's markup, whose
+  // authored document is its body (`authoredScope`) though it stands in the runtime's
+  // chrome. The chrome's own scaffolding holds no outlet, so a Threads card opening or
+  // closing asks for none.
+  const asksForPass = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (inChrome(target) && authoredScope(target) === pageDocument()) return;
+    void present();
+  };
+  const layer = Layer.mergeAll(
+    hearPlacements("thread presentation", ({ threads, pending }) => {
+      const offered = readAtom(offeredAtom);
+      if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
+        void present();
+    }),
+    Layer.effectDiscard(
+      Effect.acquireRelease(
+        Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
+        () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
+      ),
+    ),
+  );
 
   // Interruption from a superseding claim or disconnect aborts preparation and cancels
   // surface callbacks without touching the primary reader's live DOM; an actual failure
@@ -357,10 +375,8 @@ export function createThreadPresentation({
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = placeThreads({ threads, draft, saved });
-        if (anchors) anchorControls.render(anchors);
+        placeThreads({ threads, draft, saved });
         drawingPaint.paint();
-        return anchors;
       };
       placeTargets();
       const primaryCandidate = primary?.owner.isConnected
@@ -401,14 +417,11 @@ export function createThreadPresentation({
       // pass before then, a write in its own commit included, ends it there, and the
       // pass that supersedes it holds where the user is as this one left them.
       // Continuity may reveal a route needing this very presenter, and never joins the
-      // ticket it is completing. Once the user is placed, a thread the primary held as
-      // the last resort goes back to the page where the page now draws its place
-      // (records/thread/destination.js, `returnToPage`).
+      // ticket it is completing.
       yield* Effect.promise(() => Promise.resolve().then(marginCommitted));
       repliesContinued = true;
       void replyHold
         .finish(restorePlace)
-        .then(returnToPage)
         .catch((error) =>
           getService(LayerClient).reportPageError(error, `Reply continuation failed`),
         );
@@ -419,10 +432,6 @@ export function createThreadPresentation({
           abort.abort();
           if (Cause.hasInterruptsOnly(cause)) return;
           if (!current()) return;
-          // Placement and control preparation both read visual coordinates. A
-          // failure in either invalidates the proxies retained from the previous
-          // reading.
-          anchorControls.withholdVisualActions();
           read.abort();
           primary?.reader.cancel();
         }),
@@ -445,7 +454,7 @@ export function createThreadPresentation({
   // registration, as that reader may ask it to present.
   const attachPresentation = (
     owner: Element,
-    { parts, held, reveal }: PresentationSpec,
+    { parts, held, reveal, takes }: PresentationSpec,
     onFailure: (() => void) | undefined = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
@@ -456,8 +465,9 @@ export function createThreadPresentation({
       () => present(),
       { ...(onFailure ? { onFailure } : {}) },
     );
-    const registration = { owner, open: reveal, reader, parts };
+    const registration = { owner, open: reveal, reader, parts, takes };
     primary = registration;
+    onPrimaryChange?.();
     void present();
     return {
       reader,

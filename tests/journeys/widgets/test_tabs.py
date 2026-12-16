@@ -423,24 +423,27 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     mark = """strip => {
       const tab = strip.querySelector('[aria-selected="true"]');
       const name = getComputedStyle(tab.querySelector('.lf-tab-name'));
-      const foot = getComputedStyle(strip.querySelector('.lf-tab-selection'));
+      const selection = strip.querySelector('.lf-tab-selection');
+      const foot = selection && getComputedStyle(selection);
       const edge = row => getComputedStyle(row).borderInlineStartColor;
       const other = strip.querySelector('[aria-selected="false"]');
       return {flow: getComputedStyle(strip).flexDirection,
-        markedRow: parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0
+        filledRow: getComputedStyle(tab).backgroundColor
+          !== getComputedStyle(other).backgroundColor,
+        linedRow: parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0
           && edge(tab) !== edge(other),
         nameRule: parseFloat(name.borderBottomWidth),
-        rule: foot.display === 'none' ? 0 : parseFloat(foot.blockSize),
-        ruleInk: foot.backgroundColor === name.color};
+        rule: !foot || foot.display === 'none' ? 0 : parseFloat(foot.blockSize),
+        ruleInk: Boolean(foot && foot.backgroundColor === name.color)};
     }"""
     for source, strip in ((ROOT_PARTS_PAGE, "#root-parts"), (queue, "#queue")):
         page = open_page(browser, serve(source))
         resized(page, 1280, 720)
         column = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert column["flow"] == "column", column
-        assert column["markedRow"], column
+        assert column["filledRow"] and not column["linedRow"], column
         page.emulate_media(forced_colors="active")
-        assert page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)["markedRow"]
+        assert page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)["linedRow"]
         page.emulate_media(forced_colors="none")
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
@@ -449,7 +452,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         page.locator(f"{strip} > .lf-tabbar .lf-tabbar-toggle").click()
         drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert drawer["flow"] == "column", drawer
-        assert drawer["markedRow"], drawer
+        assert drawer["filledRow"] and not drawer["linedRow"], drawer
         assert drawer["rule"] == 0 and drawer["nameRule"] == 0, drawer
 
     # A horizontal tab strip runs across a row and under forced colors draws only the
@@ -458,7 +461,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     resized(page, 390, 800)
     row = page.locator("#root-tabs > .lf-tabstrip").evaluate(mark)
     assert row["flow"] == "row", row
-    assert not row["markedRow"], row
+    assert not row["linedRow"], row
     assert row["rule"] == 2 and row["ruleInk"] and row["nameRule"] == 2, row
     page.emulate_media(forced_colors="active")
     ruled = page.locator("#root-tabs > .lf-tabstrip").evaluate(

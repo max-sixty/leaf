@@ -10,13 +10,14 @@ desktop views, not fresh arrivals at each width or a replay of every sweep width
 page code that depends on its initial window keeps the desktop's startup state.
 A separate fresh phone supplies mobile input capabilities from startup.
 
-Desktop, widest-window and phone captures each cover the first eight screens at
-most, with the label saying how many of the page's screens they are. Arrangement
-captures show the box that changed. An independent desktop arrival walks the first
-eight open obligations with `m` from the top, opening the view that holds each one;
-this keeps the walk's opened disclosures out of the expansion views. `m` walks
-everything waiting on the user, so a thread or a handed-back widget action it stops
-at on the way gets no screen.
+Desktop and phone captures each cover the first eight screens at most, with the label
+saying how many of the page's screens they are. The widest-window capture takes one
+top-of-page screen when the desktop is narrower, and arrangement captures keep at most
+`MOST_ARRANGEMENT_SCREENS` breakpoints spread widest to narrowest, showing the first
+box that changed. An independent desktop arrival walks the first eight open obligations
+with `m` from the top, opening the view that holds each one; this keeps the walk's
+opened disclosures out of the expansion views. `m` walks everything waiting on the user,
+so a thread or a handed-back widget action it stops at on the way gets no screen.
 
 Every screen is drawn in a browser preferring the reader's color scheme
 (`command.user_scheme`) but one: a fresh desktop arrival preferring the other, so an
@@ -71,8 +72,10 @@ from leaf.source.render_checks import (
 )
 
 PHONE = {"width": 390, "height": 844}
-# How far down a long page the screens go.
+# How far down a long page the desktop, phone and obligation screens go.
 MOST_SCREENS = 8
+# Maximum arrangement breakpoint screens captured per check.
+MOST_ARRANGEMENT_SCREENS = 3
 OTHER_SCHEME = {"light": "dark", "dark": "light"}
 
 
@@ -235,6 +238,26 @@ SCROLL_TO = """(s) => {
 }"""
 
 
+def _with_overflowing(page, label: str) -> str:
+    """`label` with any internal regions that scroll past what the screenshot shows."""
+    return label + "".join(
+        f"; {region['at']} scrolls {region['over']}px past what it shows"
+        for region in evaluate_probe(page, "overflowingRegions")
+    )
+
+
+def _selected_arrangements(
+    changes: list[tuple[int, str, str]],
+) -> list[tuple[int, str, str]]:
+    """At most `MOST_ARRANGEMENT_SCREENS` breakpoints spread widest to narrowest."""
+    if len(changes) <= MOST_ARRANGEMENT_SCREENS:
+        return changes
+    return [
+        changes[round(i * (len(changes) - 1) / (MOST_ARRANGEMENT_SCREENS - 1))]
+        for i in range(MOST_ARRANGEMENT_SCREENS)
+    ]
+
+
 def save_screens(
     browser, url: str, reading, page_dir: Path, desktop: dict, scheme: str
 ) -> tuple[Path, list[tuple[Path, str]]]:
@@ -253,10 +276,7 @@ def save_screens(
             shots, total = _down_the_page(page, into, f"{name}-{width}px")
             if total > len(shots):
                 label = f"{label}, the first {len(shots)} of the page's {total} screens"
-            label += "".join(
-                f"; {region['at']} scrolls {region['over']}px past what it shows"
-                for region in evaluate_probe(page, "overflowingRegions")
-            )
+            label = _with_overflowing(page, label)
             saved.extend((shot, label) for shot in shots)
 
         context, page = _open(browser, url, desktop, scheme, "desktop screens")
@@ -276,12 +296,19 @@ def save_screens(
         try:
             whole(page, "desktop", "desktop")
             saved.extend((shot, obligation_label) for shot in obligation_shots)
-            # A desktop already at the widest window has those screens; a second pass
-            # would only repeat them.
-            if desktop["width"] != max(SWEEP_WIDTHS):
-                settle_at(page, max(SWEEP_WIDTHS), desktop["height"])
-                whole(page, "widest", "resized desktop, the widest window")
-            for width, selector, said in reading.arrangement:
+            # A desktop already at or past the widest swept width needs no widest pass.
+            if desktop["width"] < max(SWEEP_WIDTHS):
+                width = max(SWEEP_WIDTHS)
+                settle_at(page, width, desktop["height"])
+                shot = into / f"widest-{width}px.png"
+                page.screenshot(path=shot)
+                saved.append(
+                    (
+                        shot,
+                        _with_overflowing(page, "resized desktop, the widest window"),
+                    )
+                )
+            for width, selector, said in _selected_arrangements(reading.arrangement):
                 settle_at(page, width, desktop["height"])
                 page.evaluate(SCROLL_TO, selector)
                 rendered(page)

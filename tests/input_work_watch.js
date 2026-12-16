@@ -322,12 +322,19 @@
     // A press inside a layer never light-dismisses it. A dialog's backdrop retargets
     // the press to the dialog, so its box and closedBy policy decide dismissal.
     const path = source.event.composedPath();
+    // A key closes a popover natively by Escape, or as the invoker it is pressed on
+    // toggles it; any other key leaves it open, as a tooltip over a focused control is.
+    const invoker = source.node?.closest?.("button, input");
     const closes = new Set(
       GESTURES.has(source.event.type)
         ? [...document.querySelectorAll(":popover-open, dialog:modal")].filter(
             (layer) => {
               if (!layer.matches("dialog:modal"))
-                return source.event.type === "keydown" || !path.includes(layer);
+                return source.event.type === "keydown"
+                  ? source.event.key === "Escape" ||
+                      invoker?.popoverTargetElement === layer ||
+                      invoker?.commandForElement === layer
+                  : !path.includes(layer);
               if (source.event.type === "keydown")
                 return source.event.key === "Escape" && layer.closedBy !== "none";
               if (layer.closedBy !== "any") return false;

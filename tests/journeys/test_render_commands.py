@@ -117,8 +117,9 @@ def test_check_render_refuses_what_only_a_browser_can_see(serve):
     assert cut["severity"] == "error" and cut["values"]["down"] > 0, cut
     screens = report["browser"]["screens"]
     into = Path(screens["directory"])
-    names = {screen["file"] for screen in screens["files"]}
-    assert {"desktop-1280px-1.png", "widest-1920px-1.png", "phone-390px-1.png"} <= names
+    names = {name for view in screens["views"] for name in view["files"]}
+    assert {"desktop-1280px-1.png", "widest-1920px.png", "phone-390px-1.png"} <= names
+    assert "widest-1920px-2.png" not in names
     assert all((into / name).is_file() for name in names)
 
 
@@ -200,11 +201,12 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     assert ran.returncode == 0, ran.stdout + ran.stderr
     screens = json.loads(ran.stdout)["browser"]["screens"]
     into = Path(screens["directory"])
-    shows = {screen["file"]: screen["shows"] for screen in screens["files"]}
+    shows = {name: view["shows"] for view in screens["views"] for name in view["files"]}
     names = sorted(path.name for path in into.iterdir())
     assert set(shows) <= set(names)
-    passes = {"desktop-1280px-1.png", "widest-1920px-1.png", "phone-390px-1.png"}
+    passes = {"desktop-1280px-1.png", "widest-1920px.png", "phone-390px-1.png"}
     assert passes <= set(names)
+    assert "widest-1920px-2.png" not in names
     assert {
         "1280px-obligation-1.png",
         "1280px-obligation-2.png",
@@ -247,7 +249,9 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
         browser = json.loads(ran.stdout)["browser"]
         into = Path(browser["screens"]["directory"])
         shows = {
-            screen["file"]: screen["shows"] for screen in browser["screens"]["files"]
+            name: view["shows"]
+            for view in browser["screens"]["views"]
+            for name in view["files"]
         }
         drawn = {
             name: "dark" if lightness(into / name) < 128 else "light" for name in shows
@@ -311,9 +315,13 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     )
     browser = json.loads(ran.stdout)["browser"]
     assert browser["desktop"]["width"] == 1920, browser["desktop"]
-    files = [screen["file"] for screen in browser["screens"]["files"]]
+    files = [name for view in browser["screens"]["views"] for name in view["files"]]
     assert len(files) == len(set(files)), files
-    shows = {screen["file"]: screen["shows"] for screen in browser["screens"]["files"]}
+    shows = {
+        name: view["shows"]
+        for view in browser["screens"]["views"]
+        for name in view["files"]
+    }
     assert re.fullmatch(
         r"desktop; <div id=board> scrolls \d+px past what it shows",
         shows["desktop-1920px-1.png"],
@@ -1109,9 +1117,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(pixels).to_be_focused()
     expect(pixels).to_have_attribute("aria-checked", "true")
-    expect(shot.locator(".lf-shotstage")).to_have_attribute(
-        "aria-description", "identical"
-    )
+    expect(mask).to_have_css("--lf-shot-pixels", re.compile(r"^url\("))
     corrected = shot.evaluate(painted)
     assert corrected["mask"] and corrected["mask"] != previous["mask"]
     assert corrected["ground"] == shot.locator(

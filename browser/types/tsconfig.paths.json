@@ -4,9 +4,6 @@
       "/vendor/snapdom.esm.js": [
         "../../build/entries/snapdom/entry.mjs"
       ],
-      "/vendor/images.esm.js": [
-        "../../build/entries/trace-images/entry.mjs"
-      ],
       "/vendor/effect-ui.js": [
         "../../build/entries/effect-ui/entry.mjs"
       ],
@@ -122,7 +119,8 @@
         "../../packages/playwright/vendor/*",
         "../../packages/reading/vendor/*",
         "../../packages/timeline/vendor/*",
-        "../../packages/ui/vendor/*"
+        "../../packages/ui/vendor/*",
+        "../../packages/work/vendor/*"
       ],
       "/widgets/*": [
         "../widgets/*",
@@ -140,7 +138,8 @@
         "../../packages/playwright/widgets/*",
         "../../packages/reading/widgets/*",
         "../../packages/timeline/widgets/*",
-        "../../packages/ui/widgets/*"
+        "../../packages/ui/widgets/*",
+        "../../packages/work/widgets/*"
       ],
       "/runtime/*": [
         "../runtime/*"

@@ -16,7 +16,12 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
-import { ThreadCard,                       } from "../records/thread/card.js";
+import {
+  SettleThread,
+  ThreadCard,
+
+} from "../records/thread/card.js";
+import { PANEL } from "../records/thread/held-news.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
@@ -74,10 +79,14 @@ import {
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
-import { isHTML, isNode } from "../lib/shadow-tree.js";
-import { Adopt } from "../readings/effect-root.js";
+import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
-import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
+import {
+  landOn,
+  walkKeys,
+  WalkStopsSchema,
+  walkTarget,
+} from "../records/walk-position.js";
 import {
   LATEST_VERSION_COMMAND,
   LEAF,
@@ -88,6 +97,11 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
+import { CommentField, RestPressSchema } from "../records/comment-field.js";
+import { HintWordsSchema } from "../records/field-frame.js";
+import { PAGE_DRAFT } from "../records/drafts.js";
+import { ReplyBox } from "../records/thread/reply-box.js";
+
 import {
   keepsFocus,
   ListboxRef,
@@ -289,6 +303,12 @@ const PanelPeekProps = Schema.Struct({
 
 
 
+
+
+
+
+
+
 const CallbacksSchema = strictRef                (
   (value)                          => typeof value === "object" && value !== null,
 );
@@ -296,6 +316,41 @@ const CallbacksSchema = strictRef                (
 const MountViewSchema = strictRef                                   (
   (value)                                             => typeof value === "function",
 );
+
+// What a box in the field says beside its words (records/comment-field.js)
+// and the marks on its editor of whose reading its words are (field-controller.ts).
+const FieldWords = {
+  label: Schema.String,
+  hint: Schema.String,
+  hintParts: Schema.NullOr(HintWordsSchema),
+  enters: Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
+  pips: Schema.NullOr(WalkStopsSchema),
+  closed: Schema.Boolean,
+  marks: Schema.Record(Schema.String, Schema.String),
+};
+// The field's boxes (field-controller.ts): the page's own, and, while a thread's view
+// holds the field (`thread`), the open thread's reply, with the thread's id its outlet
+// names, where its thread stands.
+const PanelFieldProps = Schema.Struct({
+  page: Schema.Struct({
+    ...FieldWords,
+    // Mod+Shift+s's row on the page's box: what it does now, and whether it would.
+    saves: Schema.Struct({
+      title: Schema.String,
+      does: Schema.Literals(["runs", "unavailable"]),
+    }),
+  }),
+  thread: Schema.Boolean,
+  threadId: Schema.NullOr(Schema.String),
+  reply: Schema.NullOr(
+    Schema.Struct({
+      ...FieldWords,
+      thread: Schema.String,
+      hintLead: Schema.NullOr(HintWordsSchema),
+    }),
+  ),
+});
+
 
 const FloatingPanelProps = Schema.Struct({
   rest: Schema.NullOr(Schema.Literals(["row", "mark"])),
@@ -309,7 +364,7 @@ const FloatingPanelProps = Schema.Struct({
   stage: Schema.NullOr(PanelStageProps),
   controls: Schema.NullOr(PanelControlsProps),
   expanded: Schema.Boolean,
-  activeEditor: Schema.NullOr(Schema.declare(isNode)),
+  field: Schema.NullOr(PanelFieldProps),
   searchMode: Schema.String,
   searchPrompt: Schema.String,
   query: Schema.String,
@@ -331,13 +386,6 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },
-  // The open thread's Resolve or Reopen, by its press or key: `reopen` where it drew
-  // Reopen. `thread` is its id and `key` its key.
-  PressedSettlement: {
-    thread: Schema.String,
-    key: Schema.String,
-    reopen: Schema.Boolean,
-  },
   // The notice of the threads Threads holds back.
   PressedJoined: {},
   // This opening of the open thread offers Next unread on the head line.
@@ -358,6 +406,16 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   MenuEvent: { event: MenuViewEvents },
   ThreadsEvent: { event: ThreadsListEvents },
   QueueEvent: { event: QueueViewEvents },
+  // The page's box: its words changed, a send, one of its keys, and the press at its
+  // field's end; and the open thread's reply box: a send, which the panel lands, ↑ to
+  // the user's message `id`, and the press at its field's end.
+  PageEdited: { value: Schema.String },
+  PageSent: { raw: Schema.String },
+  PageKey: { command: Schema.String },
+  PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
+  PressedWalkStop: { index: Schema.Number },
+  ReplySent: { thread: Schema.String },
+  ReplyEditLast: { id: Schema.String },
 });
 
 
@@ -597,11 +655,7 @@ const fieldScope           = {
 // its controls, which both carry the scope's name. An unavailable one stays declared,
 // so `R` on an open thread runs no outer command. Its messages' copy keys are its
 // transcript's, under the second name those places carry (records/thread/thread-keys.ts).
-const threadScope = ({
-  head,
-  stage,
-  activeEditor,
-}                    )                  => {
+const threadScope = ({ head, stage, field }                    )                  => {
   const settlement = head?.threadHead?.settlement ?? null;
   if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
   const onPage = head?.onPage && !head.onPage.inMessage;
@@ -611,7 +665,7 @@ const threadScope = ({
     title: "In a thread",
     stands: "around",
     rows: threadRows({
-      reply: activeEditor ? "runs" : "unavailable",
+      reply: field?.reply ? "runs" : "unavailable",
       settlement: { reopen: settlement?.reopen ?? false, drawn: Boolean(settlement) },
       move: onPage ? "Show on page" : null,
       news: Boolean(head?.threadHead?.news),
@@ -619,6 +673,107 @@ const threadScope = ({
   };
 };
 const EditorsRef = Html.ref("FloatingPanel.editors", "div");
+
+// The field's box (`PanelFieldProps`): the page's comment box, or, while a thread's
+// view holds the field, the thread's reply box, in an outlet that stands for the thread
+// (records/thread/selectors.js, `threadPart`). The page's draft keeps its editing
+// session while its box stands aside, so the box drawn again as the thread's view goes
+// takes up its caret and history (field-controller.ts, `keepPageSession`). Each box
+// says what the panel's reading says of the field and tells the panel what the user
+// asked of it.
+const fieldBoxes = (h   , field                 , callbacks                       ) => {
+  const { page, reply } = field;
+  return [
+    field.thread
+      ? null
+      : h.div
+          .key("page")
+          .class("lf-fp-box")
+          .children(
+            CommentField(h, {
+              key: PAGE_DRAFT,
+              props: {
+                draft: PAGE_DRAFT,
+                name: "comment",
+                label: page.label,
+                hint: page.hint,
+                hintParts: page.hintParts,
+                enters: page.enters,
+                pips: page.pips,
+                closed: page.closed,
+                cornerAtRest: false,
+                sends: "send",
+                sendClass: "lf-fp-send",
+                cuts: true,
+                marks: page.marks,
+                ring: "surface",
+                rows: [
+                  {
+                    command: "comment.page.draft",
+                    title: page.saves.title,
+                    keys: ["Mod+Shift+s"],
+                    does: page.saves.does,
+                  },
+                ],
+              },
+              onEmit: {
+                Edited: ({ value }) => emit(FloatingPanelEvents.PageEdited({ value })),
+                RequestedSend: ({ raw }) => emit(FloatingPanelEvents.PageSent({ raw })),
+                PressedKey: ({ command }) =>
+                  emit(FloatingPanelEvents.PageKey({ command })),
+                PressedRest: () =>
+                  emit(FloatingPanelEvents.PressedFieldEnd({ thread: null })),
+                PressedStop: ({ index }) =>
+                  emit(FloatingPanelEvents.PressedWalkStop({ index })),
+                RequestedUndoStroke: () => undefined,
+                RequestedRemoveDrawing: () => undefined,
+              },
+            }),
+          ),
+    field.thread
+      ? h.div
+          .key("reply")
+          .class("lf-fp-reply-outlet")
+          .attr("data-lf-thread", field.threadId ?? undefined)
+          .attr("data-lf-thread-view", field.threadId === null ? undefined : "")
+          .onMount(PresentView({ mountView: callbacks?.mountReplyOutlet ?? null }))
+          .children(
+            reply
+              ? ReplyBox(h, {
+                  key: reply.thread,
+                  props: {
+                    thread: reply.thread,
+                    label: reply.label,
+                    hint: reply.hint,
+                    hintParts: reply.hintParts,
+                    hintLead: reply.hintLead,
+                    enters: reply.enters,
+                    pips: reply.pips,
+                    closed: reply.closed,
+                    cornerAtRest: false,
+                    marks: reply.marks,
+                    lands: true,
+                    ring: "surface",
+                  },
+                  onEmit: {
+                    Changed: () => undefined,
+                    EditLast: ({ id }) =>
+                      emit(FloatingPanelEvents.ReplyEditLast({ id })),
+                    Sent: () =>
+                      emit(FloatingPanelEvents.ReplySent({ thread: reply.thread })),
+                    PressedRest: () =>
+                      emit(
+                        FloatingPanelEvents.PressedFieldEnd({ thread: reply.thread }),
+                      ),
+                    PressedStop: ({ index }) =>
+                      emit(FloatingPanelEvents.PressedWalkStop({ index })),
+                  },
+                })
+              : null,
+          )
+      : null,
+  ];
+};
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -1231,6 +1386,7 @@ const stageView = (
     .region(h.div.key(stage.openingKey), { name: "panel-view" })
     .class("lf-fp-view")
     .attr("tabindex", "-1")
+    .attr("data-lf-focus-face", stage.route === "thread" ? undefined : "control")
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
@@ -1266,7 +1422,9 @@ const stageView = (
       }),
     );
   if (body.kind === "queue")
-    return base.children(queueView(h, body.props, onQueueEvent));
+    return base.children(
+      queueView(h, body.props, onQueueEvent, callbacks?.partCommands ?? null),
+    );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
@@ -1360,11 +1518,13 @@ const controlsView = (h   , controls                    ) => {
                 return h.span
                   .key("chooser")
                   .class("lf-fp-chooser")
+                  .attr("data-lf-focus-face", "")
                   .attr("title", `${chooser.label}: ${chooser.currentName}`)
                   .children(
                     actionSvg(h, "arrange", "lf-action-icon"),
                     h.select
                       .attr("aria-label", chooser.label)
+                      .attr("data-lf-focus-face", "control")
                       .value(chooser.current)
                       .on("change", ({ value }) =>
                         emit(FloatingPanelEvents.SelectedArrangement({ value })),
@@ -1575,15 +1735,16 @@ export const FloatingPanelView = Html.component({
           return threadHead?.news && threadId !== null
             ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
             : $.model;
-        // Resolve or Reopen settles the thread as its head line draws it
-        // (panel-thread-controller.ts, `settle`).
+        // Resolve or Reopen settles the thread as its head line draws it, as a press of
+        // a card's settlement does (records/thread/card.ts, `SettleThread`).
         default:
           return threadHead?.settlement && threadId !== null && threadKey !== null
-            ? $.emit(
-                FloatingPanelEvents.PressedSettlement({
-                  thread: threadId,
+            ? $.run(
+                SettleThread.make({
                   key: threadKey,
+                  id: threadId,
                   reopen: threadHead.settlement.reopen,
+                  surface: PANEL,
                 }),
               )
             : $.model;
@@ -1669,27 +1830,31 @@ export const FloatingPanelView = Html.component({
       view: (keys) => keys.control(pageSearching ? field : field.value(query)),
     });
 
-    const stageEl = h.div.class("lf-fp-stage").children(
-      stage
-        ? ReadingRegions(h, {
-            key: stage.openingKey,
-            view: (regions) =>
-              stageView(
-                h,
-                stage,
-                callbacks,
-                { mode: searchMode, selectedKey: activeKey },
-                regions,
-              ),
-          })
-        : null,
-    );
+    const stageEl = h.div
+      .class("lf-fp-stage")
+      .attr("data-lf-focus-face", "over")
+      .children(
+        stage
+          ? ReadingRegions(h, {
+              key: stage.openingKey,
+              view: (regions) =>
+                stageView(
+                  h,
+                  stage,
+                  callbacks,
+                  { mode: searchMode, selectedKey: activeKey },
+                  regions,
+                ),
+            })
+          : null,
+      );
     const thread = threadScope(props);
     const search = searchScope(props, optionKeys);
     const asked = {
       Pressed: ({ command }                     ) =>
         FloatingPanelMessage.AskedOfThread({ command }),
     };
+    const boxes = props.field;
     const editors = h.div
       .class("lf-fp-editors")
       .ref(EditorsRef)
@@ -1703,14 +1868,7 @@ export const FloatingPanelView = Html.component({
             ? FIELD_SCOPE
             : undefined,
       )
-      .children(
-        props.activeEditor
-          ? h.div
-              .key("live")
-              .style({ display: "contents" })
-              .onMount(Adopt({ nodes: [props.activeEditor] }))
-          : h.div.key("live").style({ display: "contents" }),
-      );
+      .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
     // The leaf names `o`, the page's key that presses it, where that key runs it
     // (`aria-keyshortcuts`), and so does its tooltip.
     const leafPress = (keys                ) =>
@@ -1861,6 +2019,7 @@ export const FloatingPanelView = Html.component({
                 h.div
                   .key("field")
                   .class("lf-fp-field")
+                  .attr("data-lf-focus-face", "over")
                   .children(
                     // The field's editors name its Escape while it would leave the
                     // field (`aria-keyshortcuts`).

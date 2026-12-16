@@ -57,7 +57,6 @@ const composer = selection.createSelectionComposer(
     { get: (given, key) => given[key] ?? (() => null) },
   ),
 );
-composer.mount();
 
 /** Another tab's generations, by context, as this document hears them at its next look.
  * @param {Record<string, {words: string, anchor: object, drawing?: object}>} drafts */

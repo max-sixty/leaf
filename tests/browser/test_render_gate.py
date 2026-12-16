@@ -217,6 +217,11 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     <label id="bar-b"><input type="radio" name="bar-state" value="b"> B</label>
     <button type="button" id="bar-neighbor" aria-pressed="false">Neighbor</button>
   </form>
+  <form method="dialog" id="bold-shift-form" style="display: flex; gap: 4px">
+    <button type="button" class="bold-pill" id="bold-pill-a" aria-pressed="true">Current baseline</button>
+    <button type="button" class="bold-pill" id="bold-pill-b" aria-pressed="false">Tinted neutral</button>
+    <button type="button" class="bold-pill" id="bold-pill-c" aria-pressed="false">Soft accent</button>
+  </form>
 </section>
 <section id="grow-section">
   <form method="dialog" id="grow-form" style="display: flex; justify-content: center">
@@ -363,6 +368,13 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     document.getElementById("filter-rows").style.blockSize =
       event.target.checked ? "180px" : "40px";
   });
+  document.getElementById("bold-shift-form").addEventListener("click", (event) => {
+    const btn = event.target.closest(".bold-pill");
+    if (!btn) return;
+    for (const pill of document.querySelectorAll("#bold-shift-form .bold-pill")) {
+      pill.setAttribute("aria-pressed", String(pill === btn));
+    }
+  });
   document.getElementById("stacked-form").addEventListener("change", (event) => {
     const tall = event.target.value === "tall";
     document.getElementById("stack-p-compact").classList.toggle("hidden-panel", tall);
@@ -374,6 +386,8 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
                 ".stack-grid { display: grid; grid-template-columns: minmax(0, 1fr); }"
                 ".stack-grid > * { grid-area: 1 / 1; }"
                 ".hidden-panel { visibility: hidden; }"
+                ".bold-pill { padding-inline: 8px; }"
+                '.bold-pill[aria-pressed="true"] { padding-inline: 9px; }'
                 "</style>",
             ),
             layer_registry={
@@ -394,6 +408,7 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
         "<form id=jumping-form>",
         "<form id=below-form>",
         "<form id=bar-shift-form>",
+        "<form id=bold-shift-form>",
         "<form id=grow-form>",
         "<form id=shrink-btn-form>",
         "<form id=grow-btn-form>",
@@ -452,6 +467,12 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert unwrapped.values["direction"] == "narrower"
     assert unwrapped.values["px"] >= 15
     assert "made it narrower by" in str(unwrapped)
+
+    bold = by_form["<form id=bold-shift-form>"]
+    assert bold.severity == "advice"
+    assert bold.values["in_bar"] is True
+    assert 1 <= bold.values["px"] < 4
+    assert "keep control sizes constant" in str(bold)
 
     nested = by_form["<form id=nested-scroll-form>"]
     assert nested.severity == "advice"
@@ -4771,9 +4792,7 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
 
     Controls, ordinary text flow, and words a widget puts in its open shadow tree
     all reach the same check. Fitting content and an intentionally hidden bar do not.
-    Adding block-end room preserves both horizontal overflow and keyboard access. The
-    gate's report of the same reading is
-    `test_the_render_gate_fails_a_wide_page_that_scrolls_sideways_only_between_viewports`'s.
+    Adding block-end room preserves both horizontal overflow and keyboard access.
     """
     monkeypatch.chdir(tmp_path)
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
@@ -5216,8 +5235,9 @@ body { width: 40vw; }
 
 
 def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serve):
-    """An HTML template appended under SVG is not an SVG label; it must not
-    crash the label probe or hide the genuine small SVG label beside it."""
+    """An HTML template appended under SVG is not an SVG label, and an intentional small
+    label downscaled by less than 15% does not trigger shrunk-labels advice; neither
+    hides a genuinely downscaled SVG label beside it."""
     page = open_page(
         browser,
         serve(
@@ -5225,7 +5245,10 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
                 "Mixed drawing namespaces",
                 '<svg id="drawing" viewBox="0 0 1000 100" '
                 'style="width:250px;font-size:20px">'
-                '<text x="10" y="30">SVG label</text><g></g></svg>',
+                '<text x="10" y="30">SVG label</text><g></g></svg>'
+                '<svg id="barely-scaled" viewBox="0 0 100 40" '
+                'style="width:95px;font-size:8.2px">'
+                '<text x="5" y="20">Small intentional</text></svg>',
             )
         ),
     )
@@ -5238,6 +5261,7 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
     reading = render_checks_model.evaluate_probe(page, "shrunkLabelReading")
     assert reading["threshold_px"] == 10
     [drawing] = reading["drawings"]
+    assert drawing["at"] == "<svg id=drawing>"
     assert drawing["labels"] == 1
     assert drawing["words"] == "SVG label"
     assert drawing["set"] == 20

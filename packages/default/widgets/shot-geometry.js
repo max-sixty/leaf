@@ -18,6 +18,8 @@
 
 
 
+const pct = (part        , whole        ) => `${(100 * part) / whole}%`;
+
 export function fitShotGeometry({
   available,
   availableHeight,
@@ -79,27 +81,33 @@ export function fitShotGeometry({
             (availableHeight - rows * (captionHeight + 2) - (rows - 1) * gap) / rows,
           ),
         );
+  const sourceW = sourceWidth || (focus ? focus.x + focus.width : width);
+  const sourceH = sourceHeight || (focus ? focus.y + focus.height : height);
   return {
     layout,
     scale,
     fitScale,
     crop: Boolean(crop),
     focus: Boolean(focus),
-    vars: {
+    lengths: {
       "frame-width": width * scale,
-      "frame-height": height * scale,
       "viewport-width": viewportWidth,
       "viewport-height": viewportHeight,
-      "canvas-width": columns * (viewportWidth + 2) + (columns - 1) * gap,
-      "source-width": (sourceWidth || (focus ? focus.x + focus.width : width)) * scale,
-      "source-height":
-        (sourceHeight || (focus ? focus.y + focus.height : height)) * scale,
-      "crop-x": crop ? crop.x * scale : 0,
-      "crop-y": crop ? crop.y * scale : 0,
-      "focus-x": focus ? focus.x * scale : 0,
-      "focus-y": focus ? focus.y * scale : 0,
-      "focus-width": focus ? focus.width * scale : 0,
-      "focus-height": focus ? focus.height * scale : 0,
+    },
+    // Crop, source and focus positions are scale-invariant ratios of the frame/plane
+    // box, so scale cancels out in CSS %.
+    props: {
+      ratio: `${width} / ${height}`,
+      "source-width": pct(sourceW, width),
+      "source-height": pct(sourceH, height),
+      "crop-x": crop ? pct(crop.x, width) : "0%",
+      "crop-y": crop ? pct(crop.y, height) : "0%",
+      ...(focus && {
+        "focus-x": pct(focus.x, sourceW),
+        "focus-y": pct(focus.y, sourceH),
+        "focus-width": pct(focus.width, sourceW),
+        "focus-height": pct(focus.height, sourceH),
+      }),
     },
   };
 }

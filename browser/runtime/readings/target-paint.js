@@ -1,10 +1,10 @@
 /* Compiled from target-paint.ts by build/typescript.mjs; edit that file. */ /* The marks a gesture or the user's place puts on a box of the page: the Alt aim, the
- * margin trace, the proxy ring and the location ring, and the stamp on the decision the
- * user stands in, which draws nothing of its own (`paintLocation`).
+ * margin trace, the proxy ring, and the stamp on the decision the user stands in, which
+ * draws nothing of its own (`paintLocation`).
  *
  * Each is an attribute on the box it marks (base/page-paint.js, `RUNTIME_PAINT_ATTRIBUTE`),
  * and the box draws the mark itself, as its own outline, or as its border image where
- * the mark reaches over a list marker (surfaces.css). So the mark moves with the box
+ * the mark reaches over a list marker (element-marks.css). So the mark moves with the box
  * through every scroll, transform and layout change in every engine, passes under what
  * the page stacks over the box, and needs no placement here. Only the design label, which names what the
  * aim marks, stands in Leaf's chrome beside the box (`labelAim`). Persistent
@@ -14,14 +14,12 @@ import { nextRender } from "../lib/frame-pass.js";
 import { move } from "../dom/dom-move.js";
 import { keeps, keepsOnEach } from "../lib/keeps.js";
 import {
+  drawnMarkBox,
   inkedBox,
-  markedBox,
   markedParts,
   readMarkRoom,
   shownParts,
 } from "../dom/geometry.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
-import { visibleFocus } from "../dom/focus.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { placement, standAt, standBox } from "./target-paint-geometry.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -94,9 +92,10 @@ export function labelAim(labelStand            , node             ) {
     placed: { rect, shown, levels },
     surface,
   } = aimed;
-  // The label stands clear above the marks at the box's top (dom/geometry.js, `markedBox`),
-  // and at the start of what the box draws (`inkedBox`), over a list marker beside it.
-  const room = Math.max(0, rect.top - (markedBox(surface) ?? rect).top);
+  // The label stands on the ring the aim draws at the box's top (dom/geometry.js,
+  // `drawnMarkBox`), and at the start of what the box draws (`inkedBox`), over a list
+  // marker beside it.
+  const room = Math.max(0, rect.top - (drawnMarkBox(surface) ?? rect).top);
   const reach = Math.max(0, rect.left - (inkedBox(surface) ?? rect).left);
   // The label stacks with what it names: over the chrome's surfaces where the aimed
   // item stands in one, as a widget in a reply does.
@@ -140,58 +139,43 @@ export function paintTrace(element                , surface                 = el
   traceMark.mark(element && surface?.isConnected ? surface : null);
 }
 
+const proxyOwners = new Map                 ();
 export function paintProxyRing(
+  owner        ,
   element                ,
   surface                 = element,
 ) {
-  proxyMark.mark(element && surface?.isConnected ? surface : null);
-  locationMark.refresh();
+  proxyOwners.delete(owner);
+  if (element && surface?.isConnected) proxyOwners.set(owner, surface);
+  let active                 = null;
+  for (const [key, box] of proxyOwners) {
+    if (box.isConnected) active = box;
+    else proxyOwners.delete(key);
+  }
+  proxyMark.mark(active);
 }
 
 // The decision the user stands in, and each box it shows through.
 const decisionBoxes = (element         ) => [element, ...shownParts(element)];
-const locationMark = markOne(RUNTIME_PAINT_ATTRIBUTE.location, (element) =>
-  locationStandsDown(element) ? [] : decisionBoxes(element),
-);
-// `data-lf-obligation` stamps the decision whether or not its ring shows, so what
-// reads it, such as a landing's room for the ring (chrome.css), finds the decision
-// while a focus ring inside it stands the ring down.
+// `data-lf-obligation` stamps the decision without drawing a ring of its own, so what
+// reads it, such as a landing's scroll clearance (element-marks.css), finds the decision.
 const paintDecision = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.obligation);
 
 // Stamps `element`, the decision the user stands in (records/obligations/view.js, `markHere`),
-// or none, and draws the location ring round it. Each box the decision shows through
-// draws the ring, as it would its focus ring, so it is also the focus ring of a
-// decision the user arrived on, and the focus floor draws none of its own there. A
-// trace or focus mark on a ringed box draws the ring (surfaces.css). A focus ring
-// inside the decision stands it down (`locationStandsDown`).
+// or none. Keyboard focus, explicit travel arrivals, and the widget's live key badges carry
+// the visual cue without a separate enclosing location ring.
 export function paintLocation(element                ) {
   paintDecision(
     new Map(element ? decisionBoxes(element).map((box) => [box, "1"]) : []),
   );
-  locationMark.mark(element);
 }
 
-// Whether Leaf draws the user's focus ring on something inside the decision
-// `element`: visible focus there, or the proxy ring round what a focused note on the
-// details shelf stands for. That ring already says where the user is, so the location
-// ring stands down rather than drawing a second band round the same place: one band
-// says where the user is, whichever widget holds the focus. Rejected: each widget
-// declaring that its focus carries the location, which leaves two bands round every
-// widget that doesn't say so.
-function locationStandsDown(element         ) {
-  const at = visibleFocus();
-  if (at && at !== element && renderedUnder(at, element)) return true;
-  const proxied = proxyMark.marks();
-  return proxied !== null && proxied !== element && renderedUnder(proxied, element);
-}
-
-// Layout can change which boxes a marked element shows through, and focus inside the
-// decision can stand the location ring down.
+// Layout can change which boxes a marked element shows through.
 let refreshFrame = 0;
 export function geometryChanged() {
   if (refreshFrame) return;
   refreshFrame = nextRender(() => {
     refreshFrame = 0;
-    for (const mark of [locationMark, aimMark, traceMark, proxyMark]) mark.refresh();
+    for (const mark of [aimMark, traceMark, proxyMark]) mark.refresh();
   });
 }

@@ -1,15 +1,17 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
-   `queueView`) and `newsNoticeView`, how it adopts retained editors and draws search,
-   and what each interaction emits back to `floating-panel.js`. */
+   `queueView`) and `newsNoticeView`, how it keeps its field's box across its views and
+   draws search, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
+// The services the field's box reads (records/comment-field.js).
+import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   FloatingPanelView,
@@ -39,7 +41,7 @@ const baseProps = (overrides = {}) => ({
   stage: null,
   controls: null,
   expanded: false,
-  activeEditor: null,
+  field: null,
   searchMode: "",
   searchPrompt: "Find a thread or message…",
   query: "",
@@ -53,6 +55,23 @@ const baseProps = (overrides = {}) => ({
   callbacks: null,
   ...overrides,
 });
+
+/** The panel's field holding the page's comment box (`PanelFieldProps`).
+ *  @type {import("/runtime/panel/panel-view.js").PanelFieldProps} */
+const pageField = {
+  page: {
+    label: "Comment on the page",
+    hint: "Comment",
+    hintParts: null,
+    enters: null,
+    closed: false,
+    marks: {},
+    saves: { title: "save draft", does: "unavailable" },
+  },
+  thread: false,
+  threadId: null,
+  reply: null,
+};
 
 /** @template T @param {object} props @param {(s: any) => T} steps */
 const scene = (props, steps) =>
@@ -137,12 +156,10 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
     },
   ));
 
-test("live drawing adopts the editor, draws page search, and renders the resolved mark", () => {
-  const editor = document.createElement("div");
+test("live drawing draws page search and renders the resolved mark", () => {
   scene(
     baseProps({
       resolved: true,
-      activeEditor: editor,
       searchMode: "page",
       mode: { kind: "search", scope: "page" },
       exit: { label: "Close search", disabled: false },
@@ -150,7 +167,6 @@ test("live drawing adopts the editor, draws page search, and renders the resolve
     (s) => {
       const opened = s.get(Locator.attr("class", "lf-fp-opened"));
       assert.equal(opened.attrs["data-lf-resolved"], "");
-      s.expectMount(Adopt({ nodes: [editor] }));
       s.expect(HtmlLocator.role("searchbox", { name: "Search page text" })).toExist();
       s.expect(HtmlLocator.role("button", { name: "Next match" })).toExist();
       s.expect(Locator.attr("class", "lf-fp-mode")).toExist();
@@ -310,31 +326,38 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
           kind: "queue",
           props: {
             kind: "list",
-            plans: [
+            empty: null,
+            groups: [
               {
-                key: "goal:0",
-                item: false,
-                title: "Ship",
-                done: 0,
-                total: 1,
-                steps: [
+                key: "plan",
+                title: "Plan · Ship",
+                count: "0 of 1",
+                folds: true,
+                open: true,
+                items: [
                   {
-                    key: "goal:0.0",
-                    face: "waiting",
-                    word: "Waiting",
-                    mark: null,
-                    title: "Approve",
-                    onUser: true,
-                    runningAge: null,
-                    runningText: null,
-                    detail: null,
-                    steps: [],
+                    key: "goal:0",
+                    item: false,
+                    title: "Ship",
+                    done: 0,
+                    total: 1,
+                    steps: [
+                      {
+                        key: "goal:0.0",
+                        face: "waiting",
+                        word: "Waiting",
+                        mark: null,
+                        title: "Approve",
+                        onUser: true,
+                        runningAge: null,
+                        runningText: null,
+                        detail: null,
+                        steps: [],
+                      },
+                    ],
                   },
                 ],
               },
-            ],
-            empty: null,
-            groups: [
               {
                 key: "done:you",
                 title: "Done",
@@ -379,7 +402,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[you]"],
       ]);
-      s.click(Locator.attr("data-lf-band", ""));
+      s.click(Locator.attr("data-lf-walk-key", "group:done:you"));
       s.emitted({
         _tag: "QueueEvent",
         event: { _tag: "ToggledGroup", key: "done:you" },
@@ -447,15 +470,13 @@ test("expanded thread head and row expand controls both use the collapse icon", 
   }
 });
 
-test("mounted single root renders ErrorsList and VersionsList inline and preserves adopted editor", async () => {
+test("mounted single root renders ErrorsList and VersionsList inline and keeps the field's editor", async () => {
   const host = document.createElement("div");
-  const editor = document.createElement("div");
-  editor.className = "test-editor";
   /** @type {import("/runtime/panel/panel-view.js").FloatingPanelEvents[]} */
   const events = [];
   const props = createStateAtom(
     baseProps({
-      activeEditor: editor,
+      field: pageField,
       stage: {
         openingKey: "1",
         route: "errors",
@@ -486,7 +507,8 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
     onEmit: (event) => events.push(event),
   });
   try {
-    assert.equal(host.querySelector(".lf-fp-editors .test-editor"), editor);
+    const editor = host.querySelector(".lf-fp-editors .lf-fp-box leaf-text");
+    assert.ok(editor);
     const dismiss = /** @type {HTMLButtonElement | null} */ (
       host.querySelector(".lf-fp-dismiss")
     );
@@ -499,7 +521,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
     events.length = 0;
     props.set(
       baseProps({
-        activeEditor: editor,
+        field: pageField,
         stage: {
           openingKey: "2",
           route: "versions",
@@ -529,8 +551,9 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
       }),
     );
     await root.committed();
-    // Adopted editor survives stage transition intact.
-    assert.equal(host.querySelector(".lf-fp-editors .test-editor"), editor);
+    // The field's editor, with the caret and history it holds, survives the stage's
+    // change intact.
+    assert.equal(host.querySelector(".lf-fp-editors .lf-fp-box leaf-text"), editor);
     const compare = /** @type {HTMLButtonElement | null} */ (
       host.querySelector(".lf-fp-compare")
     );
@@ -947,7 +970,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       kind: "queue",
       props: {
         kind: "list",
-        plans: [],
         groups: [
           {
             key: "open",
@@ -1415,19 +1437,20 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
   }
 });
 
-test("mountChrome preserves .lf-fp-editors and adopted editor across stage open and close", async () => {
+test("mountChrome preserves .lf-fp-editors and the field's editor across stage open and close", async () => {
   const host = document.createElement("div");
-  const editor = document.createElement("div");
-  const props = createStateAtom(baseProps({ activeEditor: editor, stage: null }));
+  const props = createStateAtom(baseProps({ field: pageField, stage: null }));
   const root = mountChrome(FloatingPanelView, host, props.atom);
+  const editorIn = (seat) => seat?.querySelector(":scope > .lf-fp-box leaf-text");
   try {
     const seatBefore = host.querySelector(".lf-fp-editors");
     assert.ok(seatBefore);
-    assert.equal(editor.parentElement?.parentElement, seatBefore);
+    const editor = editorIn(seatBefore);
+    assert.ok(editor);
 
     props.set(
       baseProps({
-        activeEditor: editor,
+        field: pageField,
         stage: {
           openingKey: "e-toggle",
           route: "errors",
@@ -1439,12 +1462,12 @@ test("mountChrome preserves .lf-fp-editors and adopted editor across stage open 
     );
     await root.committed();
     assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
-    assert.equal(editor.parentElement?.parentElement, seatBefore);
+    assert.equal(editorIn(seatBefore), editor);
 
-    props.set(baseProps({ activeEditor: editor, stage: null }));
+    props.set(baseProps({ field: pageField, stage: null }));
     await root.committed();
     assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
-    assert.equal(editor.parentElement?.parentElement, seatBefore);
+    assert.equal(editorIn(seatBefore), editor);
   } finally {
     root.close();
     props.dispose();
@@ -1569,7 +1592,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
         kind: "queue",
         props: {
           kind: "list",
-          plans: [],
           groups: [
             {
               key: "open",

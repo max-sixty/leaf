@@ -1174,7 +1174,7 @@ _NOTES_OF = """(holder) => {
 
 def expect_comment_notes(page, holder, count):
     """Wait until the element `holder` (a selector) and the elements inside it name
-    `count` comment notes as their details (annotations/anchor-note-view.js)."""
+    `count` comment notes as their details (annotations/comment-notes.js)."""
     page.wait_for_function(
         f"([holder, count]) => ({_NOTES_OF})(holder).length === count",
         arg=[holder, count],
@@ -2376,7 +2376,7 @@ def panel_field(page):
 
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
-    (annotations/composing/input.js, `paintRestPress`), the moment's own: a notice's, such as a
+    (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
     Resolve's Next thread, a stance's Close, or the page's own, Open latest or Next On
     Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
     makes it the `kbd` after it."""
@@ -2688,7 +2688,7 @@ def page_comment(page):
     """Return the page comment's box in the panel's field, focused.
 
     The field writes a page comment while no view stands open over it
-    (panel/field-controller.ts, `pageEditor`); a send opens the new thread's view there, the
+    (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the leaf."""
     host = page.locator(PANEL)

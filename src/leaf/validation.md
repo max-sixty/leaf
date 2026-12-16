@@ -51,8 +51,8 @@ the decisions behind them:
   page won't answer, whether markup or a stylesheet names it, and CSS that
   delivery's own reader (`styles._read_css`) can't read, in a file or
   any sheet delivery rewrites in the document, which the capture finds by
-  delivery's own walk (`structure.delivered_elements`), templates and shadow roots
-  included. What that reader reads whole but a browser drops, such as `broken;`
+  delivery's own walk (`structure.delivered_tree`), templates and declared shadow
+  roots included. What that reader reads whole but a browser drops, such as `broken;`
   in a rule, the source check reports as `css-dropped` advice
   (`styles.dropped_css`). A message, which no capture
   reads, asks what the capture would refuse at its own gate
@@ -149,7 +149,8 @@ words), and the browser probes return those records rather than sentences.
 
 A render reading gets screens for its author to read, including when it reports
 findings, and `package check --render` gets screens of the widgets its worked examples
-draw (`pages/render_gate/screens.py`). A screen is taken of a ready page. A reading that
+draw (`pages/render_gate/screens.py`). `browser.screens` groups saved filenames by view
+description (`pages/render_gate/command.py`). A screen is taken of a ready page. A reading that
 stopped early, as at a page that cannot start, or that found the page never got ready,
 gets none, because the page would be no readier for a screen. A page that is not ready
 when the check opens it for a screen, as one whose module fails only on a phone, fails

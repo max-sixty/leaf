@@ -89,14 +89,16 @@
  * The placeholder is a layer under the words, shown while the field is empty. It reads
  * the `placeholder` attribute, and a child in slot `placeholder` stands in its place when
  * a box wants more than one run of text there, such as a label and the key that sends.
- * It is drawn in the theme's quiet ink (`--lf-quiet`); a box that wants another face for
- * it styles `::part(placeholder)`, which a slotted child inherits. The words are hidden from
- * assistive technology, which reads them as the content node's `aria-placeholder`.
- * A child in slot `end` is a press of the box's own at the placeholder's far end, such
- * as a Resolve's Next thread: it wears the placeholder's face and stands exactly while the
- * words do, the words shorten before it, and it stays in the accessibility tree, beside
- * the textbox rather than in it (below), and takes the pointer, so a press on it is its
- * own and never a press on the field.
+ * The placeholder is drawn in the theme's quiet ink (`--lf-quiet`). A box that wants
+ * another face for its words styles `::part(placeholder)`, which a child in slot
+ * `placeholder` inherits. The words are hidden from assistive technology, which reads
+ * them as the content node's `aria-placeholder`.
+ * A child in slot `start` or `end` is a control of the box's own at the placeholder's
+ * start or far end, such as clickable walk pips (`start`) or a press like Next On Me
+ * (`end`): it stands beside `::part(placeholder)`, so a face a box gives the words
+ * never reaches it. It stands while the field is empty, the words shorten beside it, it
+ * stays in the accessibility tree beside the textbox rather than in it (below), and it
+ * takes the pointer, so a press on it is its own and never a press on the field.
  * Rejected: the press among the slotted words, whose `aria-hidden` took it out of the
  * accessibility tree; and that press with the words it stands among hidden one by one,
  * which hid them from Leaf's reading of what the user sees too (dom/geometry.js,
@@ -255,13 +257,14 @@ sheet.replaceSync(`
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
     overflow-x: clip; text-overflow: ellipsis; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder { visibility: hidden; }
-  /* The box's own press at the far end takes the pointer where it reads, so while one
-     stands the placeholder stands over the empty line; the rest of it passes the
-     pointer on to the line beneath, as any placeholder does. A box offers one only
-     while its field is empty and the caret is elsewhere
-     (annotations/composing/input.js, \`paintRestPress\`), so it stands over no caret. */
+  /* The box's own controls at the placeholder's start or end take the pointer where they
+     read, so while one stands the placeholder stands over the empty line; the rest of it
+     passes the pointer on to the line beneath, as any placeholder does. A box offers one
+     only while its field is empty and the caret is elsewhere (records/comment-field.js),
+     so it stands over no caret. */
+  .lf-field-start::slotted(*),
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
-  :host(:state(end-held)) .lf-field-placeholder { z-index: 1; }
+  :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
@@ -509,6 +512,7 @@ class LeafText extends HTMLElement {
   #states = this.attachInternals().states;
   #placeholderLayer = document.createElement("div");
   #placeholderText = document.createTextNode("");
+  #start = document.createElement("slot");
   #end = document.createElement("slot");
   #frame = document.createElement("div");
   #readOnly = false;
@@ -675,21 +679,26 @@ class LeafText extends HTMLElement {
     this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
     this.#frame.className = "lf-field";
     this.#placeholderLayer.className = "lf-field-placeholder";
-    this.#placeholderLayer.setAttribute("part", "placeholder");
     const words = document.createElement("span");
     words.className = "lf-field-placeholder-words";
+    words.setAttribute("part", "placeholder");
     words.setAttribute("aria-hidden", "true");
     const hint = document.createElement("slot");
     hint.name = "placeholder";
     hint.append(this.#placeholderText);
     words.append(hint);
+    this.#start.name = "start";
+    this.#start.className = "lf-field-start";
     this.#end.name = "end";
     this.#end.className = "lf-field-end";
-    this.#end.addEventListener("slotchange", () => {
-      if (this.#end.assignedElements().length) this.#states.add("end-held");
-      else this.#states.delete("end-held");
-    });
-    this.#placeholderLayer.append(words, this.#end);
+    const syncSlots = () => {
+      if (this.#start.assignedElements().length || this.#end.assignedElements().length)
+        this.#states.add("slot-held");
+      else this.#states.delete("slot-held");
+    };
+    this.#start.addEventListener("slotchange", syncSlots);
+    this.#end.addEventListener("slotchange", syncSlots);
+    this.#placeholderLayer.append(this.#start, words, this.#end);
     this.#rest.className = "lf-field-rest";
     this.#rest.rows = 1;
     // Chrome raises a DevTools issue for a form field with neither an id nor a name,
@@ -1038,12 +1047,14 @@ class LeafText extends HTMLElement {
   // at the nearest character, the way a textarea's does. Presses inside the editor are
   // CodeMirror's to place.
   #pressPadding(event: MouseEvent) {
-    // A press on the box's own press at the placeholder's end is that press's. The
-    // slot is in a closed root, so the event's path seen from the host leaves it out;
-    // the press itself is the host's child.
+    // A press on a slotted control at the placeholder's start or end is that control's.
+    // The slots live in a closed root, so the event's path seen from the host leaves them
+    // out; the slotted controls themselves are the host's children.
     const target = event.target as Node;
-    const onEnd = this.#end.assignedElements().some((press) => press.contains(target));
-    if (event.button !== 0 || onEnd) return;
+    const onSlot = [this.#start, this.#end].some((slot) =>
+      slot.assignedElements().some((control) => control.contains(target)),
+    );
+    if (event.button !== 0 || onSlot) return;
     if (!this.#view) {
       // The field is empty, so wherever the press lands the caret stands at its start.
       // Another button's press focuses the empty line's place natively, which builds the

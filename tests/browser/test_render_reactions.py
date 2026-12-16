@@ -680,6 +680,30 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     )
 
 
+def test_tab_walks_through_the_other_responses_and_out_of_the_bar(browser, serve):
+    """Tab walks the open choices and on out of the bar, which closes them and leaves
+    the user where Tab went rather than back in the field, which would open them again
+    and hold the keyboard in the bar."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    select_paragraph(page, "#how-cap")
+    bar = page.locator(".lf-fab-bar")
+    options = bar.locator(".lf-response-options")
+    page.keyboard.press("c")
+    page.keyboard.press("Tab")
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    inside = (
+        "() => document.activeElement.closest('.lf-fab-bar, .lf-response-options')"
+        " !== null"
+    )
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if not page.evaluate(inside):
+            break
+    rendered(page)
+    expect(options).to_be_hidden()
+    assert not page.evaluate(inside)
+
+
 @pytest.mark.parametrize(("width", "opener"), [(1440, "click"), (390, "keyboard")])
 def test_reactions_keep_all_six_buttons_on_an_occupied_target(
     browser, serve, width, opener
@@ -805,7 +829,9 @@ def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serv
         action,
     )
     expect(page.locator(MARGIN_RESPONSES)).to_have_count(0)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    # The empty box may rest beside the target focus stays on, where the margin has
+    # room for it; no comment field stays open.
+    expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
 
 
 def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
@@ -989,10 +1015,12 @@ FIELD_BOX = """(t) => {
   return {w, h, r, over: intrusion - inset, scrolls: t.scrollHeight > t.clientHeight + 1};
 }"""
 
-# The band a float may stand in, in viewport terms: the window the page shows, from its
-# head to the panel's row (dom/geometry.js, `shownWindow`), inside the gutters.
-FLOAT_ROOM = """async () => {
-  const shown = (await window.__lfWidgetApi()).shownWindow();
+# The band a float may stand in, in viewport terms: the window the page shows over the
+# columns it stands across, from its head to any chrome over those columns, such as the
+# panel's row under the page column (dom/geometry.js, `shownWindow`), inside the gutters.
+FLOAT_ROOM = """async (selector) => {
+  const {left, right} = document.querySelector(selector).getBoundingClientRect();
+  const shown = (await window.__lfWidgetApi()).shownWindow({across: {left, right}});
   return {top: shown.top, bottom: shown.bottom,
           right: Math.min(innerWidth, document.body.getBoundingClientRect().right) - 8};
 }"""
@@ -1030,7 +1058,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
     rendered(page)  # placeFab answers the input a frame later
-    room = page.evaluate(FLOAT_ROOM)
+    room = page.evaluate(FLOAT_ROOM, ".lf-fab-bar")
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
     assert bounds and room["top"] <= bounds["y"], (room, bounds)
@@ -1435,21 +1463,25 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
     assert proxies.evaluate("node => node.lfAnchor") == {"section": "unlinked"}
-    bar = page.locator(".lf-fab-bar")
+    # Each press moves focus to an element beside which the empty box may rest where
+    # the margin has room, as it does beside the slider at this width; a raised bar is
+    # one that is not resting.
+    raised = page.locator(".lf-fab-bar:not([data-lf-rest])")
     field = page.locator(".lf-fab-input")
 
     with subtests.test(picture="linked"):
         page.locator("#linked").click()
         expect(page).to_have_url(re.compile(r"#after$"))
-        expect(bar).to_be_hidden()
+        # The link hands focus to its destination paragraph; the press opens no bar.
+        expect(raised).to_be_hidden()
 
     with subtests.test(picture="button icon"):
         page.locator("#button-picture").click()
-        expect(bar).to_be_hidden()
+        expect(raised).to_be_hidden()
 
     with subtests.test(picture="in an ARIA widget"):
         page.locator("#gain-picture").click()
-        expect(bar).to_be_hidden()
+        expect(raised).to_be_hidden()
 
     with subtests.test(picture="in an anchor without a destination"):
         page.locator("#unlinked").click()
@@ -1600,7 +1632,9 @@ def test_one_semantic_visual_target_takes_one_proxy_and_hands_back_its_subject(
         expect(page.locator(".lf-response-options")).to_be_hidden()
         expect(bar.locator(".lf-fab-input")).to_be_focused()
         page.keyboard.press("Escape")
-        expect(bar).to_be_hidden()
+        # The empty box may rest beside the gallery where the margin has room; no
+        # field stays open.
+        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
         expect(gallery).to_be_focused()
 
 
@@ -1679,6 +1713,31 @@ def test_a_visual_proxy_resolves_a_rebuilt_part_and_reveals_it_on_focus(browser,
     assert_drawn_in(ring, token_colour(page, "--lf-ok"), 2)
 
 
+def test_a_focused_proxy_s_ring_follows_its_part_as_the_drawing_redraws(browser, serve):
+    """A drawing that redraws while the user stands on one of its parts' proxies draws
+    the part anew; the ring goes with the user to the part as drawn now, rather than
+    staying on the one the drawing replaced."""
+    page = open_page(browser, serve(PART_DIAGRAM_PAGE))
+    control = page.locator(".lf-visual-action").filter(
+        has_text=re.compile(r"^Respond to Start request$")
+    )
+    control.evaluate("control => control.focus({ preventScroll: true })")
+    part = page.locator('#flow g[data-id="S"]')
+    expect(part.locator("[data-lf-proxied]")).to_have_count(1)
+    page.locator("#flow").evaluate(
+        """flow => {
+          window.oldPart = flow.querySelector('g[data-id="S"]');
+          flow.style.width = '200px';
+        }"""
+    )
+    page.wait_for_function(
+        """() => document.querySelector('#flow g[data-id="S"]') !== window.oldPart"""
+    )
+    expect(control).to_be_focused()
+    expect(part.locator("[data-lf-proxied]")).to_have_count(1)
+    expect(page.locator("[data-lf-proxied]")).to_have_count(1)
+
+
 def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     browser, serve
 ):
@@ -1745,6 +1804,114 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
             .filter(node => node.lfAnchor.section === 'flow').at(-1) ===
               window.lfRetainedVisualControl"""
     )
+
+
+def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
+    browser, serve
+):
+    """A script that draws a commented picture anew, saying nothing of it, leaves the
+    new picture naming both its comment note and its responses, as the old one did."""
+    url = serve(
+        leaf_page(
+            "replaced picture",
+            '<h1 id="rp-h">Pictures</h1>'
+            '<svg id="pic" viewBox="0 0 20 20" role="img" aria-label="Square">'
+            '<rect width="20" height="20"/></svg>',
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c-pic",
+            "author": "user",
+            "revision": 1,
+            "text": "Why square?",
+            "anchor": {"section": "pic"},
+        },
+    )
+    page = open_page(browser, url)
+    named = """() => (document.querySelector('#pic').ariaDetailsElements ?? [])
+      .map(node => node.className).sort()"""
+    page.wait_for_function(f"({named})().length === 2")
+    before = page.evaluate(named)
+    page.evaluate(
+        """() => {
+          const old = document.querySelector('#pic');
+          window.__lfOldPicture = old;
+          const drawn = old.cloneNode(true);
+          drawn.querySelector('rect').setAttribute('width', '18');
+          old.replaceWith(drawn);
+        }"""
+    )
+    page.wait_for_function(
+        f"""() => document.querySelector('#pic') !== window.__lfOldPicture
+          && ({named})().length === 2"""
+    )
+    assert page.evaluate(named) == before
+    expect(
+        page.locator(".lf-visual-action").filter(has_text=re.compile("^Respond to"))
+    ).to_have_count(1)
+
+
+def test_pictures_sharing_a_section_give_it_one_response_at_the_first(browser, serve):
+    """Two drawings without ids of their own are both addressed by their section, so
+    the section takes one "Respond to…", which the first drawing's disclosure names;
+    the second disclosure stands no group of its own."""
+    picture = (
+        '<details open><summary>{name}</summary><svg viewBox="0 0 20 20" '
+        'width="40" height="40"><circle cx="10" cy="10" r="{r}"/></svg></details>'
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "shared section",
+                '<h1 id="top">Shared section</h1><section id="figs"><h2 id="figs-h">'
+                "Figures</h2>"
+                + picture.format(name="First", r=8)
+                + picture.format(name="Second", r=6)
+                + "</section>",
+            )
+        ),
+    )
+    expect(page.locator(".lf-visual-action")).to_have_count(1)
+    expect(page.locator(".lf-visual-actions")).to_have_count(1)
+    assert page.evaluate(
+        """() => [...document.querySelectorAll('#figs details')].map(
+          d => (d.ariaDetailsElements ?? []).filter(
+            n => n.matches('.lf-visual-actions')).length)"""
+    ) == [1, 0]
+
+
+def test_a_picture_a_control_comes_to_hold_loses_its_proxy_and_regains_it(
+    browser, serve
+):
+    """An element round a picture that becomes a control takes the picture as its own
+    rendering, so its proxy goes; once the element is a control no longer, the proxy
+    comes back. The widget says it moved, as one does after changing what it holds."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "control round a picture",
+                '<h1 id="top">Control round a picture</h1><div id="wrap">'
+                '<svg id="pic" viewBox="0 0 20 20" width="40" height="40" role="img" '
+                'aria-label="Dot"><circle cx="10" cy="10" r="8"/></svg></div>',
+            )
+        ),
+    )
+    proxies = page.locator(".lf-visual-action")
+    expect(proxies).to_have_count(1)
+    moved = """role => {
+      const wrap = document.querySelector('#wrap');
+      if (role) wrap.setAttribute('role', role); else wrap.removeAttribute('role');
+      wrap.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
+    }"""
+    page.evaluate(moved, "button")
+    expect(proxies).to_have_count(0)
+    page.evaluate(moved, None)
+    expect(proxies).to_have_count(1)
 
 
 def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, serve):

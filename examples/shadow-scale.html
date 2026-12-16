@@ -32,9 +32,6 @@
         font-size: 15px;
         color: var(--ws-ink-2);
       }
-      #shadow-playground .lf-playground-stage {
-        align-content: stretch;
-      }
       #shadow-instruction {
         max-inline-size: 60rem;
         font: 12px/1.5 var(--ws-sans);
@@ -44,7 +41,7 @@
       lf-shadow-workshop {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 21rem;
-        min-height: 34rem;
+        min-height: min(34rem, 100%);
         background: var(--ws-canvas);
         border-radius: 14px;
         color: var(--ws-ink);
@@ -169,7 +166,7 @@
       lf-shadow-workshop .ws-save:hover {
         filter: brightness(1.08);
       }
-      lf-shadow-workshop .ws-save:disabled {
+      lf-shadow-workshop .ws-save[aria-disabled="true"] {
         opacity: 0.55;
         cursor: default;
       }
@@ -428,10 +425,7 @@
       >
         <h2>How should the DecisionCard's three elevations cast their shadows?</h2>
         <lf-playground id="shadow-playground" data-width="available">
-          <lf-shadow-workshop id="shadow-workshop">
-            <button type="reset" class="ws-reset">Reset</button>
-            <button type="submit" class="ws-save">Save decision</button>
-          </lf-shadow-workshop>
+          <lf-shadow-workshop id="shadow-workshop"></lf-shadow-workshop>
           <lf-playground-output id="shadow-instruction">
             Keep the current shadow tokens in <code>src/styles/tokens.css</code>.
           </lf-playground-output>

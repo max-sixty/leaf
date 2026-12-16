@@ -9,15 +9,19 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 import { agentSays, runOf } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
-import { seenRect } from "../dom/geometry.js";
+import { seenRect, whenChanges } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 
 
-import { capitalized, excerptWords } from "../lib/words.js";
+import { capitalized } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
-import { obligationEndingWith } from "../records/obligations/answer.js";
+import {
+  answerWordsWith,
+  obligationEndingWith,
+} from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
 import { obligationsAtom, readObligations } from "../records/obligations/place.js";
 import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
@@ -27,9 +31,9 @@ import {
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import { todoWord, workflowStep, workflowWord } from "../records/thread/workflow.js";
+import { todoWord, workflowStep } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
-import { ago, shortAgo } from "../state/presence.js";
+import { shortAgo } from "../state/presence.js";
 import { clockTime } from "../lib/clock-time.js";
 import { planAtom, queuesAtom,             } from "../state/queue-api.js";
 import {
@@ -53,6 +57,13 @@ import {
 } from "./panel-routes.js";
 
 import { queueTitleWith } from "./queue-title.js";
+import {
+  workStatus,
+  workGroups,
+  workResult,
+  deliveryFor,
+  questionFor,
+} from "../records/obligations/work.js";
 
 
 
@@ -67,7 +78,6 @@ import {
   chosenGrouping,
 
   groupingLabel,
-  namedIn,
   ON_ME_GROUPINGS,
   queueStop,
 } from "./queue-walk.js";
@@ -113,13 +123,9 @@ const PLAN_MARKS = Object.freeze({
 
 // Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
 // the panel's frame atom so clock ticks stay subscribed.
-const ageProps = (
-  ts        ,
-  { long = false } = {},
-  get           = readAtom,
-)           => ({
+const ageProps = (ts        , get           = readAtom)           => ({
   datetime: ts,
-  text: long ? ago(get, ts) : shortAgo(get, ts),
+  text: shortAgo(get, ts),
 });
 
 // A step's face: where it stands, and for a done one how it ended.
@@ -136,17 +142,24 @@ const planWord = (step                ) =>
     ? todoWord(step).text
     : PLAN_STATES[step.state === "done" ? (step.outcome ?? "done") : step.state];
 
-// How far the plan has come: its goals' steps done, of all of them, counted as each
-// goal counts its own (`plans.py`).
-const planProgress = (get           = readAtom) => {
-  const goals = get(planAtom)?.steps ?? [];
-  return goals.length
-    ? {
-        done: goals.reduce((sum, goal) => sum + goal.done, 0),
-        total: goals.reduce((sum, goal) => sum + goal.total, 0),
-      }
-    : null;
-};
+// Each goal counts its children (plans.py). A task at the top of the plan
+// is also a step in its own right, including on a plan with no headings.
+function planProgress(goals                           ) {
+  let done = 0;
+  let total = 0;
+  for (const goal of goals) {
+    done += goal.done;
+    total += goal.total;
+    if (goal.item && goal.outcome !== "dropped") {
+      total++;
+      if (goal.outcome === "done") done++;
+    }
+  }
+  return { done, total };
+}
+
+const hasOpenItem = (group                 ) =>
+  group.items.some((item) => "opened" in item && item.opened);
 
 function planStepProps(
   step                ,
@@ -163,7 +176,7 @@ function planStepProps(
     onUser: step.next_actor === "user",
     runningAge:
       step.next_actor !== "user" && step.state === "running" && step.start
-        ? ageProps(step.start.ts, undefined, get)
+        ? ageProps(step.start.ts, get)
         : null,
     runningText: step.start ? step.start.text : null,
     detail: step.start
@@ -196,23 +209,23 @@ const planCardsProps = (
 
 // What the agent's list calls an item: a to-do, or the reply or answer it owes.
 const agentNoun = (item                ) =>
-  item.kind === "todo" ? "To-do" : capitalized(itemNoun(item));
+  item.kind === "todo" ? "" : capitalized(itemNoun(item));
 
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
 // says it, and since when.
-const workOn = (item                , agent        ) =>
-  item.obligation.source.kind === "todo"
+const workOn = (item                , agent        ) => ({
+  word: workStatus(item, agent),
+  ...(item.obligation.source.kind === "todo"
     ? {
-        word: todoWord(item.obligation),
         line: item.obligation.start ? agentSays(item.obligation.start.text) : null,
-        since: item.obligation.start?.ts ?? item.obligation.ts ?? null,
+        since: item.obligation.start?.ts ?? null,
       }
     : {
-        word: workflowWord(item.workflow, agent),
         line: workflowStep(item.workflow),
         since: item.workflow?.ts ?? null,
-      };
+      }),
+});
 
 // The undo list's entry for the gesture that answered an obligation, where it can still
 // be taken back (records/undo.js).
@@ -272,7 +285,6 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-
 export function createQueueController({
   stage,
   queueActions,
@@ -290,7 +302,6 @@ export function createQueueController({
   showingQueue,
   shownView,
   hasPrimaryReader,
-  presentQueue,
   open,
   close,
   openRow,
@@ -310,15 +321,9 @@ export function createQueueController({
   // one press each, over one line per item that a press opens, which fits more items and
   // hides every answer behind a press.
   //
-  // On <agent> is the agent's work list: in hand, queued and done, a line each with its
-  // stage and age. The user chose this over saying how much in the status alone and
-  // over a trace of the turn, which needs facts the served state lacks. While the agent
-  // has a plan, its goals and steps head the list, and the list under them holds only
-  // what no step names, so each item stands once. The plan stands there without a press:
-  // behind one, as a disclosure at the view's foot, a returning user saw only its count.
-  // A chooser shows the work as this List or as a Summary in sentences: the user chose a
-  // menu of layouts for now, to live with several before settling one, against their
-  // rule that a layout is not picked from a menu.
+  // The agent's list groups every open item by state, including planned work.
+  // The outline answers a different question: how do the two people's tasks fit
+  // together? Keep its authored order, including goals and decisions, on demand.
   //
   // The panel store keeps the item standing open, by its key (`openItem`, `panel-state.ts`),
   // and `HoldCardSeat` (`queue-view.ts`) holds each open card's initial `min-height` on
@@ -404,13 +409,48 @@ export function createQueueController({
   };
 
   let walkedLanded          = null;
+  let proxiedWalked                 = null;
+  let unwatchWalked                      = null;
+  let watchedNode                 = null;
+  const currentFocus = () => focused(readAtom);
+  const walkedCardFor = (node         , obscured         ) =>
+    obscured && node === currentFocus() && showingQueue() && walkedStop()
+      ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
+      : null;
+  function setWalkedProxy(card                ) {
+    if (card === proxiedWalked && (!card || card.isConnected)) return;
+    proxiedWalked = card;
+    paintProxyRing("queue", card);
+  }
+  function syncWalkedProxy() {
+    const node = currentFocus();
+    if (!node || !showingQueue() || !walkedStop()) {
+      unwatchWalked?.();
+      unwatchWalked = null;
+      watchedNode = null;
+      setWalkedProxy(null);
+      return;
+    }
+    if (node !== watchedNode) {
+      unwatchWalked?.();
+      watchedNode = node;
+      unwatchWalked = whenChanges(
+        (clips) => !seenRect(node, clips),
+        (obscured) => setWalkedProxy(walkedCardFor(node, obscured)),
+        [node],
+      );
+    }
+    setWalkedProxy(walkedCardFor(node, !seenRect(node, new Map())));
+  }
   function landWalked() {
     const key = showingQueue() ? walkedStop() : null;
-    if (key === walkedLanded) return;
-    walkedLanded = key;
-    const view = shownView();
-    const card = key ? view?.querySelector(".lf-fp-on-item[data-lf-walked]") : null;
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
+    if (key !== walkedLanded) {
+      walkedLanded = key;
+      const view = shownView();
+      const card = key ? view?.querySelector(".lf-fp-on-item[data-lf-walked]") : null;
+      if (card) scrollIntoView(card, { block: "nearest", within: view });
+    }
+    syncWalkedProxy();
   }
 
   // The stop the walk reached stands at its ringed card while the panel hides it: On Me
@@ -419,14 +459,7 @@ export function createQueueController({
   // key pressed there acts at the stop rather than letting it go
   // (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
   // reading keeps still (readings/user-place.js, `holdUserPlace`).
-  standsAt("*", (node) =>
-    node === focused(readAtom) &&
-    showingQueue() &&
-    walkedStop() &&
-    !seenRect(node, new Map())
-      ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
-      : null,
-  );
+  standsAt("*", (node) => walkedCardFor(node, !seenRect(node, new Map())));
 
   // A press on a line opens its card, or folds it; the view keeps its height where the
   // list allows (`fitOpened`). The press's intent goes with the card: a fit, as one its
@@ -455,10 +488,7 @@ export function createQueueController({
     const open = getOpenItem(get);
     if (!open) return null;
     const view = queueProps(get);
-    return view.kind === "list" &&
-      view.groups.some((group) => group.items.some((item) => item.opened))
-      ? open
-      : null;
+    return view.kind === "list" && view.groups.some(hasOpenItem) ? open : null;
   }
 
   // Escape folds the open card back to its line, where it leaves the user.
@@ -525,9 +555,7 @@ export function createQueueController({
         const view = getUnfolded().has(event.key) ? queueProps() : null;
         if (
           view?.kind === "list" &&
-          view.groups
-            .find((group) => group.key === event.key)
-            ?.items.some((item) => item.opened)
+          view.groups.some((group) => group.key === event.key && hasOpenItem(group))
         )
           setOpenItem(null);
         toggleFoldGroup(event.key);
@@ -570,8 +598,8 @@ export function createQueueController({
   // what the group's heading already says of it, which the card leaves out where that is
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
   // which alone wears the walk's ring. `drawing` collects the ids of the messages this
-  // paint's cards have drawn so far, so a later card doesn't draw one again
-  // (queue-view.js, `askedOutlet`).
+  // paint's cards have drawn so far, so a later card offers a widget's choices of its
+  // own in place of one already drawn (queue-view.js, `askedMessage`).
   function queueItemProps(
     item                ,
     list                ,
@@ -607,9 +635,8 @@ export function createQueueController({
     const key = item.id;
     const reader = hasPrimaryReader();
     // A question asked in words reads as its whole thread message (queue-view.js,
-    // `askedOutlet`),
-    // images and all, when Leaf's reader owns conversations; otherwise its plain text
-    // stands under the thread's name. A widget asked in a thread draws its message's
+    // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
+    // its plain text stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),
     // so only a second card sharing that message falls back to `choicesOf`.
     const message =
@@ -670,14 +697,16 @@ export function createQueueController({
         answers = {
           kind: "ending",
           outcome: runOf(itemOutcome(item)),
-          ended: ending.ended ? ageProps(ending.ended, undefined, get) : null,
+          ended: ending.ended ? ageProps(ending.ended, get) : null,
         };
     } else if (list !== "you" && !answered) {
       answers = { kind: "none" };
     } else if (answered && record) {
       discussHere = false;
+      const next = deliveryFor(get, record.id);
       answers = {
         kind: "answered",
+        handoff: next ? workStatus(next, get(agentAtom)) : null,
         ending: runOf(obligationEndingWith(get, record)),
         canUndo: Boolean(gesture),
         waitingThreadKey: waiting ? waiting.thread.key : null,
@@ -706,17 +735,23 @@ export function createQueueController({
     let previewAt                = null;
     const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
     if (work) {
-      end = {
-        kind: "words",
-        words: runOf(work.word ?? ""),
-        age: work.since ? ageProps(work.since, undefined, get) : null,
-      };
+      const { state, reason } = item.obligation;
+      // The group already says when a to-do is due. A wait or interruption
+      // still needs its reason, and a running step still needs its age.
+      const showStage =
+        item.kind !== "todo" || reason || state === "on_hold" || state === "stalled";
+      if (showStage || work.since)
+        end = {
+          kind: "words",
+          words: showStage ? runOf(work.word ?? "") : [],
+          age: work.since ? ageProps(work.since, get) : null,
+        };
       if (work.since) previewAt = clockTime(work.since);
     } else if (!card && ending) {
       end = {
         kind: "words",
         words: runOf(itemOutcome(item)),
-        age: ending.ended ? ageProps(ending.ended, undefined, get) : null,
+        age: ending.ended ? ageProps(ending.ended, get) : null,
       };
       if (ending.ended) previewAt = clockTime(ending.ended);
     } else if (!card && answered && record && !opened) {
@@ -728,6 +763,9 @@ export function createQueueController({
     } else if (!card && where) {
       end = { kind: "where", text: where };
     }
+    const question = list === "agent" ? questionFor(get, item.id) : null;
+    const answer =
+      question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
     const name                   =
       heading.kind === "thread" || heading.text
         ? heading
@@ -759,8 +797,10 @@ export function createQueueController({
             }
           : {
               kind: "prompt"         ,
-              text: messageReading(asked, { agent: get(agentAtom), workflows: [] }).body
-                .plainText,
+              text: messageReading(asked, {
+                agent: get(agentAtom),
+                workflows: [],
+              }).body.plainText,
             },
       ),
       canShow,
@@ -769,6 +809,8 @@ export function createQueueController({
       discussThreadKey: discussHere && conversation ? conversation.key : null,
       end,
       runningLine: work?.line ?? null,
+      result: answer || (ending ? workResult(get, item) : null),
+      state: item.obligation.state,
       previewAt,
     };
   }
@@ -905,59 +947,33 @@ export function createQueueController({
       });
     return {
       kind: "list",
-      plans: [],
+      latest: null,
       loading: get(queuesAtom).phase === "waiting",
       empty: items.length ? null : emptyListText("me", get),
       groups,
     };
   }
 
-  // On <agent>: the work as the user chose to see it, a list or a summary. The list's
-  // groups are the five open states: `running`, `stalled`, `waiting` (Up next),
-  // `later`, and `on_hold`, plus what it finished, folded under Done. While the agent
-  // has a plan, its goals head the list, which then holds only the items no step names.
+  // State groups include planned work so a long plan never hides what is running.
   function workProps(
     lists                               ,
     get          ,
   )                 {
-    const running = (items                                        ) =>
-      items.filter((item) => item.obligation.state === "running");
-    const stalled = (items                                        ) =>
-      items.filter((item) => item.obligation.state === "stalled");
-    const upNext = (items                                        ) =>
-      items.filter((item) => item.obligation.state === "waiting");
-    const later = (items                                        ) =>
-      items.filter((item) => item.obligation.state === "later");
-    const onHold = (items                                        ) =>
-      items.filter((item) => item.obligation.state === "on_hold");
+    const { agent, done } = lists;
+    const byState = workGroups(agent);
     // A summary says what the agent's list holds, so until the list has arrived the
     // list's own line says it loads or is unavailable.
     if (get(agentLayout) === "summary" && get(queuesAtom).phase === "ready") {
       return {
         kind: "summary",
-        summary: workSummaryProps(
-          running(lists.agent),
-          stalled(lists.agent),
-          upNext(lists.agent),
-          later(lists.agent),
-          onHold(lists.agent),
-          lists.done,
-          get,
-        ),
+        summary: workSummaryProps(byState, done, get),
       };
     }
     const goals = get(planAtom)?.steps ?? [];
-    const named = new Set(goals.flatMap(namedIn));
-    const agent = lists.agent.filter((item) => !named.has(item.id));
-    const done = lists.done.filter((item) => !named.has(item.id));
     const doneOpen = getUnfolded(get).has("done:agent");
     const activeOpen = listedOpenItem([...agent, ...(doneOpen ? done : [])], get);
     const groups                    = [
-      { key: "running", title: "Running", items: running(agent), folds: false },
-      { key: "stalled", title: "Stalled", items: stalled(agent), folds: false },
-      { key: "up-next", title: "Up next", items: upNext(agent), folds: false },
-      { key: "later", title: "Later", items: later(agent), folds: false },
-      { key: "on-hold", title: "On hold", items: onHold(agent), folds: false },
+      ...byState.map((group) => ({ ...group, folds: false })),
       { key: "done:agent", title: "Done", items: done, folds: true },
     ]
       .filter((group) => group.items.length)
@@ -983,13 +999,37 @@ export function createQueueController({
             : [],
         };
       });
+    if (goals.length) {
+      const open = getUnfolded(get).has("plan");
+      const progress = planProgress(goals);
+      groups.unshift({
+        key: "plan",
+        title: ["Plan", ...goals.map((goal) => goal.title)].filter(Boolean).join(" · "),
+        count: `${progress.done} of ${progress.total}`,
+        folds: true,
+        open,
+        items: open ? planCardsProps(goals, get) : [],
+      });
+    }
     const agentLabel = get(agentAtom);
     return {
       kind: "list",
-      plans: planCardsProps(goals, get),
+      latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
       loading: get(queuesAtom).phase === "waiting",
-      empty: goals.length || agent.length ? null : emptyListText(agentLabel, get),
+      empty: agent.length ? null : emptyListText(agentLabel, get),
       groups,
+    };
+  }
+
+  // A closed history still shows the most recent outcome, including a failure or
+  // an explicit withdrawal. A title alone would imply that the work succeeded.
+  function latestResult(item                , get          ) {
+    const { ended } = itemEnding(item);
+    return {
+      title: queueTitleWith(get, item.obligation),
+      outcome: itemOutcome(item),
+      detail: workResult(get, item),
+      ended: ended ? ageProps(ended, get) : null,
     };
   }
 
@@ -998,48 +1038,36 @@ export function createQueueController({
   // plan has come, and what it finished last. Leaf says them, around the agent's own
   // line and an item's name.
   function workSummaryProps(
-    runningItems                                        ,
-    stalled                                        ,
-    upNext                                        ,
-    later                                        ,
-    onHold                                        ,
+    byState                               ,
     done                                       ,
     get          ,
   )                   {
     const agent = get(agentAtom);
-    const work = runningItems.map((item) => workOn(item, agent));
+    const work = (byState.find((group) => group.key === "running")?.items ?? []).map(
+      (item) => workOn(item, agent),
+    );
     const since = work
       .map((each) => each.since)
       .filter((value)                  => Boolean(value))
       .toSorted()[0];
     const longest =
-      since && shortAgo(get, since) !== "now" ? ageProps(since, undefined, get) : null;
-    const owed = [
-      stalled.length ? `${stalled.length} stalled` : "",
-      upNext.length ? `${upNext.length} up next` : "",
-      later.length ? `${later.length} later` : "",
-      onHold.length ? `${onHold.length} on hold` : "",
-    ]
-      .filter(Boolean)
+      since && shortAgo(get, since) !== "now" ? ageProps(since, get) : null;
+    const owed = byState
+      .filter((group) => group.key !== "running")
+      .map(({ title, items }) => `${items.length} ${title.toLowerCase()}`)
       .join(", ");
     const now =
       work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
       null;
-    const progress = planProgress(get);
+    const goals = get(planAtom)?.steps ?? [];
     const [last] = done;
-    const lastEnded = last ? itemEnding(last).ended : null;
     return {
-      inHandCount: runningItems.length,
+      inHandCount: work.length,
       longest,
       owed,
       now,
-      progress,
-      lastDone: last
-        ? {
-            title: excerptWords(queueTitleWith(get, last.obligation), 60),
-            ended: lastEnded ? ageProps(lastEnded, { long: true }, get) : null,
-          }
-        : null,
+      progress: goals.length ? planProgress(goals) : null,
+      lastDone: last ? latestResult(last, get) : null,
     };
   }
 
@@ -1138,6 +1166,7 @@ export function createQueueController({
     prevTrail                       ,
     nextTrail                       ,
   ) {
+    if (after?.view !== "queue") syncWalkedProxy();
     const keep =
       getQueueTab() === "you" &&
       (after?.view === "queue" ||
@@ -1148,33 +1177,7 @@ export function createQueueController({
     );
   }
 
-  // Each `.lf-fp-asked` outlet whose message Leaf's reader has not drawn yet asks it to
-  // (`presentQueue`), once, releasing held news so the card stands with its question
-  // (records/thread/held-news.js). `HoldCardSeat` (`queue-view.ts`) measures and holds
-  // each open card's `min-height` once its outlets have drawn.
-  const asked = new WeakSet         ();
-  function seatOnItems() {
-    if (!showingQueue()) return;
-    let draw = false;
-    let refit = false;
-    for (const outlet of stage.querySelectorAll(".lf-fp-asked:empty")) {
-      if (asked.has(outlet)) continue;
-      asked.add(outlet);
-      draw = true;
-      refit ||= Boolean(outlet.closest(".lf-fp-on-item[data-lf-open]"));
-    }
-    // The drawing grows an open card after it was fitted, so that card is fitted again
-    // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
-    // the reader has it, though a card stands open elsewhere in it.
-    if (draw)
-      void presentQueue().then(() => {
-        fitting ||= refit;
-        fitOpened();
-      });
-  }
-
   function afterCommit() {
-    seatOnItems();
     fitOpened();
     showFromTop();
     landWalked();

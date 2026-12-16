@@ -323,7 +323,10 @@ for (const file of modules) {
     else if (
       DRAW_WAITS.has(name) ||
       /^when\w*Presented$/.test(name ?? "") ||
-      (name === "committed" && member && !node.arguments.length)
+      (name === "committed" && member && !node.arguments.length) ||
+      (name === "askWidget" &&
+        node.arguments[1]?.type === "Literal" &&
+        node.arguments[1].value === null)
     )
       add("draw-wait", node);
     else if (calleeName === "Scope.makeUnsafe" || RUNS.test(calleeName))

@@ -1,11 +1,12 @@
-/* Contextual thread preview: an Effect UI card (`MarginCard`) whose open state derives
-   from one user-intent atom (`CardIntent`, margin-place.js) and the live annotation
-   inventory.
+/* Contextual thread preview: an Effect UI card (`MarginCard`) that draws the open thread
+   where the reading of where it is drawn puts it in the card
+   (records/thread/destination.js, `drawnAtom`), at the place the card keeps for it
+   (`CardIntent`, margin-place.js), against the live annotation inventory.
 
    One Floating UI driver follows this card across conversation changes and stops when the
-   card finishes fading out. Only the user's intent (`CardIntent`) is stored; which thread
-   record, row, and margin control the card hangs from are derived from the live inventory
-   and margin hosts. Keying the card's section by `threadKey` keeps the same thread card
+   card finishes fading out. Only the card's place for the thread (`CardIntent`) is
+   stored; which thread record, row, and margin control the card hangs from are derived
+   from the live inventory and margin hosts. Keying the card's section by `threadKey` keeps the same thread card
    (records/thread/card.js, `ThreadCard`), transcript scroll position, and DOM focus across pending -> canonical server ID
    upgrades and across revisions that move a quoted thread to another margin row.
    Switching to a different `threadKey` replaces the section cleanly and lands focus once
@@ -254,7 +255,9 @@ import type {
 import type { ThreadRecord } from "../../records/thread/workflow.js";
 import type {
   SendFrame as Origin,
+  ThreadDrawn,
   ThreadPart,
+  ThreadReader,
   createThreadDestinations,
 } from "../../records/thread/destination.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
@@ -266,7 +269,8 @@ const isFunction = (value: unknown): value is (...args: never[]) => unknown =>
   typeof value === "function";
 
 /** Mechanical placement and transcript bookkeeping for one open conversation, keyed by
- *  `threadKey`. Semantic card state lives in `cardIntent` and derives via `resolveCard`. */
+ *  `threadKey`. Semantic card state lives in the reading of where the open thread is
+ *  drawn and the card's place for it (`cardPlace`), and derives via `resolveCard`. */
 type PlacementSession = {
   readonly threadKey: string;
   preparing: boolean;
@@ -358,6 +362,8 @@ type MarginCardMessage = (typeof MarginCardMessage)["Type"];
 
 const MarginCardEvent = UiSchema.TaggedEnum({
   FadedOut: {},
+  // The card stopped drawing a thread.
+  Left: {},
   // A key asked to leave the card for the entry it hangs from: back onto it, or on past
   // it, as the browser's Tab goes on from there.
   LeftForOpener: { onward: Schema.Boolean },
@@ -560,7 +566,8 @@ const MarginCard = Html.component({
   },
   update: {
     Opened: ($) => $.evolve({ fading: null }),
-    Closing: ($, { snapshot }) => $.evolve({ fading: snapshot, focus: null }),
+    Closing: ($, { snapshot }) =>
+      $.evolve({ fading: snapshot, focus: null }).emit(MarginCardEvent.Left()),
     Switched: ($, { threadKey }) =>
       $.model.focus === null || $.model.focus.thread === threadKey
         ? $.model
@@ -637,6 +644,7 @@ const MarginCard = Html.component({
         h.div
           .key("face")
           .class("lf-margin-preview-card")
+          .attr("data-lf-focus-face", "over")
           .onMount(
             ObserveFaceMount().pipe(Mount.map(() => MarginCardMessage.FaceResized())),
           )
@@ -715,6 +723,8 @@ export function createThreadPreview({
   openPageThread,
   openInPanel,
   onClose,
+  drawn,
+  opening,
 }: {
   inventory: ReturnType<typeof createAnnotationInventory>;
   inventoryAtom: Atom.Atom<readonly Entry[]>;
@@ -727,19 +737,34 @@ export function createThreadPreview({
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   openInPanel: (id: string) => unknown;
   onClose: (closed: CardIntent | null) => void;
+  // Where the open thread is drawn (records/thread/destination.js, `drawnAtom`), which
+  // says which thread the card shows.
+  drawn: (get: AtomRead) => ThreadDrawn | null;
+  // The opening the card's own acts change: a card shown for no route records its
+  // thread, a step to the next thread at its passage moves it on, and a close lets it go.
+  opening: Pick<
+    ReturnType<typeof createThreadDestinations>,
+    "record" | "advance" | "release"
+  >;
 }) {
-  // Single source of truth for which card the user intends to have open; everything
-  // about its live entry, thread record, and opener control derives from the inventory.
-  const cardIntent = createStateAtom<CardIntent | null>(null, { equals: sameFields });
-  const shownCardAtom: Atom.Atom<ResolvedCard | null> = Atom.make((get) =>
-    resolveCard(get(cardIntent.atom), get(inventoryAtom), get(seatedThreadsAtom)),
-  );
-  const shownThreadAtom: Atom.Atom<string | null> = Atom.make(
-    (get) => get(shownCardAtom)?.threadId ?? null,
-  );
+  // Where the card stands for the thread the opening puts in it (margin-place.js,
+  // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
+  // thread it was set for while the card draws it. Which thread the card shows is the
+  // reading's (`drawn`); everything about its live entry, thread record, and opener
+  // control derives from the inventory.
+  const cardPlace = createStateAtom<CardIntent | null>(null, { equals: sameFields });
+  const shownCardAtom: Atom.Atom<ResolvedCard | null> = Atom.make((get) => {
+    const at = drawn(get);
+    const place = get(cardPlace.atom);
+    return at?.at === "card" && place?.threadKey === at.key
+      ? resolveCard(place, get(inventoryAtom), get(seatedThreadsAtom))
+      : null;
+  });
   const cardAway = createStateAtom(false);
   const { targetFor, entryPoint, entryPlace } = inventory;
-  const previewOpen = () => cardIntent.peek() !== null;
+  // What the card shows now, which its own acts read.
+  const shownNow = () => readAtom(shownCardAtom);
+  const previewOpen = () => shownNow() !== null;
   const selection = (get: AtomRead): ResolvedCard | null => get(shownCardAtom);
   const openerControl = (get: AtomRead): Element | null => {
     const shown = get(shownCardAtom);
@@ -1073,7 +1098,7 @@ export function createThreadPreview({
     const writing =
       typing &&
       Boolean(words && "value" in words && words.value) &&
-      !errorOver(readAtom, words, words && draftIn(words));
+      !errorOver(readAtom, words && draftIn(words));
     const beside = side === "left" || side === "right";
     const line: "top" | "foot" | "line" =
       writing && beside ? "line" : attachedEdge(side);
@@ -1494,6 +1519,7 @@ export function createThreadPreview({
     forced = false,
     disclosed = false,
     prepare = null,
+    reader,
   }: {
     entry: Entry;
     choice: Choice;
@@ -1503,6 +1529,10 @@ export function createThreadPreview({
     forced?: boolean;
     disclosed?: boolean;
     prepare?: (() => Element | null) | null;
+    // The reader a route or the card's own opening asked for, which the card records
+    // as the opening it shows; none where the opening already puts the thread in the
+    // card, as Leaf moving it back does (records/thread/destination.js, `carry`).
+    reader?: ThreadReader | undefined;
   }) {
     const items = choice.items;
     const selectedIndex = Math.max(
@@ -1511,7 +1541,7 @@ export function createThreadPreview({
     );
     const selected = items[selectedIndex] ?? items[0];
     const selectedKey = selected.thread.key;
-    const prevIntent = cardIntent.peek();
+    const prevIntent = shownNow()?.intent ?? null;
     const beforeControl =
       openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
@@ -1529,7 +1559,10 @@ export function createThreadPreview({
     active.preparing = true;
     let preparedControl: Element | null;
     try {
-      cardIntent.set(nextIntent);
+      Atom.batch(() => {
+        if (reader !== undefined) opening.record(selectedKey, reader);
+        cardPlace.set(nextIntent);
+      });
       preparedControl = prepare ? prepare() : openerControl(readAtom);
     } finally {
       active.preparing = false;
@@ -1560,6 +1593,7 @@ export function createThreadPreview({
       clearHeightCap = false,
     }: { resetPlacement?: boolean; clearHeightCap?: boolean } = {},
   ) {
+    const shown = shownNow();
     const sameThread = session !== null && session.threadKey === next.threadKey;
     const active = sameThread ? session! : startSession(next.threadKey, next.origin);
     if (sameThread) {
@@ -1568,7 +1602,12 @@ export function createThreadPreview({
       if (resetPlacement || clearHeightCap)
         forgetThreadPreviewPlacement(active, clearHeightCap);
     }
-    cardIntent.set(next);
+    // A step to another thread at the passage moves the opening on to it.
+    Atom.batch(() => {
+      if (shown && shown.threadKey !== next.threadKey)
+        opening.advance(shown.threadKey, next.threadKey);
+      cardPlace.set(next);
+    });
     void (cardView?.committed() ?? Promise.resolve()).then(() => {
       if (session === active) placeThreadPreview();
     });
@@ -1578,13 +1617,18 @@ export function createThreadPreview({
     void cardView?.send(MarginCardMessage.FocusThread());
   }
 
+  // The card closing lets the thread it shows go (records/thread/destination.js,
+  // `release`); one the reading moved elsewhere, as the floating panel or a seat taking
+  // it, retires only the card's own place, as the card stops drawing it (`Left`).
   function close() {
-    const closed = cardIntent.peek();
+    const closed = cardPlace.peek();
     if (!closed) return;
+    const showing = previewOpen();
     cardMotion.cancel();
     retireSession();
     Atom.batch(() => {
-      cardIntent.set(null);
+      cardPlace.set(null);
+      if (showing) opening.release(closed.threadKey);
     });
     onClose(closed);
   }
@@ -1616,6 +1660,10 @@ export function createThreadPreview({
             if (target) focusDestination(target, event.onward ? "return" : "step");
             break;
           }
+          // The reading moved the card's thread elsewhere (`close`).
+          case "Left":
+            if (!previewOpen()) close();
+            break;
           case "FadedOut":
             if (!previewOpen()) {
               placementDriver?.stop();
@@ -1627,8 +1675,8 @@ export function createThreadPreview({
           case "Stepped":
             stepPreviewThread(event.delta);
             break;
+          // The panel takes the thread, and the card goes as the reading moves it.
           case "OpenedInPanel":
-            dismiss();
             openInPanel(event.id);
             break;
           case "Dismissed":
@@ -1705,9 +1753,10 @@ export function createThreadPreview({
       return preview;
     },
     isOpen: previewOpen,
-    intent: () => cardIntent.peek(),
+    intent: () => shownNow()?.intent ?? null,
+    // The thread the card holds a place for, read through `get`.
+    placeFor: (get: AtomRead) => get(cardPlace.atom)?.threadKey ?? null,
     preparing: () => Boolean(session?.preparing),
-    shownThreadAtom,
     selection,
     opener: openerControl,
     // The card's visible thread while open and in view, which commands read through `get`

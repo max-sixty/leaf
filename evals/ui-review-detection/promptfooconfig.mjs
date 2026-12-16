@@ -45,9 +45,9 @@ const ARMS = {
   "code-only": { condition: "code-only" },
 };
 const REVIEWERS = new Set([
-  ...Object.entries(JUDGE_MODELS).flatMap(([harness, judge]) => [
+  ...["claude-code", "codex"].flatMap((harness) => [
     MODELS[harness],
-    judge,
+    JUDGE_MODELS[harness],
   ]),
   ...COMPARED_MODELS,
 ]);

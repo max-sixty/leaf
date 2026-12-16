@@ -144,7 +144,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     # Vertical strips keep their selected face, with no travelling mark.
     side = page.locator("#side-tabs").get_by_role("tab")
     side.nth(1).click()
-    assert page.locator("#side-tabs .lf-tab-selection").evaluate(animating) == 0
+    expect(page.locator("#side-tabs .lf-tab-selection")).to_have_count(0)
     page.emulate_media(reduced_motion="reduce")
     tabs.nth(2).click()
     assert mark.evaluate(animating) == 0

@@ -19,11 +19,11 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     CHIP_PAGE,
     INLINE_CASE_PAGE,
-    LOCATION_RING,
     NESTED_OBLIGATION_PAGE,
     OBLIGATION_PAGE,
     OBLIGATION_SHAPES_PAGE,
     OBLIGATION_WITH_CONTEXT_PAGE,
+    RING,
     SETTLED_OBLIGATION_PAGE,
     STACKED_OPTIONS_PAGE,
     TABLE_REPLY,
@@ -936,19 +936,20 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
             )
 
     with subtests.test(
-        "picked card rings every side; multiple bare rows show checkbox only"
+        "picked card keeps interior wash and neutral border; multiple bare rows show checkbox only"
     ):
-        # Titled cards and single-pick rows stand on `--lf-ok-wash` and ring their cell
-        # in `--lf-ok` inside every edge; multiple-choice bare-label rows show selection
-        # in their filled green check on neutral `--lf-card` ground and still take the
-        # hover wash.
+        # Tier 3 (Chosen) stays strictly interior so chosen state never competes with
+        # the Tier 1 focus ring: titled cards stand on `--lf-ok-wash` with a filled green
+        # mark and neutral border (no `--lf-ok` perimeter); multiple-choice bare-label
+        # rows show selection in their filled green check on neutral `--lf-card` ground
+        # and still take the hover wash.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
-        # Keep hover labels clear of the pixels whose ring thickness is measured.
+        # Keep hover labels clear of the pixels whose edge ink is measured.
         page.locator("h1").click()
         rendered(page)
-        # The ring's colour and the picked cell's ground, painted on a canvas, since they
+        # The focus ink and the picked cell's ground, painted on a canvas, since they
         # compute in the oklab their steps are written in, not as rgb().
         ok, ground = page.evaluate(
             """() => {
@@ -974,16 +975,10 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
 
         def ok_run(clip):
             shot = Image.open(BytesIO(page.screenshot(clip=clip))).convert("RGB")
-            # A pixel is the ring's where it stands nearer the ring than half the way to
-            # the cell's ground, so the edge pixel the ring mostly covers counts.
             inked = [
                 distance(px, ok) < distance(ground, ok) / 2 for px in rgb_pixels(shot)
             ]
 
-            # The ring's two edges along this line: from each of the cell's edges, which
-            # stand 4px in from the clip's ends, inward, allowing the pixel an edge falls
-            # in. So a picked neighbour's ring past the hairline stays its own, and the
-            # cell's words, which the ring's colour now matches, stay inside the count.
             def edge_run(line):
                 inward = line[3:]
                 start = next((i for i, ink in enumerate(inward[:3]) if ink), None)
@@ -996,7 +991,6 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
         def measure_edges(option):
             box = page.locator(option).bounding_box()
             mid_x = round(box["x"] + box["width"] / 2)
-            # Above the cell's words and its mark, which a row hangs at its start.
             clear_y = round(box["y"] + 4)
             top, bottom = ok_run(
                 {"x": mid_x, "y": box["y"] - 4, "width": 1, "height": box["height"] + 8}
@@ -1012,10 +1006,13 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
             return top, bottom, left, right
 
         top, bottom, left, right = measure_edges("#c-redis")
-        assert top == bottom == left == right > 0, (
-            f"#c-redis's ring is {top}px at the top, {bottom}px at the bottom, "
-            f"{left}px on the left and {right}px on the right"
+        assert top == bottom == left == right == 0, (
+            f"picked card #c-redis drew a green perimeter: {(top, bottom, left, right)}"
         )
+        assert page.locator("#c-redis").evaluate(
+            "el => getComputedStyle(el).backgroundColor"
+        ) == token_colour(page, "--lf-ok-wash")
+        assert_selected_mark(page.locator("#c-redis .lf-pick"))
         card_ground = token_colour(page, "--lf-card")
         for option in ("#r-drill", "#r-rotate"):
             top, bottom, left, right = measure_edges(option)
@@ -1518,9 +1515,9 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
 def test_one_band_says_where_the_user_is_located(browser, serve):
     """The user's band is drawn once, on the exact option being worked.
 
-    The obligation retains its semantic location marker, but its location ring would
-    look like a frame around the options and vanish as state changes. The active option
-    carries keyboard location instead; each card's permanent frame does not change."""
+    The obligation retains its semantic `data-lf-obligation` stamp without drawing an
+    enclosing frame around the options. The active option carries keyboard focus instead;
+    each card's permanent frame does not change."""
     page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
     mark = page.locator("#storage-evict .lf-pick")
     mark.focus()
@@ -1530,7 +1527,7 @@ def test_one_band_says_where_the_user_is_located(browser, serve):
     drawn = """el => { const s = getComputedStyle(el);
                        return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); }"""
     rendered(page)
-    assert page.locator("#storage-decision").evaluate(LOCATION_RING) == ["none"]
+    assert page.locator("#storage-decision").evaluate(RING)[0] == "none"
     group = page.locator("#storage-options")
     assert group.evaluate(
         "el => Boolean(el.querySelector('lf-option .lf-pick:focus-visible'))"
@@ -2352,17 +2349,21 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
-def test_a_single_pick_bare_row_rings_every_side_alike(browser, serve):
-    """A single-pick joined bare-label row keeps its 1.5px `--lf-ok` contour on every
-    side, unlike `multiple` bare rows which stay ringless so adjacent ticks don't double."""
+def test_a_single_pick_bare_row_marks_selection_inside_only(browser, serve):
+    """A single-pick joined bare-label row marks selection with its `--lf-ok-wash` fill
+    and filled green mark alone — no `--lf-ok` perimeter that competes with focus."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     page.locator("#wh-day .lf-pick").click()
     expect(page.locator("#wh-day")).to_have_attribute("selected", "")
     page.locator("h1").click()
     rendered(page)
+    assert page.locator("#wh-day").evaluate(
+        "el => getComputedStyle(el).backgroundColor"
+    ) == token_colour(page, "--lf-ok-wash")
+    assert_selected_mark(page.locator("#wh-day .lf-pick"))
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)
-    assert all(min(widths) >= 1 for widths in edges.values()), edges
+    assert all(max(widths) == 0 for widths in edges.values()), edges
 
 
 def test_a_rows_block_reference_never_costs_its_words_a_line(browser, serve, subtests):
@@ -3273,3 +3274,152 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
     )
     for shape in ("element", "paragraph"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
+
+
+def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, serve):
+    """Bare-label `<lf-options across>` gives each option its intrinsic column share so
+    a longer recommended label fits on one line beside short options, while still
+    stacking all-or-nothing below `--lf-options-row-width` and keeping spanning cells
+    full width; titled cards laid `across` keep equal column widths."""
+    source = leaf_page(
+        "proportional options across",
+        '<div id="pane">'
+        '<lf-group id="bare-q" label="Disposition">'
+        '<h2 id="bare-h">Disposition</h2>'
+        '<lf-options id="bare" across closed>'
+        '<lf-option id="b-fix">Fix</lf-option>'
+        '<lf-option id="b-escalate" recommended>Escalate to engineering</lf-option>'
+        '<lf-option id="b-refund">Refund</lf-option>'
+        '<lf-option id="b-close">Close</lf-option>'
+        "</lf-options></lf-group>"
+        '<lf-group id="open-q" label="Actions">'
+        '<h2 id="open-h">Actions</h2>'
+        '<lf-options id="open" across multiple>'
+        '<lf-option id="o-fix">Fix</lf-option>'
+        '<lf-option id="o-escalate" recommended>Escalate to engineering</lf-option>'
+        '<lf-option id="o-refund">Refund</lf-option>'
+        '<lf-option id="o-close">Close</lf-option>'
+        "</lf-options></lf-group>"
+        '<lf-group id="cards-q" label="Approach">'
+        '<h2 id="cards-h">Approach</h2>'
+        '<lf-options id="cards" across closed>'
+        '<lf-option id="c-fix" label="Fix"><strong>Fix</strong> Patch it.</lf-option>'
+        '<lf-option id="c-escalate" label="Escalate to engineering" recommended>'
+        "<strong>Escalate to engineering</strong> Hand it to the owning team.</lf-option>"
+        '<lf-option id="c-close" label="Close"><strong>Close</strong> Resolve now.</lf-option>'
+        "</lf-options></lf-group>"
+        '<lf-group id="seven-q" label="Many">'
+        '<h2 id="seven-h">Many</h2>'
+        '<lf-options id="seven" across closed>'
+        + "".join(f'<lf-option id="s-{i}">Opt {i}</lf-option>' for i in range(1, 8))
+        + "</lf-options></lf-group>"
+        "</div>",
+        head="<style>#pane { width: 800px; max-width: 100%; }</style>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    read_group = """(id) => {
+      const group = document.getElementById(id);
+      const gr = group.getBoundingClientRect();
+      const gs = getComputedStyle(group);
+      const innerWidth = gr.width - parseFloat(gs.borderLeftWidth) - parseFloat(gs.borderRightWidth);
+      const opts = [...group.querySelectorAll(':scope > lf-option:not([data-lf-added])')].map((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        const text = el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild
+          ?? [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return {
+          id: el.id,
+          x: Math.round(r.x),
+          y: Math.round(r.y),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
+          radii: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius]
+            .map((v) => parseFloat(v)),
+        };
+      });
+      const spanning = [...group.querySelectorAll(':scope > lf-option[data-lf-added], :scope > [part~="cell"]')]
+        .map((el) => Math.round(el.getBoundingClientRect().width));
+      return { innerWidth: Math.round(innerWidth), opts, spanning };
+    }"""
+
+    resized(page, 1280, 900)
+    bare = page.evaluate(read_group, "bare")
+    assert len({o["y"] for o in bare["opts"]}) == 1, bare
+    assert [o["x"] for o in bare["opts"]] == sorted({o["x"] for o in bare["opts"]}), (
+        bare
+    )
+    fix, escalate, refund, close = bare["opts"]
+    assert escalate["lines"] == 1, bare
+    assert escalate["height"] == pytest.approx(fix["height"], abs=1), bare
+    assert (
+        escalate["width"] > max(fix["width"], refund["width"], close["width"]) + 50
+    ), bare
+    # Joined corners in a row: first owns start corners, last owns end corners.
+    assert fix["radii"][0] > 0 and fix["radii"][3] > 0, fix
+    assert fix["radii"][1] == 0 and fix["radii"][2] == 0, fix
+    assert close["radii"][1] > 0 and close["radii"][2] > 0, close
+    assert close["radii"][0] == 0 and close["radii"][3] == 0, close
+
+    # Spanning cells (Another option, Done, and a long user-added option) stay full width
+    # and never disturb the authored options' column widths.
+    open_before = page.evaluate(read_group, "open")
+    for width in open_before["spanning"]:
+        assert width == pytest.approx(open_before["innerWidth"], abs=2), open_before
+    field = text_field(
+        page.locator("#open .lf-another"), name="Another option", exact=True
+    )
+    write(
+        field,
+        "A long user-added option sentence that would exceed the row width if it sized the columns",
+    )
+    page.keyboard.press("Enter")
+    round_trip(page)
+    open_after = page.evaluate(read_group, "open")
+    assert len(open_after["spanning"]) == 3, open_after
+    for width in open_after["spanning"]:
+        assert width == pytest.approx(open_after["innerWidth"], abs=2), open_after
+    assert [(o["x"], o["width"]) for o in open_after["opts"]] == [
+        (o["x"], o["width"]) for o in open_before["opts"]
+    ], (open_before, open_after)
+
+    # Titled cards laid across keep equal column widths.
+    cards = page.evaluate(read_group, "cards")
+    assert len({o["y"] for o in cards["opts"]}) == 1, cards
+    card_widths = [o["width"] for o in cards["opts"]]
+    assert max(card_widths) - min(card_widths) <= 2, cards
+
+    # Seven or more bare-label options always stack at full width without implicit columns.
+    seven = page.evaluate(read_group, "seven")
+    assert len({o["x"] for o in seven["opts"]}) == 1, seven
+    assert [o["y"] for o in seven["opts"]] == sorted({o["y"] for o in seven["opts"]}), (
+        seven
+    )
+    for opt in seven["opts"]:
+        assert opt["width"] == pytest.approx(seven["innerWidth"], abs=2), opt
+
+    # Below 44rem (~704px), all 4 bare-label options stack all-or-nothing into 1 column
+    # (at 600px, 3 of 4 would fit if columns wrapped piecemeal).
+    resized(page, 600, 900)
+    narrow_bare = page.evaluate(read_group, "bare")
+    assert len({o["x"] for o in narrow_bare["opts"]}) == 1, narrow_bare
+    assert [o["y"] for o in narrow_bare["opts"]] == sorted(
+        {o["y"] for o in narrow_bare["opts"]}
+    ), narrow_bare
+    for opt in narrow_bare["opts"]:
+        assert opt["width"] == pytest.approx(narrow_bare["innerWidth"], abs=2), opt
+    # Stacked corners: first owns top corners, last owns bottom corners.
+    first_radii = narrow_bare["opts"][0]["radii"]
+    last_radii = narrow_bare["opts"][-1]["radii"]
+    assert first_radii[0] == first_radii[1] > 0, first_radii
+    assert first_radii[2] == 0 and first_radii[3] == 0, first_radii
+    assert last_radii[0] == 0 and last_radii[1] == 0, last_radii
+    assert last_radii[2] == last_radii[3] > 0, last_radii
+
+    narrow_open = page.evaluate(read_group, "open")
+    assert len({o["x"] for o in narrow_open["opts"]}) == 1, narrow_open
+    for width in narrow_open["spanning"]:
+        assert width == pytest.approx(narrow_open["innerWidth"], abs=2), narrow_open

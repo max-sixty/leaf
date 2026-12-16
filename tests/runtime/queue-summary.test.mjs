@@ -142,7 +142,10 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const store = createPanelStore(document);
+  const store = createPanelStore(document, {
+    reading: () => ({ drawn: null, handedOn: null, primary: true }),
+    letGo: () => {},
+  });
   store.dispatch({ _tag: "Open", route: { view: "queue" } });
   store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
   store.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });

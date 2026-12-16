@@ -1,2 +1,2 @@
 export { preloadFile, renderHTML } from "@pierre/diffs/ssr";
-export { DiffHunksRenderer } from "@pierre/diffs";
+export { DiffHunksRenderer, attributeFor, hastToHtml } from "@pierre/diffs";

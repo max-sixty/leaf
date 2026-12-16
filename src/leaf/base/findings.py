@@ -51,11 +51,11 @@ door that refuses what it read (`Rejected`), as the message door does, words a
 registry's, the capture's and the event door's, name one guarantee, written once.
 `Rejected` raises only findings whose code refuses.
 
-The maintainer chose this, following root `AGENTS.md`, "Leaf's role": Leaf refuses
-only input that would break a guarantee whatever the agent meant, so each refusal
-names that guarantee, and a new check advises until its author names one. Choosing
-the severity where a check builds its finding, as a later change may be tempted to,
-lets a check refuse by default without saying what it protects, and lets one code
+The maintainer chose this, following `skills/leaf/SOUL.md`, "Let the agent decide":
+Leaf refuses only input that would break a guarantee whatever the agent meant, so each
+refusal names that guarantee, and a new check advises until its author names one.
+Choosing the severity where a check builds its finding, as a later change may be tempted
+to, lets a check refuse by default without saying what it protects, and lets one code
 refuse at one door and advise at another.
 """
 
@@ -905,12 +905,6 @@ _TEXT = {
         ),
     ),
     "clipped-content": _fails(_REACHES, _clipped_content),
-    "scrollbar-clearance": lambda at, v: (
-        f"{at} leaves {v['clear']}px below its {v['content']} for a"
-        f" {v['required']:g}px horizontal overlay scrollbar; avoid the horizontal"
-        " overflow or reserve room below the content so reaching for the bar does"
-        " not cover it"
-    ),
     "clipped-control": _fails(
         _REACHES,
         lambda at, v: (

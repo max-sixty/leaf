@@ -413,8 +413,8 @@ export function createReactionController({
         title: "choose",
         does: live(onChoice),
       },
-      // A printed key no row binds puts the list away too, and runs nothing else, as in
-      // Go-to and a reply's reactions.
+      // A key no row binds puts the list away too, and a printed one runs nothing else,
+      // as in Go-to and a reply's reactions.
       {
         command: "reaction.cancel",
         keys: ["Escape"],

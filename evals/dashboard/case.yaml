@@ -35,6 +35,7 @@ variants:
         - leaf
       harnesses:
         - claude-code
+        - antigravity
   reader-clean:
     metadata:
       executor: leaf_dev.reader_eval
@@ -45,6 +46,7 @@ variants:
         - leaf
       harnesses:
         - claude-code
+        - antigravity
   # After its comment and decision, the rollout dashboard also carries the incident
   # write-up, so a live surface and a document share one page.
   write-up:

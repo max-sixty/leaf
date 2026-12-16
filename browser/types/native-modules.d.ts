@@ -39,38 +39,3 @@ declare module "diff" {
     comparator?: (oldLine: string, newLine: string) => boolean;
   }
 }
-
-import "viewerjs";
-
-// Viewer exposes its mounted surface and current image geometry on the instance
-// (src/js/viewer.js, render.js and events.js). Geometry is empty until an image
-// has loaded; the view owner retains the completed reading after `viewed`.
-declare global {
-  namespace Viewer {
-    interface ImageGeometry {
-      left: number;
-      top: number;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      oldRatio: number;
-      ratio: number;
-      aspectRatio: number;
-      naturalWidth: number;
-      naturalHeight: number;
-      rotate?: number;
-      scaleX?: number;
-      scaleY?: number;
-    }
-  }
-  interface Viewer {
-    element: HTMLElement | ShadowRoot;
-    viewed: boolean;
-    viewer?: HTMLDivElement;
-    image?: HTMLImageElement | null;
-    imageData: Partial<Viewer.ImageGeometry>;
-    onResize?: () => void;
-    resize(): void;
-  }
-}

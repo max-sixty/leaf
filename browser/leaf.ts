@@ -240,15 +240,7 @@ async function boot() {
     const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );
-    const {
-      version,
-      aim,
-      anchorControls,
-      pageGeometry,
-      designMode,
-      drawingPaint,
-      anchorTravel,
-    } = app;
+    const { version, aim, pageGeometry, designMode, drawingPaint, anchorTravel } = app;
     let chrome!: ReturnType<typeof app.mountChrome>;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
@@ -336,7 +328,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorControls.mount();
       pageGeometry.mount();
       items.mount();
       commandHints.mount();
@@ -383,18 +374,18 @@ async function boot() {
 
     if (!offlineInteractive) designMode.restore();
     // The entry's `?thread=` (records/thread/address.js).
-    // The thread view standing open: the panel's, else a margin card's.
-    const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;
+    // The thread view standing open: the open thread where the floating panel or a
+    // margin card draws it (records/thread/destination.js, `drawnAtom`).
     const openThreadAtom: Atom.Atom<OpenThread | null> = Atom.make((get) => {
-      const panel = get(floatingPanel.shownThreadAtom);
-      if (panel) return { id: panel, reader: "primary" as const };
-      const card = cardThreadAtom ? get(cardThreadAtom) : null;
-      return card ? { id: card, reader: "card" as const } : null;
+      const open = app.threadDestinations.drawn(get);
+      return open?.at === "primary" || open?.at === "card"
+        ? { id: open.id, reader: open.at }
+        : null;
     });
     const threadAddress = createThreadAddress({
       shown: openThreadAtom,
       putAway: (list, from, intent) => {
-        app.overlay?.threadPreview.close();
+        app.overlay?.inlineThreadView.dismiss();
         return floatingPanel.putThreadAway(list, from, intent);
       },
       openPageThread: (id, options) =>
@@ -576,7 +567,6 @@ async function boot() {
         await app.presentThread();
         await responseSurface.fabPositioned();
       }
-      anchorControls.publishVisualActions();
       responseSurface.updateFab();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }

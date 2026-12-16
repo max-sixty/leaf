@@ -7,11 +7,11 @@ Someone choosing a typeface could try each face on their own words at the
 size they’ll print them. Someone checking a service all day needs to spot
 the one thing that changed without hunting for it each time.
 
-Give that experience the best space on the page. A title, an introduction
-and navigation each take room the reader could use for the work itself.
-Choose type, colour, spacing and tone that belong to the subject. A draft
-or screenshot can tell you exactly what the page must hold while leaving
-its whole design open.
+Give that experience the best space on the page. Keep titles, introductions,
+callouts, and navigation compact so the first screen on desktop shows the
+main finding, visual, comparison, or decision controls. Choose type,
+colour, spacing and tone that belong to the subject. A draft or screenshot can
+tell you exactly what the page must hold while leaving its whole design open.
 
 ## Show the subject
 
@@ -88,36 +88,47 @@ are `--lf-serif`, `--lf-sans` and `--lf-mono`. The vocabulary lists the
 available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
-On `main`, `layout-column` gives a document a reading measure with room
-for wide figures. `layout-workspace` keeps a header and footer visible
-while regions scroll independently. You can also write your own layout.
-Leaf’s panel floats over the foot of the window and reserves no space.
-See `page-layout.md` for geometry and styling controls.
+On `main`, `layout-column` suits prose-led documents with a reading measure and
+room for wide figures; `layout-workspace` suits dashboards and tools with
+independently scrolling regions and a pinned header and footer. You can also
+omit a Layout and write your own wider layout, or stay on `layout-column` and
+give wide comparisons, charts, or diagrams `data-width="available"`
+(`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
+the window and reserves no space. See `page-layout.md` for geometry and styling
+controls.
 
 ## Markup
 
-Widget attributes hold scalars and children hold prose. Compound-widget members carry
-their name in `label` and show their visible title as a leading `<strong>`. A widget whose
-body is data or Markdown (such as `lf-code`) holds its text in an inline
-`<script type="text/plain">`, unescaped, or in a `<pre>` with `&`, then `<` and `>`,
-escaped; use `<pre>` where the text contains `</script>` or inside a thread reply. One
-newline right after either opening tag is dropped. Format filenames and paths in `<code>`.
+Widget attributes hold scalars and children hold prose. A widget whose body is data or
+Markdown (such as `lf-code`) holds its text in an inline `<script type="text/plain">`,
+unescaped, or in a `<pre>` with `&`, then `<` and `>`, escaped; use `<pre>` where the
+text contains `</script>` or inside a thread reply. One newline right after either
+opening tag is dropped. Put unbreakable technical identifiers — filenames, paths, symbol
+or test names, commands, and flags — in `<code>` so they break cleanly inside narrow
+boxes and table cells.
 
 For formulas use `<code class="language-math">`, inside `<pre id="…">` for
 display math. For source use `<pre><code class="language-…">` with a name from
 `$languages.names` or an alias such as `js`. Keep logs plain. For files and
 figures see `authoring-evidence.md`.
 
-For a wide drawing, see `.lf-scroll` in the vocabulary. A table needs no wrapper: in
-the column or a section it widens to its columns, up to `wide` (`page-layout.md`,
-"Bounds and widths"), and the `reading` theme and `.reading-prose` scroll it sideways
+Wrap wide fixed-width media or custom blocks (such as a wide SVG drawing, image, video,
+or timeline) in `.lf-scroll` for keyboard-accessible horizontal scrolling. Native
+`<table>` and `<pre>` blocks need no wrapper: in the column or a flow container
+(`page-layout.md`, "Document flow"), they widen up to `wide` (`page-layout.md`, "Bounds
+and widths"), and editorial prose (`reading` or `.reading-prose`) scrolls tables sideways
 past that.
 
 ## Stable anchors
 
-The reader can select words directly. To point at a whole block they
-need an id. Give sections, major blocks and Leaf elements meaningful ids
-on the smallest useful target, such as one figure with its caption.
+The reader can select words directly. To point at a whole element, the
+reader needs it to have an `id`. Give sections, major blocks and Leaf
+elements meaningful ids on the smallest unit a reader would comment on
+or link to: one figure with its caption, or each entry (`<tr>`, `<li>`,
+or an `<article>` card that opens with its heading) of a set the reader
+would respond to one entry at a time. Each `id` adds a target to pick
+among, so put a single `id` on the block when its entries are dense
+reference data, such as a numeric lookup table.
 A heading gets a link from its own id, its `hgroup`’s id, or the id of
 the section or article it opens. Keep ids stable through revisions so
 comments, reading position and comparisons follow the work.

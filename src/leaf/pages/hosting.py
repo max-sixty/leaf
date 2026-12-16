@@ -164,6 +164,10 @@ class LeafHTTPServer:
 
     # Initialized by http.page_app while constructing the server application.
     samples: dict
+    # Optional hook invoked once a browser event is admitted on this server's page
+    # (http_routes.accept_event_route), wired to RowPublisher.nudge so neighbors see
+    # gestures without waiting for the next presence tick.
+    on_admitted: Callable[[], None] | None = None
 
     def __init__(self, address, endpoint) -> None:
         # Requests run on a thread pool, and the first to validate imports jsonschema
@@ -860,6 +864,7 @@ def cmd_serve(
                 lease.write(httpd.server_id.encode())
                 lease.flush()
                 rows = RowPublisher(page_dir, httpd.server_id)
+                httpd.on_admitted = rows.nudge
                 service = _service_record(
                     access,
                     httpd,

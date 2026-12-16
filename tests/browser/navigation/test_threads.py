@@ -1026,10 +1026,13 @@ def test_an_inline_thread_rings_its_card_for_keyboard_focus(browser, serve):
 
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').first.click()
     expect(preview.locator("leaf-text")).to_be_focused()
+    # The card opens over the marker, and a rest there opens its age's clock time,
+    # which would take the Escape below meant for the reply.
+    page.mouse.move(0, 0)
     pointer = face.evaluate(paint)
     assert pointer["outline"] == "none"
     drawn = rings_drawn(page)
-    assert [".lf-compose-field" in ring["rule"] for ring in drawn] == [True], drawn
+    assert ["lf-compose-field" in ring["who"] for ring in drawn] == [True], drawn
     assert not ring_faults(drawn, "the thread opened by pointer")
 
     page.keyboard.press("Escape")

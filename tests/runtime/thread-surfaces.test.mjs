@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { mountSeat, serveThreads, turns, wireInput } from "./seated-threads.mjs";
+import {
+  boxesOnScreen,
+  mountSeat,
+  said,
+  servedThreadAbout,
+  serveThreads,
+  turns,
+} from "./seated-threads.mjs";
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -23,39 +30,18 @@ import { focusDestination } from "/runtime/dom/focus.js";
 import { Presence } from "/runtime/state/presence.js";
 import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState, servedThread } from "../served.mjs";
+import { servedState } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.
 const threadsAbout = (section, messages, { resolved = false } = {}) =>
   readThreadRecords(
-    [
-      servedThread(messages, {
-        anchor: { section },
-        seat: section,
-        ...(resolved
-          ? { resolved: { id: "closed", kind: "resolve", author: "user" } }
-          : {}),
-      }),
-    ],
+    [servedThreadAbout(section, messages, { resolved })],
     { registry: {}, descriptors: new Map(), messageBodies: new Map() },
     new Map(),
     [],
   );
-const said = (
-  id,
-  section,
-  { author = "user", seq = 1, ts = "2026-03-01T12:00:00Z", text = "Seat me" } = {},
-) => ({
-  id,
-  kind: author === "user" ? "comment" : "reply",
-  author,
-  text,
-  ...(seq === 1 ? { anchor: { section } } : {}),
-  seq,
-  ts,
-});
 // A thread of one comment about the element `section` names, as the publisher reads it.
 const threadAbout = (id, section, options) =>
   threadsAbout(section, [said(id, section)], options)[0];
@@ -73,7 +59,7 @@ const surfaceCommands = (composition = {}) => ({
     observeFeedback: () => () => {},
     observeSummary: () => () => {},
   },
-  reply: { wireInput },
+  reply: {},
   reaction: {},
   placedAt: () => null,
   invalidate() {},
@@ -284,21 +270,11 @@ test("a seat's Resolved disclosure opens for a resolved thread", async () => {
   }
 });
 
-// Held news waits where its growth would be seen, which needs boxes on screen.
-const boxesOnScreen = () => {
-  const realBox = Element.prototype.getBoundingClientRect;
-  Element.prototype.getBoundingClientRect = () =>
-    DOMRect.fromRect({ x: 0, y: 100, width: 500, height: 200 });
-  return () => {
-    Element.prototype.getBoundingClientRect = realBox;
-  };
-};
-
 // A thread the seat shows resolved while its reply is being written stays out of the
 // Resolved disclosure while the seat holds its reopening back, since the seat, not the
 // log, says it stands resolved.
-test("a thread a reply is being written in stays open while the seat holds its reopening", async () => {
-  const restoreBoxes = boxesOnScreen();
+test("a thread a reply is being written in stays open while the seat holds its reopening", async (t) => {
+  boxesOnScreen(t);
   const seat = await mountSeat("held-fold-owner", surfaceCommands());
   const owner = seat.owner;
   const folded = () =>
@@ -320,15 +296,14 @@ test("a thread a reply is being written in stays open while the seat holds its r
   } finally {
     dismissReply(open.key);
     seat.end();
-    restoreBoxes();
   }
 });
 
 // A focus Leaf merely restores into a thread, as a closing layer's hand-back or a redraw
 // carrying the user back, is no arrival: the news the seat holds stays held until a move
 // of the user's brings them there.
-test("held news survives an incidental focus return, and shows on an arrival", async () => {
-  const restoreBoxes = boxesOnScreen();
+test("held news survives an incidental focus return, and shows on an arrival", async (t) => {
+  boxesOnScreen(t);
   const seat = await mountSeat("held-return-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id);
@@ -360,17 +335,16 @@ test("held news survives an incidental focus return, and shows on an arrival", a
   } finally {
     elsewhere.remove();
     seat.end();
-    restoreBoxes();
   }
 });
 
 // A held reply that shows says how long ago it was said, and keeps saying so as the
 // clock moves.
-test("a held reply a seat shows says its age as time passes", async () => {
+test("a held reply a seat shows says its age as time passes", async (t) => {
   const realNow = Date.now;
   let now = realNow();
   Date.now = () => now;
-  const restoreBoxes = boxesOnScreen();
+  boxesOnScreen(t);
   const seat = await mountSeat("held-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id, {
@@ -403,13 +377,12 @@ test("a held reply a seat shows says its age as time passes", async () => {
   } finally {
     seat.end();
     Date.now = realNow;
-    restoreBoxes();
   }
 });
 
 // What a seat held and then shows is the thread as it stands then, not as it was held.
-test("a held reply shown after its words changed shows them as they now stand", async () => {
-  const restoreBoxes = boxesOnScreen();
+test("a held reply shown after its words changed shows them as they now stand", async (t) => {
+  boxesOnScreen(t);
   const seat = await mountSeat("held-change-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id);
@@ -434,6 +407,5 @@ test("a held reply shown after its words changed shows them as they now stand", 
     assert.equal(notice(), null, "nothing stays held");
   } finally {
     seat.end();
-    restoreBoxes();
   }
 });

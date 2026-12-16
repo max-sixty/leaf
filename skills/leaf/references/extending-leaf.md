@@ -70,8 +70,8 @@ auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-rol
 
 ### Checking before handoff
 
-Run `leaf package check PACKAGE --render` before using a package on a page, and
-`leaf page check PAGE --render` on any page selecting it. Both `package check` and
+Run `leaf package check PACKAGE --render` before using a package, and
+`leaf page check PAGE --render` on pages selecting it. Both `package check` and
 `page check` (for copied local packages and `page/widgets/*.js`) validate declarations
 and run Leaf's CSS and JS linter (container queries, layout isolation, z-index bounds,
 `:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
@@ -81,8 +81,8 @@ With `--render`, `package check` draws each worked example in a real browser, sa
 screenshots in a reading column and a workspace pane (`browser.screens`), clicks each
 control in the examples, types into fields, and fails if any interaction throws. Because
 Leaf refuses events sent by those synthetic clicks, test controls that appear only after
-an accepted action yourself. Errors block shipping; `css-` and `js-` findings name
-concrete fixes to apply before shipping; weigh other render advice against the widget.
+an accepted action yourself. Errors block shipping; apply `css-` and `js-` findings
+before shipping and weigh other render advice.
 
 ## Widget components and lifecycle
 
@@ -92,12 +92,13 @@ exports only `default` and any documented Effect UI share keys its children impo
 `/widgets/<tag>.js`. Wrap third-party custom elements inside `view` via
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
-Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `root` in
-`/runtime/effect-widget.js`), each declared input's reading on `h.props` (under its
-`property`, which none of those names may be), Model, `h.queries`, and Effect UI `reads`.
-Guard interactive handlers and controls on `h.props.exhibit` (`true` in quoted exhibits
-and `<lf-sample>`). `h.props.surface` is `"page"` or `"message"`; use it only when
+Keep `init`, `update`, and `view` pure over `widgetProps` (`/runtime/effect-widget.js`),
+each declared input's reading on `h.props` (under its `property`, which no `widgetProps`
+name may be), Model, `h.queries`, and Effect UI `reads`. A views widget's members in
+`children` carry `view: true`.
+Guard interactive handlers and controls on `h.props.exhibit` (`true` inside any element
+whose `exhibit` declaration quotes its contents, such as a non-interactive `<lf-sample>`).
+`h.props.surface` is `"page"` or `"message"`; use it only when
 thread-message context changes behavior (such as omitting a secondary text field above
 the thread's reply box, or skipping document-edge sticky headers in a transcript).
 
@@ -160,15 +161,14 @@ state, or input data settles (read whether the widget is drawn or not):
 
 ### Connection and Effect lifetimes
 
-Leaf draws the page as one Effect UI tree in `<body>`, mounting one `Seat` per declared
-widget with `widgetProps` and each declared input's reading. Your `view` draws `<tag>`
-via `drawRoot(h, (root) => root…)`, which attaches Leaf's attributes (authored
-attributes, recorded values, `data-lf-rendered` or `data-lf-failed`). Add your own
-attributes, classes, styles, handlers, `Mount`, and children on `root`; authored inline
-styles win. While the module loads or fails, Leaf draws `<tag>` itself (inert while
-loading; with authored children and the failure on error), replacing the DOM element once
-the module arrives or fails. Emit documented events from `<tag>` via the widget's
-`Command`.
+Leaf draws the page as one Effect UI tree in `<body>`, mounting a `Seat` per declared
+widget with `widgetProps` and declared input readings. Draw `<tag>` via
+`drawRoot(h, (root) => root…)`, which attaches authored attributes, recorded values, and
+`data-lf-rendered`/`data-lf-failed`. Add attributes, classes, styles, handlers, `Mount`,
+and children on `root` (pass arrays as `.children(rows)` without spreading); authored
+inline styles win. While loading or failed, Leaf draws `<tag>` itself (inert while
+loading; authored children plus failure on error), replacing the node once resolved.
+Emit documented events from `<tag>` via `Command`.
 
 - **Resources**: scope native listeners, observers, third-party libraries, and timers in a
   `Mount` (`Mount.make` or `Mount.makeStream` with `Effect.acquireRelease`). Use
@@ -265,11 +265,9 @@ reads: {
 Asked: ($, { id, key }) => $.evolve({ open: key, shown: () => ({ id, at: key }) }),
 ```
 
-Each reveal request is `{ id, key }`. In `update`, draw the place and report `{ id, at }`
-once drawn (`at` is its datum key, `data-lf-address`, or `null` if absent); Leaf waits
-for that report, then goes there. Derive the report from what is drawn or store it in
-Model (`shown` above). Give non-datum targets (such as a heading in a drawn file)
-`data-lf-address` set to their key.
+Each request is `{ id, key }`. Draw the place in `update` and report `{ id, at }`
+(`datum` key, `data-lf-address`, or `null` if absent) from Model or drawn state; Leaf
+waits for it, then navigates. Set `data-lf-address` to the key on non-datum targets.
 
 A verb recording user-typed text declares `record: { kind: "body" }` or `creates.words`.
 Store unsent words in `draft(id, verb)`: a `<textarea>` calls `save(value)` on input and
@@ -300,6 +298,26 @@ with `data-lf-said`. When a widget renders a generated view holder
 (`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
 reads only its active view. Quotes that name no datum resolve only in its first view,
 while explicit `datum` anchors still resolve in any view.
+
+For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
+for `phase === "ready"` before showing counts. In `work`:
+
+- `questions`: prompts grouped by destination in On Me order (first obligation leads,
+  the rest need their own answers; count groups to match the panel). `answered`: past
+  decisions, withdrawals included.
+- `agent`: open work (active tasks first); `finished`: earlier results. Each carries
+  `obligation`, `status` (Leaf's words), and optional `detail` (current step or result).
+  An open update's `question` is the obligation it answers (first, if several), or null.
+- `plan`: nullable; nested `steps` give order and goals across both lists (match
+  `step.item?.id` to an obligation; not every task belongs to a plan).
+
+Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).
+
+For other live pages (All pages' list), read `readLivePages(get)` from
+`/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,
+`title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`,
+`title`, `target`, `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`,
+`title`). Link to a target with `#<target>` on `url`, or a thread with `?thread=<id>`.
 
 ## Keyboard commands, focus, and input
 
@@ -437,14 +455,17 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply. A focus-ring
-rule on a `--lf-focus-box` face also sets `clip-path: none; --lf-band-ink: initial`, so
-marks keep its ring. `--lf-block-frame` trims the box's first and last children and follows a
-bare wrapper or a `drawAuthored(h, ...)` outlet there. A widget drawing a part beside
-authored blocks trims the adjacent block's top margin in its own sheet (for example,
-`lf-tag > .part + * { margin-block-start: 0 }`). Disable hover and active styling under
-`[data-lf-exhibit]`. When a theme supports both colour schemes (such as `reading`), check
-both in the screenshots `page check --render` saves
+(`--lf-block-frame`, `--lf-holds-edge`) where they apply. To delegate a focus ring from
+an inner control to an enclosing widget frame, stamp `data-lf-focus-face=""` (outline
+face) or `data-lf-focus-face="over"` (inset `::after` overlay over positioned or scrolled
+content) on the frame and `data-lf-focus-face="control"` on the inner control; core
+paints the ring and outranks Tier 2 reference marks automatically so light-DOM package
+stylesheets do not write `outline` rules. `--lf-block-frame` trims the box's first and
+last children and follows a bare wrapper or a `drawAuthored(h, ...)` outlet there. A
+widget drawing a part beside authored blocks trims the adjacent block's top margin in
+its own sheet (for example, `lf-tag > .part + * { margin-block-start: 0 }`). Disable
+hover and active styling under `[data-lf-exhibit]`. When a theme supports both colour
+schemes (such as `reading`), check both in the screenshots `page check --render` saves
 ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome
@@ -469,7 +490,6 @@ chrome.
 
 ## Pages without Leaf
 
-A widget's module runs only with Leaf's runtime: on a page Leaf serves, or in a copy
-exported with the runtime. For a copy of a page that opens without Leaf, such as a file
-to attach or put on another site, export it without the runtime (`leaf page export`;
-`serving-pages.md`, "Exported files"); it keeps what each widget drew.
+Widget modules run only with Leaf's runtime (served pages or exports including it). For
+a standalone copy without Leaf (to attach or host elsewhere), run `leaf page export`
+(`serving-pages.md`, "Exported files"); it preserves what each widget drew.

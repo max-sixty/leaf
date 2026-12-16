@@ -61,8 +61,8 @@ def test_contents_disclosure_keeps_its_links_focus_and_open_state(
     expect(link).to_be_focused()
     summary.click()
     resized(page, 1440, 900)
-    # Margin exposure is native open state, so every engine exposes the links.
-    expect(disclosure).to_have_attribute("open", "")
+    # Margin exposure uses CSS ::details-content, exposing links without mutating open.
+    expect(disclosure).not_to_have_attribute("open", "")
     expect(toc.get_by_role("link", name="Evidence", exact=True)).to_be_visible()
     first_link = toc.get_by_role("link", name="Report", exact=True)
     first_link.focus()
@@ -81,7 +81,8 @@ def test_contents_disclosure_keeps_its_links_focus_and_open_state(
     expect(disclosure).to_have_attribute("open", "")
     summary.click()
     resized(page, 1440, 900)
-    expect(disclosure).to_have_attribute("open", "")
+    expect(disclosure).not_to_have_attribute("open", "")
+    expect(toc.get_by_role("link", name="Evidence", exact=True)).to_be_visible()
     resized(page, 390, 844)
     expect(disclosure).not_to_have_attribute("open", "")
     # Paper prints a closed outline's links, by the print rule every disclosure follows.
@@ -160,7 +161,8 @@ def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
     expect(disclosure).not_to_have_attribute("open", "")
     resized(page, 1440, 900)
     expect(toc.locator("summary")).to_be_hidden()
-    expect(disclosure).to_have_attribute("open", "")
+    expect(toc.get_by_role("link", name="Section 1", exact=True)).to_be_visible()
+    expect(disclosure).not_to_have_attribute("open", "")
     page.reload()
     rendered(page)
     resized(page, 700, 900)
@@ -207,18 +209,26 @@ SECTIONS = "".join(
 def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     browser, serve, direction
 ):
-    """A contents map in a reading column fixes itself in the start gutter in either
-    direction while the prose stays centred in the window. At rest the map lays nothing
-    over the prose, and pointing at its spine shows its labels over the page past the
-    spine, inside the window. On paper, where nothing points at it, the outline reads
-    whole in flow."""
+    """A contents map in a reading column fixes itself in the start gutter at 32px from
+    the shell's start edge in either direction while the column keeps its wide-band
+    placement. At rest the map lays nothing over the prose, and pointing at its spine
+    shows its labels over the page past the spine, inside the window. On paper, where
+    nothing points at it, the outline reads whole in flow."""
     source = leaf_page(
         "contents spine",
         f'<h1>Review</h1><lf-toc id="contents"></lf-toc>{SECTIONS}',
         layout="column",
     ).replace('<html lang="en">', f'<html lang="en" dir="{direction}">')
     page = open_page(browser, live_url(serve(source)))
-    resized(page, 1440, 900)
+    for width in (964, 1440):
+        resized(page, width, 900)
+        expect(page.locator("#contents")).to_have_css("position", "fixed")
+        spine_inset = page.evaluate("""() => {
+          const toc = document.querySelector('#contents').getBoundingClientRect();
+          const rtl = getComputedStyle(document.body).direction === 'rtl';
+          return Math.round(rtl ? innerWidth - toc.right : toc.left);
+        }""")
+        assert spine_inset == 32, (direction, width, spine_inset)
     expect(page.locator("#contents")).to_have_css("position", "fixed")
     geometry = page.evaluate("""() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
@@ -231,7 +241,7 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
         tocEnd: rtl ? toc.left : toc.right,
         tocBeforeProse: rtl ? toc.left >= prose.right : toc.right <= prose.left,
         proseStart: rtl ? prose.right : prose.left,
-        proseOffCentre: Math.round((prose.left + prose.right) / 2 - innerWidth / 2),
+        proseStartInset: Math.round(rtl ? innerWidth - prose.right : prose.left),
         proseY: prose.top + prose.height / 2,
         spine: rtl ? rows.right : rows.left,
         rowsY: rows.top + rows.height / 2,
@@ -242,7 +252,8 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     assert geometry["tocStart"] == pytest.approx(32, abs=1), geometry
     assert geometry["tocWidth"] <= 64, geometry
     assert geometry["tocBeforeProse"], geometry
-    assert abs(geometry["proseOffCentre"]) <= 1, geometry
+    # At 1440px, the 960px wide band starts at 240px from the shell's start edge.
+    assert abs(geometry["proseStartInset"] - 240) <= 1, geometry
     covered = page.evaluate(
         """([forward, proseStart, y]) => {
           const toc = document.getElementById('contents');
@@ -279,6 +290,38 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     page.emulate_media(media="print")
     expect(page.locator("#contents")).to_have_css("position", "static")
     expect(page.locator("#contents .lf-toc-start")).to_be_visible()
+
+
+def test_a_wrapped_contents_spine_keeps_its_start_gutter(browser, serve):
+    """A contents map wrapped inside a non-flow container (such as `<header>`) stays at
+    32px from the viewport start edge rather than over prose, while a flow inside the
+    same wrapper leaks no breakout room."""
+    source = leaf_page(
+        "wrapped contents spine",
+        '<header><h1>Review</h1><lf-toc id="contents"></lf-toc>'
+        '<section><div id="contained" data-width="available">Contained.</div>'
+        "</section></header>"
+        f"{SECTIONS}",
+        layout="column",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    for width, prose_left in ((964, 80), (1440, 240)):
+        resized(page, width, 900)
+        expect(page.locator("#contents")).to_have_css("position", "fixed")
+        boxes = page.evaluate("""() => {
+          const box = (sel) => {
+            const r = document.querySelector(sel).getBoundingClientRect();
+            return { left: Math.round(r.left), right: Math.round(r.right) };
+          };
+          return {
+            toc: box('#contents'),
+            prose: box('section p'),
+            contained: box('#contained'),
+          };
+        }""")
+        assert boxes["toc"] == {"left": 32, "right": 72}, (width, boxes)
+        assert boxes["prose"]["left"] == prose_left, (width, boxes)
+        assert boxes["contained"] == boxes["prose"], (width, boxes)
 
 
 def test_a_contents_map_label_keeps_a_long_unbroken_heading_on_its_paper(
@@ -686,18 +729,16 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
     ]
 
 
-def test_contents_spine_ignores_column_width_overrides_and_page_flow_tabs(
-    browser, serve
-):
-    """Widening `.layout-column` without updating `--lf-col`, or placing `lf-toc` inside
-    a `flow="page"` tab set, keeps the fixed spine at 32px from the viewport start edge."""
+def test_contents_spine_ignores_column_overrides_and_page_flow_tabs(browser, serve):
+    """Overriding `.layout-column`'s width or start margin, or placing `lf-toc` inside a
+    `flow="page"` tab set, keeps the fixed spine at 32px from the viewport start edge."""
     source = leaf_page(
-        "widened column page tabs",
+        "overridden column page tabs",
         '<h1>Schema</h1><lf-tabs id="schemas" flow="page">'
         '<lf-tab id="served" label="Served">'
         '<lf-toc id="served-contents"></lf-toc>'
         f"{SECTIONS}</lf-tab></lf-tabs>",
-        head="<style>main.layout-column { max-inline-size: 960px; }</style>",
+        head="<style>main.layout-column { max-inline-size: 960px; margin-inline-start: 140px; }</style>",
         layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
@@ -714,10 +755,10 @@ def test_contents_spine_ignores_column_width_overrides_and_page_flow_tabs(
         columnBoxWidth: Math.round(main.width),
       };
     }""")
-    # Widening `.layout-column` to 960px shifts `proseLeft` from 360px to 240px while
-    # `--lf-col` stays 720px; the spine still stands at 32px rather than drifting negative.
+    # Shifting `.layout-column` to `margin-inline-start: 140px` puts `proseLeft` at 164px
+    # instead of the default 240px; the spine still stands at 32px rather than drifting.
     assert geometry["columnBoxWidth"] >= 960, geometry
-    assert geometry["proseLeft"] == pytest.approx(240, abs=2), geometry
+    assert geometry["proseLeft"] == pytest.approx(164, abs=2), geometry
     assert geometry["tocLeft"] == pytest.approx(32, abs=1), geometry
     assert geometry["tocRight"] <= geometry["proseLeft"], geometry
 

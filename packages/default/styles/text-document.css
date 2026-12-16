@@ -267,9 +267,9 @@ lf-text-document .lf-text-document-view[hidden] {
 }
 /* A long capture's `pre` becomes a keyboard-reachable scroller inside the evidence
    frame. Its lines are positioned boxes on the capture's ground, which paint over an
-   outline on the `pre` itself, so the listing is its ring frame (surfaces.css,
-   `.lf-ring-frame`), and the `pre`'s zero layer keeps its lines under the frame's
-   ring. The ring stands inside, since the figure clips at its edge. */
+   outline on the `pre` itself, so the listing is its overlay focus face (surfaces.css,
+   `data-lf-focus-face="over"`), and the `pre`'s zero layer keeps its lines under the
+   frame's ring. The ring stands inside, since the figure clips at its edge. */
 lf-text-document .lf-text-document-listing {
   position: relative;
 }
@@ -323,7 +323,7 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab {
 lf-text-document[preview]
   .lf-text-document-view
   > lf-tabs
-  > lf-tab:has(> .lf-text-document-listing) {
+  > lf-tab.lf-text-document-source-tab {
   color-scheme: var(--lf-code-scheme, inherit);
   background: var(--lf-pre-bg);
 }
@@ -357,7 +357,7 @@ lf-text-document iframe.lf-text-document-preview {
       &:not([data-lf-all]) > .lf-text-document-listing > pre {
         max-block-size: var(--lf-bound, 28rem);
       }
-      &:not([data-lf-all]) > lf-tabs > lf-tab:has(> .lf-text-document-listing) {
+      &:not([data-lf-all]) > lf-tabs > lf-tab.lf-text-document-source-tab {
         block-size: min(var(--lf-preview-block), var(--lf-bound, 28rem));
       }
       &[data-lf-all] > lf-tabs > lf-tab {

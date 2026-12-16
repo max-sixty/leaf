@@ -18,6 +18,7 @@ import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
+import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
 import {
   renderAuthoredMarkdown,
   renderMarkdown,
@@ -97,7 +98,6 @@ import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
 import type { createReadTracking } from "./read.js";
-import type { WireInput } from "../composition-input.js";
 import type { createThreadActions } from "./actions.js";
 import type { threadRewrites } from "./message-edit.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
@@ -108,9 +108,22 @@ import type { readThreadRecords } from "../../state/thread/model.js";
 // paragraph's words in place, so the browser's scroll anchoring still holds the
 // paragraph a reader is in when an edit grows one above it. Setting `innerHTML` replaced
 // every one, and neither engine anchors again on a node that replaces its anchor.
-export function drawWords(element: Element, markup: string) {
+// A link among them to a place the shown version lacks wears its marks as it is drawn
+// (message-links.js, `linkMarks`).
+export function drawWords(
+  element: Element,
+  markup: string,
+  missing: readonly string[] = [],
+) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
+  const marked = new Set(missing);
+  for (const link of marked.size ? parsed.content.querySelectorAll("a[href]") : []) {
+    const href = link.getAttribute("href");
+    if (href !== null && marked.has(href))
+      for (const [name, value] of Object.entries(linkMarks(href)))
+        link.setAttribute(name, value);
+  }
   setRenderedChildren(element, parsed.content.childNodes);
 }
 
@@ -128,6 +141,9 @@ type ProseReading = {
   codeBlocks: readonly string[];
   mediaHtml: string;
   plainText: string;
+  // The places on the page its links name, as its words render them (message-links.js,
+  // `collectingLinks`).
+  links: readonly string[];
 };
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
@@ -147,7 +163,8 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
   ) {
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
-    const html = renderMarkdown(pasted.text, pageLinks, true, () => {
+    const links: string[] = [];
+    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);
@@ -160,6 +177,7 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       html,
       codeBlocks,
       mediaHtml,
+      links,
       // An image counts as the thread names it, its alt text (`renderedWords`).
       plainText: renderedWords(html + mediaHtml, true),
     });
@@ -485,6 +503,8 @@ type PreparedAuthoredMessage = {
   descriptors: ReturnType<typeof stageWidgetDescriptors>;
   sourceBox: HTMLDivElement;
   sourceNodes: readonly SourceNode[];
+  // The places on the page its links name, raw HTML's among them (message-links.js).
+  links: readonly string[];
   sourceIndex: ReadonlyMap<string, unknown>;
   indexToken: symbol | null;
 };
@@ -590,6 +610,10 @@ export function prepareAuthoredMessage(
       descriptors,
       sourceBox,
       sourceNodes,
+      links: [...sourceBox.querySelectorAll("a[href]")].flatMap((link) => {
+        const href = link.getAttribute("href");
+        return pageLink(href) ? [href] : [];
+      }),
       sourceIndex: indexSourceById(sourceNodes),
       indexToken: null,
     };
@@ -617,6 +641,20 @@ export const authoredMessage = (message: {
     throw new Error("authored message presentation preceded semantic preparation");
   return prepared;
 };
+// One list for a message whose words name no place, so its reading of them stays one.
+const NO_LINKS: readonly string[] = Object.freeze([]);
+/** The places on the page a message's links name, as its words or its authored markup
+ *  hold them, one list for each rendering: none for an authored wording not yet
+ *  prepared. */
+export const messageLinks = (message: {
+  key: string;
+  markdown: string | null;
+  body: { authored: boolean; links: readonly string[] };
+}) =>
+  message.body.authored
+    ? (authoredMessages.get(message.key)?.get(message.markdown ?? "")?.links ??
+      NO_LINKS)
+    : message.body.links;
 // What the message said before its last rewrite, as its mark's title says it, and when
 // it was rewritten.
 export const editedWords = (edited: { word: string; ts: string; was: string }) => {
@@ -697,6 +735,7 @@ export function messageReading(
       kind,
       text: message.text ?? "",
       html: prose?.html ?? "",
+      links: prose?.links ?? NO_LINKS,
       codeBlocks: prose?.codeBlocks ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored
@@ -719,7 +758,6 @@ export function messageReading(
 export type MessageCommands = {
   read: Pick<ReturnType<typeof createReadTracking>, "observeMessage">;
   reply: {
-    wireInput: WireInput;
     actions: Pick<ReturnType<typeof createThreadActions>, "edit">;
   };
   reaction: ReactionCommands;
@@ -815,7 +853,7 @@ export const movedOff = (thread: Standing) =>
 // The label of the element a thread is about, while the page holds no element by its
 // id, as the message that placed the thread on it recorded it (`gone_element`):
 // its kind's word, and its name or else, for plain markup, its words cut short, which
-// is as much of `sectionLabel` as the element's markup settles. So the head names it
+// is as much of `sectionLabelWith` as the element's markup settles. So the head names it
 // as it did while the element stood.
 export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   const element = thread.gone_element;

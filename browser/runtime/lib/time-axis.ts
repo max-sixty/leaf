@@ -72,7 +72,8 @@
  * reads as the clock `start` is written in, whatever the reader's own time zone, so
  * every reader sees the times the author wrote. A major tick's label reads back from its
  * tick (`flip`) where reading on from it would run past the axis's end, and the major
- * tick before it then goes unlabeled where the two labels would meet. Rows are
+ * tick before it then goes unlabeled where the two labels would come within
+ * `AXIS_LABEL_GAP`. Rows are
  * greedy: an extent takes the first row whose last extent ended at or before its
  * start, so overlapping extents never share a row and the row count is the smallest
  * that greedy order allows.
@@ -85,10 +86,14 @@ export const AXIS_TICK_SPACING = 84;
 export const AXIS_LABEL_CHROME = 12;
 /** The least room between two labels in one row, in pixels. */
 export const AXIS_LABEL_GAP = 8;
-// The room a major tick's label needs between its tick and the axis's end to read on
-// from it, for each character it holds: "0.125 s" is about 44 pixels wide.
-const LABEL_ROOM_PER_CHAR = 44 / 7;
-const labelRoom = (label: string) => label.length * LABEL_ROOM_PER_CHAR;
+// What a major tick's label adds to its words in controls.css (`.lf-axis-tick[data-lf-major]`):
+// 1 px stroke and 3 px inline padding.
+const TICK_LABEL_CHROME = 4;
+// Upper bound per character of tabular tick text at `--lf-t-6`, covering both clock and
+// elapsed-time labels so adjacent labels never collide.
+const LABEL_ROOM_PER_CHAR = 7;
+const labelRoom = (label: string) =>
+  label.length * LABEL_ROOM_PER_CHAR + TICK_LABEL_CHROME;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -245,18 +250,20 @@ function axisTicks(
       step,
     });
   }
-  // A label that reads back runs toward the major tick before it, whose label reads
-  // on toward it; where the two need more room than lies between their ticks, the
-  // earlier one goes, so the axis's last time stays labeled.
+  // A label that reads back runs toward the major tick before it; where the two would
+  // come within `AXIS_LABEL_GAP` (accounting for the earlier label's width when it reads
+  // forward, and its tick edge when it also flips), the earlier one goes unlabeled so the
+  // axis's last time stays labeled.
   let before: AxisTick | undefined;
   for (const tick of ticks) {
     if (tick.label === null) continue;
     if (
       tick.flip &&
       before?.label &&
-      !before.flip &&
       (tick.time - before.time) * pxPerMs <
-        labelRoom(before.label) + labelRoom(tick.label)
+        (before.flip ? 0 : labelRoom(before.label)) +
+          labelRoom(tick.label) +
+          AXIS_LABEL_GAP
     )
       before.label = null;
     before = tick;

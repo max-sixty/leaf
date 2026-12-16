@@ -387,3 +387,66 @@ test("parked state survives chrome-list peeks and scroll anchoring, and retires 
   );
   assert.equal(onLetGoEvent(placed, { kind: "clear" }).tag, "idle");
 });
+
+test("beginStep with an explicit target jumps cleanly mid-flight and from settled", () => {
+  const nextToken = counter();
+  const stops = ["d1", "t1", "t2", "t3"];
+  const trackLeft = (key) => key.startsWith("d");
+
+  // Starting from a settled draft, jumping directly to t3 tracks the left draft.
+  const jump1 = beginStep(IDLE, {
+    walk: "thread",
+    dir: 1,
+    target: "t3",
+    stops,
+    nextToken,
+    trackLeft,
+    resolveSettled: () => ({ current: "d1", next: "t1" }),
+  });
+  assert.deepEqual(jump1.outcome, { kind: "arrive", token: 1, target: "t3" });
+  assert.deepEqual(jump1.state.leftStops, ["d1"]);
+
+  // Clicking the same pip mid-flight reuses the in-flight arrival instead of stepping by dir.
+  const sameTarget = beginStep(jump1.state, {
+    walk: "thread",
+    dir: 1,
+    target: "t3",
+    stops,
+    nextToken,
+    trackLeft,
+    resolveSettled: () => {
+      throw new Error("should not resolve settled while chaining");
+    },
+  });
+  assert.deepEqual(sameTarget.outcome, { kind: "reuse", token: 1, target: "t3" });
+
+  // Clicking a different pip mid-flight supersedes the earlier flight and ignores dir.
+  const jump2 = beginStep(jump1.state, {
+    walk: "thread",
+    dir: 1,
+    target: "t1",
+    stops,
+    nextToken,
+    trackLeft,
+    resolveSettled: () => {
+      throw new Error("should not resolve settled while chaining");
+    },
+  });
+  assert.deepEqual(jump2.outcome, { kind: "arrive", token: 2, target: "t1" });
+  assert.equal(settleStep(jump2.state, 1, true).active, false);
+  const landed = settleStep(jump2.state, 2, true);
+  assert.equal(landed.active, true);
+  assert.deepEqual(landed.closeLeft, ["d1"]);
+
+  // A target missing from stops returns empty without disturbing idle/non-chaining state.
+  const missing = beginStep(jump2.state, {
+    walk: "thread",
+    dir: 1,
+    target: "gone",
+    stops,
+    nextToken,
+    resolveSettled: () => ({ current: null, next: "t1" }),
+  });
+  assert.deepEqual(missing.outcome, { kind: "empty" });
+  assert.equal(missing.state.chaining, false);
+});

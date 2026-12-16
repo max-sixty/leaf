@@ -3,6 +3,7 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { renderingState } from "/runtime/base/rendering.js";
+import { authoredHolder } from "/runtime/base/widget-roots.js";
 import { Busy, Kept } from "/runtime/effect-widget.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
@@ -203,5 +204,35 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
       tree.close();
       host.remove();
     }
+  }
+});
+
+test("docked notes keep data-lf-authored on their wrapper span so authoredHolder never returns lf-note", async () => {
+  adoptRegistry({
+    "lf-code-notes-holder": { content: "data" },
+    "lf-note": { content: "markup" },
+    $modules: { "lf-code-notes-holder": true },
+  });
+  defineTestWidget("lf-code-notes-holder", Code);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<lf-code-notes-holder id="noted"><pre>a = 1\nb = 2</pre><lf-note line="1">This retries.</lf-note></lf-code-notes-holder>';
+  const tree = mountTree(host, walkSource(tpl.content));
+  try {
+    await drawSettled();
+    const block = /** @type {HTMLElement} */ (
+      host.querySelector("lf-code-notes-holder")
+    );
+    const note = block.querySelector("lf-note");
+    assert.ok(note);
+    assert.equal(note.hasAttribute("data-lf-authored"), false);
+    assert.equal(note.parentElement?.classList.contains("lf-code-note"), true);
+    assert.equal(note.parentElement?.hasAttribute("data-lf-authored"), true);
+    assert.notEqual(authoredHolder(block), note);
+  } finally {
+    tree.close();
+    host.remove();
   }
 });

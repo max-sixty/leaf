@@ -21,15 +21,13 @@ the subject, including keeping today's behavior: “Generate shared types” and
 handwritten types”, rather than “Accept” and “Not now”. Write titles in your own voice
 (“I” is you, “you” is the user: “Keep your wording”, not “Keep my wording”); keep quoted
 text verbatim. Where options differ only in a value (such as retention length), state its
-cost once above them so each title can be the whole option. A card carries its name in
-`label` (shown in On Me and threads) and its visible title in a leading `<strong>`. Make
-options scannable via short `small.lf-tag` chips (a word or two, such as “2 days”, so
-chips fit on one line beside the pick mark and keep `across` cards aligned), adding prose
-only for consequences neither title nor chips show. Order options along the subject (such
-as today's behavior to largest change) and keep that order in any comparison table or
-labels; keep the recommended option in its natural place and mark it with `recommended`.
-Refer to options in prose by title (“I'd keep handwritten types”) rather than position or
-letter.
+cost once above them so each title can be the whole option. Make options scannable via
+short `.lf-tag` chips (a word or two, such as “2 days”), adding prose only for
+consequences neither title nor chips show. Order options along the subject (such as
+today's behavior to largest change) and keep that order in any comparison table or
+labels; keep a recommended option in its natural place (see the asking widget's registry
+entry for card titles, recommendation marks, and multi-column layout). Refer to options
+in prose by title (“I'd keep handwritten types”) rather than position or letter.
 
 Let the user judge each option by its result rather than a description of it, on plans
 and work-item lists too: an operable interaction, a drawing of the arrangement or
@@ -41,9 +39,12 @@ before-and-after pair of an accept-or-reject decision, in the enclosing group ou
 options. When an option's result spans several captures (surfaces or states), give each
 option its own table of captures with the same columns in the same order
 (`authoring-evidence.md`, "Source files and media"). Vary only what the choice changes,
-and show today in the option that keeps it, or above the options when none does. When
-the user compares the options through controls they share, such as stepping every option
-through the same states, ask with a playground.
+and show today in the option that keeps it, or above the options when none does.
+
+When the user compares options on a page through controls they share, such as stepping
+every option through the same states, select a playground package (`leaf package list`) to
+ask with a playground—or pair a non-submitting exploratory playground with a choice widget
+when each option needs its own rich prose.
 
 When the page exists to compare approaches, ask the question in the title and headings
 without prejudging it: develop each alternative to the same depth on the same example,
@@ -63,8 +64,8 @@ Ask when it costs the user least: pair a quick follow-on question with the decis
 depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options
 depend on an open answer. Give independent proposals their own accept/reject choices
 beside their cases (a single batch choice works only for clear-cut proposals when it says
-why each is clear-cut). Use `multiple` only when picks interact, such as a cap on how
-many.
+why each is clear-cut). Use a multi-pick control only when picks interact, such as a cap
+on how many.
 
 Retire a document question once it stops mattering by removing its widget or updating its
 attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options`;
@@ -81,8 +82,8 @@ widget — in a group declaring `reading-role: group` (such as `lf-group`) with 
 `id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
 group's name for On Me and threads from that opening heading; add `label="…"` only when
 there is no opening heading or On Me needs shorter wording (`label` isn't drawn; `page
-check` flags ungrouped or unnamed questions). Put shared evidence and its limits before
-the control, and optional detail after it:
+check` flags ungrouped or unnamed questions). Put concise shared evidence and its limits
+beside or just before the control, and optional or lengthy detail after it:
 
 ```html
 <lf-group id="material-q">
@@ -96,8 +97,10 @@ the control, and optional detail after it:
 ```
 
 On a quick-answer page, open with the question and collapse optional detail below it. On a
-record or system page, place each question beside the entry or claim it decides, keeping
-only whole-record questions at the end.
+dashboard, review, or comparison, place a compact decision beside the top finding, in a
+sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane
+`<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions in normal
+flow, and place per-entry questions beside their entry or claim.
 
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the
@@ -120,7 +123,7 @@ action, stating the exact action and backing evidence in the group's heading and
 <lf-group id="publish-report-question">
   <h2>Publish this report to the team workspace?</h2>
   <p>The report shown above, including the revised cost estimate.</p>
-  <lf-options id="publish-report">
+  <lf-options id="publish-report" closed>
     <lf-option id="publish-report-keep" label="Keep it private"
       ><strong>Keep it private</strong></lf-option
     >
@@ -133,8 +136,9 @@ action, stating the exact action and backing evidence in the group's heading and
 
 Approval of an editable proposal applies to the submitted values while later edits stay a
 working copy (a playground submits its full state together, whereas a draft edit and an
-options pick are independent answers). Because the pick belongs to the `lf-options` id,
-unrelated edits and stamps preserve it; if the action or evidence changes enough to
-invalidate permission, explain the change and mark the picked option `restated` before
-asking again (`authoring-revisions.md`, "Honor user state"). A new stamp neither asks for
-nor renews permission, nor reports that the permitted work ran.
+options pick are independent answers). Because every asking widget's answer is stored in
+the log under its `id`, unrelated edits and stamps preserve it; if the action or evidence
+changes enough to invalidate permission, explain the change and mark the changed widget
+or picked member `restated` before asking again (`$restated`, `authoring-revisions.md`,
+"Honor user state"). A new stamp neither asks for nor renews permission, nor reports that
+the permitted work ran.

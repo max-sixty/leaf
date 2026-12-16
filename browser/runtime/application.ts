@@ -41,6 +41,7 @@ import { createProjectionPresentation } from "./records/projection/presentation.
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
+import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import {
@@ -84,7 +85,7 @@ import {
   type takeInitialDocument,
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
-import { publishInputHint, wireInput } from "./annotations/composing/input.js";
+import { publishInputHint } from "./records/comment-field.js";
 import {
   barAnchor,
   CommentBox,
@@ -104,7 +105,10 @@ import {
 } from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
-import { createAnchorControls } from "./annotations/anchor-controls.js";
+import {
+  visualActionAnchor,
+  visualActionsLayer,
+} from "./annotations/visual-actions.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
 import { createDesignMode } from "./annotations/design.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
@@ -116,7 +120,7 @@ import {
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
-import { createChangeWalk } from "./panel/change-walk.js";
+import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
@@ -131,6 +135,8 @@ import { readPageSourceIndex, type WidgetIdentity } from "./state/widget-output.
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
 import { LayerClient, type CompletedState } from "./transport/layer-client.js";
 import type { ContentVersion } from "../types/domain.js";
+// Leaf's text field, the editor every comment box draws (records/comment-field.js).
+import "./annotations/composing/text-field.js";
 import type { DeliveryHandle } from "./records/pending/state.js";
 import type { CreateComment } from "./records/thread/actions.js";
 import type * as AnnotationOverlay from "./annotations/annotation-overlay/index.js";
@@ -187,14 +193,19 @@ function createApplication({
   const commentBox = Layer.succeed(CommentBox, {
     admits: (bar) => responseSurface.bar.admits(bar),
     refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
-    standBox: (bar, composer, inline) =>
-      responseSurface.bar.standBox(bar, composer, inline),
+    standBox: (box, inline) => responseSurface.bar.standBox(box, inline),
     floatBar: (bar) => responseSurface.bar.floatBar(bar),
     pressComment: () => responseSurface.bar.pressComment(),
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
     closeOptions: () => responseSurface.bar.closeOptions(),
+    leaveOptions: (get) => responseSurface.bar.leaveOptions(get),
+    toggleOptions: (method) => responseSurface.bar.toggleOptions(method),
     react: (emoji) => reactions.reactOnBar(emoji),
+    save: (value) => responseSurface.bar.save(value),
+    send: (raw, alternate) => responseSurface.bar.send(raw, alternate),
+    undoStroke: () => responseSurface.bar.undoStroke(),
+    removeDrawing: () => responseSurface.bar.removeDrawing(),
   });
   let targets: ReturnType<typeof createTargetPicker>;
   let drawing: ReturnType<typeof createDrawingController>;
@@ -275,6 +286,8 @@ function createApplication({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => overlay?.pointedThread() ?? null,
+    // A click before the chrome mounts, as a script's during startup, means nothing.
+    pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
   const drawingPaint = createDrawingInk({
     drawings: () => [
@@ -285,7 +298,6 @@ function createApplication({
   const designMode = createDesignMode({
     refreshAim: () => aim.refreshAim(),
     pageShifted: () => pageGeometry.pageShifted(),
-    syncGeneral: () => floatingPanel.pageComment.sync(),
     composer: {
       showFab: (...args) => responseSurface.showFab(...args),
       openComposer: (...args) => responseSurface.openComposer(...args),
@@ -326,11 +338,6 @@ function createApplication({
       floatingPanel.clearFor(destination, landed) ?? null,
   });
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
-  const anchorControls = createAnchorControls({
-    commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    openThread: openPageThread,
-    invalidateThread: refreshThread,
-  });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
   // panel's thread, which a live revision carries across a patch.
@@ -490,7 +497,6 @@ function createApplication({
   };
   const replyView = {
     actions: threadActions,
-    wireInput,
     landSent,
     landInThread,
   };
@@ -587,7 +593,6 @@ function createApplication({
     act: actOn,
     renderAnnotations,
     openPageThread,
-    returnToPage: () => threadDestinations.returnToPage(),
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || regionCapture.active(),
@@ -596,6 +601,13 @@ function createApplication({
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
+    // The thread destinations are built once the margin's card they read stands.
+    drawn: (get) => threadDestinations.drawn(get),
+    opening: {
+      record: (id, reader) => threadDestinations.record(id, reader),
+      advance: (from, to) => threadDestinations.advance(from, to),
+      release: (key) => threadDestinations.release(key),
+    },
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
@@ -608,7 +620,6 @@ function createApplication({
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    anchorControls,
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
@@ -625,7 +636,6 @@ function createApplication({
         scroll: false,
         intent,
       }),
-    returnToPage: threadDestinations.returnToPage,
     // The thread a margin entry stands for, which a user on it goes on with when the
     // thread leaves the margin.
     threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
@@ -634,7 +644,7 @@ function createApplication({
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
-    onPrimaryChange: threadDestinations.cancelOpen,
+    onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
   const stateApplicationLayer = StateApplication.layer({
     prepareActivation: (state) => version.prepareActivation(state),
@@ -878,7 +888,6 @@ function createApplication({
       searchPageText: (value) => targets.search(value),
       read,
       threadActions,
-      settlement: settlementView,
       registerChromeThreadPresentation:
         threadPresenter.registerChromeThreadPresentation,
       queueActions,
@@ -887,9 +896,11 @@ function createApplication({
       openThreadSubject: (id, options) =>
         threadDestinations.openThreadSubject(id, options),
       showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
+      threadOpening: threadDestinations,
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
+      messageCommands: inlineView,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -903,8 +914,7 @@ function createApplication({
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
-      markAt: (x, y) => getService(CommentMarkSurface).markAt(x, y),
-      visualActionAnchor: anchorControls.visualActionAnchor,
+      visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
       openOnDesign: designMode.open,
@@ -1004,26 +1014,31 @@ function createApplication({
     };
   }
 
+  const threadActionsLayer = Layer.succeed(ThreadActions, {
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    startThread,
+    threadActions,
+    commands: inlineView,
+  });
   const layer = Layer.mergeAll(
     trafficWatchLayer,
     dataProjectionLayer,
     repaintAsPageChanges,
-    Layer.mergeAll(commentMarks, anchorControls.layer, threadPresenter.layer).pipe(
-      Layer.provideMerge(AnchorPlacement.layer),
-    ),
+    Layer.mergeAll(
+      commentMarks.pipe(Layer.provide(threadActionsLayer)),
+      threadPresenter.layer,
+    ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
+    threadDestinations.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
-    Layer.succeed(ThreadActions, {
-      readThreads: readThreadsWithComposing,
-      composeThread,
-      registerThreadPresentation: threadPresenter.registerThreadPresentation,
-      startThread,
-      threadActions,
-      commands: inlineView,
-    }),
+    threadActionsLayer,
+    openThreadLayer.pipe(Layer.provide(threadActionsLayer)),
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
+    visualActionsLayer((target) => responseSurface.commentOnTarget(target)),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1031,6 +1046,7 @@ function createApplication({
     }),
     undo.layer,
     navigation.layer,
+    changeWalkLayer,
     walkOnMeLayer(() => queueWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),
@@ -1060,7 +1076,6 @@ function createApplication({
     presentThread,
     version,
     aim,
-    anchorControls,
     pageGeometry,
     designMode,
     drawingPaint,

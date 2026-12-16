@@ -87,11 +87,11 @@
  * SLIGHT levels cover THROUGHOUT of the image, the reading is `throughout` and names no
  * regions.
  *
- * A before/after widget states the reading and, when asked, draws each frame's outlines,
- * and `leaf-dev stills` loads this module into its browser on its own and crops a
+ * A before/after widget reads and draws each frame's outlines when the reader enables
+ * them, and `leaf-dev stills` loads this module into its browser on its own and crops a
  * changed state to them. `changedPixels` supplies the soft mask for closer inspection.
- * The clustering library loads only when a reading needs it, after page presentation;
- * this module touches no document. */
+ * The clustering library loads only when a reading needs it; this module touches no
+ * document. */
 
 import { canvas2D } from "/runtime/lib/canvas.js";
 

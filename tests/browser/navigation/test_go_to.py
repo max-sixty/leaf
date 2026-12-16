@@ -236,10 +236,17 @@ def test_go_to_skips_targets_whose_chip_corner_is_covered(browser, serve):
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(0)
 
     page.keyboard.press("Escape")
-    resized(page, 1440, 900)
+    # Go-to shows the reading map's labels over the page (toc.css), so the window
+    # must be wide enough for the column to start past their paper.
+    resized(page, 1920, 900)
     page.keyboard.press("g")
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(1)
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(1)
+    assert page.evaluate(
+        """() => document.querySelector('#contents .lf-toc-labels')
+          .getBoundingClientRect().right
+          < document.getElementById('wide-fold').getBoundingClientRect().left"""
+    )
 
 
 def test_generated_hints_fit_the_visible_screen(browser, serve):
@@ -269,7 +276,7 @@ def test_generated_hints_fit_the_visible_screen(browser, serve):
     overflow: hidden; white-space: nowrap; }
   #left { left: 1px; top: 200px; }
   #right { left: calc(100vw - 1px); top: 280px; }
-  #bottom { left: 70vw; top: calc(100vh - 1px); }
+  #bottom { top: calc(100vh - 1px); }
   #at-top { left: 45vw; top: 1px; }
   #over-top { left: 60vw; top: -8px; }
   #crowded-left { left: 1px; top: 400px; }
@@ -283,6 +290,15 @@ def test_generated_hints_fit_the_visible_screen(browser, serve):
         """link => {
           link.style.top = '-18px';
           link.addEventListener('click', () => { link.dataset.activated = 'true'; });
+        }"""
+    )
+    # The panel stands under the reading column (floating-panel.css), so the foot
+    # link stands under the panel's middle wherever the column puts it.
+    page.locator("#bottom").evaluate(
+        """link => {
+          const panel = document.querySelector('.lf-floating-panel')
+            .getBoundingClientRect();
+          link.style.left = `${(panel.left + panel.right) / 2}px`;
         }"""
     )
     page.keyboard.press("g")
@@ -594,35 +610,43 @@ CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
   })"""
 
 
-def test_an_arrow_under_go_to_scrolls_the_page_and_go_to_stands(browser, serve):
-    """Go-to binds no arrow, so an arrow scrolls the page as it would without Go-to, and
-    Go-to stays: its chips ride with the links they name and stand on what the page
-    shows once it rests, and a code typed then takes its link. A printed key no chip
-    or row answers still puts Go-to away and runs nothing."""
-    page = open_page(browser, serve(DENSE_LINKS))
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_key_go_to_has_no_use_for_takes_it_down(engine, request, serve):
+    """Every key is Go-to's while it stands. One it has no use for that the browser
+    answers takes Go-to down quietly and keeps that answer: F2 leaves the page where it
+    is, and ↓ scrolls it. A printed key no chip or row answers puts Go-to away, runs
+    nothing, and says so."""
+    page = open_page(request.getfixturevalue(engine), serve(DENSE_LINKS))
     resized(page, 1280, 900)
+    body = page.locator("body")
     chips = page.locator(CHIPS)
+    field = page.locator(".lf-fp-field leaf-text")
 
-    def arrow_under_go_to():
+    def go_to():
         page.keyboard.press("g")
         expect(chips.first).to_be_visible()
         rendered(page)
-        at = page.evaluate("scrollY")
-        page.keyboard.press("ArrowDown")
-        page.wait_for_function("(at) => scrollY > at", arg=at)
-        scroll_settled(page)
+        return page.evaluate("scrollY")
 
-    arrow_under_go_to()
-    page.keyboard.type(address_code(page, "Link", "lk8"))
-    page.wait_for_url(re.compile(r"#top$"))
-
-    arrow_under_go_to()
-    page.keyboard.press(";")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    at = go_to()
+    page.keyboard.press("F2")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
     expect(chips).to_have_count(0)
-    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile(r"No g ; shortcut here")
-    )
+    rendered(page)
+    assert page.evaluate("scrollY") == at
+    expect(field).not_to_have_attribute("placeholder", re.compile(r"No g"))
+
+    at = go_to()
+    page.keyboard.press("ArrowDown")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    page.wait_for_function("(at) => scrollY > at", arg=at)
+    scroll_settled(page)
+
+    go_to()
+    page.keyboard.press(";")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    expect(field).to_have_attribute("placeholder", re.compile(r"No g ; shortcut here"))
 
 
 def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
@@ -1655,7 +1679,7 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
 
 def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
-    selector beside `PRESSABLE` and respects `--lf-focus-box` for transparent controls
+    selector beside `PRESSABLE` and respects `data-lf-focus-face` for transparent controls
     like On Me's Arrange `<select>`, without double-hinting `<label>` wrappers or
     admitting read-only text fields."""
     page = open_page(
@@ -1741,7 +1765,7 @@ def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     go_to_address(page, "Control", "aria-switch")
     expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
 
-    # On Me's Arrange `<select>` (opacity: 0 over `--lf-focus-box: .lf-fp-chooser`) gets
+    # On Me's Arrange `<select>` (opacity: 0 inside `data-lf-focus-face` `.lf-fp-chooser`) gets
     # a Go-to hint and focuses when taken.
     page.keyboard.press("g")
     page.keyboard.press("Shift+M")

@@ -55,6 +55,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
+    RELEASE_FOCUS,
     SAID_PAGE,
     SELECTED_ANCHOR,
     WORD_AT,
@@ -65,6 +66,7 @@ from render_harness import (
     comparison_view,
     consume_browser_errors,
     dwelt,
+    expect_design_mode,
     expect_open_threads,
     expect_panel_says,
     hold_selection,
@@ -2041,7 +2043,6 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
       const block = root.querySelector('.lf-code-source');
       const line = root.querySelector('.lf-code-line');
       const note = root.querySelector('.lf-code-note');
-      const prose = note.querySelector('lf-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
       const blockRect = block.getBoundingClientRect();
@@ -2055,8 +2056,8 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: getComputedStyle(prose).fontFamily,
-        noteSize: parseFloat(getComputedStyle(prose).fontSize),
+        noteFont: noteStyle.fontFamily,
+        noteSize: parseFloat(noteStyle.fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
           .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),
@@ -3228,8 +3229,8 @@ def test_a_press_on_a_mark_opens_the_thread_under_the_point(browser, serve):
 
     From two doors, they would disagree. The hover hit-tests the pointer record the
     runtime keeps, and a click reading its own clientX and clientY — a `click` is a
-    legacy mouse event, so those arrive rounded to a whole pixel, while markAt measures
-    against getClientRects, whose edges are floats — would, within a pixel of a mark's
+    legacy mouse event, so those arrive rounded to a whole pixel, while the mark's hit
+    test measures against getClientRects, whose edges are floats — would, within a pixel of a mark's
     edge, answer a different thread: a quote lights up under the hand and the press on
     it opens the neighbour's thread.
 
@@ -3402,6 +3403,28 @@ def test_taking_words_inside_a_mark_keeps_them_and_a_press_still_opens_the_threa
         f"the 💬 is about {pending_text(page)!r} rather than the words that were taken"
     )
 
+    page.mouse.click(*mark_point(page, "lf-mark"))
+    opened = thread_a_press_opened(page)
+    assert opened and "About the retry." in opened, opened
+
+
+def test_a_press_on_marked_words_in_design_mode_comments_on_their_block(browser, serve):
+    """Design mode changes what a plain click on the page means, marked words included:
+    a press on them comments on the block they stand in and opens no thread. Once the
+    mode ends, the same press opens the thread, so the two never both answer one press."""
+    page = mark_the_first_sentence(browser, serve)
+    resized(page, 1920, 900)
+    page.keyboard.press("l")
+    expect_design_mode(page)
+    page.mouse.click(*mark_point(page, "lf-mark"))
+    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator("#lf-composer-quote")).to_contain_text("design")
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+
+    page.keyboard.press("Escape")
+    page.keyboard.press("l")
+    expect_design_mode(page, on=False)
     page.mouse.click(*mark_point(page, "lf-mark"))
     opened = thread_a_press_opened(page)
     assert opened and "About the retry." in opened, opened
@@ -5295,7 +5318,8 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # they do on a fast machine, and the margin places the marker by the card it measures.
     # So read the marker once the card has landed and a margin pass has measured it there.
     page.wait_for_function(
-        "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
+        "() => ![...document.querySelectorAll('lf-deck > [data-lf-view], lf-deck > .lf-deck-end')]"
+        ".some((el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'paused'))"
     )
     margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()
@@ -5357,6 +5381,9 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
     page.evaluate("location.hash = 'title'")
     page.evaluate("scrollTo(0, 0)")
+    # Hash navigation focuses `#title`, whose resting comment box covers the
+    # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
+    page.evaluate(RELEASE_FOCUS)
     entries = page.evaluate("history.length")
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")

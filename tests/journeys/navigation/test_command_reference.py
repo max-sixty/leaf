@@ -5,7 +5,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_navigation import NOTED_PAGE
-from render_harness import open_page, panel_field, resized, show_resolved
+from render_harness import open_page, resized, show_resolved
 
 from leaf_dev.browser import PANEL_THREAD
 
@@ -38,10 +38,10 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
     expect(commands.first).to_have_attribute("aria-selected", "true")
-    # The walk says its position where the panel says what passes, in the empty
-    # field's place, naming what it counts, since the panel stands apart from the list.
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", f"Command 1 of {commands.count()}"
+    # The walk shows its place as pips in the panel's field, named for what it counts,
+    # since the panel stands apart from the list.
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
+        "aria-label", f"Command 1 of {commands.count()}"
     )
     expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
         re.compile(r" · ⏎ activate$")

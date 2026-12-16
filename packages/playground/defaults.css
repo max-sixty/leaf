@@ -1,679 +1,478 @@
-/* A playground is an instrument laid out as a body beside its aside, or with
- * `controls="toolbar"` as a sticky full-width bar above a frameless stage. The
- * author's `<aside>` holds shared controls and stands with the bar of actions that sends
- * the instruction they write; a field written in the preview stands beside the item it
- * changes. Without an aside, presets precede the full-width preview and the bar follows.
- * Its regions are up to three generated panes (data-lf-reading-role="pane",
- * browser/elements.css), whose bodies scroll where a workspace Layout fills the window
- * (layouts.css); here the playground only places the panes and draws them. */
+/* A playground keeps its authored stage and `<form method="dialog">` unwrapped as direct
+ * children of `<lf-playground>`:
+ * - `<form method="dialog">` holds local Preview/Scene controls (excluded from submit and
+ *   Reset, forwarded to `<lf-sample>`) in a detached neutral Preview bar.
+ * - `.lf-playground-controls` wraps `<lf-playground-preset>` buttons, `<aside>` shared
+ *   Choice controls, and (when `<aside>` or `controls="rail"` is present) actions into
+ *   one sticky `inline-size` container placed in row 1 by default or column 2 at
+ *   `>= 44rem` with `controls="rail"`.
+ * - Everything else is the unwrapped stage, with no `overflow: clip` pane wrapper.
+ * - Leaf adds `<footer class="lf-playground-actions">` unless `explore` is set or a child
+ *   widget reports `actions: true` through `PlaygroundShare`. */
 lf-playground {
   --lf-block-frame: 1;
   /* An action row pairs symbol buttons (`.lf-icon-action`) with a word button
-   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), so
-   * stacked or wrapped rows stand their two reaches apart. */
-  --lf-playground-action-row-gap: calc(
-    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room)
+   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), and
+   * Submit's key hangs half its height above Submit's corner, so stacked or wrapped
+   * rows stand far enough apart that neither lies over the row above. */
+  --lf-playground-action-row-gap: max(
+    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room),
+    var(--lf-key-badge-size) / 2
   );
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--lf-sp-4);
-  box-sizing: border-box;
-  /* A grid box keeps the width it states, so it fills its holder, and a granted
-   * `data-width` widens it (layouts.css). */
-  width: 100%;
-  margin: var(--lf-sp-4) 0;
-  container: lf-playground / inline-size;
-}
-
-/* Built, the playground holds its grid of regions alone, which takes the height it is
- * given in a bounded workspace and its content's anywhere else. */
-lf-playground:has(> .lf-playground-split) {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-/* Shared region grid and surfaces. Each mode scopes layout rules to its own direct
- * `.lf-playground-split` so a toolbar playground never leaks into a nested default one. */
-.lf-playground-split {
-  display: grid;
-  gap: var(--lf-sp-4);
-  grid-template-columns: minmax(0, 1fr);
-  min-block-size: 0;
   --lf-playground-top: var(--lf-top);
-}
-
-.lf-playground-rail {
-  display: contents;
-  min-block-size: 0;
-}
-
-/* A page that provides its own layout and actions gets the full surface.
- * Leaf frames the preview when it draws the controls alongside it. */
-.lf-playground-preview-region {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.lf-playground-stage {
-  padding: 0;
-  --lf-top-start: 0px;
-  display: grid;
-  align-content: start;
-  min-width: 0;
-}
-
-.lf-playground-controls-region {
-  --lf-ground: var(--lf-card);
-  border-color: var(--lf-rule);
-  background: var(--lf-ground);
-}
-
-.lf-playground-instruction-region {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
-}
-
-.lf-playground-controls-region > header {
-  padding: 14px 18px 0;
-  border: 0;
-}
-
-/* Its slot starts at its top padding's outer edge, so what sticks in it sticks at the
- * body's edge where it scrolls (extending-leaf.md, "Reading regions, sticky headers, motion, and notices"). */
-.lf-playground-controls-region > :not(header, footer) {
-  --lf-top-start: -12px;
-  padding: calc(-1 * var(--lf-top-start)) 18px 16px;
-}
-
-/* Default right-rail layout: at `43.5rem` and wider, the preview takes the main width
- * and the rail sits beside it at `clamp(15rem, 24%, 20rem)`, unless the preview is drawn
- * too wide to stand beside it: then the rail takes a row of its own above the preview.
- * Narrower than `43.5rem`, its panes stack: sticky controls, stage, actions. */
-lf-playground:not([controls="toolbar"]) > .lf-playground-split {
-  &:has(> .lf-playground-rail, > .lf-playground-controls-region)
-    > .lf-playground-preview-region
-    > .lf-playground-stage {
-    --lf-ground: var(--lf-field);
-    --lf-top-start: calc(-1 * var(--lf-sp-4));
-    padding: var(--lf-sp-4);
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r);
-    background: var(--lf-ground);
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-controls-region
-    > header.lf-playground-presets {
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--lf-rule);
-  }
-
-  @container lf-playground (width < 43.5rem) {
-    &:has(> .lf-playground-rail > .lf-playground-controls-region) {
-      /* The bar's row is implicit, so a page that draws its own actions leaves none. */
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-    & > .lf-playground-rail > .lf-playground-controls-region {
-      grid-row: 1;
-    }
-    &:has(> .lf-playground-rail > .lf-playground-controls-region)
-      > .lf-playground-preview-region {
-      grid-row: 2;
-    }
-    &:has(> .lf-playground-rail > .lf-playground-controls-region)
-      > .lf-playground-rail
-      > .lf-playground-instruction-region {
-      grid-row: 3;
-    }
-
-    @media screen {
-      & > .lf-playground-rail > .lf-playground-controls-region,
-      & > .lf-playground-controls-region {
-        position: sticky;
-        --lf-head-inset: 0px;
-        top: var(--lf-top);
-        z-index: 2;
-        align-self: start;
-        max-block-size: 50dvh;
-        min-block-size: 0;
-      }
-      & > .lf-playground-rail > .lf-playground-controls-region > :not(header, footer),
-      & > .lf-playground-controls-region > :not(header, footer) {
-        min-block-size: 0;
-        overflow: auto;
-        --lf-top: 0px;
-        --lf-holds-height: 1;
-      }
-      &:has(
-          > .lf-playground-rail > .lf-playground-controls-region,
-          > .lf-playground-controls-region
-        )
-        > .lf-playground-preview-region {
-        --lf-top: calc(
-          var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
-        );
-      }
-    }
-  }
-
-  @container lf-playground (width >= 43.5rem) {
-    /* The preview and the rail share a row that wraps, the rail's row above
-       (`wrap-reverse`). The preview's basis is its content's narrowest width, so a
-       comparison drawn at real size that can't fit beside the rail sends the rail above
-       it, while a preview that narrows with the window keeps the rail beside it and
-       takes all but the rail's width. In a bounded workspace the window sizes the
-       preview, which keeps the rail beside it (below). */
-    &:has(> .lf-playground-rail > .lf-playground-controls-region) {
-      display: flex;
-      flex-wrap: wrap-reverse;
-    }
-    &:has(> .lf-playground-rail > .lf-playground-controls-region)
-      > .lf-playground-preview-region {
-      flex: 1000000 1 min-content;
-      /* A pane's column and its body's minimum give up what the body holds
-         (browser/elements.css, layouts.css), and its body is a size container. This
-         pane passes its stage's width on, so the row can wrap on it. */
-      grid-template-columns: minmax(min-content, 1fr);
-    }
-    &:has(> .lf-playground-rail > .lf-playground-controls-region)
-      > .lf-playground-preview-region
-      > .lf-playground-stage {
-      container-type: normal;
-    }
-
-    /* Bounded to the window as a sticky rail, which then holds its height
-       (`--lf-holds-height`), the rail is one unified card: presets header, scrolling
-       controls body, and docked footer of actions separated by a single rule. Measured
-       by its own width, it lays its fields in a line when it has the whole row (the
-       aside defaults, below). */
-    & > .lf-playground-rail:has(> .lf-playground-controls-region) {
-      flex: 1 0 clamp(15rem, 24%, 20rem);
-      box-sizing: border-box;
-      container: lf-playground-rail / inline-size;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr);
-      align-content: start;
-      align-self: start;
-      gap: 0;
-      --lf-ground: var(--lf-card);
-      border: 1px solid var(--lf-rule);
-      border-radius: var(--lf-r);
-      background: var(--lf-ground);
-    }
-    &
-      > .lf-playground-rail:has(> .lf-playground-controls-region)
-      > .lf-playground-controls-region {
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-    }
-    &
-      > .lf-playground-rail:has(> .lf-playground-controls-region)
-      > .lf-playground-instruction-region {
-      border-top: 1px solid var(--lf-rule);
-    }
-    /* With the whole row, the rail's bar of actions ends its line of fields. */
-    @container lf-playground-rail (width > 22rem) {
-      &
-        > .lf-playground-rail:has(> .lf-playground-controls-region)
-        > .lf-playground-instruction-region {
-        grid-column: 2;
-        border-top: 0;
-        border-inline-start: 1px solid var(--lf-rule);
-      }
-    }
-    &
-      > .lf-playground-rail:has(> .lf-playground-controls-region)
-      > .lf-playground-instruction-region
-      > .lf-playground-actions {
-      padding: 12px 18px;
-    }
-    /* The docked footer splits: Reset and Show instruction left, Submit right. */
-    &
-      > .lf-playground-rail:has(> .lf-playground-controls-region)
-      > .lf-playground-instruction-region
-      > .lf-playground-actions
-      > .lf-playground-submit {
-      margin-inline-start: auto;
-    }
-    /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
-       stick the rail below the page's sticky headers and bound it to the window while a
-       taller stage scrolls past, resetting the header offsets for what the rail holds. */
-    @media screen and (height >= 30rem) {
-      @container not style(--lf-track-scroll-behavior: flow) {
-        & > .lf-playground-rail:has(> .lf-playground-controls-region) {
-          position: sticky;
-          top: calc(var(--lf-playground-top) + var(--lf-sp-4));
-          max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
-          overflow-y: auto;
-          --lf-top: 0px;
-          --lf-top-covered: 0px;
-          --lf-landing-room: 0px;
-          --lf-head-inset: initial;
-          --lf-track-scroll-behavior: flow;
-          --lf-holds-height: 1;
-        }
-        /* Above the preview (`data-lf-playground-rail="above"`, which lf-playground.ts
-           sets with the rail's height as `--lf-playground-controls-height`), the rail
-           keeps to half the window, and what the preview brings into view lands below
-           it. */
-        &[data-lf-playground-rail="above"] {
-          & > .lf-playground-rail:has(> .lf-playground-controls-region) {
-            max-block-size: 50dvh;
-          }
-          & > .lf-playground-preview-region {
-            --lf-top: calc(
-              var(--lf-playground-top) + var(--lf-sp-4) +
-                var(--lf-playground-controls-height, 0px)
-            );
-          }
-        }
-      }
-    }
-    @container lf-playground-rail style(--lf-holds-height: 1) {
-      & > .lf-playground-rail > .lf-playground-controls-region > .lf-playground-asides {
-        overflow: auto;
-        --lf-holds-height: 1;
-      }
-    }
-  }
-}
-
-/* Toolbar layout (`controls="toolbar"`): direct page-local `<form method="dialog">`
- * controls float in a detached borderless Preview lens above one unified accent-bordered
- * Choice frame that fuses `<aside>` Options + pinned Actions directly onto the candidate
- * stage below. */
-lf-playground[controls="toolbar"] {
+  --lf-playground-choice-bg: color-mix(
+    in srgb,
+    var(--lf-accent-tint) 38%,
+    var(--lf-card)
+  );
   --lf-playground-choice-border: color-mix(
     in srgb,
     var(--lf-accent) 30%,
     var(--lf-rule)
   );
-  gap: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  box-sizing: border-box;
+  width: 100%;
+  margin: var(--lf-sp-4) 0;
+  isolation: isolate;
+  anchor-scope: --lf-playground-submit;
 }
 
-lf-playground[controls="toolbar"] > .lf-playground-split {
-  gap: 0;
+lf-playground > form.lf-playground-form {
+  display: none;
+}
 
-  & > .lf-playground-rail {
+lf-playground > :where(:not(form.lf-playground-form)) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+}
+
+/* Neutral Preview/Scene bar (`<form method="dialog">`), shared by top bar and rail
+ * layouts. */
+lf-playground > form[method="dialog" i] {
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--lf-sp-2) 14px;
+  margin: 0;
+  padding: 2px 2px var(--lf-sp-2);
+  border-block-end: 1px solid var(--lf-rule);
+  background: var(--lf-ground);
+}
+
+lf-playground > form[method="dialog" i]::before,
+lf-playground:not([controls="rail"]) > .lf-playground-controls > aside::before,
+lf-playground:not([controls="rail"]) > aside::before {
+  font: var(--lf-font-heading);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
+}
+
+lf-playground > form[method="dialog" i]::before {
+  content: "Preview";
+  flex: none;
+  inline-size: 100%;
+  color: var(--lf-muted);
+}
+
+/* ---------- Shared control deck (`.lf-playground-controls`) ---------- */
+
+/* Presets, `<aside>`, and actions live in one `inline-size` container across both top
+ * bar and right rail. Wide boxes (`>= 34rem`) dock actions beside `<aside>`; narrow
+ * boxes stack vertically (and `<= 22rem` stretches inputs to the column width). */
+lf-playground > .lf-playground-controls {
+  grid-row: 1;
+  container: lf-playground-controls / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: start;
+  --lf-holds-edge: 1;
+
+  & > header.lf-playground-presets {
+    grid-column: 1 / -1;
+    grid-row: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
     gap: var(--lf-sp-2);
+    padding: 10px var(--lf-playground-pad, 16px);
+  }
+
+  & > aside {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    align-content: start;
+    gap: var(--lf-sp-2) 14px;
+    padding: 10px var(--lf-playground-pad, 16px);
     min-block-size: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: var(--lf-ground);
+    --lf-top: 0px;
     --lf-holds-edge: 1;
   }
 
-  & > .lf-playground-rail > .lf-playground-lens {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    gap: var(--lf-sp-3);
-    padding: 2px 2px var(--lf-sp-2);
-    border-block-end: 1px solid var(--lf-rule);
-    border-radius: 0;
-    min-inline-size: 0;
-  }
-
-  & > .lf-playground-rail > .lf-playground-lens::before {
-    content: "Preview";
-    display: flex;
-    align-items: flex-start;
-    align-self: stretch;
-    padding: 2px 10px 2px 0;
-    border-inline-end: 1px solid var(--lf-rule);
-    color: var(--lf-muted);
-    font: var(--lf-font-heading);
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    user-select: none;
-  }
-
-  & > .lf-playground-rail > .lf-playground-lens > .lf-playground-lens-fields {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--lf-sp-2) var(--lf-sp-4);
-    min-inline-size: 0;
-  }
-
-  &
-    > .lf-playground-rail:not(:has(> .lf-playground-choice-head))
-    > .lf-playground-lens {
-    margin-block-end: var(--lf-sp-2);
-  }
-
-  & > .lf-playground-rail > .lf-playground-choice-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: stretch;
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 36%, var(--lf-card));
-    background: var(--lf-ground);
-    border: 1px solid var(--lf-playground-choice-border);
-    border-block-end: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r) var(--lf-r) 0 0;
-    overflow: clip;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head:not(:has(> .lf-playground-instruction-region)) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-controls-region {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    align-content: start;
-    gap: 6px 14px;
-    min-inline-size: 0;
-    padding: 9px 12px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-controls-region::before {
-    content: "Choice";
-    flex: 1 0 100%;
-    order: -2;
-    color: var(--lf-accent);
-    font: var(--lf-font-heading);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    user-select: none;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-controls-region
-    > :not(header, footer) {
-    --lf-top-start: 0px;
-    display: contents;
-    padding: 0;
-    min-inline-size: 0;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-controls-region
-    > .lf-playground-presets {
-    order: -1;
-    display: inline-grid;
-    gap: 3px;
-    align-content: start;
-    padding: 0;
-    border: 0;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-instruction-region {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-end;
-    padding: 9px 12px;
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--lf-rule);
-    border-radius: 0;
-    background: color-mix(in srgb, var(--lf-accent-tint) 22%, var(--lf-card));
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-instruction-region
-    > .lf-playground-actions {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    align-items: center;
-    justify-items: end;
-    gap: max(4px, var(--lf-playground-action-row-gap)) var(--lf-sp-1);
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-instruction-region
-    > .lf-playground-actions
-    > .lf-playground-submit {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-instruction-region
-    > .lf-playground-actions
-    > .lf-playground-reset {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-instruction-region
-    > .lf-playground-actions
-    > .lf-playground-reveal {
-    grid-column: 3;
-    grid-row: 2;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head
-    > .lf-playground-instruction-region
-    > .lf-playground-actions
-    > .lf-playground-unavailable {
-    grid-column: 1 / -1;
-  }
-
-  /* Compact Choice header (no shared options or presets in `<aside>`): single row with
-   * CHOICE on the left and horizontal actions on the right. */
-  & > .lf-playground-rail > .lf-playground-choice-head-compact {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lf-sp-2);
-    padding: 7px 12px;
-  }
-
-  & > .lf-playground-rail > .lf-playground-choice-head-compact::before {
-    content: "Choice";
-    color: var(--lf-accent);
-    font: var(--lf-font-heading);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    user-select: none;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head-compact
-    > .lf-playground-instruction-region {
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-
-  &
-    > .lf-playground-rail
-    > .lf-playground-choice-head-compact
-    > .lf-playground-instruction-region
-    > .lf-playground-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
-  }
-
-  @container lf-playground (width < 34rem) {
-    & > .lf-playground-rail > .lf-playground-choice-head {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    &
-      > .lf-playground-rail
-      > .lf-playground-choice-head
-      > .lf-playground-instruction-region {
-      align-items: stretch;
-      padding: 7px 12px;
-      border-inline-start: 0;
-      border-block-start: 1px solid var(--lf-rule);
-    }
-
-    &
-      > .lf-playground-rail
-      > .lf-playground-choice-head
-      > .lf-playground-instruction-region
-      > .lf-playground-actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      align-items: center;
-      gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
-    }
-  }
-
-  &:has(> .lf-playground-rail > .lf-playground-choice-head)
-    > .lf-playground-preview-region {
-    --lf-ground: var(--lf-card);
-    background: var(--lf-ground);
-    border: 1px solid var(--lf-playground-choice-border);
-    border-block-start: 0;
-    border-radius: 0 0 var(--lf-r) var(--lf-r);
-  }
-
-  &:has(> .lf-playground-rail > .lf-playground-choice-head)
-    > .lf-playground-preview-region
-    > .lf-playground-stage {
-    --lf-top-start: calc(-1 * var(--lf-sp-3));
-    padding: var(--lf-sp-3);
-  }
-
-  @media screen {
-    & > .lf-playground-rail {
-      position: sticky;
-      top: var(--lf-playground-top);
-      z-index: 2;
-      max-block-size: 45dvh;
+  @container lf-playground-controls style(--lf-holds-height: 1) {
+    & > aside {
       overflow-y: auto;
-      --lf-top: 0px;
-      --lf-top-covered: 0px;
-      --lf-landing-room: 0px;
-      --lf-head-inset: initial;
       --lf-holds-height: 1;
     }
+  }
 
-    &:has(> .lf-playground-rail) > .lf-playground-preview-region {
-      --lf-top: calc(
-        var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
-      );
+  & > footer.lf-playground-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding: 10px var(--lf-playground-pad, 16px);
+    justify-content: flex-start;
+  }
+
+  & > footer.lf-playground-actions > .lf-playground-submit {
+    margin-inline-start: auto;
+  }
+
+  @container lf-playground-controls (width >= 34rem) {
+    & > header.lf-playground-presets {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--lf-sp-2) var(--lf-sp-3);
+    }
+
+    & > aside {
+      grid-column: 1;
+    }
+
+    &:has(> aside) > footer.lf-playground-actions {
+      grid-column: 2;
+      grid-row: 2;
+      align-self: stretch;
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-content: center;
+      justify-content: end;
+      justify-items: end;
+      align-items: center;
+      gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
+      padding: 10px var(--lf-playground-pad, 16px) 10px 14px;
+    }
+
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-submit {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      margin-inline-start: 0;
+    }
+
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-reset {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-reveal {
+      grid-column: 3;
+      grid-row: 2;
+    }
+
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-unavailable {
+      grid-column: 1 / -1;
+      max-inline-size: 16rem;
     }
   }
 }
 
-/* Full-height (a workspace Layout gives it a definite height to fill, `--lf-full-height`),
- * the playground, its split and its rail take that height. In the rail, the aside gives
- * up height and scrolls while the bar of actions stays whole under it. Without an
- * aside, the stage keeps at least half the window and the bar keeps its whole height. */
+/* Pre-upgrade and non-interactive (e.g. quoted in `<lf-sample>`) `<aside>` keeps
+ * top-bar flex spacing when the JS deck wrapper is absent. */
+lf-playground > aside {
+  grid-row: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--lf-sp-2) 14px;
+  padding: 10px var(--lf-playground-pad, 16px);
+}
+
+@media screen and (height >= 30rem) {
+  lf-playground > .lf-playground-controls {
+    position: sticky;
+    top: var(--lf-playground-top);
+    z-index: 2;
+    max-block-size: 50dvh;
+    --lf-head-inset: 0px;
+    --lf-top: 0px;
+    --lf-top-covered: 0px;
+    --lf-landing-room: 0px;
+    --lf-track-scroll-behavior: flow;
+    --lf-holds-height: 1;
+  }
+}
+
+/* ---------- Stage items & bottom footer / output ---------- */
+
+lf-playground > :where(:not(aside, form, lf-playground-output, [data-lf-gen], .lf-ui)) {
+  margin-inline: var(--lf-playground-pad, 0px);
+  margin-block: var(--lf-playground-stage-gap, 0px) 0;
+  isolation: isolate;
+  --lf-top: calc(var(--lf-playground-top) + var(--lf-playground-controls-height, 0px));
+}
+
+lf-playground > footer.lf-playground-actions,
+lf-playground > lf-playground-output {
+  margin-block-start: var(--lf-sp-3);
+}
+
+/* ---------- Default top-bar frame & surfaces ---------- */
+
+lf-playground:not([controls="rail"]) {
+  row-gap: var(--lf-sp-3);
+
+  /* Frame top-bar playgrounds inside one outer shell whenever Leaf draws top controls
+   * or a Preview bar; stage-only card grids without top controls stay frameless. */
+  &:has(> .lf-playground-controls, > form[method="dialog" i], > aside) {
+    --lf-ground: var(--lf-field);
+    --lf-playground-pad: var(--lf-sp-3);
+    --lf-playground-stage-gap: var(--lf-sp-3);
+    row-gap: 0;
+    padding: 0 0 var(--lf-playground-pad);
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-ground);
+  }
+
+  &:has(> .lf-playground-controls, > form[method="dialog" i]):has(
+      > footer.lf-playground-actions
+    ) {
+    padding-block-end: 0;
+  }
+
+  & > .lf-playground-controls,
+  & > aside {
+    --lf-ground: var(--lf-playground-choice-bg);
+    background: var(--lf-ground);
+    border-block-end: 1px solid var(--lf-border);
+    border-start-start-radius: var(--lf-r-in);
+    border-start-end-radius: var(--lf-r-in);
+  }
+
+  &:has(> form[method="dialog" i]) > .lf-playground-controls {
+    border-block-end-color: var(--lf-playground-choice-border);
+  }
+
+  &
+    > .lf-playground-controls
+    > header.lf-playground-presets
+    > .lf-playground-presets-label {
+    color: var(--lf-accent);
+  }
+
+  & > .lf-playground-controls:has(> aside) > header.lf-playground-presets {
+    background-image: linear-gradient(
+      to right,
+      transparent var(--lf-playground-pad),
+      color-mix(in srgb, var(--lf-accent) 18%, transparent) var(--lf-playground-pad),
+      color-mix(in srgb, var(--lf-accent) 18%, transparent)
+        calc(100% - var(--lf-playground-pad)),
+      transparent calc(100% - var(--lf-playground-pad))
+    );
+    background-size: 100% 1px;
+    background-position: bottom;
+    background-repeat: no-repeat;
+  }
+
+  & > .lf-playground-controls > aside::before,
+  & > aside::before {
+    content: "Choice";
+    flex: none;
+    inline-size: 100%;
+    color: var(--lf-accent);
+  }
+
+  & > form[method="dialog" i] {
+    padding: 10px var(--lf-playground-pad);
+    --lf-ground: var(--lf-card);
+    background: var(--lf-ground);
+    border-block-end: 1px solid var(--lf-border);
+    --lf-holds-edge: 1;
+  }
+
+  &:not(:has(> .lf-playground-controls, > aside)) > form[method="dialog" i] {
+    border-start-start-radius: var(--lf-r-in);
+    border-start-end-radius: var(--lf-r-in);
+  }
+
+  &:has(> .lf-playground-controls, > form[method="dialog" i])
+    > footer.lf-playground-actions {
+    margin-block-start: var(--lf-playground-pad);
+    padding: 10px var(--lf-playground-pad);
+    --lf-ground: var(--lf-card);
+    background: var(--lf-ground);
+    border-block-start: 1px solid var(--lf-border);
+    border-end-start-radius: var(--lf-r-in);
+    border-end-end-radius: var(--lf-r-in);
+    --lf-holds-edge: 1;
+  }
+}
+
+/* ---------- Opt-in right-rail layout (`controls="rail"`) ---------- */
+
+/* Moves `.lf-playground-controls` into a sticky right column at `>= 44rem` (matching
+ * `layouts.css`'s enclosing container); below `44rem` it stays in the shared 1-column
+ * grid above the stage. Stage children carry their own vertical margin so `span 100`
+ * creates zero phantom gaps across empty tracks. */
+lf-playground[controls="rail"] {
+  --lf-playground-stage-gap: var(--lf-sp-3);
+
+  & > .lf-playground-controls {
+    --lf-ground: var(--lf-card);
+    background: var(--lf-ground);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+  }
+
+  & > .lf-playground-controls > header.lf-playground-presets {
+    padding: 12px 16px;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+
+  & > .lf-playground-controls > aside {
+    padding: 14px 16px 16px;
+  }
+
+  & > .lf-playground-controls > footer.lf-playground-actions {
+    padding: 12px 16px;
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  @container lf-playground-controls (width >= 34rem) {
+    & > .lf-playground-controls:has(> aside) > footer.lf-playground-actions {
+      border-block-start: 0;
+      border-inline-start: 1px solid var(--lf-rule);
+    }
+  }
+
+  @container (width >= 44rem) {
+    &:has(> .lf-playground-controls) {
+      --lf-playground-stage-gap: 0px;
+      grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
+      align-items: start;
+      column-gap: var(--lf-sp-4);
+    }
+
+    & > form[method="dialog" i] {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      margin-block-end: var(--lf-sp-3);
+    }
+
+    & > .lf-playground-controls {
+      grid-column: 2;
+      grid-row: 1 / span 100;
+    }
+
+    &:has(> form[method="dialog" i]) > .lf-playground-controls {
+      grid-row: 2 / span 100;
+    }
+
+    & > :where(:not(aside, form, lf-playground-output, [data-lf-gen], .lf-ui)) {
+      grid-column: 1;
+      --lf-top: var(--lf-playground-top);
+    }
+
+    &
+      > :where(:not(aside, form, lf-playground-output, [data-lf-gen], .lf-ui))
+      ~ :where(:not(aside, form, lf-playground-output, [data-lf-gen], .lf-ui)) {
+      margin-block-start: var(--lf-sp-3);
+    }
+
+    & > lf-playground-output {
+      grid-column: 1 / -1;
+    }
+
+    @media screen and (height >= 30rem) {
+      @container not style(--lf-track-scroll-behavior: flow) {
+        & > .lf-playground-controls {
+          top: calc(var(--lf-playground-top) + var(--lf-sp-4));
+          max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
+        }
+      }
+    }
+  }
+}
+
+/* ---------- Full-height workspace scrolling (`--lf-full-height: 1`) ---------- */
+
 @media screen {
   @container style(--lf-full-height: 1) {
-    lf-playground {
+    lf-playground:has(> [data-lf-scroll="preview"]),
+    lf-playground[controls="rail"]:has(> .lf-playground-controls) {
       margin-block: 0;
-      --lf-full-height: inherit;
-    }
-    lf-playground:has(> .lf-playground-split) {
-      grid-template-rows: minmax(min-content, 1fr);
-    }
-
-    .lf-playground-preview-region > .lf-playground-stage,
-    .lf-playground-controls-region > .lf-playground-asides {
-      contain: size;
-    }
-
-    .lf-playground-split,
-    .lf-playground-rail {
+      min-block-size: 0;
+      row-gap: 0;
       --lf-full-height: inherit;
     }
 
-    lf-playground:not([controls="toolbar"]) > .lf-playground-split {
-      &:not(
-        :has(
-          > .lf-playground-controls-region,
-          > .lf-playground-rail > .lf-playground-controls-region
-        )
+    lf-playground > .lf-playground-controls {
+      position: static;
+      max-block-size: none;
+      --lf-holds-height: 0;
+    }
+
+    /* Single-stage workspace: controls and Preview take `auto` rows above the bounded
+     * stage track (keeping `max(12rem, 50dvh)` floor so dense top bars never collapse
+     * `contain: size` to 0 px). */
+    lf-playground:has(> [data-lf-scroll="preview"]) {
+      grid-template-rows: auto auto minmax(max(12rem, 50dvh), 1fr) auto;
+      align-content: stretch;
+
+      & > [data-lf-scroll="preview"] {
+        grid-row: 3;
+        contain: size;
+        min-block-size: 0;
+        overflow: auto;
+        scrollbar-gutter: stable;
+        --lf-top: 0px;
+        --lf-holds-height: 1;
+      }
+
+      & > :is(footer.lf-playground-actions, lf-playground-output) {
+        grid-row: 4;
+      }
+    }
+
+    lf-playground[controls="rail"]:has(> [data-lf-scroll="preview"]):has(
+        > .lf-playground-controls
       ) {
-        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
-        grid-auto-rows: max-content;
-      }
+      @container (width >= 44rem) {
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        align-items: stretch;
 
-      /* A presets pane with no controls beside it heads the stage. */
-      &:has(> .lf-playground-controls-region) {
-        grid-template-rows: minmax(min-content, auto) minmax(max(12rem, 50dvh), 1fr);
-        grid-auto-rows: max-content;
-      }
-
-      @container lf-playground (width >= 43.5rem) {
-        /* The window sizes the preview, so its stage stays the container its content
-           measures. */
-        &:has(> .lf-playground-rail > .lf-playground-controls-region)
-          > .lf-playground-preview-region
-          > .lf-playground-stage {
-          container-type: inline-size;
+        & > [data-lf-scroll="preview"],
+        & > .lf-playground-controls {
+          grid-row: 2;
+          min-block-size: 0;
+          margin-block: 0;
         }
-        & > .lf-playground-rail:has(> .lf-playground-controls-region) {
-          align-self: stretch;
-          grid-template-rows: minmax(12rem, 1fr);
-        }
-      }
-    }
 
-    lf-playground[controls="toolbar"] > .lf-playground-split {
-      &:has(> .lf-playground-rail) {
-        grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
-      }
-      &:not(:has(> .lf-playground-rail)) {
-        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
+        & > .lf-playground-controls {
+          --lf-holds-height: 1;
+        }
+
+        & > lf-playground-output {
+          grid-row: 3;
+        }
       }
     }
   }
 }
 
-/* Author `<aside>` defaults (zero specificity via `:where()` so page CSS overrides
- * cleanly). Rail mode stacks fields vertically, or in a line in a rail with a row of its
- * own; toolbar mode lays them out inline with
- * one shared compact toggle face for wrapped `<fieldset>` radios and `button[aria-pressed]`. */
-:where(.lf-playground-controls-region > .lf-playground-asides > aside),
-:where(
-  .lf-playground-controls-region > .lf-playground-asides > form[method="dialog" i]
-),
-:where(.lf-playground-lens > .lf-playground-lens-fields),
-:where(lf-playground[controls="toolbar"] > aside),
-:where(lf-playground[controls="toolbar"] > form[method="dialog" i]) {
+/* ---------- Control faces (shared across top bar and rail) ---------- */
+
+:where(lf-playground > aside),
+:where(lf-playground > form[method="dialog" i]),
+:where(lf-playground > .lf-playground-controls > aside) {
+  --lf-radio-group: 1;
   min-width: 0;
   color: var(--lf-ink-2);
   font: var(--lf-font-ui);
@@ -701,143 +500,21 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   }
 }
 
-:where(
-  .lf-playground-controls-region > .lf-playground-asides > form[method="dialog" i]
-)::before {
-  color: var(--lf-muted);
-  font: var(--lf-font-heading);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  user-select: none;
-}
-
+/* Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` take kernel
+ * radio capsules via `--lf-radio-group: 1` (controls.css); this scope adds only the
+ * neutral Preview selection tint, standalone `button[aria-pressed]` toggles, `<small>`
+ * option tooltips, and preset-aim highlights. */
 @scope (
-    lf-playground:not([controls="toolbar"])
-      > .lf-playground-split
-      > .lf-playground-rail
-      > .lf-playground-controls-region
-      > .lf-playground-asides
-  )
-  to (lf-playground) {
-  :where(:scope),
-  :where(:scope > aside) {
-    display: grid;
-    align-content: start;
-    gap: var(--lf-sp-3);
-  }
-  :where(:scope > form[method="dialog" i]) {
-    display: grid;
-    gap: var(--lf-sp-2);
-    margin: 0;
-    padding: var(--lf-sp-2) var(--lf-sp-3);
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r-s);
-    --lf-ground: light-dark(var(--lf-field), var(--lf-paper));
-    background: var(--lf-ground);
-  }
-  :where(:scope > form[method="dialog" i])::before {
-    content: "Preview";
-  }
-  :where(
-    :scope
-      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
-  ) {
-    display: grid;
-    gap: var(--lf-sp-1);
-    font-weight: 600;
-  }
-  :where(:scope input:not([type="checkbox"], [type="radio"])),
-  :where(:scope select),
-  :where(:scope textarea) {
-    box-sizing: border-box;
-    inline-size: 100%;
-    margin: 0;
-    min-block-size: var(--lf-aim-floor);
-  }
-  :where(:scope fieldset) {
-    display: grid;
-  }
-  :where(:scope fieldset > label:has(> input:is([type="radio"], [type="checkbox"]))) {
-    justify-self: stretch;
-    margin-inline-start: calc(-1 * var(--lf-choice-pad));
-  }
-  /* With the whole row above the preview, the rail lays its fields in a line. A narrow
-     playground's rail is no box, so its fields don't take an outer rail's width. */
-  @container lf-playground (width >= 43.5rem) {
-    @container lf-playground-rail (width > 22rem) {
-      :where(:scope > aside),
-      :where(:scope > form[method="dialog" i]),
-      :where(:scope fieldset) {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: end;
-        column-gap: var(--lf-sp-4);
-      }
-      :where(:scope > form[method="dialog" i])::before {
-        flex-basis: 100%;
-      }
-      :where(
-        :scope
-          label:has(
-            > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-          )
-      ) {
-        flex: 1 1 12rem;
-      }
-    }
-  }
-  /* A control the preset under the pointer or the keys would change
-     (`data-lf-playground-aimed`, lf-playground.ts) wears the face the pointer gives
-     an offer. A plain control has no hover face of its own, so its label takes the
-     offer's wash. */
-  :where(:scope label:has(> [data-lf-playground-aimed])) {
-    box-shadow: var(--lf-offer-hover-shadow);
-  }
-}
-
-/* Toolbar controls: submitted Choice options stack normal-case titles above recessed
- * accent segmented tracks inside `<aside>`, while page-local `<form method="dialog">`
- * controls in `.lf-playground-lens` stack muted uppercase micro-labels over borderless
- * monochrome underline tabs (zero pill chrome, zero width shift on toggle). */
-@scope (
-    lf-playground[controls="toolbar"]
-      > .lf-playground-split
-      > .lf-playground-rail
-      > .lf-playground-choice-head
-      > .lf-playground-controls-region
-      > .lf-playground-asides
-      > aside,
-    lf-playground[controls="toolbar"]
-      > .lf-playground-split
-      > .lf-playground-rail
-      > .lf-playground-lens
-      > .lf-playground-lens-fields,
-    lf-playground[controls="toolbar"] > aside,
-    lf-playground[controls="toolbar"] > form[method="dialog" i]
-  )
-  to (lf-playground) {
-  :where(.lf-playground-asides > aside:scope) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--lf-sp-2) 14px;
-    min-inline-size: 0;
-    --lf-holds-edge: 1;
-  }
+  lf-playground > aside,
+  lf-playground > form[method="dialog" i],
+  lf-playground > .lf-playground-controls > aside
+) to (lf-playground) {
   :where(:scope > *) {
     max-inline-size: 100%;
     min-inline-size: 0;
   }
   :where(:scope > div) {
     flex-wrap: wrap;
-  }
-  :where(:scope form) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--lf-sp-2) var(--lf-sp-4);
-    margin: 0;
-    min-inline-size: 0;
   }
   :where(
     :scope
@@ -850,29 +527,15 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     color: var(--lf-ink-2);
     font: var(--lf-font-status);
   }
-  :where(
-    :scope
-      form[method="dialog" i]
-      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
-  ),
-  :where(
-    form[method="dialog" i]:scope
-      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
-  ) {
-    gap: 2px;
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
   :where(:scope > label:has(> input[type="checkbox"])) {
     align-self: flex-end;
-    min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
   :where(:scope select),
   :where(:scope input:not([type="checkbox"], [type="radio"])),
   :where(:scope textarea) {
-    min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+    margin: 0;
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
     font: var(--lf-font-status);
     letter-spacing: normal;
     text-transform: none;
@@ -880,11 +543,6 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   }
   :where(:scope select) {
     padding-block: 3px;
-  }
-  :where(:scope form[method="dialog" i] select),
-  :where(form[method="dialog" i]:scope select) {
-    min-block-size: var(--lf-aim-floor);
-    padding-block: 1px;
   }
   :where(:scope fieldset) {
     display: inline-flex;
@@ -894,28 +552,6 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     min-inline-size: 0;
     max-inline-size: 100%;
   }
-  :where(:scope fieldset:has(input[type="radio"])) {
-    gap: 0;
-  }
-  :where(:scope form[method="dialog" i] fieldset:has(input[type="radio"])),
-  :where(form[method="dialog" i]:scope fieldset:has(input[type="radio"])) {
-    gap: 2px 0;
-  }
-  :where(:scope fieldset > legend) {
-    float: none;
-    margin: 0 0 3px;
-    color: var(--lf-ink-2);
-    font: var(--lf-font-status);
-  }
-  :where(:scope form[method="dialog" i] fieldset > legend),
-  :where(form[method="dialog" i]:scope fieldset > legend) {
-    margin: 0 0 2px;
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  :where(:scope fieldset > label:has(> input[type="radio"])),
   :where(:scope button[aria-pressed]) {
     position: relative;
     isolation: isolate;
@@ -923,150 +559,141 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     align-items: center;
     gap: var(--lf-sp-1);
     margin: 0;
-    padding: var(--lf-sp-1) 10px;
-    min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+    padding: 4px 10px;
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
     box-sizing: border-box;
-    border-block: 1px solid var(--lf-rule);
-    border-inline: 0;
-    border-radius: 0;
-    background: var(--lf-chip);
+    border: 1px solid var(--lf-rule);
+    border-radius: calc(var(--lf-r) * 2);
+    background: var(--lf-ground);
     color: var(--lf-ink-2);
-    font: var(--lf-font-status);
+    font: var(--lf-font-choice);
     cursor: pointer;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     --lf-ring-at: 0px;
   }
-  :where(:scope fieldset > label:has(> input[type="radio"]))::before,
   :where(:scope button[aria-pressed])::before {
     content: "";
     position: absolute;
-    inset: 2px 1px;
+    inset: 2px;
     border: 1px solid transparent;
-    border-radius: var(--lf-r-s);
+    border-radius: calc(var(--lf-r) * 2 - 2px);
     z-index: -1;
     pointer-events: none;
   }
-  :where(
-    :scope fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *)
-  ) {
-    border-inline-start: 1px solid var(--lf-rule);
-    border-start-start-radius: calc(var(--lf-r-s) + 2px);
-    border-end-start-radius: calc(var(--lf-r-s) + 2px);
-  }
-  :where(
-    :scope fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *)
-  )::before {
-    inset-inline-start: 2px;
-  }
-  :where(:scope fieldset > label:has(> input[type="radio"]):last-child) {
-    border-inline-end: 1px solid var(--lf-rule);
-    border-start-end-radius: calc(var(--lf-r-s) + 2px);
-    border-end-end-radius: calc(var(--lf-r-s) + 2px);
-  }
-  :where(:scope fieldset > label:has(> input[type="radio"]):last-child)::before {
-    inset-inline-end: 2px;
-  }
-  :where(:scope button[aria-pressed]) {
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r-s);
-    background: transparent;
-  }
-  :where(:scope button[aria-pressed])::before {
-    inset: -1px;
-  }
-  :where(:scope fieldset > label:has(> input:focus-visible)),
   :where(:scope button[aria-pressed]:focus-visible) {
     z-index: 2;
   }
-  :where(:scope fieldset > label:has(> input[type="radio"])) > input[type="radio"] {
-    position: absolute;
-    opacity: 0;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: 0;
-    float: none;
-    pointer-events: none;
-  }
-  /* A Choice option's `<small>` says what it means and costs: the option shows it as its
-   * tip (lf-playground.ts, `ChoiceHead`), and a listener hears it in the option's name. */
-  :where(aside:scope fieldset > label:has(> input[type="radio"])) > small {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  :where(:scope fieldset > label:has(> input[type="radio"]:checked)),
   :where(:scope button[aria-pressed="true"]) {
     color: var(--lf-accent);
   }
-  :where(:scope fieldset > label:has(> input[type="radio"]:checked))::before,
   :where(:scope button[aria-pressed="true"])::before {
     border-color: var(--lf-accent);
     background: var(--lf-accent-tint);
   }
-  /* Preview lens controls wear borderless underline tabs with a per-tab baseline so
-   * wrapped multi-row states keep their rail and never resemble Choice's segmented tracks. */
-  :where(:scope form[method="dialog" i] fieldset > label:has(> input[type="radio"])),
-  :where(form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"])),
-  :where(:scope form[method="dialog" i] button[aria-pressed]),
-  :where(form[method="dialog" i]:scope button[aria-pressed]) {
-    min-block-size: var(--lf-aim-floor);
-    padding: 0 7px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: inset 0 -1px 0 var(--lf-rule);
-    color: var(--lf-ink-2);
-  }
-  :where(
-    :scope form[method="dialog" i] fieldset > label:has(> input[type="radio"])
-  )::before,
-  :where(
-    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"])
-  )::before,
-  :where(:scope form[method="dialog" i] button[aria-pressed])::before,
-  :where(form[method="dialog" i]:scope button[aria-pressed])::before {
-    display: none;
-  }
-  :where(
-    :scope form[method="dialog" i] fieldset > label:has(> input[type="radio"]:checked)
-  ),
-  :where(
-    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
-  ),
-  :where(:scope form[method="dialog" i] button[aria-pressed="true"]),
+  /* Neutral selected capsule face for local Preview controls (`<form method="dialog">`). */
+  form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked),
   :where(form[method="dialog" i]:scope button[aria-pressed="true"]) {
     color: var(--lf-ink);
-    box-shadow: inset 0 -2px 0 var(--lf-ink);
   }
-  /* A segment the preset under the pointer or the keys would switch to
-     (`data-lf-playground-aimed`, lf-playground.ts) wears the face the pointer gives
-     it, and any other control's label the offer's wash. */
+  form[method="dialog" i]:scope
+    fieldset
+    > label:has(> input[type="radio"]:checked)::before,
+  :where(form[method="dialog" i]:scope button[aria-pressed="true"])::before {
+    border-color: var(--lf-border);
+    background: var(--lf-chip);
+  }
+  /* Option `<small>` explanations stay in the label's accessible name, open in Leaf's
+   * hover/focus tooltip on pointer devices without adding link-like underlines to every
+   * capsule, and stay readable inline on touch screens and print. */
+  @media screen and (hover: hover) {
+    :where(:scope fieldset > label:has(> input[type="radio"])) > small {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @media print, (hover: none) {
+    :where(:scope fieldset > label:has(> input[type="radio"]):has(> small)) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 11px;
+    }
+    :where(:scope fieldset > label:has(> input[type="radio"])) > small {
+      font: var(--lf-font-small);
+      color: var(--lf-muted);
+    }
+  }
   @media (hover: hover) {
-    :where(:scope fieldset > label:has(> input[type="radio"]:not(:checked))):hover,
-    :where(:scope button[aria-pressed="false"]):hover,
-    :where(:scope fieldset > label:has(> [data-lf-playground-aimed])) {
+    :where(:scope button[aria-pressed="false"]):hover {
       color: var(--lf-ink);
-    }
-    :where(
-        :scope fieldset > label:has(> input[type="radio"]:not(:checked))
-      ):hover::before,
-    :where(:scope button[aria-pressed="false"]):hover::before,
-    :where(:scope fieldset > label:has(> [data-lf-playground-aimed]))::before {
-      box-shadow: var(--lf-offer-hover-shadow);
+      text-decoration-line: underline;
+      text-underline-offset: var(--lf-link-underline-offset);
     }
   }
-  :where(:scope label:has(> [data-lf-playground-aimed]:not([type="radio"]))) {
+  :scope fieldset > label:has(> input[type="radio"][data-lf-playground-aimed]) {
+    color: var(--lf-accent);
+  }
+  :scope fieldset > label:has(> input[type="radio"][data-lf-playground-aimed])::before {
+    border: 1px dashed var(--lf-accent);
+    background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
+  }
+  :where(:scope label:has(> input[type="checkbox"][data-lf-playground-aimed])) {
     box-shadow: var(--lf-offer-hover-shadow);
+  }
+  :where(
+    :scope
+      :is(
+        select,
+        textarea,
+        input:not([type="radio"], [type="checkbox"])
+      )[data-lf-playground-aimed]
+  ) {
+    border-color: var(--lf-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lf-accent) 22%, transparent);
   }
 }
 
-.lf-playground-presets {
-  display: grid;
-  gap: var(--lf-sp-2);
+/* Narrow control decks (`<= 22rem`, such as a right rail) stack fields vertically and
+ * span the column's width; wider decks wrap compactly in a horizontal row. */
+@container lf-playground-controls (width <= 22rem) {
+  lf-playground > .lf-playground-controls > aside {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--lf-sp-3);
+    scrollbar-gutter: stable;
+  }
+  @scope (lf-playground > .lf-playground-controls > aside) to (lf-playground) {
+    :where(:scope > :not(fieldset, label:has(> input[type="checkbox"]))) {
+      align-self: stretch;
+    }
+    :where(
+      :scope
+        label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+    ) {
+      display: grid;
+      inline-size: 100%;
+      gap: var(--lf-sp-1);
+    }
+    :where(:scope > label:has(> input[type="checkbox"])) {
+      align-self: flex-start;
+    }
+    :where(:scope input:not([type="checkbox"], [type="radio"])),
+    :where(:scope select),
+    :where(:scope textarea) {
+      box-sizing: border-box;
+      inline-size: 100%;
+      margin: 0;
+    }
+  }
 }
+
+/* ---------- Presets, outputs, actions, and popover ---------- */
 
 .lf-playground-presets-label {
   margin: 0;
@@ -1075,33 +702,18 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
 .lf-playground-presets-list {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  /* Wrapped rows keep each button's reach, which stands past its face under a
-     finger, clear of the row above it. */
-  gap: max(var(--lf-sp-2), 2 * var(--lf-reach-room)) var(--lf-sp-2);
-}
-
-/* The presets stand in the bar's row through the outlet that places them. */
-.lf-playground-presets-outlet {
-  display: contents;
+  gap: var(--lf-sp-1) var(--lf-sp-2);
 }
 
 lf-playground-preset {
   display: inline-flex;
+  justify-self: start;
 }
 
 lf-playground-setting {
   display: none;
 }
 
-/* Keep bare text nodes in row 1 so page-authored plain-text submit buttons share the
- * same baseline as `<span>`-wrapped `data-lf-room` buttons (controls.css). */
-[data-lf-playground-action="submit"][data-lf-room]::before {
-  grid-row: 2;
-}
-
-/* The instruction is the task the agent receives, read at the size of the controls
- * that wrote it rather than as a caption under them. */
 lf-playground-output {
   --lf-block-frame: 1;
   display: block;
@@ -1110,7 +722,6 @@ lf-playground-output {
   font: var(--lf-font-widget);
 }
 
-/* A script's instruction is plain text; authored output keeps ordinary HTML whitespace. */
 lf-playground-output[data-lf-gen] {
   white-space: pre-wrap;
 }
@@ -1126,7 +737,14 @@ lf-playground-output output {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
+  align-items: center;
+  /* When Submit wraps under the icon buttons, keep its overhanging `[1]` badge clear. */
+  gap: max(
+      var(--lf-sp-2),
+      var(--lf-playground-action-row-gap),
+      calc(var(--lf-key-badge-size) / 2 + 2px)
+    )
+    var(--lf-sp-2);
 }
 
 .lf-playground-unavailable {
@@ -1136,9 +754,6 @@ lf-playground-output output {
   text-align: end;
 }
 
-/* The instruction opens from the bar as a popover (lf-playground.js), at the middle of
- * the window as a popover stands by default, so no anchor ties it to a bar that may be
- * stuck in a sticky rail. */
 .lf-playground-actions > .lf-playground-instruction {
   position: fixed;
   inset: 0;
@@ -1148,10 +763,12 @@ lf-playground-output output {
   max-block-size: min(32rem, calc(100dvh - 64px));
   padding: 0;
 }
+
 .lf-playground-instruction:popover-open {
   display: flex;
   flex-direction: column;
 }
+
 .lf-playground-instruction-head {
   display: flex;
   align-items: center;
@@ -1160,35 +777,34 @@ lf-playground-output output {
   padding: 8px 10px 8px 18px;
   border-bottom: 1px solid var(--lf-rule);
 }
+
 .lf-playground-instruction-title {
   margin: 0;
 }
+
 .lf-playground-instruction-body {
   min-block-size: 0;
   padding: 12px 18px 16px;
   overflow-y: auto;
 }
 
-/* Submit wears its digit, while it answers the playground's question, on its upper-left
-   corner, as a label for the control it touches. */
 .lf-playground-submit {
   position: relative;
 }
+
 .lf-playground-submit > .lf-key-badge {
   top: 0;
   left: 0;
   translate: -50% -50%;
 }
-/* The page's own submit wears it there too. The digit stands after the stage, beside
-   the author's button rather than in it, and takes the button's corner by its anchor;
-   each playground scopes the name to its own submit. */
-lf-playground {
-  anchor-scope: --lf-playground-submit;
-}
-lf-playground [data-lf-playground-action="submit"] {
+
+/* Custom-action widgets mark their submit button with `data-lf-playground-choose` so
+ * Leaf's `[1]` obligation badge anchors to its corner without altering the button's DOM. */
+lf-playground [data-lf-playground-choose] {
   anchor-name: --lf-playground-submit;
 }
-.lf-playground-split > .lf-key-badge {
+
+lf-playground > .lf-key-badge {
   position-anchor: --lf-playground-submit;
   top: anchor(top);
   left: anchor(left);

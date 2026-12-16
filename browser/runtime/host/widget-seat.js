@@ -11,9 +11,10 @@
      marks, `aria-busy` while a `Busy` stands), the Source with the data the widget draws
      from and its `standIn`, the provenance a listener hears before the drawing, and a
      failure that stands beside it. While the module or initial page data is on its way,
-     the loading view (`SeatLoading`) draws `<tag>` inert, showing the authored children;
-     Effect UI replaces it with the widget's own once its code arrives, so nothing in it
-     takes focus or typing that the draw would replace.
+     the loading view (`SeatLoading`) draws `<tag>` inert, showing the authored children,
+     each frame among them without its document (`unloaded`); Effect UI replaces it with
+     the widget's own once its code arrives, so nothing in it takes focus or typing that
+     the draw would replace.
    - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
      inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
@@ -25,12 +26,18 @@
      `SeatRoot` keeps the failed try the page last heard of, and the failure view tells
      the page from its own `<tag>` unless that was an equal one (`TellTried`); `SeatInner`,
      told by the child's `onFailure`, tries the widget again under a new key once what it
-     would draw changes. A failed input gives the widget no value, so it stays drawn,
-     with what the user did in it, and shows no old value as current, and the page says
-     once why the input failed (`inputFailure`). Under each input's property the
-     widget gets the input's reading (host/data.js, `InputReading`): its value and
-     where the value came from, which the widget draws on the data it draws from that
-     value (`datumMarks`, records/projection/data.js).
+     would draw changes. Widgets inside the failure view stay usable, and the widget's
+     own draw replaces them once it recovers. Recorded answers, Leaf drafts and the
+     words typed in their fields survive; the rest is lost, such as an inner widget's
+     own state, a ticked box or a frame it drew. The maintainer chose that rare loss
+     over freezing them until the widget draws, which would pop them in on every load,
+     and over carrying them across the draw, which would put an adoption step in every
+     widget draw. A failed input gives the widget no value, so it stays drawn, with what
+     the user did in it, and shows no old value as current, and the page says once why
+     the input failed (`inputFailure`). Under each input's property the widget gets the
+     input's reading (host/data.js, `InputReading`): its value and where the value came
+     from, which the widget draws on the data it draws from that value (`datumMarks`,
+     records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), the readings it stands drawn at where
@@ -115,11 +122,7 @@ import {
 } from "../records/projection/authored.js";
 import { getService } from "../base/document-context.js";
 import { draftAtom, widgetDraft } from "../records/drafts.js";
-import {
-  activeViewId,
-  matchesSourceSelector,
-  sourceViewMemberId,
-} from "../records/views.js";
+import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
   decisionFor,
@@ -383,9 +386,7 @@ const seatExternalAtom = Atom.family(
         get(replaysAtom) > 0 && rawState
           ? Equal.byReferenceUnsafe({ ...rawState })
           : rawState;
-      const activeView = decl?.views
-        ? activeViewId(get, id, node.children, decl.views.members)
-        : undefined;
+      const activeView = decl?.views ? activeViewId(get, id, node.children) : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
       const inputProps                          = {};
@@ -466,6 +467,8 @@ const SeatKeptFamily = UiAtom.family(
 
 
 
+
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class PublishOutputs extends Command.Service                ()(
@@ -474,12 +477,13 @@ class PublishOutputs extends Command.Service                ()(
 ) {}
 
 // Stands the seat drawn at `readings` in each data delivery it joined, or at nothing
-// (host/data.js, `joinDataDelivery`): the readings its widget's place says it drew with,
-// once the seat owes nothing more.
+// (host/data.js, `joinDataDelivery`), and holds or settles the seat's presentation
+// region (`owes`) in the flush that drew the seat.
 class StandDrawn extends Command.Service            ()("leaf/SeatStandDrawn", {
   args: {
     external: Schema.Any,
     readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    owes: Schema.Boolean,
   },
 }) {}
 
@@ -504,12 +508,24 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
 
   const seatHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
+    let releaseOwes                                                = null;
+    const endOwes = (phase                     ) => {
+      if (!releaseOwes) return;
+      const end = releaseOwes;
+      releaseOwes = null;
+      end(phase);
+    };
+    yield* Effect.addFinalizer(() => Effect.sync(() => endOwes("cancel")));
+    const owe = (owes         ) => {
+      if (owes) releaseOwes ??= claims.hold({ region: true });
+      else endOwes("settle");
+    };
     const delivery = Object.keys(inputs).length
       ? yield* Effect.acquireRelease(Effect.sync(joinDataDelivery), (member) =>
           Effect.sync(member.leave),
         )
       : null;
-    const service                  = { claims, delivery };
+    const service                  = { claims, owe, delivery };
     return service;
   });
 
@@ -556,9 +572,12 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
     StandDrawn.toLayer(
       Effect.map(
         SeatHost,
-        ({ delivery }) =>
-          ({ external, readings }) =>
-            Effect.sync(() => delivery?.drew(readings && { external, readings })),
+        ({ owe, delivery }) =>
+          ({ external, readings, owes }) =>
+            Effect.sync(() => {
+              owe(owes);
+              delivery?.drew(readings && { external, readings });
+            }),
       ),
     ),
     seatTripsLayer(identity),
@@ -662,36 +681,94 @@ const claiming = (claim       ) =>
     Effect.flatMap(SeatHost, ({ claims }) => claims.issued(claim)),
   );
 
+// The authored children a view standing in for the widget draws, loading or failed, with
+// `fix` applied to each element among them that `skips` doesn't hold back, with its
+// descendants.
+const standInSource = (
+  nodes                       ,
+  fix                                        ,
+  skips                                   = () => false,
+)                        =>
+  nodes.map((node) => {
+    if (typeof node === "string" || skips(node)) return node;
+    const fixed = fix(node);
+    const children = standInSource(fixed.children, fix, skips);
+    if (fixed === node && children.every((child, i) => child === node.children[i]))
+      return node;
+    return sealed({ ...fixed, children: sealed(children) });
+  });
+
+// A widget Leaf seats, which its own seat draws.
+const seated = (node               ) => !node.opaque && upgrades(node.tag);
+
+// The elements that show another document inside them, and the attributes that give
+// them one: its address, its markup, and the name a link or form loads one into it by.
+const FRAMES = new Set(["iframe", "object", "embed"]);
+const LOADS = ["src", "srcdoc", "data", "name"];
+// A frame's start tag in serialized markup, whose tags are lowercase.
+const FRAME_TAG = new RegExp(`<(?:${[...FRAMES].join("|")})[\\s/>]`);
+
+// Markup Leaf holds as a string, each frame in it standing without its document, in the
+// shadow roots it declares too.
+const markupUnloaded = (markup        ) => {
+  if (!FRAME_TAG.test(markup)) return markup;
+  const scratch = document.createElement("template");
+  scratch.innerHTML = markup;
+  const unload = (root                  ) => {
+    for (const element of root.querySelectorAll([...FRAMES, "template"].join(", ")))
+      if (element instanceof HTMLTemplateElement) unload(element.content);
+      else for (const name of LOADS) element.removeAttribute(name);
+  };
+  unload(scratch.content);
+  return scratch.innerHTML;
+};
+
+// An element as a view standing in for the widget draws it, loading or failed. A frame
+// stands without its document, whether the frame is an element of the Source, sits in
+// markup Leaf holds as a string, or belongs to a widget nested in this one. The widget's
+// draw replaces the frame, and the frame's document with it, nested widgets included,
+// and Leaf can't carry what the user did in that document as it carries their words in
+// the page's own fields (records/typed-words.ts). With no document, a frame in a
+// stand-in takes no typing, however the user reaches it: by a field the frame focuses
+// as it loads, which Chromium and WebKit let through `inert`, in a modal dialog, which
+// escapes the inert loading view, or in a nested widget or markup that no `inert` or
+// `disabled` of Leaf's reaches. Each frame loads its document once, in the widget's own
+// draw.
+const unloaded = (node               )                => {
+  const loads =
+    FRAMES.has(node.tag) && LOADS.some((name) => Object.hasOwn(node.attrs, name));
+  const markup = node.markup && markupUnloaded(node.markup);
+  const shadow = node.shadow && markupUnloaded(node.shadow.markup);
+  if (!loads && markup === node.markup && shadow === node.shadow?.markup) return node;
+  const attrs = Object.entries(node.attrs).filter(([name]) => !LOADS.includes(name));
+  return {
+    ...node,
+    attrs: loads ? Object.freeze(Object.fromEntries(attrs)) : node.attrs,
+    markup,
+    ...(node.shadow && { shadow: sealed({ ...node.shadow, markup: shadow  }) }),
+  };
+};
+
 // The controls HTML gives a value the user enters, which `disabled` takes out of use.
 const FIELDS = new Set(["input", "textarea", "select"]);
-// The elements that draw another document inside them.
-const FRAMES = new Set(["iframe", "object", "embed"]);
 
-// Authored children as a failure view shows them, taking no typing or choices, as a page
-// that can't start takes none (prepaint.ts, `lockPage`), since no working widget hears
-// them: a field `disabled`, which keeps it visible and announced, and a box the author
-// made editable fixed, since the host's own `contenteditable="false"` doesn't reach it.
-// The rest of their prose and links stays readable, usable and announced. A frame is
-// inert, since recovery loads its document anew and Leaf can't read what was typed there;
-// words typed anywhere else a drawing replaces are kept (records/typed-words.ts). A
-// widget Leaf seats stands as it is: its own seat draws it, live, and answers for its own
-// loading and failure.
-const fixedSource = (nodes                       )                        =>
-  nodes.map((node) => {
-    if (typeof node === "string" || (!node.opaque && upgrades(node.tag))) return node;
-    const { contenteditable } = node.attrs;
-    const fix = FRAMES.has(node.tag)
-      ? { inert: "" }
-      : FIELDS.has(node.tag)
-        ? { disabled: "" }
-        : contenteditable != null && contenteditable !== "false"
-          ? { contenteditable: "false" }
-          : null;
-    const children = fixedSource(node.children);
-    if (!fix && children.every((child, i) => child === node.children[i])) return node;
-    const attrs = Object.freeze({ ...node.attrs, ...fix });
-    return sealed({ ...node, attrs, children });
-  });
+// An element as a failure view shows it, taking no typing or choices, as a page that
+// can't start takes none (prepaint.ts, `lockPage`), since no working widget hears them:
+// a field `disabled`, which keeps it visible and announced, and a box the author made
+// editable fixed, since the host's own `contenteditable="false"` doesn't reach it. The
+// rest of their prose and links stays readable, usable and announced, and words typed
+// in anything else a drawing replaces are kept (records/typed-words.ts). A widget Leaf
+// seats stands live (`seated`): its own seat draws it and answers for its own loading
+// and failure.
+const outOfUse = (node               )                => {
+  const { contenteditable } = node.attrs;
+  const fix = FIELDS.has(node.tag)
+    ? { disabled: "" }
+    : contenteditable != null && contenteditable !== "false"
+      ? { contenteditable: "false" }
+      : null;
+  return fix ? { ...node, attrs: Object.freeze({ ...node.attrs, ...fix }) } : node;
+};
 
 
 
@@ -778,7 +855,8 @@ const TellTried = Mount.make(
 // drafts of the verbs the widget declares (`SeatDrafts`). A value the widget keeps in the
 // tab (`Kept`), such as a file editor's unsaved text, waits there for the widget's next
 // draw, which takes it up. The authored children stay readable and their links usable
-// (`fixedSource`), and the `<tag>` takes no typing where the page around it is editable.
+// (`outOfUse`), their frames stand without their documents (`unloaded`), and the
+// `<tag>` takes no typing where the page around it is editable.
 // It reports the failure it shows to the seat (`WidgetPresentation`), as the loading view
 // reports that it stands, so the seat counts the widget failed for exactly as long as
 // this view stands, and tells the page of it from its `<tag>` (`TellTried`).
@@ -814,7 +892,10 @@ const SeatFailure = Html.component({
         .attr("contenteditable", "false")
         .onMount(TellTried({ reason, tell }))
         .children(
-          drawSource(h, fixedSource(h.props.children)),
+          drawSource(
+            h,
+            standInSource(standInSource(h.props.children, unloaded), outOfUse, seated),
+          ),
           failureView(h, root.source.tag, reason, {
             below: SeatDrafts(h, {
               props: { tag: root.source.tag, id: root.source.attrs.id ?? "" },
@@ -852,24 +933,18 @@ const SeatLoading = Html.component({
 const viewRoot = (root            )             =>
   root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
 
-// While a widget loads, its authored children show as written, with every view but the
-// one it opens on (`activeView`, else its first) hidden as the loaded widget will hide
-// them, inside the inert `<tag>`.
+// While a widget loads, its authored children show as written, their frames without
+// their documents (`unloaded`), with every view but the one it opens on (`activeView`,
+// else its first) hidden as the loaded widget will hide them, inside the inert `<tag>`.
 const drawLoadingAuthored =      (
   h             ,
   root            ,
   authoredChildren                       ,
   activeView                           ,
 ) => {
-  const memberSelector = registry[root.source.tag]?.views?.members;
   let first = true;
-  const children = authoredChildren.map((child) => {
-    if (
-      typeof child === "string" ||
-      !memberSelector ||
-      !matchesSourceSelector(child, memberSelector)
-    )
-      return drawSource(h, child);
+  const children = standInSource(authoredChildren, unloaded).map((child) => {
+    if (typeof child === "string" || !child.view) return drawSource(h, child);
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {
@@ -919,10 +994,9 @@ const retrying = (
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each
 // drawing the widget's `<tag>` from what the seat computes for it (`root`), and
-// what the seat owes the page's presentation while it draws, held as the Subscriptions
-// its props issue (`claiming`): the seat's region while it `owes`, and the page's
-// rendering while it is `drawing` and for each `Busy` the widget places (`holds`). It
-// reports `mounted` while it places the widget, with the readings it
+// what the seat owes the page's rendering while it draws, held as the Subscriptions
+// its props issue (`claiming`): while it is `drawing` and for each `Busy` the widget
+// places (`holds`). It reports `mounted` while it places the widget, with the readings it
 // places it with, so the seat hears them back with whatever the widget's draw of them
 // holds.
 const SeatInner = Html.component({
@@ -931,7 +1005,6 @@ const SeatInner = Html.component({
     ext: ExtRef,
     root: WidgetRootRef,
     told: Schema.NullOr(FailureRef),
-    owes: Schema.Boolean,
     drawing: Schema.Boolean,
     holds: Schema.Array(Schema.Number),
   }),
@@ -967,7 +1040,6 @@ const SeatInner = Html.component({
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
   },
   subscriptions: ({ props }) => [
-    props.owes && Subscription.make("leaf/SeatOwes", claiming({ region: true })),
     props.drawing &&
       Subscription.make("leaf/SeatDrawing", claiming({ rendering: true })),
     ...props.holds.map((id) =>
@@ -1090,6 +1162,7 @@ const settle = ($            ) => {
     StandDrawn.make({
       external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
       readings: phase.owes ? null : (mountedWith(reports) ?? null),
+      owes: phase.owes,
     }),
   );
   if (before === phase.status) return drawn;
@@ -1111,6 +1184,7 @@ const SeatRoot = Html.component({
     external: {
       provider: SeatExternalFamily,
       select: (_model, props) => ({ node: props.node, drawing: props.drawing }),
+      onChange: () => SeatMsg.PresentationChanged(),
     },
     presentation: {
       provider: WidgetPresentation,
@@ -1144,7 +1218,6 @@ const SeatRoot = Html.component({
       failed,
       drawing: drawingBox,
       holds,
-      owes,
     } = seatPhase(model, ext, reports, host, h.reads.refused);
     // Readers outside Leaf, assistive technology and the render check among them, hear
     // that the widget is still drawing while it places a `Busy`; its loading view says
@@ -1193,7 +1266,6 @@ const SeatRoot = Html.component({
                 ext,
                 root,
                 told: model.told,
-                owes,
                 drawing: drawingBox,
                 holds,
               },
@@ -1241,11 +1313,11 @@ const Seat = Html.component({
 });
 
 /** Document layer providing `SeatFeature` to page and chrome roots.
- *  A seat's Subscriptions run on the Scheduler of the context this layer is built in,
- *  not of the root that draws the seat, so the layer brings Effect UI's sync Scheduler
- *  rather than the document's async one: a seat that owes the page a draw claims its
- *  region in the task that drew it, before data delivery or presentation reads the
- *  region (`makeSeatLayer`). */
+ *  A seat's layer, Commands and Subscriptions run on the Scheduler of the context this
+ *  layer is built in, not of the root that draws the seat, so the layer brings Effect
+ *  UI's sync Scheduler rather than the document's async one: a seat that owes the page
+ *  a draw claims its region in the flush that drew it, before data delivery or
+ *  presentation reads the region (`makeSeatLayer`, `StandDrawn`). */
 export const seatLayer = SeatFeature.toLayer(Seat).pipe(
   Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
 );

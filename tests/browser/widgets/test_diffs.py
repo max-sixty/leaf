@@ -25,7 +25,6 @@ from render_harness import (
     consume_browser_errors,
     displayed,
     expect_panel_says,
-    expect_preview_words,
     hold_routes,
     leaf_page,
     open_page,
@@ -255,6 +254,12 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
       };
     }""")
     assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
+    # A file in file view arrives open, and still collapses when the reader toggles it.
+    file_view = page.locator("#file-view details.lf-diff-fold").first
+    expect(file_view).to_have_attribute("open", "")
+    file_view.locator(":scope > summary").click()
+    rendered(page)
+    expect(file_view).not_to_have_attribute("open", "")
 
 
 def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):
@@ -627,11 +632,16 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
     press = page.locator("lf-diff .lf-diff-line-comment").last
     press.click()
     expect(page.locator(".lf-composer")).to_be_visible()
-    # The line's draft wears its brackets one band inside the line's edges, and the
-    # press's + stands clear of that band, so the left bracket shows beside it.
+    # The line's draft wears its 1.5px pending brackets inside the line's edges, and the
+    # press's + stands clear of that band.
     expect(line).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     band = line.evaluate(MARK)
-    assert band and band["brackets"] and band["offset"] + band["width"] <= 0, band
+    assert (
+        band
+        and band["width"] in (1, 1.5)
+        and band["brackets"]
+        and band["offset"] + band["width"] <= 0
+    ), band
     plus = press.evaluate(
         """press => {
           const s = getComputedStyle(press, '::before');
@@ -1349,7 +1359,9 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     told(page)
     rendered(page)
     head = page.locator("lf-diff .lf-diff-head").first
-    expect_preview_words(head, path)
+    page.mouse.move(2, 2)
+    head.hover()
+    expect(head).to_have_attribute("title", path)
 
     # A changed source path can retain exactly the old clipped width. Its title
     # must follow the new identity even when no size changes and the disclosure stays.
@@ -1366,7 +1378,9 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
         )
         told(page)
         rendered(page)
-        expect_preview_words(head, f"{source} → {path}")
+        page.mouse.move(2, 2)
+        head.hover()
+        expect(head).to_have_attribute("title", f"{source} → {path}")
         assert head.evaluate("node => node === window.retainedDiffHead")
 
 
@@ -2216,7 +2230,9 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         assert head["arrow"]["right"] < head["path"]["right"], head
     else:
         assert not head["bases"][0]["cut"], head
-    expect(page.locator("lf-diff .lf-diff-head")).to_have_attribute(
+    head_row = page.locator("lf-diff .lf-diff-head")
+    head_row.dispatch_event("pointerenter")
+    expect(head_row).to_have_attribute(
         "title", f"{previous} → {path}" if renamed else path
     )
 
@@ -2241,9 +2257,13 @@ def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
     )
     resized(page, 390, 844)
     long, short = (page.locator("lf-diff .lf-diff-head").nth(n) for n in (0, 1))
+    long.hover()
     expect(long).to_have_attribute("title", path)
+    short.hover()
     assert short.get_attribute("title") is None
     resized(page, 1400, 844)
+    page.mouse.move(2, 2)
+    long.hover()
     expect(long).not_to_have_attribute("title", path)
 
 
@@ -2558,3 +2578,90 @@ def test_a_diff_in_a_thread_message_is_not_commentable_and_reclaims_gutter_width
     assert metrics["message"]["gutterWidth"] < metrics["page"]["gutterWidth"] - 15, (
         metrics
     )
+
+
+def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
+    browser, serve
+):
+    """Clicking a fragment link to an `<lf-diff-note>` inside an unrendered file of
+    `<lf-diff view="file">` or a collapsed `<lf-diff collapsed>` waits for Pierre to
+    draw the file before placing scroll and focus, so the first click scrolls the diff's
+    container straight to the note and keeps focus on it."""
+    two_files = _patch_file("src/alpha.py", 1, ["alpha = 1"]) + _patch_file(
+        "src/beta.py", 1, [f"beta_{i} = {i}" for i in range(1, 70)]
+    )
+    collapsed_file = _patch_file(
+        "src/gamma.py", 1, [f"gamma_{i} = {i}" for i in range(1, 70)]
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Cross-file diff note links",
+                '<p><a id="to-file-note" href="#file-note">Beta line 48 note</a> · '
+                '<a id="to-collapsed-note" href="#collapsed-note">Gamma line 48 note</a></p>'
+                '<div id="patch-body" style="max-height: 360px; overflow: auto">'
+                f'<lf-diff id="file-patch" view="file"><pre>{two_files}</pre>'
+                '<lf-diff-note id="file-note" file="src/beta.py" side="new" at="48">'
+                "Explains line 48 in beta.py.</lf-diff-note>"
+                "</lf-diff></div>"
+                '<div id="collapsed-body" style="max-height: 360px; overflow: auto">'
+                f'<lf-diff id="collapsed-patch" collapsed><pre>{collapsed_file}</pre>'
+                '<lf-diff-note id="collapsed-note" file="src/gamma.py" side="new" at="48">'
+                "Explains line 48 in gamma.py.</lf-diff-note>"
+                "</lf-diff></div>",
+            ),
+            packages=("diff",),
+        ),
+    )
+    page.wait_for_function(
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
+    )
+
+    for link_id, body_id, diff_id, path, note_id in (
+        ("to-file-note", "patch-body", "file-patch", "src/beta.py", "file-note"),
+        (
+            "to-collapsed-note",
+            "collapsed-body",
+            "collapsed-patch",
+            "src/gamma.py",
+            "collapsed-note",
+        ),
+    ):
+        page.evaluate(HOLD_DIFF_RENDER, [path])
+        page.locator(f"#{link_id}").click()
+        page.wait_for_function(
+            "(path) => window.__leafDiffHeld.some(({ name }) => name === path)",
+            arg=path,
+        )
+        # While Pierre is held, the note has not prematurely landed at line 1.
+        assert page.evaluate(
+            "(noteId) => document.activeElement?.id !== noteId", note_id
+        ), (link_id, "travel landed prematurely before Pierre rendered")
+        page.evaluate("window.__leafReleaseDiffs()")
+        line_48 = page.locator(f'#{diff_id} [data-lf-datum=\'["{path}","new",48]\']')
+        expect(line_48).to_be_visible()
+        rendered(page)
+        note = page.locator(f"#{note_id}")
+        metrics = page.evaluate(
+            """([bodyId, noteId]) => {
+              const body = document.getElementById(bodyId);
+              const note = document.getElementById(noteId);
+              const bodyBox = body.getBoundingClientRect();
+              const noteBox = note.getBoundingClientRect();
+              return {
+                scrollTop: body.scrollTop,
+                inBox: noteBox.top >= bodyBox.top - 1 && noteBox.bottom <= bodyBox.bottom + 1,
+                focused: document.activeElement === note,
+                activeTag: document.activeElement?.tagName ?? null,
+                datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
+                  ?.querySelector('[data-lf-datum]')?.dataset.lfDatum ?? null,
+              };
+            }""",
+            [body_id, note_id],
+        )
+        assert metrics["scrollTop"] > 0, (link_id, metrics)
+        assert metrics["inBox"], (link_id, metrics)
+        assert metrics["datum"] == f'["{path}","new",48]', (link_id, metrics)
+        assert metrics["focused"], (link_id, metrics)
+        expect(note).to_be_in_viewport()

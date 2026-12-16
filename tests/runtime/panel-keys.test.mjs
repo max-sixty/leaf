@@ -27,7 +27,7 @@ const baseProps = (overrides = {}) => ({
   stage: null,
   controls: null,
   expanded: false,
-  activeEditor: null,
+  field: null,
   searchMode: "",
   searchPrompt: "Search the menu…",
   query: "",

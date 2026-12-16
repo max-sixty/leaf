@@ -1,0 +1,582 @@
+/* The comment box's field (records/comment-field.js, `CommentField`), drawn
+   as its owner draws it (`mountField`): what its Send, microphone, cover, placeholder
+   and shelf show of its draft, its editing session and where the user is, what a send
+   its owner seats outside it does, the readings others take of a box, and what a box
+   keeps as those readings change. Its frame alone is composition-frame.test.mjs's, and
+   the field on a page the browser suite's. Each reading waits a task (`drawn`), since
+   the field draws in Effect UI's flush. */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+// The page's server, which takes each draft the boxes' owners keep (records/drafts.js).
+const canonical = document.createElement("link");
+canonical.rel = "canonical";
+canonical.dataset.lfRuntime = "";
+canonical.href = "https://leaf.test/";
+document.head.append(canonical);
+globalThis.fetch = async () => new Response(null, { status: 204 });
+
+await import("./boot.mjs");
+const { Atom } = await import("/vendor/effect-ui.js");
+const { coveredBox, holdsDraft, publishInputHint, writesIn } =
+  await import("/runtime/records/comment-field.js");
+const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
+const { writeAttachedMedia } = await import("/runtime/records/media.js");
+const { Errors } = await import("/runtime/transport/errors.js");
+const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
+const { getService } = await import("/runtime/base/document-context.js");
+const { focusDestination } = await import("/runtime/dom/focus.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
+const { handKey } = await import("/runtime/base/field-keys.js");
+const { hostKeyboard } = await import("./keyboard-host.mjs");
+const { mountField, type } = await import("./comment-fields.mjs");
+
+const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The keyboard the document's root hosts, which a box's frame reports its keys to from
+// its own root (dom/keyboard/outside-keys.js, `relayedKeyboard`), and the keys that run
+// `command` where the user is now.
+async function keyboard(t) {
+  const reading = await hostKeyboard(t);
+  return (command) =>
+    (reading()?.bindings ?? [])
+      .filter(({ to }) => to.command === command)
+      .map(({ binding }) => binding);
+}
+
+// A box writing `draft`, holding `words`, as an owner draws it.
+function box(t, draft, words = "", props = {}) {
+  if (words) saveDraft(draft, words);
+  t.after(() => clearDraft(draft));
+  return mountField(t, {
+    draft,
+    name: "comment",
+    label: "Comment",
+    hint: "Comment",
+    sends: "send",
+    ...props,
+  });
+}
+
+// A browser that offers speech recognition, as `Recognizer` does, until the test ends.
+const offerDictation = (t, Recognizer = class {}) => {
+  const previous = globalThis.SpeechRecognition;
+  globalThis.SpeechRecognition = Recognizer;
+  t.after(() => {
+    globalThis.SpeechRecognition = previous;
+  });
+};
+
+test("a box's Send follows whether it can send, and an error stands on its cover until it clears, as the box keeps its editor, Send and caret", async (t) => {
+  const draft = "field-errors";
+  const field = box(t, draft, "Kept words", { busy: false });
+  await drawn();
+  const editor = field.editor();
+  const send = field.send();
+  const cover = field.box.querySelector(".lf-compose-error");
+  focusDestination(editor, "move", { caret: [2, 6] });
+  assert.equal(send.getAttribute("aria-disabled"), "false");
+  field.setProps({ busy: true });
+  await drawn();
+  assert.equal(send.getAttribute("aria-disabled"), "true");
+  field.setProps({ busy: false });
+  await drawn();
+  assert.equal(send.getAttribute("aria-disabled"), "false");
+  const failure = getService(Errors).raiseError("Please review these words", {
+    subject: draft,
+    announce: false,
+  });
+  await drawn();
+  assert.equal(cover.hidden, false);
+  assert.equal(cover.textContent.trim(), "Please review these words");
+  assert.equal(send.getAttribute("aria-disabled"), "true");
+  failure.clear();
+  await drawn();
+  assert.equal(cover.hidden, true);
+  assert.equal(send.getAttribute("aria-disabled"), "false");
+  // The draft read again holding the words the box holds rebuilds nothing.
+  saveDraft(draft, "Kept words");
+  await drawn();
+  assert.equal(field.editor(), editor);
+  assert.equal(field.send(), send);
+  assert.equal(editor.value, "Kept words");
+  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [2, 6]);
+});
+
+test("each box's placeholder and Send follow where the user is and the errors about it alone", async (t) => {
+  t.after(() => publishInputHint(null));
+  const fields = [0, 1, 2].map((index) =>
+    box(t, `field-alone-${index}`, "Kept words", { hint: `Comment ${index}` }),
+  );
+  await drawn();
+  const placeholders = () =>
+    fields.map((field) => field.editor().getAttribute("placeholder"));
+  const disabled = () =>
+    fields.map((field) => field.send().getAttribute("aria-disabled"));
+  publishInputHint({ box: fields[0].editor(), label: "c" });
+  await drawn();
+  assert.deepEqual(placeholders(), ["Comment 0 c", "Comment 1", "Comment 2"]);
+  focusDestination(fields[1].editor(), "move");
+  await drawn();
+  const [first, second, third] = placeholders();
+  assert.equal(first, "Comment 0 c");
+  assert.match(second, /^Comment 1 ⏎/);
+  assert.equal(third, "Comment 2");
+  const failure = getService(Errors).raiseError("Read these words", {
+    subject: "field-alone-1",
+    announce: false,
+  });
+  await drawn();
+  assert.deepEqual(disabled(), ["false", "true", "false"]);
+  failure.clear();
+  await drawn();
+  assert.deepEqual(disabled(), ["false", "false", "false"]);
+});
+
+test("a box whose words cover its placeholder lends its own corner the key that enters them", async (t) => {
+  const draft = "field-covered";
+  const field = box(t, draft, "Kept words");
+  await drawn();
+  const editor = field.editor();
+  const frame = field.box.querySelector("div.lf-compose-field");
+  assert.deepEqual(coveredBox(readAtom, editor), {
+    frame,
+    key: frame?.querySelector(":scope > .lf-compose-key"),
+  });
+  // In the words, the key is a letter typed.
+  focusDestination(editor, "move");
+  assert.equal(coveredBox(readAtom, editor), null);
+  editor.blur();
+  // An empty box says the key in its placeholder.
+  clearDraft(draft);
+  assert.equal(coveredBox(readAtom, editor), null);
+});
+
+test("a reading of a box's cover through get follows a draft it holds", async (t) => {
+  const draft = "field-cover-reading";
+  const field = box(t, draft);
+  await drawn();
+  const editor = field.editor();
+  const cover = Atom.make((get) => coveredBox(get, editor)?.key ?? null);
+  t.after(documentRuntime.registry.mount(cover));
+  assert.equal(documentRuntime.registry.get(cover), null);
+  // A draft arriving while the user is elsewhere covers the placeholder.
+  saveDraft(draft, "Kept words");
+  await Promise.resolve();
+  assert.equal(
+    documentRuntime.registry.get(cover),
+    coveredBox(readAtom, editor)?.key ?? null,
+  );
+  assert.notEqual(documentRuntime.registry.get(cover), null);
+});
+
+test("dictation and send trade the same field seat as its draft changes", async (t) => {
+  offerDictation(t);
+  const draft = "field-trade";
+  const field = box(t, draft, "Kept words");
+  await drawn();
+  const microphone = field.box.querySelector(".lf-compose-dictate");
+  const words = () =>
+    field.box.querySelector(".lf-compose-field").hasAttribute("data-lf-words");
+  assert.equal(microphone.hidden, true);
+  assert.equal(field.send().hidden, false);
+  clearDraft(draft);
+  await drawn();
+  assert.equal(microphone.hidden, false);
+  assert.equal(field.send().hidden, true);
+  assert.equal(words(), false);
+  type(field.editor(), "A new thought");
+  await drawn();
+  assert.equal(microphone.hidden, true);
+  assert.equal(field.send().hidden, false);
+  assert.equal(words(), true);
+});
+
+test("the microphone's keys run it while the empty box shows it, as its press does", async (t) => {
+  offerDictation(t);
+  const keysOf = await keyboard(t);
+  const draft = "field-mic-keys";
+  const field = box(t, draft, "Kept words");
+  await drawn();
+  const microphone = field.box.querySelector(".lf-compose-dictate");
+  assert.equal(holdsDraft(readAtom, draft), true);
+  assert.equal(microphone.hidden, true);
+  type(field.editor(), "");
+  await drawn();
+  assert.equal(holdsDraft(readAtom, draft), false);
+  assert.equal(microphone.hidden, false);
+  microphone.focus();
+  await drawn();
+  assert.deepEqual(keysOf("text.dictate"), ["Enter", " "]);
+  type(field.editor(), "Words again");
+  await drawn();
+  assert.equal(microphone.hidden, true);
+  assert.deepEqual(keysOf("text.dictate"), []);
+});
+
+test("a box's placeholder says its send key beside its words once the caret is in", async (t) => {
+  const field = box(t, "field-placeholder");
+  await drawn();
+  const editor = field.editor();
+  const hint = () => editor.querySelector(":scope > .lf-compose-placeholder");
+  // A placeholder that says only its plain words stands out of the editor's slot.
+  assert.equal(hint().getAttribute("slot"), null);
+  focusDestination(editor, "move");
+  await drawn();
+  assert.equal(hint().getAttribute("slot"), "placeholder");
+  assert.equal(hint().querySelector(":scope > kbd.lf-key-badge")?.textContent, "⏎");
+});
+
+test("a press of the microphone, by pointer or by key, starts one dictation, and its key says it ran once", async (t) => {
+  let started = 0;
+  offerDictation(
+    t,
+    class {
+      start() {
+        started += 1;
+      }
+      stop() {}
+      abort() {}
+      addEventListener() {}
+    },
+  );
+  const heard = [];
+  const hear = (event) => heard.push(event.detail);
+  document.addEventListener("lf-command-invoked", hear);
+  t.after(() => document.removeEventListener("lf-command-invoked", hear));
+  await keyboard(t);
+  const draft = "field-mic-press";
+  const field = box(t, draft);
+  await drawn();
+  const microphone = field.box.querySelector(".lf-compose-dictate");
+  assert.equal(microphone.hidden, false);
+  microphone.click();
+  await drawn();
+  assert.equal(started, 1);
+  getService(EditorSessions).cancelDictation(draft);
+  microphone.focus();
+  await drawn();
+  // The keyboard takes the key, so the microphone's own press doesn't start a second.
+  assert.equal(
+    handKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })),
+    true,
+  );
+  await drawn();
+  assert.equal(started, 2);
+  assert.deepEqual(
+    heard.map(({ id, binding }) => [id, binding]),
+    [["text.dictate", "Enter"]],
+  );
+});
+
+test("boxes drawn and taken away leave no mounted registry nodes behind", async (t) => {
+  // Warm module-level atoms first so the baseline measures only per-box nodes.
+  const draft = "field-ephemeral";
+  const warm = box(t, draft);
+  await drawn();
+  warm.remove();
+  await drawn();
+  const baseline = documentRuntime.registry.getNodes().size;
+  for (let i = 0; i < 5; i += 1) {
+    const field = box(t, draft);
+    await drawn();
+    field.remove();
+  }
+  await drawn();
+  assert.equal(documentRuntime.registry.getNodes().size, baseline);
+});
+
+test("whether the user writes in a box ignores focus moving elsewhere on the page", async (t) => {
+  const draft = "field-writes";
+  const field = box(t, draft);
+  const otherA = document.createElement("button");
+  const otherB = document.createElement("button");
+  document.body.append(otherA, otherB);
+  t.after(() => {
+    otherA.remove();
+    otherB.remove();
+  });
+  await drawn();
+
+  let notifications = 0;
+  const derived = Atom.make((get) => writesIn(get, draft));
+  t.after(
+    documentRuntime.registry.subscribe(derived, () => {
+      notifications += 1;
+    }),
+  );
+
+  focusDestination(otherA, "move");
+  focusDestination(otherB, "move");
+  assert.equal(notifications, 0);
+
+  focusDestination(field.editor(), "move");
+  assert.equal(notifications, 1);
+  assert.equal(documentRuntime.registry.get(derived), true);
+
+  focusDestination(otherA, "move");
+  assert.equal(notifications, 2);
+  assert.equal(documentRuntime.registry.get(derived), false);
+});
+
+test("LeafText placeholder setter skips unchanged attribute writes and clears absent values", async (t) => {
+  const { textField } = await import("/runtime/annotations/composing/text-field.js");
+  const field = textField();
+  document.body.append(field);
+  t.after(() => field.remove());
+  field.placeholder = "Comment";
+  await Promise.resolve();
+
+  const writes = [];
+  const observer = new MutationObserver((records) => writes.push(...records));
+  observer.observe(field, { attributes: true, attributeOldValue: true });
+  t.after(() => observer.disconnect());
+
+  // Re-assigning the same value writes nothing (no unchanged-write finding).
+  field.placeholder = "Comment";
+  await Promise.resolve();
+  assert.deepEqual(
+    writes.map((r) => r.attributeName),
+    [],
+  );
+
+  // Setting to empty removes the attribute; repeating empty writes nothing.
+  field.placeholder = "";
+  await Promise.resolve();
+  assert.equal(field.hasAttribute("placeholder"), false);
+  assert.equal(field.placeholder, "");
+  writes.length = 0;
+  field.placeholder = "";
+  await Promise.resolve();
+  assert.deepEqual(
+    writes.map((r) => r.attributeName),
+    [],
+  );
+});
+
+test("readings of a box made before it stands follow its edits and focus once it stands", async (t) => {
+  const draft = "field-read-before";
+  const hasDraft = Atom.make((get) => holdsDraft(get, draft));
+  const writing = Atom.make((get) => writesIn(get, draft));
+  t.after(documentRuntime.registry.subscribe(hasDraft, () => {}));
+  t.after(documentRuntime.registry.subscribe(writing, () => {}));
+  assert.equal(readAtom(hasDraft), false);
+  assert.equal(readAtom(writing), false);
+
+  const field = box(t, draft);
+  await drawn();
+  type(field.editor(), "Drawn");
+  await drawn();
+  assert.equal(readAtom(hasDraft), true);
+
+  focusDestination(field.editor(), "move");
+  assert.equal(readAtom(writing), true);
+});
+
+test("a dictation listens on while an owner carries its session from one box to the next, stops once the last box goes, and what it hears between boxes stands in the next", async (t) => {
+  const recognizers = [];
+  offerDictation(
+    t,
+    class {
+      aborted = false;
+      start() {
+        recognizers.push(this);
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+        this.onend?.();
+      }
+    },
+  );
+
+  const session = "reply:handoff-test";
+  const reply = () => box(t, session, "", { hint: "Reply" });
+
+  const first = reply();
+  await drawn();
+  first.box.querySelector(".lf-compose-dictate").click();
+  await drawn();
+  assert.equal(recognizers.length, 1);
+  assert.equal(recognizers[0].aborted, false);
+
+  // An owner carries the session, as a thread pass does, while the first box goes and
+  // across a task: the dictation goes on listening.
+  const sessions = getService(EditorSessions);
+  const letGo = sessions.keep(session);
+  t.after(letGo);
+  first.remove();
+  await drawn();
+  assert.equal(recognizers[0].aborted, false);
+
+  // The second box presents the session, and the owner letting go keeps it listening.
+  const second = reply();
+  await drawn();
+  letGo();
+  await drawn();
+  assert.equal(recognizers[0].aborted, false);
+
+  // The last box going, with nothing carrying the session on, stops it.
+  second.remove();
+  await drawn();
+  assert.equal(recognizers[0].aborted, true);
+
+  // Words heard while no box shows the session, the recognizer's last before it ends,
+  // stand in the next box to show it.
+  const third = reply();
+  await drawn();
+  third.box.querySelector(".lf-compose-dictate").click();
+  await drawn();
+  assert.equal(recognizers.length, 2);
+  const carry = sessions.keep(session);
+  t.after(carry);
+  third.remove();
+  await drawn();
+  recognizers[1].onresult({ results: [[{ transcript: "Heard in between" }]] });
+  recognizers[1].onend();
+  const fourth = reply();
+  await drawn();
+  carry();
+  assert.equal(fourth.editor().value, "Heard in between");
+  fourth.remove();
+  sessions.end(session);
+});
+
+test("words a refusal gives back ahead of a dictating box's own stop its dictation, which writes nothing over them", async (t) => {
+  const recognizers = [];
+  offerDictation(
+    t,
+    class {
+      aborted = false;
+      start() {
+        recognizers.push(this);
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+        this.onend?.();
+      }
+    },
+  );
+  const draft = "reply:refused-under-dictation";
+  const field = box(t, draft, "", { hint: "Reply" });
+  await drawn();
+  field.box.querySelector(".lf-compose-dictate").click();
+  await drawn();
+  recognizers[0].onresult({ results: [[{ transcript: "next" }]] });
+  await drawn();
+  assert.equal(field.editor().value, "next");
+
+  // The refused message's words come back ahead of the box's own.
+  saveDraft(draft, "Refused message. next", undefined, { ahead: "Refused message. " });
+  await drawn();
+  assert.equal(field.editor().value, "Refused message. next");
+  assert.equal(recognizers[0].aborted, true);
+  // The recognizer's late words go nowhere.
+  recognizers[0].onresult({ results: [[{ transcript: "next sentence" }]] });
+  assert.equal(field.editor().value, "Refused message. next");
+});
+
+test("a send seated outside its box is the box's send press: over an error it only lifts it and puts the caret at the words' end, else it sends the box's words and leaves the user in the box", async (t) => {
+  const draft = "field-seated";
+  const field = box(t, draft, "Seated words", {
+    seated: true,
+    content: "always",
+    sends: "save",
+    action: "save",
+  });
+  await drawn();
+  // The frame draws no Send of its own, and the seated one says the box's send.
+  assert.equal(field.box.querySelectorAll(".lf-compose-submit").length, 1);
+  const save = field.send();
+  const editor = field.editor();
+  assert.equal(save.getAttribute("aria-label"), "Save");
+  assert.equal(save.getAttribute("aria-disabled"), "false");
+  getService(Errors).raiseError("Read these words again", {
+    subject: draft,
+    announce: false,
+  });
+  await drawn();
+  assert.equal(save.getAttribute("aria-disabled"), "true");
+  // The user left a selection in the words and stands on Save.
+  focusDestination(editor, "move", { caret: [2, 6] });
+  save.focus();
+  save.click();
+  await drawn();
+  assert.equal(field.box.querySelector(".lf-compose-error").hidden, true);
+  assert.equal(document.activeElement, editor);
+  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [12, 12]);
+  assert.deepEqual(
+    field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+    [],
+  );
+  save.focus();
+  save.click();
+  await drawn();
+  assert.deepEqual(
+    field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+    [
+      {
+        _tag: "RequestedSend",
+        text: "Seated words",
+        raw: "Seated words",
+        alternate: false,
+      },
+    ],
+  );
+  assert.equal(document.activeElement, editor);
+});
+
+test("a box's shelf draws its drawing and pictures, each press saying what it holds, and a picture's removal changes the draft", async (t) => {
+  const canvas = document.createElement("canvas");
+  const draft = "field-shelf";
+  const field = box(
+    t,
+    draft,
+    writeAttachedMedia("Two pictures", ["/media/first.png", "/media/second.png"]),
+    {
+      drawing: {
+        strokes: 2,
+        canvas,
+        context: "unavailable",
+        detail: "Capture refused",
+      },
+    },
+  );
+  await drawn();
+  const press = field.box.querySelector("[data-lf-media-canvas]");
+  assert.ok(press.contains(canvas));
+  assert.equal(
+    press.getAttribute("aria-label"),
+    "Inspect drawing, 2 strokes; page preview unavailable",
+  );
+  assert.equal(press.getAttribute("data-lf-media-alt"), "Drawing");
+  assert.equal(
+    press.getAttribute("data-lf-media-caption"),
+    "Drawing only; page preview unavailable.",
+  );
+  assert.equal(field.box.querySelector(".lf-drawing-context-status").hidden, false);
+  // Several pictures say which each is.
+  const names = (selector) =>
+    [...field.box.querySelectorAll(selector)].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(names(".lf-media-open[data-lf-media-url]"), [
+    "View image, 1 of 2",
+    "View image, 2 of 2",
+  ]);
+  field.box.querySelectorAll(".lf-composer-media-remove")[0].click();
+  await drawn();
+  assert.deepEqual(field.heard.at(-1), {
+    _tag: "Edited",
+    value: writeAttachedMedia("Two pictures", ["/media/second.png"]),
+  });
+  // One picture says no ordinal.
+  assert.deepEqual(names(".lf-media-open[data-lf-media-url]"), ["View image"]);
+  assert.deepEqual(names(".lf-composer-media-remove"), ["Remove image"]);
+});

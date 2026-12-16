@@ -1601,12 +1601,8 @@ export default [
           allowDoubleCast: [
             // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
             "browser/runtime/effect-widget.js",
-            // Reads a widget's declared output property by dynamic key.
-            "browser/runtime/host/data.js",
             // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
             "packages/default/widgets/chart-points.js",
-            // Strips Effect UI's `FrameworkService` phantom requirement for `OptionAddition`.
-            "packages/default/widgets/lf-options-addition.js",
           ],
         },
       ],
@@ -1921,6 +1917,30 @@ export default [
       "browser/styles/components/element-marks.css",
     ],
     rules: { "leaf-css/theme-lifts": "off" },
+  },
+  {
+    // Light-DOM package stylesheets delegate focus rings to core via `data-lf-focus-face`
+    // rather than painting `outline` directly. Shadow stylesheets (`widget-shadow.css`)
+    // and vendor bundles stay outside this rule; the few non-delegable light-DOM selectors
+    // are listed explicitly.
+    files: ["packages/*/**/*.css"],
+    ignores: ["packages/*/vendor/**", "packages/*/widget-shadow.css"],
+    rules: {
+      "leaf-css/package-no-focus-outline": [
+        "error",
+        {
+          allowSelectors: [
+            // Sandboxed iframe cannot match :focus-visible on its host (sample.css).
+            ".lf-sample-frame[data-lf-shows-focus]",
+            // Horizontal tab label carries focus while its button keeps the aim floor (tabs.css).
+            ".lf-tabstrip .lf-tab-btn:focus-visible > .lf-tab-name",
+            // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
+            'details:not([open])[data-lf-dial-ghost="comes"] > summary',
+            '.lf-dial-more[data-lf-dial-ghost="comes"]',
+          ],
+        },
+      ],
+    },
   },
   {
     // Kernel stylesheets name no bundled package tag and no coined page class.

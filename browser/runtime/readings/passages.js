@@ -114,9 +114,9 @@
    `focused` (dom/focus.js) descends through retargeted `document.activeElement`
    until it finds the actual control.
 
-   Hit testing asks two different questions. `elementFromPointAcross` and `markAt`
-   (anchor-resolution.js) may descend into a declared shadow root when the exact marked
-   text matters.
+   Hit testing asks two different questions. `elementFromPointAcross` and the marks'
+   hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
+   root when the exact marked text matters.
    `aimedTarget` (annotations/composing/aim.js) may keep document retargeting when the host is the
    addressable element. Choose the reading by the question, not by convenience.
 
@@ -158,11 +158,13 @@ import {
 } from "../base/ui-marks.js";
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import {
+  eventInvalidation,
   followKeys,
   invalidateKeys,
   readAtom,
 
 } from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { afterScript } from "../base/rendering.js";
 import { objectIds } from "../base/ids.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
@@ -597,8 +599,10 @@ const isEditing = (el                ) =>
 // (`$passages.phrasing`), or a widget declared to stand among the words around it
 // (`inline`). Every other element, a widget included, starts a block of its own,
 // its words parted from those around it (`enter`).
-export const phrasing = (element         ) =>
-  PHRASING.has(element.localName) || Boolean(registry[element.localName]?.inline);
+export const phrasing = (element                         ) => {
+  const tag = "localName" in element ? element.localName : element.tag;
+  return PHRASING.has(tag) || Boolean(registry[tag]?.inline);
+};
 // One element's rules applied to the context over it. `inFrame` is false only for a
 // point query's ancestors above the reading's frame, where chrome and the generated
 // marks are somebody else's (`frameOf`). An element that starts nothing — most spans,
@@ -1376,7 +1380,7 @@ function sourceNamedText(node               , settled             )         {
       parts.push(" ");
       return;
     }
-    const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
+    const block = !phrasing(child);
     const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
     parts.push(edge);
     if (child.markup !== undefined) parts.push(markupNamedText(child));
@@ -1439,11 +1443,11 @@ export const named = (get          , el                      ) => {
 // either, and are heard only for what the page's filings read (`refiles`).
 //
 // What names an element by the authoring contract (addressable-names.js, `ownNaming`):
-// a disclosure's summary, a figure's or table's caption, a control's <label>, and the
-// attributes that name their own element. `for` and `type` name nothing themselves,
-// but a change to either decides which <label> names a control.
+// a disclosure's summary, a figure's, table's or fieldset's caption, a control's
+// <label>, and the attributes that name their own element. `for` and `type` name nothing
+// themselves, but a change to either decides which <label> names a control.
 export const SUMMARY = "summary";
-export const CAPTIONS = "figcaption, caption";
+export const CAPTIONS = "figcaption, caption, legend";
 const NAMED_BY = ["label", "aria-label", "alt"];
 const NAMING_ATTRIBUTES = [...NAMED_BY, "for", "type"];
 const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`)].join(
@@ -1931,7 +1935,7 @@ function hear(walker      , records                           ) {
       if (region) regions.push(region);
       if (
         record.type === "childList" &&
-        filedHere(target) &&
+        filedHere(at) &&
         (some(record.addedNodes, refiles) || some(record.removedNodes, refiles))
       )
         refiled = true;
@@ -2370,6 +2374,22 @@ export const followDrawn = (get          , node      ) => {
   while (at && !isElement(at)) at = readingParent(at);
   if (at) followKeys(get, [at]);
 };
+// A widget's word that what it holds moved (`lf-layout`, lib/widget-events.js), heard
+// at the element it bubbles to.
+const laidOut = Atom.family((target             ) => eventInvalidation(target, LAYOUT));
+/** Follows through `get` each time a widget at or under `target` says what it holds
+ * moved (`LAYOUT`), as one that keeps its parts' labels in properties, or stages them in
+ * its shadow tree, says where the walk hears nothing (`followDrawn`). */
+export const followLayout = (get          , target             ) =>
+  void get(laidOut(target));
+const laidOutAt = Atom.family((element         ) =>
+  eventInvalidation(element, LAYOUT, true),
+);
+/** Follows through `get` each time a widget says `element` itself moved (`LAYOUT`
+ * dispatched at it), as one that changes an element's role says there, rather than a
+ * word from below it. */
+export const followLayoutAt = (get          , element         ) =>
+  void get(laidOutAt(element));
 /** Follows through `get` how `element` is put together: what it holds directly, text
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds

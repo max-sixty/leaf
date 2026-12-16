@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import "./boot.mjs";
-import { servedThread } from "../served.mjs";
+import { servedMessage as said, servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
@@ -21,15 +21,6 @@ const NO_DOCUMENT = {
   descriptors: new Map(),
   messageBodies: new Map(),
 };
-const said = (id, extra = {}) => ({
-  id,
-  kind: "reply",
-  author: "agent",
-  text: id,
-  seq: 1,
-  ts: "2026-03-01T12:00:00Z",
-  ...extra,
-});
 
 /** The agent's reply `answer`, with the user's 👍 on it where `liked`, drawn alone. */
 function reply({ liked = false } = {}) {
@@ -64,7 +55,7 @@ function reply({ liked = false } = {}) {
       keys: null,
       commands: {
         read: { observeMessage: () => () => {} },
-        reply: { wireInput: () => {}, actions: {} },
+        reply: { actions: {} },
         edit: {
           land: () => {},
           saved: () => {},

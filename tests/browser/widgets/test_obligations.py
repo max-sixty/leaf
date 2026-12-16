@@ -1345,8 +1345,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     # promise.
     marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-obligation]')].map(e => {
       return { what: e.id || e.tagName, fragments: e.getClientRects().length,
-               ring: e.hasAttribute('data-lf-projected-location')
-                 && getComputedStyle(e).outlineStyle === 'solid' };
+               ring: getComputedStyle(e).outlineStyle === 'solid' };
     })""")
     assert [m["what"] for m in marks] == ["sug-refill"]
     assert marks[0]["ring"]
@@ -1431,11 +1430,11 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
         "LF-NEW",
     ], f"the mark went somewhere else than the decision and its shown boxes: {marks}"
     expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
-    # The decision draws no box, so each box it shows through draws the location ring
-    # round itself (readings/target-paint.js, `paintLocation`).
+    # The decision draws no box, so each box it shows through draws the focus ring
+    # while the boxless wrapper holds visible focus (`element-marks.css`).
     rings = page.evaluate("""() => ['lf-old', 'lf-new'].map(tag => {
       const slot = document.querySelector(`#sug-refill ${tag}`);
-      return slot.hasAttribute('data-lf-projected-location')
+      return slot.hasAttribute('data-lf-obligation')
         && getComputedStyle(slot).outlineStyle === 'solid'; })""")
     assert rings == [True, True], f"a slot of the decision wears no ring: {rings}"
 

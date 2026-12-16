@@ -42,8 +42,9 @@ import type { MessageReading } from "./messages.js";
 
 export type ReactionCommands = {
   actions: Pick<ReturnType<typeof createThreadActions>, "setReaction">;
-  // What the thread holds back, shown once a reaction is pressed (thread-card.ts).
-  pressed?: () => void;
+  // What the thread `thread` names holds back, shown once a reaction is pressed
+  // (thread-card.ts).
+  pressed?: (thread: string) => void;
 };
 type StripReading = NonNullable<MessageReading["reactions"]>;
 
@@ -111,8 +112,8 @@ const Departs = Mount.makeStream(
 
 /** The keys of the open list `palette`, which stands over whatever the user is in and
  *  keeps every key but `?` from the scopes around them: a digit presses its reaction,
- *  an arrow or Tab steps to the next, Escape closes the list, and any other printed key
- *  puts it away. */
+ *  an arrow or Tab steps to the next, Escape closes the list, and any other key puts it
+ *  away. */
 export const reactionKeys = (palette: string, choices: number): KeyScope => {
   const count = Math.min(choices, 9);
   const rows: KeyRow[] = [
@@ -132,7 +133,7 @@ export const reactionKeys = (palette: string, choices: number): KeyScope => {
       repeat: true,
       does: "runs",
     },
-    // A printed key no row binds puts the list away too, and runs nothing else.
+    // A key no row binds puts the list away too, and a printed one runs nothing else.
     {
       command: "reaction.cancel",
       keys: ["Escape"],

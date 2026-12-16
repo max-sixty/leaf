@@ -220,6 +220,27 @@ BLOCK_SUGGESTION_PAGE = leaf_page(
 )
 
 
+# Hold the suggestion's finite motion at its last frame and read the surviving words'
+# top there, then finish it and read the top the page settles to once the retired slot
+# is gone.
+FOLD_TO_ITS_END = """async (id) => {
+  const host = document.getElementById(id);
+  const words = host.querySelector(
+    ':scope > :is(lf-old, lf-new):not([data-lf-retired])');
+  const moves = host.getAnimations({subtree: true}).filter((move) =>
+    move.timeline === document.timeline
+    && Number.isFinite(move.effect?.getComputedTiming().endTime));
+  for (const move of moves) {
+    move.pause();
+    move.currentTime = move.effect.getComputedTiming().endTime - 1;
+  }
+  const last = words.getBoundingClientRect().top;
+  for (const move of moves) move.finish();
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  return [last, words.getBoundingClientRect().top];
+}"""
+
+
 @pytest.mark.parametrize(
     ("source", "target"),
     [(MARGIN_ACTIONS_PAGE, "s-replace"), (BLOCK_SUGGESTION_PAGE, "s-block")],
@@ -233,7 +254,8 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
     comment on another paragraph re-lays the margin and leaves this pin where the
     decision put it, and the shift watch sees no control move without input. The same
     holds once Undo puts the words back. At 390px the pin perches over the words; an
-    inline survivor settles its padding at once, and a block one over the fold."""
+    inline survivor settles its padding at once, and a block one over the fold, whose
+    last frame stands the words where they stay once the retired slot is gone."""
     page = open_page(browser, serve(source))
     resized(page, 390, 900)
     margins_laid_out(page)
@@ -265,6 +287,10 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
         item.get_by_role("button", name=re.compile("^Accept the ")).click()
     expect(page.locator("body")).to_have_attribute("data-lf-applied", str(applied + 1))
     render_checks_model.wait_until_ready(page)
+    # Readiness doesn't wait out finite motion, and the pin follows a block survivor
+    # through the fold, so the seat is read once the fold has ended.
+    last_frame, settled = page.evaluate(FOLD_TO_ITS_END, target)
+    assert settled == pytest.approx(last_frame, abs=0.5), (last_frame, settled)
     news_leaves_the_pin("News after the decision.")
 
     with sending(page, f"undo {target}"):

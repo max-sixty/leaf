@@ -23,8 +23,8 @@ runtime simpler to change than before.
 The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces, retiring the four mutable `mountChrome` roots (`input.ts` ×2,
-  `thread-preview.ts`, `floating-panel.ts`). Two roots stay outside the document tree by
+  chrome surfaces, retiring the mutable `mountChrome` roots (`thread-preview.ts`,
+  `floating-panel.ts`; 1a retired `input.ts`'s two). Two roots stay outside the document tree by
   design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
   (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
   `relayedKeyboard`, and `afterDraw` boundary stays).
@@ -57,15 +57,15 @@ that module's header:
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint` (typed words return into
   fields with `id` or Leaf's editors, otherwise move once to the page draft). Back and
-  Forward stay whole in `records/history.ts` until `Effect-TS/effect#11899` ships (#9665).
+  Forward stay whole in `records/history.ts` until `Effect-TS/effect#11909`, a Router
+  step that leaves scrolling to the app, ships (#9665).
 - Each widget draws its own `<tag>` via `drawRoot`, draws its own Copy and spoken
   prefix, and keeps no Leaf part on `<tag>`.
 - Forced thread return (#9669): the opening records which thread and optional reader the
   user asked for; seats and the margin report where the page can draw the thread; a
   thread Leaf placed in the panel returns once the page can draw it, carrying reply and
   focus without moving the user, retiring `returnToPage` and `yieldPreview`.
-- Single-tree document rendering (`<template id="lf-source">`) stays; `records/views.ts`'s
-  regex selector matcher retires in 2c via native `Element.matches`.
+- Single-tree document rendering (`<template id="lf-source">`) stays.
 - `dom/css-anchors.ts`'s `keepParts` retires with floating placement.
 
 ## Pre-settled contracts and sequencing
@@ -79,34 +79,38 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
    serial proof must demonstrate an imperative owner disappearing, with its consumers
    working and the replacement simpler to explain—never an intermediate layer that adds
    hundreds of lines while keeping every chrome root alive:
-   - **Comment box (`1a`, before downstream consumers):** settle the keyed draft `Atom`
-     reading first so views never read mutable `loadDraft(context)` (`records/drafts.ts`)
-     and mirror updates via `watchDraft`, resolve `HoldsUpload` without a `headless-mount`
-     or dummy element read (proved by a real reply paste through settlement), and retire
-     `input.ts`'s two `mountChrome` roots, `wireInput`, and `card.ts:488`.
-   - **Thread opening, availability, and focus restoration (before `1b`/`1c` fan-out):**
-     margin (`1b`) and floating panel (`1c`) form a cycle with `destination.ts`,
-     `records/thread/presentation.ts:287–307`, and `margin-projection.ts:1193–1199,1241–1245`.
-     Before `1b` and `1c` run in parallel, a dedicated serial proof PR settles `#9669`'s
-     opening/availability state and proves one two-way thread move—covering explicit
-     commands (`test_threads_in_panel.py:367–386,695–718`), reopening
-     (`test_card_placement.py:507–546`), and resize while typing forcing card → panel →
-     card with focus, caret, and undo intact (`test_card_placement.py:441–482`, noting
-     shift tracking is disabled at line 43).
-3. **Editing session lifetime independent of any single field.** Keep caret, undo
-   history, and dictation in the session (`records/thread/replies.ts:139–168,226–306`),
-   and keep save-refusal and `pagehide` resend on the document (`records/drafts.ts:604–668`).
-   Retire `wireInput` only when its last caller leaves (`selection.ts:731`,
-   `field-controller.ts:667`, `message-edit.ts:514`, `replies.ts:507` — whose reply node
-   `card.ts:461–488` and `primary-reader.ts:589–614` seat — and `widget-api.ts:104`).
+   - **Comment box (`1a`):** done (#9702, #9709, and the `CommentField` cutover; see
+     1a below).
+   - **Thread opening, availability, and focus restoration:** done (#9752). The
+     opening is state in `records/thread/destination.ts` (the header is the contract);
+     seats (`seatedThreadsAtom`), the margin (`stands`) and the primary (`takes`) report
+     where a thread can be drawn. It deleted `returnToPage` with its `lastResort` list,
+     `held` flag and `returning`/`returnAgain` loop, the thread pass's call to it, and
+     the margin's `yieldPreview` and room flip.
+   - **One reading of where the open thread is drawn:** the maintainer's pick (15 Dec):
+     "One serial step: card and panel both draw from one reading. Where each open
+     thread is drawn becomes one derived atom, from the opening and the page's reports.
+     In one PR the card and the panel both draw their thread from it, closing and
+     resolving change it, and the mover goes, along with the card's and panel's own
+     copies of the thread. Then the rest of 1b and 1c run side by side, and 1b takes a
+     seated thread's continuity out of the document pass." Done (#9782): the opening (owned,
+     written by a route as it commits to a reader and by the views' own acts:
+     `release`, `advance`) and `drawnAtom` (derived: primary, seat or card, and whether
+     Leaf `placed` it), in `records/thread/destination.ts`, whose header is the
+     contract. The card draws the reading's thread at its own place (row, index), the
+     panel's view draws it too (1c), and the primary's view of a thread the reading
+     moves to the page stands until the user has landed there (`handedOn`). One host service (`carry`, `Atom.toStream` +
+     `Stream.switchMap`) lands a user whom a move Leaf makes into or out of the primary
+     carries across. It deleted `placement`, `move` and the `latest`/`moving` chain,
+     `cardIntent` as the owner of the card's thread, routes writing the panel's trail,
+     the margin's `holds`, `dismissPrimary` with the primary's `request.page` and
+     `request.last` and its declines, and the panel's missing-thread closer.
+3. **Editing session lifetime independent of any single field.** Caret, undo history,
+   an upload and dictation live in the draft's session (`records/editor-sessions.ts`);
+   save-refusal and `pagehide` resend stay on the document (`records/drafts.ts`).
 4. **In-flight PR disposition (reconcile deleted `notes/effect-ui-census.tsv` on every
    open branch against `main`):**
-   - `#9659` (`item6-box`, draft) and `#9692` (`item6-reply`, draft): **paused** pending
-     `1a`'s keyed draft `Atom` reading, an idiomatic `HoldsUpload` lifetime without
-     `headless-mount`, and a cohesive plan that retires `input.ts`'s roots and `wireInput`
-     instead of adding +1,400 net TS lines and three more sub-ports.
-   - `#9671` (`item9-controls`, draft): removed both `elementRef()` sites (`fc27d0fcc8`);
-     sequence under Milestone `1b` once the serial proofs land.
+   - `#9659` (`item6-box`) and `#9692` (`item6-reply`): superseded by 1a's cutover.
 
 ## Milestones, failure modes, and gates
 
@@ -117,58 +121,53 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 Build in dependency order so no PR introduces temporary adapters or dual owners:
 
-- **1a. Item 6 (Comment box component):** The keyed draft reading is settled (#9702):
-  views read `draftAtom(ctx)` (`records/drafts.ts`), which deleted the listener table
-  (`tellDraft`), `readActiveDraft` and its page-wide invalidation, and `watchDraft`
-  now subscribes to it. Editing sessions are settled (#9709): one `EditorSessions`
-  Layer (`records/editor-sessions.ts`, the contract's home) holds each draft's session
-  in an `RcMap`, keyed by the draft (`reply:<t>`), the composer's key, or a field
-  naming none: the field presenting it, the caret and history the next field takes
-  up, the upload (a fiber holding `holdRendering`), dictation, and engagement (one
-  holder per session, read as `engagedAtom`). It deleted `replies.ts`'s `ReplyState`
-  carry, `holdReplyCompositions`, `restoreReplyEditing` and its focus and press-away
-  listeners, `selection.ts`'s `session` carry and upload hand-over, and `input.ts`'s
-  dictation atoms and `land`/`handOver`/`takeOver`; thread presentation continues a
-  displaced reply from the session (`holdReplies`). A box names its session on itself
-  and its Send (`data-lf-session`, `sessionAt`). `wireInput` attaches at connection
-  (`attach` gives back the detach), as `CommentField`'s `AttachEditor` Mount will.
-  Revision capture (`captureDraftEditing`, `restoreDraftEditing`,
-  `draftEditingDestination`) stays in `draft-editors.ts` for the view PR: it carries
-  scroll and a Resume-writing destination for editors no session presents, including
-  `draft().watch`'s plain textareas. Keep `#9628`'s refused-reply regression tests
-  (`tests/browser/drafts/test_sending.py:609–699`) passing. Move the comment box
-  (`BoxHint`, `CompositionFrame`, replies, and rewrites keyed by comment) under the
-  root, retiring the two `mountChrome` roots in `annotations/composing/input.ts` and
-  `message-edit.ts` editor copies. Collapsed
-  comment-bar presses get Leaf's tooltip via `actionPress` (Item 3), outlet refusal is
-  judged in the seat's reading before the home releases the box, and the port sequences
-  against Item 2's popovers (`selection.ts` options). Delete `wireInput` once
-  `selection.ts`, `field-controller.ts`, `message-edit.ts`, `card.ts:488`
-  (`replaceChildren(reply.node)`), and `primary-reader.ts` leave it.
-  - _Failure modes:_ Losing typed words on surface move or refused send; breaking IME
-    composition; dropping `pagehide` resend or unload prompts when a failed save
-    outlives its editor; breaking Tab-into vs. Tab-within an empty reply. Note
-    `test_reply_sessions.py:36` disables `shift_watch` by default; verify shifts too.
-  - _Test first:_ A failed save that outlives its editor keeps retrying and keeps the
-    unload prompt and `pagehide` resend; an actual reply image paste settles its upload
-    hold; Tab into an empty reply is distinguished from Tab within it.
-- **1b. Item 9 (Margin rail, anchor controls/notes, contribution controls) & Item 8's
-  tail:** Have `CommentMarks` open threads through `ThreadActions` on marked-word
-  presses (ignoring default-prevented clicks and clicks on controls; keyboard activation
-  reads its own point; stops an active glide) so `composing/surface.ts` drops `markAt`.
-  Move the margin rail, anchor controls/notes, and contribution controls into views
-  reading `annotationInventory` (#9605) and reporting card placement availability
-  (#9669), retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
+- **1a. Item 6 (Comment box component): done.** Every comment box draws one
+  `CommentField` (`records/comment-field.ts`, the contract's home), keyed
+  by its draft: the options group's Another option (through widget-api's
+  `CommentField`), a thread's reply (`ReplyBox`, `records/thread/reply-box.ts`) in a card,
+  the panel and the primary reader's reply part, the panel's page box, the comment bar
+  (`annotations/composing/comment-bar.ts`) and a message's rewrite (`message-edit.ts`,
+  its Save in the message's head). The field reads its draft through `draftAtom`
+  (#9702) and presents the draft's editing session through one Mount (`AttachEditor`),
+  which `EditorSessions` (#9709, `records/editor-sessions.ts`) carries caret, history,
+  an upload and dictation across; edits go to the owner as `Edited`, which saves them
+  with what it keeps beside the words; box errors are keyed by draft
+  (`transport/errors.ts`); the editor registry (`registerDraftEditor`,
+  `records/draft-editors.ts`) stays the one owner of Resume-writing destinations and
+  revision continuity. It deleted `wireInput`, `input.ts`'s two `mountChrome` roots,
+  `records/composition-input.ts` (`InputSync`), `mirrorDraft`, `createReplyView`,
+  `CardWork`'s reply and `card.ts`'s `replaceChildren(reply.node)`, the panel's
+  `replyOutlet`/`pageEditor` nodes and `activeEditor` adoption, `ThreadView`'s reply
+  `Adopt`, `attachRewriteEditor` and its editor copies, `CompositionFrame`'s `nodes`
+  path, and `OptionAddition` with its `AddField` Mount. Still open from 1a: outlet
+  refusal is judged as the outlet's bar mounts (`StandBox`), after the home released
+  the box, rather than in the seat's reading before.
+- **1b. Item 9 (Margin rail and contribution controls) & Item 8's tail:** A commented
+  block's note, a picture's "Respond to…" proxies and a message's links to missing
+  sections are views already (#9671; the headers of `annotations/comment-notes.ts`,
+  `annotations/visual-actions.ts` and `records/thread/message-links.ts`).
+  `CommentMarkSurface` hears the page's click and opens a marked passage's thread on a
+  plain press of its words through `ThreadActions` (`annotations/comment-marks.ts`),
+  asking `composing/surface.ts` what the click means (`pageClick`, which answers Design
+  mode's itself); `markAt` is gone (#9788). Move the margin rail and contribution
+  controls into views reading `annotationInventory` (#9605) and reporting card placement availability
+  (#9669; today the facade's `stands`, which the card view then reports itself,
+  drawing the thread `drawnAtom` puts in the card, `records/thread/destination.ts`),
+  retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
   `margin-projection.ts` imperative DOM writes. With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
   seat jump and held-news double-press on Shelf) and replace `inline.ts`'s `Reach` /
-  `FocusAsked` counter prop with `surfaceFocusTarget`.
+  `FocusAsked` counter prop with `surfaceFocusTarget`. Take a seated thread's
+  continuity, the user and the reply they write carried between a card and a seat
+  (`records/thread/presentation.ts`, `holdReplies`; `records/thread/focus.ts`,
+  `holdThreadPlace`), out of the document pass, as `carry` does for moves into or out
+  of the primary.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
   - _Test first:_ `More`'s `aria-controls` names a labelled group; a contribution
     control works inside a message.
-- **1c. Item 10 (Floating panel, status, and sample commands — depends on 1a for `card.ts:488`):**
+- **1c. Item 10 (Floating panel, status, and sample commands):**
   **Feasibility proof first:** `floating-panel.ts:682–716` intercepts clicks before
   Effect's capture handler to measure pre-click geometry for `box-motion-controller.ts:582–638`.
   Effect installs capture on its container (`effect/src/ui/html/internal/dom.ts:821`), so
@@ -181,10 +180,42 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   `test_the_field_s_ring_stands_over_what_covers_its_words` at `:7060`) before porting
   the rest of
   `floating-panel.ts`, `page-status.ts`, menu rows (`base/page-controls.ts`), and
-  `host/sample-child.ts` commands. Share one settlement operation between the panel head
-  line's Resolve/Reopen and `ThreadCard`'s `SettleThread`, preserving held height,
-  held-news release, and next-thread/Back landing. Retires the panel's `mountChrome`
-  root and `tests/write_watch.js`'s `panelBodyKeyFlip`.
+  `host/sample-child.ts` commands. Retires the panel's `mountChrome` root and
+  `tests/write_watch.js`'s `panelBodyKeyFlip`.
+  - **Done: the panel's view draws the reading's thread, with one settlement (#9797).**
+    The panel's store holds what its own acts leave; the thread whose view stands over
+    its lists is composed from the reading as the store is read (`panel/panel-state.ts`,
+    `composed`, the contract's home): the thread `drawnAtom` puts in the primary while
+    the panel is the primary, or the one that arrived in the view that the reading has
+    moved to the page until the page takes the move on (`handedOn` changes since the
+    arrival). A thread arriving through a route or the panel's own send is a fresh
+    opening and takes the lists standing under it (`arrive`), so its going closes them
+    as a `Close` does; the panel's
+    acts that take the view away let go of it through `leave`
+    (`records/thread/destination.ts`), which closes one the reading puts in the primary
+    and hands on one it has moved to the page, so Back during a move no longer closes
+    the thread, and record the reading they let go of (`left`), so an act in a batch
+    reads its result before the reading catches up. One operation settles a thread as a
+    press of its settlement means (`records/thread/card.ts`, `settle`): a card's press
+    and the head line's run it through `SettleThread`, which reads the panel's card and
+    landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
+    the same reading. It deleted `followReading`, the trail's stored thread level, the
+    panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
+  - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
+    carried message draws once as a part of its thread (`records/thread/message-part.ts`,
+    `MessagePart`, the contract's home) in the queue view, every part acting by one set
+    of commands (`partCommands`), and the On Me list measures each thread's news once
+    across every part it draws (`MeasureParts`, the parts place, with the one movement
+    test `partsMove`, the watch on held parts and the handling of arrivals in them the
+    primary reader shares), showing what a thread holds as it takes up a thread or a
+    new message of one. A primary reader measures only the
+    threads its outlets offer or it draws, and a thread it stops measuring leaves the
+    parts place. It deleted `ChromeOutlets`, `chromeParts`,
+    On Me's empty outlets and their reports, `seatOnItems`/`presentQueue`,
+    `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
+    `drawsThreads`; a package's reader keeps its own root for parts it places
+    (`partView`).
+  - Open: the panel drawn under the document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
@@ -196,6 +227,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   keeps its root. Verify Chromium + Firefox keyboard journeys locally before merge.
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
+  - The comment bar's collapsed buttons still use the native `title`, not the kit
+    Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
+    would take the first Escape that two test files expect to close Other responses;
+    settle which Escape closes what when 1d moves them.
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift.
@@ -223,7 +258,7 @@ zoomed-out review below; work continues unless it finds drift.
 - **2b. Remaining Item 13/14 glue:** Move version comparison (`features/version.ts`,
   `features/version-comparison.ts`, `panel/change-walk.ts`) onto one `Command.Service`
   (`mode: "switch"`) with fetches (including `dom/shadow.ts`) over `HttpClient`; move
-  revision admission (`annotations/composing/engagement.ts`) onto `draftOf`/reply-draft
+  revision admission (`annotations/composing/engagement.ts`) onto `draftAtom`/reply-draft
   atoms and `UserInputs.edited` so heartbeat rechecks and `whenNotTyping` retire; build
   the `Faults` queue in the runtime Layer (`base/effect-runtime.ts`) once `reportFault`
   has no non-Effect caller. Move `reading-regions.ts` listeners to a root provider, and
@@ -234,14 +269,16 @@ zoomed-out review below; work continues unless it finds drift.
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
 - **2c. Replace `records/views.ts`'s regex CSS selector matcher with native
-  `Element.matches`:** `browser/registry.json:125` promises arbitrary CSS selectors for
-  `views.members` (exercised by `.view` in `tests/runtime/package-readiness.test.mjs:27`),
-  so keep the public registry schema intact. Delete `matchesSimpleSelector` and
-  `matchesSourceSelector` in `records/views.ts:154–217` (64 lines) by evaluating
-  `views.members` with native `Element.matches` during
-  `readings/authored-tree.ts:263–277,321–338` and carrying membership into
-  `records/views.ts:230–245` and `host/widget-seat.ts:386–387,864–876`, preserving live
-  DOM matching and generated holders.
+  `Element.matches`: done (#9755).** The authored tree matches each holder's declared
+  `views.members` on the authored element as it walks it and carries the answer on
+  each child's `Source` (`view`, `readings/authored-tree.ts`), which the seat's
+  `activeViewId` and loading view read and a revision compares; the drawn page keeps
+  matching natively (`viewMembers`), generated holders included. It deleted
+  `matchesSimpleSelector` and `matchesSourceSelector`. `lf-tabs`, `lf-deck`,
+  `lf-trace-compare`, `lf-toc` and the layout-shell marks (`readings/declared-marks.ts`)
+  read `view` too, in place of rules of their own, and the server's Layout reader
+  (`layout_boxes`, `src/leaf/source/structure.py`) matches the declared selector as the
+  walk does (#9774).
 
 _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
@@ -263,7 +300,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   lifetimes (`#9656` was an undo fix); `Atom.family` + `Atom.keepAlive` keys are bounded
   per document (use `Atom.setIdleTTL` only if key churn reproduces); `CommentMarkSurface`
   is already a `Layer.effect`, and `browser/AGENTS.md` plus the ratchet stop new copies.
-- **Back and Forward Router migration** while blocked on `Effect-TS/effect#11899` (#9665).
+- **Back and Forward Router migration** while blocked on `Effect-TS/effect#11909` (#9665).
 - **Item 17 frame-pass and test-harness rewrite.**
 
 ## Execution rules and escalation triggers
@@ -340,15 +377,18 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Partial — comment bar, refused reply, draft atom & editing sessions):** fresh
-  comment bar (#9567), refused reply returning words ahead of subsequent typing
-  (#9628), keyed draft atom (#9702), editing sessions (#9709).
+- **6 (Comment box):** fresh comment bar (#9567), refused reply returning words ahead
+  of subsequent typing (#9628), keyed draft atom (#9702), editing sessions (#9709),
+  one `CommentField` for every box.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
-  forced-return test and contract (#9470, #9535, #9669, #9675).
-- **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
-  (#9657).
-- **10 (Partial — tab title):** document root tab title (#9666).
+  forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
+  state (#9752), one reading of where the open thread is drawn (#9782).
+- **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
+  `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
+  and message links drawn by views (#9671).
+- **10 (Partial — tab title and the panel's thread):** document root tab title
+  (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
@@ -364,8 +404,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
-  `#11899`. Standalone-reproduced `Works around Effect:` entries go upstream in
-  maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
+  `#11909`, and `#11931` (merged, not yet released), which restores scroll between
+  same-URL history entries. Standalone-reproduced `Works around Effect:` entries go
+  upstream in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 - **Unverified upstream Effect defect candidates:**
   - Deeper Effect Atom reading a stale parent in a diamond (4.2.x).
   - `HtmlSubscription.keySequences` delivering a key bound on two nested components to

@@ -33,7 +33,7 @@ from leaf.serving.served_state import browser as served_browser
 from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state.context import PageRead, read_page
 from leaf.serving.served_state.document import browser_document
-from leaf.serving.served_state.thread import thread_counts
+from leaf.serving.served_state.thread import thread_counts, unread_open_threads
 from leaf.source import page_inputs
 from leaf.source.data import read_data
 from leaf.source.passages import collapse
@@ -203,27 +203,41 @@ class LivePage:
         )
 
 
-def _on_user_names(view: dict) -> list[str]:
-    """The names of On Me's rows in the served `view`, in On Me's order, each whole on
-    one line, since only the surface drawing it knows its width; a row with no name yet
-    has none here. A row in a thread is named by the thread's title, as the panel's card
-    heads it (`queueItemProps` in `panel/queue-controller.js`), since the prompt of a
-    question asked in words is the message's whole Markdown; the card names an
-    untitled thread by its opening words as drawn, which this leaves out. Any other
-    row is named by its obligation's prompt, the name a widget's group declares."""
+def _on_user_items(view: dict) -> list[dict]:
+    """On Me's rows in the served `view`, in On Me's order (`rows.ROW` owns the
+    item shape). A row in a thread takes its thread's title (null while untitled),
+    as the panel's card heads it (`queueItemProps` in `panel/queue-controller.js`),
+    never the Markdown it was asked in; any other row takes its obligation's prompt."""
     records = {item["id"]: item for item in view["obligations"]}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
-    names = []
+    items = []
     for row in view["queues"]["on_user"]:
         record = records[row["id"]]
-        name = (
-            record["prompt"]["text"]
-            if record["thread"] is None
-            else titles.get(record["thread"])
+        thread_id = record["thread"]
+        name = record["prompt"]["text"] if thread_id is None else titles.get(thread_id)
+        items.append(
+            {
+                "id": record["id"],
+                "kind": row["kind"],
+                "title": collapse(name) if name else None,
+                "target": record["prompt"]["target"],
+                "thread": thread_id,
+            }
         )
-        if name:
-            names.append(collapse(name))
-    return names
+    return items
+
+
+def _unread_threads(threads: list[dict]) -> list[dict]:
+    """Open threads holding words the user hasn't read (`unread_open_threads`),
+    each carrying its id and collapsed title when titled, so neighbors can
+    deep-link into `?thread=<id>` without carrying message bodies."""
+    return [
+        {
+            "id": thread["id"],
+            "title": collapse(thread["title"]) if thread["title"] else None,
+        }
+        for thread in unread_open_threads(threads)
+    ]
 
 
 class PageStateService:
@@ -271,13 +285,13 @@ class PageStateService:
         concurrent writer invalidates this publication on its next look. Owed updates
         and reply bodies stay in the page's projection; the row carries their counts,
         never their copies.
-        The user's counts are the active view's, as the Leaf panel's marks count
-        them: its On Me list, and its threads by `thread_counts`. Beside On Me's
-        count it carries the names of its rows (`_on_user_names`), which Leaf's
-        Claude Code band shows. A developer preview (`preview`) counts no On Me
-        here: what its On Me holds, such as its fixture's questions or ones its author
-        asks while trying it, is test material that waits on nobody. Its own panel
-        still lists them.
+        The user's lists are the active view's, as the Leaf panel counts them:
+        its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),
+        and its open unread thread headers (`_unread_threads`), which neighbors
+        and Leaf's Claude Code band show. A developer preview (`preview`) publishes
+        no On Me rows here: what its On Me holds, such as its fixture's questions
+        or ones its author asks while trying it, is test material that waits on
+        nobody. Its own panel still lists them.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -297,10 +311,11 @@ class PageStateService:
             row = {
                 "title": title or self.page_dir.name,
                 "session_cwd": context.presence["session_cwd"],
+                "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),
-                "on_user": len(on_me["queues"]["on_user"]) if on_me is not None else 0,
-                "on_user_names": _on_user_names(on_me) if on_me is not None else [],
+                "on_user_items": _on_user_items(on_me) if on_me is not None else [],
                 "threads": thread_counts(threads),
+                "unread_threads": _unread_threads(threads),
             }
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}
         return row, reading, live

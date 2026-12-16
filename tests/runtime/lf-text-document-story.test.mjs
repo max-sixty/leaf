@@ -12,7 +12,9 @@ import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
+import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
 import {
+  BoundFileBase,
   ReadingsMount,
   ShowWhole,
   TextDocument,
@@ -41,15 +43,15 @@ const props = {
 const rest = {
   drawn: undefined,
   listing: { runs: [], made: 0 },
+  previewFile: null,
+  previewNodes: null,
+  loadedFrame: null,
   lineLength: null,
   settled: undefined,
   failed: null,
   all: false,
   overflows: false,
   previewBlock: null,
-  activeTab: "preview",
-  focusedTab: null,
-  walked: null,
 };
 
 /** @param {(s: any) => void} steps */
@@ -103,29 +105,38 @@ const readings = (/** @type {object} */ value, /** @type {unknown} */ drawn) =>
   ReadingsMount({
     value,
     drawn,
-    preview: "markdown",
     language: "markdown",
-    id: "readme-view",
-    follows: true,
   });
 
 test("a new file still drawing leaves the caption, count and marks on the words shown", () =>
   Effect.gen(function* () {
-    const SyncPreviewTabs = Mount.makeStream(
-      "SyncPreviewTabs",
+    const Listing = Mount.makeStream("Listing", { args: {} }, () => Stream.empty);
+    const PreviewEdit = Mount.makeStream(
+      "PreviewEdit",
       { args: {} },
       () => Stream.empty,
     );
-    const Listing = Mount.makeStream("Listing", { args: {} }, () => Stream.empty);
     // The listing's Copy, which copies the words its rows show.
     const PresentCopy = Mount.make("PresentCopy", { args: {} }, () =>
       Effect.succeed(Component.noop),
     );
     const s = yield* Scene.make(TextDocument, props);
+    s.shared(BoundFileBase, null);
     s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    s.expectMount(SyncPreviewTabs);
+    // The preview/source switcher delegates to the shared TabViews component.
+    assert.deepEqual(
+      Scene.children(s.view, TabViews).map(({ props: p }) =>
+        p.panels.map(({ id, label }) => ({ id, label })),
+      ),
+      [
+        [
+          { id: "readme-view--preview", label: "Preview" },
+          { id: "readme-view--source", label: "Source" },
+        ],
+      ],
+    );
     s.expectMount(PresentCopy);
     // Each tab's panel scrolls within the document's bound, and the listing scrolls.
     for (const tab of ["Preview", "Source"])
@@ -151,6 +162,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.expectMount(Listing);
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
     s.expectMount(readings(readmeReading, readmeReading));
+    s.expectMount(PreviewEdit);
     s.expectMount(Listing);
     named(readme, "3");
     // The editor opens another file: the readings start drawing it, and until its rows
@@ -160,6 +172,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     named(readme, "3");
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
     s.expectMount(readings(configReading, configReading));
+    s.expectMount(PreviewEdit);
     s.expectMount(Listing);
     named(config, "4");
     // A drawing that fails shows why, unless its file has given way to another.

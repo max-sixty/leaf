@@ -673,13 +673,11 @@ graph LR
 """,
 )
 
-# Where each drawing sits against the column it explains and the controls it must not
-# reach. The axis is the column's, because that is the line the prose is centred on and
-# the one an exhibit off it reads as having slipped.
+# Where each drawing sits against its available box and the controls it must not
+# reach. The drawing centres on the box's axis (shared with the wide band).
 DRAWING_PLACEMENT = """() => {
     const prose = document.querySelector('main h1').getBoundingClientRect();
     const col = { left: prose.left, right: prose.right };
-    col.axis = (col.left + col.right) / 2;
     const acts = document.querySelector('[data-lf-margin-for="sug-copy"]');
     // The drawing's own rect and the box's. A drawing wider than its box keeps a rect
     // that runs on past it — the layout's answer, not the user's — so what is painted
@@ -689,8 +687,9 @@ DRAWING_PLACEMENT = """() => {
         const holder = document.querySelector(`#${id} .lf-diagram-drawing`);
         const b = holder.querySelector('svg').getBoundingClientRect();
         const h = holder.getBoundingClientRect();
+        const boxAxis = (h.left + h.right) / 2;
         return { left: b.left, right: b.right, width: b.width,
-                 offAxis: (b.left + b.right) / 2 - col.axis,
+                 offAxis: (b.left + b.right) / 2 - boxAxis,
                  box: { left: h.left, right: h.right },
                  scrolls: holder.scrollWidth > holder.clientWidth };
     };

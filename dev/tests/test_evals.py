@@ -646,12 +646,13 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     assert "--viewport" not in calls.read_text()
 
 
-def saved_run(run: Path) -> Path:
+def saved_run(run: Path, *, comparison: dict | None = None) -> Path:
     """A retained run of one complete task: two saved samples in each of two
     columns, the last from an author that did not complete."""
     from leaf_dev.arrangement_eval import comparison_inputs
 
-    comparison = comparison_inputs("document-live-status", ("phone",))
+    if comparison is None:
+        comparison = comparison_inputs("document-live-status", ("phone",))
     providers, results = [], []
     for arm in ("base", "head", "base", "head"):
         label = f"codex:app-server/{arm}/workflow"
@@ -777,7 +778,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         pages, widths, prompt, schema, evidence, *, handovers, harness=None, model=None
     ):
         assert evidence.parent == tmp_path / "out" / "judgments"
-        judged.append((set(pages), prompt))
+        judged.append((set(pages), prompt, set(schema["properties"])))
         if "overall" not in schema["properties"]:
             return {
                 "output": {
@@ -791,10 +792,15 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         # The judge prefers the head's page in whichever position it stands.
         better = "A" if pages["A"]["payload"].name == "head" else "B"
         worse = {"A": "B", "B": "A"}[better]
+        aspects = [
+            key
+            for key, prop in schema["properties"].items()
+            if prop.get("enum") == ["A", "B", "tie"]
+        ]
         return {
             "output": {
                 "status": "complete",
-                **{aspect: better for aspect in (*regrade.ASPECTS, "overall")},
+                **{aspect: better for aspect in aspects},
                 "margin": "clear",
                 f"defects_{worse}": ["Clipped table"],
                 f"defects_{better}": [],
@@ -805,14 +811,17 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
 
     monkeypatch.setattr(regrade, "judge_pages", judge)
 
-    def graded(name: str, variables: dict) -> tuple[Path, list[dict]]:
+    def graded(
+        name: str, variables: dict, *, source: Path = run, tag: str | None = None
+    ) -> tuple[Path, list[dict]]:
         """Run the named judgment's tests as Promptfoo would, and save the run."""
+        label = tag or name
         config = module.saved_config(
-            (run,), (), name, tmp_path / "out", tmp_path / f"{name}-scratch"
+            (source,), (), name, tmp_path / "out", tmp_path / f"{label}-scratch"
         )
         results = []
         for index, test in enumerate(config["tests"]):
-            result = {"id": f"{name}-{index}", "testCase": test}
+            result = {"id": f"{label}-{index}", "testCase": test}
             response = regrade.replay("", {}, {"test": test})
             # Promptfoo grades no response that failed.
             if "error" not in response:
@@ -829,7 +838,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
                 assert outcome["pass"], outcome["reason"]
                 result["gradingResult"] = {"componentResults": [outcome]}
             results.append(result)
-        judging = tmp_path / name
+        judging = tmp_path / label
         judging.mkdir()
         (judging / "results.json").write_text(
             json.dumps({"config": config, "results": {"results": results}})
@@ -850,6 +859,9 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         for position in "AB"
         for suffix in ("", "_before_decision", "_before_revision")
     }
+    assert {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= (
+        judged[0][2]
+    )
     (source, pair), (_, unscored) = eval_report.pair_records((judging,))
     assert source == judging / "results.json"
     assert pair["status"] == "complete" and pair["winner"] == head
@@ -858,11 +870,46 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert eval_report.run_samples((judging,)) == {}
 
     judging, _ = graded("discovery", {"focus": "Investigate long decision premises"})
-    pages, prompt = judged[-1]
+    pages, prompt, _ = judged[-1]
     assert pages == {"page", "page_before_decision", "page_before_revision"}
     assert "Investigate long decision premises" in prompt
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
     assert section.count("Desktop navigation.") == 3
+
+    # Single-turn authoring runs select `pair_single`, while multi-turn runs
+    # without a decision still keep `pair`; both reach `eval report`.
+    for tag, author_phases, expected, excluded in (
+        (
+            "pair-single",
+            [1],
+            {"evidence", "hierarchy", "interaction", "proportion", "overall"},
+            {"comment", "applied"},
+        ),
+        (
+            "pair-two-turn-no-decision",
+            [1, 2],
+            {"evidence", "decisions", "layout", "comment", "applied", "overall"},
+            {"hierarchy", "proportion"},
+        ),
+    ):
+        before = len(judged)
+        variant = saved_run(
+            tmp_path / tag,
+            comparison={
+                "brief": "Build a quick dashboard.",
+                "decision_task": None,
+                "phases": {"": str(author_phases[-1])},
+                "author_phases": author_phases,
+                "widths": {"desktop": [1280, 800]},
+            },
+        )
+        judging, _ = graded("pair", {}, source=variant, tag=f"{tag}-judged")
+        schemas = [props for _, _, props in judged[before:]]
+        assert schemas and all(
+            expected <= props and not (excluded & props) for props in schemas
+        )
+        (_, variant_pair), _ = eval_report.pair_records((judging,))
+        assert variant_pair["status"] == "complete" and variant_pair["winner"] == head
 
 
 def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatch):

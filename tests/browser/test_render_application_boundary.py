@@ -1410,7 +1410,12 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    issue(page, "Navigate", {"to": {"obligation": "widget:channel"}})
+    issue(
+        page,
+        "Navigate",
+        {"to": {"obligation": "widget:channel"}},
+        pressing=page.get_by_role("heading", name="Selective message reader"),
+    )
     page.wait_for_function(
         "() => document.querySelector('#reader [data-message]')?.dataset.message === 'key-middle'"
     )
@@ -1519,7 +1524,12 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
         "() => api.readObligations(api.readAtom).user"
         ".find(item => item.source.kind === 'widget').id"
     )
-    issue(page, "Navigate", {"to": {"obligation": asked}})
+    issue(
+        page,
+        "Navigate",
+        {"to": {"obligation": asked}},
+        pressing=page.get_by_role("heading", name="Package reader"),
+    )
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"

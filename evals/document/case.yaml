@@ -129,3 +129,10 @@ variants:
       purpose: Turn a finished review into a review with live status, keeping its comment thread.
       tags: [workflow, layout]
       conditions: [leaf]
+  work-lifecycle:
+    metadata:
+      executor: leaf_dev.usability_eval
+      scenario: work-lifecycle
+      purpose: Track items that wait on others across turns, then stamp and close the finished page.
+      conditions:
+        - leaf

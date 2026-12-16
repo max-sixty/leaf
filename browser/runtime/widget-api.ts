@@ -18,9 +18,10 @@
 
    A reader of what Leaf knows takes `get` first (inside a `Component` query or atom
    reader) and reads through it what it reads of Leaf's state and `Source`, so the widget
-   follows only what the reading read. Code that reads once, outside a reactive query (as
-   a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
-   form without `get` is the runtime's own. */
+   follows only what the reading read. Inside an Effect `Command` or `Mount`, a one-shot
+   read uses `AtomRegistry.AtomRegistry` (`registry.get`); imperative code outside Effect
+   passes `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's
+   own. */
 import {
   Cause,
   Context,

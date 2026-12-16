@@ -89,6 +89,7 @@ import {
   EMPTY_SEARCH_COUNTS,
   makeSearchIndex,
   rangeStartNode,
+  SearchCountsSchema,
 
 } from "./search-counts.js";
 
@@ -734,28 +735,24 @@ const Tab = (
       panel.asked?.total === 1
         ? h.span.class("lf-tab-answer").onMount(TitleWhereCut({})).children(answer)
         : null,
-      authored
-        ? h.span
-            .class("lf-tabdiff lf-chip")
-            .children(panel.changes ? `Δ${panel.changes}` : "")
-        : null,
-      authored
-        ? h.span
-            .class("lf-tab-matches lf-chip")
-            .attr("aria-hidden", "true")
-            .attr(
-              "data-lf-tab-matches",
-              matches && !panel.changes ? String(matches) : undefined,
-            )
-            .attr(
-              "data-lf-tone",
-              matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
-            )
-            .attr(
-              "data-lf-tab-match",
-              matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
-            )
-        : null,
+      h.span
+        .class("lf-tabdiff lf-chip")
+        .children(panel.changes ? `Δ${panel.changes}` : ""),
+      h.span
+        .class("lf-tab-matches lf-chip")
+        .attr("aria-hidden", "true")
+        .attr(
+          "data-lf-tab-matches",
+          matches && !panel.changes ? String(matches) : undefined,
+        )
+        .attr(
+          "data-lf-tone",
+          matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
+        )
+        .attr(
+          "data-lf-tab-match",
+          matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
+        ),
       icon
         ? h.span
             .class("lf-tab-status")
@@ -910,12 +907,6 @@ export const TabSearch = createSearchCountsFamily({
 // The shared tab view (`TabViews`), authored widget (`TabSet`), and embedded helper
 // ---------------------------------------------------------------------------
 
-const TabSearchSchema = Schema.Struct({
-  open: Schema.Boolean,
-  counts: Schema.Array(Schema.Number),
-  active: Schema.Number,
-});
-
 const TabViewsProps = Schema.Struct({
   panels: Schema.Array(TabsPanel),
   label: Schema.String,
@@ -923,9 +914,8 @@ const TabViewsProps = Schema.Struct({
   flow: Schema.Boolean,
   root: Schema.Boolean,
   agent: Schema.String,
-  rtl: Schema.Boolean,
   activeView: Schema.NullOr(Schema.String),
-  search: TabSearchSchema,
+  search: SearchCountsSchema,
   children: Schema.optional(SourceNodes),
 });
 
@@ -943,7 +933,7 @@ export const TabViews = Html.component({
       open: initialOpen,
       focused: null,
       travel: false,
-      rtl: props.rtl,
+      rtl: false,
       drawerOpen: false,
       walked: null,
     }).run(
@@ -973,7 +963,14 @@ export const TabViews = Html.component({
     },
     SteppedToTab: ($, { id }) => {
       const { panels, side, flow, activeView } = $.props;
-      const next = opened(panels, $.model, { side, flow, activeView }, id, "step", false);
+      const next = opened(
+        panels,
+        $.model,
+        { side, flow, activeView },
+        id,
+        "step",
+        false,
+      );
       return next ? $.set(next.model).run(next.command) : $.model;
     },
     DrawerChanged: ($, { open }) => {
@@ -1239,7 +1236,9 @@ export const TabViews = Html.component({
     // draws it commits. Where `activeView` names no panel, before the set's first show,
     // `openId` is drawn.
     const shownPanelId =
-      activeView && panels.some((panel) => panel.id === activeView) ? activeView : openId;
+      activeView && panels.some((panel) => panel.id === activeView)
+        ? activeView
+        : openId;
     const authoredPanels = authored
       ? sourceChildren.map((child) => {
           if (!isMemberNode(child)) return drawSource(h, child);
@@ -1337,7 +1336,6 @@ export function inlineTabs        (
           flow: false,
           root: false,
           agent: "",
-          rtl: false,
           activeView: null,
           search: EMPTY_TAB_SEARCH,
         },
@@ -1378,7 +1376,6 @@ export const TabSet = Html.component({
             flow,
             root,
             agent,
-            rtl: attrs?.dir === "rtl",
             activeView: activeView ?? null,
             search: h.reads.search,
             children: children ?? EMPTY_CHILDREN,

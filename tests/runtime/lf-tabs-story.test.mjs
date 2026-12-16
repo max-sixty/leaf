@@ -21,9 +21,7 @@ import {
   OpenPanel,
   PageStrip,
   ShowTab,
-  TabFacts,
   TabSearch,
-  TabSet,
   TabViews,
   TabsMessage,
   WatchDrawerBar,
@@ -83,7 +81,6 @@ const buildStoryInputs = (given = {}) => {
     flow: facts.flow,
     root: facts.root,
     agent: facts.agent,
-    rtl: false,
     activeView: widgetProps.activeView,
     search: EMPTY_TAB_SEARCH,
     children,
@@ -275,6 +272,15 @@ test("a root side list closes its thin drawer when widened back to a side rail",
     },
     { side: true, root: true, flow: true },
   ));
+
+test("an arrival sync updates the open tab without re-opening or travelling", () =>
+  tell((s) => {
+    s.send(TabsMessage.SyncedOpen({ id: "two" })).expectNone();
+    assert.deepEqual(
+      { open: s.model.open, travel: s.model.travel },
+      { open: "two", travel: false },
+    );
+  }));
 
 test("a press naming no panel the set holds opens nothing", () =>
   tell((s) => {

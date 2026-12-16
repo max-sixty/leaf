@@ -44,8 +44,14 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   );
   // A pick neither names: no name rather than "No options selected" or a wrong one.
   assert.equal(answerWords(["ship-monday"], group, {}, readAtom), "");
-  assert.equal(answerWords(["ship-friday", "ship-tuesday"], group, added, readAtom), "");
+  assert.equal(
+    answerWords(["ship-friday", "ship-tuesday"], group, added, readAtom),
+    "",
+  );
   // An added option is named by the words its row shows, block syntax included.
   assert.equal(answerWords(["ship-monday"], group, typed("---"), readAtom), "---");
-  assert.equal(answerWords(["ship-monday"], group, typed("# Ship"), readAtom), "# Ship");
+  assert.equal(
+    answerWords(["ship-monday"], group, typed("# Ship"), readAtom),
+    "# Ship",
+  );
 });

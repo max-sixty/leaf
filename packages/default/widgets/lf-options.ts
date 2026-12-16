@@ -27,6 +27,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -68,6 +69,7 @@ import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
 import { labelWords } from "/runtime/lib/words.js";
+import { Choice } from "./choice-schema.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 import { AnotherOption, addedWordsHtml } from "./lf-options-addition.js";
 import {
@@ -170,21 +172,6 @@ type GroupFacts = Readonly<{
   refs: Readonly<Record<string, GroupRef>>;
   labels: Readonly<Record<string, string>>;
 }>;
-const EMPTY_REFS: Readonly<Record<string, GroupRef>> = Object.freeze({});
-const EMPTY_LABELS: Readonly<Record<string, string>> = Object.freeze({});
-const EMPTY_FACTS: GroupFacts = Object.freeze({
-  asking: false,
-  changes: 0,
-  refs: EMPTY_REFS,
-  labels: EMPTY_LABELS,
-});
-const EMPTY_FACTS_ASKING: GroupFacts = Object.freeze({
-  asking: true,
-  changes: 0,
-  refs: EMPTY_REFS,
-  labels: EMPTY_LABELS,
-});
-const EMPTY_FACTS_ATOM = Atom.make<GroupFacts>(EMPTY_FACTS);
 
 // Narrow boolean projection of whether the page currently asks this group's question, so
 // answering an unrelated obligation stops propagating at `boolean === boolean`.
@@ -210,44 +197,29 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
   Atom.make((get): GroupFacts => {
     const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
-    let refs = EMPTY_REFS;
-    if (key.targets.length) {
-      const built: Record<string, GroupRef> = {};
-      for (const target of key.targets) {
-        if (!target || built[target]) continue;
-        const block = sourceById(get, target) as SourceElement | undefined;
-        built[target] = {
-          target,
-          text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
-        };
-      }
-      refs = built;
+    const refs: Record<string, GroupRef> = {};
+    for (const target of key.targets) {
+      if (!target || refs[target]) continue;
+      const block = sourceById(get, target) as SourceElement | undefined;
+      refs[target] = {
+        target,
+        text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
+      };
     }
-    let labels = EMPTY_LABELS;
+    const labels: Record<string, string> = {};
     if (key.children) {
-      const built: Record<string, string> = {};
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) built[id] = named(get, option);
+        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
-      labels = built;
     }
-    if (!changes && refs === EMPTY_REFS && labels === EMPTY_LABELS)
-      return asking ? EMPTY_FACTS_ASKING : EMPTY_FACTS;
     return { asking, changes, refs, labels };
-  }),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 
-// A group reads page facts only for what it actually uses; a settled or multi-choice
-// titled group with no distinct `for` targets shares one constant atom subscribing to
-// nothing.
-export const GroupPageFacts = UiAtom.family(
-  (key: FactsKey) =>
-    key.settled || key.checkAsking || key.targets.length || key.children
-      ? pageFactsOf(key)
-      : EMPTY_FACTS_ATOM,
-  { name: "Options.pageFacts" },
-);
+// A group subscribes only to the page facts its key actually reads, and structural
+// equality keeps unchanged projections from re-rendering the group.
+export const GroupPageFacts = UiAtom.family(pageFactsOf, { name: "Options.pageFacts" });
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
@@ -373,12 +345,6 @@ const pickedIds = (props: OptionsProps, options: readonly OptionEntry[]): string
   ),
 ];
 
-const ChoiceOutput = Schema.Struct({
-  value: Schema.String,
-  options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
-  disabled: Schema.Boolean,
-});
-
 const choiceOutput = (
   options: readonly OptionEntry[],
   picked: Set<string>,
@@ -429,7 +395,7 @@ const optionsFilterReport = (
 const OptionsReport = Component.define({
   name: "OptionsReport",
   props: Schema.Struct({
-    choice: ChoiceOutput,
+    choice: Choice,
     filter: Schema.optional(FilterReport),
   }),
   model: Schema.Null,
@@ -955,7 +921,9 @@ export default defineWidget("lf-options", Options, {
     if (authored.length + words.length < picked.size) return "";
     return (
       [
-        ...authored.map((option) => optionLabel(get, option) || (option.attrs.id ?? "")),
+        ...authored.map(
+          (option) => optionLabel(get, option) || (option.attrs.id ?? ""),
+        ),
         ...words.map(({ text }) => addedWords(text)),
       ].join(", ") || "No options selected"
     );

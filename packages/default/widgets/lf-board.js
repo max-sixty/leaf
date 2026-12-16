@@ -111,13 +111,13 @@ import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
+import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
   BOARD_CARD_TAGS,
   BoardCardShare,
   CardChoiceReport,
   CardFace,
-  Choice,
   Point,
 } from "./lf-card.js";
 

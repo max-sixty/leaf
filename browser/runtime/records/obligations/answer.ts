@@ -111,7 +111,12 @@ export function answerWordsWith(get: AtomRead, item: ObligationRecord) {
   const formatter = widgetStatic(get, tag, id, "answerWords");
   return labelWords(
     formatter?.source
-      ? formatter.call(item.answer.value, formatter.source, widgetStateWith(get, id), get)
+      ? formatter.call(
+          item.answer.value,
+          formatter.source,
+          widgetStateWith(get, id),
+          get,
+        )
       : "",
   );
 }

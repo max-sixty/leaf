@@ -248,9 +248,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     pass, the sample command and history's put-away, the page's box for Resume
     writing; a release with no view arriving presents in the act. Design mode reads
     its first aim from its legend's mount, and a rewrite ↑ opens is entered as the draw
-    that shows it commits. Open: Chromium's removal `blur` publishes "the user is
-    nowhere" in the middle of a commit, which the rewrite walk's write watch shows
-    (maintainer's pick pending).
+    that shows it commits. A move to nowhere counts once the script that made it ends
+    (`dom/focus.ts`, `blurred`, the maintainer's pick), so Chromium's blur of a node a
+    draw removes tells no reader the user was nowhere when the draw lands them on
+    another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`

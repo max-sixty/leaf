@@ -67,6 +67,7 @@ from render_harness import (
     sending,
     show_resolved,
     stamp_page,
+    unfold_row,
     write,
 )
 
@@ -1435,6 +1436,12 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
     unindicated += walked_unindicated
     faults += walked_faults
     if name in RING_EXAMPLES:
+        if name == RING_CHROME:
+            # `triage-board` uses a custom `<main>` and arrives folded to the leaf;
+            # unfold after the arrival Tab walk so the chrome ring samples inspect the
+            # panel's resting row and menu.
+            unfold_row(page)
+            panel_settled(page, open=False)
         if name == "wt-merge":
             # The shipped steps now contain buttons, so the scrollable body needs no
             # stop of its own. Make this ring specimen prose-only; it still overflows

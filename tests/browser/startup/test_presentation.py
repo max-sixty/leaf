@@ -150,18 +150,23 @@ def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 
-def test_workspace_starts_folded_while_document_starts_as_row_until_chosen(
+def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
     browser, serve
 ):
-    """With no saved chrome preference, a workspace starts folded to the leaf so it
-    clears full-viewport panes while a document starts as the row. A saved preference
-    still wins on either layout."""
+    """With no saved chrome preference, only a reading-column page (`layout-column`,
+    without `layout-workspace`) starts as the row; workspaces, mixed column+workspace
+    view pages, and custom-layout pages (no Layout class) start folded to the leaf so
+    the panel clears panes and custom arrangements. A saved preference still wins on
+    any layout."""
     workspace_url = serve(
         leaf_page(
             "Workspace arrival", "<h1>Workspace</h1><p>Body.</p>", layout="workspace"
         )
     )
     workspace_page = open_page(browser, workspace_url)
+    expect(workspace_page.locator("html")).to_have_attribute(
+        "data-lf-layout", "workspace"
+    )
     expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     # Unfolding saves `row`, which persists across reloads on the workspace.
     workspace_page.locator("body").focus()
@@ -172,10 +177,41 @@ def test_workspace_starts_folded_while_document_starts_as_row_until_chosen(
     expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     workspace_page.close()
 
+    mixed_url = serve(
+        leaf_page(
+            "Mixed views arrival",
+            """<header><h1>Mixed</h1></header>
+            <lf-tabs id="views">
+              <lf-tab id="doc" label="Doc">
+                <article class="layout-column"><p>Column view.</p></article>
+              </lf-tab>
+              <lf-tab id="app" label="App">
+                <div class="layout-workspace"><p>Workspace view.</p></div>
+              </lf-tab>
+            </lf-tabs>""",
+            layout=None,
+        )
+    )
+    mixed_page = open_page(browser, mixed_url)
+    expect(mixed_page.locator("html")).to_have_attribute(
+        "data-lf-layout", "column workspace"
+    )
+    expect(mixed_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    mixed_page.close()
+
+    custom_url = serve(
+        leaf_page("Custom arrival", "<h1>Custom</h1><p>Body.</p>", layout=None)
+    )
+    custom_page = open_page(browser, custom_url)
+    assert custom_page.locator("html").get_attribute("data-lf-layout") is None
+    expect(custom_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    custom_page.close()
+
     document_url = serve(
         leaf_page("Document arrival", "<h1>Document</h1><p>Body.</p>", layout="column")
     )
     document_page = open_page(browser, document_url)
+    expect(document_page.locator("html")).to_have_attribute("data-lf-layout", "column")
     expect(document_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 

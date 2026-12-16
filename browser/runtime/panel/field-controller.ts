@@ -488,7 +488,7 @@ export function createFieldController({
   // What the empty field says and what its end offers, as field-readings.js orders the
   // readings, from the moment's facts for the field asked about: the page's (`key`
   // null) or an open thread's reply box. `drawn` is the thread as its view draws it,
-  // which the reply box's words read (`replyOptionsFor`).
+  // which the reply box's words read (`replyFieldProps`).
   function fieldReading(
     key: string | null,
     drawn: DrawnThread | null = null,

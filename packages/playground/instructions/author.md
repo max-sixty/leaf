@@ -38,8 +38,12 @@ change. Direct stage children stay unwrapped inside `<lf-playground>`:
   (such as state, theme, or viewport) in a neutral `Preview` bar below `Choice`
   (or at the top in `explore` mode). Place `<aside>` before
   `<form method="dialog">` in markup so DOM and Tab order match visual order.
-- For a full-width surface of your own, put controls, preview, and a
-  `<button type="submit">` together in the body of the playground.
+- For a full-width surface of your own, write a declared page widget inside
+  `<lf-playground>` that reports `actions: true` through `PlaygroundShare`
+  (below) so Leaf omits its default action bar.
+- Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` draw as
+  capsules automatically; stage `<fieldset>`s keep native radios unless they
+  opt in with `class="lf-radio-group"`.
 
 Let the reader compare alternatives together and inspect one closely.
 For tall candidates, let them switch between a scaled overview and
@@ -127,17 +131,22 @@ declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,
 structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported from
 `/widgets/lf-playground.js`:
 
-- Read `{ values, instruction }` reactively through
+- Read `{ values, instruction, chosen, choosable }` reactively through
   `reads: { playground: { provider: PlaygroundShare, optional: true } }`; the widget can
   mount before its playground does, so a required read fails the widget there.
 - Declare structured slices in that read, with
   `report: () => ({ slices: { filters: { default: DEFAULT_FILTERS } } })`. Add
   `editor: "query-editor"` when a slice has an interactive editor whose focus should stay
   independent of visual candidates, keep slice names distinct from field names, and leave
-  `name` off slice editor controls.
-- Update slices with `$.send(PlaygroundShare, PlaygroundMessage.SetValues({ values: { filters: next } }))`
-  and set the submitted instruction with
-  `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text: instruction }))`.
+  `name` off slice editor controls. Add `actions: true` in `report` when the widget draws
+  its own Submit/Undo and Reset controls (omitting Leaf's footer bar and leaving
+  `<lf-playground-output>` inline), and mark its submit button with
+  `data-lf-playground-choose` so Leaf anchors its `[1]` shortcut badge there.
+- Update slices with `$.send(PlaygroundShare, PlaygroundMessage.SetValues({ values: { filters: next } }))`,
+  set the submitted instruction with
+  `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text: instruction }))`,
+  and submit, withdraw, or reset with `PlaygroundMessage.Choose()` and
+  `PlaygroundMessage.Reset()`.
 
 For structured values, point `contract` on `lf-playground` at a `$data.contracts`
 entry in `page/registry.json`.

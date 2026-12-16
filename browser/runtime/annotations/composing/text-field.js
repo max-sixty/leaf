@@ -89,14 +89,16 @@
  * The placeholder is a layer under the words, shown while the field is empty. It reads
  * the `placeholder` attribute, and a child in slot `placeholder` stands in its place when
  * a box wants more than one run of text there, such as a label and the key that sends.
- * It is drawn in the theme's quiet ink (`--lf-quiet`); a box that wants another face for
- * it styles `::part(placeholder)`, which a slotted child inherits. The words are hidden from
- * assistive technology, which reads them as the content node's `aria-placeholder`.
+ * The placeholder is drawn in the theme's quiet ink (`--lf-quiet`). A box that wants
+ * another face for its words styles `::part(placeholder)`, which a child in slot
+ * `placeholder` inherits. The words are hidden from assistive technology, which reads
+ * them as the content node's `aria-placeholder`.
  * A child in slot `start` or `end` is a control of the box's own at the placeholder's
  * start or far end, such as clickable walk pips (`start`) or a press like Next On Me
- * (`end`): it stands exactly while the placeholder words do, the words shorten beside it,
- * and it stays in the accessibility tree, beside the textbox rather than in it (below),
- * and takes the pointer, so a press on it is its own and never a press on the field.
+ * (`end`): it stands beside `::part(placeholder)`, so a face a box gives the words
+ * never reaches it. It stands while the field is empty, the words shorten beside it, it
+ * stays in the accessibility tree beside the textbox rather than in it (below), and it
+ * takes the pointer, so a press on it is its own and never a press on the field.
  * Rejected: the press among the slotted words, whose `aria-hidden` took it out of the
  * accessibility tree; and that press with the words it stands among hidden one by one,
  * which hid them from Leaf's reading of what the user sees too (dom/geometry.js,
@@ -677,9 +679,9 @@ class LeafText extends HTMLElement {
     this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
     this.#frame.className = "lf-field";
     this.#placeholderLayer.className = "lf-field-placeholder";
-    this.#placeholderLayer.setAttribute("part", "placeholder");
     const words = document.createElement("span");
     words.className = "lf-field-placeholder-words";
+    words.setAttribute("part", "placeholder");
     words.setAttribute("aria-hidden", "true");
     const hint = document.createElement("slot");
     hint.name = "placeholder";

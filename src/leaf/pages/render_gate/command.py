@@ -7,6 +7,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
+from itertools import groupby
 from pathlib import Path
 
 from leaf.base.findings import Finding
@@ -223,12 +224,15 @@ class BrowserCheck:
 
 
 def _screens_json(screens: tuple[Path, list[tuple[Path, str]]]) -> dict:
-    """The saved screens as a check prints them: their directory, and each file with
-    what it shows."""
+    """The saved screens as a check prints them: their directory, and each view's
+    description with its files in capture order."""
     into, saved = screens
     return {
         "directory": str(into),
-        "files": [{"file": shot.name, "shows": label} for shot, label in saved],
+        "views": [
+            {"shows": label, "files": [shot.name for shot, _ in group]}
+            for label, group in groupby(saved, key=lambda item: item[1])
+        ],
     }
 
 

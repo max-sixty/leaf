@@ -82,8 +82,8 @@ widget — in a group declaring `reading-role: group` (such as `lf-group`) with 
 `id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
 group's name for On Me and threads from that opening heading; add `label="…"` only when
 there is no opening heading or On Me needs shorter wording (`label` isn't drawn; `page
-check` flags ungrouped or unnamed questions). Put shared evidence and its limits before
-the control, and optional detail after it:
+check` flags ungrouped or unnamed questions). Put concise shared evidence and its limits
+beside or just before the control, and optional or lengthy detail after it:
 
 ```html
 <lf-group id="material-q">
@@ -97,8 +97,10 @@ the control, and optional detail after it:
 ```
 
 On a quick-answer page, open with the question and collapse optional detail below it. On a
-record or system page, place each question beside the entry or claim it decides, keeping
-only whole-record questions at the end.
+dashboard, review, or comparison, keep the active decision beside the top finding, in a
+sticky sidebar, or in a full-height workspace's or pane's `<footer>` (such as `lf-pane`;
+`page-layout.md`, "A workspace") rather than below long tables or scrolling panes. Place
+per-entry questions beside the entry or claim they decide.
 
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the

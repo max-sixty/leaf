@@ -149,7 +149,8 @@ words), and the browser probes return those records rather than sentences.
 
 A render reading gets screens for its author to read, including when it reports
 findings, and `package check --render` gets screens of the widgets its worked examples
-draw (`pages/render_gate/screens.py`). A screen is taken of a ready page. A reading that
+draw (`pages/render_gate/screens.py`). `browser.screens` groups saved filenames by view
+description (`pages/render_gate/command.py`). A screen is taken of a ready page. A reading that
 stopped early, as at a page that cannot start, or that found the page never got ready,
 gets none, because the page would be no readier for a screen. A page that is not ready
 when the check opens it for a screen, as one whose module fails only on a phone, fails

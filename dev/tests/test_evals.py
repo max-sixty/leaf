@@ -1090,7 +1090,7 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
 
     from playwright.sync_api import expect
 
-    from leaf_dev import ROOT
+    from leaf_dev import ROOT, eval_pages
     from leaf_dev import arrangement_eval as workflow
     from leaf_dev.browser import load, settle, tab
 
@@ -1098,12 +1098,12 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     directory = tmp_path / "sample"
     directory.mkdir()
     (directory / "work-dir").write_text(str(work))
-    run = workflow.Run("queue-hand-off", ROOT, directory, tmp_path / "shots")
+    run = eval_pages.Run("queue-hand-off", ROOT, directory, tmp_path / "shots")
     main, handoff = run.authored_page, work / "handoff"
     main.mkdir(parents=True)
     incomplete = "<h1>Author stopped before initialization"
     (main / "index.html").write_text(incomplete)
-    workflow.snapshot_phase(run, 0)
+    eval_pages.snapshot_phase(run, 0)
     page_result = run.page(0)
     assert page_result is not None
     assert (page_result / "index.html").read_text() == incomplete
@@ -1144,12 +1144,12 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
                 f'<h1 id="result">Handoff phase {phase}</h1>'
                 f'<a href="{urls[main]}">Back to queue</a></main></body></html>'
             )
-            workflow.snapshot_phase(run, phase)
+            eval_pages.snapshot_phase(run, phase)
     shutil.rmtree(work)
     originals = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
     for phase in (1, 2):
         saved = {"page": run.page(phase), "payload": ROOT, "condition": "leaf"}
-        with workflow.restored_page(saved) as (url, restored), tab(browser) as view:
+        with eval_pages.restored_page(saved) as (url, restored), tab(browser) as view:
             assert set(restored) == set(urls.values())
             load(view, url)
             expect(view.locator("#keep .lf-pick")).to_have_attribute(
@@ -1181,9 +1181,9 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
         assert all(address in instructions for address in restored.values())
         raise RuntimeError("Judge prompt inspected without invoking a model")
 
-    monkeypatch.setattr(workflow, "run_agent", inspect_judge)
-    monkeypatch.setattr(workflow.pane_readings, "read", lambda *args: {})
-    result = workflow.judge_pages(
+    monkeypatch.setattr(eval_pages, "run_agent", inspect_judge)
+    monkeypatch.setattr(eval_pages.pane_readings, "read", lambda *args: {})
+    result = eval_pages.judge_pages(
         {
             "final": {
                 "page": run.page(2),
@@ -1201,7 +1201,7 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     assert {p: p.read_bytes() for p in originals} == originals
 
     # Model boundary only: the author created both servers before it settled.
-    cleanup = workflow.Run(
+    cleanup = eval_pages.Run(
         "queue-hand-off", ROOT, tmp_path / "cleanup-sample", tmp_path / "shots"
     )
     cleanup.directory.mkdir()
@@ -1627,7 +1627,7 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     tmp_path, monkeypatch
 ):
     """End-to-end model-free check of `antigravity_judge.run_judge` with a stub CLI."""
-    from leaf_dev import antigravity_judge
+    from leaf_dev import antigravity_judge, eval_antigravity
 
     seen = tmp_path / "seen.json"
     stub = tmp_path / "agy"
@@ -1638,8 +1638,8 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
         'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ignored", "structured_output": {"pass": True, "score": 1, "reason": "ok"}, "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20}}}))\n'
     )
     stub.chmod(0o755)
-    monkeypatch.setattr(antigravity_judge, "antigravity_program", lambda: stub)
-    monkeypatch.setattr(antigravity_judge, "private_program", lambda exe, *_owned: exe)
+    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
 
     result = antigravity_judge.run_judge(
         "Grade this output.",
@@ -1667,9 +1667,68 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
 
 
+def test_antigravity_turn_streams_trace_and_judge_surfaces_stderr(
+    tmp_path, monkeypatch
+):
+    """`run_antigravity_turn` writes normalized and raw streams through the shared
+    runner, and `run_judge` surfaces captured stderr on a failing CLI exit."""
+    from leaf_dev import antigravity_judge, eval_antigravity
+
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "agy"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read()}}))\n"
+        'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ok", "structured_output": {"pass": True, "score": 1, "reason": "ok"}}}))\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
+
+    cwd = tmp_path / "turn-cwd"
+    cwd.mkdir()
+    out, err = tmp_path / "stream.jsonl", tmp_path / "err.txt"
+    eval_antigravity.run_antigravity_turn(
+        cwd,
+        "Build the page.",
+        "--resume",
+        "conv-0",
+        "--json-schema",
+        json.dumps(module.VERDICT),
+        out=out,
+        err=err,
+        limit=60,
+    )
+    records = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(records) == 1 and records[0]["type"] == "result"
+    assert records[0]["structured_output"] == {"pass": True, "score": 1, "reason": "ok"}
+    assert '"event": "result"' in err.with_suffix(".agy.jsonl").read_text()
+    turn_argv = json.loads(seen.read_text())["argv"]
+    assert "--dangerously-skip-permissions" in turn_argv
+    assert turn_argv[turn_argv.index("--conversation") + 1] == "conv-0"
+    assert turn_argv[turn_argv.index("--json-schema") + 1] == json.dumps(module.VERDICT)
+
+    failing = tmp_path / "agy-fail"
+    failing.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "sys.stdin.read()\n"
+        "sys.stderr.write('boom on stderr\\n')\n"
+        "sys.exit(2)\n"
+    )
+    failing.chmod(0o755)
+    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: failing)
+    failed = antigravity_judge.run_judge(
+        "Grade this.",
+        {"model": "gemini-4-neon-high", "screenshots": None, "output_schema": None},
+    )
+    assert "boom on stderr" in failed["error"]
+
+
 def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch):
     """Prompts past `INLINE_PROMPT_BYTES` spill into one read-only prompt file."""
-    from leaf_dev import antigravity_judge
+    from leaf_dev import antigravity_judge, eval_antigravity
 
     seen = tmp_path / "seen.json"
     stub = tmp_path / "agy"
@@ -1685,8 +1744,8 @@ def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch
         'print(json.dumps({"event": "result", "result": {"conversation_id": "c2", "status": "SUCCESS", "response": "ok", "structured_output": {"pass": True, "score": 1, "reason": "ok"}}}))\n'
     )
     stub.chmod(0o755)
-    monkeypatch.setattr(antigravity_judge, "antigravity_program", lambda: stub)
-    monkeypatch.setattr(antigravity_judge, "private_program", lambda exe, *_owned: exe)
+    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
     monkeypatch.setattr(antigravity_judge, "INLINE_PROMPT_BYTES", 300)
 
     prompt = (

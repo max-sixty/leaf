@@ -44,8 +44,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from leaf.base.harnesses.codex import CodexHarness
-from leaf_dev.arrangement_eval import REACHABLE, judge_pages
 from leaf_dev.eval_cases import definition
+from leaf_dev.eval_pages import judge_pages
 from leaf_dev.eval_records import saved_result
 
 REPLAY = f"file://{Path(__file__)}:replay"
@@ -210,7 +210,7 @@ def pair(output, context: dict) -> dict:
         decision_task=comparison["decision_task"]
         if comparison["decision_task"] is not None
         else "No browser decision task applies to these pages.",
-        reachable=REACHABLE,
+        reachable=DEFINITION["reachable"],
     )
     return graded(
         judge_pages(

@@ -2167,6 +2167,35 @@ def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, s
         expect(editor).to_have_js_property("value", "Words the agent wrote.")
 
 
+def test_a_letter_composed_over_a_selection_is_one_undo_step_in_firefox(
+    firefox_browser, serve
+):
+    """A letter an input method commits over a selection is one step ⌘Z takes back
+    with the words it replaced. Firefox sends the deletion and the letter as two inputs
+    one after the other, and here, after an edit the user took back, the draft hears
+    both after they happen: words it loaded back into the editor from the first would
+    wipe the editor's history, leaving ⌘Z nothing to take back (the seeded draft fuzz
+    test's seed 1)."""
+    page = open_page(
+        firefox_browser,
+        serve(
+            leaf_page("Composed", '<lf-draft id="note"><pre>Words.</pre></lf-draft>')
+        ),
+    )
+    editor = page.locator("#note leaf-text")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type("!")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "Words.")
+    page.keyboard.press("Shift+ArrowLeft")
+    page.keyboard.insert_text("Z")
+    expect(editor).to_have_js_property("value", "WordsZ")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "Words.")
+
+
 def test_an_open_edit_back_to_the_authored_text_survives_reload(browser, serve):
     """An open editor's words come back on reload whenever they differ from the
     current text, words that walk a saved edit back to the authored text included."""

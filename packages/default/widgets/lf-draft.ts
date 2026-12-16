@@ -139,6 +139,12 @@ const DraftModel = Schema.Struct({
   // while it stands.
   editing: Schema.Boolean,
   text: Schema.NullOr(Schema.String),
+  // The words the editor opened on, which it takes as it stands. From then on it holds
+  // its own words, and the Model follows them (`TypedInEditor`). A Model hears an input
+  // after it happens, so drawing the editor from `text` would load a step's older words
+  // into it when the next input came first, as Firefox's composition over a selection
+  // sends two, and wipe its undo history.
+  opened: Schema.NullOr(Schema.String),
   // The open editor's words as of its opening and its typing's last rest, which the
   // `text` output holds while it stands.
   held: Schema.NullOr(Schema.String),
@@ -311,7 +317,7 @@ const drawBody = (h: Html.H<DraftMsg>, saved: string, id: string) =>
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
-//   `input` events report its words.
+//   `input` events save its words to the draft store and report them.
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
@@ -428,11 +434,18 @@ const HostDraft = Mount.makeStream(
           "dblclick",
         ] as const)
           host.addEventListener(type, hover, { signal });
+        // The draft store keeps each edit as the user types it, so a reload or another
+        // tab finds the words unsent. It keeps them here, as the editor changes, rather
+        // than in a Command the update runs later, whose words the editor may have moved
+        // past: their reading would come back below as another tab's words and load
+        // the older words into the editor.
         host.addEventListener(
           "input",
           (event) => {
-            if (editor && event.target === editor)
-              send(DraftMessage.TypedInEditor({ text: editor.value }));
+            if (!editor || event.target !== editor) return;
+            const text = editor.value;
+            if (edit.read()?.text !== text) edit.save(text);
+            send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
         );
@@ -440,14 +453,21 @@ const HostDraft = Mount.makeStream(
           standing?.();
           standing = input
             ? edit.watch(
-                (text) =>
-                  send(
-                    text === null
-                      ? DraftMessage.ClearedEdit({
-                          focused: document.activeElement === input,
-                        })
-                      : DraftMessage.ChangedElsewhere({ text }),
-                  ),
+                (text) => {
+                  // The editor's own words, as its saves above give back, are no news;
+                  // another tab's go into the editor, which the Model then follows.
+                  if (text === input.value) return;
+                  if (text === null) {
+                    send(
+                      DraftMessage.ClearedEdit({
+                        focused: document.activeElement === input,
+                      }),
+                    );
+                    return;
+                  }
+                  input.value = text;
+                  send(DraftMessage.ChangedElsewhere({ text }));
+                },
                 { input },
               )
             : edit.watch(
@@ -577,18 +597,6 @@ const RestOnTools = Mount.makeStream(
 // or closing the editor is ignored (`RestedTyping`).
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
-);
-
-// The draft store keeps each edit as the user types it, so a reload or another tab
-// finds the words unsent.
-const KeepEdit = Command.make(
-  "KeepDraftEdit",
-  { args: { id: Schema.String, text: Schema.String } },
-  ({ id, text }) =>
-    Effect.sync(() => {
-      draft(id, "edit").save(text);
-      return Component.noop;
-    }),
 );
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -854,6 +862,7 @@ function closeEditor(
   const closed = $.evolve({
     editing: false,
     text: null,
+    opened: null,
     held: null,
     failed: false,
     typing: false,
@@ -871,6 +880,7 @@ function openEditor($: DraftStep, text: string, at: Caret | null, arrive: boolea
   const opened = $.evolve({
     editing: true,
     text,
+    opened: text,
     held: text,
     hovering: false,
     armed: false,
@@ -911,6 +921,7 @@ export const Draft = Html.component({
     return {
       editing: pending !== null,
       text: pending,
+      opened: pending,
       held: pending,
       submitted: null,
       failed: false,
@@ -956,7 +967,6 @@ export const Draft = Html.component({
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
         ? $.evolve({ text, typing: true, pointed: false, failed: false }).run(
-            KeepEdit.make({ id: $.props.id ?? "", text }),
             RestTyping.make(),
           )
         : $,
@@ -1016,7 +1026,7 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return drawRoot(h, (root) => root.children(body));
-    const { editing, text, submitted, failed, typing, pointed, armed, fold } = model;
+    const { editing, opened, submitted, failed, typing, pointed, armed, fold } = model;
     const id = h.props.id ?? "";
     return withKeys(h, draftKeys(model, available), (keys) =>
       withKeys(h, copyKeys(editing), (copying) =>
@@ -1040,7 +1050,7 @@ export const Draft = Html.component({
               // The editor stands where the body did, and reads its words as the body
               // does (`file`). The draft's keys work in it, ahead of the keys its text
               // claims (`keys.field`).
-              editing && text !== null
+              editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
                     .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
@@ -1049,9 +1059,9 @@ export const Draft = Html.component({
                     .attr("file", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
                     .attrs(keys.field)
-                    // The Model's words, which the field takes before it connects,
-                    // so it draws them from its first frame.
-                    .prop("value", text)
+                    // The words it opened on, which the field takes before it
+                    // connects, so it draws them from its first frame.
+                    .prop("value", opened)
                     .readOnly(!available)
                     // Focus leaving the editor, for its tools or anywhere else.
                     .on("focusout", ({ within }) =>

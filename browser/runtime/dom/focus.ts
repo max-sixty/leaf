@@ -372,9 +372,13 @@ function landLabelPress() {
 // publishes, a press's `pointerdown` with any label press it starts, a press's release,
 // a label press landing or ended by a key, a tab panel's press passing on, and a
 // layer's close ending. A change it doesn't make it writes where the browser tells of
-// it: a focus move to nowhere at its `blur` (`blurred`), and a change to the tree that
-// takes the answer's node out of the document at the change's record (`treeChanged`),
-// so a read in the script that took the node out still finds it.
+// it, once the script that made the change ends: a focus move to nowhere at the
+// microtask after its `blur` (`blurred`), and a change to the tree that takes the
+// answer's node out of the document at the change's record (`treeChanged`). So a read
+// in the script that took the node out still finds it, and a draw that takes the
+// user's node away and lands them on another tells no reader they were nowhere
+// between. A script that blurs a node and reads focus at once still finds the user on
+// it; the reading moves a microtask later.
 const standing = createStateAtom<Element | null>(deepFocus());
 function locationMoved() {
   tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
@@ -822,9 +826,13 @@ function enter(event: Event) {
 }
 // A move to nowhere, or to the body, has ended by its `blur`, the move's first event:
 // nothing but the body's own focus follows it. So its blur moves every reading of where
-// the user is, captured before the left node's own listeners and the microtask
-// checkpoint Chromium runs after each of them on a press. A move to another node ends
-// at the arrival's `focusin`, which moves the readings then. Until it, a reading still
+// the user is once the script that blurred ends. On the user's own move that is the
+// microtask checkpoint after this capturing listener, before the left node's own
+// listeners. Chromium also blurs a node a script removes, as a draw replacing the node
+// the user is on does, and the script may land them on another before it ends; then no
+// reader hears them nowhere, as in the engines that blur nothing there (`treeChanged`).
+// The editor sessions wait out such a blur the same way (records/editor-sessions.js).
+// A move to another node ends at the arrival's `focusin`, which moves the readings then. Until it, a reading still
 // finds the user on the node they left, as every reading through `get` does: a view
 // told mid-move that focus left it or reached it redraws while the browser is still
 // moving focus, and can take the arrival from under the move. The readers hear of a
@@ -834,7 +842,7 @@ function enter(event: Event) {
 function blurred(event: Event) {
   if (focusInSuppressed || focusEventsSuppressed) return;
   const to = (event as FocusEvent).relatedTarget;
-  if (to === null || to === document.body) locationMoved();
+  if (to === null || to === document.body) queueMicrotask(locationMoved);
 }
 // It reads its tree's changes too: a change that removes the node the user is on fires
 // `focusout` in Chromium alone, and none in Firefox or WebKit, so the record of the

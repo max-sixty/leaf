@@ -276,11 +276,14 @@ async function boot() {
             if (!intent.handoff(show)) return false;
             return Boolean(await shown) && intent.available();
           }
+          // A page surface asks for the page's drawing first, whatever the panel
+          // shows, with the panel as the last resort where the page draws no view.
           return Boolean(
             await app.threadDestinations.openPageThread(id, {
               focus: false,
               travel: false,
               intent,
+              reader: "card",
             }),
           );
         });

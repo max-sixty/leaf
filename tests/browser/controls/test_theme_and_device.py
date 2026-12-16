@@ -91,6 +91,27 @@ def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, 
     expect(ui_choice).to_be_checked()
 
 
+def test_ui_theme_resets_body_margin_on_layoutless_pages_and_yields_to_page_css(
+    browser, serve
+):
+    """The `ui` theme drops the UA 8px `body` margin on Layout-less pages while staying
+    in `lf-theme` so a page's `base` layer or unlayered CSS still wins."""
+    source = leaf_page(
+        "Layoutless UI",
+        '<h1>Layoutless UI</h1><p id="p">Canvas flush to the viewport.</p>',
+        layout=None,
+    )
+    page = open_page(browser, serve(source, packages=("ui",), reading=False))
+    margins = """() => {
+      const style = getComputedStyle(document.body);
+      return [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft];
+    }"""
+    assert page.evaluate(margins) == ["0px", "0px", "0px", "0px"]
+    assert page.locator("main").bounding_box()["x"] == 0
+    page.add_style_tag(content="@layer base { body { margin: 12px; } }")
+    assert page.evaluate(margins) == ["12px", "12px", "12px", "12px"]
+
+
 @pytest.mark.parametrize("touch", [False, True])
 def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, touch):
     """Authored choices share their label's hit area and focus ring without boxing

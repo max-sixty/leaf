@@ -102,7 +102,6 @@ import { threadReading } from "../../features/margin-model.js";
 
 
 
-
 /** Matches an inventory thread item by its logged id, stable root key, or item id. */
 const matchesThread = (candidate      , idOrKey        ) =>
   candidate.thread.id === idOrKey ||
@@ -283,7 +282,6 @@ export function decideCardTransition({
       kind: "stay",
       intent,
       moved: resolved.moved,
-      resetPlacement: resolved.moved || control.changed,
       landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }

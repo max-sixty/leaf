@@ -159,7 +159,6 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   assert.equal(stayedMoved.moved, true);
   assert.equal(stayedMoved.intent.entryKey, "id:p1");
   assert.equal(stayedMoved.intent.accompanies, true);
-  assert.equal(stayedMoved.resetPlacement, true);
   assert.equal(stayedMoved.landing, "opener");
 
   const advancedFromCard = decideCardTransition({

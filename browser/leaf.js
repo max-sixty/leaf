@@ -238,8 +238,10 @@ async function boot() {
       seatLayer.pipe(Layer.provide(app.layer)),
     );
     // The margin's chrome draws threads, and so the widgets their messages hold.
-    const appWithSeats = app.marginChrome
-      ? app.marginChrome.pipe(Layer.provideMerge(withSeats))
+    // The margin's chrome the overlay draws (annotations/margin-chrome.js), which needs
+    // what the app provides.
+    const appWithSeats = app.overlay
+      ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
       : withSeats;
     const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),

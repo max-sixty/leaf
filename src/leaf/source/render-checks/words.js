@@ -440,6 +440,8 @@ export function uncolouredCode() {
 // (`--lf-drawing-small-size`). Both the live reading and the gate use this heuristic, and a
 // reading carries the threshold so its consumer can distinguish it from a failure.
 const SHRUNK_LABEL_THRESHOLD_PX = 10;
+// A label counts as shrunk only when scaled below 85% of its authored font-size.
+const SHRUNK_LABEL_MAX_SCALE = 0.85;
 
 /** @param {Element[]} [drawn] what the browser draws of the page (`drawnPage`) */
 export function shrunkLabelReading(drawn = drawnPage()) {
@@ -458,11 +460,11 @@ export function shrunkLabelReading(drawn = drawnPage()) {
 // scale of the transform from its element to the screen, which is the viewBox fit and
 // any transform inside or around it.
 //
-// A label counts when the drawing made it smaller than it was set and smaller than
-// `floor`. Drawn size is what decides, since halving a 28px heading leaves it legible
-// and a fifth off an 11px label does not. The first half is what makes it the drawing's
-// finding: a label set small and drawn at that size is a choice the source states (a
-// page's own step glyph at 9px, bold on its dot), and a widget that keeps its
+// A label counts when the drawing scaled it below `SHRUNK_LABEL_MAX_SCALE` of what
+// it was set at and smaller than `floor`. Drawn size is what decides, since halving a
+// 28px heading leaves it legible and a fifth off an 11px label does not. The scale check
+// keeps small labels drawn near their set size out of the advice (a page's own step
+// glyph at 9px, or an 8.2px label fitted to 7.8px), and a widget that keeps its
 // renderer's natural size — a diagram scrolls rather than shrink, a chart draws at the
 // width it measured — never scales one at all.
 //
@@ -527,7 +529,7 @@ function shrunkLabels(floor, drawn) {
         if (!ctm) continue;
         const set = parseFloat(getComputedStyle(holder).fontSize);
         const drawn = set * Math.hypot(ctm.c, ctm.d);
-        if (drawn >= floor || drawn >= set - 0.05) continue;
+        if (drawn >= floor || drawn >= set * SHRUNK_LABEL_MAX_SCALE) continue;
         /** @type {ShrunkDrawing} */
         const found = drawings.get(svg) ?? {
           at: at(svg),

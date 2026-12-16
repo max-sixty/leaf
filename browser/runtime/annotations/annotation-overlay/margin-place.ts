@@ -86,7 +86,6 @@ export type CardTransition =
       readonly kind: "stay";
       readonly intent: CardIntent;
       readonly moved: boolean;
-      readonly resetPlacement: boolean;
       readonly landing: "none" | "opener";
     }
   | {
@@ -283,7 +282,6 @@ export function decideCardTransition({
       kind: "stay",
       intent,
       moved: resolved.moved,
-      resetPlacement: resolved.moved || control.changed,
       landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }

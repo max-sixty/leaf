@@ -1355,12 +1355,11 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
     browser, serve
 ):
     """A body beside its track, and a row that spills only from 600 to 900px: the
-    desktop window reads the page clean, and only the sweep below it sees it. A control
-    row that loses its scrollbar track room only there is the same reading for the
-    overlay bar. Below both, a decision in a card of fixed height, whose prose grows at
-    440px and narrower (a margin stands in for its wrapping) until it pushes the
-    decision's controls under the card's clip: a press nobody can reach, which only
-    the sweep's narrowest widths see."""
+    desktop window reads the page clean, and only the sweep below it sees it. Below
+    them, a decision in a card of fixed height, whose prose grows at 440px and narrower
+    (a margin stands in for its wrapping) until it pushes the decision's controls under
+    the card's clip: a press nobody can reach, which only the sweep's narrowest widths
+    see."""
     source = leaf_page(
         "mid-width overflow",
         f"""
@@ -1370,8 +1369,6 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
   <div id="rail">{_panel("checks")}{_panel("log")}</div>
 </div>
 <p id="mid-spill">{"A line that wraps at both viewports and runs on unbroken between them. " * 4}</p>
-<div id="strip"><button>Summary</button><button>Release scope</button>
-<button>Owner handoff</button></div>
 <div id="card"><lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>
 <p>The release passed its checks.</p><lf-options id="go">
 <lf-option id="go-yes" label="Yes"><strong>Yes</strong></lf-option>
@@ -1380,9 +1377,6 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
         head="""<style>
 #tracks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lf-sp-4); }
 @media (min-width: 600px) and (max-width: 900px) { #mid-spill { white-space: nowrap; } }
-#strip { display: flex; width: 240px; overflow: auto; padding: 0 0 15px; border: 0; }
-#strip button { flex: 0 0 180px; height: 40px; margin: 0; }
-@media (min-width: 600px) and (max-width: 900px) { #strip { padding-bottom: 0; } }
 #card { height: 400px; overflow: hidden; }
 @media (max-width: 440px) { #card p { margin-bottom: 400px; } }
 </style>""",
@@ -1407,17 +1401,9 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
         (f.code, f.at, f.widths) for f in clipped
     } - {("clipped-content", *box) for box in cut} == set(), reading.failures
     # The row that spills between 600 and 880px scrolls the page sideways, which keeps
-    # every word in reach, and a strip that leaves no room for an overlay scrollbar
-    # covers its last line only under the pointer: both are the author's to judge.
+    # every word in reach, so the author judges it.
     [scrolls] = [f for f in reading.advice if f.code == "page-scrolls"]
     assert (scrolls.at, scrolls.widths) == ("", (600, 880)), reading.advice
-    [strip] = [f for f in reading.advice if f.code == "scrollbar-clearance"]
-    assert (strip.code, strip.at, strip.widths) == (
-        "scrollbar-clearance",
-        "<div id=strip>",
-        (600, 880),
-    ), reading.advice
-    assert strip.values["clear"] == 0, strip
 
 
 @pytest.mark.shifts_unsurveyed

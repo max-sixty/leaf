@@ -1668,6 +1668,9 @@ export function createMarginProjection({
     if (card.placeFor(get) === key) return true;
     const found = findThreadEntry(get(inventory.atom).entries, key);
     if (!found) return false;
+    // Whether its passage shows is read again as the margin draws, as it does when a
+    // layout shows or hides the passage at a width.
+    get(marginDrawn);
     const target = targetFor(found.entry);
     return (
       !found.item.thread.resolved &&

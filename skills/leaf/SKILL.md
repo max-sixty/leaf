@@ -62,11 +62,12 @@ Record the work you take on as `references/conversation-loop.md`, "When to write
 Packages add themes and widgets. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
 the page, its theme first, as in
-`leaf page init --package reading --package diagram <page>`. The `ui` theme suits a page
-the user works in, such as a dashboard, queue or tool; `reading` suits one they read, such
-as a report or design review; and a page with a design of its own can go without one
-(`references/page-authoring.md`, "Style the page"). Running `page init` again with
-`--package` replaces the page's packages, so name every one it keeps.
+`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
+(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
+diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
+omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
+the page"). Running `page init` again with `--package` replaces the page's packages, so
+name every one it keeps.
 
 Read the applicable references under **Author a version** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,

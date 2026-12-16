@@ -24,7 +24,7 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import child_home, private_program, scratch
+from leaf_dev.sandbox import child_home, private_program, sandboxed_browser, scratch
 from leaf_dev.sessions import LiveSession
 
 
@@ -183,6 +183,28 @@ print("isolated")
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.stdout.splitlines() == ["isolated", "isolated"]
+
+        # A child running headless Chrome inside `authoring_sandbox` cannot
+        # initialize Chromium's nested Seatbelt sandbox unless wrapped with
+        # `--no-sandbox`.
+        from leaf_dev.browser import shell_executable
+
+        browser = sandboxed_browser(shell_executable(), home)
+        shot = work / "shot.png"
+        chrome = subprocess.run(
+            [
+                str(private_program(Path(browser), home, work)),
+                f"--user-data-dir={work / 'chrome-profile'}",
+                f"--screenshot={shot}",
+                "data:text/html,<h1>Hi</h1>",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert chrome.returncode == 0, chrome.stderr
+        assert shot.is_file() and shot.stat().st_size > 0
         assert stale.read_text() == "unrelated sample"
         assert host_skill.read_text() == "other installed instructions"
 
@@ -646,12 +668,13 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     assert "--viewport" not in calls.read_text()
 
 
-def saved_run(run: Path) -> Path:
+def saved_run(run: Path, *, comparison: dict | None = None) -> Path:
     """A retained run of one complete task: two saved samples in each of two
     columns, the last from an author that did not complete."""
     from leaf_dev.arrangement_eval import comparison_inputs
 
-    comparison = comparison_inputs("document-live-status", ("phone",))
+    if comparison is None:
+        comparison = comparison_inputs("document-live-status", ("phone",))
     providers, results = [], []
     for arm in ("base", "head", "base", "head"):
         label = f"codex:app-server/{arm}/workflow"
@@ -777,7 +800,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         pages, widths, prompt, schema, evidence, *, handovers, harness=None, model=None
     ):
         assert evidence.parent == tmp_path / "out" / "judgments"
-        judged.append((set(pages), prompt))
+        judged.append((set(pages), prompt, set(schema["properties"])))
         if "overall" not in schema["properties"]:
             return {
                 "output": {
@@ -791,10 +814,15 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         # The judge prefers the head's page in whichever position it stands.
         better = "A" if pages["A"]["payload"].name == "head" else "B"
         worse = {"A": "B", "B": "A"}[better]
+        aspects = [
+            key
+            for key, prop in schema["properties"].items()
+            if prop.get("enum") == ["A", "B", "tie"]
+        ]
         return {
             "output": {
                 "status": "complete",
-                **{aspect: better for aspect in (*regrade.ASPECTS, "overall")},
+                **{aspect: better for aspect in aspects},
                 "margin": "clear",
                 f"defects_{worse}": ["Clipped table"],
                 f"defects_{better}": [],
@@ -805,14 +833,17 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
 
     monkeypatch.setattr(regrade, "judge_pages", judge)
 
-    def graded(name: str, variables: dict) -> tuple[Path, list[dict]]:
+    def graded(
+        name: str, variables: dict, *, source: Path = run, tag: str | None = None
+    ) -> tuple[Path, list[dict]]:
         """Run the named judgment's tests as Promptfoo would, and save the run."""
+        label = tag or name
         config = module.saved_config(
-            (run,), (), name, tmp_path / "out", tmp_path / f"{name}-scratch"
+            (source,), (), name, tmp_path / "out", tmp_path / f"{label}-scratch"
         )
         results = []
         for index, test in enumerate(config["tests"]):
-            result = {"id": f"{name}-{index}", "testCase": test}
+            result = {"id": f"{label}-{index}", "testCase": test}
             response = regrade.replay("", {}, {"test": test})
             # Promptfoo grades no response that failed.
             if "error" not in response:
@@ -829,7 +860,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
                 assert outcome["pass"], outcome["reason"]
                 result["gradingResult"] = {"componentResults": [outcome]}
             results.append(result)
-        judging = tmp_path / name
+        judging = tmp_path / label
         judging.mkdir()
         (judging / "results.json").write_text(
             json.dumps({"config": config, "results": {"results": results}})
@@ -850,6 +881,9 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         for position in "AB"
         for suffix in ("", "_before_decision", "_before_revision")
     }
+    assert {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= (
+        judged[0][2]
+    )
     (source, pair), (_, unscored) = eval_report.pair_records((judging,))
     assert source == judging / "results.json"
     assert pair["status"] == "complete" and pair["winner"] == head
@@ -858,11 +892,46 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert eval_report.run_samples((judging,)) == {}
 
     judging, _ = graded("discovery", {"focus": "Investigate long decision premises"})
-    pages, prompt = judged[-1]
+    pages, prompt, _ = judged[-1]
     assert pages == {"page", "page_before_decision", "page_before_revision"}
     assert "Investigate long decision premises" in prompt
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
     assert section.count("Desktop navigation.") == 3
+
+    # Single-turn authoring runs select `pair_single`, while multi-turn runs
+    # without a decision still keep `pair`; both reach `eval report`.
+    for tag, author_phases, expected, excluded in (
+        (
+            "pair-single",
+            [1],
+            {"evidence", "hierarchy", "interaction", "proportion", "overall"},
+            {"comment", "applied"},
+        ),
+        (
+            "pair-two-turn-no-decision",
+            [1, 2],
+            {"evidence", "decisions", "layout", "comment", "applied", "overall"},
+            {"hierarchy", "proportion"},
+        ),
+    ):
+        before = len(judged)
+        variant = saved_run(
+            tmp_path / tag,
+            comparison={
+                "brief": "Build a quick dashboard.",
+                "decision_task": None,
+                "phases": {"": str(author_phases[-1])},
+                "author_phases": author_phases,
+                "widths": {"desktop": [1280, 800]},
+            },
+        )
+        judging, _ = graded("pair", {}, source=variant, tag=f"{tag}-judged")
+        schemas = [props for _, _, props in judged[before:]]
+        assert schemas and all(
+            expected <= props and not (excluded & props) for props in schemas
+        )
+        (_, variant_pair), _ = eval_report.pair_records((judging,))
+        assert variant_pair["status"] == "complete" and variant_pair["winner"] == head
 
 
 def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatch):
@@ -1578,6 +1647,51 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert "--json-schema" in recorded["argv"]
     assert "--disable-slash-commands" in recorded["argv"]
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
+
+
+def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch):
+    """Prompts past `INLINE_PROMPT_BYTES` spill into one read-only prompt file."""
+    from leaf_dev import antigravity_judge
+
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "agy"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, re, sys\n"
+        "argv = sys.argv[1:]\n"
+        "settings = json.loads(argv[argv.index('--settings') + 1])\n"
+        "msg = json.loads(sys.stdin.read())['message']['content']\n"
+        "path = re.search(r'`([^`]+prompt\\.txt)`', msg).group(1)\n"
+        "body = pathlib.Path(path).read_text(encoding='utf-8')\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'settings': settings, 'msg': msg, 'path': path, 'body': body}}))\n"
+        'print(json.dumps({"event": "result", "result": {"conversation_id": "c2", "status": "SUCCESS", "response": "ok", "structured_output": {"pass": True, "score": 1, "reason": "ok"}}}))\n'
+    )
+    stub.chmod(0o755)
+    monkeypatch.setattr(antigravity_judge, "antigravity_program", lambda: stub)
+    monkeypatch.setattr(antigravity_judge, "private_program", lambda exe, *_owned: exe)
+    monkeypatch.setattr(antigravity_judge, "INLINE_PROMPT_BYTES", 300)
+
+    prompt = (
+        "HEADER\n"
+        + ("line-é\n" * 6)
+        + ('{"blob":"' + ("x" * 350) + '—end"}\n')
+        + "TAIL_RUBRIC\n"
+    )
+    result = antigravity_judge.run_judge(
+        prompt,
+        {
+            "model": "gemini-4-neon-high",
+            "screenshots": None,
+            "output_schema": module.VERDICT,
+        },
+    )
+    assert json.loads(result["output"])["pass"] is True
+    recorded = json.loads(seen.read_text())
+    assert recorded["body"] == prompt
+    allow = recorded["settings"]["permissions"]["allow"]
+    assert allow == [f"read_file({Path(recorded['path']).parent})"]
+    assert "read_file(*)" not in recorded["settings"]["permissions"]["deny"]
+    assert "TAIL_RUBRIC" not in recorded["msg"]
 
 
 def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):

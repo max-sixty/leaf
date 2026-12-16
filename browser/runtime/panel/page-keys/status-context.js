@@ -33,6 +33,7 @@ const same = (a               , b               ) =>
   // work there, redraws the walk's pips while the user stays at one stop.
   Equal.equals(a.walk?.marks ?? null, b.walk?.marks ?? null) &&
   a.walk?.press === b.walk?.press &&
+  a.walk?.jump === b.walk?.jump &&
   a.walk?.stance === b.walk?.stance;
 
 const context = createStateAtom               (EMPTY, { equals: same });

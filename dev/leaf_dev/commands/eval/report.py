@@ -42,7 +42,7 @@ from leaf.source.registry.storage import layer_packages
 from leaf_dev import LEAF_COMMAND, gallery
 from leaf_dev.arms import arm_python
 from leaf_dev.eval_records import judgments, run_samples
-from leaf_dev.regrade import ASPECTS, saved_comparison
+from leaf_dev.regrade import saved_comparison
 from leaf_dev.traces import observed_sum
 
 # Run against the retained payload's Python APIs as well as its browser layer.
@@ -1182,7 +1182,7 @@ def by_column(verdict: dict | None, columns: dict[str, str]) -> dict | None:
     named = {**columns, "tie": "tie"}
     return {
         "status": verdict["status"],
-        **{key: named[verdict[key]] for key in (*ASPECTS, "overall")},
+        "overall": named[verdict["overall"]],
         "margin": verdict["margin"],
         "defects": {columns[p]: verdict[f"defects_{p}"] for p in ("A", "B")},
         "reason": verdict["reason"],

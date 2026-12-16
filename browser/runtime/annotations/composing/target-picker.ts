@@ -69,12 +69,15 @@ import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement
 import { getService } from "../../base/document-context.js";
 import {
   Notifications,
+  type FieldPress,
   type NotificationsService,
 } from "../../transport/notifications.js";
 import {
   beginWalk,
+  CLICKABLE_PIPS_AT_MOST,
   walkPosition,
   walkPositionLabel,
+  type StopMark,
 } from "../../records/walk-position.js";
 
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
@@ -683,8 +686,19 @@ export function createTargetPicker({
     );
   }
 
+  function matchMarks(found: readonly Match[]): StopMark[] | undefined {
+    if (found.length > CLICKABLE_PIPS_AT_MOST) return undefined;
+    return found.map((segments) => ({
+      mark: "plain",
+      unread: false,
+      working: false,
+      label: matchDescription(segments),
+    }));
+  }
+
   function matchWalkPosition(query: string) {
-    const selected = matches.peek()[active];
+    const found = matches.peek();
+    const selected = found[active];
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
     // selection instead; leaving that selection retires both its readout and refresh.
@@ -692,9 +706,32 @@ export function createTargetPicker({
     return {
       target: matchIdentity(query, selected),
       position: active + 1,
-      total: matches.peek().length,
+      total: found.length,
       qualifier: "",
+      marks: matchMarks(found),
     };
+  }
+
+  const beginMatchWalk = (query: string, press: FieldPress | null = null) =>
+    beginWalk("page-search", "Match", () => matchWalkPosition(query), {
+      press,
+      jump: (next) => jumpToMatch(query, next),
+    }) ?? matchPlace();
+
+  function jumpToMatch(query: string, index: number) {
+    if (matchesFor !== query || pageText() !== matchesIn) find(query, null);
+    settle((found) => index < found.length);
+    const found = matches.peek();
+    const selected = found[index];
+    if (!selected) return;
+    active = index;
+    if (repeatedSearch) repeatedSearch.index = active;
+    showMatch();
+    const said = landOnMatch(selected, query);
+    getService(Notifications).announce(
+      `${said}: ${sentence(matchDescription(selected))}`,
+    );
+    repaint();
   }
 
   // Starts a search for `query`, landing as `to` says, or nowhere without it, and takes
@@ -891,9 +928,7 @@ export function createTargetPicker({
     const selected = found[active]!;
     publishSearch();
     showMatch();
-    const query = matchesFor;
-    const said =
-      beginWalk("page-search", "Match", () => matchWalkPosition(query)) ?? matchPlace();
+    const said = beginMatchWalk(matchesFor);
     getService(Notifications).announce(
       `${said}: ${sentence(matchDescription(selected))}`,
     );
@@ -950,11 +985,7 @@ export function createTargetPicker({
     const last = segments.at(-1);
     if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
     updateFab();
-    return (
-      beginWalk("page-search", "Match", () => matchWalkPosition(query), {
-        press: NEXT_MATCH,
-      }) ?? matchPlace()
-    );
+    return beginMatchWalk(query, NEXT_MATCH);
   }
   // The active match's place, for a listener where the walk can't place the match it
   // landed on, as where the selection that should hold it holds other words.

@@ -836,29 +836,35 @@ export class SettleThread extends Command.Service              ()("ThreadCard.se
 export const threadSettlement = SettleThread.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
-    return ({ key, id, reopen, surface }) =>
+    return (press) =>
       Effect.gen(function* () {
         const panel =
-          surface === PANEL
+          press.surface === PANEL
             ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
             : null;
-        const { node, landing } = panel?.settling(key, reopen) ?? {
-          node: yield* cardNode,
-          landing: null,
-        };
-        showHeld(key);
-        settleThreadAt({
-          node,
-          key,
-          id,
-          reopen,
-          surface,
-          commands: commands.settlement,
-          landing,
-        });
+        settle(
+          press,
+          panel?.settling(press.key, press.reopen) ?? {
+            node: yield* cardNode,
+            landing: null,
+          },
+          commands.settlement,
+        );
       });
   }),
 );
+/** Settles the thread as `press`, a press of its settlement, means (`SettleThread`), on
+ *  the thread's card `node`, landing the user where the surface takes them (`landing`),
+ *  else where the card lands them. A press the panel's field end makes, outside any
+ *  view, settles through it too (panel/field-controller.ts, `reopenPress`). */
+export function settle(
+  press                                                                         ,
+  { node, landing }                                                       ,
+  commands                              ,
+) {
+  showHeld(press.key);
+  settleThreadAt({ ...press, node, commands, landing });
+}
 
 // A press of the thread's settlement on the surface `surface`, Reopen where `reopen`.
 const settling = (thread               , reopen         , surface        ) =>

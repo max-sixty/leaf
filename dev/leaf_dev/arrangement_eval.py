@@ -36,6 +36,7 @@ from leaf.agents.thread import successful_replies
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.log.event_log import read_events
+from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
 from leaf.records.transaction import requires_agent_attention
 from leaf.serving.user_views import read_user_views
@@ -65,7 +66,7 @@ from leaf_dev.eval_user import (
     comment_on_passage,
     decide,
 )
-from leaf_dev.sandbox import child_home, child_state, scratch
+from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.serving import live_copies, pages, read_page_state
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession, run_agent
 from leaf_dev.traces import (
@@ -228,12 +229,14 @@ def request(subject: str) -> str:
     return (TASKS / CASES[subject].request / "request.md").read_text()
 
 
-def first_prompt(payload: Path, page: Path, subject: str, condition="leaf") -> str:
+def first_prompt(
+    payload: Path, page: Path, subject: str, condition="leaf", *, browser: str
+) -> str:
     return DEFINITION["prompts"]["first"][condition].format(
         payload=payload,
         page=page,
         request=request(subject),
-        browser=shell_executable(),
+        browser=browser,
     )
 
 
@@ -413,7 +416,14 @@ def author(run: Run, cwd: Path) -> None:
     run.state.mkdir(parents=True)
     page = run.authored_page
     leaf = run.leaf_condition
-    prompt = first_prompt(run.payload, page, run.subject, run.condition)
+    browser = sandboxed_browser(shell_executable(), child_home(cwd))
+    prompt = first_prompt(
+        run.payload,
+        page,
+        run.subject,
+        run.condition,
+        browser=browser,
+    )
     (run.directory / "prompt-1.txt").write_text(prompt)
     child = LiveChild(
         cwd,
@@ -423,15 +433,18 @@ def author(run: Run, cwd: Path) -> None:
         limit=TURN_LIMIT,
         timed_out=run.directory / "timed-out",
         dirs=[run.payload] if leaf else [],
-        env=(
-            {
-                "PATH": environment(payload=run.payload)["PATH"],
-                "XDG_STATE_HOME": str(run.state),
-                render_command_model.PIN_VARIABLE: "",
-            }
-            if leaf
-            else {}
-        ),
+        env={
+            browser_model.VARIABLE: browser,
+            **(
+                {
+                    "PATH": environment(payload=run.payload)["PATH"],
+                    "XDG_STATE_HOME": str(run.state),
+                    render_command_model.PIN_VARIABLE: "",
+                }
+                if leaf
+                else {}
+            ),
+        },
         harness=run.harness,
     )
     try:

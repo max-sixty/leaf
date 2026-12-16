@@ -132,9 +132,10 @@ leaf-composition-field,
    words, which shorten first. */
 .lf-compose-press {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.25em;
-  margin-inline-start: 0.25em;
+  align-items: center;
+  align-self: center;
+  gap: 0.3em;
+  margin-inline-start: 0.35em;
   white-space: nowrap;
   user-select: none;
 }

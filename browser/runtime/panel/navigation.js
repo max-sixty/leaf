@@ -68,7 +68,8 @@ import { blockAt, focusInPage, inPage, layoutBox } from "../readings/passages.js
 import { readingBlock } from "../readings/reading-place.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { THREAD } from "../records/thread/selectors.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
+import { threadName } from "../records/thread/messages.js";
 import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
@@ -117,7 +118,33 @@ const DRAFT_MARK           = Object.freeze({
   mark: "draft",
   unread: false,
   working: false,
+  label: "Draft",
 });
+
+// The threads and anchored comment drafts that are stops of the thread walk, read from
+// the models without resolving DOM places.
+function threadStopSources(get          ) {
+  const state = get(threadStateAtom);
+  const listed = get(draftsAtom);
+  const replies = get(engagedAtom);
+  const drafted = draftedThreads(listed, state);
+  const drafts = new Map                ();
+  for (const draft of listed) {
+    const anchor = draftAnchor(draft);
+    if (anchor) drafts.set(draft.context, anchor);
+  }
+  const threads = state.collection.threads.filter((thread) =>
+    standsOnPage(thread, replies, drafted),
+  );
+  return { state, threads, drafts };
+}
+
+/** Whether the thread walk currently has any stop on the page (an open/engaged thread
+ *  or an anchored comment draft). */
+export function hasThreadStops(get          )          {
+  const { threads, drafts } = threadStopSources(get);
+  return drafts.size > 0 || threads.length > 0;
+}
 
 // The walk's stops, in the page's order (records/thread/placement.js,
 // `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
@@ -135,18 +162,9 @@ const DRAFT_MARK           = Object.freeze({
 // the agent works on it now.
 function walkStops()        {
   const places = new Map                        ();
-  const drafts                  = new Map();
-  const state = readAtom(threadStateAtom);
-  const listed = readAtom(draftsAtom);
-  const replies = readAtom(engagedAtom);
-  const drafted = draftedThreads(listed, state);
-  for (const draft of listed) {
-    const anchor = draftAnchor(draft);
-    if (anchor) drafts.set(draft.context, anchor);
-  }
-  for (const thread of state.collection.threads)
-    if (standsOnPage(thread, replies, drafted))
-      places.set(thread.id, resolveThreadPlace(readAtom, thread));
+  const { state, threads, drafts } = threadStopSources(readAtom);
+  for (const thread of threads)
+    places.set(thread.id, resolveThreadPlace(readAtom, thread));
   for (const [context, anchor] of drafts)
     places.set(context, draftPlace(readAtom, { context, anchor }));
   const placeOf = (key        ) => places.get(key) ?? null;
@@ -156,6 +174,7 @@ function walkStops()        {
       const thread = drafts.has(key) ? null : threadNamed(key, state);
       if (!thread) return DRAFT_MARK;
       const reading = threadTurn(thread);
+      const label = threadName(thread);
       return {
         mark: thread.resolved
           ? "settled"
@@ -164,6 +183,7 @@ function walkStops()        {
             : "thread",
         unread: isNews(thread),
         working: reading?.turn === "agent" && reading.record.state === "running",
+        ...(label ? { label } : {}),
       };
     });
   return { keys, placeOf, drafts, marks };
@@ -208,7 +228,11 @@ async function arriveAtThread(
 }
 
 const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
-const NEXT_THREAD = Object.freeze({ action: "next-thread", command: "thread.next" });
+export const NEXT_THREAD = Object.freeze({
+  action: "next-thread",
+  command: "thread.next",
+  tone: "thread"         ,
+});
 
 // t/T walk the stops in page order, coming round from either end to the other
 // (`ListNavigation.step`). A thread's stop opens the thread (`arriveAtThread`). A comment's
@@ -229,24 +253,26 @@ const NEXT_THREAD = Object.freeze({ action: "next-thread", command: "thread.next
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
 function stepThread(
   dir      ,
-  {
-    destinations,
-    showDraft,
-  }
+  deps
 
 
    ,
-) {
+  targetIndex         ,
+)                               {
+  const { destinations, showDraft } = deps;
   const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
-    getService(Notifications).notice(
-      readAtom(threadCollectionAtom).phase === "offline"
-        ? THREADS_OFFLINE
-        : NO_OPEN_THREADS,
-    );
+    if (targetIndex === undefined)
+      getService(Notifications).notice(
+        readAtom(threadCollectionAtom).phase === "offline"
+          ? THREADS_OFFLINE
+          : NO_OPEN_THREADS,
+      );
     return;
   }
+  const target = targetIndex !== undefined ? keys[targetIndex] : undefined;
+  if (targetIndex !== undefined && target === undefined) return;
   const { noun, qualifier } = listNames(stops);
   const position = ()                      => {
     const now = walkStops();
@@ -259,6 +285,7 @@ function stepThread(
     walk: "thread",
     keys: THREAD_WALK_KEYS,
     dir,
+    ...(target !== undefined ? { target } : {}),
     stops: keys,
     identity: (key) => key,
     resolveSettled: (settled) => {
@@ -284,6 +311,7 @@ function stepThread(
       read: position,
       qualifier,
       press: NEXT_THREAD,
+      jump: (index) => stepThread(1, deps, index),
     },
     onLanded: (closeLeft) => {
       // Every comment box stepped off or through goes, as the last thread's view does
@@ -498,7 +526,7 @@ const alignTopRow         = {
   through: { command: GO_TO_OPEN, binding: "z" },
   does: "runs",
   travels: true,
-  touch: { words: "Align current item at top", group: "keys", retains: true },
+  touch: { words: "Align current item at top", group: "navigate", retains: true },
 };
 
 // Travel's own page keys. A walk's letter names its category and Shift reverses it,

@@ -1,14 +1,12 @@
 /* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
    (`document-root.ts`), which draws the body and chrome, and any chrome root
-   `mountChrome` mounts into a node the runtime made, as the floating panel mounts into
-   its home (panel/floating-panel.ts). A view of the chrome is `mountChrome`'s, driven by a props
-   atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view whose runtime requirements
-   live in the shared document context (`AtomRegistry` plus any entry-supplied document
-   layers such as `Seat`), under a scope of its own, and reports a root that
-   fails, or an owner's handling of its events that throws.
-   The user stays on every node a draw keeps, as Effect UI keeps them. A view whose owner
-   names where to hand the user on when its draw takes their control away (`keep`)
-   holds their place across each of its draws (`keepAcross`).
+   `mountChrome` mounts into a node the runtime made, as the margin's card mounts into
+   its host (annotations/annotation-overlay/thread-preview.ts). A view of the chrome is
+   `mountChrome`'s, driven by a props atom (`Atom.Atom<Props>`): it runs `mountRoot` for a
+   view whose runtime requirements live in the shared document context (`AtomRegistry`
+   plus any entry-supplied document layers such as `Seat`), under a scope of its own, and
+   reports a root that fails, or an owner's handling of its events that throws.
+   The user stays on every node a draw keeps, as Effect UI keeps them.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container` (an empty chrome container, or `<body>` for the
@@ -53,8 +51,8 @@
    work queued, so work that must follow the latest draw takes what it needs from the
    args its `changes` last gave rather than from the document one microtask later. An
    owner that updates a chrome view's props atom and then reads what the draw leaves, as
-   a measure of what it drew, waits on `committed`, the promise of its latest draw, as
-   the hold on where the user is does. A root gives its owner no hook on
+   a measure of what it drew, waits on `committed`, the promise of its latest draw. A
+   root gives its owner no hook on
    a flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
    queued after the call that queued the flush runs once that flush has committed,
    unless an update asked for a view transition (`$.viewTransition`), whose commit
@@ -85,7 +83,6 @@ import { documentContextFor } from "../base/document-context.js";
 import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { TooltipDismissal } from "../dom/tooltip-keys.js";
 import { focusDestination } from "../dom/focus.js";
-import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { move } from "../dom/dom-move.js";
 import { isNode } from "../lib/shadow-tree.js";
@@ -168,56 +165,9 @@ export const mountRoot =                               (
 export const afterDraw =    (then                          )             =>
   Promise.resolve().then(then);
 
-
-
-
-
-/** Keeps where the user is in `scope` across each draw of a view drawn there, where its
- *  owner hands them on (`keep`). `drawn`, called in the task that started a draw, holds
- *  the node the user is on (dom/focus-holds.js, `holdFocus`, with `keep`'s options) and,
- *  once the draw has committed, puts them back as that hold's restore says: where the
- *  draw took their node away, on the node `keep`'s key marks now, else on `keep`'s
- *  `standIns`, else nowhere. Without `keep` it holds nothing. A draw started before the last one's draw committed carries that one's hold
- *  where it finds the user already gone, and only the latest restores, then runs
- *  `latest` (the owner's work after its draws), in the same task, so no newer draw
- *  comes between. An earlier superseded draw's promise chains onto that latest draw,
- *  and if `latest` starts a follow-up draw, the promise waits for it too. `committed`
- *  gives the latest draw's promise while it is pending, and a resolved one where none
- *  is. `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
-function keepAcross(scope         , keep       , latest             ) {
-  const { standIns = [], ...options } = keep ?? {};
-  let pending
-
-               ;
-  const latestDrawn = () => pending?.drawn;
-  return {
-    drawn()                {
-      const restore =
-        (keep ? holdFocus(scope, options) : null) ?? pending?.restore ?? null;
-      const drawn                = afterDraw(() => {
-        if (pending?.drawn !== drawn) return latestDrawn();
-        pending = undefined;
-        restore?.(...standIns);
-        const rerun = latestDrawn();
-        if (rerun) return rerun;
-        latest?.();
-        return latestDrawn();
-      });
-      pending = { restore, drawn };
-      return drawn;
-    },
-    committed: ()                => pending?.drawn ?? Promise.resolve(),
-    cancel() {
-      pending = undefined;
-    },
-  };
-}
-
 let chromeMounts = 0;
 
 /** A view of the runtime's own chrome (`mountChrome`), given messages of `Msg`. */
-
-
 
 
 
@@ -249,16 +199,24 @@ let chromeMounts = 0;
  *  (`AtomRegistry` plus entry layers, the services `R` its views read among them, as
  *  `documentContextFor` names them) into `container`, an empty node the caller owns,
  *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
- *  value, keeps focus across each update where `keep` says how (`keepAcross`), runs `latest` once
- *  the latest draw commits, and exposes `send`, `committed`, and `close`. */
+ *  value and exposes `send`, `committed`, the promise of its latest draw, which a draw
+ *  started before the last one committed chains onto, and `close`. */
 export function mountChrome                                      (
   component                                               ,
   container         ,
   props                  ,
-  { onFailure, keep, latest, onEmit }                             = {},
+  { onFailure, onEmit }                             = {},
 )                  {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep, latest);
+  let pending                           ;
+  const drawn = ()                => {
+    const draw                = afterDraw(() => {
+      if (pending !== draw) return pending;
+      pending = undefined;
+    });
+    pending = draw;
+    return draw;
+  };
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
   const hosted = Component.provide(component, [...relayedKeyboard(), TooltipDismissal]);
@@ -283,7 +241,7 @@ export function mountChrome                                      (
   );
   const syncProps = (next       ) => {
     root.setProps(next);
-    void keeper.drawn();
+    void drawn();
   };
   const stop = registry.subscribe(props, syncProps);
   const current = registry.get(props);
@@ -291,15 +249,15 @@ export function mountChrome                                      (
   return {
     send(message     )                {
       root.send(message);
-      return keeper.drawn();
+      return drawn();
     },
-    committed: () => afterDraw(keeper.committed),
+    committed: () => afterDraw(() => pending),
     // Closing takes the view's nodes away at once and lets each of its Mounts finish
     // letting go after, as one holding a library's element may take a while to. A draw
-    // it overtakes never commits, so its hold goes too.
+    // it overtakes never commits.
     close: () => {
       stop();
-      keeper.cancel();
+      pending = undefined;
       void Effect.runFork(Scope.close(scope, Exit.void));
     },
   };

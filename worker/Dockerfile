@@ -5,11 +5,12 @@
 # dependencies ship compiled wheels for each minor version.
 FROM node:lts-slim AS codex
 
+# Installs only the Codex release that package.json pins among its development
+# dependencies; tests/model/test_plugin_install.py says why it lists no runtime ones.
 WORKDIR /codex
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY build/*.patch ./build/
-RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
-    && pnpm install --prod --frozen-lockfile --ignore-scripts \
+COPY package.json /leaf/package.json
+RUN npm install --no-save --ignore-scripts --no-audit --no-fund \
+        "@openai/codex@$(node -p 'require("/leaf/package.json").devDependencies["@openai/codex"]')" \
     && codex_vendor="$(node -e 'const { createRequire } = require("node:module"); const { dirname } = require("node:path"); const codex = createRequire(require.resolve("@openai/codex/package.json")); process.stdout.write(dirname(codex.resolve(`@openai/codex-linux-${process.arch}/package.json`)) + "/vendor")')" \
     && mkdir /codex-bin \
     && cp "$codex_vendor"/*/bin/codex /codex-bin/codex \

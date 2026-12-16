@@ -1,12 +1,12 @@
-/* The floating panel's chrome view (panel/floating-panel.js): one Effect UI root
-   (mounted via `mountChrome` with `panelPropsAtom`) that renders `<leaf-floating-panel>`
-   and its whole shell — host state attributes, card,
+/* The floating panel's view (panel/floating-panel.js), which the document's root draws
+   (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
+   whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner fold mark — and renders every panel view
    (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
    `queueView`) and Threads' held-news notice inline as plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
-   and expanded state, derives one reactive props atom (`panelPropsAtom`), and handles the
+   and expanded state, derives one reactive props atom (`panelProps`), and handles the
    domain events this view emits. This component owns the view-local key scopes (on host,
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
@@ -334,6 +334,9 @@ export interface PanelCallbacks {
   // The field's outlet for the open thread's reply, which declares the thread's parts
   // on it as it stands (panel-thread-controller.ts).
   readonly mountReplyOutlet?: (outlet: HTMLElement) => () => void;
+  // The page's box in the field, which Resume writing waits on to stand
+  // (field-controller.ts).
+  readonly mountPageBox?: (box: HTMLElement) => () => void;
   // What the messages On Me draws of threads act by (records/thread/message-part.js,
   // `partCommands`).
   readonly partCommands?: PartCommands;
@@ -756,6 +759,7 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
       : h.div
           .key("page")
           .class("lf-fp-box")
+          .onMount(PresentView({ mountView: callbacks?.mountPageBox ?? null }))
           .children(
             CommentField(h, {
               key: PAGE_DRAFT,
@@ -1904,17 +1908,15 @@ export const FloatingPanelView = Html.component({
             : $.model;
       }
     },
-    // `/` lands in the search field, Menu's standing or Threads' it opens; Threads'
-    // search press opening its search lands there too, and closing it hands the user
-    // to the list (floating-panel.js, `closeThreadSearch`).
+    // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
+    // search, `/` or its press opens, is drawn by the panel's answer to the press, which
+    // tells the view once it has (`SearchOpened`); closing it hands the user to the list
+    // (floating-panel.js, `closeThreadSearch`).
     Found: ($) =>
-      $.emit(FloatingPanelEvents.PressedFind()).run(HtmlCommand.focus(SearchRef, noop)),
-    ToggledFind: ($) =>
-      $.props.searchMode === "threads"
-        ? $.emit(FloatingPanelEvents.ToggledFind())
-        : $.emit(FloatingPanelEvents.ToggledFind()).run(
-            HtmlCommand.focus(SearchRef, noop),
-          ),
+      $.props.searchMode
+        ? $.run(HtmlCommand.focus(SearchRef, noop))
+        : $.emit(FloatingPanelEvents.PressedFind()),
+    ToggledFind: ($) => $.emit(FloatingPanelEvents.ToggledFind()),
     Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
     // The first row the notice named, in the list's order, comes into sight, and the
     // user lands on it where the press carried them into the list, or on the search's

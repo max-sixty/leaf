@@ -197,10 +197,6 @@ patchedDependencies:
 importers:
 
   .:
-    dependencies:
-      '@openai/codex':
-        specifier: 0.174.0
-        version: 0.174.0
     devDependencies:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.337
@@ -277,6 +273,9 @@ importers:
       '@observablehq/plot':
         specifier: 0.6.19
         version: 0.6.19(patch_hash=287f29a373405c14698250037f75a680273ff96945ca1524f038be1cb42d5c75)
+      '@openai/codex':
+        specifier: 0.174.0
+        version: 0.174.0
       '@openai/codex-sdk':
         specifier: 0.169.1
         version: 0.169.1

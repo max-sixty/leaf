@@ -28,8 +28,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
-import { closeLayer } from "/runtime/dom/focus-layers.js";
+import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { isNode } from "/runtime/lib/shadow-tree.js";
 import {
   createPresentationCoordinator,
@@ -199,94 +198,6 @@ const Rows = Html.component({
         h.button.key(name).attr("data-name", name).children(name),
       ),
     ),
-});
-
-test("a draw keeps the user on their control, or hands them to the stand-in where it takes it away", async (t) => {
-  const box = document.createElement("div");
-  const after = document.createElement("button");
-  document.body.append(box, after);
-  const props = createStateAtom({ names: ["a", "b"] });
-  const view = mountChrome(Rows, box, props.atom, { keep: { standIns: [after] } });
-  t.after(() => {
-    view.close();
-    props.dispose();
-    box.remove();
-    after.remove();
-  });
-  const row = (name) => box.querySelector(`[data-name="${name}"]`);
-  focusDestination(row("b"), "move");
-
-  props.set({ names: ["a", "b", "c"] });
-  await view.committed();
-  assert.equal(document.activeElement, row("b"));
-
-  props.set({ names: ["a"] });
-  await view.committed();
-  assert.equal(document.activeElement, after);
-
-  // A view closed before its draw commits holds nothing: the draw never comes.
-  focusDestination(row("a"), "move");
-  props.set({ names: [] });
-  const closed = view.committed();
-  view.close();
-  await closed;
-  assert.notEqual(document.activeElement, after);
-});
-
-test("a draw that takes the user's control away hands them on, though a closing dialog put them on the box meanwhile", async (t) => {
-  const box = document.createElement("div");
-  box.tabIndex = 0;
-  const after = document.createElement("button");
-  document.body.append(box, after);
-  const props = createStateAtom({ names: ["a", "b"] });
-  const view = mountChrome(Rows, box, props.atom, { keep: { standIns: [after] } });
-  t.after(() => {
-    view.close();
-    props.dispose();
-    box.remove();
-    after.remove();
-  });
-  focusDestination(box.querySelector('[data-name="b"]'), "move");
-  props.set({ names: ["a"] });
-  const drawn = view.committed();
-  // A dialog closing hands focus back to the box that opened it, which is the dialog's
-  // own move and no newer word than the hold's.
-  closeLayer(() => box.focus());
-  assert.equal(document.activeElement, box);
-  await drawn;
-  assert.equal(document.activeElement, after);
-});
-
-test("a keep owner's draw inside the control the user is on leaves them there, and gives the control back after a move", async (t) => {
-  // A view drawn inside the control the user is on, by an owner that keeps the user's
-  // place across its draws (`keep`).
-  const field = document.createElement("div");
-  field.tabIndex = 0;
-  document.body.append(field);
-  const props = createStateAtom({ count: 1 });
-  const view = mountChrome(Count, field, props.atom, { keep: {} });
-  t.after(() => {
-    view.close();
-    props.dispose();
-    field.remove();
-  });
-  focusDestination(field, "move");
-
-  props.set({ count: 2 });
-  await view.committed();
-  assert.equal(field.querySelector(".count")?.textContent, "2");
-  assert.equal(document.activeElement, field);
-
-  // A field moved while its view draws has lost the user's focus, and gets it back.
-  const elsewhere = document.createElement("section");
-  document.body.append(elsewhere);
-  t.after(() => elsewhere.remove());
-  props.set({ count: 3 });
-  const moved = view.committed();
-  elsewhere.append(field);
-  assert.notEqual(document.activeElement, field);
-  await moved;
-  assert.equal(document.activeElement, field);
 });
 
 // A view whose Mount takes a while to let go, as one holding a library's element may.
@@ -498,34 +409,21 @@ test("mountChrome compares DOM nodes in props by reference without walking gette
   assert.equal(box.querySelector(".node-view")?.textContent, "same:two");
 });
 
-test("mountChrome chains a follow-up draw triggered during focus restoration", async (t) => {
+test("a draw started before the last one committed carries its promise on to the newest draw", async (t) => {
   const box = document.createElement("div");
-  const after = document.createElement("button");
-  document.body.append(box, after);
+  document.body.append(box);
   const props = createStateAtom({ names: ["a", "b"] });
-  const view = mountChrome(Rows, box, props.atom, {
-    keep: { standIns: [after] },
-  });
-  let triggered = false;
-  const stop = onCurrentLocation((node) => {
-    if (node === after && !triggered) {
-      triggered = true;
-      props.set({ names: ["a", "final"] });
-    }
-  });
+  const view = mountChrome(Rows, box, props.atom);
   t.after(() => {
-    stop();
     view.close();
     props.dispose();
     box.remove();
-    after.remove();
   });
 
-  focusDestination(box.querySelector('[data-name="b"]'), "move");
-
   props.set({ names: ["a"] });
-  await view.committed();
-  assert.equal(triggered, true);
+  const first = view.committed();
+  props.set({ names: ["a", "final"] });
+  await first;
   assert.deepEqual(
     [...box.querySelectorAll("button")].map((node) => node.textContent),
     ["a", "final"],
@@ -604,18 +502,14 @@ test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllab
   assert.equal(unregistered.length, 1, "closing scope unregisters controllable root");
 });
 
-test("mountChrome follows a derived props atom, runs latest, and waits across Atom.batch", async (t) => {
+test("mountChrome follows a derived props atom and waits across Atom.batch", async (t) => {
   const box = document.createElement("div");
   document.body.append(box);
   const count = createStateAtom(1);
-  let commits = 0;
   const heard = [];
   const propsAtom = Atom.make((get) => ({ count: get(count.atom) }));
   const view = mountChrome(Count, box, propsAtom, {
     onEmit: (event) => heard.push(event),
-    latest: () => {
-      commits += 1;
-    },
   });
   t.after(() => {
     view.close();
@@ -625,15 +519,13 @@ test("mountChrome follows a derived props atom, runs latest, and waits across At
 
   // Initial mount draws synchronously from the atom's starting value.
   assert.equal(box.querySelector(".count")?.textContent, "1");
-  assert.equal(commits, 0);
 
-  // Reactive updates commit on the flush and invoke latest once.
+  // Reactive updates commit on the flush.
   count.set(2);
   await view.committed();
   assert.equal(box.querySelector(".count")?.textContent, "2");
-  assert.equal(commits, 1);
 
-  // committed() called inside Atom.batch waits for the batch-exit flush and latest().
+  // committed() called inside Atom.batch waits for the batch-exit flush.
   let batchCommitted;
   Atom.batch(() => {
     count.set(3);
@@ -642,14 +534,13 @@ test("mountChrome follows a derived props atom, runs latest, and waits across At
   });
   await batchCommitted;
   assert.equal(box.querySelector(".count")?.textContent, "4");
-  assert.equal(commits, 2);
 
   // Closing removes the view and unsubscribes from the props atom.
   view.close();
   assert.equal(box.querySelector(".count"), null);
   count.set(5);
   await Promise.resolve();
-  assert.equal(commits, 2);
+  assert.equal(box.querySelector(".count"), null);
   assert.deepEqual(heard, []);
 });
 
@@ -1537,7 +1428,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   }
 });
 
-test("overlay boot publishes documentEntries once and draws MarginCard under its root in DevTools", async (t) => {
+test("overlay boot publishes documentEntries once and draws the floating panel and MarginCard under its root in DevTools", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
   const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { mountApplication } = await import("/runtime/application.js");
@@ -1630,13 +1521,17 @@ test("overlay boot publishes documentEntries once and draws MarginCard under its
 
   chromeRoot.append(chromeForeground);
   const chrome = app.mountChrome();
-  chrome.floatingPanel.mount(chromeForeground);
+  chrome.floatingPanel.mount();
   app.overlay?.mount();
 
   assert.equal(captureDocumentEntry(document), publishedEntry);
   assert.ok(
-    registeredPaths.some((path) => path.startsWith("/FloatingPanelView")),
-    `FloatingPanelView must register under the single DevTools entry, got ${JSON.stringify(registeredPaths)}`,
+    mountedPaths.some(
+      (path) =>
+        path.startsWith("/leaf/Document[document]/") &&
+        path.endsWith("/FloatingPanel[panel]/FloatingPanelView[]"),
+    ),
+    `FloatingPanelView must draw in the document's root, got ${JSON.stringify(mountedPaths.filter((path) => path.includes("Panel")))}`,
   );
   assert.ok(
     !registeredPaths.some((path) => path.startsWith("/MarginCard")),

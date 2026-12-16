@@ -371,11 +371,7 @@ const initialPanelProps = (callbacks: PanelCallbacks): FloatingPanelProps => ({
 
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type SearchMode = "" | keyof typeof SEARCH_PROMPTS;
-type RunPress = {
-  control: WeakRef<Element> | null;
-  draws: number;
-  refused: boolean;
-};
+type RunPress = { control: WeakRef<Element> | null; draws: number };
 type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
 
 export type FloatingPanelOptions = {
@@ -752,9 +748,9 @@ export function createFloatingPanel({
   mountPoint.addEventListener(
     "pointerdown",
     (event) => {
-      if (pressNow && !pressNow.refused) pressBefore = pressNow;
+      if (pressNow) pressBefore = pressNow;
       const control = pressed(event);
-      pressNow = { control: control && new WeakRef(control), draws, refused: false };
+      pressNow = { control: control && new WeakRef(control), draws };
     },
     { capture: true },
   );
@@ -770,7 +766,7 @@ export function createFloatingPanel({
       ) {
         event.preventDefault();
         claimReleaseClick();
-        if (pressNow) pressNow.refused = true;
+        pressNow = null;
       }
     },
     { capture: true },

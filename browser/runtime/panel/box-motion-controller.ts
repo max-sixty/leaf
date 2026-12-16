@@ -602,20 +602,12 @@ export function createBoxMotionController({
   // in place as far as the view's height takes the change up, so the view keeps growing
   // or shrinking as it would, and scrolls by the rest. A press that changes the view
   // leaves its opening, so the next view judges nothing.
-  let pressed: {
-    opening: Opening;
-    node: Element;
-    at: number;
-    height: number | null;
-    holds: number;
-    keep: () => void;
-  } | null = null;
   function pressAt(node: EventTarget | null) {
     const top = getTop();
     const view = openView();
-    if (!top?.thread || !view || !(node instanceof Element)) return;
-    if (!renderedUnder(node, view)) return;
-    pressed = {
+    if (!top?.thread || !view || !(node instanceof Element)) return null;
+    if (!renderedUnder(node, view)) return null;
+    return {
       opening: getOpening(),
       node,
       at: contentTop(node, view),
@@ -624,6 +616,7 @@ export function createBoxMotionController({
       keep: holdPlaceOf(node),
     };
   }
+  let pressed: ReturnType<typeof pressAt> = null;
   function judgePress() {
     const press = pressed;
     pressed = null;
@@ -651,7 +644,7 @@ export function createBoxMotionController({
       const target = event.target;
       if (!(target instanceof Node) || !host.contains(target)) return;
       if (head.contains(target)) headPress(target);
-      else pressAt(target);
+      else pressed = pressAt(target);
     },
     { capture: true },
   );

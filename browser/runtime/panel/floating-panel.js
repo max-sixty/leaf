@@ -399,10 +399,6 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
-
-
-
-
 export function createFloatingPanel({
   pageSearchOpen,
   searchPageText,
@@ -752,9 +748,9 @@ export function createFloatingPanel({
   mountPoint.addEventListener(
     "pointerdown",
     (event) => {
-      if (pressNow && !pressNow.refused) pressBefore = pressNow;
+      if (pressNow) pressBefore = pressNow;
       const control = pressed(event);
-      pressNow = { control: control && new WeakRef(control), draws, refused: false };
+      pressNow = { control: control && new WeakRef(control), draws };
     },
     { capture: true },
   );
@@ -770,7 +766,7 @@ export function createFloatingPanel({
       ) {
         event.preventDefault();
         claimReleaseClick();
-        if (pressNow) pressNow.refused = true;
+        pressNow = null;
       }
     },
     { capture: true },

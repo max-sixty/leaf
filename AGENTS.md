@@ -127,6 +127,8 @@ with:
   (`.claude/skills/developing-leaf/references/removals.md`). A fix that keeps the
   code's existing design, or a change that leaves the core simpler, is the change's
   own to weigh.
+- **Adding parent/child or sibling page relationships** to Leaf's core runtime or
+  server.
 
 A change the list holds lands only once the maintainer has approved it, except where
 an item lets an independent review settle it. A request from the maintainer that

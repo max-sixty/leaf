@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
-import { hearKey } from "../../browser/runtime/dom/keyboard/key-events.js";
+import { handKey } from "../../browser/runtime/base/field-keys.js";
 import { Views } from "../../browser/runtime/base/views.js";
 import { getService } from "../../browser/runtime/base/document-context.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
@@ -10,7 +10,7 @@ import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { hostKeyboard } from "./keyboard-host.mjs";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import "../../packages/default/widgets/lf-tabs.js";
 
 adoptRegistry({
@@ -21,9 +21,6 @@ adoptRegistry({
   },
   "lf-tab": {},
 });
-
-// The set draws what a key or a focus says in Effect UI's flush, a microtask after it.
-const drawn = () => new Promise((resolve) => setTimeout(resolve));
 
 for (const phase of ["waiting", "offline"])
   test(`package tabs remain keyboard-operable while saved state is ${phase}`, async (t) => {
@@ -36,19 +33,19 @@ for (const phase of ["waiting", "offline"])
       '<lf-tabs id="reading-views"><lf-tab id="first" label="First">One</lf-tab><lf-tab id="second" label="Second">Two</lf-tab></lf-tabs>';
     const tree = mountTree(owner, walkSource(template.content));
     try {
-      await drawn();
+      await settled();
       const tabs = [...owner.querySelectorAll('[role="tab"]')];
       assert.equal(tabs.length, 2);
       tabs[0].focus();
       // The keys step from the tab focus is on, which it says as it arrives.
-      await drawn();
+      await settled();
       const press = new window.KeyboardEvent("keydown", {
         key: "ArrowRight",
         cancelable: true,
       });
-      assert.equal(hearKey(press), true);
+      assert.equal(handKey(press), true);
       assert.equal(press.defaultPrevented, true);
-      await drawn();
+      await settled();
       assert.equal(tabs[1].getAttribute("aria-selected"), "true");
       // The step lands the user on the tab it opened.
       assert.equal(document.activeElement, tabs[1]);
@@ -128,9 +125,9 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       assert.equal(cardC.getAttribute("hidden"), "");
 
       // A reveal of C shows C and emits it on `reveals`.
-      await drawn();
+      await settled();
       getService(Views).reveal(keeping, cardC);
-      await drawn();
+      await settled();
       assert.equal(cardC.hasAttribute("hidden"), false);
       assert.equal(cardA.getAttribute("hidden"), "");
       assert.equal(cardB.getAttribute("hidden"), "");
@@ -146,7 +143,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       revealed.length = 0;
       getService(Views).reveal(keeping, cardA);
       getService(Views).reveal(keeping, cardC);
-      await drawn();
+      await settled();
       assert.deepEqual(revealed, [cardA, cardC]);
       assert.equal(cardC.hasAttribute("hidden"), false);
       assert.equal(cardA.getAttribute("hidden"), "");
@@ -174,7 +171,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       try {
         Effect.runSync(plainViews.show(plainA));
         getService(Views).reveal(plain, plainB);
-        await drawn();
+        await settled();
         assert.equal(plainB.hasAttribute("hidden"), false);
         assert.equal(plainA.getAttribute("hidden"), "");
         assert.deepEqual(plainRevealed, [plainB]);
@@ -206,9 +203,9 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       );
       try {
         Effect.runSync(sv.show(sa));
-        await drawn();
+        await settled();
         reveal(sb, () => true);
-        await drawn();
+        await settled();
         assert.equal(sb.hasAttribute("hidden"), false);
         assert.equal(sa.getAttribute("hidden"), "");
         assert.deepEqual(shadowRevealed, [sb]);

@@ -167,7 +167,8 @@ export type StandIn = (
 ) => readonly string[] | "gone";
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
- *  obligation wording and completion checks over `(source, state)`, kept names, the
+ *  obligation wording (`answerWords(value, source, state, get)`, read through the
+ *  caller's `get`) and completion checks (`answered(state, source)`), kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
@@ -178,7 +179,12 @@ export type StandIn = (
  *  (`datumLabel`), or null; and, for a key the widget hasn't drawn, what its data
  *  holds for it (`standIn`). */
 export type WidgetMeta = Readonly<{
-  answerWords?: (value: unknown, source: unknown, state: WidgetState) => string;
+  answerWords?: (
+    value: unknown,
+    source: unknown,
+    state: WidgetState,
+    get: AtomRead,
+  ) => string;
   answered?: (state: WidgetState, source: unknown) => boolean;
   kept?: readonly string[];
   word?: (source: SourceElement) => string;

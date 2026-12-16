@@ -83,7 +83,7 @@ import {
 import { tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { warmWidgetModules } from "../widget-loader.js";
-import { readActiveDraft } from "../drafts.js";
+import { draftAtom } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
 import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
@@ -98,7 +98,6 @@ import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
 import type { createReadTracking } from "./read.js";
-import type { WireInput } from "../composition-input.js";
 import type { createThreadActions } from "./actions.js";
 import type { threadRewrites } from "./message-edit.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
@@ -476,13 +475,15 @@ export const ThreadsSay = Html.component({
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
 // what its message would say, Drawing for ink alone, read through `get`, so the words
 // follow each edit, which the list itself doesn't move for.
-export const draftWords = (draft: ListedDraft, get: AtomRead) =>
-  messageWords({
+export const draftWords = (draft: ListedDraft, get: AtomRead) => {
+  const reading = get(draftAtom(draft.context));
+  return messageWords({
     attempt: `draft:${draft.context}`,
-    text: readActiveDraft(get, draft.context)?.text ?? "",
+    text: reading && !reading.sending ? reading.text : "",
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
     drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
   });
+};
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s
 // and an inert `sourceBox` (for closed-thread element metadata). Every surface drawing
 // the message mounts its own `Seat` widgets from those shared `SourceNode`s backed by
@@ -757,7 +758,6 @@ export function messageReading(
 export type MessageCommands = {
   read: Pick<ReturnType<typeof createReadTracking>, "observeMessage">;
   reply: {
-    wireInput: WireInput;
     actions: Pick<ReturnType<typeof createThreadActions>, "edit">;
   };
   reaction: ReactionCommands;

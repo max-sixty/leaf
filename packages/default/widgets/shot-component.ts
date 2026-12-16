@@ -38,10 +38,9 @@
  *
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
- * the focus rectangle. Pixel comparison runs after presentation, one comparison at a
- * time and a frame apart, so a page of shots stays responsive. A difference reading
- * waits its turn; a mask the reader pressed for goes to the front and waits only for
- * the comparison already running.
+ * the focus rectangle. Pixel comparison runs on demand, one comparison at a time and
+ * a frame apart, so a page of shots stays responsive. Masks are computed only while
+ * Pixels shows, and change outlines only while Outline changes is on outside Pixels.
  *
  * A pair opens in the view its `view` attribute names, Slider by default, unless the
  * reader chose another in this tab, and the reader chooses from there. The maintainer
@@ -49,7 +48,7 @@
  * change best and Slider's even split shows only one version of a change that sits in
  * one half of the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
  * `RadioGroup` (`radioGroup`) owns the view chooser. Pixels needs only the two images,
- * so it shows at once, and its mask follows. Masks are computed only once Pixels shows.
+ * so it shows at once, and its mask follows.
  * The divider's exact position survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and
  * viewports, preserving the reader's inspection. A replaced pair loads as the first
@@ -60,16 +59,15 @@
  * whole until the new pair's reading and mask had loaded took a second set of queries,
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
- * The props are data: the pair's facts as its attributes state them. The view draws
- * the shot's own element (`ShotRoot`), whose Mount follows its layout, and a refusal's
- * report (`ReportRefusal`) finds it by its ref.
+ * The props are data: the pair's facts as its attributes state them. One stage Mount
+ * (`ShotSurface`) measures the allocated room and reports layout changes; refusals
+ * report through `ShowFailure`.
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
  * Print shows both complete original images. */
 import {
   AsyncResult,
-  Command,
   Component,
   Effect,
   Html,
@@ -78,7 +76,7 @@ import {
   Mount,
   Option,
   Query,
-  Renderer,
+  Queue,
   Schema,
   Slider,
   Stream,
@@ -90,14 +88,14 @@ import {
   drawRoot,
   Kept,
   ReadingRegions,
+  ShowFailure,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { afterPresentation, scopedMediaUrl } from "/runtime/widget-api.js";
+import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
-import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import {
   cancelRender,
   nextFrame,
@@ -170,31 +168,13 @@ const Room = Schema.Struct({
   labelHeight: Schema.Number,
   gap: Schema.Number,
 });
-// What the stage measures of itself: its inner width, its inner height where it holds
-// one, its block padding, the screen's height and the gap between views (shot.css,
-// which the stage inherits), and the height of a frame's label it holds.
-const StageRoom = Schema.Struct({
-  available: Schema.Number,
-  availableHeight: Schema.UndefinedOr(Schema.Number),
-  padding: Schema.Number,
-  screen: Schema.Number,
-  gap: Schema.Number,
-  label: Schema.NullOr(Schema.Number),
-});
-// What the toolbar measures of itself: its height, and the height of its caption.
-const ToolbarRoom = Schema.Struct({
-  height: Schema.Number,
-  label: Schema.NullOr(Schema.Number),
-});
 const SourceGeometry = Schema.Struct({
   sourceWidth: Schema.Number,
   sourceHeight: Schema.Number,
   focus: Schema.UndefinedOr(Rectangle),
 });
 const Message = UiSchema.TaggedEnum({
-  EvidenceRefused: { reason: Schema.String },
-  MeasuredStage: { room: StageRoom },
-  MeasuredToolbar: { room: ToolbarRoom },
+  MeasuredRoom: { room: Room },
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
@@ -226,10 +206,9 @@ function parseFocus(raw: string | null) {
 }
 
 export function readAttributes(
-  source: HTMLElement | Readonly<Record<string, string>> | undefined,
+  source: Readonly<Record<string, string>> | undefined,
 ): typeof ShotAttributes.Type {
-  const attr = (name: string): string | null =>
-    source instanceof Element ? source.getAttribute(name) : (source?.[name] ?? null);
+  const attr = (name: string): string | null => source?.[name] ?? null;
   const density = Number(attr("density"));
   return {
     alt: attr("alt") ?? "",
@@ -254,11 +233,9 @@ async function takeTurns() {
   }
   comparing = false;
 }
-function inTurn<T>(work: () => T | PromiseLike<T>, pressed = false) {
+function inTurn<T>(work: () => T | PromiseLike<T>) {
   return new Promise<T>((resolve, reject) => {
-    const turn = () => Promise.resolve().then(work).then(resolve, reject);
-    if (pressed) turns.unshift(turn);
-    else turns.push(turn);
+    turns.push(() => Promise.resolve().then(work).then(resolve, reject));
     if (!comparing) void takeTurns();
   });
 }
@@ -315,14 +292,14 @@ class LoadCapture extends Query.Service<LoadCapture>()("lf-shot/LoadCapture", {
   error: Schema.String,
   staleTime: "Infinity",
 }) {}
-/** Where a pair's pixels differ, read after presentation, one shot at a time. */
+/** Where a pair's pixels differ, read on demand when outlines are on, one shot at a time. */
 class ReadDifference extends Query.Service<ReadDifference>()("lf-shot/ReadDifference", {
   args: { sources: Sources },
   success: Reading,
   error: Schema.String,
   staleTime: "Infinity",
 }) {}
-/** A pair's changed pixels as an image, ahead of the readings still queued. */
+/** A pair's changed pixels as an image, read on demand while Pixels shows. */
 class DrawMask extends Query.Service<DrawMask>()("lf-shot/DrawMask", {
   args: { sources: Sources },
   success: Mask,
@@ -380,13 +357,11 @@ export const shotQueries = Layer.suspend(() => {
     ReadDifference.toLayer(({ sources }) =>
       Effect.tryPromise({
         try: (signal) =>
-          afterPresentation(() =>
-            inTurn(async () => {
-              superseded(signal);
-              const reading = await compareImages(...(await loadPair(sources)));
-              return { ...reading, description: describeDifference(reading) };
-            }),
-          ),
+          inTurn(async () => {
+            superseded(signal);
+            const reading = await compareImages(...(await loadPair(sources)));
+            return { ...reading, description: describeDifference(reading) };
+          }),
         catch: reasonOf,
       }),
     ),
@@ -406,30 +381,19 @@ export const shotQueries = Layer.suspend(() => {
             image.src = url;
             await image.decode();
             return { url, paper: paperOf(images[1]) };
-          }, true),
+          }),
         catch: reasonOf,
       }),
     ),
   );
 });
 
-// The shot's own element.
-const ShotRoot = Renderer.ref<HTMLElement>("shot-root");
-
-const ReportRefusal = Command.make(
-  "ReportShotRefusal",
-  { args: { reason: Schema.String } },
-  ({ reason }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const shot = Option.getOrNull(yield* refs.lookup(ShotRoot));
-      if (shot) reportFailure(shot, new Error(reason));
-      return Component.noop;
-    }),
-);
-
-const WatchLayout = Mount.make(
-  "WatchShotLayout",
+// One stage Mount measures the allocated room once a frame as the stage, toolbar or
+// window resizes (reading outside ResizeObserver delivery, since applying a fit can
+// change the observed height), and announces layout changes when the shot's source or
+// inspection mode changes.
+const ShotSurface = Mount.makeStream(
+  "WatchShotSurface",
   {
     args: {
       source: SourceGeometry,
@@ -438,145 +402,101 @@ const WatchLayout = Mount.make(
       full: Schema.Boolean,
     },
   },
-  (host: HTMLElement, _initial, changes) =>
-    Effect.gen(function* () {
-      // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
-      // crop or inspection controls can change these args.
-      yield* Stream.runForEach(Stream.drop(changes, 1), () =>
-        Effect.sync(() => layoutChanged(host)),
-      );
-      return Component.noop;
-    }),
-);
-
-// The stage and the toolbar each measure themselves once a frame as they resize, and the
-// stage as the window does too, which moves the screen's height; `update` puts the room
-// together from both (`roomOf`). Each reads after the Effect UI commit and outside
-// ResizeObserver delivery, since applying a fit can change the observed height.
-const measuredOnce = (node: HTMLElement, measure: () => void, signal: AbortSignal) => {
-  let frame = 0;
-  const later = () => {
-    if (frame) return;
-    frame = nextRender(() => {
-      frame = 0;
-      measure();
-    });
-  };
-  const size = sizeObserver(later);
-  size.observe(node);
-  window.addEventListener("resize", later, { passive: true, signal });
-  later();
-  return () => {
-    cancelRender(frame);
-    size.disconnect();
-  };
-};
-const labelOf = (label: HTMLElement | null) =>
-  label ? parseFloat(getComputedStyle(label).blockSize) : null;
-
-const ShotSurface = Mount.makeStream("WatchShotSurface", {}, (stage: HTMLElement) =>
-  listenEvents<Msg>((send, signal) => {
-    const label = stage.querySelector<HTMLElement>(".lf-shot-frame-label");
-    return measuredOnce(
-      stage,
-      () => {
-        const style = getComputedStyle(stage);
-        const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-        send(
-          Message.MeasuredStage({
-            room: {
-              available:
-                stage.clientWidth -
-                parseFloat(style.paddingLeft) -
-                parseFloat(style.paddingRight),
-              availableHeight:
-                style.getPropertyValue("--lf-holds-height").trim() === "1"
-                  ? stage.clientHeight - padding
-                  : undefined,
-              padding,
-              screen: parseFloat(style.getPropertyValue("--lf-shot-screen")),
-              gap: parseFloat(style.getPropertyValue("--lf-shot-gap")),
-              label: labelOf(label),
-            },
+  (stage: HTMLElement, _initial, changes) =>
+    Stream.callback<Msg>((queue) =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        const host = stage.parentElement;
+        const toolbar = host?.querySelector<HTMLElement>(":scope > .lf-shot-toolbar");
+        let frame = 0;
+        const measure = () => {
+          const style = getComputedStyle(stage);
+          const padding =
+            parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+          const available =
+            stage.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight);
+          if (available <= 0) return;
+          const gap = parseFloat(style.getPropertyValue("--lf-shot-gap")) || 0;
+          const label = stage.querySelector<HTMLElement>(".lf-shot-frame-label");
+          const labelHeight =
+            (label ? parseFloat(getComputedStyle(label).blockSize) : NaN) ||
+            (parseFloat(style.getPropertyValue("--lf-shot-label-height")) || 0) + gap;
+          const screen =
+            stage.ownerDocument.documentElement.clientHeight || window.innerHeight;
+          Queue.offerUnsafe(
+            queue,
+            Message.MeasuredRoom({
+              room: {
+                available,
+                availableHeight:
+                  style.getPropertyValue("--lf-holds-height").trim() === "1"
+                    ? stage.clientHeight - padding
+                    : undefined,
+                screenHeight: screen - (toolbar?.offsetHeight ?? 0) - padding,
+                labelHeight,
+                gap,
+              },
+            }),
+          );
+        };
+        const later = () => {
+          if (frame) return;
+          frame = nextRender(() => {
+            frame = 0;
+            measure();
+          });
+        };
+        const size = sizeObserver(later);
+        size.observe(stage);
+        if (toolbar) size.observe(toolbar);
+        window.addEventListener("resize", later, { passive: true, signal });
+        later();
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            cancelRender(frame);
+            size.disconnect();
           }),
         );
+        // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
+        // crop or inspection controls can change these args.
+        yield* Stream.runForEach(Stream.drop(changes, 1), () =>
+          Effect.sync(() => layoutChanged(host ?? stage)),
+        ).pipe(Effect.forkScoped);
+      }),
+    ),
+);
+// Works around Effect: `Slider` does not ignore non-primary `pointerdown` events.
+// A second finger must not start a drag or steal focus from the primary contact's
+// destination, so this capture listener stops non-primary contacts before `Slider`'s
+// control sees them. Removed once `Slider` checks `event.isPrimary` in `onDown`.
+const GuardDivider = Mount.makeStream("GuardShotDivider", {}, (node: HTMLDivElement) =>
+  listenEvents<never>((_send, signal) => {
+    node.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!event.isPrimary) event.stopPropagation();
       },
-      signal,
+      { capture: true, signal },
     );
   }),
 );
-const MeasureToolbar = Mount.makeStream(
-  "MeasureShotToolbar",
-  {},
-  (toolbar: HTMLElement) =>
-    listenEvents<Msg>((send, signal) => {
-      const caption = toolbar.querySelector<HTMLElement>(".lf-shotcap");
-      return measuredOnce(
-        toolbar,
-        () =>
-          send(
-            Message.MeasuredToolbar({
-              room: { height: toolbar.offsetHeight, label: labelOf(caption) },
-            }),
-          ),
-        signal,
-      );
-    }),
-);
-const Viewport = Html.ref("shot-viewport", "div");
-// A second finger must not start a drag or steal focus from the primary contact's
-// destination.
-const GuardDivider = Mount.make(
-  "GuardShotDivider",
-  { args: {} },
-  (node: HTMLDivElement) =>
-    Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const listeners = new AbortController();
-          const { signal } = listeners;
-          node.addEventListener(
-            "pointerdown",
-            (event) => {
-              if (!event.isPrimary) event.stopPropagation();
-            },
-            { capture: true, signal },
-          );
-          return listeners;
-        }),
-        (listeners) => Effect.sync(() => listeners.abort()),
-      );
-      return yield* Effect.never;
-    }),
-);
-const SyncPanes = Mount.make(
-  "SyncShotPanes",
-  { args: { before: Renderer.Ref, after: Renderer.Ref } },
-  (_frame: HTMLDivElement, { before, after }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const left = Option.getOrNull(yield* refs.lookup(before));
-      const right = Option.getOrNull(yield* refs.lookup(after));
-      if (!(left instanceof HTMLDivElement) || !(right instanceof HTMLDivElement))
-        return yield* Effect.die(new Error("Both shot viewports must be mounted"));
-
-      const follow = (pane: HTMLDivElement, peer: HTMLDivElement) => {
-        const { scrollLeft: left, scrollTop: top } = pane;
-        if (scrollMoves(peer, { left, top }))
-          peer.scrollTo({ left, top, behavior: "instant" });
-      };
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const listeners = new AbortController();
-          const options = { passive: true, signal: listeners.signal };
-          left.addEventListener("scroll", () => follow(left, right), options);
-          right.addEventListener("scroll", () => follow(right, left), options);
-          return listeners;
-        }),
-        (listeners) => Effect.sync(() => listeners.abort()),
-      );
-      return yield* Effect.never;
-    }),
+const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas: HTMLDivElement) =>
+  listenEvents<never>((_send, signal) => {
+    canvas.addEventListener(
+      "scroll",
+      ({ target }) => {
+        const panes = [...canvas.querySelectorAll<HTMLDivElement>(".lf-shotviewport")];
+        if (!(target instanceof HTMLDivElement) || !panes.includes(target)) return;
+        const { scrollLeft: left, scrollTop: top } = target;
+        for (const peer of panes)
+          if (peer !== target && scrollMoves(peer, { left, top }))
+            peer.scrollTo({ left, top, behavior: "instant" });
+      },
+      { capture: true, passive: true, signal },
+    );
+  }),
 );
 
 function isView(view: unknown): view is typeof View.Type {
@@ -608,15 +528,9 @@ const opening = (props: Props): Choices => ({
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
-let nextOptionsId = 0;
-
 const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
   room: Schema.NullOr(Room),
-  // What the stage and the toolbar last measured of themselves, which the room is put
-  // together from.
-  stageRoom: Schema.NullOr(StageRoom),
-  toolbarRoom: Schema.NullOr(ToolbarRoom),
   view: View,
   scale: Scale,
   full: Schema.Boolean,
@@ -624,7 +538,6 @@ const ShotModel = Schema.Struct({
   position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
-  optionsId: Schema.String,
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
@@ -643,33 +556,12 @@ export function inspectionOf(model: Model, props: Props) {
 }
 const sameRoom = Schema.toEquivalence(Room);
 
-// The room the views are fitted in, from what the stage and the toolbar measured: none
-// until both have, or while neither holds a label.
-const roomOf = (
-  stage: typeof StageRoom.Type,
-  toolbar: typeof ToolbarRoom.Type,
-): typeof Room.Type | null => {
-  const labelHeight = stage.label ?? toolbar.label;
-  return labelHeight === null
-    ? null
-    : {
-        available: stage.available,
-        availableHeight: stage.availableHeight,
-        screenHeight: stage.screen - toolbar.height - stage.padding,
-        labelHeight,
-        gap: stage.gap,
-      };
-};
-
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
 type Evidence = {
   readonly capture: Capture | null;
   readonly reading: Reading | null;
   readonly mask: Mask | null;
-  // Whether the pair has changes to outline, by its last reading, which stands while a
-  // newer one loads so a focused Outline changes stays enabled.
-  readonly outlinable: boolean;
 };
 function metadataOf(shown: Evidence, props: Props) {
   return shown.capture?.metadata ?? attributesOf(props).metadata;
@@ -697,8 +589,7 @@ const drawnPair = (capture: Result<Capture>) => {
 };
 /** What the view draws from the queries' results: the frames the capture query
  *  holds, kept while a replacement loads; the reading and the mask only once read for
- *  those frames, so none stands over another pair's; whether there are changes to
- *  outline; and the first refusal. */
+ *  those frames, so none stands over another pair's; and the first refusal. */
 export function evidenceOf(queries: {
   readonly capture: Result<Capture>;
   readonly reading: Result<Reading>;
@@ -709,19 +600,12 @@ export function evidenceOf(queries: {
     capture: valueOf(capture),
     reading: fresh(reading),
     mask: fresh(mask),
-    outlinable: Boolean(valueOf(reading)?.regions.length),
     error:
       [capture, reading, mask]
         .map((result) => Option.getOrNull(AsyncResult.error<unknown, string>(result)))
         .find((reason) => reason !== null) ?? null,
   };
 }
-const refuses = (result: Result<unknown>) =>
-  Option.match(AsyncResult.error(result), {
-    onNone: () => undefined,
-    onSome: (reason) => Message.EvidenceRefused({ reason }),
-  });
-
 // Shot owns the two frames while its view moves them between Pair and Slider.
 const ShotFrame = Html.component({
   name: "ShotFrame",
@@ -734,40 +618,13 @@ const ShotFrame = Html.component({
   view: (h) => h.slots.frame,
 });
 
-// A measure of the stage or the toolbar: the Model keeps both, and the room they make
-// replaces the one the views are fitted in where it has room and differs. A measure
-// that finds what the Model holds changes nothing.
-const sameStageRoom = Schema.toEquivalence(Schema.NullOr(StageRoom));
-const sameToolbarRoom = Schema.toEquivalence(Schema.NullOr(ToolbarRoom));
-const measured = (
-  $: Component.Update<
-    typeof ShotModel.Type,
-    typeof Message.Type,
-    never,
-    typeof ShotProps.Type
-  >,
-  stageRoom: typeof StageRoom.Type | null,
-  toolbarRoom: typeof ToolbarRoom.Type | null,
-) => {
-  if (
-    sameStageRoom(stageRoom, $.model.stageRoom) &&
-    sameToolbarRoom(toolbarRoom, $.model.toolbarRoom)
-  )
-    return $;
-  const next = $.evolve({ stageRoom, toolbarRoom });
-  const room = stageRoom && toolbarRoom && roomOf(stageRoom, toolbarRoom);
-  return !room || room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
-    ? next
-    : next.evolve({ room });
-};
-
 export const Shot = Html.component({
   name: "Shot",
   props: ShotProps,
   model: ShotModel,
   message: Message,
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
-  // Masks are computed only while Pixels shows.
+  // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
     capture: {
       query: LoadCapture,
@@ -778,18 +635,18 @@ export const Shot = Html.component({
           metadata: attributes.metadata,
         };
       },
-      onChange: refuses,
     },
     reading: {
       query: ReadDifference,
-      args: ({ queries }) => drawnPair(queries.capture),
-      onChange: refuses,
+      args: ({ model, queries }) =>
+        model.outlines && model.view !== "pixels"
+          ? drawnPair(queries.capture)
+          : undefined,
     },
     mask: {
       query: DrawMask,
       args: ({ model, queries }) =>
         model.view === "pixels" ? drawnPair(queries.capture) : undefined,
-      onChange: refuses,
     },
   },
 }).make({
@@ -799,18 +656,14 @@ export const Shot = Html.component({
     const inspection = { ...opening(props), ...kept };
     return {
       room: null,
-      stageRoom: null,
-      toolbarRoom: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
-      optionsId: `lf-shot-options-${++nextOptionsId}`,
     };
   },
   update: {
-    EvidenceRefused: ($, { reason }) => $.run(ReportRefusal.make({ reason })),
-    MeasuredStage: ($, { room }) => measured($, room, $.model.toolbarRoom),
-    MeasuredToolbar: ($, { room }) => measured($, $.model.stageRoom, room),
+    MeasuredRoom: ($, { room }) =>
+      $.model.room && sameRoom(room, $.model.room) ? $ : $.evolve({ room }),
     ViewChosen: ($, { view }) => {
       if (view === $.model.view) return $;
       const next: Model = {
@@ -876,7 +729,8 @@ export const Shot = Html.component({
     },
   },
   view: (h, model) => {
-    const optionsId = model.optionsId;
+    // The options popover, named by an id no other shot gives its own.
+    const optionsId = h.id("options");
     const { alt } = attributesOf(h.props);
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
@@ -948,10 +802,12 @@ export const Shot = Html.component({
                               .thumb({
                                 element: h.div
                                   .class("lf-shot-divider-handle")
+                                  .attr("data-lf-focus-face", "")
                                   .attr("title", "Before and after")
                                   .attrs(generated),
                                 input: h.input.class("lf-shot-divider-input").attrs({
                                   ...generated,
+                                  "data-lf-focus-face": "control",
                                   "aria-label": `Before and after — ${alt}`,
                                   "aria-valuetext": `Before ${model.position}%, after ${100 - model.position}%`,
                                 }),
@@ -966,32 +822,30 @@ export const Shot = Html.component({
                   ),
             })
           : frames;
-    const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
-      `--lf-shot-${name}`,
-      layoutPx(value),
-    ]);
+    const style = geometry
+      ? Object.fromEntries([
+          ...Object.entries(geometry.lengths).map(([name, value]) => [
+            `--lf-shot-${name}`,
+            layoutPx(value),
+          ]),
+          ...Object.entries(geometry.props).map(([name, value]) => [
+            `--lf-shot-${name}`,
+            value,
+          ]),
+        ])
+      : {};
     return drawRoot(h, (root) =>
       root
-        .ref(ShotRoot)
         .class("lf-shotview")
         .attrs({
           "data-lf-scroll-host": "capture",
           "data-lf-shot-mode": model.view,
           "data-lf-shot-scale": model.scale,
-          "data-lf-shot-outlines": String(model.outlines),
           "data-lf-shot-layout": geometry?.layout,
           "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
           "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
         })
-        .style(Object.fromEntries(lengths))
-        .onMount(
-          WatchLayout({
-            source,
-            view: model.view,
-            scale: model.scale,
-            full: model.full,
-          }),
-        )
+        .style(style)
         .children(
           toolbar(h, model, shown, optionsId, geometry, h.props),
           // The stage's own mount measures it, so it scrolls the capture's reading region
@@ -1008,7 +862,14 @@ export const Shot = Html.component({
                   "aria-label": `Screenshot comparison — ${alt}`,
                   "aria-description": shown.reading?.description,
                 })
-                .onMount(ShotSurface())
+                .onMount(
+                  ShotSurface({
+                    source,
+                    view: model.view,
+                    scale: model.scale,
+                    full: model.full,
+                  }),
+                )
                 .children(
                   // The keys name the slider's own, which the browser answers.
                   withKeys(
@@ -1017,21 +878,30 @@ export const Shot = Html.component({
                       title: "On a screenshot divider",
                       rows: model.view === "slider" ? dividerRows : [],
                     },
-                    (keys) =>
-                      keys
+                    (keys) => {
+                      const canvas = keys
                         .scope(h.div)
                         .class("lf-shotcanvas")
-                        .attrs(generated)
-                        .children(
-                          captures,
-                          model.pixelsVisited ? pixels(h, shown, alt) : undefined,
-                        ),
+                        .attrs(generated);
+                      // A pair at actual size scrolls its two viewports together.
+                      return (
+                        model.view === "pair" && model.scale === "actual"
+                          ? canvas.onMount(SyncPanes())
+                          : canvas
+                      ).children(
+                        captures,
+                        model.pixelsVisited ? pixels(h, shown, alt) : undefined,
+                      );
+                    },
                   ),
                 ),
           }),
-          error ? failureView(h, "lf-shot", error) : undefined,
+          error && ShowFailure(h, { key: "failure", props: { reason: error } }),
           // Last, so the hold coming and going leaves every other child where it stands.
-          (queries.capture.waiting || queries.mask.waiting) && Busy(h, {}),
+          (queries.capture.waiting ||
+            queries.reading.waiting ||
+            queries.mask.waiting) &&
+            Busy(h, {}),
         ),
     );
   },
@@ -1088,12 +958,7 @@ function shotFrame(
             ? Message.SliderClicked()
             : undefined,
         )
-      : // A pair at actual size scrolls its two viewports together.
-        side === "before" && model.view === "pair" && model.scale === "actual"
-        ? frame.onMount(
-            SyncPanes({ before: Viewport.at("before"), after: Viewport.at("after") }),
-          )
-        : frame
+      : frame
   ).children(
     h.div
       .class("lf-shot-frame-label")
@@ -1134,6 +999,7 @@ function shotViewport(
     .class("lf-shotimage lf-shot-open")
     .attrs({
       ...generated,
+      "data-lf-focus-face": "control",
       "data-lf-shot-open": side,
       "data-lf-media-caption": `${side}: ${alt}`,
       "aria-label": `Open ${side} image — ${alt}`,
@@ -1156,9 +1022,9 @@ function shotViewport(
   return h.div
     .pipe(asReadingRegion({ name: side }))
     .class("lf-shotviewport lf-media-frame")
-    .ref(Viewport.at(side))
     .attrs({
       ...generated,
+      "data-lf-focus-face": "",
       role: "region",
       "aria-label": `${labels[side]} — ${alt}`,
     })
@@ -1243,7 +1109,7 @@ function toolbar(
           .attrs(offer("input", "lf-shot-outline", { type: "checkbox" }))
           .attr("type", "checkbox")
           .checked(model.outlines)
-          .disabled(model.view === "pixels" || !shown.outlinable)
+          .disabled(model.view === "pixels")
           .on("change", ({ checked }) =>
             Message.OutlinesChanged({ outlines: Boolean(checked) }),
           ),
@@ -1259,39 +1125,33 @@ function toolbar(
   const end = (position: number) =>
     model.view === "slider" && model.position === position;
   const alt = attributesOf(props).alt;
-  return h.div
-    .onMount(MeasureToolbar())
-    .attrs(offer("div", "lf-shot-toolbar lf-ui"))
-    .children(
-      caption(h, "before", !stacked, alt, end(0)),
-      h.div.attrs(offer("div", "lf-shot-actions")).children(
-        radioGroup(h, {
-          className: "lf-shot-views",
-          label: "Comparison view",
-          items: View.literals,
-          optionClass: "lf-shot-view",
-          value: (view) => view,
-          checked: (view) => model.view === view,
-          onPick: (view) => Message.ViewChosen({ view }),
-          render: (button, view) => button.children(views[view]),
-        }),
-        h.div.attrs(offer("div", "lf-shot-tools")).children(
-          actionPress(
-            h,
-            "symbol",
-            "lf-shot-scale",
-            "Image options",
-            { key: "options", action: "more" },
-            (press) =>
-              press
-                .ref(Trigger)
-                .attrs({ popovertarget: optionsId, "aria-expanded": "false" }),
-          ),
-          options,
+  return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
+    caption(h, "before", !stacked, alt, end(0)),
+    h.div.attrs(offer("div", "lf-shot-actions")).children(
+      radioGroup(h, {
+        className: "lf-shot-views",
+        label: "Comparison view",
+        items: View.literals,
+        optionClass: "lf-shot-view",
+        value: (view) => view,
+        checked: (view) => model.view === view,
+        onPick: (view) => Message.ViewChosen({ view }),
+        render: (button, view) => button.children(views[view]),
+      }),
+      h.div.attrs(offer("div", "lf-shot-tools")).children(
+        actionPress(
+          h,
+          "symbol",
+          "lf-shot-scale",
+          "Image options",
+          { key: "options", action: "more" },
+          (press) => press.ref(Trigger).attr("popovertarget", optionsId),
         ),
+        options,
       ),
-      caption(h, "after", !stacked, alt, end(100)),
-    );
+    ),
+    caption(h, "after", !stacked, alt, end(100)),
+  );
 }
 
 function pixels(h: Html.H<Msg>, shown: Evidence, alt: string) {

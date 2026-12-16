@@ -15,7 +15,7 @@ import {
 
 const commands = {
   read: { observeMessage: () => () => {} },
-  reply: { wireInput: () => {}, actions: { edit: () => {} } },
+  reply: { actions: { edit: () => {} } },
   reaction: { actions: { setReaction: () => {} } },
   edit: {
     land: () => {},

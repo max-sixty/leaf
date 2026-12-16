@@ -17,6 +17,7 @@
    mechanical handoff, and a newer edit is never overwritten by it. */
 
 import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import {
@@ -30,16 +31,16 @@ import {
 import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { sizeObserver } from "../lib/frame-pass.js";
+import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
   currentWritingPlace,
+  draftAtom,
   draftsAtom,
   dropWritingPlace,
   keepWritingPlace,
-  listenToDraft,
 } from "./drafts.js";
 import type { Caret } from "../base/held-place.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
@@ -50,11 +51,6 @@ import { sameFields } from "../base/snapshot.js";
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 export type DraftField = HTMLElement & { value: string };
 
-type InputSync = {
-  load: (value: string, prepended?: string) => void;
-  closed: (get: AtomRead) => boolean;
-  composition: () => { frame: Element };
-};
 export type EditorDestination = {
   where: Element | Range;
   input: () => DraftField | null;
@@ -86,23 +82,22 @@ type DraftHost = {
 export type DraftEditor = {
   ctx: string;
   input: DraftField | null;
-  // Whether the editor outlives its box being shown, as the panel keeps the page's
-  // box while it shows another view; an ordinary editor retires as its box leaves.
-  retained: boolean;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
   closed: (get: AtomRead) => boolean;
   box: () => Element | null;
 };
 
-// Existing draft subscriptions own current editor identity and lifetime. The store
-// supplies active words and an optional submission payload, or null and no payload
-// for settlement. Editor membership is mechanical: connected root editors recover
-// by context, and retained reply mirrors land through their current thread owner.
-// Unsubscribing retires that membership alongside the listener. A subscription also
+// Existing draft subscriptions own current editor identity and lifetime. A subscription
+// follows the draft's reading (`draftAtom`): it hears active words, an optional
+// submission payload and any words put ahead of the box's own, or null and no payload
+// where the draft is settled or this document is sending it, at each change of the
+// reading, its own box's saves included. Editor membership is mechanical: connected
+// root editors recover by context, and reply mirrors land through their
+// current thread owner. Unsubscribing retires that membership alongside the listener. A subscription also
 // says whether its box takes words now (`closed`) and which box its words are written
-// in (`box`), which a wired box's wiring answers (`mirrorDraft`), so Resume writing and
-// history ask the editor they reach.
+// in (`box`), which a comment box answers as it registers (`registerDraftEditor`), so
+// Resume writing and history ask the editor they reach.
 //
 // It does not run on subscribe, which is where this parts company with controller state. The
 // draft a box opens with and the news that another tab changed one are different facts,
@@ -129,9 +124,22 @@ const takeFrom = <K>(index: Map<K, Set<DraftEditor>>, key: K, editor: DraftEdito
 // follows it asks `shownIn` again: when an editor registers or unregisters, when an
 // editor's field changes size, as it does when its box opens, closes, is hidden with
 // its view or leaves the document, and when a disclosure opens or closes, which hides
-// or shows what it holds without resizing it.
+// or shows what it holds without resizing it. Editors registering and unregistering
+// move it once, in the next frame's pass, before that frame paints: a box that moves
+// from one surface to another goes from one and stands in the next within a task, and
+// a reading between the two would say its draft was put away. Which editors a draft
+// has moves at once (`editorsChanged`), as a key reads it the moment a box opens.
 const boxesMoved = invalidation();
+const editorsChanged = invalidation();
 const fieldSizes = sizeObserver(() => invalidate(boxesMoved));
+let registering: number | null = null;
+const editorsMoved = () => {
+  invalidate(editorsChanged);
+  registering ??= nextRender(() => {
+    registering = null;
+    invalidate(boxesMoved);
+  });
+};
 document.addEventListener("toggle", () => invalidate(boxesMoved), true);
 
 function addEditor(editor: DraftEditor) {
@@ -142,7 +150,7 @@ function addEditor(editor: DraftEditor) {
     addTo(editorsByField, editor.input, editor);
     invalidateKeys([editor.input]);
   }
-  invalidate(boxesMoved);
+  editorsMoved();
 }
 
 function removeEditor(editor: DraftEditor) {
@@ -153,7 +161,7 @@ function removeEditor(editor: DraftEditor) {
     if (!editorsByField.has(editor.input)) fieldSizes.unobserve(editor.input);
     invalidateKeys([editor.input]);
   }
-  invalidate(boxesMoved);
+  editorsMoved();
 }
 
 export function firstEditorForContext(ctx: string): DraftEditor | null {
@@ -183,7 +191,7 @@ export const draftIn = (field: Element, get?: AtomRead) => {
 /** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
  *  and closing. */
 export const readEditorsForContext = (get: AtomRead, ctx: string) => {
-  get(boxesMoved);
+  get(editorsChanged);
   return [...editorsForContext(ctx)];
 };
 
@@ -254,21 +262,25 @@ const keepWritingCaret = () => {
   if (editor && editor.ctx === place?.context)
     keepWritingPlace({ ...place, selection: readCaret(editor.input) });
 };
-const recordWriting = (editor: DraftEditor, input: DraftField | null) =>
+const recordWriting = (ctx: string, input: DraftField | null) =>
   keepWritingPlace({
-    context: editor.ctx,
+    context: ctx,
     selection: readCaret(input),
     generation: randomId(),
   });
-export function rememberWriting(input: DraftField | null) {
-  const editor = editorForField(input);
-  if (editor) recordWriting(editor, input);
+/** Make the draft the field `input` writes, or the draft `ctx` where its box has yet to
+ *  stand, the place Resume writing comes back to. */
+export function rememberWriting(
+  input: DraftField | null,
+  ctx: string | null = editorForField(input)?.ctx ?? null,
+) {
+  if (ctx) recordWriting(ctx, input);
 }
 document.addEventListener("input", (event) => {
   for (const node of event.composedPath()) {
     const view = editorForField(node);
     if (view?.input) {
-      recordWriting(view, view.input);
+      recordWriting(view.ctx, view.input);
       return;
     }
   }
@@ -405,90 +417,55 @@ export function restoreDraftEditing(editing: DraftEditing, input: Element | null
   return false;
 }
 
-export function watchDraft(
+type EditorOptions = {
+  input?: DraftField | null;
+  mirrored?: boolean;
+  resume?: (() => EditorDestination | null) | null;
+  closed?: (get: AtomRead) => boolean;
+  box?: () => Element | null;
+};
+/** Stand the box `input`, or the place Resume writing can open one (`resume`), as an
+ *  editor of the draft `ctx` until the function given back is called: the editors are
+ *  what Resume writing, revision continuity, history and the drafts the user put away
+ *  read (`shownIn`, `draftIn`, `findDraftHost`). A comment field registers its own
+ *  editor as it stands (records/comment-field.js), and follows the draft's
+ *  reading in its view. */
+export function registerDraftEditor(
   ctx: string,
-  callback: (value: string | null, payload?: DraftPayload, prepended?: string) => void,
   {
     input = null,
-    retained = false,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
-  }: {
-    input?: DraftField | null;
-    retained?: boolean;
-    mirrored?: boolean;
-    resume?: (() => EditorDestination | null) | null;
-    closed?: (get: AtomRead) => boolean;
-    box?: () => Element | null;
-  } = {},
+  }: EditorOptions,
+) {
+  const editor = { ctx, input, mirrored, resume, closed, box };
+  addEditor(editor);
+  return () => removeEditor(editor);
+}
+
+export function watchDraft(
+  ctx: string,
+  callback: (value: string | null, payload?: DraftPayload, ahead?: string) => void,
+  options: EditorOptions = {},
 ) {
   // An editor is a box the draft is written in, or a place Resume writing can open one.
-  const editor = (input || resume) && {
-    ctx,
-    input,
-    retained,
-    mirrored,
-    resume,
-    closed,
-    box,
-  };
-  if (editor) addEditor(editor);
-  const stop = listenToDraft(ctx, callback);
+  const unregister =
+    options.input || options.resume ? registerDraftEditor(ctx, options) : null;
+  // A view that throws is reported, and the code that changed the draft goes on.
+  const stop = documentRuntime.registry.subscribe(draftAtom(ctx), (reading) => {
+    const shown = reading?.sending ? null : reading;
+    try {
+      callback(shown?.text ?? null, shown?.payload, shown?.ahead);
+    } catch (error) {
+      reportError(error);
+    }
+  });
   return () => {
     stop();
-    if (editor) removeEditor(editor);
+    unregister?.();
   };
-}
-// One box's view of one draft: sync.load() takes the complete durable value, splits the
-// attached-media projection that is not exposed in the field back out of it, and makes
-// the visible words, the media shelf, and the Send button agree. It leaves a value the
-// box already holds alone, because writing .value on a focused box moves the caret to
-// the end. The box grows to fit either way, sizing being the stylesheet's (wireInput).
-//
-// A retained editor remains a draft view during candidate detachment and receives
-// concurrent draft changes before rollback reconnects it. Its owner explicitly disposes
-// that lifetime on committed removal. Ordinary inputs retire on disconnection. The
-// owner receives the original notification after hydration: null can mask a provisional
-// send or report settlement, so its lifecycle reads canonical draft availability.
-// `blank` answers what the box holds with no draft: nothing for a new message, and the
-// message's own words for a rewrite of it.
-export function mirrorDraft(
-  ta: DraftField,
-  sync: InputSync,
-  ctx: string,
-  {
-    retained = false,
-    mirrored = false,
-    resume = null,
-    onChange = () => {},
-    blank = () => "",
-  }: {
-    retained?: boolean;
-    mirrored?: boolean;
-    resume?: (() => EditorDestination | null) | null;
-    onChange?: (value: string | null) => void;
-    blank?: () => string;
-  } = {},
-) {
-  const off = watchDraft(
-    ctx,
-    (value, _payload, prepended) => {
-      if (!retained && !ta.isConnected) return off();
-      sync.load(value ?? blank(), prepended);
-      onChange(value);
-    },
-    {
-      input: ta,
-      retained,
-      mirrored,
-      resume,
-      closed: sync.closed,
-      box: () => sync.composition().frame,
-    },
-  );
-  return off;
 }
 // Reply drafts are never pruned. A thread resolving is not a discard, so another
 // tab's Resolve, or this tab accepting a suggestion whose action `resolves`,

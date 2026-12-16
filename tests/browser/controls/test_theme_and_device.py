@@ -203,7 +203,9 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
       arrival.dataset.lfAgentArrival = '1';
       chrome.append(arrival);
       const cssArrival = getComputedStyle(arrival).animationDuration;
-      const cssFold = getComputedStyle(document.querySelector('lf-old')).transitionDuration;
+      // The fold may carry several properties; every one takes the theme's fold time.
+      const cssFold = [...new Set(getComputedStyle(document.querySelector('lf-old'))
+        .transitionDuration.split(', '))].join(', ');
       const animation = backgroundFlash(document.querySelector('#subject'));
       const played = animation.effect.getTiming().duration;
       animation.finish();

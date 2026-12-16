@@ -15,8 +15,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Busy } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
@@ -28,8 +27,6 @@ import {
   DiffFile,
   DiffMessage,
   FindStep,
-  FoldAll,
-  OpenFold,
   Land,
   ReturnFocus,
   expansionForLine,
@@ -127,6 +124,26 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
     { singleFile: true },
   ));
 
+test("a file in file view collapses when toggled closed", () => {
+  const single = { ...props, singleFile: true };
+  story(
+    (s) => {
+      s.send(DiffMessage.DrewFiles());
+      assert.equal(
+        keyed(Diff.view({ ...s.model }, single), "a.py", true).props.open,
+        true,
+      );
+      s.send(DiffMessage.ToggledFile({ path: "a.py", open: false }));
+      assert.equal(
+        keyed(Diff.view({ ...s.model }, single), "a.py", true).props.open,
+        false,
+      );
+      assert.deepEqual(foldsOf(s.model, single), { "a.py": false });
+    },
+    { singleFile: true },
+  );
+});
+
 /** Resolve the return of focus the story's last message asked for, after checking
  *  where it goes. @param {any} s @param {boolean} toSearch */
 const returned = (s, toSearch) =>
@@ -145,8 +162,6 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   story((s) => {
     s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
     s.send(DiffMessage.PressedFoldAll())
-      .expectExact(FoldAll.make({ paths: ["a.py"] }))
-      .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
       .expectExact(Announce.make({ words: "Collapsed all files" }))
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
@@ -263,13 +278,6 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
     },
   ));
 
-/** Let the Seat mount and Effect UI's draws and Mounts settle. */
-const settled = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await afterDraw(() => {});
-};
-
 /** @param {string} id @param {string} diffText */
 const mountDiff = (id, diffText) => {
   adoptRegistry({
@@ -309,7 +317,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
       mounted.element().querySelector(".lf-diff-search input")
     );
   try {
-    await settled();
+    await drawSettled();
     const fold = /** @type {HTMLDetailsElement} */ (
       file("a.py")?.querySelector("details")
     );
@@ -319,14 +327,14 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     assert.ok(search);
     search.value = "a.py";
     search.dispatchEvent(new Event("input"));
-    await settled();
+    await drawSettled();
     // Away past a microtask, the root closes, as a thread view that closes takes its
     // message's widgets out until it opens again.
     mounted.tree.close();
     mounted.host.remove();
-    await settled();
+    await drawSettled();
     mounted = mountDiff("kept-view", diffText);
-    await settled();
+    await drawSettled();
     assert.equal(field()?.value, "a.py");
     assert.equal(file("a.py")?.querySelector("details")?.open, true);
     assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");
@@ -510,7 +518,7 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     source: { path: "a.py", shown: { before: "v1", after: "v1" } },
     rendering: drawn([1, 2, 3], null),
     error: null,
-    openAtFirst: true,
+    open: true,
     filtered: false,
     opener: true,
     runStart: true,
@@ -649,10 +657,7 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
       assert.ok(first, "app.py is drawn as it arrives");
       // Trips in one task to lines in two of the file's gaps, then to one of them again.
       const ask = (/** @type {number} */ id, /** @type {number} */ line) =>
-        s
-          .send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }))
-          .expectHas(OpenFold.make({ path: "app.py" }))
-          .resolve(OpenFold, Component.noop);
+        s.send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }));
       ask(1, 2);
       ask(2, 30);
       const merged = drawing(s);
@@ -786,10 +791,10 @@ test("a diff rebound to the same text from another source names the new source",
   const before = parse("patch-old");
   const tree = mountTree(host, before);
   try {
-    await settled();
+    await drawSettled();
     assert.deepEqual(named(), ["patch-old"]);
     tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
-    await settled();
+    await drawSettled();
     assert.deepEqual(named(), ["patch-new"]);
   } finally {
     tree.close();
@@ -833,10 +838,12 @@ test("a file's rows name the text they show, whichever capture is current", () =
         keyed(file, "row:a:1")?.children[1].attrs["data-lf-value"],
       ];
     };
+    // A render is named by the text it draws (`fileKey`, which ends with the path), its
+    // overflow and its expansion.
     const drawing = () =>
-      s.subscriptions.filter((name) => name.startsWith("render::b.txt::"));
+      s.subscriptions.filter((name) => name.split("::")[3] === "b.txt");
     const [key] = drawing();
-    const [, , overflow, , ...expanded] = key.split("::");
+    const [, , , , overflow, ...expanded] = key.split("::");
     const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
     const rendering = {
       ...drawn([1], null),

@@ -451,10 +451,12 @@ const IdentityDetail = (h   , entry             ) =>
           h.span.class("lf-inspection-detail-label").children(entry.label),
           h.div
             .class("lf-inspection-field")
+            .attr("data-lf-focus-face", "")
             .children(
               h.pre
                 .attr("tabindex", "0")
                 .attr("aria-label", entry.label)
+                .attr("data-lf-focus-face", "control")
                 .children(entry.copies),
               copyButton(h, entry.label, entry.copies),
             ),

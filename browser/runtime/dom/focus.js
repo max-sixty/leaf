@@ -140,7 +140,11 @@ const CAUSES = new Set(["move", "step", "return", "press"]);
 export function focusDestination(
   destination                  ,
   cause                                      ,
-  { caret = null, ...unknown }                           = {},
+  {
+    caret = null,
+    visible = false,
+    ...unknown
+  }                                              = {},
 )                 {
   if (!CAUSES.has(cause)) throw new TypeError(`focusDestination: no cause ${cause}`);
   const unexpected = Object.keys(unknown);
@@ -151,7 +155,7 @@ export function focusDestination(
   const before = deepFocus();
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
-    return placeOn(element);
+    return placeOn(element, visible);
   });
   // A placement on the node already holding focus fires no `focusin`, yet it is the same
   // word as one that moves there: a closer handing the user back to an opener the
@@ -176,9 +180,9 @@ export function focusDestination(
 // later keys in both engines, so asking for it where the platform's guess is already
 // unseen would keep a key the user presses next from ringing the node, as Chromium's
 // own rule rings it.
-function placeOn(node         )                 {
+function placeOn(node         , showFocus = false)                 {
   const visible =
-    !pressLed() || typesText(node)
+    showFocus || !pressLed() || typesText(node)
       ? true
       : deepFocus()?.matches(":focus-visible")
         ? false
@@ -193,7 +197,8 @@ function placeOn(node         )                 {
   let landed                 = null;
   if (boxless(node))
     eachRenderedElement(node, (child) => {
-      if (!landed && placeable(child) && hasNativeFocus(child)) landed = placeOn(child);
+      if (!landed && placeable(child) && hasNativeFocus(child))
+        landed = placeOn(child, showFocus);
     });
   return landed;
 }

@@ -1,8 +1,9 @@
 Use `lf-playground` when the reader judges a design by operating it:
-tuning settings against a live preview, or comparing candidates through
-controls they share, such as stepping every candidate through the same
-states. A choice the reader can judge from each option's own pictures
-and words can use `lf-options` instead.
+tuning settings against a live preview, comparing candidates through
+controls they share, or stepping through states without submitting a
+choice (`explore`). A choice the reader can
+judge from each option's own pictures and words can use `lf-options`
+instead.
 
 ## What the reader is deciding
 
@@ -23,11 +24,22 @@ play several animations in sync.
 ## Arrange the comparison
 
 Give the playground room to work (`data-width="available"` or a workspace).
-The surrounding `lf-group` asks the question. Put controls beside what
-they change. Shared controls in a direct `<aside>` stay in view with the
-actions, on the right by default or above a full-width comparison with
-`controls="toolbar"`. For a full-width surface of your own, put controls,
-preview and a submit button together in the body of the playground.
+The surrounding `lf-group` asks the question. Put controls beside what they
+change. Direct stage children stay unwrapped inside `<lf-playground>`:
+
+- A direct `<aside>` puts shared submitted choices in a sticky top bar by
+  default, with any `<lf-playground-preset>` buttons above it. Add
+  `controls="rail"` for a sticky right rail (best for vertical sliders and
+  form-heavy editors); the rail moves above a preview too wide to stand beside
+  it, and a multi-element stage should sit in one wrapper element so it stays
+  in the preview column. A preview that adapts to its width with `@container`
+  gives itself a container.
+- A direct `<form method="dialog">` puts local scene or inspection switches
+  (such as state, theme, or viewport) in a neutral `Preview` bar below `Choice`
+  (or at the top in `explore` mode). Place `<aside>` before
+  `<form method="dialog">` in markup so DOM and Tab order match visual order.
+- For a full-width surface of your own, put controls, preview, and a
+  `<button type="submit">` together in the body of the playground.
 
 Let the reader compare alternatives together and inspect one closely.
 For tall candidates, let them switch between a scaled overview and
@@ -36,23 +48,33 @@ reader picks it where they see it, and show the selection on the design
 itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
+Give each `<fieldset>`, option `<label>` or candidate card, and
+`<lf-playground-preset>` its own `id` (not just the inner `<input>`) so the
+reader can comment directly on each control or option.
 Name each option in a few words, and say what it means and costs in a
-`<small>` after the name, as in `<label><input type="radio" name="width"
-value="wide"> Always wide <small>114 characters. Code: one
-rule.</small></label>`. In a `<fieldset>` of a `controls="toolbar"`
-playground's `<aside>`, the option keeps those words out of its track
-and shows them when the reader points at it or reaches it with the
-keyboard. To explain a setting, write its name in its legend as an
-`lf-gloss`: the reader points at the name to read the explanation, or
-presses it to keep it open.
+`<small>` after the name, as in `<label id="width-wide"><input type="radio"
+name="width" value="wide"> Always wide <small>114 characters. Code: one
+rule.</small></label>`. On pointer devices, an option in a `<fieldset>` inside
+`<aside>` or `<form method="dialog">` keeps those words out of its capsule and
+shows them in a tooltip on hover or keyboard focus; on touch screens and print
+they stay visible inline. To explain
+a setting, write its name in its legend as an `lf-gloss`: the reader points at
+the name to read the explanation, or presses it to keep it open.
 
 ## What reaches the agent
 
 Distinguish trying a case from choosing a setting. In a fare calculator,
 the sample journey can change without changing the rates. Put those
-local controls in a direct `<form method="dialog">`. Leaf leaves them
-out of submission and Reset. Include the journey in the submitted
-settings when the user is choosing a trip.
+local controls in a direct `<form method="dialog">`: Leaf leaves them
+out of submission and Reset while writing their values to
+`data-lf-playground-field-*`, `--lf-playground-field-*`, and descendant
+`<lf-sample>` previews. Include the journey in the submitted settings when the
+user is choosing a trip.
+
+Add `explore` on `<lf-playground>` when the reader is inspecting appearance
+across options rather than recording a choice. With `explore`, Leaf omits
+Submit, Reset, and `lf-playground-output`, posts no `tune` or `choose` events,
+and places no obligation on On Me.
 
 Name submitted fields with lowercase letters, digits and hyphens,
 starting with a letter or digit. Range and number inputs send numbers,
@@ -68,6 +90,9 @@ to the chosen settings. That keeps the design visible and gives Reset a known
 point to return to.
 
 ## Stateful previews
+
+Stage CSS can transition smoothly between field values using `var(--lf-motion-mark)`
+and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
 A preview that computes its results from the fields needs only a page script
 (`references/page-behavior.md`). The script reads each field from its

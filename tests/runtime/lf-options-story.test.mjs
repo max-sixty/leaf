@@ -6,7 +6,11 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Kept, RecordAction, TakeBack } from "/runtime/effect-widget.js";
-import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";
+import {
+  GroupPageFacts,
+  Options,
+  ReachAnother,
+} from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label @param {string} [value] */
 const optionNode = (id, label, value) => ({
@@ -46,7 +50,15 @@ const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
 /** @param {object} given @param {(s: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    story(yield* Story.make(Options, makeProps(given)));
+    const { asking = false, ...rest } = /** @type {any} */ (given);
+    const s = yield* Story.make(Options, makeProps(rest));
+    s.shared(GroupPageFacts, {
+      asking,
+      changes: 0,
+      refs: {},
+      labels: { ship: "Ship it", hold: "Hold it" },
+    });
+    story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 /** @param {string[]} value @param {string} says */
@@ -67,6 +79,14 @@ test("picking the one option in force again clears the pick", () =>
     s
       .send({ _tag: "Picked", id: "ship" })
       .expectExact(chose([], "Cleared selection"))
+      .resolve(RecordAction, Component.noop),
+  ));
+
+test("picking the shown option while a single-choice question is asked answers with it", () =>
+  tell({ asking: true, state: reading(["ship"]) }, (s) =>
+    s
+      .send({ _tag: "Picked", id: "ship" })
+      .expectExact(chose(["ship"], "Chose “Ship it”"))
       .resolve(RecordAction, Component.noop),
   ));
 

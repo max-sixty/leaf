@@ -50,17 +50,15 @@ test("the field offers a notice's press once its owner says the command runs", a
     observeFeedback: () => () => {},
     getStatus: () => ({ summaryParts: [] }),
     getTop: () => undefined,
-    getTrailLength: () => 0,
     isFolded: () => false,
     hasPointerAtom: Atom.make(false),
     hasActiveSearch: () => false,
     streamSend: none,
-    open: none,
+    showThread: none,
     openPageField: none,
     writeOnPage: none,
     whenCommitted: () => Promise.resolve(),
     focusPageField: none,
-    onReplySent: none,
   });
   // About the version the page shows, which the field says itself unless the notice
   // offers a press it can make.
@@ -68,7 +66,7 @@ test("the field offers a notice's press once its owner says the command runs", a
     about: "version",
     press: { action: "react", command: "reaction.open", stands: () => true },
   });
-  const says = Atom.make((get) => fields.fieldReading(null, null, null, get).says);
+  const says = Atom.make((get) => fields.fieldReading(null, null, get).says);
   let latest;
   const stop = documentRuntime.registry.subscribe(says, (value) => (latest = value), {
     immediate: true,
@@ -101,22 +99,20 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
     observeFeedback: () => () => {},
     getStatus: () => ({ summaryParts: [] }),
     getTop: () => undefined,
-    getTrailLength: () => 0,
     isFolded: () => false,
     hasPointerAtom: pointer.atom,
     hasActiveSearch: () => false,
     streamSend: none,
-    open: none,
+    showThread: none,
     openPageField: none,
     writeOnPage: none,
     whenCommitted: () => Promise.resolve(),
     focusPageField: none,
-    onReplySent: none,
   });
   let builds = 0;
   const reading = Atom.make((get) => {
     builds += 1;
-    return fields.fieldReading(null, null, null, get).end?.word ?? null;
+    return fields.fieldReading(null, null, get).end?.word ?? null;
   });
   const stop = documentRuntime.registry.subscribe(reading, none, { immediate: true });
   try {

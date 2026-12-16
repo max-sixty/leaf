@@ -23,6 +23,8 @@ export type MarkableElement = {
   readonly tag: string;
   readonly attrs: Readonly<Record<string, string>>;
   readonly children: readonly (MarkableElement | string)[];
+  // One of its parent's declared views (`SourceElement`'s `view`).
+  readonly view?: true | undefined;
 };
 
 type MarkSpec = {
@@ -253,7 +255,7 @@ export function computeDeclaredMarks(
           if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
             const viewLayouts: [MarkableElement, MarkableElement][] = [];
             for (const view of child.children) {
-              if (typeof view === "string") continue;
+              if (typeof view === "string" || !view.view) continue;
               for (const box of view.children) {
                 if (typeof box === "string") continue;
                 if (layoutNames(box.attrs.class).length > 0)

@@ -18,9 +18,10 @@
 
    A reader of what Leaf knows takes `get` first (inside a `Component` query or atom
    reader) and reads through it what it reads of Leaf's state and `Source`, so the widget
-   follows only what the reading read. Code that reads once, outside a reactive query (as
-   a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
-   form without `get` is the runtime's own. */
+   follows only what the reading read. Inside an Effect `Command` or `Mount`, a one-shot
+   read uses `AtomRegistry.AtomRegistry` (`registry.get`); imperative code outside Effect
+   passes `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's
+   own. */
 import {
   Cause,
   Context,
@@ -56,8 +57,6 @@ export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
-export { scrollersOf } from "./readings/scroll-containers.js";
-export { setRenderedChildren } from "./dom/dom-children.js";
 export { langForPath } from "./state/registry.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
@@ -101,7 +100,10 @@ export { onPress, onPressAway } from "./dom/press.js";
 export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
-export { wireInput } from "./annotations/composing/input.js";
+// The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
+// tells the widget the words as they change and asks it to send them, and Leaf keeps
+// the editing, the errors over the box and the keys that send it.
+export { WidgetField as CommentField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";

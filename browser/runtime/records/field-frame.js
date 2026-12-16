@@ -1,23 +1,17 @@
-/* Compiled from field-frame.ts by build/typescript.mjs; edit that file. */ /* The frame every composition box wears (input.js, `wireInput`): the attachment shelf,
-   the field's frame around the box's editor, with its Send, its microphone, the key that
-   enters its words and the cover an error about it stands on, and a second send beside
-   the frame where the box offers one. One Effect UI component draws it
-   (`CompositionFrame`), mounted into a seat the box's owner places where its editor
-   stood (readings/effect-root.ts, `mountChrome`). The owner reads what it draws from
-   the box's draft and the page, and gives it as props; the component hears the user's
-   presses and tells the owner, which decides what each does.
+/* Compiled from field-frame.ts by build/typescript.mjs; edit that file. */ /* The frame every comment box wears (comment-field.js, `CommentField`): the field's
+   frame around the box's editor, with its Send, its microphone, the key that enters its
+   words and the cover an error about it stands on, and a second send beside the frame
+   where the box offers one (`CompositionFrame`). The box reads what it draws from its
+   draft and the page, and gives it as props; the frame hears the user's presses and
+   tells the box, which decides what each does.
 
-   The editor is not drawn. It is the box's own node, a `leaf-text` holding the user's
-   words, caret and undo history, which no draw may rebuild, so the frame adopts it as
-   its first child (`Adopt`) and the frame's drawn children stand after it, as the
-   response stylesheet expects (`.lf-compose-field > leaf-text`). What the owner writes
-   on the editor, such as its placeholder and whether it takes words, it writes on its
-   own node.
-
-   A drawing's thumbnail is its own canvas too (drawing-context.js, `drawingThumbnail`),
-   which the owner makes once per drawing and the shelf adopts in the drawing's press;
-   what the press says of the page behind the ink follows the canvas's context, which
-   the owner gives as a prop.
+   The box draws its editor, a `leaf-text`, into the frame's `words` slot, first in the
+   field, and its owner's nodes beside the words, such as the comment box's ⋯, into
+   `trailing`, so the frame's own children stand after them, as the response stylesheet
+   expects (`.lf-compose-field > leaf-text`). What the draft holds beside its words, the
+   box's shelf, goes into `shelf`, which the frame stands over the field, or, for a
+   rewrite, in the field under its words, as its message draws its pictures
+   (`sentMedia`).
 
    Send takes presses only once the pointer has rested on it, where it stands over the
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
@@ -25,7 +19,6 @@
 import {
   Effect,
   Html,
-  HtmlCommand,
   Mount,
   Queue,
   Schema,
@@ -33,29 +26,21 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-import { Adopt } from "../../readings/effect-root.js";
-import { asReadingRegion } from "../../readings/reading-regions.js";
-import { actionPress } from "../../lib/controls.js";
-import { counted } from "../../lib/words.js";
-import { noop } from "../../lib/effect-helpers.js";
-import { isNode } from "../../lib/shadow-tree.js";
-import { restArming } from "../../lib/rest-arming.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
-import { PRESS } from "../../lib/keys.js";
+import { actionPress } from "../lib/controls.js";
+import { restArming } from "../lib/rest-arming.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeHere } from "../dom/keyboard/key-scopes.js";
+import { PRESS } from "../lib/keys.js";
 import {
   KeySequence,
   keySequenceModel,
   neutralSteps,
-} from "../../dom/keyboard/key-sequence.js";
-import { spell } from "../../dom/keyboard/bindings.js";
+} from "../dom/keyboard/key-sequence.js";
+import { spell } from "../dom/keyboard/bindings.js";
 
 /** What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it. */
 export const NEW_LINE = "New line";
-
-/** How far a drawing's thumbnail has got with the page behind its ink. */
-
 
 const SendProps = Schema.Struct({
   // The word Send says and the symbol it shows, as `offerAction` names them.
@@ -76,20 +61,21 @@ const SendProps = Schema.Struct({
   // Whether an input method holds unfinished words, which a press on Send finishes by
   // taking the focus.
   composing: Schema.Boolean,
+  // The editing session the box names, which Send names too, so it is found from Send
+  // even once a draw has taken it out of the box (records/editor-sessions.js,
+  // `sessionAt`).
+  session: Schema.NullOr(Schema.String),
 });
 
 
 const FrameProps = Schema.Struct({
-  // The box's own nodes the field holds, which the frame never draws: its editor, then
-  // any of its owner's beside the words.
-  nodes: Schema.Array(Schema.declare(isNode)),
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
-  // A rewrite's pictures stand in the frame under its words, as its message draws
-  // them; a new draft's in a shelf over the frame.
+  // Where the box's shelf stands: in the field under its words for a rewrite, as its
+  // message draws its pictures, else over the field.
   sentMedia: Schema.Boolean,
-  // The microphone: where a dictation stands (dictation.js), and the error it last
+  // The microphone: where a dictation stands (records/dictation.js), and the error it last
   // failed with, if any, `no-speech` where it heard nothing, which the microphone says
   // no more of than Retry; the words it says meanwhile; and whether it stands, and
   // whether a press of it would do nothing now, which its key says too.
@@ -110,18 +96,14 @@ const FrameProps = Schema.Struct({
       composing: Schema.Boolean,
     }),
   ),
-  drawing: Schema.NullOr(
-    Schema.Struct({
-      strokes: Schema.Number,
-      canvas: Schema.declare(isNode),
-      context: Schema.Literals(["pending", "ready", "unavailable"]),
-      detail: Schema.optional(Schema.String),
-    }),
-  ),
-  media: Schema.Array(Schema.String),
   // The keys of the box's words, which the editor carries the name of (`box.scope`), and
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
+  // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
+  // (`""` for comment boxes, `"over"` for floating bars, `null` when an enclosing surface
+  // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
+  // rings itself).
+  focusFace: Schema.NullOr(Schema.Literals(["", "over"])),
 });
 
 
@@ -134,9 +116,6 @@ const FrameMessage = UiSchema.TaggedEnum({
   PressedSend: {},
   PressedAlternate: {},
   PressedCover: {},
-  PressedMediaRemove: { index: Schema.Number },
-  PressedStrokeUndo: {},
-  PressedDrawingRemove: {},
   PressedDictate: {},
   PressedKey: { command: Schema.String },
   PressedLeave: {},
@@ -144,26 +123,14 @@ const FrameMessage = UiSchema.TaggedEnum({
   PointedSend: {},
   ArmedSend: {},
   LeftSend: {},
-  // The box's owner attached the picture at `index` to a sent message's pictures, in
-  // the props it gave last.
-  AttachedPicture: { index: Schema.Number },
 });
 
-/** What the box's owner tells the frame, once it has given the props that draw it. */
-export const attachedPicture = (index        ) =>
-  FrameMessage.AttachedPicture({ index });
-
-// A sent message's picture, by its place among them.
-const SentPicture = Html.ref("CompositionFrame.sentPicture", "p");
 
 
 /** What the user asked of the box, which its owner decides on. */
 const FrameEvent = UiSchema.TaggedEnum({
   RequestedSend: { alternate: Schema.Boolean },
   RequestedUncover: {},
-  RequestedRemoveMedia: { index: Schema.Number },
-  RequestedUndoStroke: {},
-  RequestedRemoveDrawing: {},
   RequestedDictate: {},
   // A key of the box's words (`keys.box`), and the frame's own: leaving the box, and
   // entering its words from the frame.
@@ -217,7 +184,7 @@ export const ArmSend = Mount.makeStream(
 );
 
 /** The submit control's state is the same in a field and in a message heading. */
-export const submitAttributes = (send           ) =>
+const submitAttributes = (send           ) =>
   ({
     "aria-label": send.label,
     "aria-disabled": send.disabled ? "true" : "false",
@@ -225,6 +192,7 @@ export const submitAttributes = (send           ) =>
     "data-lf-empty": send.empty ? "" : undefined,
     hidden: send.hidden ? "" : undefined,
     "aria-keyshortcuts": send.keys,
+    "data-lf-session": send.session ?? undefined,
   })         ;
 
 // A box's Send says the box's own send key, which the field answers, and, where Return
@@ -241,154 +209,7 @@ const sendSays = (h   , send           ) => ({
   ],
 });
 
-// A drawing's press opens it in the media viewer (records/media.js), which reads what
-// the press says of the page behind the ink.
-const drawingItem = (
-  h   ,
-  { strokes, canvas, context, detail }                                    ,
-) =>
-  h.span
-    .key("drawing")
-    .class("lf-composer-media-item lf-composer-drawing")
-    .children(
-      actionPress(
-        h,
-        "picture",
-        "lf-media-open lf-composer-media-open",
-        undefined,
-        { key: "drawing", name: "Inspect drawing", detail: [detail?.trim()] },
-        (press) =>
-          press
-            .attr("data-lf-frame", "")
-            .attr("data-lf-media-canvas", "")
-            .attr(
-              "aria-label",
-              `Inspect drawing, ${counted(strokes, "stroke")}${
-                context === "unavailable" ? "; page preview unavailable" : ""
-              }`,
-            )
-            .attr(
-              "data-lf-media-alt",
-              context === "ready" ? "Drawing over page preview" : "Drawing",
-            )
-            .attr(
-              "data-lf-media-caption",
-              context === "ready"
-                ? ""
-                : context === "pending"
-                  ? "Drawing only; page preview was not ready when opened."
-                  : "Drawing only; page preview unavailable.",
-            )
-            .onMount(Adopt({ nodes: [canvas] }))
-            .children(
-              h.span
-                .class("lf-drawing-context-status")
-                .attr("hidden", context === "unavailable" ? undefined : "")
-                .children("Page preview unavailable"),
-            ),
-      ),
-      actionPress(
-        h,
-        "mark",
-        "lf-composer-drawing-undo",
-        "Undo last stroke",
-        { key: "undo-stroke", action: "undo" },
-        (press) =>
-          press
-            .attr("data-lf-corner", "")
-            .on("mousedown", () => undefined, keepsFocus)
-            .on("click", FrameMessage.PressedStrokeUndo()),
-      ),
-      actionPress(
-        h,
-        "mark",
-        "",
-        "Remove drawing",
-        { key: "remove-drawing", action: "remove" },
-        (press) =>
-          press
-            .attr("data-lf-corner", "")
-            .on("mousedown", () => undefined, keepsFocus)
-            .on("click", FrameMessage.PressedDrawingRemove()),
-      ),
-    );
-
-// An attached image, which a press opens in the media viewer, with its removal on its
-// corner. A sent message's picture is the one its message draws (records/page-markdown.js,
-// `pageLinks`), in a paragraph of its own as the message sets it.
-const mediaItem = (
-  h   ,
-  url        ,
-  index        ,
-  total        ,
-  sent         ,
-  key        ,
-) => {
-  const numbered = total > 1;
-  const open = actionPress(
-    h,
-    "picture",
-    sent ? "lf-media-open lf-message-media" : "lf-media-open lf-composer-media-open",
-    undefined,
-    { key: `open:${key}`, name: "View image" },
-    (press) =>
-      press
-        .attr("data-lf-frame", sent ? undefined : "")
-        .attr("data-lf-media-url", url)
-        .attr(
-          "aria-label",
-          numbered ? `View image, ${index + 1} of ${total}` : "View image",
-        )
-        .children(h.img.attr("src", url).attr("alt", "")),
-  );
-  const remove = actionPress(
-    h,
-    "mark",
-    "lf-composer-media-remove",
-    numbered ? `Remove image, ${index + 1} of ${total}` : "Remove image",
-    { key: `remove:${key}`, name: "Remove image", action: "remove" },
-    (press) =>
-      press
-        .attr("data-lf-corner", "")
-        .on("click", FrameMessage.PressedMediaRemove({ index })),
-  );
-  return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
-    .key(key)
-    .class("lf-composer-media-item")
-    .children(open, remove);
-};
-
-// What the draft carries beside its words: the drawing a stroke attached, then each
-// attached image. Each shows itself rather than its transport and each comes off with
-// its own control, so nothing rides along with a comment unseen or beyond the user's
-// reach. The drawing also takes back its last stroke here: the route a pointer or a
-// finger has to that, wherever the composer stands. Each is keyed by what it shows, an
-// image by its picture and how many of the same came before it, so a picture coming or
-// going leaves the others' presses, and the focus on one, where they were.
-const shelf = (h   , { drawing, media, sentMedia }            ) => {
-  const seen = new Map                ();
-  const keyOf = (url        ) => {
-    const before = seen.get(url) ?? 0;
-    seen.set(url, before + 1);
-    return `image:${before}:${url}`;
-  };
-  const items = h.div
-    .class(sentMedia ? "lf-msg-media" : "lf-composer-media")
-    .attr("role", "group")
-    .attr("aria-label", "Attachments")
-    .attr("hidden", drawing || media.length ? undefined : "")
-    .children(
-      drawing ? drawingItem(h, drawing) : null,
-      media.map((url, index) =>
-        mediaItem(h, url, index, media.length, sentMedia, keyOf(url)),
-      ),
-    );
-  // A composer's shelf scrolls its attachments sideways (response.css); a sent
-  // message's holds them in flow.
-  return sentMedia ? items : items.pipe(asReadingRegion({ name: "" }));
-};
-
-// The frame's keys (input.js, `wireInput`). The box's words carry `keys.box`, the keys
+// The frame's keys (comment-field.js). The box's words carry `keys.box`, the keys
 // its owner reads from the box, such as Send's. The frame carries Escape's way back to
 // the thread the box belongs to, where it has one, from the words and from the frame's
 // controls alike, and, while the user stands on the frame itself rather than in its
@@ -483,16 +304,15 @@ export const CompositionFrame = Html.component({
   model: FrameModel,
   message: FrameMessage,
   events: FrameEvent,
+  // What the draft holds beside its words, the box's editor, which its owner draws, and
+  // its owner's nodes beside the words, as the comment box's ⋯ and a rewrite's foot.
+  slots: ["shelf", "words", "trailing"],
 }).make({
   init: () => ({ send: "away"          }),
   update: {
     PressedSend: ($) => $.emit(FrameEvent.RequestedSend({ alternate: false })),
     PressedAlternate: ($) => $.emit(FrameEvent.RequestedSend({ alternate: true })),
     PressedCover: ($) => $.emit(FrameEvent.RequestedUncover()),
-    PressedMediaRemove: ($, { index }) =>
-      $.emit(FrameEvent.RequestedRemoveMedia({ index })),
-    PressedStrokeUndo: ($) => $.emit(FrameEvent.RequestedUndoStroke()),
-    PressedDrawingRemove: ($) => $.emit(FrameEvent.RequestedRemoveDrawing()),
     // A press asks for a dictation only of a microphone that stands and would act.
     PressedDictate: ($) => {
       const mic = $.props.dictation;
@@ -506,17 +326,6 @@ export const CompositionFrame = Html.component({
     PointedSend: ($) => $.evolve({ send: "pointed" }),
     ArmedSend: ($) => $.evolve({ send: "armed" }),
     LeftSend: ($) => $.evolve({ send: "away" }),
-    // A sent message's pictures stand under its words, where a new one can arrive out
-    // of view: it is the attachment's result, so it comes into view. The owner decoded
-    // the picture before attaching it, so it draws at its size.
-    AttachedPicture: ($, { index }) =>
-      $.props.sentMedia
-        ? $.run(
-            HtmlCommand.scrollIntoView(SentPicture.at(String(index)), noop, {
-              block: "nearest",
-            }),
-          )
-        : $,
   },
   view: (h, model) => {
     const props = h.props;
@@ -547,16 +356,18 @@ export const CompositionFrame = Html.component({
             onEmit: { Pressed: () => FrameMessage.PressedDictate() },
           })
         : null,
-      props.sentMedia ? null : shelf(h, props),
+      props.sentMedia ? null : h.slots.shelf,
       h.div
         .class("lf-compose-field")
         .attr(KEY_SCOPE, frame.scope)
+        .attr("data-lf-focus-face", props.focusFace ?? undefined)
         .attr("data-lf-words", props.words ? "" : undefined)
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
-        .onMount(Adopt({ nodes: props.nodes }))
         .children(
-          props.sentMedia ? shelf(h, props) : null,
+          h.slots.words,
+          h.slots.trailing,
+          props.sentMedia ? h.slots.shelf : null,
           send
             ? actionPress(
                 h,
@@ -604,13 +415,24 @@ export const CompositionFrame = Html.component({
   },
 });
 
-/** Words of a box's owner's own (records/composition-input.js, `Hint`): `view` draws
- *  `data`, which is the view's to draw. */
+/** How a box's owner draws words of its own in the placeholder, as the panel's field
+ *  draws a held key's chip, from the words' data: one function for the owner's life,
+ *  which draws no handler. */
+
+/** Words of the owner's own, which the placeholder draws with `view` and compares as
+ *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
+ *  together. */
+
+/** Words a box's placeholder says: plain words, or the owner's own. */
+
+
+/** Words of a box's owner's own (`Hint`): `view` draws `data`, which is the view's to
+ *  draw. */
 export const hint =    (view             , data   )       => ({
   view: view                     ,
   data,
 });
-const HintWordsSchema = Schema.declare           (
+export const HintWordsSchema = Schema.declare           (
   (value)                     =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );
@@ -631,7 +453,7 @@ const HintProps = Schema.Struct({
 });
 
 
-/** The box's placeholder as it says more than its plain words (input.js, `paint`),
+/** The box's placeholder as it says more than its plain words (comment-field.js),
  *  slotted into the editor's placeholder (text-field.js), which hides it from assistive
  *  technology, as the field reads its words as its `aria-placeholder`. While the
  *  placeholder says only its plain words, the span stands out of the slot, so the field

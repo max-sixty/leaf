@@ -26,18 +26,6 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 
-// Every card draws its reply box; this stands in for the box's input wiring, which
-// composing-input.test.mjs covers.
-const wireInput = () =>
-  Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    closed: () => false,
-    cancelDictation() {},
-    writingAtom: Atom.make(false),
-  });
-
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.
 const threadsAbout = (section, messages, { resolved = false } = {}) =>
@@ -85,7 +73,7 @@ const surfaceCommands = (composition = {}) => ({
     observeFeedback: () => () => {},
     observeSummary: () => () => {},
   },
-  reply: { wireInput },
+  reply: {},
   reaction: {},
   placedAt: () => null,
   invalidate() {},

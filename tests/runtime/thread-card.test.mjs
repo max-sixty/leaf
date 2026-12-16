@@ -8,22 +8,11 @@ import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
 
 // A task later, the draws queued now have committed.
 const drawn = () => new Promise((committed) => setTimeout(committed));
-
-// Every card draws its reply box; this stands in for the box's input wiring, which
-// composing-input.test.mjs covers.
-const wireInput = () =>
-  Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    closed: () => false,
-    cancelDictation() {},
-    writingAtom: Atom.make(false),
-  });
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {
@@ -34,7 +23,7 @@ const cardCommands = {
     firstUnread: () => Promise.resolve(),
     afterPass() {},
   },
-  reply: { wireInput, actions: {} },
+  reply: { actions: {} },
   reaction: { actions: {} },
   settlement: {},
 };
@@ -231,33 +220,8 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
   }
 });
 
-test("a primary reply forwards the field's live hint and accessible name callbacks", async () => {
-  const { createReplyView } = await import("/runtime/records/thread/replies.js");
-  const hintParts = () => ["Waiting on the agent"];
-  const hintLead = () => ["Reply"];
-  const accessibleName = () => "Reply to this thread";
-  let inputOptions;
-  const view = createReplyView(
-    "hint-forwarding",
-    {
-      wireInput: (_input, options) => {
-        inputOptions = options;
-        return wireInput();
-      },
-    },
-    { hintParts, hintLead, accessibleName },
-  );
-  try {
-    assert.deepEqual(inputOptions.hintParts(), hintParts());
-    assert.deepEqual(inputOptions.hintLead(), hintLead());
-    assert.equal(inputOptions.accessibleName(), accessibleName());
-  } finally {
-    view.dispose();
-  }
-});
-
 const previewCommands = {
-  reply: { wireInput, actions: {} },
+  reply: { actions: {} },
   read: {
     observeMessage: () => () => {},
     observeFeedback: () => () => {},
@@ -271,6 +235,27 @@ const previewCommands = {
   showTodo() {},
 };
 
+// The opening a card records and the reading that puts its thread in the card, as the
+// thread's destinations do where a card can stand (records/thread/destination.js).
+const cardOpening = async () => {
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const opened = createStateAtom(null);
+  return {
+    drawn: (get) => {
+      const key = get(opened.atom);
+      return key && { key, id: key, at: "card", placed: false };
+    },
+    opening: {
+      record: (key) => opened.set(key),
+      advance: (from, to) => {
+        if (opened.peek() === from) opened.set(to);
+      },
+      release: (key) => {
+        if (opened.peek() === key) opened.set(null);
+      },
+    },
+  };
+};
 const previewThread = (id, attempt = id) => ({
   id,
   key: attempt,
@@ -284,6 +269,49 @@ const previewThread = (id, attempt = id) => ({
   summaries: [],
   unread: [],
   workflows: [],
+});
+
+// A rewrite emptied of words deletes its message (message-edit.js), so its Save turns to
+// Delete and stays live, among the message's head controls after Discard, rather than
+// Save drawn live and doing nothing.
+test("a rewrite's Save shares the message's head with Discard, and turns to Delete once emptied", async () => {
+  const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+  const { type } = await import("./comment-fields.mjs");
+  pagePart("card-rewrite");
+  const [thread] = serveThreads("card-rewrite", [
+    { messages: [opening("rewritten", "card-rewrite", "Original words")] },
+  ]);
+  const card = mountCard(thread.key, cardCommands);
+  try {
+    await turns();
+    void openMessageEditIn(card.host, "rewritten");
+    await turns();
+    const actions = card.host.querySelector(".lf-msg-edit-actions");
+    const editor = card.host.querySelector(".lf-msg-editor leaf-text");
+    assert.ok(actions && editor);
+    const save = () => actions.querySelector(".lf-msg-edit-save");
+    const symbol = () =>
+      save()?.querySelector(":scope > svg[data-lf-icon]")?.dataset.lfIcon;
+    assert.equal(
+      actions.firstElementChild,
+      actions.querySelector(".lf-msg-edit-cancel"),
+    );
+    assert.equal(save()?.getAttribute("aria-label"), "Save");
+    assert.equal(symbol(), "save");
+    type(editor, "");
+    await turns();
+    assert.equal(save()?.getAttribute("aria-label"), "Delete");
+    assert.equal(symbol(), "delete");
+    assert.equal(save()?.getAttribute("aria-disabled"), "false");
+    assert.equal(
+      actions.firstElementChild,
+      actions.querySelector(".lf-msg-edit-cancel"),
+    );
+    assert.equal(card.host.querySelector(".lf-msg-editor leaf-text"), editor);
+  } finally {
+    card.end();
+    document.body.replaceChildren();
+  }
 });
 
 test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
@@ -305,12 +333,11 @@ test("a thread preview mounts with no thread's commands before any conversation 
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   assert.equal(preview.element, null);
   assert.equal(preview.isOpen(), false);
   assert.equal(preview.selection(readAtom), null);
-  assert.equal(Atom.isWritable(preview.shownThreadAtom), false);
-  assert.equal(documentRuntime.registry.get(preview.shownThreadAtom), null);
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
   t.after(() => {
@@ -329,7 +356,7 @@ test("a thread preview mounts with no thread's commands before any conversation 
   );
 });
 
-test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
+test("the card's selection tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
   const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
@@ -350,13 +377,15 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
   const seen = [];
-  const stop = documentRuntime.registry.subscribe(preview.shownThreadAtom, (id) => {
-    seen.push(id);
-  });
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => preview.selection(get)?.threadId ?? null),
+    (id) => seen.push(id),
+  );
   t.after(() => {
     stop();
     preview.close();
@@ -386,8 +415,8 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
   const entryBCanonical = makeEntry("e2", [itemBCanonical]);
 
   inventoryAtom.set([entryA, entryB]);
-  preview.show({ entry: entryA, choice: entryA.choices[0] });
-  preview.show({ entry: entryB, choice: entryB.choices[0] });
+  preview.show({ entry: entryA, choice: entryA.choices[0], reader: "card" });
+  preview.show({ entry: entryB, choice: entryB.choices[0], reader: "card" });
   inventoryAtom.set([entryA, entryBCanonical]);
   preview.close();
 
@@ -508,6 +537,7 @@ test("what the card shows follows it as it opens, hangs from another control and
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
@@ -526,7 +556,7 @@ test("what the card shows follows it as it opens, hangs from another control and
     first.remove();
     second.remove();
   });
-  preview.show({ entry, choice: entry.choices[0] });
+  preview.show({ entry, choice: entry.choices[0], reader: "card" });
   controlAtom.set(second);
   preview.close();
   assert.deepEqual(controls, [null, first, second, null]);
@@ -568,6 +598,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
@@ -588,7 +619,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
     control.remove();
   });
   focusDestination(control, "move");
-  preview.show({ entry, choice: entry.choices[0] });
+  preview.show({ entry, choice: entry.choices[0], reader: "card" });
   await drawn();
   assert.equal(offered.at(-1), true);
   preview.close();
@@ -632,6 +663,7 @@ test("a card opened again as the last one fades offers the step into it once sho
     openPageThread() {},
     openInPanel() {},
     onClose() {},
+    ...(await cardOpening()),
   });
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
@@ -659,7 +691,7 @@ test("a card opened again as the last one fades offers the step into it once sho
     control.remove();
   });
   focusDestination(control, "move");
-  preview.show({ entry, choice: entry.choices[0] });
+  preview.show({ entry, choice: entry.choices[0], reader: "card" });
   await drawn();
   preview.element.getAnimations = () => [fade];
   preview.close();
@@ -673,6 +705,7 @@ test("a card opened again as the last one fades offers the step into it once sho
   preview.show({
     entry,
     choice: entry.choices[0],
+    reader: "card",
     prepare: () => {
       controlAtom.set(next);
       return next;
@@ -684,58 +717,36 @@ test("a card opened again as the last one fades offers the step into it once sho
   assert.equal(offered.at(-1), true);
 });
 
-test("pressing a slotted notice press or row chrome leaves the reply session closed while beginReplyAt holds dictation across remounts", async (t) => {
-  const {
-    beginReplyAt,
-    createReplyView,
-    dismissReply,
-    holdReplyCompositions,
-    replyIsEditing,
-  } = await import("/runtime/records/thread/replies.js");
+test("pressing a slotted notice press or row chrome begins no reply, and a press on its editor or beginReplyAt does", async (t) => {
+  const { beginReplyAt, dismissReply, replyIsEditing } =
+    await import("/runtime/records/thread/replies.js");
+  const { ReplyBox } = await import("/runtime/records/thread/reply-box.js");
 
-  let finalized = 0;
-  const sharedDictation = Atom.make((get) => {
-    get.addFinalizer(() => {
-      finalized += 1;
-    });
-    return { active: true };
-  });
-  const writingAtom = Atom.make((get) => get(sharedDictation).active);
-
-  const mountReply = (key) => {
-    let restPress;
-    const view = createReplyView(key, {
-      wireInput: (input) => {
-        restPress = document.createElement("span");
-        restPress.setAttribute("slot", "end");
-        input.append(restPress);
-        return Object.assign(() => {}, {
-          value: () => "",
-          button: () => null,
-          load() {},
-          closed: () => false,
-          cancelDictation() {},
-          writingAtom,
-        });
-      },
-    });
-    document.body.append(view.node);
-    const unmountDictation = documentRuntime.registry.mount(sharedDictation);
+  // A thread's reply box, as a surface draws it, with a press at its field's end, as
+  // the field slots one there (Show on page, Reopen, Undo).
+  const mountReply = async (key) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const view = mountChrome(ReplyBox, host, Atom.make({ thread: key, hint: "Reply" }));
+    await view.committed();
+    const input = host.querySelector("leaf-text");
+    const restPress = document.createElement("span");
+    restPress.setAttribute("slot", "end");
+    input.append(restPress);
     return {
-      view,
+      row: host.querySelector(".lf-thread-reply"),
+      input,
       restPress,
       teardown: () => {
-        view.dispose();
-        view.node.remove();
-        unmountDictation();
+        view.close();
+        host.remove();
       },
     };
   };
 
-  // Pressing a slotted field-end control (Show on page, Reopen, Undo) or the outer row
-  // must not begin a reply session.
+  // Pressing a slotted field-end control or the outer row must not begin a reply.
   const key = "reply-dictation-begin";
-  const first = mountReply(key);
+  const first = await mountReply(key);
   t.after(() => {
     dismissReply(key);
     first.teardown();
@@ -743,40 +754,23 @@ test("pressing a slotted notice press or row chrome leaves the reply session clo
   first.restPress.dispatchEvent(
     new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
   );
-  first.view.node.dispatchEvent(
+  first.row.dispatchEvent(
     new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
   );
   assert.equal(replyIsEditing(readAtom, key), false);
 
-  // Starting dictation calls beginReplyAt(field) before any words arrive, opening the
-  // session so holdReplyCompositions keeps writingAtom mounted across a macrotask handoff.
-  beginReplyAt(first.view.input);
+  // A command taking the user into the box, as Dictate's, begins it.
+  beginReplyAt(first.input);
   assert.equal(replyIsEditing(readAtom, key), true);
 
-  const hold = holdReplyCompositions([{ id: key, msgs: [] }], async () => null);
-  t.after(() => hold.clearHold());
-  first.teardown();
-  await drawn();
-  assert.equal(finalized, 0);
-
-  const second = mountReply(key);
-  t.after(() => second.teardown());
-  hold.clearHold();
-  await drawn();
-  assert.equal(finalized, 0);
-
-  second.teardown();
-  await drawn();
-  assert.equal(finalized, 1);
-
-  // Pressing the editor itself begins a session.
+  // Pressing the editor itself begins one.
   const editorKey = "reply-editor-press";
-  const third = mountReply(editorKey);
+  const third = await mountReply(editorKey);
   t.after(() => {
     dismissReply(editorKey);
     third.teardown();
   });
-  third.view.input.dispatchEvent(
+  third.input.dispatchEvent(
     new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
   );
   assert.equal(replyIsEditing(readAtom, editorKey), true);
@@ -787,7 +781,7 @@ test("the page presents a thread message once its code is dressed, and again aft
   document.body.append(host);
   const commands = {
     read: { observeMessage: () => () => {} },
-    reply: { wireInput },
+    reply: {},
     reaction: { actions: { setReaction: () => {} } },
     edit: {
       land: () => {},

@@ -11,7 +11,7 @@
     "prefixes": ["/runtime/lib/"]
   },
   "$public-styling": {
-    "description": "The `--lf-*` custom properties and non-idiom `lf-*` classes that bundled packages and pages may rely on, alongside the idiom classes `browser/registry.json` declares. `tests/model/test_theme_tokens.py` holds bundled packages, taught examples, and shipped references to this list.",
+    "description": "The `--lf-*` custom properties and non-idiom `lf-*` classes that bundled packages and pages may rely on, alongside the idiom classes `browser/registry.json` declares and the `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`). `tests/model/test_theme_tokens.py` holds bundled packages, taught examples, and shipped references to this list.",
     "properties": [
       "--lf-accent",
       "--lf-accent-tint",
@@ -21,7 +21,6 @@
       "--lf-axis-at",
       "--lf-axis-edge",
       "--lf-axis-x",
-      "--lf-band-ink",
       "--lf-block-control-inset",
       "--lf-block-frame",
       "--lf-border",
@@ -55,8 +54,6 @@
       "--lf-entry-floor",
       "--lf-field",
       "--lf-field-end-room",
-      "--lf-focus-box",
-      "--lf-focus-region-gap",
       "--lf-focus-region-room",
       "--lf-focus-ring",
       "--lf-focus-ring-gap",
@@ -133,6 +130,7 @@
       "--lf-sp-3",
       "--lf-sp-4",
       "--lf-sp-5",
+      "--lf-start-room",
       "--lf-syn-comment",
       "--lf-syn-keyword",
       "--lf-syn-name",
@@ -175,8 +173,6 @@
       "lf-preview",
       "lf-resolved-summary",
       "lf-resolved-threads",
-      "lf-ring-frame",
-      "lf-ring-overlay",
       "lf-row-end",
       "lf-row-lead",
       "lf-row-main",

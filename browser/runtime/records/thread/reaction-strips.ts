@@ -111,8 +111,8 @@ const Departs = Mount.makeStream(
 
 /** The keys of the open list `palette`, which stands over whatever the user is in and
  *  keeps every key but `?` from the scopes around them: a digit presses its reaction,
- *  an arrow or Tab steps to the next, Escape closes the list, and any other printed key
- *  puts it away. */
+ *  an arrow or Tab steps to the next, Escape closes the list, and any other key puts it
+ *  away. */
 export const reactionKeys = (palette: string, choices: number): KeyScope => {
   const count = Math.min(choices, 9);
   const rows: KeyRow[] = [
@@ -132,14 +132,13 @@ export const reactionKeys = (palette: string, choices: number): KeyScope => {
       repeat: true,
       does: "runs",
     },
-    { command: "reaction.cancel", keys: ["Escape"], title: "cancel", does: "runs" },
+    // A key no row binds puts the list away too, and a printed one runs nothing else.
     {
-      command: "reaction.dismiss",
-      title: "put the reactions away",
-      keys: [],
+      command: "reaction.cancel",
+      keys: ["Escape"],
+      title: "cancel",
       does: "runs",
       misses: true,
-      listed: "never",
     },
   ];
   return {

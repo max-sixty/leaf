@@ -29,10 +29,9 @@
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
  * owner, the widget whose choice it shows, to pick that column's value with the invoker
- * command `--choose`: the board draws a hidden `commandfor` button for each column that
- * takes such a card, whose words name the move, so Undo names it, and the drop presses
- * it. A phone's button moves a card in one press with nothing in hand, so every such
- * card keeps its buttons drawn. A column without a `value` asks for the empty pick. A
+ * command `--choose`, whose words name the move so Undo names it (`ChooseShown`). A
+ * phone's button moves a card in one press with nothing in hand, so every such card
+ * keeps its buttons drawn. A column without a `value` asks for the empty pick. A
  * column with one takes the card only where one option carries that value. A card no
  * other column takes has its grip disabled. The arrows only change a shown card's
  * column.
@@ -61,7 +60,17 @@
  * - One Mount on `<lf-board>`, `MoveCards`, glides each card from where the board drew
  *   it to where it draws it now, from where it is painted when a move supersedes one
  *   still under way, and brings a moved card the user is on into view where it lands,
- *   unless a pointer drags it. */
+ *   unless a pointer drags it.
+ *
+ * Rejected simpler alternatives (maintainer decision):
+ * - Native HTML5 `draggable` / `dropTarget` was rejected: iOS Safari does not fire HTML5
+ *   drag events (breaking touch drag), desktop drags draw a translucent OS ghost with
+ *   `dragenter`/`dragleave` flicker, and within-column reordering still requires
+ *   midpoint hit-testing on `dragover`. Revisit if platform drag-and-drop gains mobile
+ *   touch support and custom live slot previews without a translucent OS ghost.
+ * - Dropping `MoveCards` FLIP (~150 LOC) was rejected: the glide animates both pointer
+ *   drops and keyboard `Space` + Arrow moves. Revisit if CSS view-transitions or native
+ *   layout animations cover multi-card reorders cleanly across engines. */
 import {
   Command,
   Component,
@@ -70,6 +79,7 @@ import {
   HtmlSubscription,
   Mount,
   Option,
+  Queue,
   Renderer,
   Schema,
   Stream,
@@ -94,20 +104,20 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-import { listenEvents, Press } from "/runtime/lib/effect-helpers.js";
+import { offerAttributes } from "/runtime/lib/controls.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
+import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
   BOARD_CARD_TAGS,
   BoardCardShare,
   CardChoiceReport,
   CardFace,
-  Choice,
   Point,
 } from "./lf-card.js";
 
@@ -190,6 +200,8 @@ const BoardModel = Schema.Struct({
   ),
   // Latest `choice` value reported by each `<lf-card>` carrying `shows`.
   choices: Schema.Record(Schema.String, Schema.NullOr(Choice)),
+  // The board's writing direction, read once on `<lf-board>` and passed to its cards.
+  rtl: Schema.Boolean,
 });
 type Model = typeof BoardModel.Type;
 
@@ -209,6 +221,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
   CompletedRecordAction: {},
   // A `<lf-card>` reported its current bound `choice` through `BoardCardShare`.
   CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
+  // The board's writing direction, read on mount when right-to-left.
+  MeasuredDirection: { rtl: Schema.Boolean },
 });
 type Message = typeof BoardMessage.Type;
 
@@ -218,11 +232,39 @@ type Message = typeof BoardMessage.Type;
 const TOLERANCE = 4;
 const REST = 120;
 
-// The board's own `<lf-board>`, where `Follow` reads the slot under the pointer.
+// The board's own `<lf-board>`, where `Follow` reads the slot under the pointer and
+// `ChooseShown` resolves the target widget in the board's tree scope.
 const BoardRoot = Renderer.ref<HTMLElement>("Board.root");
-// The hidden button that asks a card's owner to pick a column's value (`asks`).
-const Ask = Html.ref("Board.ask", "button");
-const askKey = (card: string, column: string) => `${card}:${column}`;
+
+/** Asks the widget a shown card points at (`shows`) to pick `value` through the
+ *  `choice` contract's `--choose` invoker command, named by `words` so Undo names
+ *  the move. */
+export const ChooseShown = Command.make(
+  "BoardChooseShown",
+  { args: { shows: Schema.String, value: Schema.String, words: Schema.String } },
+  ({ shows, value, words }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
+      const root = host?.getRootNode();
+      const target =
+        root instanceof Document || root instanceof ShadowRoot
+          ? root.getElementById(shows)
+          : null;
+      if (target) {
+        target.dispatchEvent(
+          new CommandEvent("command", {
+            command: "--choose",
+            source: Object.assign(document.createElement("button"), {
+              value,
+              textContent: words,
+            }),
+          }),
+        );
+      }
+      return Component.noop;
+    }),
+);
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it
 // scrolls in a frame at the very edge, in px.
@@ -597,8 +639,8 @@ type Step = Component.Update<Model, Message, never, Props>;
 // One completed move, by any route: the card's rank among the destination's other
 // cards as the user saw them (`seen`), sent once, so the move stays put whichever other
 // moves stand, those another tab made during the gesture included. A card showing a
-// choice asks its owner instead, by pressing the button the board drew for that
-// column, and a move within its column asks for nothing.
+// choice asks its owner instead (`ChooseShown`), and a move within its column asks for
+// nothing.
 function send(
   $: Step,
   columns: readonly ParsedColumn[],
@@ -612,10 +654,19 @@ function send(
   const props = $.props;
   if (props.state === undefined) return $.evolve(next);
   const shown = cardOf(cards, card);
-  if (shown?.shows)
-    return to.column === from
-      ? $.evolve(next)
-      : $.evolve(next).run(Press.make({ ref: Ask.at(askKey(card, to.column)) }));
+  if (shown?.shows) {
+    if (to.column === from) return $.evolve(next);
+    const column = columns.find((c) => c.id === to.column);
+    return column
+      ? $.evolve(next).run(
+          ChooseShown.make({
+            shows: shown.shows,
+            value: column.value,
+            words: `Moved “${shown.title}” to ${column.label}`,
+          }),
+        )
+      : $.evolve(next);
+  }
   const move = {
     unit: card,
     value: to.column,
@@ -724,6 +775,7 @@ function buildFaces(
       held: drag?.card === card.id,
       pressing: pressed === card.id,
       shows: Boolean(card.shows),
+      rtl: model.rtl,
       open: {
         grab: canMove && !holding,
         held: isLifted,
@@ -779,6 +831,7 @@ export const Board = Html.component({
     press: null,
     landed: null,
     choices: {},
+    rtl: false,
   }),
   // While the user holds a card, their hand on the board; while a keyboard grab holds
   // one, focus leaving its grip; while a pointer drags one, scrolls under it, and frames
@@ -993,6 +1046,8 @@ export const Board = Html.component({
       if (JSON.stringify(prior) === JSON.stringify(choice ?? null)) return $.model;
       return $.evolve({ choices: { ...$.model.choices, [card]: choice } });
     },
+    MeasuredDirection: ($, { rtl }) =>
+      $.model.rtl === rtl ? $.model : $.evolve({ rtl }),
   },
   view: (h, model) => {
     const props = h.props;
@@ -1032,28 +1087,6 @@ export const Board = Html.component({
       });
     });
 
-    // For each card showing another widget's choice, the request each column that takes
-    // it makes of that widget, as the page's own `commandfor` button would.
-    const asks =
-      exhibit || props.state === undefined
-        ? []
-        : cards.flatMap((card) =>
-            card.shows
-              ? columns
-                  .filter((column) => takesCard(card, column))
-                  .map((column) =>
-                    h.button
-                      .attrs(pressAttributes("word"))
-                      .key(askKey(card.id, column.id))
-                      .ref(Ask.at(askKey(card.id, column.id)))
-                      .attr("commandfor", card.shows!)
-                      .attr("command", "--choose")
-                      .attr("value", column.value)
-                      .children(`Moved “${card.title}” to ${column.label}`),
-                  )
-              : [],
-          );
-
     // The board's columns scroll sideways in its own `<lf-board>`, from a part's layer
     // beside the board's own mount.
     return ReadingRegions(h, {
@@ -1083,13 +1116,6 @@ export const Board = Html.component({
                       "--lf-drag-width": `${pointer.hand.width}px`,
                     })
                     .children(titleOf(cards, pointer.card))
-                : null,
-              asks.length
-                ? h.div
-                    .key("asks")
-                    .attr("hidden", "")
-                    .attr("data-lf-gen", "1")
-                    .children(asks)
                 : null,
             ),
         ),
@@ -1210,38 +1236,43 @@ function glided(
  *  the board's size, such as one whose words reflow in a column that keeps its width.
  *  Its next move then glides from where it stood, a short slide the user takes in at a
  *  glance, so it stays as it is. */
-const MoveCards = Mount.make(
+const MoveCards = Mount.makeStream(
   "BoardMoveCards",
   { args: { placement: Schema.NullOr(Placement), follow: Schema.Boolean } },
   (host: HTMLElement, _args, changes) =>
-    Stream.merge(
-      changes,
-      listenEvents<undefined>((send) => {
-        const observer = sizeObserver(() => send(undefined));
-        observer.observe(host);
-        return () => observer.disconnect();
+    Stream.callback<Message>((queue) =>
+      Effect.gen(function* () {
+        if (host.matches(":dir(rtl)"))
+          Queue.offerUnsafe(queue, BoardMessage.MeasuredDirection({ rtl: true }));
+        yield* Stream.merge(
+          changes,
+          listenEvents<undefined>((send) => {
+            const observer = sizeObserver(() => send(undefined));
+            observer.observe(host);
+            return () => observer.disconnect();
+          }),
+        ).pipe(
+          Stream.runFold(
+            () => ({ placement: null as Placement | null, boxes: {} as Boxes }),
+            (state, change) =>
+              change?.placement && state.placement
+                ? {
+                    placement: change.placement,
+                    boxes: glided(
+                      host,
+                      state.boxes,
+                      state.placement,
+                      change.placement,
+                      change.follow,
+                    ),
+                  }
+                : {
+                    placement: change?.placement ?? state.placement,
+                    boxes: measured(host, state.boxes),
+                  },
+          ),
+        );
       }),
-    ).pipe(
-      Stream.runFold(
-        () => ({ placement: null as Placement | null, boxes: {} as Boxes }),
-        (state, change) =>
-          change?.placement && state.placement
-            ? {
-                placement: change.placement,
-                boxes: glided(
-                  host,
-                  state.boxes,
-                  state.placement,
-                  change.placement,
-                  change.follow,
-                ),
-              }
-            : {
-                placement: change?.placement ?? state.placement,
-                boxes: measured(host, state.boxes),
-              },
-      ),
-      Effect.as(Component.noop),
     ),
 );
 

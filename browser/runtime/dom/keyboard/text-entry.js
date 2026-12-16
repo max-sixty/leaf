@@ -12,7 +12,7 @@ import { PRESS } from "../../lib/keys.js";
 // also covers an editable combobox's text box). An item keeps no other key as typing,
 // so a list declares in its own scope the arrows pressed on its items, and Enter on one
 // that has no activation of its own (`nativeActivationKeys`). Leaf reads a key after the
-// page's elements have heard it (panel/page-keys/controller.js), so a widget that
+// page's elements have heard it (dom/keyboard/keyboard.js, `KeyListener`), so a widget that
 // prevents each letter it handles keeps it without a claim. A typeahead widget needs
 // one all the same, since it prevents only a letter some name starts with, as Web
 // Awesome's dropdown does, or none, and Leaf would otherwise offer page letters the

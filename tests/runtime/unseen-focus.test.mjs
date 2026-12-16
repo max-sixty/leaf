@@ -2,17 +2,12 @@
    acts from the page; typing and Escape keep the control (panel/page-keys/controller.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mountKeyboard } from "../../browser/runtime/panel/page-keys/controller.js";
+import { mountCapturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
 
-mountKeyboard({
-  goToSequenceActive: () => false,
-  setGoToSequence: () => {},
-  reactArmed: () => false,
-  setReact: () => {},
-});
+mountCapturedKeys();
 // Whether the key's default survived, as `dispatchEvent` reports it, once what the
 // press asked for has run.
 /** @param {Element} target @param {string} key */
@@ -86,22 +81,21 @@ test("a key at a control the user scrolled away from lets go of it first", async
     assert.equal(focused(readAtom), widget);
     // The key that lets go reaches no listener past the document's capture, and Leaf's
     // own command for it runs. In sight, `2` and Escape reached the widget's own
-    // listener and then Leaf's command for them, which the page's listener on the
-    // document comes after. Only a key the browser dispatches is heard with the reading
+    // listener, then Leaf's command for them, then the page's listener on the document
+    // added after Leaf's. Only a key the browser dispatches is heard with the reading
     // of where the let-go left the user, so a browser test presses the widget's digit
     // there (test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads).
     await press(widget, "Enter");
     assert.notEqual(focused(readAtom), widget, "a key acted at a control out of sight");
-    assert.deepEqual(heard, ["widget 2", "widget Escape"]);
+    assert.deepEqual(heard, ["widget 2", "page 2", "widget Escape", "page Escape"]);
     // Back in view, the control is no longer where the user is.
     standAt(widget, 0);
     await press(document.body, "2");
     // Focused there again, the same key reaches the widget's listener before Leaf's
-    // command, and a key Leaf has no command for goes on to the page's.
+    // command and the page's.
     await focus(widget);
     await press(widget, "Enter");
-    await press(widget, "F2");
-    assert.deepEqual(heard.slice(-3), ["widget Enter", "widget F2", "page F2"]);
+    assert.deepEqual(heard.slice(-2), ["widget Enter", "page Enter"]);
     // The browser moves a radio's choice at the control the key was aimed at, wherever
     // focus has gone, so the let-go withholds it.
     await focus(radio);

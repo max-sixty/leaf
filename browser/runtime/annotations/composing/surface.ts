@@ -143,8 +143,8 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox } from "./input.js";
-import { takesNoWords } from "../../records/composition-input.js";
+import { coveredBox } from "../../records/comment-field.js";
+import { takesNoWords } from "../../records/comment-field.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
@@ -169,9 +169,8 @@ import { livePoint } from "../../readings/pointed-place.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-import type { Anchor, ComposerOptions } from "./selection.js";
+import type { Anchor, ComposerBox, ComposerOptions } from "./selection.js";
 import type { EventMap } from "../../../types/contract.js";
-import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
@@ -193,7 +192,7 @@ export type ResponseState = {
   resolved: ReturnType<typeof resolveAnchor>;
   captured: boolean;
   pointIn: (target: Element | null) => Element | null;
-  composition: () => ReturnType<InputSync["composition"]> | null;
+  composition: () => { field: HTMLElement | null; frame: HTMLElement } | null;
   input: () => HTMLElement | null;
 };
 type Placement = ReturnType<typeof createFloatingResponsePlacement>;
@@ -223,7 +222,7 @@ type ResponseOptions = Pick<
   captureActive: () => boolean;
   dismissThreadView: () => unknown;
   pageComment: {
-    box: HTMLElement;
+    box: HTMLElement | null;
     open: () => unknown;
     offer: (passage: { quote: string; comment: () => unknown } | null) => unknown;
   };
@@ -372,13 +371,9 @@ export function createResponseSurface({
   // A bar's box stands (comment-bar.js): once its field stands in its composer, one in
   // flow, as an outlet or the floating panel's row draws it, stands for those waiting on
   // where the box is (`placed`); a floating one stands once its placement places it.
-  function standBox(
-    bar: HTMLElement,
-    composerNode: HTMLElement | null,
-    inline: boolean,
-  ) {
+  function standBox(box: ComposerBox, inline: boolean) {
     return {
-      ...composer.standBox(bar, composerNode),
+      go: composer.standBox(box),
       placed: () => {
         if (inline || !createPlacement) answerFabPosition(true);
       },
@@ -529,7 +524,6 @@ export function createResponseSurface({
   // target is chosen and what it is called from the same state (comment-bar.js).
   function paintFab() {
     composer.syncResponseOptions(fabAnchor.peek());
-    commentBox()?.sync();
   }
   // The bar taken down: no anchor, no placement, no open responses or composer. Both
   // ways it goes, put away and refused room on opening, end here.
@@ -1127,7 +1121,6 @@ export function createResponseSurface({
     openPageThread,
     anchorTravelAt,
     fabAnchorAt,
-    fabHoldAt,
     fabPointAt,
     fabFrameAt,
     fabPositioned,
@@ -1199,7 +1192,6 @@ export function createResponseSurface({
     composerStands.set(true);
     onPageModeEnter(standDown);
     onPageModesLeave(standDown);
-    composer.mount();
     coarsePointer.addEventListener("change", observeSelection);
     document.addEventListener(
       "pointerdown",
@@ -1379,7 +1371,7 @@ export function createResponseSurface({
       // Marked words may stand in a working control or editing region, whose native
       // click keeps its meaning over the mark. So does a click a widget took, which it
       // says by preventing the click's default (extending-leaf.md, "Focus, step landings, and popovers"), as
-      // panel/page-keys/controller.js reads a key: a press on an option card's marked
+      // the keyboard reads a key (dom/keyboard/keyboard.js): a press on an option card's marked
       // words picks the option and opens no thread.
       if (ev.defaultPrevented || closestAcross(target, WORKS)) return;
       // The record rather than this event's own coordinates, for the reason the record is
@@ -1611,7 +1603,7 @@ export function createResponseSurface({
     return { box, label: commentKeys(readAtom).join(" ") };
   };
   /** The box `c` enters from where the user is, and while its words cover its
-   *  placeholder, the corner its key is worn in (input.js, `coveredBox`), for the hints
+   *  placeholder, the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
    *  that show the key on the box. */
   const commentBadge = (get: AtomRead) => {
     const { box, onWords } = commentDestination(get);
@@ -1812,6 +1804,12 @@ export function createResponseSurface({
       pressRest,
       pressSuggest: composer.pressSuggest,
       closeOptions: composer.closeResponseOptions,
+      leaveOptions: composer.leaveResponseOptions,
+      toggleOptions: composer.toggleOptions,
+      save: composer.saveComment,
+      send: composer.sendComment,
+      undoStroke: composer.undoStroke,
+      removeDrawing: composer.removeDrawing,
     },
     mount,
   };

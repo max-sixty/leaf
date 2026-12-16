@@ -7,11 +7,16 @@ import { SampleComponent, TellLoad } from "../../packages/default/widgets/lf-sam
 test("sample Reset replaces the frame once and can retry after failure", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(SampleComponent, {
-      template: "practice",
-      markup: "<p>Practice</p>",
-      label: "Practice",
-      window: false,
-      restoreLocation: null,
+      attrs: { label: "Practice" },
+      children: [
+        {
+          tag: "template",
+          key: "practice",
+          attrs: { id: "practice", "data-sample": "" },
+          markup: "<p>Practice</p>",
+          children: [],
+        },
+      ],
     });
 
     story.send({ _tag: "StartedLoad" });

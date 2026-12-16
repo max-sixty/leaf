@@ -303,9 +303,14 @@ export function createAnchorTravel({
     // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
     // destination's focus stands in one, the arrival asks for the whole widget and puts
     // the user there once its trip ends, while the gesture is still theirs.
-    const focusOn = ({ focus, caret }         , drawn = false) => {
+    const focusOn = ({ focus, caret, focusVisible }         , drawn = false) => {
       if (!focus) return;
-      if (focusForNavigation(focus, "move", caret === undefined ? {} : { caret }))
+      if (
+        focusForNavigation(focus, "move", {
+          ...(caret !== undefined && { caret }),
+          ...(focusVisible && { visible: true }),
+        })
+      )
         return;
       const widget = drawn ? null : widgetAround(focusElement(focus));
       if (!widget) return;

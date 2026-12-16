@@ -6,12 +6,18 @@
   --lf-holds-height: 1;
 }
 /* Rows touch one another and their viewport clips at either edge. Draw Leaf's
- * one actual-focus ring inside the row instead of adding it around Trees' ring. */
+ * one actual-focus ring inside the row instead of adding it around Trees' ring,
+ * and replace Trees' 1px search fake-focus ring (and its `#009fff` selected-focused
+ * fallback) with a calm interior wash while focus remains in the search box. */
 :host(.lf-file-tree-rows) [role="treeitem"] {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-:host(.lf-file-tree-rows) [role="treeitem"]:focus::before {
+:host(.lf-file-tree-rows)
+  [role="treeitem"]:is(:focus, [data-item-focused="true"])::before {
   display: none;
+}
+:host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
+  background-color: var(--lf-ok-wash);
 }
 /* Trees' search field stands at the top of the same clipping viewport, under the line
  * its pane draws over the tree, which Trees' 1px margin left it all but touching. The

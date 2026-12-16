@@ -7,14 +7,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Navigate } from "/runtime/effect-widget.js";
+import { Announce, Kept, Navigate } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
-import { watchNativeContent } from "/runtime/records/native-content.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
 
@@ -88,20 +86,21 @@ const mountCallDiff = (id, source) => {
   };
 };
 
-const settle = async () => {
-  await afterDraw(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await afterDraw(() => {});
-};
-
-test("the fold Expand all or Collapse all made is announced", () => {
+test("the fold Expand all or Collapse all made is announced and kept", () => {
   story((s) => {
-    s.send(CallDiffMessage.Folded({ open: false }))
-      .expectExact(Announce.make({ words: "Collapsed all call trees" }))
-      .resolve(Announce, Component.noop);
-    s.send(CallDiffMessage.Folded({ open: true }))
-      .expectExact(Announce.make({ words: "Expanded all call trees" }))
-      .resolve(Announce, Component.noop);
+    const allClosed = Kept.set(
+      { id: "calls", name: "closed", scope: undefined },
+      s.model.capture.groups.map(({ root }) => root.key),
+    );
+    const allOpen = Kept.set({ id: "calls", name: "closed", scope: undefined }, []);
+    s.send(CallDiffMessage.ClickedToggleAll())
+      .expectExact(Announce.make({ words: "Collapsed all call trees" }), allClosed)
+      .resolve(Announce, Component.noop)
+      .resolve(allClosed, Component.noop);
+    s.send(CallDiffMessage.ClickedToggleAll())
+      .expectExact(Announce.make({ words: "Expanded all call trees" }), allOpen)
+      .resolve(Announce, Component.noop)
+      .resolve(allOpen, Component.noop);
   });
 });
 
@@ -128,7 +127,7 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
   adoptCallDiff();
   await setCallData("bulk-source", value);
   const mounted = mountCallDiff("bulk-calls", "bulk-source");
-  await settle();
+  await drawSettled();
   const control = () =>
     /** @type {HTMLButtonElement} */ (
       mounted.element().querySelector(".lf-call-toggle")
@@ -139,17 +138,19 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
     ]);
   try {
     assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
-    // The reader folds one root, and presses before the browser's `toggle` arrives.
     roots()[0].open = false;
+    roots()[0].dispatchEvent(new Event("toggle"));
+    await drawSettled();
+    assert.equal(control().getAttribute("aria-label"), "Expand all 2 call trees");
     control().click();
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [true, true],
     );
     assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
     control().click();
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
@@ -158,16 +159,15 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
   } finally {
     mounted.tree.close();
     mounted.host.remove();
+    sessionStorage.clear();
   }
 });
 
 test("a root the reader closed stays closed when the element leaves and comes back", async () => {
-  // Leaf keeps a keyed fold from the arrival watch its runtime starts.
-  watchNativeContent();
   adoptCallDiff();
   await setCallData("returning-source", value);
   let mounted = mountCallDiff("returning-calls", "returning-source");
-  await settle();
+  await drawSettled();
   const roots = () =>
     /** @type {HTMLDetailsElement[]} */ ([
       ...mounted.element().querySelectorAll("details.lf-call-group"),
@@ -175,14 +175,15 @@ test("a root the reader closed stays closed when the element leaves and comes ba
   try {
     const [first] = roots();
     first.open = false;
-    await settle();
+    first.dispatchEvent(new Event("toggle"));
+    await drawSettled();
     // A thread view that closes takes the element away; one that opens again, in a
     // later task, mounts the widget back, and its root draws anew.
     mounted.tree.close();
     mounted.host.remove();
-    await settle();
+    await drawSettled();
     mounted = mountCallDiff("returning-calls", "returning-source");
-    await settle();
+    await drawSettled();
     assert.notEqual(roots()[0], first);
     assert.deepEqual(
       roots().map((root) => root.open),
@@ -190,9 +191,9 @@ test("a root the reader closed stays closed when the element leaves and comes ba
     );
     // A spell without data, as while the source has none, keeps the fold too.
     await setCallData("returning-source", null);
-    await settle();
+    await drawSettled();
     await setCallData("returning-source", value);
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, true],
@@ -202,14 +203,14 @@ test("a root the reader closed stays closed when the element leaves and comes ba
       mounted.element().querySelector(".lf-call-toggle")
     );
     control.click();
-    await settle();
+    await drawSettled();
     control.click();
-    await settle();
+    await drawSettled();
     mounted.tree.close();
     mounted.host.remove();
-    await settle();
+    await drawSettled();
     mounted = mountCallDiff("returning-calls", "returning-source");
-    await settle();
+    await drawSettled();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
@@ -217,6 +218,7 @@ test("a root the reader closed stays closed when the element leaves and comes ba
   } finally {
     mounted.tree.close();
     mounted.host.remove();
+    sessionStorage.clear();
   }
 });
 
@@ -275,7 +277,7 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
     ],
   });
   const mounted = mountCallDiff("nested-calls", "nested-source");
-  await settle();
+  await drawSettled();
   try {
     assert.equal(
       mounted.element().querySelector(".lf-call-summary")?.textContent,
@@ -334,7 +336,7 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
     ],
   });
   const mounted = mountCallDiff("sha-calls", "sha-source");
-  await settle();
+  await drawSettled();
   try {
     const meta = mounted.element().querySelector("[data-lf-meta]");
     const metaBody = meta?.querySelector(".lf-call-body");
@@ -358,7 +360,7 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
       trees: [],
       message: "No call changes.",
     });
-    await settle();
+    await drawSettled();
     assert.equal(mounted.element().querySelector(".lf-call-toggle"), null);
     assert.equal(
       mounted.element().querySelector("[data-lf-meta] .lf-call-body")?.textContent,

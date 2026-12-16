@@ -237,7 +237,8 @@ export const addressableName = (node: Nameable | null | undefined) =>
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
 // else its own caption, the `aria-label` its author gave it, or a control's <label>.
 // An element its module names (a module's `says`), or whose words are its own (a block
-// of prose, anything holding text of its own), is otherwise named by them, cut short. Any other
+// of prose, a table row, anything holding text of its own), is otherwise named by them,
+// cut short, and by its holder's name where it holds none. Any other
 // element's words are its members' run together, a question's with its options' and
 // their chips', which name nothing, so it takes the name of the nearest element
 // holding it that has one, short of the document it stands in (the page's column, or
@@ -312,9 +313,12 @@ export const ownNamingWith = (get: AtomRead, element: Element) =>
   ownNamingOf(get, element) as Naming | null;
 export const ownNaming = (element: Element) => ownNamingWith(readAtom, element);
 export const ownName = (element: Element) => namingWords(readAtom, ownNaming(element));
-// Bare words a widget's view holds in its outlet (`authored`) are still its own.
+// Bare words a widget's view holds in its outlet (`authored`) are still its own. A table
+// row's cells are the fields of one record, so their words are the row's own, unlike a
+// list's items.
 const saysItself = (node: Nameable) =>
   TEXT_BLOCK_TAGS.has(tagOf(node)) ||
+  tagOf(node) === "tr" ||
   (drawn(node)
     ? [...authoredHolder(node).childNodes].some((child) => bareWords(child)?.trim())
     : node.children.some((child) => typeof child === "string" && child.trim()));
@@ -341,7 +345,10 @@ export function addressableLabelWith(get: AtomRead, node: Nameable | null | unde
       drawn(node) ? elementReading(get, node) : named(get, node),
       LABEL_WORDS,
     );
-  if (saysItself(node)) return excerpt();
+  if (saysItself(node)) {
+    const words = excerpt();
+    if (words) return words;
+  }
   const held = namingWords(get, holderNaming(get, node));
   if (held) return held;
   // A registered widget has a word of its own, which says more than its members' words

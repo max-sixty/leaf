@@ -32,8 +32,7 @@ import {
   ThreadCards,
   ThreadPart,
 } from "/runtime/threads.js";
-
-const settled = () => new Promise((resolve) => setTimeout(resolve, 25));
+import { settled } from "./keyboard-host.mjs";
 
 let tagCount = 0;
 const nextTag = () => `lf-threads-test-${++tagCount}`;
@@ -290,7 +289,7 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
   });
 });
 
-test("PrimaryReader declines page reveals synchronously, waits for the widget's commit, and its view's ThreadParts offer their outlets", async () => {
+test("PrimaryReader waits for the widget's commit, and its view's ThreadParts offer their outlets", async () => {
   const tag = nextTag();
   let registeredSpec = null;
   const updates = [];
@@ -365,17 +364,6 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
         await settled();
         assert.ok(registeredSpec);
 
-        // Synchronous decline when page claims the thread.
-        assert.equal(
-          registeredSpec.reveal("t1", {
-            part: "thread",
-            message: null,
-            page: true,
-            signal: new AbortController().signal,
-          }),
-          false,
-        );
-
         // The threads the reader holds reach the widget, whose view draws the part it
         // shows, which offers its outlet.
         const offered = () =>
@@ -400,7 +388,6 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
         await registeredSpec.reveal("t2", {
           part: "thread",
           message: null,
-          page: false,
           signal: new AbortController().signal,
         });
         assert.deepEqual(offered(), [["thread", "t2", true]]);
@@ -551,7 +538,6 @@ test("PrimaryReader waits for ready token and emits edited threads", async () =>
           registeredSpec.reveal("a", {
             part: "thread",
             message: null,
-            page: false,
             signal: abort.signal,
           }),
         ).then(() => {

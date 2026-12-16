@@ -130,3 +130,49 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     host.remove();
   }
 });
+
+test("figure captions split a leading bold title at a word boundary and keep plain captions muted", () => {
+  const host = document.createElement("div");
+  host.innerHTML = `
+    <figure><img id="lead-period" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Panel and rail.</strong> On wide screens the panel floats.</figcaption></figure>
+    <figure><img id="lead-only" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Only strong</strong></figcaption></figure>
+    <figure><img id="lead-midword" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Pre</strong>fix stays plain</figcaption></figure>
+    <figure><img id="plain" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption>Plain single sentence.</figcaption></figure>
+    <button id="explicit" class="lf-media-open" data-lf-media-url="/media/051bee487bfb5d13.png" data-lf-media-caption="before: the rail">Open</button>
+  `;
+  document.body.append(host, chromeRoot);
+  try {
+    const click = (id) => {
+      host
+        .querySelector(`#${id}`)
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+        );
+      return { title: opened()?.image.title, detail: opened()?.image.detail };
+    };
+    assert.deepEqual(click("lead-period"), {
+      title: "Panel and rail.",
+      detail: "On wide screens the panel floats.",
+    });
+    assert.deepEqual(click("lead-only"), {
+      title: "Only strong",
+      detail: "",
+    });
+    assert.deepEqual(click("lead-midword"), {
+      title: "",
+      detail: "Prefix stays plain",
+    });
+    assert.deepEqual(click("plain"), {
+      title: "",
+      detail: "Plain single sentence.",
+    });
+    assert.deepEqual(click("explicit"), {
+      title: "",
+      detail: "before: the rail",
+    });
+  } finally {
+    documentRuntime.registry.set(viewerOpening, null);
+    chromeRoot.remove();
+    host.remove();
+  }
+});

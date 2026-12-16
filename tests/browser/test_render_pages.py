@@ -89,7 +89,7 @@ from leaf.source.render_checks import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
-from leaf_dev.rings import current_location_ring
+from leaf_dev.rings import current_location_ring, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1285,10 +1285,10 @@ def test_a_diagram_taken_out_while_its_renderer_loads_draws_when_put_back(
 
 
 def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve):
-    """A focused visual draws one whole ring. Its drawing takes focus, and the host
-    holding the section's comment stands on the same perimeter, so the comment's trace
-    there must not clip the drawing's ring to its sides. Entering its thread marks the
-    host, one outline, rather than adding a second."""
+    """A focused visual draws one whole ring. Its drawing takes focus and the host,
+    which holds the section's comment, shows it as the drawing's face, so the
+    comment's trace there must not clip the ring to its sides. Entering its thread
+    marks the host, one outline, rather than adding a second."""
     url = serve(SCROLLING_DIAGRAM_PAGE)
     append_carried_log_record(
         serve.page_dir,
@@ -1311,10 +1311,10 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
     expect(drawing).to_be_focused()
     assert drawing.evaluate("element => element.matches(':focus-visible')")
     rendered(page)
-    ring = current_location_ring(page)
-    assert ring and ring["cuts"] == ring["covers"] == [], ring
-    expect(drawing).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
-    expect(page.locator("[data-lf-mark]")).to_have_count(1)
+    drawn = rings_drawn(page)
+    assert [(ring["focused"], ring["cuts"], ring["covers"]) for ring in drawn] == [
+        (True, [], [])
+    ], drawn
 
     resized(page, 1200, 900)
     stand_on_thread(page, "diagram-comment")
@@ -1465,14 +1465,14 @@ def test_a_drawing_that_will_never_draw_claims_no_room(browser, serve):
     consume_browser_errors(page, "lf-diagram.js", "net::ERR_FAILED", "Failed to fetch")
 
 
-def test_a_drawing_stands_on_the_columns_axis_until_it_needs_the_free_margin(
+def test_a_drawing_stands_on_the_wide_band_axis_until_it_needs_the_free_margin(
     browser, serve
 ):
     """A drawing's box is the room, and a drawing is placed rather than the box: on the
-    column's axis while it fits, out into the margins when it needs the room, and behind
-    a reachable scrollbar when even the room is short. The rail claims nothing, so with
-    a row standing in it both margins are still the drawings' to take: the wide one held
-    to the column's right edge with the margin beside it empty is the fault.
+    wide band's axis while it fits, out into both margins when it needs the room, and
+    behind a reachable scrollbar when even the room is short. The rail claims nothing, so
+    with a row standing in it both margins are still the drawings' to take: the wide one
+    held to the column's right edge with the margin beside it empty is the fault.
 
     The narrow read is the other half. With the window closed in, the room genuinely
     runs short, the box scrolls, and the overflow must be laid out where the scroll can
@@ -1491,8 +1491,8 @@ def test_a_drawing_stands_on_the_columns_axis_until_it_needs_the_free_margin(
         "the small drawing must fit the column, or its placement says nothing"
     )
     assert abs(at["small"]["offAxis"]) <= 1, (
-        f"a drawing that fits sits off the axis of the prose it explains by "
-        f"{at['small']['offAxis']:.0f}px: it reads as an exhibit that slipped"
+        f"a drawing that fits sits off the wide band's axis by "
+        f"{at['small']['offAxis']:.0f}px"
     )
 
     assert at["flow"]["width"] > at["col"]["right"] - at["col"]["left"], (
@@ -1512,8 +1512,8 @@ def test_a_drawing_stands_on_the_columns_axis_until_it_needs_the_free_margin(
         "room withheld"
     )
     assert abs(at["flow"]["offAxis"]) <= 1, (
-        f"a drawing the room holds sits {at['flow']['offAxis']:.0f}px off the column's "
-        "axis"
+        f"a drawing the room holds sits {at['flow']['offAxis']:.0f}px off the wide "
+        "band's axis"
     )
 
     resized(page, 1000, 900)
@@ -1719,28 +1719,25 @@ def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 @pytest.mark.parametrize("direction", ["ltr", "rtl"])
-def test_a_table_granted_room_stands_on_the_prose_axis(
+def test_a_table_granted_room_grows_from_the_prose_start_edge(
     request, serve, engine, direction
 ):
-    """A table given `data-width` keeps its columns' natural width and stands where any
-    breakout of that width stands. A `wide` one starts at the prose's start edge and
-    grows toward the end. An `available` one is centred on the prose axis while both margins have
-    room for it, the freer side taking what the narrower lacks, as where a column moved
-    over for a sidenote leaves one side narrower. One that
-    fits the column keeps its natural width and starts where the prose starts. In a
-    right-to-left page the same holds with the narrow table at the prose's right edge,
-    where its text starts.
+    """A table given `data-width` keeps its columns' natural width, stays flush at the
+    prose's start edge, and grows toward the end edge. A `wide` one stops at `--lf-wide`,
+    and an `available` one grows uncapped into the full end margin without staggering off
+    the prose spine. One that fits the column keeps its natural width at the prose's
+    start edge. In a right-to-left page the same holds from the prose's right edge.
 
-    A table written in the other direction from its holder stands there too, since the
-    browser keeps an over-wide box at its holder's start, not its own. Where the page
-    arranges the box itself, as in a cell of its own two-track grid or as an item of
-    that grid, the room beside it is the page's other track, so the table stays in its
-    box and scrolls its columns there: its natural width would widen its track and
-    crush the other, and as an item it would stand across both tracks. Chromium,
-    Firefox and WebKit place them the same."""
+    A table written in the other direction from its holder stays flush at the holder's
+    start edge too, since the browser keeps an over-wide box at its holder's start, not
+    its own. Where the page arranges the box itself, as in a cell of its own two-track
+    grid or as an item of that grid, the room beside it is the page's other track, so
+    the table stays in its box and scrolls its columns there: its natural width would
+    widen its track and crush the other, and as an item it would stand across both
+    tracks. Chromium, Firefox and WebKit place them the same."""
     browser = request.getfixturevalue(engine)
-    head = "".join(f"<th>Column {i}</th>" for i in range(8))
-    row = "".join(f"<td>measured value {i}</td>" for i in range(8))
+    head = "".join(f"<th>Column {i}</th>" for i in range(12))
+    row = "".join(f"<td>measured value {i}</td>" for i in range(12))
     grid = f"<thead><tr>{head}</tr></thead><tbody><tr>{row}</tr></tbody>"
     other = "rtl" if direction == "ltr" else "ltr"
     body = (
@@ -1771,9 +1768,9 @@ def test_a_table_granted_room_stands_on_the_prose_axis(
     at = page.evaluate("""() => {
       const edges = (el) => {
         const box = el.getBoundingClientRect();
-        return {left: box.left, right: box.right, centre: (box.left + box.right) / 2};
+        return {left: box.left, right: box.right};
       };
-      const grid = (id) => edges(document.querySelector(`#${id} tr`));
+      const grid = (id) => edges(document.querySelector(`#${id}`));
       return {
         prose: edges(document.getElementById('prose')),
         room: edges(document.getElementById('room')),
@@ -1789,22 +1786,22 @@ def test_a_table_granted_room_stands_on_the_prose_axis(
     }""")
     prose = at["prose"]
     start = "left" if direction == "ltr" else "right"
-    assert at["narrow"][start] == pytest.approx(prose[start], abs=1), at
+    end = "right" if direction == "ltr" else "left"
     width = lambda box: box["right"] - box["left"]
-    over = width(at["wide"]) - width(prose)
-    assert 0 < over <= width(at["room"]) - width(prose) + 1, at
-    free_left = prose["left"] - at["room"]["left"]
-    free_right = at["room"]["right"] - prose["right"]
-    grown = max(max(0, over - free_right), min(over / 2, free_left))
-    assert at["wide"]["left"] == pytest.approx(prose["left"] - grown, abs=1), at
-    assert at["wide"]["centre"] == pytest.approx(prose["centre"], abs=1), at
-    # A `wide` table grows only from the prose's start edge, toward the end side.
-    assert at["edge"][start] == pytest.approx(prose[start], abs=1), at
-    free_end = free_right if direction == "ltr" else free_left
     wide = wide_width(page)
-    if width(prose) + free_end >= wide:
-        expected = min(wide, width(at["wide"]))
-        assert width(at["edge"]) == pytest.approx(expected, abs=1), at
+    free_end = (
+        at["room"]["right"] - prose["right"]
+        if direction == "ltr"
+        else prose["left"] - at["room"]["left"]
+    )
+    # Narrow, wide, available, and opposite-direction tables all align to the prose start edge.
+    for key in ("narrow", "edge", "wide", "turned"):
+        assert at[key][start] == pytest.approx(prose[start], abs=1), (key, at)
+    # `wide` stops at `--lf-wide`; `available` grows past `--lf-wide` to the end margin.
+    assert width(at["edge"]) == pytest.approx(wide, abs=1), at
+    assert width(at["wide"]) > wide + 50, at
+    assert width(at["wide"]) == pytest.approx(width(prose) + free_end, abs=1), at
+    assert at["wide"][end] == pytest.approx(at["room"][end], abs=1), at
     for edge in ("left", "right"):
         assert at["turned"][edge] == pytest.approx(at["wide"][edge], abs=1), at
         for kept in ("celled", "itemed"):
@@ -1989,7 +1986,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
     </aside>
-    <div id="pg-z3" class="lift-3">Authored z-index 3</div>
+    <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>
 </lf-group>
@@ -2106,7 +2103,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         assert result["overlap"] and result["owned"], result
 
     for case, header_sel, content_sel in (
-        ("playground-pane-body", "#pg-narrow .lf-playground-controls-region", "#pg-z3"),
+        ("playground-pane-body", "#pg-narrow > aside", "#pg-z3"),
         ("motion-preview", "#study [part~='controls']", "#motion-z3"),
         ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
     ):

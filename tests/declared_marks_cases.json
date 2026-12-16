@@ -93,6 +93,20 @@
       }
     },
     {
+      "name": "a holder's child its views don't take is no layout shell",
+      "registry": {
+        "lf-steps": { "views": { "members": "section" } }
+      },
+      "html": "<main id=\"aside-shell\"><lf-steps id=\"steps\"><aside id=\"steps-aside\"><div id=\"aside-box\" class=\"layout-column\"></div></aside><section id=\"step\"><p>Step</p></section></lf-steps></main>",
+      "expected": {
+        "aside-shell": {},
+        "steps": { "data-lf-views": "", "data-lf-view-members": "section" },
+        "steps-aside": {},
+        "aside-box": {},
+        "step": { "data-lf-flow": "" }
+      }
+    },
+    {
       "name": "layout box directly on main suppresses shell and inner layout box marks",
       "registry": {
         "lf-tabs": { "views": { "members": "lf-tab" } }

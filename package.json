@@ -98,7 +98,6 @@
     "smol-toml": "1.9.1",
     "temml": "0.14.0",
     "typescript": "7.0.2",
-    "viewerjs": "1.15.2",
     "vite": "8.4.1",
     "vitest": "5.1.2",
     "wrangler": "4.171.1",

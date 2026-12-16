@@ -5,8 +5,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -72,18 +71,18 @@ test("the dial's sheets follow the depth pointed at, and the press that chooses 
     const story = yield* Story.make(Dial, { kept: { depth: "everything" } });
     assert.equal(story.model.depth, "read");
     ready(story);
-    const hung = (depth) => ({ _tag: "Hung", preview: { depth, columns: [] } });
+    const hung = (depth) => ({ _tag: "Hung", depth });
     const hang = () => story.pending.at(-1).command;
     story.send({ _tag: "Pointed", depth: "read" });
-    assert.ok(hang().args.wait > 0, "the first sheets wait for the pointer to rest");
+    assert.deepEqual(hang().args, { depth: "read" });
     story.resolve(hang(), hung("read"));
-    assert.equal(story.model.preview.depth, "read");
-    // Once they hang, the next depth's hang at once, and a move on the same one nothing.
+    assert.equal(story.model.preview, "read");
+    // Once they hang, the next depth hangs at once, and a move on the same one nothing.
     story.send({ _tag: "Pointed", depth: "read" });
     story.expectNone();
     story.send({ _tag: "Pointed", depth: "skim" });
-    assert.deepEqual(hang().args, { depth: "skim", wait: 0 });
-    story.resolve(hang(), hung("skim"));
+    assert.equal(story.model.preview, "skim");
+    story.expectNone();
     story.send({ _tag: "PointedAway" });
     assert.equal(story.model.preview, null);
     story.expectNone();
@@ -138,11 +137,6 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
 });
 
 test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
-  const flush = async () => {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await afterDraw(() => {});
-  };
   const obligation = (id, state) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
@@ -244,7 +238,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
   const openSection = () => container.querySelector("#still-open-section");
 
   try {
-    await flush();
+    await drawSettled();
     // While waiting for the first reading, both asking sections stay visible at Skim.
     assert.equal(answeredSection()?.hasAttribute("hidden"), false);
     assert.equal(openSection()?.hasAttribute("hidden"), false);
@@ -255,7 +249,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
       obligation("pick-answered", "done"),
       obligation("pick-open", "waiting"),
     ]);
-    await flush();
+    await drawSettled();
     assert.equal(answeredSection()?.getAttribute("hidden"), "until-found");
     assert.equal(openSection()?.hasAttribute("hidden"), false);
 
@@ -265,7 +259,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
       obligation("pick-answered", "done"),
       obligation("pick-open", "done"),
     ]);
-    await flush();
+    await drawSettled();
     assert.equal(openSection()?.hasAttribute("hidden"), false);
   } finally {
     tree.close();

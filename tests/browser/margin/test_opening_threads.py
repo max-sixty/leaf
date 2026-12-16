@@ -61,7 +61,7 @@ from leaf.records import page_data as page_data_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
-from leaf_dev.rings import current_location_ring, rings_drawn
+from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1535,17 +1535,12 @@ def test_an_open_thread_refresh_keeps_the_current_margin_entry_target_highlighte
     page.locator(
         '[data-lf-margin-for="sug-thistle"] [data-lf-margin-entry-key=accept]'
     ).focus()
-    # This suggestion is the current obligation, so its ring identifies the target
-    # instead of the duplicate margin trace, even while another card stays open.
-    drawn = rings_drawn(page)
-    assert any(
-        ring["here"] and "proposed insertionSwitch" in ring["who"] for ring in drawn
-    ), drawn
+    # The focused entry traces its own target, not the one whose card stays open, and
+    # a refresh while that card stands keeps the trace there.
+    traced = page.locator("[data-lf-traced]")
+    expect(traced).to_have_id("sug-thistle")
     ticked(page)
-    drawn = rings_drawn(page)
-    assert any(
-        ring["here"] and "proposed insertionSwitch" in ring["who"] for ring in drawn
-    ), drawn
+    expect(traced).to_have_id("sug-thistle")
 
 
 def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(browser, serve):

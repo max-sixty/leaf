@@ -645,10 +645,32 @@ def test_a_shot_compares_pixels_inside_an_opaque_live_sample(browser, serve):
     child = sample.locator("iframe").element_handle().content_frame()
     assert child.evaluate("self.origin") == "null"
     shot = child.locator("#sample-shot")
-    shot.locator(".lf-shotstage[aria-description]").wait_for()
     shot.get_by_role("button", name="Image options").click()
     shot.get_by_role("checkbox", name="Outline changes", exact=True).check()
     expect(shot.locator(".lf-shotdiff > span").first).to_be_visible()
+
+
+def test_two_shots_each_open_their_own_options(browser, serve):
+    """Each shot's Image options press opens that shot's options, and only those: the
+    press names its popover by an id no other shot on the page gives its own."""
+    source = SHOT_PAGE.replace(
+        "</main>",
+        f"""<lf-shot id="shot-second" alt="the second capture"
+         before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
+</main>""",
+    )
+    page = open_page(
+        browser, serve(source, media={SHOT_SRC[n]: d for n, d in SHOTS.items()})
+    )
+    for opened, other in (("#shot-nav", "#shot-second"), ("#shot-second", "#shot-nav")):
+        shot = page.locator(opened)
+        shot.get_by_role("button", name="Image options").click()
+        expect(shot.get_by_role("group", name="Image options")).to_be_visible()
+        expect(
+            page.locator(other).get_by_role("group", name="Image options")
+        ).to_be_hidden()
+        page.keyboard.press("Escape")
+        expect(shot.get_by_role("group", name="Image options")).to_be_hidden()
 
 
 def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser, serve):
@@ -1134,50 +1156,65 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     assert shot.bounding_box() == box
 
 
-def test_a_pressed_shot_gets_its_mask_ahead_of_the_other_shots_readings(browser, serve):
-    """A press is the reader's, so its mask goes ahead of the difference readings queued
-    for the page's other shots, waiting at most for the one already running."""
-    # Each pair has images of its own: the page's shots share one reading of a pair, so
-    # pairs of the same images would leave no other reading queued behind the press.
-    media = {}
-    pairs = ""
-    for n in range(4):
-        sources = {}
-        for side, color in (
-            ("before", (210, 220, 235 - n)),
-            ("after", (235, 215, 205)),
-        ):
-            data = solid_png(600, 300, color)
-            sources[side] = f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png"
-            media[sources[side]] = data
-        pairs += (
-            f'<lf-shot id="pair-{n}" alt="pair {n}" before="{sources["before"]}"'
-            f' after="{sources["after"]}"></lf-shot>'
-        )
-    source = leaf_page("Press one of many", f"<h1>Press one of many</h1>{pairs}")
-    url = serve(source, media=media)
-    # A frame after the page shows, every shot's reading has joined the queue.
-    page = open_page(
-        browser,
-        url,
-        init_script="""new MutationObserver((records, observer) => {
-          if (!document.body?.hasAttribute('data-lf-presented')) return;
-          observer.disconnect();
-          requestAnimationFrame(() => {
-            const shot = document.querySelector('#pair-3');
-            const mask = new MutationObserver(() => {
-              if (!shot.querySelector('.lf-shot-pixel-mask')?.style.length) return;
-              mask.disconnect();
-              window.lfOthersRead = document.querySelectorAll(
-                'lf-shot:not(#pair-3) .lf-shotstage[aria-description]').length;
-            });
-            mask.observe(shot, {subtree: true, childList: true, attributeFilter: ['style']});
-            shot.querySelector('.lf-shot-views [value="pixels"]').click();
-          });
-        }).observe(document, {subtree: true, attributeFilter: ['data-lf-presented']});""",
+def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, serve):
+    """Outline clustering and its density-clustering bundle load only when the reader
+    turns on Outline changes, never on initial load or when viewing Pixels."""
+    before = solid_png(600, 300, (210, 220, 235))
+    after_a = solid_png(
+        600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30))
     )
-    page.wait_for_function("window.lfOthersRead !== undefined")
-    assert page.evaluate("window.lfOthersRead") <= 1
+    after_b = solid_png(
+        600, 300, (210, 220, 235), patch=(120, 80, 60, 40, (30, 30, 30))
+    )
+    sources = {
+        data: f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png"
+        for data in (before, after_a, after_b)
+    }
+    source = leaf_page(
+        "Lazy outlines",
+        "<h1>Lazy outlines</h1>"
+        f'<lf-shot id="lazy-a" alt="pair a" before="{sources[before]}" after="{sources[after_a]}"></lf-shot>'
+        f'<lf-shot id="lazy-b" alt="pair b" before="{sources[before]}" after="{sources[after_b]}"></lf-shot>',
+    )
+    url = serve(source, media={path: data for data, path in sources.items()})
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    clustering_requests: list[str] = []
+    context.on(
+        "request",
+        lambda req: (
+            clustering_requests.append(req.url)
+            if "density-clustering.esm.js" in req.url
+            else None
+        ),
+    )
+    page = open_page(browser, url, context=context)
+
+    shot_a = page.locator("#lazy-a")
+    shot_b = page.locator("#lazy-b")
+    # Inspecting Pair and Pixels computes the pixel mask without loading DBSCAN outlines.
+    shot_a.get_by_role("radio", name="Pair", exact=True).click()
+    shot_a.get_by_role("radio", name="Pixels", exact=True).click()
+    expect(shot_a.locator(".lf-shot-pixel-mask")).to_have_css(
+        "--lf-shot-pixels", re.compile(r"^url\(")
+    )
+    shot_a.get_by_role("radio", name="Pair", exact=True).click()
+    render_checks_model.rendered(page)
+    assert clustering_requests == []
+    expect(shot_a.locator(".lf-shotdiff")).to_have_count(0)
+    expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
+    assert shot_a.locator(".lf-shotstage").get_attribute("aria-description") is None
+    assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
+
+    # Toggling Outline changes on one shot loads DBSCAN and outlines only that shot.
+    shot_a.get_by_role("button", name="Image options").click()
+    shot_a.get_by_role("checkbox", name="Outline changes", exact=True).check()
+    expect(shot_a.locator(".lf-shotdiff > span").first).to_be_visible()
+    expect(shot_a.locator(".lf-shotstage")).to_have_attribute(
+        "aria-description", "1 changed area"
+    )
+    assert len(clustering_requests) == 1
+    expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
+    assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
 
 
 def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
@@ -1466,7 +1503,6 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
         browser, serve(source, media={source: data for data, source in sources.items()})
     )
     patch = page.locator("#shot-patch")
-    patch.locator(".lf-shotstage[aria-description]").wait_for()
     views = patch.locator(".lf-shot-views")
     expect(views.get_by_role("radio")).to_have_text(["Slider", "Pair", "Pixels"])
     pair = views.get_by_role("radio", name="Pair", exact=True)
@@ -1496,14 +1532,9 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     [(left, top, right, bottom)] = marks["after"]
     assert left < 420 and right > 480 and top < 200 and bottom > 240
     assert right - left < 80 and bottom - top < 60
-    expect(page.locator("#shot-same .lf-shotstage")).to_have_attribute(
-        "aria-description", "identical"
+    expect(patch.locator(".lf-shotstage")).to_have_attribute(
+        "aria-description", "1 changed area"
     )
-    expect(page.locator("#shot-tint .lf-shotstage")).to_have_attribute(
-        "aria-description", "only slight changes"
-    )
-    expect(page.locator("#shot-same .lf-shotdiff > span")).to_have_count(0)
-    expect(page.locator("#shot-tint .lf-shotdiff > span")).to_have_count(0)
     # The views are one radio group: Tab reaches the chosen view, and the arrows
     # choose the next.
     pair.click()
@@ -1545,6 +1576,22 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     options_button.click()
     outlines.uncheck()
     expect(patch.locator(".lf-shotdiff").last).to_be_hidden()
+    page.keyboard.press("Escape")
+    for shot_id, expected in (
+        ("#shot-same", "identical"),
+        ("#shot-tint", "only slight changes"),
+    ):
+        shot = page.locator(shot_id)
+        shot.get_by_role("button", name="Image options").click()
+        toggle = shot.locator(".lf-shot-outline")
+        toggle.check()
+        expect(shot.locator(".lf-shotstage")).to_have_attribute(
+            "aria-description", expected
+        )
+        expect(toggle).to_be_enabled()
+        expect(toggle).to_be_checked()
+        expect(shot.locator(".lf-shotdiff > span")).to_have_count(0)
+        page.keyboard.press("Escape")
 
 
 def test_pixels_fade_a_shot_toward_its_own_paper(browser, serve):

@@ -309,9 +309,9 @@
      keeps room around its marks reads it, so it is named rather than written there. */
   --lf-mark-size: 20px;
   /* How far a corner mark (controls.css, `data-lf-corner`) stands out past the corner
-     it rides, on an attachment and on the floating panel's box alike. The panel's
-     fold, reach included (surfaces.css), then ends at the foot of the pictures the
-     panel holds `--lf-media-gap` above its box, so a press on a picture opens it. */
+     it rides, on an attachment and on the floating panel's box alike. On the panel's
+     fold, the mark's inner edge meets the field's words (`--lf-fp-text-edge`), and the
+     part past the box stays above the window's foot (`--lf-floating-gap`). */
   --lf-mark-overhang: 6px;
   /* A draft's attached pictures (response.css, `.lf-composer-media`): how tall one
      stands at most, enough to tell a pasted screenshot by its content, which 56px was
@@ -610,69 +610,42 @@
      ground as an image (controls.css, `.lf-row`). */
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   --lf-offer-hover-shadow: inset 0 0 0 100px var(--lf-offer-hover);
-  /* The marks of where the user is and of what a gesture addresses all draw one band,
-     in one ink. Two independent choices make each one's look: what the mark says sets
-     its stroke, and the box it stands round sets where the band stands.
+  /* Focus, reference, and state cues occupy separate channels (4-tier hierarchy,
+     element-marks.css):
+     - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`
+       (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
+       and declarative `data-lf-focus-face` boxes).
+     - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
+       (violet `--lf-mark-ink` for posted/hovered/active element comments and Alt-aim,
+       matching inline passage marks; `--lf-ok` for a pending draft; muted
+       `--lf-target-trace-ink` for margin traces and action targets).
+     - Chosen (tier 3): interior-only state (fill, check, stripe, underline; no `outline`).
+     - Elsewhere (tier 4): margin-lane bars 14px left of blocks.
+     - A drawing's part, a shape or a group of them: any tier along the contour of each
+       shape it draws (element-marks.css).
 
-     What it says:
-     - The focus ring, whole: what takes the next key or press (`:focus-visible`).
-       A text field wears it only while the caret is in its words (response.css).
-     - The location ring, whole: the decision the user stands in (`[data-lf-obligation]`)
-       (readings/target-paint.js, `paintLocation`), and the decision's focus ring too. It stands
-       down while visible focus is inside the decision, whose own ring says where the
-       user is.
-     - Brackets, the band's two ends (surfaces.css): what a gesture under way addresses,
-       such as the Alt aim, a comment's element, the thread the user is in or its row
-       under the pointer in Threads. In the trace ink, the target of the margin entry
-       in hand; at 1px in the action target's ink, the target of an action.
-     - A drawing's part, a shape or a group of them: any of these whole, along the
-       contour of each shape it draws (surfaces.css).
+     Where a box's band stands, which the box decides and the mark never does. The box
+     states it once, as `--lf-ring-at`, in the rule that draws its face rather than one
+     that waits for focus. Every mark is the box's own outline standing at it
+     (element-marks.css), so focus and references share one perimeter. A box that states
+     none stands its focus ring and its marks at a control's gap if it takes a press and
+     at a region's gap if not. A rule names the token of the box's kind, never a length
+     (`leaf-css/ring-placement`):
+     - A region (a section, figure, paragraph, named group): automatically outside it at
+       --lf-focus-region-gap.
+     - A control standing on its own: automatically outside its edge at --lf-focus-ring-gap.
+     - A box that draws its own edge (a field, a mark, a margin entry, or a tight control):
+       on its edge, at 0px.
+     - A box packed edge to edge (a list row, table cell, framed button, or search field):
+       one band inside its edge, at --lf-focus-ring-inset.
 
-     Where it stands, which the box decides and the mark never does. The box states it
-     once, as `--lf-ring-at`, in the rule that draws its face rather than one that waits
-     for focus. Every mark is the box's own outline, which stands at it (surfaces.css),
-     so its focus ring, the location ring and every gesture's brackets stand on one
-     perimeter. A box that wears the ring for a control inside it states it on itself; a
-     pseudo-element that draws a box's ring above the box's contents states the same
-     place as its own `outline-offset`. A box that states none stands its focus ring at a
-     control's gap (the floor, surfaces.css), and its other marks at a control's gap if
-     it takes a press and at a region's if not. A rule names the token of the box's kind,
-     never a length (`leaf-css/ring-placement`):
-     - A region, a block of the page standing among others (a section, a figure, a
-       paragraph, a named group (`reading-role: group`)): outside it at
-       --lf-focus-region-gap. Every mark on a region stands on this one perimeter, so
-       going from aim to comment to arrival changes only the stroke, and two marks on
-       one region draw one line.
-     - A control standing on its own: outside its edge at --lf-focus-ring-gap.
-     - A box that draws its own edge, such as a field, a mark (controls.css) or a margin
-       entry, or a control whose neighbours stand closer than a control's gap, such as
-       a reaction beside others: on its edge, at 0px. A field's ring replaces its border,
-       and any box that draws a frame round itself stands its rings on the frame (the
-       user's choice): a ring a gap off a frame read as a second box round it.
-     - A box packed edge to edge with others, such as a list's row or a table's cell, a
-       box padded inside a frame it fills, one whose clip leaves no room outside it, or
-       one of Leaf's word and symbol presses, which Leaf seats on frames' edges and in
-       their corners (controls.css, `.lf-btn` and `.lf-icon-action`), or the frame of a
-       search field, which fills the row it is seated in (controls.css): one band inside
-       its edge, at --lf-focus-ring-inset. A box that clips a mark standing
-       outside its target cuts it, as it cuts the target. A box the page's layout leaves
-       less room round than a region's gap, as a full-height workspace's body
-       (layouts.css), stands its marks at a control's gap: inside, they would run over
-       its words and under what it holds.
+     The runtime stands marks one band inside a box where a clip would cut them outside
+     (`[data-lf-flush]`, element-marks.css).
 
-     The runtime stands the marks it draws one band inside a box whatever the box's kind
-     where a box clipping it would cut them outside, as round a table filling a scroll
-     area (`[data-lf-flush]`, element-marks.css), since that turns on what holds the box.
-     Those are the aim, the trace, a comment's mark, the location and proxy rings, and
-     focus on the page's own content; a ring a widget draws on its own control stands
-     where the control's kind says.
-
-     The width is a token of its own because the ring is drawn outside the box it
-     names, so a scroll region has to reserve room for it: a shorthand cannot be
-     read back in a calc, and without the token the number would be retyped wherever
-     the room is worked out. --lf-focus-ring is composed from it, --lf-focus-ring-room adds
-     the gap to it, and --lf-focus-ring-inset negates it, so there is still one place
-     the band's thickness is decided. */
+     The width is a token of its own because the ring is drawn outside the box it names,
+     so a scroll region reserves room for it. --lf-focus-ring is composed from it,
+     --lf-focus-ring-room adds the gap to it, and --lf-focus-ring-inset negates it, so
+     there is still one place the band's thickness is decided. */
   --lf-focus-ring-w: 2px;
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
   /* A forced palette replaces the ring's colour with its own ink for every outline, so the
@@ -713,10 +686,9 @@
      own: the suite asks the browser which rule drew a ring it sees, and the token is
      what tells that rule from a contour painted in the same ink. */
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
-  --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
-  /* An action's target wears its brackets at 1px in this quieter ink
+  /* Subordinate 1.5px reference ink for margin traces, change entries, and action targets
      (element-marks.css). */
-  --lf-action-target-ink: color-mix(in srgb, var(--lf-accent) 72%, var(--lf-paper));
+  --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
   /* A pressable never wears the accent as a solid fill: the accent is its ink and its
      hairline, and this tint is the disc or ground that rises under it on hover, or that
      a reaction the user added rests on. It is the card with a tenth of the accent in
@@ -770,7 +742,7 @@
   /* Leaf's own marks wear the theme's roles rather than tokens of their own, so a
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
-     them, and what they chose or gave: focus, the location ring, the aim, the
+     them, and what they chose or gave: focus, pending comment drafts, the
      contents' current section, a thread in their turn, an unread dot on what waits on
      them, what is On me with its count, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink

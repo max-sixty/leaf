@@ -152,7 +152,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
       },
     ).pipe(
       Effect.provideContext(
-        Context.merge(documentContextFor(container.ownerDocument), outer).pipe(
+        Context.merge(documentContextFor<R>(container.ownerDocument), outer).pipe(
           Context.add(Scheduler.Scheduler, syncScheduler),
         ),
       ),
@@ -222,7 +222,7 @@ export type ChromeView<Msg = never> = {
   close(): void;
 };
 
-export type ChromeComponent<Props, Model, Msg, Events> = Component.Component<
+export type ChromeComponent<Props, Model, Msg, Events, R = never> = Component.Component<
   string,
   Props,
   Model,
@@ -230,7 +230,8 @@ export type ChromeComponent<Props, Model, Msg, Events> = Component.Component<
   Events,
   | AtomRegistry.AtomRegistry
   | Component.Shared<"KeyReports">
-  | Component.Shared<"KeyPresses">,
+  | Component.Shared<"KeyPresses">
+  | R,
   Html.Elements,
   unknown
 >;
@@ -245,12 +246,13 @@ type ChromeMountOptions<Events> = Pick<
 };
 
 /** Mounts a chrome view whose runtime requirements live in the shared document context
- *  (`AtomRegistry` plus entry layers) into `container`, an empty node the caller owns,
+ *  (`AtomRegistry` plus entry layers, the services `R` its views read among them, as
+ *  `documentContextFor` names them) into `container`, an empty node the caller owns,
  *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
  *  value, keeps focus across each update where `keep` says how (`keepAcross`), runs `latest` once
  *  the latest draw commits, and exposes `send`, `committed`, and `close`. */
-export function mountChrome<Props, Model, Msg, Events>(
-  component: ChromeComponent<Props, Model, Msg, Events>,
+export function mountChrome<Props, Model, Msg, Events, R = never>(
+  component: ChromeComponent<Props, Model, Msg, Events, R>,
   container: Element,
   props: Atom.Atom<Props>,
   { onFailure, keep, latest, onEmit }: ChromeMountOptions<Events> = {},

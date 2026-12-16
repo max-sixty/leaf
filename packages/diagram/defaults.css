@@ -28,9 +28,6 @@ lf-diagram {
     block-size: attr(data-height px);
     overflow: clip;
   }
-  .lf-diagram-drawing:empty {
-    min-block-size: var(--lf-diagram-reserved);
-  }
 }
 /* The drawing is laid out for the box the page grants it and
  * centered there. One that still does not fit keeps its size, and safe alignment
@@ -43,13 +40,6 @@ lf-diagram {
   overflow: auto hidden;
   --lf-more-fade: 32px;
   --lf-more-fade-to: rgb(0 0 0 / 0.3);
-}
-/* The drawing takes focus for the diagram, and its ring stands on the perimeter of the
- * host, which holds the section's marks. While the drawing shows focus, the ring
- * outranks a mark on the host, as on a face (base.css, `--lf-focus-box`). */
-lf-diagram:has(.lf-diagram-drawing:focus-visible) {
-  clip-path: none;
-  --lf-band-ink: initial;
 }
 .lf-diagram-drawing > svg {
   flex: none;

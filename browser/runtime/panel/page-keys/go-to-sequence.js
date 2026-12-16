@@ -74,13 +74,15 @@
    then a filter, then closes the sequence. Armed, the sequence is a stance
    (touch-controls.js): the panel's row names it Go to beside the ✕ that takes the
    sequence off from any step, so the next key's owner is named where the user reads.
-   Any invalid or unavailable character shortcut — an unassigned hint letter, an
-   unavailable destination, an unbound chord, or a miss inside a filter or prefix — is
-   consumed, closes Go-to, and shows a brief panel notice with standard keycaps so a
-   mistyped chord neither fires an unrelated page command nor lets the next keystroke
-   accidentally fire a different Go-to target; other unrelated keys (such as modified
-   browser shortcuts or navigation keys) close the sequence and keep their ordinary
-   meaning.
+   Every key is the sequence's while it stands. Any invalid or unavailable character
+   shortcut — an unassigned hint letter, an unavailable destination, an unbound chord, or
+   a miss inside a filter or prefix — is consumed, closes Go-to, and shows a brief panel
+   notice with standard keycaps so a mistyped chord neither fires an unrelated page
+   command nor lets the next keystroke accidentally fire a different Go-to target. Any
+   other key it has no use for (a function key, an arrow, a modified browser shortcut)
+   closes it quietly and keeps the browser's answer, as ↓ scrolls the page and ⌘C
+   copies. Where Leaf has a command of its own for that key, as ↓ walks a row of
+   Threads, the key's next press runs it.
 
    A press may deliberately leave layers standing while moving focus outside them. That is
    not an Escape rung, because it gives no layer back. The Go-to address states what
@@ -137,7 +139,7 @@ import {
   TEXT_BOX,
 } from "../../dom/control-selectors.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
-import { syncInput, takesNoWords } from "../../records/composition-input.js";
+import { takesNoWords } from "../../records/comment-field.js";
 import { labelText } from "../../dom/control-labels.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -415,7 +417,7 @@ const goToWalkRows = hintWalkRows(goToHints);
 // visible targets, named destinations, structural placements, and its own way out.
 // Structural and named rows stand only before a hint prefix; once a generated route
 // has begun, only valid continuations, audible browsing, activation, and backing
-// remain. It claims every key, so a printed key no row binds reports the miss
+// remain. It claims every key, so a key no row binds is its miss
 // (`navigation.go-to.miss`) and closes the sequence rather than falling through to a
 // page command whose letter happened to match it; `?` still answers. A row that can't
 // run keeps its key all the same, so its miss is reported too.
@@ -736,7 +738,6 @@ export function createGoToSequence({
       reach(destination.command, null);
       return;
     }
-    syncInput(field);
     scrollToElement(field, undefined, "nearest");
     focusDestination(field, "press");
     beginReplyAt(field);
@@ -972,7 +973,7 @@ export function createGoToSequence({
         if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
         // A transparent control is unseen, though it takes the pointer, as a message's
         // controls do until the pointer or focus is on the message, unless it delegates
-        // its visual box to a visible `--lf-focus-box` face (as `.lf-fp-chooser > select`
+        // its visual box to a visible `data-lf-focus-face` face (as `.lf-fp-chooser > select`
         // sits invisibly over the panel's Arrange icon).
         const opaque = member.checkVisibility({
           opacityProperty: true,
@@ -1282,7 +1283,7 @@ export function createGoToSequence({
         setGoToSequence(false);
         return say.announce("Go to cancelled");
       case GO_TO_MISS:
-        return binding && onGoToMiss(binding, say);
+        return binding === null ? setGoToSequence(false) : onGoToMiss(binding, say);
     }
     if (hints.pressWalk(command, say)) return;
     // A destination is its owner's row, which the press passes on to once the sequence
@@ -1305,8 +1306,6 @@ export function createGoToSequence({
   }
   // What a listener hears of the sequence's keys: each key that runs one of its rows now.
   const sayGoToKeys = (get          ) => sayKeys(get, ({ scope }) => scope === "go to");
-
-  const goToSequenceActive = () => armed.peek();
 
   function bounceMiss(steps                   , say                      ) {
     setGoToSequence(false);
@@ -1343,7 +1342,6 @@ export function createGoToSequence({
     goToStatus,
     setGoToSequence,
     paintGoToHints: hints.paint,
-    goToSequenceActive,
     mountGoToSequence,
     pressRow,
   };

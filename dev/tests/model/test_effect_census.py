@@ -83,9 +83,12 @@ def test_census_ratchet_refuses_growth_and_allows_moves(tmp_path, monkeypatch):
     assert added.exit_code == 1
     assert "browser/runtime/owner.ts\tpumpMore\t+1" in added.output
 
-    # Renaming or retiring an entry passes without rewriting any committed file.
+    # Renaming or moving an entry passes while listing the added declaration for review.
     module.write_text(OWNER.replace("createOwner", "makeOwner"))
-    assert run("--check").exit_code == 0
+    moved = run("--check")
+    assert moved.exit_code == 0
+    assert "atom-pump\tbrowser/runtime/owner.ts\tmakeOwner\t+1" in moved.output
+    assert "atom-read\tbrowser/runtime/owner.ts\tmakeOwner\t+1" in moved.output
 
 
 ENTRY = """\
@@ -102,6 +105,7 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import { invalidation, readAtom } from "./base/state-atom.js";
 import { mountChrome } from "./readings/effect-root.js";
 import { afterDraw } from "./base/presentation.js";
+import { askWidget } from "./readings/widget-reveals.js";
 import { documentStage } from "./state/semantic-state.js";
 import { elementRef, strictRef } from "./lib/effect-helpers.js";
 
@@ -118,6 +122,8 @@ export const shadowed = (documentRuntime) => documentRuntime.registry.get("x");
 export const mounted = (el) => mountChrome(el, {});
 export const staged = () => documentStage("x", () => {});
 export const waited = () => afterDraw();
+export const waitedWhole = (widget) => askWidget(widget, null);
+export const askedPart = (widget) => askWidget(widget, "part");
 export const launched = () => Effect.runSync(Effect.void);
 export const bump = invalidation();
 export const RefSchema = elementRef();
@@ -151,7 +157,7 @@ export const Rows = Html.component({ name: "Rows" }).make({
 """
 
 
-def test_census_counts_bridges_and_anti_idioms_only(tmp_path, monkeypatch):
+def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
     for module, source in {
         "browser/leaf.ts": ENTRY,
         "browser/runtime/bridges.ts": BRIDGES,
@@ -174,6 +180,7 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path, monkeypatch):
         ("chrome-root", bridges, "mounted"): 1,
         ("stage", bridges, "staged"): 1,
         ("draw-wait", bridges, "waited"): 1,
+        ("draw-wait", bridges, "waitedWhole"): 1,
         ("hand-runtime", bridges, "launched"): 1,
         ("headless-mount", bridges, "Parked"): 1,
         ("headless-mount", bridges, "NoParam"): 1,

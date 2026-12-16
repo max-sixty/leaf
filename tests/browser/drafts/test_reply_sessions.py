@@ -7,31 +7,38 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, panel_comment
+from render_cases_layout import solid_png
 from render_cases_navigation import patch_value
 from render_harness import (
+    FAKE_RECOGNITION,
     LONG_PAGE,
     holding,
     leaf_page,
+    margins_laid_out,
     open_page,
+    resized,
     round_trip,
     scroll_settled,
     sending,
     stored_draft_text,
+    stored_drafts,
     take_browser_errors,
     told,
     write,
 )
 
+from browser.margin import ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION
 from browser.threads import (
     PANEL_REPLY,
     SEAT_DIFF,
+    dispatch_paste,
     open_panel_thread,
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -422,6 +429,26 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
     rendered(page)
     expect(thread).to_have_attribute("data-lf-resolved", "")
     expect(box).to_be_focused()
+
+
+def test_a_tab_within_an_empty_reply_begins_no_reply(browser, serve):
+    """Tab and Shift+Tab that move between the box and its row's controls are the user
+    passing through, not answering, unlike a Tab into the row from outside it, so the
+    agent's Resolve closes the solo card the opening left them in."""
+    page, card, box, roots = opened_by_a_click(browser, serve, 1)
+    page.keyboard.press("Tab")
+    expect(box).not_to_be_focused()
+    assert box.evaluate(
+        "box => box.closest('.lf-comment-box').contains(document.activeElement)"
+    )
+    page.keyboard.press("Shift+Tab")
+    expect(box).to_be_focused()
+    events_model.append_event(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+    )
+    told(page)
+    expect(card).to_be_hidden()
 
 
 def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
@@ -921,3 +948,162 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["text"]) == ("reply", root, words)
+
+
+def card_reply(browser, serve, **options):
+    """A wide window's margin card open on a comment, its reply box unfocused: the page,
+    the card and the box."""
+    page = open_page(
+        browser,
+        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        **options,
+    )
+    resized(page, 1440, 900)
+    page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    return page, card, text_field(card, name="Reply", exact=True)
+
+
+def reply_draft(page):
+    """The words the page's server keeps for the one reply drafted on the page."""
+    [kept] = [
+        draft["text"]
+        for context, draft in stored_drafts(page).items()
+        if context.startswith("reply:")
+    ]
+    return kept
+
+
+def narrowed(page):
+    """Cross to the small screen, where the panel takes the card's thread, and return
+    the panel's reply box."""
+    resized(page, 390, 760)
+    margins_laid_out(page)
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    return page.locator(".lf-fp-field leaf-text")
+
+
+def test_a_reply_dictated_in_a_card_keeps_listening_as_the_panel_takes_its_thread(
+    browser, serve
+):
+    """The user dictates a reply in a margin card and the window narrows: the panel
+    takes the card's thread, and the microphone goes on writing what it hears into the
+    panel's box, and into the card's again as the window widens."""
+    page, card, reply = card_reply(browser, serve, init_script=FAKE_RECOGNITION)
+    card.locator(".lf-thread-reply .lf-compose-dictate").click()
+    page.wait_for_function("() => window.lfRecognizers.length === 1")
+    heard = """words => window.lfRecognizers[0].onresult({
+      results: [[{ transcript: words }]],
+    })"""
+    page.evaluate(heard, "Keep the")
+    expect(reply).to_have_js_property("value", "Keep the")
+
+    field = narrowed(page)
+    page.evaluate(heard, "Keep the reaper")
+    expect(field).to_have_js_property("value", "Keep the reaper")
+
+    resized(page, 1440, 900)
+    expect(card).to_be_visible()
+    page.evaluate(heard, "Keep the reaper running")
+    expect(card.locator("leaf-text")).to_have_js_property(
+        "value", "Keep the reaper running"
+    )
+    assert page.evaluate("() => window.lfRecognizers.map(r => r.aborted)") == [False]
+
+
+def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_thread(
+    browser, serve
+):
+    """A picture the user pastes into a margin card's reply is still uploading as the
+    window narrows and the panel takes the thread. The upload belongs to the reply, not
+    to the card's box: the panel's box shows it busy, the picture lands there beside
+    the words, and the page settles only once it stands in the shelf. Back in the card
+    as the window widens, Undo takes the picture back and leaves the words, and Redo
+    puts it back."""
+    page, card, reply = card_reply(browser, serve)
+    reply.click()
+    page.keyboard.type("Keep the reaper")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(reply, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted picture")
+    expect(reply).to_have_attribute("aria-busy", "true")
+
+    field = narrowed(page)
+    expect(field).to_be_focused()
+    expect(field).to_have_attribute("aria-busy", "true")
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    page.unroute("**/api/media")
+    rendered(page)
+    shelf = page.locator(".lf-fp-field .lf-composer-media-item")
+    assert shelf.count() == 1
+    expect(field).not_to_have_attribute("aria-busy", "true")
+    expect(field).to_have_js_property("value", "Keep the reaper")
+    kept = reply_draft(page)
+    assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
+
+    resized(page, 1440, 900)
+    expect(card).to_be_visible()
+    typed = card.locator("leaf-text")
+    expect(typed).to_be_focused()
+    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    page.keyboard.press("ControlOrMeta+z")
+    expect(card.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(typed).to_have_js_property("value", "Keep the reaper")
+    # Redo is pressed as a keyboard sends it, Shift making the key "Z": a "Shift+z"
+    # press sends "z", which CodeMirror on Linux reads as Ctrl+Z, undo.
+    page.keyboard.press("ControlOrMeta+Shift+Z")
+    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(typed).to_have_js_property("value", "Keep the reaper")
+
+
+def test_a_picture_uploading_into_a_reply_put_away_lets_the_page_settle(browser, serve):
+    """The user pastes a picture into a margin card's reply and closes the card while it
+    uploads. The upload still lands, in the reply's draft, and ends the rendering it
+    holds, so the page settles rather than waiting for a box that is gone; the card
+    opened again shows the picture."""
+    page, card, reply = card_reply(browser, serve)
+    reply.click()
+    page.keyboard.type("Keep the reaper")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(reply, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted picture")
+    card.locator(".lf-margin-preview-close").click()
+    expect(card).to_be_hidden()
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    page.unroute("**/api/media")
+    rendered(page)
+    kept = reply_draft(page)
+    assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
+    page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
+    expect(card).to_be_visible()
+    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+
+
+def test_words_an_input_method_composes_in_a_card_s_reply_go_on_into_the_panel(
+    browser, serve
+):
+    """An input method is composing words in a margin card's reply as the window
+    narrows and the panel takes the thread. The composing words go on into the panel's
+    box as typed, where the user converts them again, and nothing they compose next
+    lands twice or in the box that went."""
+    page, _card, reply = card_reply(browser, serve)
+    reply.click()
+    page.keyboard.type("Keep the ")
+    ime = page.context.new_cdp_session(page)
+    ime.send(
+        "Input.imeSetComposition",
+        {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},
+    )
+    expect(reply).to_have_js_property("value", "Keep the にほ")
+
+    field = narrowed(page)
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "Keep the にほ")
+    ime.send("Input.insertText", {"text": "日本"})
+    expect(field).to_have_js_property("value", "Keep the にほ日本")
+    assert reply_draft(page) == "Keep the にほ日本"

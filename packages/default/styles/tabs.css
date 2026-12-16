@@ -52,7 +52,6 @@ lf-tabs[data-lf-views] > lf-tab {
   anchor-scope: --lf-tab-mark;
   display: none;
   gap: 2px;
-  --lf-tabstrip-flow: row;
   border-bottom: 1px solid var(--lf-border);
 }
 /* A tab never shrinks: doing so would cut its own name beyond the strip's scroll.
@@ -135,15 +134,9 @@ lf-tabs[data-lf-views] > lf-tab {
   anchor-name: --lf-tab-mark;
   visibility: visible;
 }
-@container style(--lf-tabstrip-flow: column) {
-  .lf-tabstrip [role="tab"] > .lf-tab-name {
-    border-bottom: 0;
-    font: var(--lf-font-title);
-  }
-  .lf-tab-mark,
-  .lf-tab-selection {
-    display: none;
-  }
+lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
+  border-bottom: 0;
+  font: var(--lf-font-title);
 }
 /* Keep selection visible independently of the focus outline, including when focus has
  * moved into the panel. System colors show a transparent rule, so an unopened name's
@@ -244,7 +237,7 @@ lf-tabs[data-lf-views] > lf-tab {
     }
     .lf-tabstrip {
       display: flex;
-      flex-direction: var(--lf-tabstrip-flow);
+      flex-direction: row;
       padding: 8px var(--lf-tabstrip-pad) 0;
       --lf-tabstrip-pad: 8px;
       box-sizing: border-box;
@@ -279,10 +272,10 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-top-start: calc(-1 * var(--lf-sp-4));
       --lf-block-frame: 1;
     }
-    /* The set itself is its open panel's ring frame (surfaces.css, `.lf-ring-frame`),
-     * drawing the ring on the panel's border box by anchor. An outline on the panel
-     * paints below positioned reading content; an absolute overlay inside it scrolls
-     * with that content. Keeping the frame outside the reader handles both without
+    /* The set itself is its open panel's overlay focus face (`data-lf-focus-face="over"`,
+     * surfaces.css), drawing the ring on the panel's border box by anchor. An outline on
+     * the panel paints below positioned reading content; an absolute overlay inside it
+     * scrolls with that content. Keeping the face outside the reader handles both without
      * reserving space or clipping wide page exhibits. Each set scopes its anchor so
      * nested sets keep independent frames. */
     lf-tabs[data-lf-views] {
@@ -292,19 +285,10 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[data-lf-views] > lf-tab:not([hidden]) {
       position: relative;
       anchor-name: --lf-tab-panel;
-      --lf-focus-box: lf-tabs;
     }
-    lf-tabs[data-lf-views] > lf-tab:focus-visible {
-      outline: none;
-    }
-    lf-tabs[data-lf-views]:has(> lf-tab:focus-visible)::after {
-      content: "";
-      position: absolute;
+    lf-tabs[data-lf-views]::after {
       position-anchor: --lf-tab-panel;
       inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
-      pointer-events: none;
-      outline: var(--lf-focus-ring);
-      outline-offset: var(--lf-focus-ring-inset);
       z-index: 1;
     }
 
@@ -331,19 +315,6 @@ lf-tabs[data-lf-views] > lf-tab {
      * the item where the user is reading it, and the focused tab stays on screen while
      * they read. A column that scrolled with the page moved the item at each step and
      * left the tab off screen, so the next arrow let go of it (panel/page-keys/controller.js). */
-    lf-tabs[list="side"] {
-      --lf-tab-context-h: 0px;
-      --lf-tab-outcome-h: 0px;
-      --lf-tab-row-h: calc(
-        var(--lf-tabstrip-h) + var(--lf-tab-context-h) + var(--lf-tab-outcome-h)
-      );
-    }
-    lf-tabs[list="side"]:has(> lf-tab[summary]) {
-      --lf-tab-context-h: calc(var(--lf-t-working-label) * var(--lf-ui-lh));
-    }
-    lf-tabs[list="side"]:has(> lf-tab [data-lf-awaits]) {
-      --lf-tab-outcome-h: calc(var(--lf-t-6) * var(--lf-ui-lh));
-    }
     lf-tabs[list="side"][data-lf-views] {
       container-type: inline-size;
       display: grid;
@@ -485,8 +456,7 @@ lf-tabs[data-lf-views] > lf-tab {
       overscroll-behavior: contain;
       scrollbar-width: thin;
       scroll-padding-inline: 0;
-      scroll-padding-block: var(--lf-tab-row-h);
-      --lf-tabstrip-flow: column;
+      scroll-padding-block: 4rem;
       --lf-ground: var(--lf-field);
       background: var(--lf-ground);
       border: 1px solid var(--lf-border);
@@ -503,7 +473,7 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[list="side"][data-lf-views] > .lf-tabstrip {
       grid-column: 1;
       grid-row: 1;
-      --lf-tabstrip-flow: column;
+      flex-direction: column;
       --lf-tabstrip-bg: var(--lf-field);
       position: static;
       gap: 0;
@@ -520,7 +490,17 @@ lf-tabs[data-lf-views] > lf-tab {
      * and the list over it draws neither, standing clear of the rule. The ::before
      * spans every row of the set, the two a full-height workspace's grid has included
      * (below), so the column reads as one from the frame's top to its foot while the
-     * list sticks and stops short of either end. */
+     * list sticks and stops short of either end.
+     *
+     * Outside a full-height workspace the page scrolls the open item, and the list
+     * sticks beside it. It sticks a landing's room (`--lf-landing-room`) below the
+     * sticky-header slot and ends a landing's room above the window's foot. The list is
+     * as tall as its rows, up to that band's height, and scrolls on its own beyond it
+     * (lf-tabs.js, `showTab`). Standing at the top of its cell rather than stretched down
+     * it, a short list sticks until the item beside it ends. A tab it lands keeps 4rem of
+     * scroll padding above and below it, so the rows either side of the open one show and
+     * the list doesn't look as though it starts or ends there. At either end of the list a
+     * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
     @container (width >= 41.5rem) {
       lf-tabs[list="side"][data-lf-views]::before {
         content: "";
@@ -535,17 +515,6 @@ lf-tabs[data-lf-views] > lf-tab {
         background: none;
         margin-inline-end: 1px;
       }
-    }
-    /* Outside a full-height workspace the page scrolls the open item, and the list
-     * sticks beside it. It sticks a landing's room (`--lf-landing-room`) below the
-     * sticky-header slot and ends a landing's room above the window's foot. The list is
-     * as tall as its rows, up to that band's height, and scrolls on its own beyond it (lf-tabs.js,
-     * `showTab`). Standing at the top of its cell rather than stretched down it, a
-     * short list sticks until the item beside it ends. A tab it lands keeps a tab's
-     * room above and below it, so the rows either side of the open one show and the
-     * list doesn't look as though it starts or ends there. At either end of the list a
-     * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
-    @container (width >= 41.5rem) {
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > .lf-tabstrip {
           position: sticky;
@@ -555,7 +524,7 @@ lf-tabs[data-lf-views] > lf-tab {
           );
           align-self: start;
           overflow: hidden auto;
-          scroll-padding-block: var(--lf-tab-row-h);
+          scroll-padding-block: 4rem;
           --lf-top: 0px;
           --lf-top-covered: 0px;
           --lf-head-inset: initial;
@@ -628,7 +597,7 @@ lf-tabs[data-lf-views] > lf-tab {
       white-space: nowrap;
     }
     /* Keyboard focus reveals a long answer in full. A pointer reads it in the
-     * tab's title (lf-tabs.js, `TitleWhereCut`). */
+     * answer's title (lf-tabs.js, `TitleWhereCut`). */
     lf-tabs[list="side"] > .lf-tabstrip :focus-visible .lf-tab-answer {
       white-space: normal;
       overflow-wrap: anywhere;
@@ -694,9 +663,6 @@ lf-tabs[data-lf-views] > lf-tab {
       }
       lf-tabs[list="side"][data-lf-views] > .lf-tabstrip[popover]:not(:popover-open) {
         display: none;
-        /* A closed drawer scrolls nothing, so it is no reading region (lf-tabs.js),
-         * though the rule for a full-height set's list (below) reaches it. */
-        --lf-holds-height: 0;
       }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-column: 1 / -1;
@@ -888,21 +854,9 @@ lf-tabs[data-lf-views] > lf-tab {
         }
       }
     }
-  }
-}
-@media print {
-  /* Stacked on paper, a queue's panel carries its group before its name, since no list
-   * stands over the panels to say it. */
-  lf-tabs[list="side"] > lf-tab[group]::before {
-    content: attr(group) " · " attr(label);
-  }
-}
-
-@media screen {
-  @scope (html[data-lf-interactive]) {
     @scope (lf-tabs[flow="page"]) {
       /* Page tabs have no panel padding. Keep the ring outside the three text edges,
-     * with its top on the strip's rule; boxed sets and page views keep their inset ring. */
+       * with its top on the strip's rule; boxed sets and page views keep their inset ring. */
       :scope:is(lf-tabs)[data-lf-views]:has(> lf-tab:focus-visible)::after {
         inset: anchor(top) calc(anchor(right) - var(--lf-focus-region-room))
           calc(anchor(bottom) - var(--lf-focus-region-room))
@@ -926,7 +880,12 @@ lf-tabs[data-lf-views] > lf-tab {
        * that is one block, such as a playground's question group, passes that height on and
        * says so, so the playground fills the window as it does when its group is the body.
        * The set keeps a region's ring room inside the scroller's edges (base.css); its
-       * negative margin gives the inline room back, so the strip and panel keep their edges. */
+       * negative margin gives the inline room back, so the strip and panel keep their edges.
+       *
+       * A closed tab of one block says so too, so opening it changes only its display.
+       * Chromium keeps a child's style query answer from a read while its container
+       * showed nothing (a closed tab's editor measuring its ancestors), and doesn't ask
+       * again when the container's value changes as it shows. */
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs) {
           display: flex;
@@ -937,22 +896,12 @@ lf-tabs[data-lf-views] > lf-tab {
           padding: 0 var(--lf-focus-region-room) var(--lf-focus-region-room);
           --lf-full-height: inherit;
         }
-      }
-      @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs) > .lf-tabstrip {
           flex: none;
         }
-      }
-      @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs) > lf-tab:not([hidden]) {
           flex: 1 0 auto;
         }
-      }
-      /* A closed tab of one block says so too, so opening it changes only its display.
-       * Chromium keeps a child's style query answer from a read while its container
-       * showed nothing (a closed tab's editor measuring its ancestors), and doesn't ask
-       * again when the container's value changes as it shows. */
-      @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
           > lf-tab:has(
             > :nth-child(1 of :not(script, style, template)):nth-last-child(
@@ -961,8 +910,6 @@ lf-tabs[data-lf-views] > lf-tab {
           ) {
           --lf-full-height: inherit;
         }
-      }
-      @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
           > lf-tab:not([hidden]):has(
             > :nth-child(1 of :not(script, style, template)):nth-last-child(
@@ -973,8 +920,6 @@ lf-tabs[data-lf-views] > lf-tab {
           display: flex;
           flex-direction: column;
         }
-      }
-      @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
           > lf-tab:not([hidden])
           > :nth-child(1 of :not(script, style, template)):nth-last-child(
@@ -985,5 +930,12 @@ lf-tabs[data-lf-views] > lf-tab {
         }
       }
     }
+  }
+}
+@media print {
+  /* Stacked on paper, a queue's panel carries its group before its name, since no list
+   * stands over the panels to say it. */
+  lf-tabs[list="side"] > lf-tab[group]::before {
+    content: attr(group) " · " attr(label);
   }
 }

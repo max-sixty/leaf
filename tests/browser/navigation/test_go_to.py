@@ -31,6 +31,7 @@ from render_harness import (
     shown,
     tab_onto,
     told,
+    with_deck_keys,
 )
 
 from browser.navigation import expect_walk_position
@@ -591,6 +592,79 @@ CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
       c.left - t.right, 0);
     return off <= c.height;
   })"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_key_go_to_has_no_use_for_takes_it_down(engine, request, serve):
+    """Every key is Go-to's while it stands. One it has no use for that the browser
+    answers takes Go-to down quietly and keeps that answer: F2 leaves the page where it
+    is, and ↓ scrolls it. A printed key no chip or row answers puts Go-to away, runs
+    nothing, and says so."""
+    page = open_page(request.getfixturevalue(engine), serve(DENSE_LINKS))
+    resized(page, 1280, 900)
+    body = page.locator("body")
+    chips = page.locator(CHIPS)
+    field = page.locator(".lf-fp-field leaf-text")
+
+    def go_to():
+        page.keyboard.press("g")
+        expect(chips.first).to_be_visible()
+        rendered(page)
+        return page.evaluate("scrollY")
+
+    at = go_to()
+    page.keyboard.press("F2")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    rendered(page)
+    assert page.evaluate("scrollY") == at
+    expect(field).not_to_have_attribute("placeholder", re.compile(r"No g"))
+
+    at = go_to()
+    page.keyboard.press("ArrowDown")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    page.wait_for_function("(at) => scrollY > at", arg=at)
+    scroll_settled(page)
+
+    go_to()
+    page.keyboard.press(";")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(chips).to_have_count(0)
+    expect(field).to_have_attribute("placeholder", re.compile(r"No g ; shortcut here"))
+
+
+def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
+    """Go-to stands over the page and claims every key while focus stays on the page, so
+    its keys are Leaf's before any listener of the page's: a code typed under it takes
+    its link past a listener on `body` that prevents every letter but `g`, and a miss
+    puts it away, and neither reaches that listener or a slide deck's on the document,
+    which would act on a key whether or not Leaf had."""
+    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS, spares=("g",))))
+    resized(page, 1280, 900)
+    page.evaluate(
+        """() => {
+          window.bodyHeard = [];
+          document.body.addEventListener('keydown', (event) => {
+            window.bodyHeard.push(event.key);
+            if (event.key !== 'g') event.preventDefault();
+          });
+        }"""
+    )
+    chips = page.locator(CHIPS)
+    page.keyboard.press("g")
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    page.keyboard.type(address_code(page, "Link", "lk8"))
+    page.wait_for_url(re.compile(r"#top$"))
+    page.keyboard.press("g")
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    page.keyboard.press(";")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [
+        ["g", "g"],
+        ["g", "g"],
+    ]
 
 
 def test_a_window_resize_seats_go_to_s_chips_in_the_frame_it_draws(browser, serve):
@@ -1589,7 +1663,7 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
 
 def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
-    selector beside `PRESSABLE` and respects `--lf-focus-box` for transparent controls
+    selector beside `PRESSABLE` and respects `data-lf-focus-face` for transparent controls
     like On Me's Arrange `<select>`, without double-hinting `<label>` wrappers or
     admitting read-only text fields."""
     page = open_page(
@@ -1675,7 +1749,7 @@ def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     go_to_address(page, "Control", "aria-switch")
     expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
 
-    # On Me's Arrange `<select>` (opacity: 0 over `--lf-focus-box: .lf-fp-chooser`) gets
+    # On Me's Arrange `<select>` (opacity: 0 inside `data-lf-focus-face` `.lf-fp-chooser`) gets
     # a Go-to hint and focuses when taken.
     page.keyboard.press("g")
     page.keyboard.press("Shift+M")

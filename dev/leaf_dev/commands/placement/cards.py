@@ -16,10 +16,10 @@ uses, the reading column unless it names another. Every case opens on
 `fixture(layout)`, whose blocks span the subjects pages hold: a one-line, a three-line
 and a sixteen-line paragraph, a heading, a list, a block of code wider than the
 column, a section holding a table wider than the column, a chart of dots, a choice
-widget, and the paragraphs at the page's top and foot. Add a case for a shape someone
-meets: a line in `CASES`, and a block in `fixture()` and `SUBJECTS` if its subject
-isn't there yet. A quote is the first run of its words in its block's text
-(`browser.QUOTE_RANGE`).
+widget in a decision group under its heading and lede, and the paragraphs at the
+page's top and foot. Add a case for a shape someone meets: a line in `CASES`, and a
+block in `fixture()` and `SUBJECTS` if its subject isn't there yet. A quote is the
+first run of its words in its block's text (`browser.QUOTE_RANGE`).
 
 A page matters to placement only through its Layout, which sets the room around the
 words, so the page's content is the same on every layout and `LAYOUTS` holds each
@@ -106,7 +106,9 @@ OUT = ROOT / ".tmp" / "cards"
 
 WIDE = Window((1728, 999), description="a 1728px by 999px window")
 MIDDLE = WINDOWS["macbook"]
+LAPTOP = WINDOWS["desktop"]
 NARROW = Window((1000, 700), description="a 1000px by 700px window")
+SIDECAR = Window((960, 1000), description="a 960px by 1000px desktop sidecar window")
 PHONE = WINDOWS["phone"]
 
 QUESTION = "Should the old cluster stay warm for a whole week, or would three days do?"
@@ -131,6 +133,23 @@ TURNS = (
     "Fine. Who watches the old cluster's alerts?",
     " ".join(REASONS),
 )
+TABLE_REPLY = """Two independent choices set how long the old cluster stays warm (~$4,200/week combined):
+
+**1. Read-mirror warm standby**
+Keeping the old cluster warm lets us fail back in seconds if a batch job diverges, without re-hydrating cold snapshots from archive storage.
+
+| Approach | What changes for on-call | Operational cost |
+| --- | --- | --- |
+| **Keep warm for a week** | Covers the Sunday batch window and gives billing a full cycle of numbers to compare before decommissioning. | Dual alert routing for 7 days plus full standby compute across all nine regions. |
+| **Keep warm for three days** | Covers weekday traffic and the first night's reconciliation; a Sunday regression requires restoring from snapshot. | Cuts standby compute by ~60% and retires duplicate paging before the weekend. |
+| **Warm for region 1 only** | First region validates the full weekly cycle; later regions drop to 24-hour warm standby once the migration path is proven. | Adds a per-region schedule in the rollout manifest, but saves ~75% of total standby cost. |
+
+**2. Dual alert routing**
+While both clusters stay warm, on-call receives duplicate latency and error-budget pages unless the standby alerts route to a quiet channel.
+- **Keep paging on both:** catches silent mirror drift immediately, at the cost of noisier shifts during the rollout week.
+- **Log standby alerts only:** keeps on-call quiet while retaining the metrics dashboard for post-hoc rollback checks.
+
+If you want to split these (for example, region 1 warm for a week with standby alerts logged only), say which combination you prefer."""
 
 # The blocks of `fixture()` a thread can be on, as the gallery names them.
 SUBJECTS = {
@@ -141,6 +160,8 @@ SUBJECTS = {
     "step-1": "a list item",
     "wide-code": "a block of code wider than the column",
     "choice": "a choice widget",
+    "choice-q": "a decision group",
+    "toolbar-lens": "a control in a playground toolbar",
     "moved": "a chart of dots",
     "wide": "a section holding a table wider than the column",
     "wide-table": "a table wider than the column",
@@ -307,6 +328,23 @@ CASES = (
         route="marker",
     ),
     Case(
+        "decision-table",
+        "A thread holding a wide table, on a decision group",
+        "choice-q",
+        None,
+        (TABLE_REPLY,),
+        route="marker",
+        windows=(MIDDLE, LAPTOP, NARROW, SIDECAR),
+    ),
+    Case(
+        "toolbar",
+        "A long question on a control in a playground toolbar",
+        "toolbar-lens",
+        None,
+        (LONG,),
+        route="marker",
+    ),
+    Case(
         "chart-point",
         "A question on one point of a chart",
         "moved",
@@ -459,13 +497,43 @@ rollback --region=9 --to=old-cluster --if=answers-differ --notify=support,on-cal
   ],
 }}
 </pre></lf-chart>
-<lf-group id="choice-q" label="How long should the old cluster stay warm?">
+<lf-group id="choice-q">
+<h2 id="h-choice">How long should the old cluster stay warm?</h2>
+<p id="choice-lede">Keeping the old cluster warm covers Sunday's batch jobs and gives billing a
+full week to compare answers, while dropping to three days saves most of the standby compute and
+retires duplicate on-call alerts before the weekend.</p>
 <lf-options id="choice">
 <lf-option id="choice-week" label="Keep the old cluster for a week" selected><strong>Keep the old cluster for a week</strong> Covers the
 Sunday batch jobs.</lf-option>
 <lf-option id="choice-days" label="Keep it for three days"><strong>Keep it for three days</strong> Saves most of the
 cost.</lf-option>
 </lf-options>
+</lf-group>
+<lf-group id="toolbar-q" label="Which bar design?">
+<lf-playground id="toolbar-playground" controls="toolbar" data-width="available">
+<form method="dialog" id="toolbar-lenses">
+<fieldset id="toolbar-lens">
+<legend>Scenario</legend>
+<label><input type="radio" name="scenario" value="ab" checked> In-place A/B</label>
+<label><input type="radio" name="scenario" value="multi"> Small multiples</label>
+<label><input type="radio" name="scenario" value="explore"> Pure explore</label>
+</fieldset>
+<fieldset id="toolbar-palette">
+<legend>Palette</legend>
+<label><input type="radio" name="palette" value="light" checked> Light</label>
+<label><input type="radio" name="palette" value="dark"> Dark</label>
+</fieldset>
+</form>
+<aside id="toolbar-axes">
+<fieldset id="toolbar-look">
+<legend>Control look</legend>
+<label><input type="radio" name="look" value="capsules" checked> Capsules</label>
+<label><input type="radio" name="look" value="tracks"> Tracks</label>
+</fieldset>
+</aside>
+<div class="toolbar-stage"><p>Live preview canvas below the sticky toolbar.</p></div>
+<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>
+</lf-playground>
 </lf-group>
 {after}""",
     )

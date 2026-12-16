@@ -1,38 +1,31 @@
 /* The contents' disclosure on an element: the reader's fold, which the tab keeps, across
-   a departure and a return, and how live page search marks matching sections via
-   `PageSearch` / `TocSearch`. Its forms, its map and where the reader is are the browser
-   suite's. */
+   a departure and a return, which part of the page it outlines, and how live page search
+   marks matching sections via `PageSearch` / `TocSearch`. Its forms, its map and where the
+   reader is are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   EMPTY_TOC_SEARCH,
-  FitMap,
-  FollowPosture,
-  FollowReading,
+  FollowOutline,
+  readSourceOutline,
   Toc,
+  TocMessage,
   TocOutlineAtom,
   TocSearch,
 } from "../../packages/default/widgets/lf-toc.js";
-
-const task = () => new Promise((resolve) => setTimeout(resolve));
-const settle = async () => {
-  await afterDraw(() => {});
-  await task();
-  await afterDraw(() => {});
-};
 
 /** @param {string} markup */
 const parseNodes = (markup) => {
@@ -73,25 +66,50 @@ test("the contents the reader opened stay open when the element leaves and comes
       container.querySelector("lf-toc details.lf-toc-disclosure")
     );
 
-  await settle();
+  await drawSettled();
   const first = disclosure();
   assert.equal(first.open, false);
   first.open = true;
-  await settle();
+  await drawSettled();
   // A thread view that closes takes the element away; one that opens again, in a
   // later task, mounts it anew and restores the kept fold from `Kept`.
   nodes = reviseSource(nodes, parseNodes(withoutToc), { held: null, arriving: null });
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
-  await settle();
+  await drawSettled();
   assert.equal(container.querySelector("lf-toc"), null);
 
   nodes = reviseSource(nodes, parseNodes(withToc), { held: null, arriving: null });
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
-  await settle();
+  await drawSettled();
   assert.notEqual(disclosure(), first);
   assert.equal(disclosure().open, true);
+});
+
+test("contents in a view outline that view, and contents beside a holder's views outline the page", () => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<main><h2 id="before">Before</h2><lf-steps id="steps">' +
+    '<aside><lf-toc id="aside-contents"></lf-toc></aside>' +
+    '<section id="step"><h2 id="first-step">First step</h2>' +
+    '<lf-toc id="step-contents"></lf-toc><h3 id="detail">Detail</h3></section>' +
+    '</lf-steps><h2 id="after">After</h2></main>';
+  // The holder's views are its sections; the aside beside them is none of them.
+  const nodes = walkSource(tpl.content, {
+    declarations: { "lf-steps": { views: { members: "section" } }, "lf-toc": {} },
+  });
+  const headings = (tocId) =>
+    readSourceOutline(readAtom, nodes, tocId, 6)
+      .sections.slice(1)
+      .map(({ label }) => label);
+  assert.deepEqual(headings("step-contents"), ["First step", "Detail"]);
+  assert.deepEqual(headings("aside-contents"), [
+    "Before",
+    "First step",
+    "Detail",
+    "After",
+  ]);
 });
 
 test("Toc marks matching and active-match sections and rolls off-map matches up in a Scene", () =>
@@ -130,9 +148,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     const hrefs = ["#title", "#s1", "#s2"];
     const keys = ["start", "#s1", "#s2"];
-    scene.expectMount(FollowReading({ maxLevel: 6, hrefs, keys }));
-    scene.expectMount(FollowPosture());
-    scene.expectMount(FitMap({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
+    scene.expectMount(FollowOutline({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
 
     const markerStates = () =>
       scene
@@ -147,7 +163,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     assert.deepEqual(itemStates(), ["match", "active"]);
 
     // Dropping section 2 off the map rolls its matches and active state up to section 1.
-    scene.mounted(FitMap, [2]);
+    scene.mounted(FollowOutline, TocMessage.Fitted({ offMap: [2] }));
     assert.deepEqual(markerStates(), ["match", "active", undefined]);
     assert.deepEqual(itemStates(), ["active", undefined]);
 
@@ -185,7 +201,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     documentRuntime.registry.set(pageSourceAtom, []);
   });
 
-  await settle();
+  await drawSettled();
   const main = /** @type {HTMLElement} */ (container.querySelector("main"));
   const toc = () => /** @type {HTMLElement} */ (main.querySelector("lf-toc"));
 
@@ -228,7 +244,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: -1,
     matches: [],
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), [null, null, null]);
 
   // First streaming slice publishes matches 0..1; second slice appends match 2.
@@ -240,7 +256,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 0,
     matches: firstSlice,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, null]);
 
   publishPageSearch({
@@ -250,7 +266,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 0,
     matches,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping within First (match 0 -> 1) keeps First active without changing rows.
@@ -261,7 +277,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 1,
     matches,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping to match 2 moves active to Third.
@@ -272,7 +288,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 2,
     matches,
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["match", null, "active"]);
 
   // Adding a heading while search is open updates the outline rows.
@@ -283,7 +299,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), ["match", null, "active", null]);
 
   // A revision that recreates a section unchanged leaves the rows as they were, and
@@ -304,7 +320,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   documentRuntime.registry.set(pageSourceAtom, nodes);
   tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
-  await settle();
+  await drawSettled();
   const recreated = /** @type {Element} */ (main.querySelector("#s3"));
   assert.notEqual(recreated, thirdBefore);
 
@@ -326,11 +342,11 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
       range(recreated.querySelector("p")?.firstChild, 6, 7),
     ]),
   });
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), [null, "active", "match", null]);
 
   // Closing search clears every match mark.
   publishPageSearch(EMPTY_PAGE_SEARCH);
-  await settle();
+  await drawSettled();
   assert.deepEqual(rowStates(), [null, null, null, null]);
 });

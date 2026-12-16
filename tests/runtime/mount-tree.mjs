@@ -15,10 +15,19 @@ import { seatLayer } from "/runtime/host/widget-seat.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes } from "/runtime/readings/authored-tree.js";
-import { mountRoot } from "/runtime/readings/effect-root.js";
+import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
 import { relayedKeyboard } from "/runtime/dom/keyboard/outside-keys.js";
+import { settled } from "./keyboard-host.mjs";
 
 let trees = 0;
+
+/** Let a draw settle: the draw under way commits, the Mounts and Seats it started run
+ *  in a later task, and what they changed draws in turn. */
+export const drawSettled = async () => {
+  await afterDraw(() => {});
+  await settled();
+  await afterDraw(() => {});
+};
 
 /** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children.
  *  @param {Element} container

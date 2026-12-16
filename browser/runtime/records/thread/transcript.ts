@@ -108,13 +108,22 @@ import {
   KeptRewrite,
   OPEN_MESSAGE_EDIT,
   RewriteOwner,
-  attachRewriteEditor,
   claimReleasedRewrite,
   closeRewrite,
+  discardRewrite,
+  enterRewrite,
+  keepRewrite,
+  openedRewrite,
   openRewrite,
+  openWalkedRewrite,
   rejectRewrite,
   releaseRewrite,
+  rewriteField,
+  saveRewrite,
+  sendRewrite,
 } from "./message-edit.js";
+import { CommentField, SeatedSend } from "../comment-field.js";
+import { draftAtom, rewriteContext } from "../drafts.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -475,17 +484,23 @@ const ThreadMessagePropsSchema = Schema.Struct({
     }),
   ),
   commands: MessageCommandsSchema,
+  delegatedFocus: Schema.optional(Schema.Boolean),
 });
 export type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
 
 const EnteringEditSchema = Schema.Struct({ walked: Schema.Boolean });
 
+const RewriteAct = Schema.Literals(["edit", "send", "keep", "discard", "previous"]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: { walked: Schema.Boolean },
   EnteredEdit: {},
   AbortedEdit: {},
   ClaimedCoveredRewrite: { summary: Schema.String },
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
+  // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
+  // send of them, Escape keeping it, Discard, or ↑ to the message before
+  // (message-edit.js).
+  Rewrote: { act: RewriteAct, value: Schema.String },
   ClickedTodo: { todo: Schema.String },
   ClickedReaction: { emoji: Schema.String },
   // The kit asking to open or close the reply's reactions, or their trigger leaving
@@ -767,15 +782,15 @@ const MessageNode = Mount.makeStream(
     ),
 );
 
-// Attaches the rewrite editor inside `.lf-msg-editor` and `.lf-msg-edit-actions` while
-// editing, follows incoming message edits while unchanged, and enters on demand.
+// The rewrite's editor in `.lf-msg-editor`, which the view draws (`rewriteBox`): as it
+// opens on words kept from an earlier opening it says what the message says now where
+// that changed (message-edit.js, `openedRewrite`), and it takes the user whenever an
+// opening or a request enters it.
 const RewriteEditorMount = Mount.makeStream(
   "ThreadMessage.rewriteEditor",
   {
     args: {
       id: Schema.String,
-      scope: Schema.String,
-      thread: Schema.String,
       said: Schema.String,
       base: Schema.String,
       entering: Schema.NullOr(EnteringEditSchema),
@@ -786,49 +801,74 @@ const RewriteEditorMount = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        const actions = Option.getOrNull(yield* refs.lookup(EditActionsRef));
         const messageNode = Option.getOrNull(yield* refs.lookup(MessageRef));
-        if (!actions || !messageNode) return Stream.empty;
+        if (!messageNode) return Stream.empty;
         return Stream.callback<MessageMsg>((queue) =>
           Effect.gen(function* () {
-            let { said, base, commands } = args;
-            const editor = yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                attachRewriteEditor(node, actions, {
-                  id: args.id,
-                  scope: args.scope,
-                  wireInput: commands.reply.wireInput,
-                  said: () => said,
-                  base: () => base,
-                  send: (text, options) =>
-                    commands.reply.actions.edit(args.thread, args.id, text, options),
-                  land: () => commands.edit.land(messageNode),
-                  saved: () => commands.edit.saved(messageNode),
-                  previous: () => commands.edit.previous(args.id),
-                  reveal: (caretLine) => commands.edit.reveal(messageNode, caretLine),
-                  onClose: ({ discard, fallbackLand }) =>
-                    Queue.offerUnsafe(
-                      queue,
-                      ThreadMessageMessage.ClosedEdit({ discard, fallbackLand }),
-                    ),
-                }),
-              ),
-              (attached) => Effect.sync(() => attached.dispose()),
-            );
+            let settling = () => {};
+            yield* Effect.addFinalizer(() => Effect.sync(() => settling()));
+            openedRewrite(args.id, args.said, args.base);
+            const enter = ({ entering, commands }: typeof args) => {
+              if (!entering) return;
+              settling();
+              settling = enterRewrite(args.id, node, (caretLine) =>
+                commands.edit.reveal(messageNode, caretLine),
+              );
+              Queue.offerUnsafe(queue, ThreadMessageMessage.EnteredEdit());
+            };
+            // The first args come first (Mount.ts, `changes`).
             yield* Stream.runForEach(changes, (next) =>
-              Effect.sync(() => {
-                ({ said, base, commands } = next);
-                editor.follow();
-                if (next.entering) {
-                  editor.enter(next.entering.walked);
-                  Queue.offerUnsafe(queue, ThreadMessageMessage.EnteredEdit());
-                }
-              }),
+              Effect.sync(() => enter(next)),
             ).pipe(Effect.forkScoped);
           }),
         );
       }),
     ),
+);
+
+// An act of the rewrite (`Rewrote`, message-edit.js): what closes it through the view's
+// own close (`ClosedEdit`) comes back as that message.
+const Rewriting = Command.make(
+  "ThreadMessage.rewriting",
+  {
+    args: {
+      act: RewriteAct,
+      value: Schema.String,
+      id: Schema.String,
+      thread: Schema.String,
+      said: Schema.String,
+      base: Schema.String,
+      walked: Schema.Boolean,
+      commands: MessageCommandsSchema,
+    },
+  },
+  ({ act, value, id, thread, said, base, walked, commands }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const node = Option.getOrNull(yield* refs.lookup(MessageRef));
+      let closing: { discard: boolean; fallbackLand: boolean } | null = null;
+      const ending = {
+        id,
+        said,
+        walked,
+        land: () => node && commands.edit.land(node),
+        saved: () => node && commands.edit.saved(node),
+        closed: (options: { discard: boolean; fallbackLand: boolean }) => {
+          closing = options;
+        },
+      };
+      const send = (raw: string) =>
+        void sendRewrite(ending, raw, base, (text, options) =>
+          commands.reply.actions.edit(thread, id, text, options),
+        );
+      if (act === "edit") saveRewrite(id, value, said, base);
+      else if (act === "send") send(value);
+      else if (act === "keep") keepRewrite(ending);
+      else if (act === "discard") discardRewrite(ending);
+      else openWalkedRewrite(commands.edit.previous(id));
+      const closed: { discard: boolean; fallbackLand: boolean } | null = closing;
+      return closed ? ThreadMessageMessage.ClosedEdit(closed) : Component.noop;
+    }),
 );
 
 function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
@@ -852,12 +892,62 @@ function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
   );
 }
 
+// The rewrite's Discard and Save, among the message's head controls where its Edit
+// stood (message-edit.js), and the Escape that closes it from its box and these alike,
+// keeping an edit, in a scope of the editor's own, which its box and its controls name.
+// Save is the box's own send, seated here, which a press asks of as its send key would.
+function rewriteControls(
+  h: MessageH,
+  message: MessageReading,
+  words: string,
+  editScope: string,
+) {
+  const field = rewriteField(message.id, message.body.text, message.base, words, false);
+  return [
+    KeyScopeHere(h, {
+      key: "keys:edit",
+      props: {
+        scope: {
+          scope: editScope,
+          title: "Editing a message",
+          stands: "around",
+          rows: field.rows,
+        },
+      },
+      onEmit: {
+        Pressed: () => ThreadMessageMessage.Rewrote({ act: "keep", value: "" }),
+      },
+    }),
+    actionPress(
+      h,
+      "symbol",
+      "lf-msg-control lf-msg-edit-cancel",
+      undefined,
+      { key: "discard", action: "discard" },
+      (press) =>
+        press
+          .attr("type", "button")
+          .on("mousedown", () => undefined, { preventDefault: "always" })
+          .on("click", ThreadMessageMessage.Rewrote({ act: "discard", value: "" })),
+    ),
+    SeatedSend(h, {
+      key: "save",
+      props: field,
+      onEmit: (event) =>
+        event._tag === "RequestedSend"
+          ? ThreadMessageMessage.Rewrote({ act: "send", value: event.raw })
+          : undefined,
+    }),
+  ];
+}
+
 function controlsView(
   h: MessageH,
   message: MessageReading,
   editing: boolean,
   { palette, reacting }: { palette: string; reacting: boolean },
   editScope: string,
+  words: string,
 ) {
   const { markdown } = message;
   if (editing)
@@ -869,7 +959,8 @@ function controlsView(
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
           .attr(KEY_SCOPE, editScope)
-          .attr("data-lf-offer", ""),
+          .attr("data-lf-offer", "")
+          .children(rewriteControls(h, message, words, editScope)),
       );
   return h.span
     .key("controls")
@@ -944,7 +1035,7 @@ function controlsView(
 }
 
 // The scope an open rewrite's box and controls name, where its Escape works
-// (message-edit.ts, `attachRewriteEditor`).
+// (message-edit.ts, `rewriteField`).
 const editScope = (surface: string) => `${surface}.edit`;
 
 /** A message as its keys read it (thread-keys.ts). */
@@ -1076,6 +1167,7 @@ function wordsView(h: MessageH, message: MessageReading, missing: readonly strin
   ];
 }
 
+const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (
   _model: { surface: string; entering: { walked: boolean } | null },
   props: ThreadMessageProps,
@@ -1100,6 +1192,8 @@ const ThreadMessageNoDeps = Html.component({
   model: Schema.Struct({
     surface: Schema.String,
     entering: Schema.NullOr(EnteringEditSchema),
+    // Whether ↑ opened the open rewrite, a rung below the thread's reply box.
+    walked: Schema.Boolean,
     // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
     reacting: Schema.Boolean,
   }),
@@ -1108,6 +1202,11 @@ const ThreadMessageNoDeps = Html.component({
   reads: {
     rewrite: { provider: RewriteOwner, select: editSelectKey },
     kept: { provider: KeptRewrite, select: editSelectKey },
+    rewriteDraft: {
+      provider: RewriteDrafts,
+      select: (_model, { message }) =>
+        message.editable ? rewriteContext(message.id) : "",
+    },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
     // Which of its links name places the shown version lacks (message-links.js).
@@ -1120,6 +1219,7 @@ const ThreadMessageNoDeps = Html.component({
   init: () => ({
     surface: `lf-msg-s-${++nextSurface}`,
     entering: null,
+    walked: false,
     reacting: false,
   }),
   update: {
@@ -1142,7 +1242,10 @@ const ThreadMessageNoDeps = Html.component({
       const { message, place, commands } = $.props;
       if (!message.editable)
         return $.run(RejectRewrite.make({ id: message.id, surface: $.model.surface }));
-      const opened = $.evolve({ entering: () => ({ walked }) }).run(
+      const opened = $.evolve({
+        entering: () => ({ walked }),
+        walked: () => walked,
+      }).run(
         OpenRewrite.make({
           id: message.id,
           surface: $.model.surface,
@@ -1172,6 +1275,21 @@ const ThreadMessageNoDeps = Html.component({
           land: $.props.commands.edit.land,
         }),
       ),
+    Rewrote: ($, { act, value }) => {
+      const { message, commands } = $.props;
+      return $.run(
+        Rewriting.make({
+          act,
+          value,
+          id: message.id,
+          thread: message.thread,
+          said: message.body.text,
+          base: message.base,
+          walked: $.model.walked,
+          commands,
+        }),
+      );
+    },
     ClickedTodo: ($, { todo }) =>
       $.run(ShowTodo.make({ todo, showTodo: $.props.commands.showTodo })),
     PressedMissingLink: ($, { href }) => $.run(RefuseLink.make({ href })),
@@ -1191,8 +1309,7 @@ const ThreadMessageNoDeps = Html.component({
     // A digit presses its reaction as a pointer would, and an arrow steps on.
     PressedReactionKey: ($, { command, binding }) => {
       const choices = $.props.message.reactions?.choices ?? [];
-      if (command === "reaction.cancel" || command === "reaction.dismiss")
-        return $.evolve({ reacting: false });
+      if (command === "reaction.cancel") return $.evolve({ reacting: false });
       if (command === "reaction.move" && binding)
         return $.run(
           StepReaction.make({ palette: paletteOf($.model.surface), binding }),
@@ -1206,6 +1323,9 @@ const ThreadMessageNoDeps = Html.component({
   view: (h, model) => {
     const { message, place, folded, arrived, news, commands, keys, copying } = h.props;
     const editing = message.editable && h.reads.rewrite?.owner === model.surface;
+    // The rewrite's words: its draft's, emptied ones too, else the message's own.
+    const drafted = h.reads.rewriteDraft;
+    const rewriteWords = drafted && !drafted.sending ? drafted.text : message.body.text;
     const released = h.reads.rewrite?.owner === null;
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
@@ -1280,6 +1400,7 @@ const ThreadMessageNoDeps = Html.component({
               editing,
               { palette, reacting: model.reacting },
               editScope(model.surface),
+              rewriteWords,
             ),
           ),
       );
@@ -1305,12 +1426,44 @@ const ThreadMessageNoDeps = Html.component({
                 .onMount(
                   RewriteEditorMount({
                     id: message.id,
-                    scope: editScope(model.surface),
-                    thread: message.thread,
                     said: message.body.text,
                     base: message.base,
                     entering: model.entering,
                     commands,
+                  }),
+                )
+                .children(
+                  CommentField(h, {
+                    key: rewriteContext(message.id),
+                    props: rewriteField(
+                      message.id,
+                      message.body.text,
+                      message.base,
+                      rewriteWords,
+                      commands.edit.hasPrevious(message.id),
+                    ),
+                    onEmit: {
+                      Edited: ({ value }) =>
+                        ThreadMessageMessage.Rewrote({ act: "edit", value }),
+                      RequestedSend: ({ raw }) =>
+                        ThreadMessageMessage.Rewrote({ act: "send", value: raw }),
+                      PressedKey: ({ command }) =>
+                        command === "message.edit.close"
+                          ? ThreadMessageMessage.Rewrote({ act: "keep", value: "" })
+                          : command === "message.edit.previous"
+                            ? ThreadMessageMessage.Rewrote({
+                                act: "previous",
+                                value: "",
+                              })
+                            : undefined,
+                      PressedRest: () => undefined,
+                      RequestedUndoStroke: () => undefined,
+                      RequestedRemoveDrawing: () => undefined,
+                    },
+                    // The box's last line, where the caret stands on opening: the
+                    // field's own lines are in a closed tree, so a mark of no size
+                    // after it is what a reveal can aim at.
+                    slots: { trailing: h.span.class("lf-msg-edit-foot") },
                   }),
                 ),
               message.body.drawing
@@ -1353,6 +1506,7 @@ const ThreadMessageNoDeps = Html.component({
         "data-lf-author": message.author,
       })
       .attr("data-lf-message", message.key)
+      .attr("data-lf-focus-face", h.props.delegatedFocus ? "control" : undefined)
       .attr("data-lf-event", message.id)
       .attr("data-lf-attempt", message.attempt || undefined)
       .attr("aria-busy", message.pending || message.withdrawing ? "true" : undefined)
@@ -1678,6 +1832,7 @@ export const ThreadMessages = Html.component({
             },
             keys: null,
             commands,
+            delegatedFocus: surface === "margin",
           },
           onEmit: {
             MatchedFold: ({ id }) => ThreadMessagesMessage.MatchedFold({ id }),

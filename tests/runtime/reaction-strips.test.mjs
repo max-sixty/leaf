@@ -64,7 +64,7 @@ function reply({ liked = false } = {}) {
       keys: null,
       commands: {
         read: { observeMessage: () => () => {} },
-        reply: { wireInput: () => {}, actions: {} },
+        reply: { actions: {} },
         edit: {
           land: () => {},
           saved: () => {},

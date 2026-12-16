@@ -48,7 +48,12 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
     prose = page.locator("#prose")
     expect(prose).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
     ring = prose.evaluate(MARK)
-    assert ring and ring["style"] == "solid" and not ring["brackets"], ring
+    assert (
+        ring
+        and ring["style"] == "solid"
+        and ring["width"] == 2
+        and not ring["brackets"]
+    ), ring
     assert shown["projected"] == 1, shown
     page.evaluate(RELEASE_FOCUS)
     expect(page.locator("[data-lf-mark]")).to_have_count(0)

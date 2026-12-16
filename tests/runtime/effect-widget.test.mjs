@@ -744,7 +744,10 @@ test("a widget whose view or update fails keeps its authored children beside .lf
   const mountedTree = mountMarkup(
     `<${brokenTag} id="broken-${tags}">loose words<p>authored</p>` +
       `<p><a href="#evidence">Evidence</a> <textarea>notes</textarea></p>` +
-      `<div class="box" contenteditable="true">box words</div></${brokenTag}>`,
+      `<div class="box" contenteditable="true">box words</div>` +
+      `<iframe name="review" srcdoc="<input>"></iframe><div class="shade">` +
+      `<template shadowrootmode="open"><iframe srcdoc="<input>"></iframe></template>` +
+      `</div></${brokenTag}>`,
   );
   mountedTree.host.addEventListener("error", onError);
   try {
@@ -767,6 +770,18 @@ test("a widget whose view or update fails keeps its authored children beside .lf
     assert.equal(
       el.querySelector(".lf-error")?.getAttribute("contenteditable"),
       "false",
+    );
+    // Each frame, in the authored words or a shadow root they declare, stands without
+    // the document the recovery would reload, or a name a link could load one by.
+    const frames = [
+      el.querySelector("iframe"),
+      el.querySelector(".shade")?.shadowRoot?.querySelector("iframe"),
+    ];
+    assert.deepEqual(
+      frames.map(
+        (frame) => frame && ["srcdoc", "name"].some((n) => frame.hasAttribute(n)),
+      ),
+      [false, false],
     );
   } finally {
     mountedTree.host.removeEventListener("error", onError);
@@ -3694,6 +3709,26 @@ test("a views widget's activeView names no member until one is shown, and keeps 
     assert.equal(shown(el), `${id}-b`);
   } finally {
     close();
+  }
+});
+
+test("a views widget opens on the member the address names wherever its selector matches the member as CSS does", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Viewer, {
+    decl: { views: { members: ":is(section, article)" } },
+  });
+  const id = `viewer-${tags}`;
+  const before = location.href;
+  history.replaceState(null, "", `#${id}-b`);
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}"><section id="${id}-a">A</section><article id="${id}-b">B</article></${tag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(shown(mountedTree.host.querySelector(tag)), `${id}-b`);
+  } finally {
+    mountedTree.close();
+    history.replaceState(null, "", before);
   }
 });
 

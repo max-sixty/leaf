@@ -7,12 +7,6 @@ lf-motion {
   --lf-motion-toolbar-height: calc(var(--lf-motion-control-height) + 16px);
 }
 
-@container (width <= 30rem) {
-  :where(lf-motion) > :where(:not([data-lf-gen])) {
-    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
-  }
-}
-
 /* What sticks among the previews sticks beneath the transport, and each preview owns its
  * stacking context so authored z-indexes and nested sticky headers stay below the
  * transport. The previews stay direct children of `<lf-motion>` before and after it draws. */
@@ -65,7 +59,6 @@ lf-motion {
   }
   @container (width <= 30rem) {
     :scope > [part~="controls"] {
-      --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
       grid-template-columns: auto 1fr auto;
     }
     :scope [part~="speed"] {
@@ -80,5 +73,11 @@ lf-motion {
       grid-column: 3;
       grid-row: 2;
     }
+  }
+}
+
+@container (width <= 30rem) {
+  :where(lf-motion) > :where(:not([data-lf-gen]), [part~="controls"]) {
+    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
   }
 }

@@ -48,6 +48,7 @@ where a package answers with the browser's own call instead.
 | Which thread view an entry of session history shows, the `?thread=` its URL names                     | `records/thread/address.js` `createThreadAddress`                                      |
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
+| Which of a view holder's drawn children are its members (in `Source`, each child's `view`)            | `records/views.js` `viewMembers`                                                       |
 | Where the user's caret stands, and its element, through open shadow trees                             | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back      | `dom/native-selection.js` `drawnEnds`                                                  |
 | The page place focus or the caret identifies, or none                                                 | `records/current-target.js` `currentLocationOrigin`                                    |
@@ -61,7 +62,7 @@ where a package answers with the browser's own call instead.
 | The nodes a node draws as its children, through the shadow roots the walk names (`rootOf`)            | `lib/shadow-tree.js` `eachRenderedChild`, `eachRenderedElement`                        |
 | The elements a selector matches at or under a root, the root first: what each pass over markup reads  | `base/elements-in.js` `elementsIn`                                                     |
 | Put the user on an element, saying what moved them                                                    | `dom/focus.js` `focusDestination(node, cause)` (_lint_)                                |
-| The face a control is shown by, the box its focus ring stands on (`--lf-focus-box`)                   | `dom/focus-box.js` `focusBox`, `ringBox`                                               |
+| The face a control is shown by, the box its focus ring stands on (`data-lf-focus-face`)               | `dom/focus-box.js` `focusBox`, `ringBox`                                               |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                         | `lib/sibling-match.js` `matchSiblings`                                                 |
@@ -129,7 +130,7 @@ where a package answers with the browser's own call instead.
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`              | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
 | Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
-| Focus on a popover's control as it is pressed, and the control's `aria-expanded`                      | `dom/layer-stack.js` `hearLayers`                                                      |
+| A popover control's `aria-expanded`                                                                   | `dom/layer-stack.js` `hearLayers`                                                      |
 | Whether a node is, or is inside, an open native layer, and of which kind                              | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |
 | The closed boxes travel opens (a disclosure, popover, fold or unchosen view), and which hides a node  | `lib/shadow-tree.js` `closings`, `closedOver`                                          |
@@ -179,10 +180,13 @@ where a package answers with the browser's own call instead.
 | The messages drawn for a logged message id, and a drawn thread's own reply row                        | `records/thread/selectors.js` `messageWithId`, `THREAD_SAY_ROW`, `ownSayRow`           |
 | Where opening a thread puts the user: its reply, or the thread                                        | `records/thread/focus.js` `openingPart`                                                |
 | Whether the user is writing a reply                                                                   | `records/thread/replies.js` `replyIsEditing`                                           |
+| A draft's editing session: its caret and history between fields, its upload, dictation and engagement | `records/editor-sessions.js` `EditorSessions`, `engagedAtom`                           |
+| The editing session a box or its Send belongs to                                                      | `records/editor-sessions.js` `sessionAt`                                               |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                       | `records/thread/replies.js` `standsOnPage`                                             |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | The draft a widget's verb keeps the user's words in                                                   | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                     | `state/registry-contract.js` `declaredWords`                                           |
+| A draft as every view of it reads it: its words, whether this tab is sending them                     | `records/drafts.js` `draftAtom`                                                        |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
 | The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | The draft a text field holds, which an error about that draft covers                                  | `records/draft-editors.js` `draftIn`                                                   |

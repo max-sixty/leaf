@@ -62,6 +62,32 @@ with options of different widths and checking `getComputedStyle(select).appearan
 its `getBoundingClientRect().width` before and after picking a shorter option. The gap
 closes once Antigravity stops injecting user-origin `appearance: base-select !important`.
 
+### Select crash under Antigravity
+
+On 2026-12-15, Antigravity Desktop 2.41.1 (Electron 44.9.1, Chrome 152.0.7977.167) on
+macOS 26.5.1 crashed its renderer process (`SIGSEGV` at the main-thread stack guard)
+whenever a single-line `<select>` mounted inside `.lf-chrome` in a webview tab opened
+from a web link, leaving a blank page. Any route to the On Me or On `<agent>` view
+crashed the tab, since both draw the arrangement chooser (`.lf-fp-chooser > select`),
+including clicking the leaf logo when an On Me item waited on the user. The same press
+in the sidecar aux pane (`sidecar://leaf/leaf/`) succeeded 6 of 6 times.
+
+Standalone Electron 44.9.1 (`Chrome 152.0.7977.167`) reproduced the crash with
+`<style>select { all: revert-layer; appearance: base-select; }</style><select><option>One</option></select>`.
+Property bisection isolated the trigger to `revert-layer` (or `revert`) on
+`overflow-x`, `overflow-y`, `overflow-inline`, `overflow-block`, and
+`overflow-clip-margin`, whose UA rules on single-line `<select>` switch values on
+`base-select`. Playwright Chromium 149.0.7827.55 (build 1228), 153.0.8010.12 (build
+1243), and 159.0.8154.6 (build 1255) did not crash. The `select` rule in
+`browser/styles/chrome-guard.css` gives `overflow` and `overflow-clip-margin` values of
+their own on `<select>` elements inside `.lf-chrome`, so the guard's `revert-layer`
+never decides them; the guard still rolls back every other property.
+
+Recheck by loading the minimal snippet above in Antigravity Desktop's current Chromium,
+and by reading `appearance` as "Select width under Antigravity" describes. The rule can
+go once the snippet no longer crashes there or Antigravity no longer forces
+`base-select`.
+
 ### Native select keyboard input in the test engine
 
 On 2026-11-01, Playwright 1.64.1's Chromium headless shell 156.0.8078.4,
@@ -189,10 +215,11 @@ non-inheriting `<length-percentage>` properties and its shell's width in `cqi`, 
 `:has()` asked again of `main` as focus moved restyled every element under it:
 7,152 elements a move at 1,024 sections, and 1,014 with the room registered `*`.
 So the column resolves the lengths in its room in registered `<length>`
-properties (`--lf-room-length`, `browser/layouts.css`) and
-states the room from them, percentage and all, only in `--lf-free`, registered
-`*`. Firefox and WebKit were not checked. Recheck by registering
-`--lf-free` `<length-percentage>` again:
+properties (`--lf-room-length`, `--lf-start-room`, and `--lf-breakout-start`,
+`browser/layouts.css`) and states the end room from them, percentage and all,
+only in `--lf-breakout-end`, registered `*`.
+Firefox and WebKit were not checked. Recheck by registering `--lf-breakout-end`
+`<length-percentage>` again:
 `test_a_focus_move_near_a_long_pages_end_restyles_what_focus_marks` in
 `tests/browser/test_chrome_contracts.py` fails while the gap stands.
 
@@ -429,7 +456,7 @@ changing this enhancement.
 ### Browser dictation in comment boxes
 
 The comment box offers dictation when `SpeechRecognition` or
-`webkitSpeechRecognition` exists (`browser/runtime/annotations/composing/input.ts`). Browsers without it
+`webkitSpeechRecognition` exists (`browser/runtime/records/comment-field.ts`). Browsers without it
 keep typing and Send. Interface availability does not establish microphone
 permission or access to the recognition service.
 On 2026-10-11, Chrome 155 began listening but synthetic microphone audio ended
@@ -644,16 +671,6 @@ or grid box's items. Once Firefox ships it, weigh it against the rules, the edge
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
 `tests/browser/test_render_gate.py`.
 
-### Centring a block in block layout in Firefox
-
-Box Alignment lets `justify-self: center` centre a block-level box in a block
-container. On 2026-10-31 Playwright Chromium 156.0.8078.4 and WebKit 27.2 centred a
-200px block in a 600px container with it; Firefox 157 left the block at the start.
-So `browser/layouts.css` centres an `available` table on the column's axis with a
-relative offset and a translate instead. Recheck with that two-box fixture; once
-Firefox centres it, the table can take `justify-self: center` and lose the offset
-and the translate.
-
 ### A pane's body sized by `stretch` in Firefox
 
 A pane's body is a grid item and an inline-size container (elements.css). A grid
@@ -683,17 +700,7 @@ thread card, which rings the paragraph it leaves the user at, left the page
 scrolling 456px sideways while breakouts were placed by an offset.
 
 So `browser/layouts.css` places an `available` block by a negative start margin, so
-its place in flow is where it is drawn. An `available` table starts at the room's
-start the same way, and its relative offset and translate then centre it on the
-room's axis. Firefox applies the translate to the table's place in flow, so it counts
-the table half its own width before the room's start. A page in the holder's
-direction does not scroll that way, but where the page and the holder differ in
-direction, as in `<main dir="rtl">` on a left-to-right page, a ring still widens the
-page by up to half the table's width (to 2544px for a 1680px table in a 1728px
-window). Centring the table without a translate needs its own width in a margin,
-which CSS can't express, `justify-self` on a block, which Firefox lacks (above), or
-an `available` wrapper the table centres in by `margin-inline: auto`, which would
-change how a page writes an available table.
+its place in flow is where it is drawn.
 
 Mozilla's bugs [1801710](https://bugzilla.mozilla.org/show_bug.cgi?id=1801710) and
 [1820266](https://bugzilla.mozilla.org/show_bug.cgi?id=1820266) report a relatively
@@ -704,7 +711,7 @@ fixture in Firefox: a 720px `main` centred in the window, holding a paragraph an
 paragraph an outline and read the root's `scrollWidth`; once it stays at the
 window's width, a breakout may move by an offset again. In Leaf,
 `test_a_breakout_grows_only_from_a_holder_that_spans_the_column` and
-`test_a_table_granted_room_stands_on_the_prose_axis` ring a paragraph beside
+`test_a_table_granted_room_grows_from_the_prose_start_edge` ring a paragraph beside
 breakouts and fail if the page then scrolls sideways.
 
 ### A non-inheriting property taken with `inherit` in WebKit
@@ -716,9 +723,10 @@ Firefox 159.0 restyle it (2026-11-12, a parent's `--len` set from 10px to 30px
 left a child's and an `::after`'s `height: var(--len)` at 10px). On 2026-10-31
 the same engine kept a child's copy of the column's room through a window resize:
 an `available` block sized from it stayed 1392px wide at 1200 and 900px wide
-windows. So the column's room (`--lf-free`,
-`browser/layouts.css`) inherits, and a box outside the column's flow sets it back
-to zero. Recheck with a page holding that pair of
+windows. So the column's room (`--lf-start-room`, `--lf-breakout-start`, and
+`--lf-breakout-end`, `browser/layouts.css`) inherits, and a box outside the
+column's flow sets the breakout room back to zero. Recheck with a page holding
+that pair of
 rules in `leaf-dev probe --browser webkit`, then with
 `test_a_breakout_grows_only_from_a_holder_that_spans_the_column` in
 `tests/browser/test_render_pages.py` under `webkit_browser` after making the

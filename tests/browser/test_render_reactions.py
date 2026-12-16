@@ -680,6 +680,30 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     )
 
 
+def test_tab_walks_through_the_other_responses_and_out_of_the_bar(browser, serve):
+    """Tab walks the open choices and on out of the bar, which closes them and leaves
+    the user where Tab went rather than back in the field, which would open them again
+    and hold the keyboard in the bar."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    select_paragraph(page, "#how-cap")
+    bar = page.locator(".lf-fab-bar")
+    options = bar.locator(".lf-response-options")
+    page.keyboard.press("c")
+    page.keyboard.press("Tab")
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    inside = (
+        "() => document.activeElement.closest('.lf-fab-bar, .lf-response-options')"
+        " !== null"
+    )
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if not page.evaluate(inside):
+            break
+    rendered(page)
+    expect(options).to_be_hidden()
+    assert not page.evaluate(inside)
+
+
 @pytest.mark.parametrize(("width", "opener"), [(1440, "click"), (390, "keyboard")])
 def test_reactions_keep_all_six_buttons_on_an_occupied_target(
     browser, serve, width, opener
@@ -756,16 +780,40 @@ def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, ser
     expect(toggle).to_be_hidden()
 
 
+def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serve):
+    """With a pin's reactions open, a printed key no row of theirs binds puts them away
+    and runs nothing else, as it does in Go-to and a reply's reactions: `c` opens no
+    comment box."""
+    page = open_page(browser, serve(FOLDING_PAGE))
+    resized(page, 390, 844)
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="s"]')
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if row.evaluate("row => row.contains(document.activeElement)"):
+            break
+    page.keyboard.press("Escape")
+    page.keyboard.press("e")
+    choices = row.locator(f"{MARGIN_RESPONSES}:visible")
+    expect(choices.first).to_be_focused()
+    page.keyboard.press("c")
+    expect(choices).to_have_count(0)
+    expect(page.locator("leaf-text")).not_to_be_focused()
+
+
 def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serve):
-    """A target's own action can retire its words without leaving a reaction mode."""
+    """A target whose reactions were raised can be decided from Page Map, and the
+    decision leaves none of the reactions' temporary choices behind."""
     target, action = "sug-delete", "accept"
     page = open_page(browser, serve(PROPOSED_PAGE))
     item = page.locator(f'[data-lf-margin-for="{target}"]')
     item.locator('[data-lf-margin-entry-key="accept"]').focus()
     page.keyboard.press("e")
     expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
-    # The full inventory remains available to Page Map while the focused rail view
-    # shows reactions alone.
+    # A printed key the reactions leave puts them away, and Page Map holds the full
+    # inventory, the decision the rail showed beside the reactions included.
+    page.keyboard.press("g")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(0)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     sheet = page.get_by_role("dialog", name="Page Map", exact=True)

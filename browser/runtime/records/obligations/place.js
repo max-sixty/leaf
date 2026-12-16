@@ -66,11 +66,12 @@
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
+import { questionFor, workGroups, workResult, workStatus } from "./work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import { sourceParentsOf,                    } from "../../state/page-source.js";
-import { queuesAtom,                       } from "../../state/queue-api.js";
-import { selectPart } from "../../state/semantic-state.js";
+import { planAtom, queuesAtom,                       } from "../../state/queue-api.js";
+import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { seatedThreadsAtom } from "../thread/outlets.js";
 
@@ -104,6 +105,34 @@ export const obligationsAtom = pageObligationsPart.atom;
 
 
 
+// Lists group related prompts at the same destination and place current work
+// first. Readers of counts and locations need neither the plan nor reply text.
+const workAtom = Atom.make((get) => {
+  const { on_user, on_agent, done } = get(queuesAtom);
+  const { byId } = get(obligationsAtom);
+  const agent = get(agentAtom);
+  const describe = (row                  ) => ({
+    obligation: row.obligation,
+    question: questionFor(get, row.id) ?? null,
+    status: workStatus(row, agent),
+    detail:
+      row.obligation.state === "running"
+        ? (row.obligation.start?.text ?? row.workflow?.detail)
+        : workResult(get, row),
+  });
+  return {
+    plan: get(planAtom),
+    questions: on_user.map(({ obligation, also }) => [
+      obligation,
+      ...also.map((id) => byId.get(id) ),
+    ]),
+    agent: workGroups(on_agent).flatMap((group) => group.items.map(describe)),
+    answered: done.filter((row) => row.owner === "user").map((row) => row.obligation),
+    finished: done.filter((row) => row.owner === "agent").map(describe),
+  };
+});
+
+
 
 
 /** The page's obligations, or those `region` holds, read through `get`. Accepts a
@@ -114,9 +143,15 @@ export const obligationsAtom = pageObligationsPart.atom;
 export function readObligations(
   get          ,
   region               ,
-)                                      {
+)                                  {
   const page = get(obligationsAtom);
-  if (region === undefined) return page;
+  if (region === undefined)
+    return {
+      ...page,
+      get work() {
+        return get(workAtom);
+      },
+    };
   const key = regionKey(region);
   const all = heldBy(get, region, key, page);
   const { items: user, inMessages } = userBy(get, region, key);

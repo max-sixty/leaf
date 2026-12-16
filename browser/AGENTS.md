@@ -242,8 +242,9 @@ activating it opens or what the value represents, so the user can decide before 
 - **A resting pointer opens a tooltip after a short wait; Tab opens it at once**, except
   for link preview cards, which use the hover wait. Focus placed by a command (such as a
   walk's landing, an arrow key, or a closing dialog) doesn't open a tooltip, because that
-  place is what the user asked for. One exception: using Go-to to land on an age or a
-  message's timestamp behaves like Tab and opens the tooltip at once. Touch screens
+  place is what the user asked for. Go-to on an age or a message's timestamp opens it at
+  once, as Tab does, since the clock time it shows is what the user went there for
+  (`go-to-sequence.ts`, `pageAges`). Touch screens
   don't trigger hover tooltips, so information a task requires must appear on the page
   rather than in a tooltip alone. Check:
   `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
@@ -362,7 +363,8 @@ catch these traps each say why in their comment: `css-selector-subject-key`,
 `css-has-typed-subject`, `css-has-sibling-subject`, `css-no-has-focus`,
 `css-has-named-anchor`, `css-highlight-keyed`, `css-focus-ancestor-type`, and
 `css-from-end-position` (`src/leaf/source/css_lint.py`). No lint catches an explicit
-`inherit` of a property that doesn't inherit (`layouts.css`, `--lf-prose-measure`).
+`inherit` of a property that doesn't inherit (`layouts.css`, `--lf-prose-measure`;
+`browser-support.md`, "A non-inheriting property taken with `inherit` in WebKit").
 Count what each write restyles
 with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
 `--browser firefox`.
@@ -521,7 +523,7 @@ Leaf's browser code takes one of two forms:
   `Mount`).** Services that drive non-HTML browser registries or state (`CSS.highlights`,
   live `Range`, `Selection`, `scrollTop`, `focus()`, storage, history), read or annotate
   post-layout geometry on nodes owned by another renderer (`getBoundingClientRect()`),
-  host a third-party DOM engine (CodeMirror, Observable Plot, Viewer.js, Pierre Trees),
+  host a third-party DOM engine (CodeMirror, Observable Plot, Pierre Trees),
   or own a lifetime tied to the document or an atom rather than to one rendered HTML
   element. Write these as plain TypeScript `Layer.effect` services (using `FiberMap` or
   `RcMap` for keyed lifetimes and normal mutable state inside the service scope) or a
@@ -594,10 +596,9 @@ into the document's Effect UI tree one whole subsystem at a time
 `ChromeRoot`, with its state in its `Model` or in atoms, and the imperative owner that
 drove it is deleted in the same change. Do not add a site of any class
 `uv run leaf-dev effect-census` counts (`effect_census.py`'s header defines each); its
-`--check` refuses a change that adds one. The check does not catch a wait for a whole
-widget to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`),
-which travel uses to focus a place in a widget still loading; review catches new ones.
-Fix an unported surface in its existing owner, or move that surface into its parent
+`--check` refuses net growth in any class and prints added declarations offset by
+removals so reviewers see swaps. Fix an unported surface in its existing owner, or move
+that surface into its parent
 component if the fix would otherwise add a bridge. Each component keeps one renderer
 from first paint through live updates, and imperative rendering of generated UI stays
 only where Effect UI cannot meet a requirement, recorded beside it.
@@ -660,11 +661,13 @@ reactive query, a Subscription and a Mount. In Leaf:
   it as one, and the component's header says how a repeated, newer or already-standing
   target behaves (Effect UI's "Who owns the state",
   `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
-- The view draws what its nodes say from props and Model, and leaves Leaf's marks, such
-  as `data-lf-mark`, to Leaf and a native disclosure's fold to the browser. A
-  registration Leaf needs on a node the view drew runs from a Mount on that node
-  (`beforeCommit` where it must precede the draw's focus), as Page Map's `PresentRow`
-  does.
+- The view draws what its nodes say from props and Model, leaving Leaf's marks, such as
+  `data-lf-mark`, to Leaf. A native disclosure's fold is the browser's, and
+  `data-lf-open-key` keeps it for the tab, unless the Model draws from it (as Expand all
+  does): then the view binds it with `.open()`, follows `toggle`, and keeps it with
+  `Kept`. A registration Leaf needs on a node the view drew runs from a Mount on
+  that node (`beforeCommit` where it must precede the draw's focus), as Page Map's
+  `PresentRow` does.
 - The view's handler (`on`), where it has the payload and timing the event needs, or a
   reported key row sends a message and decides nothing else, apart from filtering the
   event and cancelling its default. A widget reports its key rows with `withKeys` and

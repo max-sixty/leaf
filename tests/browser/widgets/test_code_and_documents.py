@@ -55,9 +55,10 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 ):
     """Preview and source are two readings of one feed, reachable by press and key.
     The preview reads the file as a Markdown file reads: a line its editor wrapped
-    still stands in one paragraph, which a triple-click selects whole. A table in it is
-    a target of its own, as a table with an id is on the page: a pointed comment on a
-    cell stands on the whole table, by its words."""
+    still stands in one paragraph, which a triple-click selects whole. Each body row of
+    a table is a target of its own, and the table itself stays a target from its header:
+    a pointed comment on a body cell names that row by its words, and one on a column
+    header names the whole table."""
     text = (
         "# A rendered document\r\n\r"
         "Read [the details](https://example.com/details).\n\n"
@@ -118,6 +119,9 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 
     source.click()
     expect(source).to_have_attribute("aria-selected", "true")
+    page.wait_for_function(
+        "document.querySelector('#document .lf-tab-selection').getAnimations().length === 0"
+    )
     source_strip = document.evaluate(strip_read)
     assert source_strip["underlineWidth"] == pytest.approx(
         source_strip["nameWidth"], abs=1
@@ -147,28 +151,31 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 
     preview.click()
     document.get_by_role("cell", name="Outcome").click(modifiers=["Alt"])
-    write(page.locator(".lf-composer leaf-text"), "Is this ready?")
+    write(page.locator(".lf-composer leaf-text"), "Is this row ready?")
+    with sending(page, "the comment on the row"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    document.get_by_role("columnheader", name="Name").click(modifiers=["Alt"])
+    write(page.locator(".lf-composer leaf-text"), "Is this whole table right?")
     with sending(page, "the comment on the table"):
         page.keyboard.press("ControlOrMeta+Enter")
-    [anchor] = [
-        event["anchor"]
+    anchors = [
+        (event["anchor"]["datum"], event["anchor"]["quote"])
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    assert (anchor["datum"], anchor["quote"]) == (
-        "preview",
-        "Name Value Outcome Ready",
-    ), anchor
+    assert anchors == [
+        ("preview", "Outcome Ready"),
+        ("preview", "Name Value Outcome Ready"),
+    ], anchors
 
 
 def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     browser, serve
 ):
-    """A table is a target of its own however tall it is. A comment pointed at a row
-    far down it stands level with that row, as one pointed into any target does, and so
-    do the card and margin row it leaves; it still names the whole table by its words.
-    One Select mode names while the table's top has scrolled away waits at the window's
-    top, as one on a tall element does."""
+    """A comment on a body row far down a tall Markdown table stands level with that row,
+    and so do the card and margin row it leaves. The table itself stays a target whose
+    Select-mode hint waits at the top of the table's visible box once its header has
+    scrolled away."""
     rows = "".join(f"| r{n} | value {n} |\n" for n in range(1, 81))
     text = f"Before.\n\n| Name | Value |\n| --- | --- |\n{rows}\nAfter.\n"
     url = serve(
@@ -193,17 +200,18 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     at, box = row.bounding_box(), field.bounding_box()
     assert table.bounding_box()["y"] < -900, table.bounding_box()
     assert abs(box["y"] - at["y"]) <= 2 * at["height"], (box, at)
-    write(field, "Is this whole table right?")
-    with sending(page, "the comment on the table"):
+    write(field, "Is this row right?")
+    with sending(page, "the comment on the row"):
         page.keyboard.press("ControlOrMeta+Enter")
     [anchor] = [
         event["anchor"]
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    assert anchor.get("datum") == "preview", anchor
-    assert anchor["quote"].startswith("Name Value r1 value 1"), anchor
-    assert anchor["quote"].endswith("r80 value 80"), anchor
+    assert (anchor.get("datum"), anchor.get("quote")) == (
+        "preview",
+        "r70 value 70",
+    ), anchor
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
     rendered(page)
@@ -218,19 +226,29 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
 
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
-    # The table's hint stands at its start edge, level with the part of it that shows.
-    code = page.evaluate(
+    # Select mode lists targets in visible order: the widget, its preview datum, the
+    # scrolled table itself, then each visible body row. The table's hint stands near the
+    # top of the document's visible scroll box, and choosing it opens the composer in view
+    # on the whole table while its top stays scrolled away.
+    code, hint_top, visible_top = page.evaluate(
         """() => {
-          const table = document.querySelector('#document table').getBoundingClientRect();
-          return [...document.querySelectorAll('.lf-target-picker-hint')]
-            .map(hint => [hint.getBoundingClientRect(), hint.dataset.lfHintCode])
-            .filter(([box]) => box.top >= Math.max(table.top, 0) && box.top < table.bottom)
-            .sort(([a], [b]) => Math.abs(a.right - table.left)
-                              - Math.abs(b.right - table.left))[0][1];
+          const hint = document.querySelectorAll('.lf-target-picker-hint')[2];
+          let clip = document.querySelector('#document table').parentElement;
+          while (clip && !/auto|scroll|clip|hidden/.test(getComputedStyle(clip).overflowY))
+            clip = clip.parentElement;
+          return [
+            hint?.dataset.lfHintCode,
+            hint?.getBoundingClientRect().top,
+            Math.max(0, clip ? clip.getBoundingClientRect().top : 0),
+          ];
         }"""
     )
+    assert visible_top - 4 <= hint_top <= visible_top + 48, (hint_top, visible_top)
     page.keyboard.type(code)
     expect(field).to_be_focused()
+    expect(field).to_have_attribute(
+        "aria-label", re.compile(r"^Comment on “Name Value r1")
+    )
     rendered(page)
     assert table.bounding_box()["y"] < 0, table.bounding_box()
     box = field.bounding_box()

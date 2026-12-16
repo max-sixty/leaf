@@ -64,6 +64,7 @@ from render_harness import (
     undo,
     wait_for_revision,
     watched,
+    with_deck_keys,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -1338,21 +1339,43 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_key_go_to_leaves_unanswered_closes_it_and_walks_threads(
-    engine, request, serve
-):
-    """A key Go-to doesn't answer closes it and does what it does without it: ↓ on a
-    row of Threads walks to the next row."""
+def test_a_key_go_to_has_no_use_for_takes_it_down_over_threads(engine, request, serve):
+    """Every key is Go-to's while it stands, so ↓ on a row of Threads, which Go-to has
+    no use for, takes Go-to down and walks no row; the next ↓ walks to the next row."""
     page = floating(request.getfixturevalue(engine), serve(LONG_PAGE, comments=3))
     open_threads(page)
     rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
     expect(rows).to_have_count(3)
     rows.first.focus()
+    body = page.locator("body")
     page.keyboard.press("g")
-    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    expect(body).to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("ArrowDown")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(body).not_to_have_attribute("data-lf-go-to-active", "")
+    rendered(page)
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
+    engine, request, serve
+):
+    """A slide deck's shortcut code on the document turns its slide on ↓, and prevents
+    it, whether or not Leaf has answered the key. On a row of Threads, ↓ is Leaf's: it
+    walks to the next row, and the deck never hears it."""
+    page = floating(
+        request.getfixturevalue(engine), serve(with_deck_keys(LONG_PAGE), comments=3)
+    )
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    page.evaluate("() => { window.deckHeard = []; }")
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+    assert page.evaluate("() => window.deckHeard") == []
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
@@ -3677,7 +3700,10 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     url = serve(LONG_PAGE)
     page = floating(browser, url)
     raise_error = """async ([text, onField]) => {
-      const subject = onField ? document.querySelector('.lf-fp-field leaf-text') : null;
+      const subject = onField
+        ? document.querySelector('.lf-fp-field leaf-text').closest('[data-lf-draft]')
+            .dataset.lfDraft
+        : null;
       window.latestError = (await window.__lfCheckApi()).raiseError(text, { subject });
     }"""
     panel = page.locator(".lf-floating-panel")
@@ -4463,7 +4489,7 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     for route, action in ROUTES:
         if action == ".lf-fp-minimize":
             card = page.locator(".lf-fp-card").bounding_box()
-            page.mouse.move(card["x"] + 20, card["y"] + 6)
+            page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
         if route == "keyboard" and action == ".":
             field(page).click()
             # Past the field's control in its corner, to the row's end.
@@ -4523,10 +4549,10 @@ def test_a_new_line_past_the_field_s_height_scrolls_into_view(browser, serve):
 
 
 def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
-    """A round button on the box's top-left corner folds the panel, shown only while
-    the pointer is near that corner, so the resting row, and the row under a pointer
-    passing over the field, is the row alone; it takes no Tab stop, since the menu's
-    row and `.` fold from the keyboard."""
+    """A round button on the box's bottom-left corner folds the panel on both the row
+    and open views, shown only while the pointer is near that corner, so the resting
+    panel and the row under a pointer passing over the field carry no extra control; it
+    takes no Tab stop, since the menu's row and `.` fold from the keyboard."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     minimize = page.locator(".lf-fp-minimize")
     page.mouse.move(5, 5)
@@ -4535,38 +4561,45 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     card = page.locator(".lf-fp-card").bounding_box()
     page.mouse.move(card["x"] + card["width"] / 2, card["y"] + card["height"] / 2)
     expect(minimize).to_be_hidden()
-    # Nor on the leaf, whose count badge holds the box's other top corner.
+    # Neither on the leaf nor at top-left.
     page.locator(".lf-fp-leaf").hover()
     expect(minimize).to_be_hidden()
     page.mouse.move(card["x"] + 20, card["y"] + 6)
+    expect(minimize).to_be_hidden()
+    page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
     expect(page.get_by_role("button", name="Fold to the leaf")).to_be_visible()
     button = minimize.bounding_box()
-    # It rides the corner, standing out past it as every corner mark does.
+    # It rides the bottom-left corner, standing out past it as every corner mark does.
     overhang = page.evaluate(
         "parseFloat(getComputedStyle(document.documentElement)"
         ".getPropertyValue('--lf-mark-overhang'))"
     )
     assert button["x"] == pytest.approx(card["x"] - overhang, abs=1)
-    assert button["y"] == pytest.approx(card["y"] - overhang, abs=1)
-    # A view opening carries the corner up, away from the still pointer, and the
-    # button with it goes; putting the view away brings the corner back to it.
+    assert button["y"] + button["height"] == pytest.approx(
+        card["y"] + card["height"] + overhang, abs=1
+    )
+    # Opening a view grows upward from the same bottom edge, so the mark stays under the
+    # still pointer and stays clear of the open view's top-left head controls.
     page.locator("body").focus()
     for keys in ("g", "Shift+t"):
         page.keyboard.press(keys)
     expect(page.locator(".lf-fp-view")).to_have_attribute("data-lf-route", "threads")
-    expect(minimize).to_be_hidden()
-    for keys in ("g", "Shift+t"):
-        page.keyboard.press(keys)
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
     expect(minimize).to_be_visible()
-    # It presses the fold command, as the menu's row does, so the press is announced
-    # and logged like any other.
+    assert minimize.bounding_box() == button
+    open_card = page.locator(".lf-fp-card").bounding_box()
+    page.mouse.move(open_card["x"] + 20, open_card["y"] + 6)
+    expect(minimize).to_be_hidden()
+    page.mouse.move(open_card["x"] + 20, open_card["y"] + open_card["height"] - 6)
+    expect(minimize).to_be_visible()
+    # Clicking it from an open view folds straight to the leaf and runs the fold command,
+    # as the menu's row does, so the press is announced and logged like any other.
     page.evaluate(
         """() => document.addEventListener('lf-command-invoked',
             ({detail}) => { window.invoked = detail.id }, {once: true})"""
     )
     minimize.click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    expect(page.locator(".lf-fp-view")).to_have_count(0)
     expect(minimize).to_be_hidden()
     assert page.evaluate("window.invoked") == "panel.floating.fold"
 
@@ -4636,13 +4669,12 @@ def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):
     expect(view).to_have_count(0)
 
 
-def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
+def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser, serve):
     """While the agent's plan gives the user a step, On Me groups by it until the user
     picks another grouping: under each goal's band the items its steps name, in step
     order, and those no goal names last, each card saying its item's place. On Claude
-    opens with the goal and its steps over its list, which leaves out what the plan
-    names; a finished step says what its end said, and a step waiting on the user
-    turns the view to On Me, and focus with it."""
+    lists work by state. The outline shows where a task fits in the plan and takes
+    the user to On Me for a step that needs them."""
     url = serve(OBLIGATION_PAGE)
 
     def leaf(*args) -> dict:
@@ -4686,8 +4718,18 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
 
     tabs = page.locator(".lf-fp-filters button")
     expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 0"])
-    panel_tab(page, "On Claude").click()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+a")
     expect(page.locator(".lf-fp-title")).to_have_text("On Claude")
+    expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
+    expect(view.locator(".lf-fp-latest")).to_contain_text(tidied)
+    outline = view.get_by_role("button", name=re.compile(r"^Plan · Ship the migration"))
+    expect(outline).to_contain_text("2 of 4")
+    expect(outline).to_have_attribute("aria-expanded", "false")
+    expect(view.locator(".lf-fp-on-line")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(outline).to_be_focused()
+    page.keyboard.press("Enter")
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -4699,8 +4741,6 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     expect(plan_steps.nth(0).locator(".lf-fp-plan-detail")).to_have_text(
         "Notes in #old"
     )
-    # The open to-do stands in the plan only.
-    expect(view.locator(".lf-fp-on-item")).to_have_count(0)
     # A to-do at the top is drawn as a step, and the words its end gave read whole.
     tidy = page.locator(".lf-fp-plan").nth(1).locator(".lf-fp-plan-step")
     expect(tidy.get_by_role("img")).to_have_accessible_name("Done")
@@ -4710,6 +4750,10 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     plan_steps.nth(2).locator(".lf-fp-plan-tag").click()
     expect(page.locator(".lf-fp-title")).to_have_text("On Me")
     expect(panel_tab(page, "On Me")).to_be_focused()
+    panel_tab(page, "On Claude").click()
+    expect(outline).to_have_attribute("aria-expanded", "true")
+    expect(detail).to_be_visible()
+    expect(show_done(page)).to_have_count(3)
 
 
 def test_only_an_open_thread_says_new_in_threads(browser, serve):
@@ -4828,11 +4872,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     )
     expect(lines.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
         [
-            re.compile(r"^On it \S+$"),
+            re.compile(r"^\s*\S+$"),
             re.compile(r"^Stopped \S+$"),
-            re.compile(r"^Still to do \S+$"),
-            re.compile(r"^Later \S+$"),
-            re.compile(r"^Waiting on its review \S+$"),
+            "Waiting on its review",
             re.compile(r"^Done \S+$"),
         ]
     )
@@ -4856,7 +4898,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     expect(summary).to_contain_text(
         "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line."
     )
-    expect(summary).to_contain_text("Last done: Tidy the wording")
+    expect(summary.locator(".lf-fp-latest")).to_contain_text("Tidy the wording")
     # Its age is a time, which says when to a pointer, as every age the panel shows:
     # its weekday, date, year, time of day and zone, as the browser writes them.
     assert re.fullmatch(
@@ -4864,7 +4906,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         preview_text(summary.locator("time")),
     )
     expect(summary.locator('[data-lf-voice="agent"]')).to_have_text(
-        ["Drafting the note's first line", "Tidy the wording"]
+        ["Drafting the note's first line", "Done"]
     )
     expect(view.locator(".lf-fp-on-line")).to_have_count(0)
 
@@ -6358,6 +6400,93 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
     assert after[0] == pytest.approx(before[0], abs=1), (before, after)
 
 
+def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_thread(
+    browser, serve
+):
+    """An open thread's view takes the page field's place, and the page's box goes. A
+    picture still uploading into it when the thread opens ends the rendering it holds as
+    its upload ends, so the page settles rather than waiting for the user to come back
+    to the page's field."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    field(page).click()
+    dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted image")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        held.pop().continue_()
+    rendered(page)
+
+
+# What the fake recognizer hears next (`FAKE_RECOGNITION`), as its whole transcript.
+HEARD = """words => window.lfRecognizers[0].onresult({
+  results: [[{ transcript: words }]],
+})"""
+
+
+def dictating_under_a_thread(browser, serve):
+    """A page whose user dictates "Keep the" into the page's field and opens a
+    thread, whose view takes the field's place while the dictation goes on."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = open_page(browser, url, init_script=FAKE_RECOGNITION)
+    field(page).click()
+    page.locator(".lf-fp-field .lf-compose-dictate").click()
+    page.wait_for_function("() => window.lfRecognizers.length === 1")
+    page.evaluate(HEARD, "Keep the")
+    expect(field(page)).to_have_js_property("value", "Keep the")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    return url, page
+
+
+def test_words_dictated_under_a_thread_come_back_as_one_undo_step(browser, serve):
+    """Words the dictation hears while a thread holds the panel's field go into the
+    page's draft, and stand in the page's box as it comes back, where the dictation
+    goes on writing; Undo there takes back each of its words in turn, those it heard
+    under the thread as one step, as it would had the box shown them as they came."""
+    _url, page = dictating_under_a_thread(browser, serve)
+    page.evaluate(HEARD, "Keep the reaper")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(field(page)).to_have_js_property("value", "Keep the reaper")
+    page.evaluate(HEARD, "Keep the reaper running")
+    expect(field(page)).to_have_js_property("value", "Keep the reaper running")
+    assert page.evaluate("() => window.lfRecognizers.map(r => r.aborted)") == [False]
+    field(page).click()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field(page)).to_have_js_property("value", "Keep the reaper")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field(page)).to_have_js_property("value", "Keep the")
+
+
+def test_words_written_elsewhere_under_a_thread_stop_the_dictation(browser, serve):
+    """Words another writer puts in the page's draft while a thread holds the field, as
+    another tab's arriving, stand when the page's box comes back, and the dictation
+    stops there rather than write what it hears next over them."""
+    _url, page = dictating_under_a_thread(browser, serve)
+    page.evaluate(
+        """async () => {
+          const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
+          const url = new URL('runtime/records/drafts.js', new URL(boot, location.href));
+          const {PAGE_DRAFT, saveDraft} = await import(url.href);
+          saveDraft(PAGE_DRAFT, 'Written elsewhere');
+        }"""
+    )
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(field(page)).to_have_js_property("value", "Written elsewhere")
+    page.evaluate(HEARD, "Keep the reaper")
+    rendered(page)
+    expect(field(page)).to_have_js_property("value", "Written elsewhere")
+
+
 def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve):
     """A pasted image's thumbnail is drawn first at its picture's own size, however
     late the picture's bytes come back, so the shelf above the panel never steps as
@@ -6781,9 +6910,7 @@ def test_looking_at_an_attached_image_keeps_the_draft_where_it_stands(browser, s
     Escape hands the user back to the attachment: they never left what they were
     writing, so the page's field keeps Send in its corner and the counts aside, behind
     the viewer, after it and as they press back into the words, and a rewrite keeps
-    its thread view's height. The draft's picture stands above the box's top-left
-    corner, so the panel's fold, which a pointer at that corner shows, stands clear of
-    the picture, and a pointer on the picture shows no fold."""
+    its thread view's height."""
     page = floating(browser, serve(LONG_PAGE))
     viewer = page.locator("dialog.lf-media-viewer")
 
@@ -6801,17 +6928,6 @@ def test_looking_at_an_attached_image_keeps_the_draft_where_it_stands(browser, s
     expect(send).to_be_visible()
     words = field(page).bounding_box()
     picture = page.locator(".lf-fp-box .lf-composer-media-open")
-    fold = page.locator(".lf-fp-minimize")
-    card = page.locator(".lf-fp-card").bounding_box()
-    page.mouse.move(card["x"] + 20, card["y"] + 6)
-    expect(fold).to_be_visible()
-    foot = picture.bounding_box()
-    assert picture.evaluate(
-        "(picture, [x, y]) => picture.contains(document.elementFromPoint(x, y))",
-        [foot["x"] + 3, foot["y"] + foot["height"] - 1],
-    )
-    page.mouse.move(foot["x"] + 3, foot["y"] + foot["height"] - 3)
-    expect(fold).to_be_hidden()
     look_at(picture)
     expect(send).to_be_visible()
     assert field(page).bounding_box() == words
@@ -7085,8 +7201,9 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
     )
 
     field(page).evaluate(
-        "async (subject) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable', {subject})"
+        "async (box) => (await window.__lfCheckApi())"
+        ".raiseError('That writing place is unavailable',"
+        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
     )
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)
@@ -7445,6 +7562,75 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
         settled_boxes["viewBottom"], abs=0.5
     ), settled_boxes
     assert page.locator(".lf-fp-card").bounding_box()["height"] > reply_before + 30
+
+
+def test_the_panel_follows_the_reading_column_and_falls_back_to_viewport_centre(
+    browser, serve
+):
+    """On a reading column the floating panel and its resting box centre under the
+    shifted prose axis (`--lf-column`). Switching to a workspace view hides that anchor
+    and falls back to the viewport centre."""
+    source = titled_page(
+        "Panel axis",
+        """<header><h1>Panel axis</h1></header>
+        <lf-tabs id="views" list="side">
+          <lf-tab id="col-tab" label="Column">
+            <article class="layout-column">
+              <h2>Column</h2>
+              <p id="col-prose">Prose on the column spine.</p>
+            </article>
+          </lf-tab>
+          <lf-tab id="ws-tab" label="Workspace">
+            <div class="layout-workspace">
+              <header><h2>Workspace</h2></header>
+              <lf-pane id="pane" label="Pane"><p>Workspace content.</p></lf-pane>
+            </div>
+          </lf-tab>
+        </lf-tabs>""",
+        layout=None,
+    )
+    page = floating(browser, serve(source))
+    resized(page, 1440, 900)
+    # Unfold into resting row mode.
+    page.keyboard.press("c")
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+    read = """() => {
+      const box = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width, centre: (r.left + r.right) / 2 };
+      };
+      return {
+        vw: innerWidth,
+        prose: box('#col-prose'),
+        panel: box('.lf-floating-panel'),
+        restBox: box('.lf-fp-rest-box'),
+      };
+    }"""
+    on_col = page.evaluate(read)
+    assert on_col["panel"]["centre"] == pytest.approx(
+        on_col["prose"]["centre"], abs=1
+    ), on_col
+    assert on_col["restBox"]["left"] == pytest.approx(on_col["panel"]["left"], abs=1), (
+        on_col
+    )
+    # Switching to the workspace tab hides `--lf-column`, falling back to 50% viewport centre.
+    page.get_by_role("tab", name="Workspace").click()
+    rendered(page)
+    on_ws = page.evaluate(read)
+    assert on_ws["panel"]["centre"] == pytest.approx(on_ws["vw"] / 2, abs=1), on_ws
+    assert on_ws["restBox"]["left"] == pytest.approx(on_ws["panel"]["left"], abs=1), (
+        on_ws
+    )
+    # Switching back to the column tab restores prose-axis centering.
+    page.get_by_role("tab", name="Column").click()
+    rendered(page)
+    back = page.evaluate(read)
+    assert back["panel"]["centre"] == pytest.approx(back["prose"]["centre"], abs=1), (
+        back
+    )
 
 
 import pytest

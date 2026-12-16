@@ -125,9 +125,12 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         )
         fitted = viewer.locator("img.pswp__img").bounding_box()
         head = viewer.locator(".lf-media-viewer-head").bounding_box()
+        stage = viewer.locator(".lf-media-viewer-stage").bounding_box()
         caption = viewer.locator(".lf-media-viewer-caption").bounding_box()
+        assert caption["y"] >= head["y"]
+        assert caption["y"] + caption["height"] <= head["y"] + head["height"]
         assert fitted["y"] >= head["y"] + head["height"]
-        assert fitted["y"] + fitted["height"] <= caption["y"]
+        assert fitted["y"] + fitted["height"] <= stage["y"] + stage["height"]
         zoom.click()
         expect(
             viewer.get_by_role("button", name="Fit image", exact=True)

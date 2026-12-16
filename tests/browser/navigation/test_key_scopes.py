@@ -825,17 +825,16 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     letting go of a control is what Leaf does with an Escape nothing else took, read
     after every listener the page has.
 
-    Every other key, printed letters included, Leaf reads on the root element, after a
-    listener on any element and before the page's on the document and the window. So a
-    page widget that answers a letter Leaf's page also uses, as a film plays on `k`,
-    keeps it while focus is in the widget, and a letter it leaves unprevented goes on to
-    Leaf's page command. With nothing focused, a key is aimed at the page itself, and
-    Leaf's command for it runs first, so a listener on `body` that prevents the letter
-    neither hears it nor acts beside Leaf. A command declared on a focused element runs before a page-wide
-    shortcut for the same key, which hears only what Leaf leaves; Escape leaves Design
-    mode before a page listener that prevents every Escape hears it, from a focused page
-    control too, and that listener hears the next Escape. Go-to owns the keyboard while it
-    is armed, so its Escape closes it before that listener hears the key."""
+    Every other key, printed letters included, Leaf reads on the document, as Effect UI
+    hears a key: after a listener on any element, `body` among them. So a page widget
+    that answers a letter Leaf's page also uses, as a film plays on `k`, keeps it while
+    focus is in the widget, and a letter it leaves unprevented goes on to Leaf's page
+    command; with nothing focused, a listener on `body` that prevents the letter keeps it
+    too. A page's listener on the window comes after Leaf's and hears a key Leaf took as
+    prevented: a command declared on a focused element runs before a page-wide shortcut
+    for the same key; Escape leaves Design mode first, from a focused page control too,
+    and the listener hears the next Escape as its own. Go-to stands over the page and
+    claims every key, so its Escape closes it and reaches no listener of the page's."""
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""() => {
       const trigger = document.createElement('button');
@@ -910,12 +909,13 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     expect(page.locator("#tip")).to_be_hidden()
     expect(page.locator("#info")).to_be_focused()
 
+    # Whether each Escape the page's window listener heard was already taken.
     page.evaluate("""() => {
-      window.escapes = 0;
+      window.escapes = [];
       window.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
+        window.escapes.push(event.defaultPrevented);
         event.preventDefault();
-        window.escapes += 1;
       });
       document.activeElement.blur();
     }""")
@@ -924,20 +924,20 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
         expect_design_mode(page)
         if focus:
             focus.focus()
-        page.evaluate("() => { window.escapes = 0; }")
+        page.evaluate("() => { window.escapes = []; }")
         page.keyboard.press("Escape")
         expect_design_mode(page, on=False)
-        assert page.evaluate("() => window.escapes") == 0
+        assert page.evaluate("() => window.escapes") == [True]
         page.keyboard.press("Escape")
-        assert page.evaluate("() => window.escapes") == 1
+        assert page.evaluate("() => window.escapes") == [True, False]
 
     trigger.focus()
     page.keyboard.press("g")
     expect(body).to_have_attribute("data-lf-go-to-active", "")
-    page.evaluate("() => { window.escapes = 0; }")
+    page.evaluate("() => { window.escapes = []; }")
     page.keyboard.press("Escape")
     expect(body).not_to_have_attribute("data-lf-go-to-active", "")
-    assert page.evaluate("() => window.escapes") == 0
+    assert page.evaluate("() => window.escapes") == []
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
@@ -953,8 +953,8 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
          run: () => stepper.dataset.steps = String(Number(stepper.dataset.steps ?? 0) + 1)},
       ] });
       window.arrows = 0;
-      document.addEventListener('keydown', (event) => {
-        if (!event.key.startsWith('Arrow')) return;
+      window.addEventListener('keydown', (event) => {
+        if (!event.key.startsWith('Arrow') || event.defaultPrevented) return;
         event.preventDefault();
         window.arrows += 1;
       });
@@ -1000,7 +1000,7 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
       document.activeElement.blur();
     }""")
     page.keyboard.press("k")
-    assert page.evaluate("() => [window.heard, window.ran]") == [0, ["scroll.up"]]
+    assert page.evaluate("() => [window.heard, window.ran]") == [1, []]
 
 
 def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):
@@ -1766,6 +1766,57 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_enter_and_space_at_a_margin_marker_scrolled_away_press_nothing(
+    request, serve, engine
+):
+    """A comment's margin marker is a button Leaf draws on a span, which Enter presses as
+    it goes down and Space as it comes up (lib/controls.js, `ROLE_BUTTON_OFFER`). Focus
+    stays on the marker as the user scrolls on to read, and a key they press there lets
+    go of it, so neither key opens the thread out of sight."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "A marker scrolled away",
+                '<h1>A marker scrolled away</h1><p id="noted">A paragraph with a '
+                'comment on it.</p><div style="height:2400px"></div><p id="reading">'
+                "The paragraph the reader scrolls to and reads, with words enough to "
+                'name a place on the page.</p><div style="height:2400px"></div>',
+            ),
+            events=[
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "text": "Worth a second look.",
+                    "anchor": {"section": "noted"},
+                }
+            ],
+        ),
+    )
+    resized(page, 1440, 900)
+    marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
+    preview = page.locator(".lf-margin-preview")
+    assert marker.evaluate("(node) => node.localName") != "button"
+
+    def away(key):
+        marker.focus()
+        rendered(page)
+        page.evaluate(
+            """() => scrollTo({behavior: 'instant',
+              top: document.getElementById('reading').offsetTop - 200})"""
+        )
+        scroll_settled(page)
+        page.keyboard.press(key)
+        rendered(page)
+        expect(marker).not_to_be_focused()
+        expect(preview).to_be_hidden()
+
+    away("Enter")
+    away(" ")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
     request, serve, engine
 ):
@@ -2303,7 +2354,6 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     assert available_commands(page) == current_location
     held_obligation = page.locator("#first-question-decision[data-lf-obligation]")
     expect(held_obligation).to_have_count(1)
-    expect(held_obligation).to_have_attribute("data-lf-projected-location", "")
     # Native label activation temporarily blurs the radio. Its logical input
     # destination remains in place until the label's click transfers focus. The
     # pointer press removes its keyboard cue without moving that location.

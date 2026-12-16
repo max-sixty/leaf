@@ -32,9 +32,9 @@ import {
   anchoringIsReady,
   resolveAnchor,
   unclaimedVisualGesture,
+  visualCandidates,
   visualOwner,
   visualParts,
-  visualTags,
 } from "../readings/anchor-resolution.js";
 import {
   elementByIdWith,
@@ -95,7 +95,7 @@ const candidatesAtom = Atom.make((get) => {
   if (!anchoringIsReady(get)) return NONE;
   followFiling(get);
   followLayout(get, document);
-  return readingElements(visualTags());
+  return readingElements(visualCandidates());
 });
 
 // A picture in its seat, and whether its group holds its whole-picture target: only the

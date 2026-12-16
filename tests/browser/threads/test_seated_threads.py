@@ -47,6 +47,7 @@ from browser.threads import (
     clear_of_the_panel,
     dispatch_paste,
     long_diff_thread,
+    open_panel_thread,
     paste,
     seated_page,
     summarize_thread,
@@ -930,6 +931,40 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(box).to_have_js_property("value", "Half a thought more")
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought")
+
+
+def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_back(
+    browser, serve
+):
+    """The user writes a thread's reply in the floating panel, the diff line its thread
+    is about drawing the thread too. A patch takes the line away and brings it back.
+    The diff line's box shows the words, and the user goes on in the panel's box with
+    their selection kept across Tab and their undo history whole."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    choose_threads_in_panel(page)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    reply.click()
+    page.keyboard.type("Half a thought")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    told(page)
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    expect(inline.locator("leaf-text")).to_have_js_property("value", "Half a thought")
+    expect(reply).to_be_focused()
+    page.keyboard.type(" more")
+    reply.evaluate("box => box.setSelectionRange(17, 19)")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(reply).to_be_focused()
+    assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [17, 19]
+    page.keyboard.press("ControlOrMeta+z")
+    expect(reply).not_to_have_js_property("value", "Half a thought more")
 
 
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
@@ -2001,6 +2036,30 @@ def test_a_thread_on_a_diff_line_follows_its_file_to_the_margin_and_back(
     summary.click()
     expect(inline).to_be_visible()
     expect(entry).to_have_count(0)
+
+
+def test_a_thread_read_in_a_seat_opens_nowhere_once_the_user_has_left_its_file(
+    serve, browser
+):
+    """A seat holds its thread while its widget draws it, and has no close of its own,
+    so a walk that put the user in a diff line's thread leaves nothing open once they
+    have moved on. Folding the file later takes the thread to the margin and opens it
+    in no view: the floating panel coming up on a thread the user left long ago would
+    take the window from what they are doing."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    page.keyboard.press("Shift+t")
+    expect(inline).to_be_focused()
+    page.locator("#title").click()
+    summary = page.locator("lf-diff .lf-diff-file > details > summary").first
+    summary.click()
+    expect(inline).to_have_count(0)
+    expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(1)
+    rendered(page)
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

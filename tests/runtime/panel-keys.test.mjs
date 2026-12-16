@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { FloatingPanelView } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
@@ -27,7 +27,7 @@ const baseProps = (overrides = {}) => ({
   stage: null,
   controls: null,
   expanded: false,
-  activeEditor: null,
+  field: null,
   searchMode: "",
   searchPrompt: "Search the menu…",
   query: "",
@@ -128,7 +128,7 @@ async function panel(props) {
 }
 /** @param {string} key */
 const press = async (key) => {
-  hearKey(new KeyboardEvent("keydown", { key, cancelable: true }));
+  handKey(new KeyboardEvent("keydown", { key, cancelable: true }));
   await settled();
   await settled();
 };

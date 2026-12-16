@@ -134,6 +134,40 @@ test("a modal beneath the one the user is in keeps Escape from no scope of their
   assert.equal(reading.closes?.command, "over.close");
 });
 
+// An uncancelled popover `beforetoggle` reports `"popover"` immediately (even before
+// `:popover-open` matches during a declarative `popovertarget` activation) so Escape
+// arriving before the queued `toggle` leaves dismissal to the browser; a cancelled
+// `beforetoggle` reports nothing, and a `closing` `beforetoggle` clears it at once.
+test("a popover opening reports its kind at beforetoggle unless prevented or closed", async (t) => {
+  const stopHearing = hearLayers(document);
+  const popover = document.body.appendChild(document.createElement("div"));
+  popover.setAttribute("popover", "auto");
+  const count = (get) => nativeLayers(get).filter((l) => l.root === popover).length;
+  const reading = Atom.make(count);
+  const stop = registry.subscribe(reading, () => {});
+  t.after(() => {
+    stop();
+    stopHearing();
+    popover.remove();
+  });
+  const fire = (newState, cancelable = true) => {
+    const ev = new window.Event("beforetoggle", { cancelable });
+    Object.defineProperty(ev, "newState", { value: newState });
+    popover.dispatchEvent(ev);
+  };
+  const cancelOnce = (ev) => ev.preventDefault();
+  popover.addEventListener("beforetoggle", cancelOnce, { once: true });
+  fire("open");
+  assert.equal(registry.get(reading), 0);
+
+  fire("open");
+  assert.equal(registry.get(reading), 1);
+  assert.equal(nativeLayers().at(-1)?.kind, "popover");
+
+  fire("closed", false);
+  assert.equal(registry.get(reading), 0);
+});
+
 test("a press reads the page's selection as it stands, and a reaction follows its selectionchange", (t) => {
   const words = document.createElement("p");
   words.textContent = "hello world";

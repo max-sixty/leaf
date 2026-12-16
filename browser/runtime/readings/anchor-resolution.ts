@@ -22,7 +22,7 @@ import {
   passageGeometry,
 } from "./resolved-target.js";
 import { overlaps } from "../lib/rect.js";
-import { DRAWING, DRAWING_TAGS } from "../lib/shown-box.js";
+import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
@@ -407,10 +407,20 @@ export const visualPartLabel = (visual: Element | null, part: string) =>
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
 
-// The tags a picture's element has: a widget that declares `visual`, or a native
-// drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a table as
-// readily as a drawing, so the drawing inside it is the picture.
-export const visualTags = () => [...declaredVisualTags(), ...DRAWING_TAGS];
+// The selector of the elements that may be pictures: a widget that declares `visual`, or
+// a native drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a
+// table as readily as a drawing, so the drawing inside it is the picture. It leaves out
+// what `visualAt` gives to an element around it in the same tree: anything inside a
+// declared widget, which owns every hit inside it, and a drawing inside another drawing.
+// `visualAt` still decides, since it also climbs out of shadow trees.
+export const visualCandidates = () => {
+  const declared = declaredVisualSelector();
+  if (!declared) return `:is(${DRAWING}):not(:is(${DRAWING}) *)`;
+  return (
+    `:is(${declared}):not(:is(${declared}) *), ` +
+    `:is(${DRAWING}):not(:is(${declared}, ${DRAWING}) *)`
+  );
+};
 
 const outermostAcross = (element: Element, selector: string) => {
   for (let parent = upFrom(element); parent;) {

@@ -79,12 +79,18 @@
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
-     measurement after DOM commit (`panel/box-motion-controller.ts`). */
+     measurement after DOM commit (`panel/box-motion-controller.ts`). On column pages the
+     panel centres under the reading column (`--lf-column`, layouts.css) and clamps inside
+     the viewport gutter; everywhere else it falls back to the viewport centre (`50%`). */
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
     bottom: calc(var(--lf-floating-gap) + var(--lf-safe-bottom));
-    --lf-fp-left: calc((100% - var(--lf-fp-width)) / 2);
+    --lf-fp-left: clamp(
+      calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
+      anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
+      calc(100% - var(--lf-fp-width) - var(--lf-fp-gutter) / 2 - var(--lf-safe-right))
+    );
     font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
@@ -163,13 +169,21 @@
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. On Me's cards stand
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
-     "Where it stands"), and the card the `m` walk stands on wears it too, though
-     focus is at its ask on the page (panel/queue-controller.ts, `walkedStop`). */
+     "Where it stands"). While the page stop is in sight, the walked card shows a calm
+     interior wash rather than competing with the stop's Tier 1 ring; when the panel
+     obscures the stop, `queue-controller.ts` stamps `[data-lf-proxied]` so the card
+     carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   .lf-fp-on-item[data-lf-walked] {
-    outline: var(--lf-focus-ring);
+    border-radius: var(--lf-r);
+    background: var(--lf-ok-wash);
+  }
+  @media (forced-colors: active) {
+    .lf-fp-on-item[data-lf-walked]:not([data-lf-proxied]) {
+      outline: 1px solid Highlight;
+    }
   }
 
   /* ---------- the row ---------- */
@@ -420,7 +434,7 @@
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
-     thread draws in the panel's place for it there (panel/field-controller.ts, `replyOutlet`).
+     thread draws in the panel's place for it there (panel/panel-view.ts, `fieldBoxes`).
      Both stand alike: the frame, the inset and the focus wash a card gives its reply box
      are the card's, so the panel leaves them out, matching the card's own selectors. */
   .lf-fp-editors,
@@ -473,9 +487,6 @@
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
-  .lf-fp-field .lf-compose-field > leaf-text {
-    --lf-focus-box: .lf-fp-field;
-  }
   .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
@@ -488,22 +499,15 @@
     background: var(--lf-card);
   }
   /* As high as Send and the error (response.css) and after them, so over them. */
-  .lf-fp-row > .lf-fp-field:has(leaf-text:focus)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  .lf-fp-row > .lf-fp-field::after {
     z-index: 1;
     border-radius: inherit;
-    pointer-events: none;
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
-    outline: none;
   }
   .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
@@ -675,14 +679,14 @@
      Every reading keeps its words, the words selected on the page included, and ends
      in the press the moment offers, else in Comment, or an open thread's Reply, and
      its key while c enters the field (annotations/composing/surface.js, `commentHint`;
-     annotations/composing/input.js, `enters`), so the row says that c goes here and, by losing
+     records/comment-field.js, `enters`), so the row says that c goes here and, by losing
      them, that it goes elsewhere. The user chose the word, so every key in a box
      stands with its word, over the key alone, which a reader took for the shortcut of
      the mark beside it. Reply is dim, as every comment box's word is: the user chose
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The word naming what entering the field does, after the agent's or Leaf's words
-     (annotations/composing/input.js, `enters`), or the press the field's end offers in its place,
+     (records/comment-field.js, `enters`), or the press the field's end offers in its place,
      such as a Resolve's Next thread, keeps that face whatever ink the words before it
      wear, in Leaf's italic whatever voice theirs is. */
   .lf-fp-field :is(.lf-compose-placeholder-enters, .lf-compose-press-word) {
@@ -943,7 +947,7 @@
   }
   /* The field keeps the corner's room exactly while a press shows there, which the
      composer decides: Dictate while the user writes in the empty field, Send while it
-     holds words (annotations/composing/input.js, `cornerAtRest`). The empty field's end press,
+     holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
      such as Reply or Next On Me and its key, stands only while neither shows, so it
      stands as far from the leaf in a thread as on the page. */
   .lf-fp-field
@@ -1030,14 +1034,13 @@
       inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
-  /* The pointer's fold: a corner mark (controls.css) riding the box's top-left corner,
-     standing out past it as every corner mark does (tokens.css, `--lf-mark-overhang`),
-     shown while the pointer is near that corner (panel/floating-panel.js, `data-lf-corner`).
-     It fades rather than moves, so nothing shifts under the pointer. An open view's
-     head line holds that corner, so the mark waits for the view to go rather than
-     stand over its first words. */
+  /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
+     corner on both the row and open views, standing out past it as every corner mark
+     does (tokens.css, `--lf-mark-overhang`), shown while the pointer is near that
+     corner (panel/floating-panel.ts, `data-lf-corner`). It fades rather than moves, so
+     nothing shifts under the pointer. */
   .lf-fp-minimize {
-    top: calc(-1 * var(--lf-mark-overhang));
+    bottom: calc(-1 * var(--lf-mark-overhang));
     left: calc(-1 * var(--lf-mark-overhang));
     opacity: 0;
     visibility: hidden;
@@ -1046,8 +1049,7 @@
       visibility 0s var(--lf-motion-disclosure);
   }
   @media (hover: hover) {
-    .lf-floating-panel[data-lf-rest="row"][data-lf-corner]:not([data-lf-open])
-      .lf-fp-minimize {
+    .lf-floating-panel[data-lf-rest="row"][data-lf-corner] .lf-fp-minimize {
       opacity: 1;
       visibility: visible;
       transition: opacity var(--lf-motion-disclosure);
@@ -1335,12 +1337,6 @@
     opacity: 0;
     cursor: pointer;
   }
-  .lf-fp-chooser > select {
-    --lf-focus-box: .lf-fp-chooser;
-  }
-  .lf-fp-chooser:has(> select:focus-visible) {
-    outline: var(--lf-focus-ring);
-  }
   .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
   }
@@ -1396,20 +1392,12 @@
     outline: none;
     box-shadow: none;
   }
-  .lf-fp-stage
-    > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
-    --lf-focus-box: .lf-fp-stage;
-  }
-  .lf-fp-stage:not(:has(.lf-rows-group > .lf-rows-head)):has(
-      > .lf-fp-view:not([data-lf-route="thread"]):focus-visible
-    )::after {
-    content: "";
-    position: absolute;
+  .lf-fp-stage::after {
     inset: 4px;
-    pointer-events: none;
     border-radius: var(--lf-r);
-    outline: var(--lf-focus-ring);
-    outline-offset: var(--lf-focus-ring-inset);
+  }
+  .lf-fp-stage:has(.lf-rows-group > .lf-rows-head)::after {
+    content: none;
   }
   /* A thread that continues past either edge of its view fades out there rather than
      cutting a line in half. The top fade lies over the view's padding; the lower fade
@@ -1813,17 +1801,15 @@
   .lf-fp-on-body {
     padding: 0 8px 10px;
   }
-  /* On Me's card reads as the thread it belongs to, its words in a thread's face, and
-     the answers it takes, answered here. What it is and its question's heading set
-     cards apart, with the space between them, so no rule runs between them. Every
-     card takes the same padding wherever it stands, so a card arriving above another
-     changes no style of the card it pushes down: a padding changed on the box holding
-     the browser's scroll anchor suppresses the anchoring that keeps the card being
-     read in place. */
   .lf-fp-on-item[data-lf-card] {
     display: flex;
     flex-direction: column;
-    padding: 8px 8px 10px;
+    padding: 8px 10px 12px;
+    box-shadow: inset 0 -1px var(--lf-fp-faint);
+  }
+  .lf-fp-handoff {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
   /* The message a card quotes from its thread stands as a quote, a stripe in the
      ring's ink down its start edge, so its author's line reads as part of the card
@@ -1832,31 +1818,23 @@
     border-inline-start: 2px solid var(--lf-fp-ring);
     padding-inline-start: 10px;
   }
-  .lf-fp-on-place,
-  .lf-fp-on-title {
+  .lf-fp-on-place {
     margin: 0 0 2px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* A card names where its item stands over its question, where its band doesn't say
-     it, in the group heading's font (controls.css, `.lf-rows-head`), standing where the
-     card's words start. */
-  .lf-fp-on-place {
-    display: block;
-    padding: 0;
-  }
-  .lf-fp-on-title {
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
+  .lf-fp-on-title,
   .lf-fp-prompt {
     margin: 0;
-    font: var(--lf-font-message);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    overflow: hidden;
+    font: var(--lf-font-goal);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .lf-fp-on-title + .lf-fp-prompt,
+  .lf-fp-on-item[data-lf-answered] .lf-fp-prompt {
+    font-weight: 400;
+    color: var(--lf-muted);
   }
   /* A line of answers is a button's height even where it holds only words, so the Undo
      a reading brings an answer later moves nothing beside it. Its minimum sizes the
@@ -1873,33 +1851,34 @@
     margin-top: 9px;
     min-height: var(--lf-fp-press);
   }
-  /* The card keeps its height after an answer; keep its answers at the foot too,
-     so the result and Undo stand where the described choices ended. */
-  .lf-fp-on-item[data-lf-card] > .lf-fp-answers {
-    margin-top: auto;
-    padding-top: 9px;
+  /* Keep the result beside the question. The card itself retains the height
+     of the choices so the next question stays under the reader's pointer. */
+  .lf-fp-on-item[data-lf-answered] .lf-fp-answers {
+    color: var(--lf-ok-ink);
   }
   .lf-fp-show {
     margin-inline-start: auto;
   }
-  /* A card's first line ends in its Show (panel/floating-panel.js, `cardHead`), centred on
-     a line that holds one, else on the first line of the message's face. */
   .lf-fp-on-head {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
+    align-items: baseline;
     font: var(--lf-font-message);
+    gap: var(--lf-sp-2);
   }
   .lf-fp-on-head > :first-child {
     flex: 1 1 auto;
     min-width: 0;
   }
+  .lf-fp-on-head > .lf-fp-on-place {
+    flex: 0 0 auto;
+    max-inline-size: 30%;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
   .lf-fp-on-head > .lf-fp-show {
     flex: none;
+    align-self: flex-start;
     margin-block: calc((1lh - var(--lf-fp-press)) / 2);
-  }
-  .lf-fp-on-head:has(> :is(.lf-fp-on-place, .lf-fp-on-title):first-child) {
-    align-items: center;
   }
   /* A commit among the answers, a group's Done (panel/floating-panel.js, `commits`), stands
      as tall as the answers beside it, inside its one-pixel contour. */
@@ -2081,30 +2060,67 @@
     color: var(--lf-muted);
     font-variant-numeric: tabular-nums;
   }
-  /* The line the agent's running step wrote, under what it is about: a plan's step, or
-     an item On <agent> lists. It keeps to one line, cut short at its end, and an item's
-     card opened shows it whole. */
-  .lf-fp-running {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* Under a finished step, the words its end gave, such as where its result is, whole,
-     since no card opens to show the rest. */
-  .lf-fp-plan-detail {
+  /* A plan step has no second view. Its working line and the result of a
+     finished task must be readable here, including long paths and URLs. */
+  .lf-fp-running,
+  .lf-fp-plan-detail,
+  .lf-fp-latest,
+  .lf-fp-result-detail {
     overflow-wrap: anywhere;
+    white-space: normal;
   }
-  .lf-fp-on-line > .lf-fp-running {
-    grid-column: main;
+  .lf-fp-on-line > :is(.lf-fp-running, .lf-fp-result-detail) {
+    grid-column: main / -1;
+    padding-block: 2px;
   }
-  .lf-fp-on-item[data-lf-open] .lf-fp-running {
+  .lf-fp-on-line {
+    padding-block: 7px;
+    height: auto;
+  }
+  .lf-fp-on-line .lf-fp-label,
+  .lf-fp-on-line .lf-fp-on-says > .lf-fp-value {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  /* The plan over the list, a rule between them. A step on the user says so with an
-     inline press, On Me, which turns to the list of it. */
-  .lf-fp-plan:last-of-type {
-    border-bottom: 1px solid var(--lf-fp-faint);
+  .lf-fp-on-item[data-lf-state="running"] .lf-fp-running {
+    color: var(--lf-accent);
+  }
+  .lf-fp-on-item[data-lf-state="running"] .lf-fp-label {
+    font-weight: 600;
+  }
+  .lf-fp-on-item:is([data-lf-state="stalled"], [data-lf-state="on_hold"])
+    .lf-fp-on-says
+    > .lf-fp-value {
+    color: var(--lf-warn-ink);
+  }
+  .lf-fp-latest {
+    padding: 8px;
+    font: var(--lf-font-compact);
+  }
+  .lf-fp-result-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-2);
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+  .lf-fp-result-head time {
+    margin-inline-start: auto;
+  }
+  .lf-fp-latest :is(.lf-fp-result-title, .lf-fp-result-detail),
+  .lf-fp-on-line[aria-expanded="false"] :is(.lf-fp-label, .lf-fp-result-detail) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .lf-fp-result-title {
+    font-weight: 600;
+  }
+  .lf-fp-result-detail {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
   /* The work said in sentences. */
   .lf-fp-work-summary {

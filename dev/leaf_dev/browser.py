@@ -318,7 +318,7 @@ def chosen_window(own: Window, viewport: Window | None, touch: bool | None) -> W
 
 
 # The style `screenshot` adds to the page and its open shadow roots for the shot.
-HELD = """:root { caret-animation: manual; }
+HELD = """* { caret-animation: manual !important; }
 @supports not (caret-animation: manual) {
   * { caret-color: transparent !important; }
 }"""
@@ -339,9 +339,10 @@ def screenshot(page) -> bytes:
     - A caret is drawn steadily where the engine can stop its blink, as Chromium can
       (`caret-animation: manual`), and hidden where it can't: Playwright's WebKit
       (build 2370) fades it in and out, and its Firefox (build 1555) draws none.
-      Both declarations are inherited, so they reach the caret inside Leaf's text
-      field, whose closed shadow root takes the caret's colour from its host
-      (`runtime/annotations/composing/text-field.js`).
+      Each is declared on every element, since Leaf's chrome starts from initial
+      values rather than inheriting the page's (`all: initial`, runtime/chrome.css),
+      and reaches the caret inside Leaf's text field, whose closed shadow root
+      inherits both from its host (`runtime/annotations/composing/text-field.js`).
     - An overlay scrollbar, such as a Mac's, starts to fade half a second after its
       box scrolls. The Chromium shell `launch` opens keeps it shown until the pointer
       passes over it and leaves, as a reader sees it while scrolling; Playwright's
@@ -484,7 +485,9 @@ POINTER = """for (const type of ["pointermove", "pointerdown", "pointerup", "dra
 # of each hovered chain: it has caught up once the element under the pointer ends
 # one, which a stale chain's hidden end never is. That element needn't have a box of
 # its own, since text standing directly in a `display: contents` element, as in a
-# widget's `authored` outlet, hit-tests as that element.
+# widget's `authored` outlet, hit-tests as that element. Over the root itself, which
+# every chain holds, the hover has caught up once no chain ends on a drawn element, as
+# when only the comment box put away under the pointer still holds a stale chain.
 HOVER_CAUGHT_UP = """() => {
   const at = globalThis.__lfPointer;
   if (!at || at.buttons) return true;
@@ -495,6 +498,8 @@ HOVER_CAUGHT_UP = """() => {
   if (ends.some((node) => node instanceof HTMLIFrameElement && node.checkVisibility()))
     return true;
   const under = document.elementFromPoint(at.x, at.y);
+  if (under === document.documentElement)
+    return ends.every((node) => node === under || !node.checkVisibility());
   // A hovered label also hovers the control it labels, which is no hover still to move.
   return !under || ends.some((node) => under === node || under.control === node);
 }"""
@@ -586,7 +591,7 @@ PANEL = ".lf-floating-panel"
 
 # The words in the panel's one seat for what passes, such as a notice or a walk's
 # position (panel/field-controller.ts, `passing`): the leaf's peek while it shows one over an
-# open view, else an error standing over the field's words (annotations/composing/input.js), else
+# open view, else an error standing over the field's words (records/comment-field.js), else
 # the empty field's placeholder, after the name of a walk's pips, which stand in for the
 # walk's position in words (records/walk-position.js, `walkStops`).
 PANEL_SAYS = """() => {
@@ -673,8 +678,8 @@ def choose_threads_in_panel(page: Page, on: bool = True) -> None:
 
 def panel_tab(page: Page | FrameLocator, name: str):
     """The On view's tab `name` at the foot of the menu, On and Threads, each one of
-    its tabs: `Menu`, `On Me`, `On <agent>`, `Threads` and, while a plan exists,
-    `Plan`. Each but Menu and Plan says its count after its name, in `.lf-fp-count`."""
+    its tabs: `Menu`, `On Me`, `On <agent>` and `Threads`. Each but Menu says its
+    count after its name, in `.lf-fp-count`."""
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
@@ -797,10 +802,11 @@ def show_done(page: Page | FrameLocator):
     under its Done band (`.lf-fp-settled`) until the user presses it, and return its
     items."""
     view = page.locator('.lf-fp-view[data-lf-route="queue"]')
-    heading = view.locator(".lf-fp-settled")
+    done = '[data-lf-walk-key^="group:done:"]'
+    heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
-    return view.locator(".lf-rows-head:has(> .lf-fp-settled) ~ .lf-fp-on-item")
+    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-on-item")
 
 
 def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:

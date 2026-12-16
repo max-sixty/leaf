@@ -37,6 +37,8 @@ import click
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
+from leaf.base.harnesses.antigravity import AntigravityHarness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.arms import MODELS, environment
 from leaf_dev.browser import Window, headless_shell, load, settle, tab
 from leaf_dev.eval_cases import definition
@@ -286,7 +288,14 @@ def cli(cwd: Path) -> list[str]:
     return [node, str(modules / "playwright/cli.js"), "cli"]
 
 
-def decide(url: str, task: str, evidence: Path, *, window: Window) -> dict:
+def decide(
+    url: str,
+    task: str,
+    evidence: Path,
+    *,
+    window: Window,
+    harness: str = CodexHarness.name,
+) -> dict:
     """Have the user agent make the decision `task` on the page at `url`, in a
     tab in `window`. Return what it reported (`made`, `copied`, `notes`), what the
     page put on the clipboard (`copies`), and what the agent spent (`trace`)."""
@@ -347,9 +356,13 @@ def decide(url: str, task: str, evidence: Path, *, window: Window) -> dict:
                 out=evidence / "stream.jsonl",
                 err=evidence / "err.txt",
                 env=variables,
-                harness="codex",
+                harness=harness,
                 dirs=[Path(sockets)],
-                model=MODELS["user"],
+                model=(
+                    MODELS["user-antigravity"]
+                    if harness == AntigravityHarness.name
+                    else MODELS["user"]
+                ),
                 limit=DECIDING_LIMIT,
             )
             copies = view.evaluate("() => globalThis.__leafEvalCopies ?? []")

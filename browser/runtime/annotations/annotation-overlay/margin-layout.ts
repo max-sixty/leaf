@@ -290,8 +290,7 @@ const onSurface = (node: Node) => Boolean(closestAcross(node, SURFACES));
 export const THREAD_CARD = "lf-margin-preview";
 // A row the user holds, which packing seats before every other (`packRow`): one under
 // the pointer, with focus in it, with its options open, or whose entry has the thread
-// card open, as that entry's disclosure relation says (margin-projection.js,
-// `syncReadingRelation`). Opening options can move focus before the next layout pass;
+// card open, as that entry's disclosure relation says (margin-rail.js, `relation`). Opening options can move focus before the next layout pass;
 // the open face itself keeps its controls reachable. The card stands relative to its
 // row (thread-preview.js), so a seated row whose target moves into it would
 // otherwise push the row down and the card the user is reading with it.
@@ -554,6 +553,10 @@ export function syncMarginContentLayout(changed: boolean) {
 export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
   layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
   seatings.clear();
+  // Rows the rail registered as it drew them, before the layer stood, start the body's
+  // and the column's watch with the page's first paint, as the first row's registration
+  // would (`registerMarginRow`).
+  if (rows.size) watchFirstGeometry(layer);
   // A window resize can change the posture and bounds of every row.
   window.addEventListener("resize", () => {
     seatings.clear();
@@ -591,13 +594,13 @@ export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
   });
 }
 
-// A row's face redrawn. The projection draws a row whenever what it shows changes, and a
+// A row's face redrawn. The rail draws a row whenever what it shows changes, and a
 // seat reads a face only through its size and the controls it holds, so controls put in or
 // taken out bring a pass, and a changed attribute or text brings one only where the face
 // no longer measures the size the last pass seated it at (`seatedFaces`). Either is a
 // change to that row alone, which drops its record (`seatings`). A face can be redrawn
 // and laid out in one task, as a contribution's hand-off lays out a row its draw just
-// made before it places focus there (margin-projection.js, `placeContribution`), before
+// made before it places focus there (margin-projection.js, `place`), before
 // these records are delivered, so a pass first hears the ones still waiting
 // (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
 // end, so they bring no pass of their own.
@@ -891,7 +894,8 @@ function drawnAgain(event: Event) {
 
 // Each row states its target (`anchor`), the row inside it it stands level with, if any
 // (`point`, readings/pointed-place.js), and its place among the others in the layer
-// (`order`). The projection registers every row each time it renders, so a pass is asked
+// (`order`). The rail registers a row again each time what it registers may have changed
+// (margin-projection.js, `registration`), so a pass is asked
 // for only where a row is new or names another target, point, passage or place in the
 // order, and it reads again only a row that is new or names another target, point or
 // passage.
@@ -910,10 +914,7 @@ export function registerMarginRow(row: HTMLElement, options: RowOptions) {
   // ResizeObserver loop error). The pass keeps the column watched as it changes, so the
   // rows after the first read no column: a column read restyles the page, and a first
   // paint registers every row.
-  if (layer && !observedGeometry.size && !geometryObservation) {
-    wantedGeometry = new Set([document.body, marginColumn()]);
-    subscribe(layer);
-  }
+  if (layer) watchFirstGeometry(layer);
   registered.set(row, named);
   if (
     was &&
@@ -927,6 +928,11 @@ export function registerMarginRow(row: HTMLElement, options: RowOptions) {
   }
   seatings.delete(row);
   scheduleRowLayout();
+}
+function watchFirstGeometry(layer: Layer) {
+  if (observedGeometry.size || geometryObservation) return;
+  wantedGeometry = new Set([document.body, marginColumn()]);
+  subscribe(layer);
 }
 // What each row named when it was last registered (`registerMarginRow`).
 const registered = new WeakMap<

@@ -581,6 +581,23 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     ).not_to_have_attribute("aria-expanded", re.compile(".+"))
     expect(more).to_have_attribute("data-lf-behavior", "disclosure")
     expect(more).to_have_attribute("aria-expanded", "false")
+    # More names the group it opens, in its own row, and the group says what it holds,
+    # closed as well as open.
+    controlled = """more => {
+      const group = document.getElementById(more.getAttribute('aria-controls'));
+      return group && {
+        role: group.getAttribute('role'),
+        label: group.getAttribute('aria-label'),
+        own: group.parentElement === more.parentElement,
+      };
+    }"""
+    names_its_group = {
+        "role": "group",
+        "label": "More options for rewrite · Refill every feeder each morning. → "
+        "Refill a feeder when its camera shows it half-empty.",
+        "own": True,
+    }
+    assert more.evaluate(controlled) == names_its_group
 
     more.click()
     preview = page.locator(".lf-margin-preview")
@@ -589,6 +606,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     expect(preview).to_be_hidden()
     expect(more).to_have_attribute("aria-expanded", "true")
     expect(more).to_be_hidden()
+    assert more.evaluate(controlled) == names_its_group
     reject = options.get_by_role("button", name=re.compile(r"Reject"))
     expect(reject).to_be_focused()
     page.keyboard.press("?")
@@ -759,7 +777,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     stands = suggestion_item.evaluate(
         """item => {
           const row = item.getBoundingClientRect();
-          const target = item.lfTarget;
+          const target = document.getElementById(item.dataset.lfMarginFor);
           const box = target.getBoundingClientRect();
           const block = getComputedStyle(target).display.startsWith('inline')
             ? target.parentElement : target;

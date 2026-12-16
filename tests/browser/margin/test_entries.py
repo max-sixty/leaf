@@ -322,10 +322,10 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
             sameControl: b === window.lfRetainedMarginB,
             focused: document.activeElement === b,
             open: host.hasAttribute('data-lf-options-open'),
-            direct: host.querySelector(':scope > [data-lf-margin-entry-primary]')
+            direct: host.querySelector('[data-lf-margin-entry-primary]')
               ?.dataset.lfMarginEntryKey,
             options: [...host.querySelectorAll(
-              ':scope > .lf-margin-options > .lf-margin-entry')]
+              ':scope > .lf-margin-options .lf-margin-entry')]
               .map(node => node.dataset.lfMarginEntryKey),
           };
         }"""
@@ -669,9 +669,9 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
         faces = []
         for control in controls:
             expect(control).to_be_visible()
-            expect(control.locator("xpath=..")).to_have_attribute(
-                "data-lf-place", "pin"
-            )
+            expect(
+                control.locator("xpath=ancestor::*[@data-lf-margin-for][1]")
+            ).to_have_attribute("data-lf-place", "pin")
             faces.append(control.evaluate(read_face))
         inks = [face.pop("ink") for face in faces]
         assert faces == [faces[0]] * len(faces), faces
@@ -773,7 +773,9 @@ def test_shadow_targets_keep_common_shape_identity_and_composed_order(browser, s
             ({label, shell, target, margin}) => {
             const controls = margin.control(label, 'margin');
             return {
-            ownsTarget: controls.parentElement?.lfTarget === target,
+            // A row says the target it acts for in its name.
+            ownsTarget: Boolean(controls.closest('.lf-margin-cluster')
+              ?.getAttribute('aria-label')?.includes(target.textContent)),
             inDocument: controls.getRootNode() === document,
             itemCount: shell.shadowRoot.querySelectorAll('.lf-margin-cluster').length,
             commonAction: controls.matches('.lf-margin-entry'),
@@ -784,8 +786,10 @@ def test_shadow_targets_keep_common_shape_identity_and_composed_order(browser, s
           const testTargets = new Set(records.map(({target}) => target));
           const itemOrder = [...document.querySelectorAll(
               '.lf-margin-projection .lf-margin-cluster')]
-            .filter(item => testTargets.has(item.lfTarget))
-            .map(item => item.lfTarget.textContent);
+            .map(item => [...testTargets].find((target) =>
+              item.getAttribute('aria-label')?.includes(target.textContent)))
+            .filter(Boolean)
+            .map(target => target.textContent);
           records.forEach(({margin, shell}) => { margin.unregister(); shell.remove(); });
           return {readings, itemOrder};
         }"""

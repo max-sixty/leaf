@@ -186,6 +186,12 @@ const inProgressAtom = selectPart(
 
 
 
+/** The first option a margin cluster's spill holds, which the Page Map opens on: a
+ *  contribution's entry by its key and owner, or a reading by its items' keys
+ *  (base/contribution-model.js, `contributionItemKey`). */
+
+
+
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 
 

@@ -194,7 +194,9 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     }""")
     entry.focus()
     expect(
-        entry.locator("xpath=..").locator(":scope > .lf-margin-options")
+        entry.locator("xpath=ancestor::*[@data-lf-margin-for][1]").locator(
+            ":scope > .lf-margin-options"
+        )
     ).to_be_visible()
     expanded = page.evaluate("""async () => {
       const owner = await window.__lfOverlayApi();
@@ -728,15 +730,15 @@ def test_a_quoted_passage_stands_its_own_rail_row_level_with_its_words(browser, 
           .map((row) => ({
             place: row.dataset.lfPlace,
             top: row.getBoundingClientRect().top,
-            says: row.lfEntry.items.map((item) => item.text),
+            // How many threads the row stands for, which tells the paragraph's
+            // row from its last line's.
+            threads: row.querySelector('.lf-margin-marker .lf-badge-count')
+              ?.textContent ?? '1',
           }))
           .sort((a, b) => a.top - b.top),
       };
     }""")
-    assert [row["says"] for row in read["rows"]] == [
-        ["On the paragraph"],
-        ["On its end", "On its end again"],
-    ], read
+    assert [row["threads"] for row in read["rows"]] == ["1", "2"], read
     whole, passage = read["rows"]
     assert whole["place"] == passage["place"] == "rail", read
     assert abs(whole["top"] - read["paragraph"]) < 1, read

@@ -164,8 +164,11 @@ export const restingOn = createStateAtom<RestingTarget | null>(null);
 // target (surface.js, `showFab`, `restFab`).
 export const barPlane = createStateAtom<"chrome" | "page" | null>(null);
 // How the margin lets go of the reactions it raised for the target, while it holds them
-// raised (reactions.js), which the bar stands aside for.
-export const marginRaise = createStateAtom<(() => void) | null>(null);
+// raised (reactions.js), which the bar stands aside for; `land` names the control the
+// raise covered that the user goes back to once the margin draws it again.
+export const marginRaise = createStateAtom<
+  ((options?: { land?: Element | null }) => void) | null
+>(null);
 
 /** The outlet the open comment box stands in, read through `get`: the one a widget
  *  offers for its target, where placement finds that target exactly

@@ -48,7 +48,6 @@ export type Fold = {
   able: () => boolean;
   controls: () => number;
   open: () => boolean;
-  changed: () => void;
 };
 export type Band = { top: number; bottom: number };
 type PinSeatingRead = {
@@ -463,9 +462,8 @@ function coverIn(
 }
 
 // The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
-// projection presents a row folded by asking `standsFolded`, and a row's `fold.changed`
-// tells it to ask again; a reading through `get`, as the margin's keys are, follows
-// `foldedRowsAtom`.
+// rail draws a row folded from `foldedRowsAtom` (margin-projection.js, `rowReading`), as
+// the margin's keys read it, through `get`, and the layout writes it once per pass.
 const foldedRows = createStateAtom<ReadonlySet<Element>>(new Set());
 export const foldedRowsAtom = foldedRows.atom;
 export const standsFolded = (row: Element) => foldedRows.peek().has(row);
@@ -476,13 +474,12 @@ export function clearFolded(row: Element) {
   foldedRows.set(rows);
 }
 
-function standFolded(row: HTMLElement, fold: Fold | null | undefined, on: boolean) {
+function standFolded(row: HTMLElement, on: boolean) {
   if (standsFolded(row) === on) return;
   const rows = new Set(foldedRows.peek());
   if (on) rows.add(row);
   else rows.delete(row);
   foldedRows.set(rows);
-  fold?.changed();
 }
 
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
@@ -556,7 +553,7 @@ export function pinSeating(
     const { read } = entry;
     if (entry.kept) continue;
     if (read.place !== "pin") {
-      standFolded(read.row, read.options.fold, false);
+      standFolded(read.row, false);
       entry.pin = null;
       // A rail row reads the page only level with itself, for a note it would cover.
       const around = entry.rect.bottom - entry.rect.top + GAP;
@@ -584,7 +581,7 @@ export function pinSeating(
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
     const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
-    if (!fold) standFolded(row, read.options.fold, false);
+    if (!fold) standFolded(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
     const across = (count: number, style: CSSStyleDeclaration) =>
@@ -747,6 +744,6 @@ export function seatEntry(entry: PinSeatingEntry, occupied: Footprints, shell: n
       : rect.left;
   entry.rect = rect;
   entry.push = 0;
-  if (entry.fold) standFolded(entry.read.row, entry.fold, on);
+  if (entry.fold) standFolded(entry.read.row, on);
   return rect;
 }

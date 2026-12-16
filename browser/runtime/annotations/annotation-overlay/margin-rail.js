@@ -1,0 +1,977 @@
+/* Compiled from margin-rail.ts by build/typescript.mjs; edit that file. */ /* The margin rail, drawn: one row per inventory entry that stands in the margin, each
+   holding its direct entries, its marker, its options toggle (More), its options group and,
+   for options past the cluster's budget, the route to them in the Page Map (the spill).
+   The projection (margin-projection.js) owns what the rail reads and what its presses do;
+   this module draws the rail and lands the user in it.
+
+   Every row stands in a seat of its own, a box that takes no room (`display: contents`),
+   and the margin's layout moves the row from there into its home: the rail's root lane,
+   a pane's lane, the frames a sticky header cuts or a carrier (margin-carriers.js).
+   Works around Effect: Effect UI draws no element into a container another owner places.
+   A home clips and carries its rows, so a row has to stand in it, while Effect UI
+   reconciles a keyed list through where each node stands, and a removal or a reorder
+   throws once a row has left the list that drew it. So Effect UI reconciles the seats,
+   which never move, and patches each row where it stands; the row's Mount hands the row to
+   the layout and puts it back in its seat as the row goes, so the seat leaves with it.
+   Removed by a change to Leaf's design: the layout publishing each row's home, and the rail
+   drawing the lanes, cut frames and carriers with each row in its own.
+
+   The rail draws its own controls, faces included (`entryFace`): the marker, More, the
+   options group, each reading the options hold, and the spill. The contribution owner
+   writes their host attributes and receipts from one Mount on each (`PresentEntry`), as
+   the Page Map's rows take theirs. A contributed control is the contribution owner's
+   retained native node, which a slot adopts (`AdoptControl`), so the surface that
+   presents a shared node last holds it.
+
+   The view decides every landing in the rail, in the draw that shows its target:
+   - A gesture that names where the user goes, and whose own draw puts that control up,
+     posts it (`landing`): More's press and a keyboard arrival at a folded toggle opening
+     the options, the fold's Escape handing the user back to the toggle, the card carrying
+     its user to the control it now hangs from. The row it names lands the user once its
+     draw commits, while the gesture is still their latest (`landed`). A close posts only
+     the landing `closeLayer` runs, so an outer close's landing still wins.
+   - A draw that takes away the control the user is on (`at`) puts them on what stands
+     in its place: the same control where it moved, else the primary, else the first
+     option or entry, or the marker where the row has no options left (`restore`). It
+     moves no one whose control still stands, nobody focus has left for somewhere else,
+     and nobody a posted landing is taking on. */
+import {
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+
+} from "/vendor/effect-ui.js";
+import {
+  contributionEntry,
+  countedKind,
+  spokenSubject,
+} from "../../base/contribution-model.js";
+import {
+  entryFace,
+  materializeContributionControls,
+  presentContributionHost,
+  presentContributionReceipts,
+} from "../../features/contribution-controls.js";
+import {
+  awaitingUser,
+  clusterProjection,
+  focusedOfferOf,
+  hasDrafts,
+  markerFace,
+  primaryReading,
+  readingBehavior,
+  readingContext,
+  readingFace,
+  readingLabel,
+  readingState,
+  spokenContext,
+  unreadIn,
+  unreadOnUser,
+} from "../../features/margin-model.js";
+import { CHANGE_CARD } from "../../features/version.js";
+import { THREAD_CARD } from "./margin-layout.js";
+import { clusterMarginEntries } from "./margin-roving.js";
+import { offerAttributes, pressAttributes } from "../../lib/controls.js";
+import { actionClass } from "../../lib/control-faces.js";
+import { inlineText } from "../../lib/inline.js";
+import { counted } from "../../lib/words.js";
+import { move } from "../../dom/dom-move.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { letGo } from "../../dom/focus-layers.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { readAtom } from "../../base/state-atom.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** Where a focused marker stands, which its name says: its place among the markers,
+ *  and how far down the column its target stands, in whole percent. */
+
+
+/** What one row draws from, read through `get` (margin-projection.js, `rowReading`). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** A row the rail drew, as its Mount registers it with the projection. */
+
+
+
+
+
+
+
+
+
+/** Where a gesture asks a row to put the user once its draw commits (header). */
+
+
+
+
+
+/** What the rail asks of the projection that draws it. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// The name a row's key scope carries, which a reading of where the user is reads
+// (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
+// can't.
+export const rowScope = (key        ) => `margin-cluster-${encodeURIComponent(key)}`;
+const optionsId = (key        ) => `lf-margin-options-${encodeURIComponent(key)}`;
+
+// Each control of a row, by an id the row's readings and landings share: the marker,
+// More, the spill, a reading by its key, and a contributed control by its owner and key.
+export const MARKER = "marker";
+const MORE = "more";
+const SPILL = "spill";
+export const readingId = (choice                     ) => `reading:${choice.key}`;
+const controlId = (record                                ) =>
+  `control:${JSON.stringify([record.owner, record.key])}`;
+const noticeId = (offered                   ) => `notice:${offered.key}`;
+
+// A row's projection and what each of its controls says, from its reading alone.
+export function rowFaces(reading            ) {
+  const { entry, expandedKey, expandedOwner, forced, folded } = reading;
+  const cluster             = clusterProjection(entry, {
+    expandedKey,
+    expandedOwner,
+    forcedInlineKey: forced ? entry.key : null,
+    folded,
+  });
+  const markerKinds = markerFace(entry).kinds;
+  const markerShown =
+    !focusedOfferOf(entry, expandedKey, expandedOwner) &&
+    markerKinds.length > 0 &&
+    !cluster.hasPrimary;
+  const options = cluster.options.hidden ? [] : cluster.options.visible;
+  return {
+    cluster,
+    markerKinds,
+    markerShown,
+    moreShown: cluster.hasOptions && !(cluster.optionsOpen && !cluster.folded),
+    // The ids of the controls the row shows, in its order, by where they stand.
+    direct: cluster.direct.flatMap((item) =>
+      item.kind === "contribution" ? [controlId(item.record)] : [],
+    ),
+    options: [
+      ...options.flatMap((item) =>
+        item.kind === "contribution"
+          ? [controlId(item.record)]
+          : item.kind === "reading"
+            ? [readingId(item.choice)]
+            : [],
+      ),
+      ...(cluster.options.spill && !cluster.options.hidden ? [SPILL] : []),
+    ],
+  };
+}
+
+// A marker's name: what it holds and its subject, and, only while it holds focus, where
+// it stands (`place`). Where it stands changes for every marker whenever a marker joins
+// or leaves or the page's height changes, so naming every marker with it would read
+// every target's box on each such change, a cost in every comment's send that grows with
+// the page. A listener hears the place as they land on a marker, by any route; one
+// reading the markers without moving focus hears each one's subject alone.
+export function markerName(entry       , place              ) {
+  const choice = primaryReading(entry);
+  const face = markerFace(entry).face;
+  const count = choice?.items.length ?? 0;
+  const userContext = spokenContext(choice);
+  const lone = choice?.items.length === 1 ? choice.items[0] : null;
+  // A workflow item says what the work is about, which its target's title doesn't,
+  // without the workflow's word, which the face says.
+  const subject = lone?.subject ?? inlineText(entry.title);
+  // A lone item's own words, such as a to-do's title, which its subject does not say.
+  const own = lone?.label ?? null;
+  const said = own && !subject.includes(own) ? `, ${own}` : "";
+  const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;
+  const down =
+    place?.position == null
+      ? ""
+      : `, ${Math.max(0, Math.min(100, place.position))} percent down`;
+  const where = place ? `, ${place.index + 1} of ${place.of}${down}` : "";
+  return `${reading}${where}, ${spokenSubject(subject)}`;
+}
+
+// A reading's entry record: the marker's for the entry's primary reading, an option's
+// for its own. Threads and drafts are labelled by their kind alone, so the entry's title
+// says whose turn they are and what they are about.
+function readingRecord(
+  entry       ,
+  choice                           ,
+  accessibleLabel               ,
+) {
+  const face = readingFace(choice);
+  return contributionEntry({
+    key: `reading:${choice?.key ?? "none"}`,
+    icon: face.icon,
+    label: readingLabel(choice),
+    title:
+      choice?.kind === "comment" || choice?.kind === "draft"
+        ? markerName(entry, null)
+        : null,
+    // A lone receipt's label is its workflow's word, said by whoever says it; a group's
+    // is its kind's name.
+    voice: face.voice ?? null,
+    context: readingContext(choice),
+    behavior: readingBehavior(face),
+    rank: "reading",
+    state: readingState(choice),
+    count: choice?.items.length ?? 0,
+    accessibleLabel,
+  });
+}
+
+// The card a Change reading's item discloses, where the comparison has one to show, and
+// whether it stands open, as the collection read it (features/version.js, `changeCard`).
+const disclosedBy = (item                         ) =>
+  item?.act.kind === "change" && item.cardOpen !== undefined
+    ? { id: CHANGE_CARD, open: item.cardOpen }
+    : null;
+// What a reading's control says it opens: a thread reading the card, where the card hangs
+// from it, and a single item that names a node and which way it stands, the Change
+// reading's inline text diff. An item answering nothing promises nothing.
+function relation(choice                           , opens         ) {
+  const aria = (open         ) => (open ? "true" : "false")                    ;
+  if (choice?.kind === "comment")
+    return { "aria-controls": THREAD_CARD, "aria-expanded": aria(opens) };
+  const disclosed = choice?.items.length === 1 ? disclosedBy(choice.items[0]) : null;
+  return disclosed
+    ? { "aria-controls": disclosed.id, "aria-expanded": aria(disclosed.open) }
+    : { "aria-controls": undefined, "aria-expanded": undefined };
+}
+
+// The marks of one of the rail's own entries: its role's face, Leaf's generated mark and
+// the class every margin entry wears. The contribution owner writes its offer, role
+// and tab stop with the rest of its host attributes (`PresentEntry`).
+const withoutOffer = ({ "data-lf-offer": _offer, ...marks }                        ) =>
+  marks;
+const readingAttributes = (className        ) =>
+  withoutOffer(offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`));
+
+
+const isObject = (value         )                  =>
+  typeof value === "object" && value !== null;
+const Declared = Schema.declare(isObject);
+
+// The user's place in the row, as its controls' focus moves (`Entered`): the control and
+// where it stood, which tells an option the draw dropped from the primary it took.
+const At = Schema.Struct({
+  id: Schema.String,
+  in: Schema.Literals(["direct", "marker", "more", "options"]),
+});
+
+
+const RowMessage = UiSchema.TaggedEnum({
+  Redrawn: {},
+  Asked: {},
+  Entered: { at: At },
+  Left: {},
+  PressedMarker: {},
+  PressedReading: { reading: Schema.String },
+  PressedMore: {},
+  PressedSpill: {},
+});
+
+export function createMarginRail(host          ) {
+  const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
+  const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
+  const Landings = UiAtom.share(host.landing, { name: "MarginRail.landing" });
+
+  const RowRef = Html.ref("MarginRow.row", "div");
+  const MarkerRef = Html.ref("MarginRow.marker", "span");
+  const MoreRef = Html.ref("MarginRow.more", "button");
+  const SpillRef = Html.ref("MarginRow.spill", "button");
+  const OptionsRef = Html.ref("MarginRow.options", "div");
+  const ReadingRef = Html.ref("MarginRow.reading", "span");
+  const SlotRef = Html.ref("MarginRow.slot", "span");
+
+  // The row's registrations: the projection's directory and the layout and roving it
+  // hands the row to, as it moves the row from its seat into the rail's root lane; and,
+  // as it goes, the row back into its seat (header).
+  const RowMount = Mount.make(
+    "MarginRow.row",
+    { args: { key: Schema.String }, beforeCommit: true },
+    (element             , { key }) => {
+      const seat = element.parentElement;
+      const part = (selector        ) => element.querySelector             (selector) ;
+      const followed = host.follow({
+        key,
+        element,
+        marker: part(":scope > .lf-margin-marker"),
+        more: part(":scope > .lf-margin-more"),
+        options: part(":scope > .lf-margin-options"),
+        keyScope: rowScope(key),
+      });
+      const stop = documentRuntime.registry.subscribe(
+        host.registration(key),
+        followed.registered,
+        { immediate: true },
+      );
+      return Effect.never.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            stop();
+            followed.release();
+            if (seat && element.parentNode !== seat) move(seat, element);
+          }),
+        ),
+      );
+    },
+  );
+
+  // One of the rail's own entries: the contribution owner's host attributes and receipts
+  // on it, before the draw commits so a landing in that draw finds them, and the card's
+  // opener, which reads whether this control stands, told as it comes and goes.
+  const PresentEntry = Mount.make(
+    "MarginRow.entry",
+    {
+      args: {
+        entry: Schema.String,
+        id: Schema.String,
+        record: Declared,
+        writesSeat: Schema.Boolean,
+        // The receipt and turn a reading shows, where it shows them.
+        receipts: Schema.Boolean,
+        receipt: Schema.NullOr(Declared),
+        awaitsUser: Schema.Boolean,
+        agent: Schema.String,
+      },
+      beforeCommit: true,
+    },
+    (control             , first, changes) =>
+      Stream.runForEach(changes, (args) =>
+        Effect.sync(() => {
+          presentContributionHost(control, args.record                     , {
+            writesRelation: false,
+            writesSeat: args.writesSeat,
+          });
+          if (args.receipts)
+            presentContributionReceipts(
+              control,
+              args.receipt                   ,
+              args.awaitsUser,
+            );
+          host.drew(first.entry, first.id, control, true);
+        }),
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => host.drew(first.entry, first.id, control, false)),
+        ),
+        Effect.as(Component.noop),
+      ),
+  );
+
+  // A contributed control in this row: the contribution owner's retained native node,
+  // which the slot holds while it draws it, marked as this row's primary where it is,
+  // with the receipt the projection gives it here. The margin presents it for as long as
+  // its contribution offers it (`materializeContributionControls`), so a slot that goes
+  // leaves it presented, as the slot a moved control takes next presents it again.
+  const AdoptControl = Mount.make(
+    "MarginRow.control",
+    {
+      args: {
+        entry: Schema.String,
+        // The contribution's offer as its latest reading publishes it, a new one for
+        // each reading and each registration.
+        offer: Declared,
+        record: Declared,
+        receipt: Schema.NullOr(Declared),
+        primary: Schema.Boolean,
+      },
+      beforeCommit: true,
+    },
+    (slot             , first, changes) => {
+      const id = controlId(first.record                                         );
+      let held                     = null;
+      const letGoOf = () => {
+        if (!held) return;
+        host.drew(first.entry, id, held, false);
+        held = null;
+      };
+      return Stream.runForEach(changes, (args) =>
+        Effect.sync(() => {
+          const record = args.record                                         ;
+          const node = materializeContributionControls(
+            args.offer                     ,
+            "margin",
+            host.activate,
+            host.place,
+          )(record);
+          if (held !== node) letGoOf();
+          held = node;
+          move(slot, node);
+          node.toggleAttribute("data-lf-margin-entry-primary", args.primary);
+          node.removeAttribute("data-lf-margin-entry-overflow");
+          presentContributionReceipts(node, args.receipt                   , false);
+          host.drew(args.entry, id, node, true);
+        }),
+      ).pipe(
+        Effect.ensuring(Effect.sync(letGoOf)),
+        Effect.as(Component.noop),
+      );
+    },
+  );
+
+  // The rail's lanes and the margin's layout, once the rail's nav and toolbar stand.
+  const RailMount = Mount.make(
+    "MarginRail.nav",
+    { args: {}, beforeCommit: true },
+    (nav             ) =>
+      Effect.sync(() => {
+        host.mountRail(nav.querySelector             (":scope > .lf-margin-toolbar") , nav);
+        return Component.noop;
+      }),
+  );
+
+  // Lands the user on the row's control the commit put up, as a posted landing asks
+  // (`landed`). first and last take the first or last option standing, else that end
+  // of the whole row; the toggle hands the user back to More, letting go where it is
+  // gone; the thread takes them to the control the card hangs from.
+  const Land = Command.make(
+    "MarginRow.land",
+    {
+      args: {
+        entry: Schema.String,
+        to: Schema.Literals(["first", "last", "toggle", "thread"]),
+      },
+    },
+    ({ entry, to }) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const found =                    (ref                 ) =>
+          Effect.map(refs.lookup(ref), Option.getOrNull);
+        const row = yield* found(RowRef);
+        if (!row || !host.landed({ entry, to })) return Component.noop;
+        if (to === "toggle") {
+          const more = yield* found(MoreRef);
+          if (more?.checkVisibility()) focusDestination(more, "return");
+          else letGo();
+          return Component.noop;
+        }
+        if (to === "thread") {
+          // The control the card hangs from as this commit drew it.
+          const reading = readAtom(host.row(entry));
+          const thread = reading ? threadControl(reading, rowFaces(reading)) : null;
+          const control =
+            thread === MARKER
+              ? yield* found(MarkerRef)
+              : thread
+                ? yield* found(ReadingRef.at(thread))
+                : null;
+          if (control?.checkVisibility()) focusDestination(control, "return");
+          return Component.noop;
+        }
+        const options = clusterMarginEntries(yield* found(OptionsRef));
+        const whole = clusterMarginEntries(row);
+        const next =
+          (to === "last" ? options.at(-1) : options[0]) ??
+          (to === "last" ? whole.at(-1) : whole[0]);
+        // The arrival unfolding the cluster carries on to the action it lands on.
+        if (next) focusDestination(next, "return");
+        return Component.noop;
+      }),
+  );
+
+  // Puts the user a draw dropped back on the first of `to` that stands: a control by its
+  // id, the first option or the first entry. A user standing on anything, wherever, stays.
+  const Restore = Command.make(
+    "MarginRow.restore",
+    { args: { entry: Schema.String, to: Schema.Array(Schema.String) } },
+    ({ entry, to }) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const found =                    (ref                 ) =>
+          Effect.map(refs.lookup(ref), Option.getOrNull);
+        const row = yield* found(RowRef);
+        const at = focused(readAtom);
+        const dropped =
+          !at || at === document.body || !at.isConnected || !at.checkVisibility();
+        if (!row || !dropped || host.landing$(entry)) return Component.noop;
+        for (const id of to) {
+          const control =
+            id === "first-option"
+              ? clusterMarginEntries(yield* found(OptionsRef))[0]
+              : id === "first-entry"
+                ? clusterMarginEntries(row)[0]
+                : id === MARKER
+                  ? yield* found(MarkerRef)
+                  : id === MORE
+                    ? yield* found(MoreRef)
+                    : id === SPILL
+                      ? yield* found(SpillRef)
+                      : id.startsWith("reading:")
+                        ? yield* found(ReadingRef.at(id))
+                        : (yield* found(SlotRef.at(id)))?.firstElementChild;
+          if (control instanceof HTMLElement && control.checkVisibility()) {
+            focusDestination(control, "return");
+            break;
+          }
+        }
+        return Component.noop;
+      }),
+  );
+
+  // A press on one of the row's own controls, run by the projection with the node pressed.
+  const Press = Command.make(
+    "MarginRow.press",
+    {
+      args: {
+        entry: Schema.String,
+        on: Schema.Literals(["marker", "more", "spill", "reading"]),
+        reading: Schema.NullOr(Schema.String),
+      },
+    },
+    ({ entry, on, reading }) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const found =                    (ref                 ) =>
+          Effect.map(refs.lookup(ref), Option.getOrNull);
+        if (on === "more") host.pressMore(entry);
+        else if (on === "marker") {
+          const marker = yield* found(MarkerRef);
+          if (marker) host.pressMarker(entry, marker);
+        } else if (on === "spill") {
+          const spill = yield* found(SpillRef);
+          if (spill) host.pressSpill(entry, spill);
+        } else if (reading) {
+          const control = yield* found(ReadingRef.at(readingId({ key: reading })));
+          if (control) host.pressReading(entry, reading, control);
+        }
+        return Component.noop;
+      }),
+  );
+
+  // Where a posted landing takes the user in this row: the control the card hangs from
+  // for a thread, as the row draws it.
+  const threadControl = (reading            , faces                             ) => {
+    const choice = primaryReading(reading.entry);
+    if (faces.markerShown && choice?.kind === "comment") return MARKER;
+    const thread = reading.entry.choices.find((one) => one.kind === "comment");
+    return thread ? readingId(thread) : null;
+  };
+
+  // What a draw that took the user's control away puts them on (header).
+  function restoreTo(at    , faces                             ) {
+    const stands =
+      at.id === MARKER
+        ? faces.markerShown
+        : at.id === MORE
+          ? faces.moreShown
+          : faces.direct.includes(at.id) || faces.options.includes(at.id);
+    const now = faces.direct.includes(at.id)
+      ? "direct"
+      : faces.options.includes(at.id)
+        ? "options"
+        : at.in;
+    // Still standing, though perhaps in the other list, where the draw moved its node.
+    if (stands) return now === at.in ? null : [at.id];
+    const primary = faces.cluster.hasPrimary ? (faces.direct[0] ?? null) : null;
+    const options = at.in === "options" || at.id === SPILL;
+    if (!faces.cluster.hasOptions && (at.in === "more" || options))
+      return [primary, faces.markerShown ? MARKER : null].filter((id) => id !== null);
+    if (at.in === "more")
+      return ["first-option", primary, "first-entry"].filter((id) => id !== null);
+    return [primary, "first-option", "first-entry"].filter((id) => id !== null);
+  }
+
+  const MarginRowNoDeps = Html.component({
+    name: "MarginRow",
+    props: Schema.Struct({ key: Schema.String }),
+    model: Schema.Struct({ at: Schema.NullOr(At) }),
+    message: RowMessage,
+    reads: {
+      row: {
+        provider: Row,
+        select: (_model, props) => props.key,
+        onChange: () => RowMessage.Redrawn(),
+      },
+      landing: { provider: Landings, onChange: () => RowMessage.Asked() },
+    },
+  }).make({
+    init: () => ({ at: null }),
+    update: {
+      Entered: ($, { at }) => $.evolve({ at }),
+      Left: ($) => ($.model.at ? $.evolve({ at: null }) : $.model),
+      Redrawn: ($) => {
+        const reading = $.reads.row;
+        const at = $.model.at;
+        if (!reading || !at) return $.model;
+        const to = restoreTo(at, rowFaces(reading));
+        return to?.length
+          ? $.run(Restore.make({ entry: $.props.key, to }))
+          : $.model;
+      },
+      Asked: ($) => {
+        const landing = $.reads.landing;
+        if (!landing || landing.entry !== $.props.key) return $.model;
+        return $.run(Land.make({ entry: landing.entry, to: landing.to }));
+      },
+      PressedMarker: ($) =>
+        $.run(Press.make({ entry: $.props.key, on: "marker", reading: null })),
+      PressedReading: ($, { reading }) =>
+        $.run(Press.make({ entry: $.props.key, on: "reading", reading })),
+      PressedMore: ($) =>
+        $.run(Press.make({ entry: $.props.key, on: "more", reading: null })),
+      PressedSpill: ($) =>
+        $.run(Press.make({ entry: $.props.key, on: "spill", reading: null })),
+    },
+    view: (h) => {
+      const reading = h.reads.row;
+      // A row the inventory no longer holds is drawn no more by the rail.
+      if (!reading) return h.div.style({ display: "none" });
+      const { entry, agent, receipts } = reading;
+      const key = entry.key;
+      const faces = rowFaces(reading);
+      const { cluster } = faces;
+      const entered = (id        , where          ) =>
+        RowMessage.Entered({ at: { id, in: where } });
+
+      // One of the row's readings, the marker's or an option's: its face, the
+      // reading's relation, and the selection the page's current location paints on it.
+      const readingParts = (choice                           , id        ) => {
+        const items = choice?.items ?? [];
+        return {
+          relation: relation(choice, reading.opener === id),
+          selected:
+            choice && reading.selected.includes(choice.kind) ? "" : undefined,
+          face: {
+            unread: unreadIn(items) > 0,
+            unreadOnUser: unreadOnUser(items),
+            draft: hasDrafts(items),
+          },
+          receipt: (choice ? receipts.get(choice.key) : null) ?? null,
+          awaitsUser: awaitingUser(items),
+        };
+      };
+
+      const contribution = (item                  , primary         , where          ) => {
+        const id = controlId(item.record);
+        return h.span
+          .key(id)
+          .ref(SlotRef.at(id))
+          .style({ display: "contents" })
+          .on("focusin", entered(id, where))
+          .onMount(
+            AdoptControl({
+              entry: key,
+              offer: item.offered,
+              record: item.record,
+              receipt: item.receipt ?? null,
+              primary,
+            }),
+          );
+      };
+      const notice = (item            ) =>
+        h.span
+          .key(noticeId(item.offered))
+          .class("lf-margin-receipt")
+          .attr("data-lf-margin-receipt", item.notice.tone)
+          .children(item.notice.text);
+
+      const readingOption = (choice        ) => {
+        const id = readingId(choice);
+        const face = readingFace(choice);
+        const userContext = spokenContext(choice);
+        const record = readingRecord(
+          entry,
+          choice,
+          `${countedKind(face, choice.items.length)} for ${spokenSubject(inlineText(entry.title))}${userContext ? `, ${userContext}` : ""}`,
+        );
+        const parts = readingParts(choice, id);
+        return h.span
+          .key(id)
+          .ref(ReadingRef.at(id))
+          .attrs({
+            ...readingAttributes("lf-margin-reading-option"),
+            "data-lf-kinds": choice.kind,
+            "data-lf-target-selected": parts.selected,
+            ...parts.relation,
+          })
+          .on("focusin", entered(id, "options"))
+          .on(
+            "click",
+            record.behavior === "status"
+              ? () => undefined
+              : RowMessage.PressedReading({ reading: choice.key }),
+          )
+          .onMount(
+            PresentEntry({
+              entry: key,
+              id,
+              record,
+              writesSeat: true,
+              receipts: true,
+              receipt: parts.receipt,
+              awaitsUser: parts.awaitsUser,
+              agent,
+            }),
+          )
+          .children(...entryFace(h, record, parts.face));
+      };
+
+      const direct = cluster.direct.map((item, index) =>
+        item.kind === "contribution"
+          ? contribution(item, cluster.hasPrimary && index === 0, "direct")
+          : notice(item),
+      );
+
+      const primary = primaryReading(entry);
+      const markerRecord = readingRecord(
+        entry,
+        primary,
+        markerName(entry, reading.place),
+      );
+      const markerParts = readingParts(primary, MARKER);
+      const marker = h.span
+        .key(MARKER)
+        .ref(MarkerRef)
+        .attrs({
+          ...readingAttributes("lf-margin-marker"),
+          [KEY_SCOPE]: "margin.marker",
+          hidden: faces.markerShown ? undefined : "",
+          "data-lf-kinds": faces.markerKinds.map(({ kind }) => kind).join(" "),
+          "data-lf-target-selected": markerParts.selected,
+          ...markerParts.relation,
+        })
+        .on("focusin", entered(MARKER, "marker"))
+        .on(
+          "click",
+          markerRecord.behavior === "status"
+            ? () => undefined
+            : RowMessage.PressedMarker(),
+        )
+        .onMount(
+          PresentEntry({
+            entry: key,
+            id: MARKER,
+            record: markerRecord,
+            writesSeat: false,
+            receipts: true,
+            receipt: markerParts.receipt,
+            awaitsUser: markerParts.awaitsUser,
+            agent,
+          }),
+        )
+        .children(...entryFace(h, markerRecord, markerParts.face));
+
+      const toggle = cluster.toggle;
+      const moreRecord = contributionEntry({
+        key: "options",
+        action: "action" in toggle ? toggle.action : null,
+        icon: "icon" in toggle ? toggle.icon : null,
+        label: toggle.label,
+        accessibleLabel: cluster.moreLabel,
+        behavior: "disclosure",
+        rank: "overflow",
+      });
+      const more = h.button
+        .key(MORE)
+        .ref(MoreRef)
+        .attrs({
+          ...withoutOffer(pressAttributes("entry", "lf-margin-more lf-margin-entry")),
+          // Folded, the toggle stays while its options are open, after them: a pin
+          // unfolds leftward from its right edge, so the toggle stays under the press.
+          hidden: faces.moreShown ? undefined : "",
+          "aria-controls": optionsId(key),
+          "aria-expanded": cluster.optionsOpen ? "true" : "false",
+        })
+        .on("focusin", entered(MORE, "more"))
+        .on("click", RowMessage.PressedMore())
+        .onMount(
+          PresentEntry({
+            entry: key,
+            id: MORE,
+            record: moreRecord,
+            writesSeat: true,
+            receipts: false,
+            receipt: null,
+            awaitsUser: false,
+            agent,
+          }),
+        )
+        .children(...entryFace(h, moreRecord));
+
+      const spill = cluster.options.spill;
+      const spillRecord = spill
+        ? contributionEntry({
+            key: "all-options",
+            icon: "all",
+            label: spill.label,
+            behavior: "disclosure",
+            rank: "overflow",
+            state: "idle",
+          })
+        : null;
+      const options = h.div
+        .key("options")
+        .ref(OptionsRef)
+        .class("lf-margin-options")
+        .attrs({
+          id: optionsId(key),
+          role: "group",
+          "aria-label": cluster.options.label,
+          hidden: cluster.options.hidden ? "" : undefined,
+        })
+        .children(
+          ...cluster.options.visible.map((item) =>
+            item.kind === "contribution"
+              ? contribution(item, false, "options")
+              : readingOption(item.choice),
+          ),
+          spill && spillRecord
+            ? h.button
+                .key(SPILL)
+                .ref(SpillRef)
+                .attrs({
+                  ...withoutOffer(pressAttributes("entry", "lf-margin-spill lf-margin-entry")),
+                  "data-lf-spill-count": String(spill.count),
+                })
+                .on("focusin", entered(SPILL, "options"))
+                .on("click", RowMessage.PressedSpill())
+                .onMount(
+                  PresentEntry({
+                    entry: key,
+                    id: SPILL,
+                    record: spillRecord,
+                    writesSeat: true,
+                    receipts: false,
+                    receipt: null,
+                    awaitsUser: false,
+                    agent,
+                  }),
+                )
+                .children(...entryFace(h, spillRecord))
+            : null,
+        );
+
+      return h.div
+        .ref(RowRef)
+        .attrs({
+          class: "lf-ui lf-margin-cluster",
+          "data-lf-gen": "1",
+          role: "group",
+          [KEY_SCOPE]: rowScope(key),
+          "data-lf-margin-for": cluster.target,
+          "aria-label": cluster.label,
+          "data-lf-options-open": cluster.optionsOpen ? "" : undefined,
+          "data-lf-options-expanded": cluster.optionsExpanded ? "" : undefined,
+          "data-lf-folded": cluster.folded ? "" : undefined,
+          "data-lf-state": cluster.state,
+        })
+        .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
+        .onMount(RowMount({ key }))
+        .children(
+          ...direct,
+          marker,
+          ...(cluster.folded ? [options, more] : [more, options]),
+        );
+    },
+  });
+
+  const MarginRail = Html.component({
+    name: "MarginRail",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { rows: Rows },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      const { keys, count } = h.reads.rows;
+      return h.nav
+        .attrs({
+          class: "lf-ui lf-margin-projection",
+          "data-lf-gen": "1",
+          [KEY_SCOPE]: "margin",
+          "aria-label": `Page Map, ${counted(count, "location")}`,
+          hidden: count === 0 ? "" : undefined,
+        })
+        .onMount(RailMount({}))
+        .children(
+          // A group, not a toolbar: a toolbar is one tab stop walked across, while each
+          // entry an open cluster shows takes Tab of its own and the markers walk up and
+          // down. Rows stand in it as the layout places them; the view draws none here.
+          h.div.key("toolbar").attrs({
+            class: "lf-margin-toolbar",
+            role: "group",
+            "aria-label": "Changes, threads, items on me, delivery status, and activity",
+          }),
+          h.div
+            .key("seats")
+            .class("lf-margin-seats")
+            .style({ display: "contents" })
+            .children(
+              ...keys.map((key) =>
+                h.div
+                  .key(key)
+                  .class("lf-margin-seat")
+                  .style({ display: "contents" })
+                  .children(MarginRowNoDeps(h, { key, props: { key } })),
+              ),
+            ),
+        );
+    },
+  });
+
+  return { MarginRail };
+}

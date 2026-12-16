@@ -136,7 +136,7 @@ def test_suggestion_controls_stay_out_of_the_column(browser, serve):
     expect(in_card_row).to_have_attribute("data-lf-place", "pin")
     stands_by = """(row, words) => {
       const edges = ({left, top, right, bottom}) => ({left, top, right, bottom});
-      const change = row.lfTarget;
+      const change = document.getElementById(row.dataset.lfMarginFor);
       const entries = [...row.querySelectorAll('.lf-margin-entry')]
         .filter((entry) => entry.checkVisibility())
         .map((entry) => edges(entry.getBoundingClientRect()));
@@ -541,14 +541,14 @@ def test_a_settled_boxless_suggestion_keeps_its_own_margin_identity(browser, ser
     )
     page = open_page(browser, serve(styled))
     item = page.locator("[data-lf-margin-for='sug']")
-    assert item.evaluate("row => row.lfTarget.id") == "sug"
+    assert item.evaluate("row => row.dataset.lfMarginFor") == "sug"
 
     item.locator("[data-lf-margin-entry-key=accept]").click()
     expect(
         item.get_by_role("button", name=re.compile(r"^Undo accepting"))
     ).to_be_visible()
     expect(item.locator(".lf-margin-receipt")).to_have_count(0)
-    assert item.evaluate("row => row.lfTarget.id") == "sug"
+    assert item.evaluate("row => row.dataset.lfMarginFor") == "sug"
 
 
 def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):

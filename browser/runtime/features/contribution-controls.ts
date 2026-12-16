@@ -7,7 +7,7 @@
    it carries the question's name among its key scopes (state/obligations/source.ts,
    `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { iconElement, setIcon } from "../lib/icon-paths.js";
+import { iconElement, iconSvg, setIcon } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
 import { setChildren } from "../dom/dom-children.js";
@@ -38,6 +38,7 @@ import type {
   ContributionSurface,
 } from "./contributions.js";
 import type { Workflow } from "../../types/domain.js";
+import type { Html } from "/vendor/effect-ui.js";
 
 type Entry = ContributionEntry;
 type PresentedEntry = Entry & { owner?: string };
@@ -412,6 +413,53 @@ function paintFace(
   if (command || dotted || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }
+
+/** An entry's face as a view draws it, the nodes `paintFace` writes by hand into a
+ *  retained control: its icon, or its glyph where it has none, then its badges where it
+ *  has any (`presentFace` says what each badge says). The margin rail draws its own
+ *  entries' faces so (annotations/annotation-overlay/margin-rail.js). */
+export const entryFace = <Msg>(
+  h: Html.H<Msg>,
+  record: Entry,
+  {
+    unread = false,
+    unreadOnUser = false,
+    draft = false,
+  }: { unread?: boolean; unreadOnUser?: boolean; draft?: boolean } = {},
+) => {
+  const { icon, glyph, command, count } = record;
+  const counted = count > 1;
+  const dotted = unread || draft;
+  const [binding] = record.showsKeys ? record.keys : [];
+  return [
+    icon
+      ? iconSvg(h, icon, "lf-margin-entry-icon")
+      : h.span
+          .class("lf-margin-entry-glyph")
+          .attr("aria-hidden", "true")
+          .children(glyph ?? ""),
+    command || dotted || counted
+      ? h.span
+          .class("lf-badges")
+          .attr("aria-hidden", "true")
+          .children(
+            command
+              ? h.kbd
+                  .class("lf-key-badge")
+                  .attr("data-lf-key-for", command)
+                  .children(binding === undefined ? "" : spell(binding))
+              : null,
+            dotted
+              ? h.span
+                  .class("lf-unread-dot")
+                  .attr("data-lf-turn", unread && unreadOnUser ? "user" : undefined)
+                  .attr("data-lf-drafts", !unread && draft ? "" : undefined)
+              : null,
+            counted ? h.span.class("lf-badge-count").children(String(count)) : null,
+          )
+      : null,
+  ];
+};
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
 // row on its top edge (`.lf-badges`, controls.css): the key that answers its question

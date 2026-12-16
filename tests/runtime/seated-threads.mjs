@@ -121,6 +121,39 @@ export function mountCard(key, commands, { surface = "margin" } = {}) {
   };
 }
 
+/** A message of a thread about the element `section` names: the user's comment, or
+ *  the agent's reply where `author` is the agent; the first anchors the thread. */
+export const said = (
+  id,
+  section,
+  { author = "user", seq = 1, ts = "2026-03-01T12:00:00Z", text = "Seat me" } = {},
+) => ({
+  id,
+  kind: author === "user" ? "comment" : "reply",
+  author,
+  text,
+  ...(seq === 1 ? { anchor: { section } } : {}),
+  seq,
+  ts,
+});
+
+/** The served thread of `messages` about the element `section` names, which a seat
+ *  there draws, resolved by the user where `resolved`, with any other field the server
+ *  sends of it. */
+export const servedThreadAbout = (
+  section,
+  messages,
+  { resolved = false, ...fields } = {},
+) =>
+  servedThread(messages, {
+    anchor: { section },
+    seat: section,
+    ...(resolved
+      ? { resolved: { id: "closed", kind: "resolve", author: "user" } }
+      : {}),
+    ...fields,
+  });
+
 /** Publish `threads`, each the messages of one thread about the element `section`
  *  names, whether the user resolved it, and any other field the server sends of it
  *  (`servedThread`), as the server's reading holds them, and place them on the page as
@@ -133,15 +166,8 @@ export function serveThreads(section, threads) {
         views: {
           1: {
             thread: {
-              threads: threads.map(({ messages, resolved = false, ...fields }) =>
-                servedThread(messages, {
-                  anchor: { section },
-                  seat: section,
-                  ...(resolved
-                    ? { resolved: { id: "closed", kind: "resolve", author: "user" } }
-                    : {}),
-                  ...fields,
-                }),
+              threads: threads.map(({ messages, resolved, ...fields }) =>
+                servedThreadAbout(section, messages, { resolved, ...fields }),
               ),
             },
           },
@@ -157,6 +183,17 @@ export function serveThreads(section, threads) {
     saved: [],
   });
   return held;
+}
+
+/** Stand every element's box on screen until the test `t` ends, as held news needs to
+ *  wait where its growth would be seen. */
+export function boxesOnScreen(t) {
+  const real = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = () =>
+    DOMRect.fromRect({ x: 0, y: 100, width: 500, height: 200 });
+  t.after(() => {
+    Element.prototype.getBoundingClientRect = real;
+  });
 }
 
 /** Wait while the tasks queued now, and those they queue, run. */

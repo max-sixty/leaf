@@ -1601,12 +1601,8 @@ export default [
           allowDoubleCast: [
             // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
             "browser/runtime/effect-widget.js",
-            // Reads a widget's declared output property by dynamic key.
-            "browser/runtime/host/data.js",
             // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
             "packages/default/widgets/chart-points.js",
-            // Strips Effect UI's `FrameworkService` phantom requirement for `OptionAddition`.
-            "packages/default/widgets/lf-options-addition.js",
           ],
         },
       ],

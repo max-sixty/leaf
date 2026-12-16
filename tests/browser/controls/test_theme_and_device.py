@@ -116,8 +116,9 @@ def test_ui_theme_resets_body_margin_on_layoutless_pages_and_yields_to_page_css(
 def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, touch):
     """Authored choices share their label's hit area and focus ring without boxing
     selection or enlarging the native mark for a finger. Their words stand on the line
-    of the words beside them, whichever mark is checked, and run as one paragraph beside
-    the mark, however the page marks them up."""
+    of the words beside them, whichever mark is checked, run as one paragraph beside
+    the mark however the page marks them up, and leave `justify-self` unset so grid
+    and block choice labels fill their container by default."""
     source = leaf_page(
         "Preview settings",
         '<h1>Preview settings</h1><div role="group" aria-labelledby="detail">'
@@ -129,11 +130,14 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         '<label id="notes"><span>Include notes</span>'
         '<input type="checkbox" name="notes"></label>'
         '<div id="rich"><label><input type="checkbox" name="hq">'
-        "Use <strong>high quality</strong> for every image in this report</label></div>",
+        "Use <strong>high quality</strong> for every image in this report</label></div>"
+        '<div id="grid-choices"><label id="grid-choice">'
+        '<input type="radio" name="grid-pick" value="a" checked>Alpha</label></div>',
         head="""<style>
           #rich { inline-size: 12em; }
           #notes { display: flex; justify-content: space-between; }
           #notes input { margin: 0; }
+          #grid-choices { display: grid; grid-template-columns: 220px; }
         </style>""",
     )
     context = browser.new_context(has_touch=touch)
@@ -198,6 +202,13 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         assert reading["mark"] < reading["floor"]
         assert reading["border"] == "none"
         assert reading["background"] == "rgba(0, 0, 0, 0)"
+    # Leaving `justify-self` unset lets choice labels stretch in grid and block layouts.
+    grid_choice = page.locator("#grid-choice").evaluate("""el => ({
+      justifySelf: getComputedStyle(el).justifySelf,
+      width: el.getBoundingClientRect().width,
+    })""")
+    assert grid_choice["justifySelf"] == "auto", grid_choice
+    assert grid_choice["width"] == pytest.approx(220, abs=0.5), grid_choice
 
 
 def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):

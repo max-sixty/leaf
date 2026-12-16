@@ -897,7 +897,9 @@ def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_wen
         retry.focus()
         page.keyboard.press("Enter")
         holding(page, held, 1, "the read the retry sends")
-        page.locator("#title").focus()
+        # The reader moves on as a user does, by a press: the comment box resting
+        # beside the focused place follows the focus, which only input may move.
+        page.locator("#title").click()
     expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
     expect(page.locator("#title")).to_be_focused()
     consume_browser_errors(page, http_error_console(400))

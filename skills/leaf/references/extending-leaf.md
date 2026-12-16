@@ -70,8 +70,8 @@ auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-rol
 
 ### Checking before handoff
 
-Run `leaf package check PACKAGE --render` before using a package on a page, and
-`leaf page check PAGE --render` on any page selecting it. Both `package check` and
+Run `leaf package check PACKAGE --render` before using a package, and
+`leaf page check PAGE --render` on pages selecting it. Both `package check` and
 `page check` (for copied local packages and `page/widgets/*.js`) validate declarations
 and run Leaf's CSS and JS linter (container queries, layout isolation, z-index bounds,
 `:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
@@ -81,8 +81,8 @@ With `--render`, `package check` draws each worked example in a real browser, sa
 screenshots in a reading column and a workspace pane (`browser.screens`), clicks each
 control in the examples, types into fields, and fails if any interaction throws. Because
 Leaf refuses events sent by those synthetic clicks, test controls that appear only after
-an accepted action yourself. Errors block shipping; `css-` and `js-` findings name
-concrete fixes to apply before shipping; weigh other render advice against the widget.
+an accepted action yourself. Errors block shipping; apply `css-` and `js-` findings
+before shipping and weigh other render advice.
 
 ## Widget components and lifecycle
 
@@ -165,10 +165,10 @@ Leaf draws the page as one Effect UI tree in `<body>`, mounting one `Seat` per d
 widget with `widgetProps` and each declared input's reading. Your `view` draws `<tag>`
 via `drawRoot(h, (root) => root…)`, which attaches Leaf's attributes (authored
 attributes, recorded values, `data-lf-rendered` or `data-lf-failed`). Add your own
-attributes, classes, styles, handlers, `Mount`, and children on `root`; authored inline
-styles win. While the module loads or fails, Leaf draws `<tag>` itself (inert while
-loading; with authored children and the failure on error), replacing the DOM element once
-the module arrives or fails. Emit documented events from `<tag>` via the widget's
+attributes, classes, styles, handlers, `Mount`, and children on `root` (pass arrays as
+`.children(rows)` without spreading; Effect UI flattens array arguments); authored inline styles win. While loading or failed, Leaf draws `<tag>` itself
+(inert while loading; authored children plus the failure on error), replacing the DOM
+element once it resolves. Emit documented events from `<tag>` via the widget's
 `Command`.
 
 - **Resources**: scope native listeners, observers, third-party libraries, and timers in a

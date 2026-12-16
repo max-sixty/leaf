@@ -60,10 +60,11 @@ pair:
     Judge as the user who made the request would, from the rendered pages and
     the behavior you actually operate. Your inspection choices are not changes
     the author made to the user's recorded final decisions.
-    {reachable} Ignore which tool or framework made a page, but judge the whole
-    rendered experience the user sees—including any fixed or sticky bars, overlays,
-    click-induced scroll jumps, typography, visual hierarchy, and how the page feels
-    to scroll and operate.
+    {reachable} Ignore which tool or framework made a page, without excusing any fixed
+    or sticky bar, floating panel, or overlay as outside the author's work. Judge the
+    whole rendered experience the user sees—typography, visual hierarchy, click-induced
+    scroll jumps, anything covering content, and how the page feels to scroll and
+    operate.
 
     Compare A and B on:
     - evidence: the request's substantive facts are present and readable
@@ -152,10 +153,11 @@ pair_single:
     request asks for a decision or submission, try taking representative choices and
     completing the page's offered route. Judge as the user who made the request would,
     from the rendered pages and the behavior you actually operate.
-    {reachable} Ignore which tool or framework made a page, but judge the whole
-    rendered experience the user sees—including any fixed or sticky bars, overlays,
-    click-induced scroll jumps, typography, visual hierarchy, density, and how the page
-    feels to scroll and operate.
+    {reachable} Ignore which tool or framework made a page, without excusing any fixed
+    or sticky bar, floating panel, or overlay as outside the author's work. Judge the
+    whole rendered experience the user sees—typography, visual hierarchy, density,
+    click-induced scroll jumps, anything covering content, and how the page feels to
+    scroll and operate.
 
     Compare A and B on:
     - evidence: the request's substantive facts, calculations, and constraints are

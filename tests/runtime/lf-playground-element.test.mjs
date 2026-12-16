@@ -27,24 +27,37 @@ import {
 
 markPagePresented();
 
-/** @type {Map<string, { values: any, instruction: any, send: (msg: any) => void }>} */
+/** @type {Map<string, { values: any, instruction: any, chosen: boolean, choosable: boolean, send: (msg: any) => void }>} */
 const probes = new Map();
 
 const ProbeMsg = UiSchema.TaggedEnum({
   SetValues: { values: Schema.Record(Schema.String, Schema.Json) },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
   SetSlices: { slices: Schema.Any },
+  SetActions: { actions: Schema.Boolean },
+  Choose: {},
+  Reset: {},
 });
 
 const WireProbe = Mount.makeStream(
   "WirePlaygroundProbe",
-  { args: { id: Schema.String, values: Schema.Any, instruction: Schema.Any } },
+  {
+    args: {
+      id: Schema.String,
+      values: Schema.Any,
+      instruction: Schema.Any,
+      chosen: Schema.Boolean,
+      choosable: Schema.Boolean,
+    },
+  },
   (_node, initial, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const entry = {
           values: initial.values,
           instruction: initial.instruction,
+          chosen: initial.chosen,
+          choosable: initial.choosable,
           send: (msg) => Queue.offerUnsafe(queue, msg),
         };
         probes.set(initial.id, entry);
@@ -53,11 +66,15 @@ const WireProbe = Mount.makeStream(
             if (probes.get(initial.id) === entry) probes.delete(initial.id);
           }),
         );
-        yield* Stream.runForEach(changes, ({ values, instruction }) =>
-          Effect.sync(() => {
-            entry.values = values;
-            entry.instruction = instruction;
-          }),
+        yield* Stream.runForEach(
+          changes,
+          ({ values, instruction, chosen, choosable }) =>
+            Effect.sync(() => {
+              entry.values = values;
+              entry.instruction = instruction;
+              entry.chosen = chosen;
+              entry.choosable = choosable;
+            }),
         );
       }),
     ),
@@ -66,22 +83,31 @@ const WireProbe = Mount.makeStream(
 const PlaygroundProbe = Html.component({
   name: "PlaygroundProbe",
   props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ slices: Schema.Record(Schema.String, Schema.Any) }),
+  model: Schema.Struct({
+    slices: Schema.Record(Schema.String, Schema.Any),
+    actions: Schema.Boolean,
+  }),
   message: ProbeMsg,
   reads: {
     playground: {
       provider: PlaygroundShare,
-      report: (model) => ({ slices: model.slices }),
+      report: (model) => ({
+        slices: model.slices,
+        ...(model.actions ? { actions: true } : {}),
+      }),
     },
   },
 }).make({
-  init: () => ({ slices: {} }),
+  init: () => ({ slices: {}, actions: false }),
   update: {
     SetValues: ($, { values }) =>
       $.send(PlaygroundShare, PlaygroundMessage.SetValues({ values })),
     SetInstruction: ($, { text }) =>
       $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
     SetSlices: ($, { slices }) => $.evolve({ slices }),
+    SetActions: ($, { actions }) => $.evolve({ actions }),
+    Choose: ($) => $.send(PlaygroundShare, PlaygroundMessage.Choose()),
+    Reset: ($) => $.send(PlaygroundShare, PlaygroundMessage.Reset()),
   },
   view: (h) => {
     const pg = h.reads.playground;
@@ -90,6 +116,8 @@ const PlaygroundProbe = Html.component({
         id: h.props.id ?? "",
         values: pg.values,
         instruction: pg.instruction,
+        chosen: pg.chosen,
+        choosable: pg.choosable,
       }),
     );
   },
@@ -312,27 +340,32 @@ test("a reading follows its field while a descendant widget writes the instructi
   }
 });
 
-test("an instruction update reaches the output when page-authored buttons sit inside the preview", async () => {
+test("a child widget reporting actions omits Leaf's footer, renders output inline, and resets through PlaygroundShare", async () => {
   const pg = await playground(
-    "moved-buttons",
+    "shared-actions",
     `
     <label>Title <input name="title" value="x"></label>
-    <div id="moved-buttons-preview">
-      <div id="moved-buttons-toolbar">
-        <button type="submit">Use</button><button type="reset">Reset</button>
-      </div>
-    </div>
     <lf-playground-output>Build it.</lf-playground-output>
-    <p id="moved-buttons-after">After</p>`,
+    <p id="shared-actions-after">After</p>`,
   );
   try {
+    assert.ok(pg.host.querySelector(".lf-playground-actions"));
+    pg.probe().send(ProbeMsg.SetActions({ actions: true }));
+    await drawSettled();
+    assert.equal(pg.host.querySelector(".lf-playground-actions"), null);
+    assert.equal(pg.host.querySelector("lf-playground-output")?.parentElement, pg.host);
+
     pg.probe().send(ProbeMsg.SetInstruction({ text: "first" }));
     await drawSettled();
     assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "first");
-    pg.probe().send(ProbeMsg.SetInstruction({ text: "second" }));
+    pg.probe().send(ProbeMsg.SetValues({ values: { title: "edited" } }));
     await drawSettled();
-    assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "second");
-    assert.equal(pg.host.querySelector("#moved-buttons-after")?.textContent, "After");
+    assert.equal(pg.probe().values.title, "edited");
+
+    pg.probe().send(ProbeMsg.Reset());
+    await drawSettled();
+    assert.equal(pg.probe().values.title, "x");
+    assert.equal(pg.host.querySelector("#shared-actions-after")?.textContent, "After");
   } finally {
     pg.close();
   }
@@ -481,44 +514,6 @@ test("explore mode omits actions and lf-playground-output while syncing fields l
     assert.equal(pg.host.getAttribute("data-lf-playground-field-density"), "compact");
   } finally {
     pg.close();
-  }
-});
-
-test("page-authored submit buttons keep their authored inner markup intact", async () => {
-  const plain = await playground(
-    "plain-submit-button",
-    `<label>Title <input name="title" value="x"></label>
-    <button type="submit" class="save-plain">Save settings</button>
-    <lf-playground-output>Use <output for="title"></output>.</lf-playground-output>`,
-  );
-  const rich = await playground(
-    "rich-submit-button",
-    `<label>Title <input name="title" value="x"></label>
-    <button type="submit" class="save-rich"><svg class="save-icon" aria-hidden="true"></svg><span class="save-label">Save settings</span></button>
-    <lf-playground-output>Use <output for="title"></output>.</lf-playground-output>`,
-  );
-  try {
-    const plainBtn = plain.host.querySelector(".save-plain");
-    assert.equal(plainBtn?.getAttribute("data-lf-playground-action"), "submit");
-    assert.equal(plainBtn?.getAttribute("form"), "");
-    assert.equal(plainBtn?.form, null);
-    assert.equal(plainBtn?.getAttribute("data-lf-room"), "Save settings\nUndo choice");
-    assert.equal(plainBtn?.firstElementChild, null);
-    assert.equal(plainBtn?.textContent, "Save settings");
-
-    const richBtn = rich.host.querySelector(".save-rich");
-    assert.equal(richBtn?.getAttribute("data-lf-playground-action"), "submit");
-    assert.equal(richBtn?.getAttribute("form"), "");
-    assert.equal(richBtn?.form, null);
-    assert.equal(richBtn?.hasAttribute("data-lf-room"), false);
-    assert.ok(richBtn?.querySelector(":scope > svg.save-icon"));
-    assert.equal(
-      richBtn?.querySelector(":scope > span.save-label")?.textContent,
-      "Save settings",
-    );
-  } finally {
-    plain.close();
-    rich.close();
   }
 });
 

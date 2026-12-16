@@ -1692,16 +1692,16 @@ const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
       Option.match(told, {
         onNone: () => Stream.empty,
         onSome: (acts) =>
-      Stream.callback                      ((queue) =>
-        Effect.acquireRelease(
-          Effect.sync(() =>
-            acts.hear((act) =>
-              Queue.offerUnsafe(queue, FloatingPanelMessage.Acted({ act })),
+          Stream.callback                      ((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() =>
+                acts.hear((act) =>
+                  Queue.offerUnsafe(queue, FloatingPanelMessage.Acted({ act })),
+                ),
+              ),
+              (stop) => Effect.sync(stop),
             ),
           ),
-          (stop) => Effect.sync(stop),
-        ),
-      ),
       }),
     ),
   ),
@@ -1789,7 +1789,9 @@ const LandOnLine = Command.make(
   ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const line = Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(`line:${key}`)));
+      const line = Option.getOrNull(
+        yield* refs.lookup(PanelRowAnyRef.at(`line:${key}`)),
+      );
       if (line) focusDestination(line, "return");
       return Component.noop;
     }),
@@ -1912,7 +1914,9 @@ export const FloatingPanelView = Html.component({
       const first = stops.find((key) => keys.has(key));
       if (first === undefined) return $.model;
       const seen = $.run(
-        HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, { block: "nearest" }),
+        HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, {
+          block: "nearest",
+        }),
       );
       if (!stage.landingCarried) return seen;
       return seen.run(

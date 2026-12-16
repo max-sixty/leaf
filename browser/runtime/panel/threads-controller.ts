@@ -44,7 +44,11 @@ type ThreadRecord = ThreadCollection["threads"][number];
 export interface ThreadsControllerOptions {
   stateAtom: Atom.Atom<PanelUiState>;
   toggleFoldGroup: (key: string) => void;
-  settleThreads: (keys: readonly string[], unfoldResolved: boolean, carried: boolean) => void;
+  settleThreads: (
+    keys: readonly string[],
+    unfoldResolved: boolean,
+    carried: boolean,
+  ) => void;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   refit: () => void;
   openRow: (key: string) => unknown;

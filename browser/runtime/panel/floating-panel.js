@@ -193,6 +193,21 @@
  * thread at the first one's height, cut off or with room under it, until their next
  * turn, and a key's Resolve, which aims at nothing, holds it too.
  *
+ * The view owns every landing: where the user lands as an act shows them something in
+ * the panel is the view's to decide (panel-view.js), in the draw that shows it, so no
+ * draw comes between the act and the landing and nothing here focuses after one. An
+ * act of the view's own controls or keys lands in the update handling it; a list the
+ * user enters, by a key, a door or the way back, lands as its view draws it, from how
+ * the act entered it, which the store publishes with the change that shows the list
+ * (panel-state.js, `PanelEntry`); and an act from outside the view, as `g C` asking for
+ * the page's field, history putting a thread away, or a refused send giving the page's
+ * words back, reaches it as what happened (`PanelAct`), never as where to focus, and
+ * the view decides the landing as it hears it. A landing on what the draw puts up runs
+ * `HtmlCommand.focus`; one on what may already stand looks its node up after the draw
+ * commits, in a Command. What waits on a draw for another reason, as the reader's pass
+ * over a thread or Resume writing's arrival, waits on its own readiness
+ * (`whenCommitted`).
+ *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
  * panel/box-motion-controller.ts) animate panel fold/unfold, More room, view switches,
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
@@ -1145,7 +1160,12 @@ export function createFloatingPanel({
       question: threadQuestion(get, thread),
       rises: Boolean(route.thread),
       ...(route.view === "threads" && keys.length
-        ? { landingGen: gen, landingKeys: keys, landingCarried: carried, landingCoarse: coarse }
+        ? {
+            landingGen: gen,
+            landingKeys: keys,
+            landingCarried: carried,
+            landingCoarse: coarse,
+          }
         : {}),
       entry: route.thread ? null : state.entry,
       body: stageBody(route, get),
@@ -1203,7 +1223,9 @@ export function createFloatingPanel({
     return {
       press: pressLed(),
       coarse: coarsePointer.matches,
-      stood: stood ? (threadNamed(stood, readAtom(threadStateAtom))?.key ?? null) : null,
+      stood: stood
+        ? (threadNamed(stood, readAtom(threadStateAtom))?.key ?? null)
+        : null,
       back,
     };
   }
@@ -1257,7 +1279,7 @@ export function createFloatingPanel({
       entry: {
         ...entering({
           row: kept?.row ?? null,
-          left: before && !before.thread ? panelRouteKey(before) : null,
+          left: before ? panelRouteKey(before) : null,
           leaf: Boolean(leaveReply?.()),
           rowTop: kept?.rowTop ?? null,
           scroll: kept?.scroll ?? null,
@@ -1585,7 +1607,8 @@ export function createFloatingPanel({
     onMe,
     getQueueTab,
     selectQueueTab: (tab, entry) =>
-      store.dispatch({ _tag: "SelectQueueTab", tab, ...(entry ? { entry } : {}) }).changed,
+      store.dispatch({ _tag: "SelectQueueTab", tab, ...(entry ? { entry } : {}) })
+        .changed,
     entering,
     getOpenItem: (get = readAtom) => get(store.atom).openItem,
     toggleOpenItem: (key) => {
@@ -2083,7 +2106,9 @@ export function createFloatingPanel({
       tell(
         PanelAct.PutAway({
           row: list.row,
-          from: from ? (threadNamed(from, readAtom(threadStateAtom))?.key ?? null) : null,
+          from: from
+            ? (threadNamed(from, readAtom(threadStateAtom))?.key ?? null)
+            : null,
           rowTop: list.rowTop,
           scroll: list.scroll,
           coarse: coarsePointer.matches,

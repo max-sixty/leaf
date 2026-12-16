@@ -157,7 +157,12 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   left: null,
   openItem: null,
   copyRefused: false,
-  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS, carried: false, coarse: false }),
+  threadsSettle: Object.freeze({
+    gen: 0,
+    keys: EMPTY_KEYS,
+    carried: false,
+    coarse: false,
+  }),
   entry: null,
 });
 
@@ -252,11 +257,7 @@ export function reducePanel(state              , action             )           
             ? [before, route]
             : pathToRoute(route);
       if (replace && nextTrail.length === 1) nextTrail = pathToRoute(route);
-      return withTrail(
-        state,
-        nextTrail,
-        action.entry ? { entry: action.entry } : {},
-      );
+      return withTrail(state, nextTrail, action.entry ? { entry: action.entry } : {});
     }
     case "Back":
       if (state.trail.length === 0) return state;

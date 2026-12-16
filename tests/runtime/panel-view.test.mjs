@@ -9,12 +9,14 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   FloatingPanelView,
+  PanelAct,
+  PanelActs,
   PanelFocus,
   PanelSearchField,
   PanelWalk,
@@ -1720,5 +1722,52 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
   } finally {
     root.close();
     props.dispose();
+  }
+});
+
+// What happened outside the view reaches the views hearing as it happens, once: the
+// view it reaches lands the user as it says, and a view drawn again after it, as one
+// drawn again before the first heard it, lands no one (panel-view.js, `PanelActs`).
+test("an act told to the panel's view lands once, and a view drawn again lands no one", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const props = createStateAtom(
+    baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
+  );
+  const hearers = new Set();
+  const tell = (act) => {
+    for (const hear of hearers) hear(act);
+  };
+  const view = Component.provide(
+    FloatingPanelView,
+    Layer.succeed(PanelActs, {
+      hear: (listener) => {
+        hearers.add(listener);
+        return () => hearers.delete(listener);
+      },
+    }),
+  );
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  let root = mountChrome(view, host, props.atom);
+  try {
+    await settle();
+    const search = () => host.querySelector("input.lf-fp-search");
+    tell(PanelAct.SearchOpened());
+    await settle();
+    assert.equal(document.activeElement, search());
+    search()?.blur();
+    root.close();
+    root = mountChrome(view, host, props.atom);
+    await settle();
+    assert.notEqual(document.activeElement, search());
+    // Told as one view goes and another draws, it reaches neither.
+    tell(PanelAct.SearchOpened());
+    root.close();
+    root = mountChrome(view, host, props.atom);
+    await settle();
+    assert.notEqual(document.activeElement, search());
+  } finally {
+    root.close();
+    host.remove();
   }
 });

@@ -823,6 +823,32 @@ def test_escape_from_reactions_raised_over_open_options_returns_to_the_option(
     expect(row.locator(":scope > .lf-margin-options")).to_be_visible()
 
 
+def test_a_contribution_registered_again_keeps_its_user_on_its_one_control(
+    browser, serve
+):
+    """A contribution unregistered and registered again in one task draws one control
+    for its entry, and a user on the control it replaced stays on the new one."""
+    fixture = leaf_page("Registered again", '<p id="spot">A target paragraph.</p>')
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    register = """async () => {
+      const {registerContribution} = await window.__lfCheckApi();
+      window.__again?.unregister();
+      window.__again = registerContribution({key: 'again',
+        target: document.getElementById('spot'),
+        read: () => ({entries: [{key: 'act', icon: 'check', label: 'Act on it',
+          rank: 'primary'}]}),
+        activate: () => {}});
+    }"""
+    page.evaluate(register)
+    control = page.locator('[data-lf-margin-for="spot"] [data-lf-margin-entry-key=act]')
+    control.focus()
+    expect(control).to_be_focused()
+    page.evaluate(register)
+    expect(control).to_have_count(1)
+    expect(control).to_be_focused()
+
+
 def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
     browser, serve
 ):

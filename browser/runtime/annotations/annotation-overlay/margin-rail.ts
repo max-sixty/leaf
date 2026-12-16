@@ -84,6 +84,7 @@ import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
+import { renderedUnder } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import { move } from "../../dom/dom-move.js";
 import { focusDestination, focused } from "../../dom/focus.js";
@@ -149,7 +150,10 @@ export type Landing = {
  *  registers (margin-projection.js, `registration`). */
 export type RailHost<Registered = unknown> = {
   // The rows, in the inventory's order, and how many locations the inventory holds.
-  readonly rows: Atom.Atom<{ readonly keys: readonly string[]; readonly count: number }>;
+  readonly rows: Atom.Atom<{
+    readonly keys: readonly string[];
+    readonly count: number;
+  }>;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   // The landing asked of the row for `key`, if any.
   readonly landing: (key: string) => Atom.Atom<Landing | null>;
@@ -319,8 +323,9 @@ function relation(choice: Choice | null | undefined, opens: boolean) {
 const withoutOffer = ({ "data-lf-offer": _offer, ...marks }: Record<string, string>) =>
   marks;
 const readingAttributes = (className: string) =>
-  withoutOffer(offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`));
-
+  withoutOffer(
+    offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`),
+  );
 
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
@@ -469,21 +474,23 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             host.activate,
             host.place,
           )(record);
+          // A registration replaced under the same key draws a node of its own, which
+          // takes the place of the one it replaces, and the user on it.
+          const replaced = held !== node && held?.parentNode === slot ? held : null;
+          const carried =
+            replaced !== null && renderedUnder(focused(readAtom), replaced);
           if (held !== node) {
-            // A registration replaced under the same key draws a node of its own.
-            if (held?.parentNode === slot) held.remove();
+            replaced?.remove();
             letGoOf();
           }
           held = node;
           move(slot, node);
+          if (carried) focusDestination(node, "return");
           node.toggleAttribute("data-lf-margin-entry-primary", args.primary);
           presentContributionReceipts(node, args.receipt as Workflow | null, false);
           host.drew(args.entry, id, node, true);
         }),
-      ).pipe(
-        Effect.ensuring(Effect.sync(letGoOf)),
-        Effect.as(Component.noop),
-      );
+      ).pipe(Effect.ensuring(Effect.sync(letGoOf)), Effect.as(Component.noop));
     },
   );
 
@@ -493,7 +500,10 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     { args: {}, beforeCommit: true },
     (nav: HTMLElement) =>
       Effect.sync(() => {
-        host.mountRail(nav.querySelector<HTMLElement>(":scope > .lf-margin-toolbar")!, nav);
+        host.mountRail(
+          nav.querySelector<HTMLElement>(":scope > .lf-margin-toolbar")!,
+          nav,
+        );
         return Component.noop;
       }),
   );
@@ -533,7 +543,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         if (to === "thread") {
           // The control the card hangs from as this commit drew it.
           const reading = readAtom(host.row(entry));
-          const thread = reading ? threadControl(reading.entry, rowFaces(reading)) : null;
+          const thread = reading
+            ? threadControl(reading.entry, rowFaces(reading))
+            : null;
           const control = thread ? yield* drawnControl(thread) : null;
           if (control?.checkVisibility()) focusDestination(control, "return");
           return Component.noop;
@@ -560,7 +572,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       if (id === SPILL) return yield* found(SpillRef);
       if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
       const slot = yield* found(SlotRef.at(id));
-      return slot?.firstElementChild instanceof HTMLElement ? slot.firstElementChild : null;
+      return slot?.firstElementChild instanceof HTMLElement
+        ? slot.firstElementChild
+        : null;
     });
 
   // Puts the user a draw dropped back on the first of `to` that stands: a control by its
@@ -624,7 +638,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       }),
   );
 
-
   // What a draw that took the user's control away puts them on (header).
   function restoreTo(at: At, faces: ReturnType<typeof rowFaces>) {
     const stands =
@@ -676,9 +689,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const at = $.model.at;
         if (!reading || !at) return $.model;
         const to = restoreTo(at, rowFaces(reading));
-        return to?.length
-          ? $.run(Restore.make({ entry: $.props.key, to }))
-          : $.model;
+        return to?.length ? $.run(Restore.make({ entry: $.props.key, to })) : $.model;
       },
       Asked: ($) => {
         const landing = $.reads.landing;
@@ -718,8 +729,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const items = choice?.items ?? [];
         return {
           relation: relation(choice, reading.opener === id),
-          selected:
-            choice && reading.selected.includes(choice.kind) ? "" : undefined,
+          selected: choice && reading.selected.includes(choice.kind) ? "" : undefined,
           face: {
             unread: unreadIn(items) > 0,
             unreadOnUser: unreadOnUser(items),
@@ -730,7 +740,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         };
       };
 
-      const contribution = (item: ContributionItem, primary: boolean, where: At["in"]) => {
+      const contribution = (
+        item: ContributionItem,
+        primary: boolean,
+        where: At["in"],
+      ) => {
         const id = controlId(item.record);
         return h.span
           .key(id)
@@ -909,7 +923,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                 .key(SPILL)
                 .ref(SpillRef)
                 .attrs({
-                  ...withoutOffer(pressAttributes("entry", "lf-margin-spill lf-margin-entry")),
+                  ...withoutOffer(
+                    pressAttributes("entry", "lf-margin-spill lf-margin-entry"),
+                  ),
                   "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
@@ -981,7 +997,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           h.div.key("toolbar").attrs({
             class: "lf-margin-toolbar",
             role: "group",
-            "aria-label": "Changes, threads, items on me, delivery status, and activity",
+            "aria-label":
+              "Changes, threads, items on me, delivery status, and activity",
           }),
           // The seats stand in their keys' order, which no inventory change reorders: a
           // seat holds its row only until the layout seats it, and the layout orders the

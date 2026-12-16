@@ -180,14 +180,16 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   attributes, and one per contributed control adopts today's shared native node (F1 deletes
   that adoption). Which options stand open is a reading (`openOptions`); the card follows its
   thread from a host service in the chrome's layer (`followCard`), deciding from what the
-  rail is about to draw; a gesture whose own draw puts its target up posts a landing the row
-  runs after its commit, and a row puts a user its draw dropped back on what stands in its
-  place. It deleted `renderNow`'s drawing, `presentCluster`, `paintMarker`, `presentReading`,
+  rail is about to draw; a gesture whose own draw puts its target up posts a landing that
+  only its row reads and runs after its commit, and a row puts a user its draw dropped back
+  on what stands in its place. The layout publishes each pass's folds once, as the pass
+  ends. It deleted `renderNow`'s drawing, `presentCluster`, `paintMarker`, `presentReading`,
   `materializeReadingItem`, `readingMarginEntries`, `hosts`, `drawnFrom`, `walkPlace`,
   `margin-cluster-view.ts`, the `lfEntry`, `lfChoice`, `lfTakeFocus` and
   `lfFirstSpilledOption` expandos and the rail's `lfTarget`, the property `onclick`
   handlers, `overlay.paint` in the annotations stage, `renderAnnotations`, `refreshAfterFold`
-  and `Fold.changed`, `marginDrawn`, and both rail `holdFocus` sites. Still open from F2:
+  and `Fold.changed`, `marginDrawn`, both rail `holdFocus` sites, `presentContributionReading`
+  and the entry identity and overflow attributes. Still open from F2:
   F1 draws the margin's contribution controls as views, deleting the adoption.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement

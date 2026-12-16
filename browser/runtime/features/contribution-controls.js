@@ -344,7 +344,6 @@ function paintFace(
   record       ,
   unread         ,
   unreadOnUser         ,
-  draft         ,
 ) {
   let face = faces.get(control);
   if (!face) {
@@ -395,23 +394,22 @@ function paintFace(
     keepsText(key, binding === undefined ? "" : spell(binding));
     keeps(key, "data-lf-key-for", command);
   }
-  // Unread news outranks a put-away draft on the dot, matching the leaf (controls.css).
-  const dotted = unread || draft;
   keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
-  keeps(dot, "data-lf-drafts", !unread && draft ? "" : null);
   setChildren(badges, [
     ...(command ? [key] : []),
-    ...(dotted ? [dot] : []),
+    ...(unread ? [dot] : []),
     ...(counted ? [count] : []),
   ]);
-  if (command || dotted || counted) move(control, badges, mark.nextSibling);
+  if (command || unread || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }
 
 /** An entry's face as a view draws it, the nodes `paintFace` writes by hand into a
  *  retained control: its icon, or its glyph where it has none, then its badges where it
- *  has any (`presentFace` says what each badge says). The margin rail draws its own
- *  entries' faces so (annotations/annotation-overlay/margin-rail.js). */
+ *  has any (`presentContributionEntry` says what each badge says). The dot also stands
+ *  for a draft the user put away when nothing is unread, which unread news outranks,
+ *  matching the leaf (controls.css). The margin rail draws its own entries' faces so
+ *  (annotations/annotation-overlay/margin-rail.js). */
 export const entryFace =      (
   h             ,
   record       ,
@@ -458,8 +456,7 @@ export const entryFace =      (
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
 // row on its top edge (`.lf-badges`, controls.css): the key that answers its question
 // with it where the user is now, the dot, for unread agent content (the same Thread
-// `unread` the panel paints) or a draft the user put away when nothing is unread, and
-// its count where it stands for more than one. The face is written by hand in the control
+// `unread` the panel paints), and its count where it stands for more than one. The face is written by hand in the control
 // (`paintFace`), since the control is a retained node that each of the margin's owners
 // keeps and retires in its own way, and moves to Effect UI with the margin's controls,
 // as a view function of the view that draws them. Each pass presents every entry, so a
@@ -468,12 +465,10 @@ export const entryFace =      (
 // control retires, a widget through a public call. Like `selected`,
 // each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`, is painted
 // where the options carry it, and otherwise left as the seat last painted it.
-function presentFace(
+export function presentContributionEntry(
   control             ,
   offered                             ,
   options
-
-
 
 
 
@@ -491,23 +486,10 @@ function presentFace(
     control,
     record,
     Boolean(options.unread),
-    options.unreadOnUser ?? control.getAttribute("data-lf-turn") === "user",
-    Boolean(options.draft),
+    control.getAttribute("data-lf-turn") === "user",
   );
   paintAgentDescription(control);
   return control;
-}
-
-export function presentContributionEntry(
-  control             ,
-  offered                             ,
-  options
-
-
-
-    = {},
-) {
-  return presentFace(control, offered, options);
 }
 
 // How a surface puts the user on its controls where `focusDestination` alone would

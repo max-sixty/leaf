@@ -1253,9 +1253,14 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
 
 
 def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
-    """`evals/prompts/case.yaml` runs reusable single-turn Leaf-vs-HTML templates
-    through `authoring_eval` with smoke checks only and optional judge model overrides."""
+    """`evals/prompts/case.yaml` exposes named `prompts/<name>` templates with no
+    duplicate bare `prompts` primary, running through `authoring_eval` with smoke
+    checks only and optional judge model overrides."""
     from leaf_dev import regrade
+
+    all_cases = module.catalog()
+    assert "prompts" not in all_cases
+    assert "prompts/patch-review" in all_cases
 
     config = module.prepare(
         module.select_cases(("prompts/patch-review", "prompts/motion-design")),

@@ -124,7 +124,7 @@ where a package answers with the browser's own call instead.
 | The authored body, excluding Leaf's runtime surfaces                                                  | `readings/passages.js` `pageDocument`, `inPage`                                        |
 | Whether focus stands on something in the page, which focus on the body doesn't                        | `readings/passages.js` `focusInPage`                                                   |
 | The box the page's Layout arranges, and the shell it stands in (its parent)                           | `readings/passages.js` `layoutBox`                                                     |
-| Whether a place is already shown, which every nearest landing asks first, and the room a landing has  | `readings/landing-scroll.js` `alreadyShown`, `landingRoom`                             |
+| Whether a place is already shown, which every nearest landing asks first, and if a run fits its room  | `readings/landing-scroll.js` `alreadyShown`, `fitsRun`                                 |
 | Bring something into view without scrolling the page around it, or only inside one box (its `within`) | `readings/landing-scroll.js` `scrollIntoView` (_lint_)                                 |
 | Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`              | `dom/arrivals.js` `setScroll` (_lint_)                                                 |

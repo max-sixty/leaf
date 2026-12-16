@@ -43,6 +43,9 @@ const NONE: readonly LivePage[] = Object.freeze([]);
 // The live neighbours, in title order (presence.py).
 const neighbours = createStateAtom(NONE);
 
+/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`). */
+export const readLivePages = (get: AtomRead) => get(neighbours.atom);
+
 export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()(
   "leaf/LiveLeaves",
 ) {

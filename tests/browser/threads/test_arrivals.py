@@ -345,6 +345,9 @@ def test_tall_live_agent_reply_in_narrow_card_unfolds_without_shift_violations(
     page.locator('[data-lf-margin-for="h-how"] .lf-margin-marker').click()
     preview = page.locator(".lf-margin-preview")
     expect(preview).to_be_visible()
+    # The card opens over the marker, and a rest there opens its age's clock time, a
+    # tooltip the kit places by script, which the card's rise would carry.
+    page.mouse.move(0, 0)
     before = preview.locator(".lf-margin-preview-card").bounding_box()
 
     tall_reply = "\n\n".join(

@@ -1230,7 +1230,11 @@ const CommentFieldNoDeps = Html.component({
     // says beside the send key, so a writer meets it before Return sends half a message.
     const lineKeyOf = (key: string) =>
       key === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
-    const offered = writing || holds || status ? "" : (props.enters ?? "");
+    // The box at rest, which a press at its end and a walk's pips before its words are
+    // for. Neither stands once the user writes in the box, holds words there or
+    // dictates: the box is then for their words.
+    const resting = !writing && !holds && !status;
+    const offered = resting ? (props.enters ?? "") : "";
     const press = offered === null || typeof offered === "string" ? null : offered;
     const suffix =
       !advertises || offered === null
@@ -1250,7 +1254,7 @@ const CommentFieldNoDeps = Html.component({
         ? { ...press, keys: showKeys ? press.keys : [] }
         : null;
     const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
-    const startPips = !writing && !holds && !status && props.pips ? props.pips : null;
+    const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
     const lineHint = place.here && !status ? lineKeyOf(sendKey) : "";

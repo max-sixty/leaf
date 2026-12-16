@@ -68,7 +68,7 @@
 
    One owner, keyed by the thread in the document's registry, decides what each place
    drawing the thread shows (`placesAtom`). A place is a card on a surface (card.ts), or
-   the parts a primary reader draws of the thread (primary-reader.ts), its messages and
+   the parts drawn of the thread (primary-reader.ts, message-part.ts), its messages and
    its reply box, whose notice stands at the end of the first message part's head
    (transcript.ts), else in the reply part. Each place reads every reading against the
    one it last drew, its only baseline: news is whatever it would draw differently, the
@@ -683,8 +683,9 @@ export function keptOpenSummaries(
 
 /** The places that draw a thread: a card, named by its surface, a widget's seat
  *  (inline.ts), the margin's floating card (card.ts, `FloatingThread`), the floating
- *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts a
- *  primary reader draws of the thread, its messages and reply box. */
+ *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts
+ *  drawn of the thread, its messages and reply box, by a primary reader or by On Me's
+ *  list (message-part.ts). */
 export const SEAT = "outlet";
 export const FLOATING = "margin";
 export const PANEL = "panel";

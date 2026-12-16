@@ -286,7 +286,6 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-
 export function createQueueController({
   stage,
   queueActions,
@@ -304,7 +303,6 @@ export function createQueueController({
   showingQueue,
   shownView,
   hasPrimaryReader,
-  presentQueue,
   open,
   close,
   openRow,
@@ -601,8 +599,8 @@ export function createQueueController({
   // what the group's heading already says of it, which the card leaves out where that is
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
   // which alone wears the walk's ring. `drawing` collects the ids of the messages this
-  // paint's cards have drawn so far, so a later card doesn't draw one again
-  // (queue-view.js, `askedOutlet`).
+  // paint's cards have drawn so far, so a later card offers a widget's choices of its
+  // own in place of one already drawn (queue-view.js, `askedMessage`).
   function queueItemProps(
     item                ,
     list                ,
@@ -638,9 +636,8 @@ export function createQueueController({
     const key = item.id;
     const reader = hasPrimaryReader();
     // A question asked in words reads as its whole thread message (queue-view.js,
-    // `askedOutlet`),
-    // images and all, when Leaf's reader owns conversations; otherwise its plain text
-    // stands under the thread's name. A widget asked in a thread draws its message's
+    // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
+    // its plain text stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),
     // so only a second card sharing that message falls back to `choicesOf`.
     const message =
@@ -1181,33 +1178,7 @@ export function createQueueController({
     );
   }
 
-  // Each `.lf-fp-asked` outlet whose message Leaf's reader has not drawn yet asks it to
-  // (`presentQueue`), once, releasing held news so the card stands with its question
-  // (records/thread/held-news.js). `HoldCardSeat` (`queue-view.ts`) measures and holds
-  // each open card's `min-height` once its outlets have drawn.
-  const asked = new WeakSet         ();
-  function seatOnItems() {
-    if (!showingQueue()) return;
-    let draw = false;
-    let refit = false;
-    for (const outlet of stage.querySelectorAll(".lf-fp-asked:empty")) {
-      if (asked.has(outlet)) continue;
-      asked.add(outlet);
-      draw = true;
-      refit ||= Boolean(outlet.closest(".lf-fp-on-item[data-lf-open]"));
-    }
-    // The drawing grows an open card after it was fitted, so that card is fitted again
-    // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
-    // the reader has it, though a card stands open elsewhere in it.
-    if (draw)
-      void presentQueue().then(() => {
-        fitting ||= refit;
-        fitOpened();
-      });
-  }
-
   function afterCommit() {
-    seatOnItems();
     fitOpened();
     showFromTop();
     landWalked();

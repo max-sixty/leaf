@@ -1110,3 +1110,69 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
         )
         != "0px"
     )
+
+
+def test_clicking_a_sticky_fragment_link_opens_no_preview_until_pointer_returns(
+    browser, serve
+):
+    """Clicking a fragment link in a sticky bar while its hover delay is running jumps
+    to the destination without popping a preview card over the jumped-to content while
+    the pointer remains on the link. Moving the pointer off and back onto the link
+    opens the preview normally, and Tab onto the link still opens it."""
+    page = open_page(
+        clocked(browser),
+        serve(
+            leaf_page(
+                "Sticky nav",
+                '<nav id="nav"><a id="nav-first" href="#first">First</a> '
+                '<a id="nav-target" href="#target">Target</a></nav>'
+                '<section id="first"><h2>First section</h2>'
+                + "<p>Spacer words.</p>"
+                * 40
+                + '</section><section id="target"><h2>Target section</h2>'
+                "<p>Details the reader jumped down to inspect.</p></section>"
+                + "<p>Trailing words.</p>"
+                * 30,
+                head="<style>main { padding-block-start: 0; } "
+                "#nav { position: sticky; top: 0; background: var(--lf-bg); "
+                "padding: 8px 12px; z-index: 2; }</style>",
+            )
+        ),
+    )
+    preview = page.locator(PREVIEW)
+    nav_target = page.locator("#nav-target")
+    # Pin the sticky nav at the top before clicking so the link stays under the pointer
+    # across the fragment jump.
+    page.evaluate("() => window.scrollTo({ top: 120, behavior: 'instant' })")
+    rendered(page)
+    before = nav_target.bounding_box()
+
+    # Click while the preview is closed; the sticky bar stays under the pointer.
+    nav_target.click()
+    expect(page.locator("#target")).to_be_focused()
+    assert page.evaluate("scrollY") > 120
+    assert nav_target.bounding_box() == before
+    dwelt(page)
+    assert preview.count() == 0, (
+        "preview popped open over jumped-to content after press"
+    )
+
+    # Keyboard focus on the link still opens the preview while the pointer stays parked.
+    tab_onto(nav_target)
+    dwelt(page)
+    expect(preview.locator(".lf-preview-word")).to_have_text("Target section")
+    put_preview_away(page)
+    expect(preview).to_have_count(0)
+
+    # Moving the pointer off and back onto the link restores hover previews.
+    page.mouse.move(2, 200)
+    dwelt(page)
+    nav_target.hover()
+    dwelt(page)
+    expect(preview.locator(".lf-preview-word")).to_have_text("Target section")
+
+    # Clicking while the preview is open dismisses it and keeps it closed until leave.
+    nav_target.click()
+    expect(preview).to_have_count(0)
+    dwelt(page)
+    assert preview.count() == 0

@@ -18,6 +18,7 @@ import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
+import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
 import {
   fragmentWords,
   renderAuthoredMarkdown,
@@ -129,11 +130,27 @@ import { readAtom,               } from "../../base/state-atom.js";
 // paragraph's words in place, so the browser's scroll anchoring still holds the
 // paragraph a reader is in when an edit grows one above it. Setting `innerHTML` replaced
 // every one, and neither engine anchors again on a node that replaces its anchor.
-export function drawWords(element         , markup        ) {
+// A link among them to a place the shown version lacks wears its marks as it is drawn
+// (message-links.js, `linkMarks`).
+export function drawWords(
+  element         ,
+  markup        ,
+  missing                    = [],
+) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
+  const marked = new Set(missing);
+  for (const link of marked.size ? parsed.content.querySelectorAll("a[href]") : []) {
+    const href = link.getAttribute("href");
+    if (href !== null && marked.has(href))
+      for (const [name, value] of Object.entries(linkMarks(href)))
+        link.setAttribute(name, value);
+  }
   setRenderedChildren(element, parsed.content.childNodes);
 }
+
+
+
 
 
 
@@ -343,7 +360,8 @@ function proseReading(message                                   )               
   ) {
     const pasted = readAttachedMedia(text);
     const codeBlocks           = [];
-    const html = renderMarkdown(pasted.text, pageLinks, true, () => {
+    const links           = [];
+    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);
@@ -368,6 +386,7 @@ function proseReading(message                                   )               
       html,
       codeBlocks,
       mediaHtml,
+      links,
       // An image counts as the thread names it, its alt text (`fragmentWords`).
       plainText: fragmentWords(body.content, true) + mediaText,
       inline: joinInline([bodyInline, mediaInline], " "),
@@ -743,6 +762,8 @@ export const draftWords = (draft             , get          )         => {
 
 
 
+
+
 /** Each message → its prepared wordings by the Markdown each was prepared from. */
 const authoredMessages = new Map                                              ();
 /** Each message → the wording adopted in the current semantic reading. */
@@ -849,6 +870,10 @@ export function prepareAuthoredMessage(
       inline,
       openingInline,
       sourceNodes,
+      links: [...sourceBox.querySelectorAll("a[href]")].flatMap((link) => {
+        const href = link.getAttribute("href");
+        return pageLink(href) ? [href] : [];
+      }),
       sourceIndex: indexSourceById(sourceNodes),
       indexToken: null,
     };
@@ -876,6 +901,20 @@ export const authoredMessage = (message
     throw new Error("authored message presentation preceded semantic preparation");
   return prepared;
 };
+// One list for a message whose words name no place, so its reading of them stays one.
+const NO_LINKS                    = Object.freeze([]);
+/** The places on the page a message's links name, as its words or its authored markup
+ *  hold them, one list for each rendering: none for an authored wording not yet
+ *  prepared. */
+export const messageLinks = (message
+
+
+
+ ) =>
+  message.body.authored
+    ? (authoredMessages.get(message.key)?.get(message.markdown ?? "")?.links ??
+      NO_LINKS)
+    : message.body.links;
 // What the message said before its last rewrite, as its mark's title says it, and when
 // it was rewritten.
 export const editedWords = (edited                                           ) => {
@@ -956,6 +995,7 @@ export function messageReading(
       kind,
       text: message.text ?? "",
       html: prose?.html ?? "",
+      links: prose?.links ?? NO_LINKS,
       codeBlocks: prose?.codeBlocks ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored
@@ -1073,7 +1113,7 @@ export const movedOff = (thread          ) =>
 // The label of the element a thread is about, while the page holds no element by its
 // id, as the message that placed the thread on it recorded it (`gone_element`):
 // its kind's word, and its name or else, for plain markup, its words cut short, which
-// is as much of `sectionLabel` as the element's markup settles. So the head names it
+// is as much of `sectionLabelWith` as the element's markup settles. So the head names it
 // as it did while the element stood.
 export function goneLabel(thread                                         ) {
   const element = thread.gone_element;

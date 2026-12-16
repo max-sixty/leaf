@@ -321,14 +321,13 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     return watch_between_turns(watching, payload)
 
 
-# What `cmd_pages` prints of each page's row, beside whether the page is a developer
-# preview (`_listing`), so a change to anything else stays quiet.
+# What `cmd_pages` copies verbatim from each page's row before `_listing` adds
+# `on_user`, `on_user_names` (derived from `on_user_items`), and `preview`, so a
+# change to anything else stays quiet.
 SHOWN_FIELDS = (
     "page_key",
     "url",
     "title",
-    "on_user",
-    "on_user_names",
     "threads",
     "activity",
 )
@@ -491,6 +490,10 @@ def _listing(
         "pages": [
             {
                 **{field: leaf[field] for field in SHOWN_FIELDS},
+                "on_user": len(leaf["on_user_items"]),
+                "on_user_names": [
+                    item["title"] for item in leaf["on_user_items"] if item["title"]
+                ],
                 "preview": is_preview(page),
             }
             for page, leaf in leaves
@@ -500,7 +503,7 @@ def _listing(
     if claude:
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
-        on_me = sum(leaf["on_user"] for _, leaf in leaves)
+        on_me = sum(len(leaf["on_user_items"]) for _, leaf in leaves)
         if counted and (title := claude_code_retitle(sid, on_me)):
             listed["title"] = title
     return listed

@@ -467,6 +467,8 @@ const SeatKeptFamily = UiAtom.family(
 
 
 
+
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class PublishOutputs extends Command.Service                ()(
@@ -475,12 +477,13 @@ class PublishOutputs extends Command.Service                ()(
 ) {}
 
 // Stands the seat drawn at `readings` in each data delivery it joined, or at nothing
-// (host/data.js, `joinDataDelivery`): the readings its widget's place says it drew with,
-// once the seat owes nothing more.
+// (host/data.js, `joinDataDelivery`), and holds or settles the seat's presentation
+// region (`owes`) in the flush that drew the seat.
 class StandDrawn extends Command.Service            ()("leaf/SeatStandDrawn", {
   args: {
     external: Schema.Any,
     readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    owes: Schema.Boolean,
   },
 }) {}
 
@@ -505,12 +508,24 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
 
   const seatHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
+    let releaseOwes                                                = null;
+    const endOwes = (phase                     ) => {
+      if (!releaseOwes) return;
+      const end = releaseOwes;
+      releaseOwes = null;
+      end(phase);
+    };
+    yield* Effect.addFinalizer(() => Effect.sync(() => endOwes("cancel")));
+    const owe = (owes         ) => {
+      if (owes) releaseOwes ??= claims.hold({ region: true });
+      else endOwes("settle");
+    };
     const delivery = Object.keys(inputs).length
       ? yield* Effect.acquireRelease(Effect.sync(joinDataDelivery), (member) =>
           Effect.sync(member.leave),
         )
       : null;
-    const service                  = { claims, delivery };
+    const service                  = { claims, owe, delivery };
     return service;
   });
 
@@ -557,9 +572,12 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
     StandDrawn.toLayer(
       Effect.map(
         SeatHost,
-        ({ delivery }) =>
-          ({ external, readings }) =>
-            Effect.sync(() => delivery?.drew(readings && { external, readings })),
+        ({ owe, delivery }) =>
+          ({ external, readings, owes }) =>
+            Effect.sync(() => {
+              owe(owes);
+              delivery?.drew(readings && { external, readings });
+            }),
       ),
     ),
     seatTripsLayer(identity),
@@ -976,10 +994,9 @@ const retrying = (
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each
 // drawing the widget's `<tag>` from what the seat computes for it (`root`), and
-// what the seat owes the page's presentation while it draws, held as the Subscriptions
-// its props issue (`claiming`): the seat's region while it `owes`, and the page's
-// rendering while it is `drawing` and for each `Busy` the widget places (`holds`). It
-// reports `mounted` while it places the widget, with the readings it
+// what the seat owes the page's rendering while it draws, held as the Subscriptions
+// its props issue (`claiming`): while it is `drawing` and for each `Busy` the widget
+// places (`holds`). It reports `mounted` while it places the widget, with the readings it
 // places it with, so the seat hears them back with whatever the widget's draw of them
 // holds.
 const SeatInner = Html.component({
@@ -988,7 +1005,6 @@ const SeatInner = Html.component({
     ext: ExtRef,
     root: WidgetRootRef,
     told: Schema.NullOr(FailureRef),
-    owes: Schema.Boolean,
     drawing: Schema.Boolean,
     holds: Schema.Array(Schema.Number),
   }),
@@ -1024,7 +1040,6 @@ const SeatInner = Html.component({
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
   },
   subscriptions: ({ props }) => [
-    props.owes && Subscription.make("leaf/SeatOwes", claiming({ region: true })),
     props.drawing &&
       Subscription.make("leaf/SeatDrawing", claiming({ rendering: true })),
     ...props.holds.map((id) =>
@@ -1147,6 +1162,7 @@ const settle = ($            ) => {
     StandDrawn.make({
       external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
       readings: phase.owes ? null : (mountedWith(reports) ?? null),
+      owes: phase.owes,
     }),
   );
   if (before === phase.status) return drawn;
@@ -1168,6 +1184,7 @@ const SeatRoot = Html.component({
     external: {
       provider: SeatExternalFamily,
       select: (_model, props) => ({ node: props.node, drawing: props.drawing }),
+      onChange: () => SeatMsg.PresentationChanged(),
     },
     presentation: {
       provider: WidgetPresentation,
@@ -1201,7 +1218,6 @@ const SeatRoot = Html.component({
       failed,
       drawing: drawingBox,
       holds,
-      owes,
     } = seatPhase(model, ext, reports, host, h.reads.refused);
     // Readers outside Leaf, assistive technology and the render check among them, hear
     // that the widget is still drawing while it places a `Busy`; its loading view says
@@ -1250,7 +1266,6 @@ const SeatRoot = Html.component({
                 ext,
                 root,
                 told: model.told,
-                owes,
                 drawing: drawingBox,
                 holds,
               },
@@ -1298,11 +1313,11 @@ const Seat = Html.component({
 });
 
 /** Document layer providing `SeatFeature` to page and chrome roots.
- *  A seat's Subscriptions run on the Scheduler of the context this layer is built in,
- *  not of the root that draws the seat, so the layer brings Effect UI's sync Scheduler
- *  rather than the document's async one: a seat that owes the page a draw claims its
- *  region in the task that drew it, before data delivery or presentation reads the
- *  region (`makeSeatLayer`). */
+ *  A seat's layer, Commands and Subscriptions run on the Scheduler of the context this
+ *  layer is built in, not of the root that draws the seat, so the layer brings Effect
+ *  UI's sync Scheduler rather than the document's async one: a seat that owes the page
+ *  a draw claims its region in the flush that drew it, before data delivery or
+ *  presentation reads the region (`makeSeatLayer`, `StandDrawn`). */
 export const seatLayer = SeatFeature.toLayer(Seat).pipe(
   Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
 );

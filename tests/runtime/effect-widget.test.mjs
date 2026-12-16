@@ -77,7 +77,7 @@ import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
+import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -5232,6 +5232,85 @@ test("a widget writes its own marks and style on its element, where the author's
     assert.equal(outer.style.getPropertyValue("color").trim(), "blue");
     assert.equal(inner.getAttribute(`data-${innerTag}-kind`), "inner");
   } finally {
+    mounted.close();
+  }
+});
+
+test("reveal waits for a seated widget's Busy mounted on beforematch and leaves authored details synchronous", async () => {
+  const finish = Promise.withResolvers();
+  const RevealMsg = UiSchema.TaggedEnum({ Matched: {}, Done: {} });
+  const Finish = Command.make("RevealBusy.finish", {}, () =>
+    Effect.promise(() => finish.promise).pipe(Effect.as(RevealMsg.Done())),
+  );
+  const OnMatch = Mount.makeStream("RevealBusy.beforematch", { args: {} }, (node) =>
+    listenEvents((send, signal) => {
+      node.addEventListener("beforematch", () => send(RevealMsg.Matched()), { signal });
+    }),
+  );
+  const RevealBusy = Html.component({
+    name: "RevealBusy",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ busy: Schema.Boolean }),
+    message: RevealMsg,
+  }).make({
+    init: () => ({ busy: false }),
+    update: {
+      Matched: ($) => $.evolve({ busy: true }).run(Finish.make()),
+      Done: ($) => $.evolve({ busy: false }),
+    },
+    view: (h, model) =>
+      drawRoot(h, (root) =>
+        root
+          .onMount(OnMatch({}))
+          .children(
+            model.busy ? Busy(h, {}) : null,
+            h.div
+              .id("folded-box")
+              .attr("hidden", "until-found")
+              .children(h.p.id("folded-target").children("Hidden note")),
+            drawSource(h, h.props.children ?? []),
+          ),
+      ),
+  });
+
+  const tag = `lf-reveal-busy-${++tags}`;
+  registerWidget(tag, RevealBusy);
+  const mounted = mountMarkup(
+    `<${tag} id="reveal-host"><details id="authored-fold"><summary>More</summary><p id="authored-inside">Body</p></details></${tag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+
+    // Plain authored `<details>` inside a widget host reveals synchronously.
+    const authoredReveal = reveal(
+      mounted.host.querySelector("#authored-inside"),
+      () => true,
+    );
+    assert.equal(authoredReveal.pending, false);
+    assert.equal(mounted.host.querySelector("#authored-fold")?.open, true);
+
+    // A `beforematch` that mounts `Busy` in a widget without `outputs` holds
+    // `reveal().ready` until `Busy` clears.
+    const matchReveal = reveal(
+      mounted.host.querySelector("#folded-target"),
+      () => true,
+    );
+    assert.equal(matchReveal.pending, true);
+    let settledReady = false;
+    void matchReveal.ready.then(() => {
+      settledReady = true;
+    });
+    await settled();
+    const hostEl = mounted.host.querySelector("#reveal-host");
+    assert.equal(hostEl?.getAttribute("aria-busy"), "true");
+    assert.equal(settledReady, false);
+
+    finish.resolve(undefined);
+    await matchReveal.ready;
+    assert.equal(settledReady, true);
+    assert.equal(hostEl?.hasAttribute("aria-busy"), false);
+  } finally {
+    finish.resolve(undefined);
     mounted.close();
   }
 });

@@ -1026,6 +1026,9 @@ def test_an_inline_thread_rings_its_card_for_keyboard_focus(browser, serve):
 
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').first.click()
     expect(preview.locator("leaf-text")).to_be_focused()
+    # The card opens over the marker, and a rest there opens its age's clock time,
+    # which would take the Escape below meant for the reply.
+    page.mouse.move(0, 0)
     pointer = face.evaluate(paint)
     assert pointer["outline"] == "none"
     drawn = rings_drawn(page)

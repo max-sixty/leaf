@@ -127,8 +127,6 @@ export function pathToRoute(route            )                        {
 
 
 
-
-
 export const threadByKey = (key                           , state             ) =>
   key ? threadNamed(key, state) : null;
 
@@ -167,10 +165,17 @@ export const threadTitle = (key        , state             ) => {
 
 
 
+
+
+
+
+
 export function createOpening(id        )          {
   return {
     id,
     drawn: false,
+    arrived: false,
+    landed: false,
     room: null,
     rewriting: false,
     pressed: null,

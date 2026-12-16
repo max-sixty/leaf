@@ -115,8 +115,6 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  // Whether it draws outlets Leaf's reader draws threads or messages in.
-  drawsThreads?: true;
   at?: string;
   listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;
@@ -158,8 +156,13 @@ export interface PressedViewControl {
 // the browser keeps on one view's node, such as how far it was scrolled, reaches the
 // next.
 export interface Opening {
-  id: number;
+  id: string;
   drawn: boolean;
+  // Whether a thread's arrival in the view has run (floating-panel.js, `arrive`), and
+  // whether its reader has landed the user in it once its card drew it
+  // (panel-thread-controller.js, `drawn`).
+  arrived: boolean;
+  landed: boolean;
   // The height the open view holds, a list's or a thread's, or null where it fits what
   // it holds, and whether the caret in a rewrite holds it (`rewriting`).
   room: number | null;
@@ -167,10 +170,12 @@ export interface Opening {
   pressed: PressedViewControl | null;
 }
 
-export function createOpening(id: number): Opening {
+export function createOpening(id: string): Opening {
   return {
     id,
     drawn: false,
+    arrived: false,
+    landed: false,
     room: null,
     rewriting: false,
     pressed: null,

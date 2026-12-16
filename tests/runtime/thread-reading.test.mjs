@@ -555,13 +555,25 @@ async function placingRouter({
   // The host service's stream starts in a task after the layer is provided.
   await afterTask();
   const drawn = () => router.drawn(readAtom);
+  // Whether the primary has handed on the thread the reading moved to the page.
+  const handedOn = () => router.handedOn(readAtom);
   const end = () => {
     stop();
     workspace.remove();
     card.remove();
     passage.remove();
   };
-  return { router, view, requests, opened, cardOpens, stands, drawn, end };
+  return {
+    router,
+    view,
+    requests,
+    opened,
+    cardOpens,
+    stands,
+    drawn,
+    handedOn,
+    end,
+  };
 }
 
 // Nothing on the page shows a thread the primary doesn't take by its own choice, so the
@@ -592,17 +604,42 @@ test("a thread Leaf placed in the primary goes back to the page once the page dr
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
-  const { router, view, opened, cardOpens, stands, drawn, end } = await placingRouter();
+  const { router, view, opened, cardOpens, stands, drawn, handedOn, end } =
+    await placingRouter();
   try {
     assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
-    assert.notEqual(router.handedOn(readAtom), drawn());
+    assert.notEqual(handedOn(), drawn());
     const opening = cardOpens();
     stands.set(true);
     assert.equal(drawn().at, "card");
     await opening;
     await afterTask();
     assert.deepEqual(opened, [undefined]);
-    assert.equal(router.handedOn(readAtom), drawn());
+    assert.equal(handedOn(), drawn());
+  } finally {
+    end();
+  }
+});
+
+// The user closing the primary's view of a thread the reading has moved to the page
+// lets the move finish: the thread stays open on the page and the primary has handed it
+// on. Closing the view of a thread the reading puts in the primary closes the thread.
+test("closing the primary's view lets go of its thread, leaving one moved to the page open there", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, view, stands, drawn, handedOn, end } = await placingRouter();
+  try {
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+    stands.set(true);
+    assert.equal(drawn().at, "card");
+    assert.notEqual(handedOn(), drawn());
+    router.leave(thread.key);
+    assert.equal(handedOn(), drawn());
+    assert.equal(drawn().at, "card");
+    stands.set(false);
+    assert.equal(drawn().at, "primary");
+    router.leave(thread.key);
+    assert.equal(drawn(), null);
   } finally {
     end();
   }

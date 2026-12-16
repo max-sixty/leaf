@@ -29,7 +29,7 @@ test("the shelf keeps all notes after authored details and restores the latest s
     shelve(held, one);
     shelve(held, two);
     assert.deepEqual(named(), ["shelf-own", "shelf-one", "shelf-two"]);
-    unshelve(held, one);
+    unshelve(one);
     assert.deepEqual(named(), ["shelf-own", "shelf-two"]);
     const before = writes;
     shelve(held, two);
@@ -38,11 +38,11 @@ test("the shelf keeps all notes after authored details and restores the latest s
     held.setAttribute("aria-details", "shelf-later");
     shelve(held, two);
     assert.deepEqual(named(), ["shelf-later", "shelf-two"]);
-    unshelve(held, two);
+    unshelve(two);
     assert.equal(held.getAttribute("aria-details"), "shelf-later");
   } finally {
-    unshelve(held, one);
-    unshelve(held, two);
+    unshelve(one);
+    unshelve(two);
     root.remove();
   }
 });

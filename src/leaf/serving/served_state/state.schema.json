@@ -1694,6 +1694,7 @@
         "url": { "type": "string" },
         "title": { "type": "string" },
         "session_cwd": { "type": ["string", "null"] },
+        "agent": { "type": "string" },
         "activity": {
           "type": "object",
           "properties": {
@@ -1724,9 +1725,55 @@
             "ts",
             "next_transition_at"
           ]
+        },
+        "on_user_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "kind": { "enum": ["widget", "message", "update"] },
+              "title": { "type": ["string", "null"] },
+              "target": { "type": ["string", "null"] },
+              "thread": { "type": ["string", "null"] }
+            },
+            "required": ["id", "kind", "title", "target", "thread"],
+            "additionalProperties": false
+          }
+        },
+        "threads": {
+          "type": "object",
+          "properties": {
+            "open": { "type": "integer", "minimum": 0 },
+            "unread": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["open", "unread"],
+          "additionalProperties": false
+        },
+        "unread_threads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": ["string", "null"] }
+            },
+            "required": ["id", "title"],
+            "additionalProperties": false
+          }
         }
       },
-      "required": ["page_key", "url", "title", "session_cwd", "activity"]
+      "required": [
+        "page_key",
+        "url",
+        "title",
+        "session_cwd",
+        "agent",
+        "activity",
+        "on_user_items",
+        "threads",
+        "unread_threads"
+      ]
     },
     "NewsAnswer": {
       "description": "The answer `GET /api/news` gives (`http_routes.news_route`): three readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` answer carries; `pages` names the list `/api/pages` answers (`presence.pages_reading`), or is null while no other page is live, and moves on its own, so another page's change never asks the tab to read this page's state again; `drafts` names the store of the user's drafts `/api/drafts` answers and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",

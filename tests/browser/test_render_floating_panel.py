@@ -927,6 +927,90 @@ def test_on_shows_an_obligation_as_its_message_and_reply_comes_back(browser, ser
     expect(page.locator(".lf-fp-on-item")).to_have_count(0)
 
 
+def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serve):
+    """A question On Me shows as its thread's message keeps the thread as it drew it
+    while news joins the thread on screen, and says so in the message's head, as a
+    thread's parts do; a press on the notice shows the thread as it stands."""
+    url = serve(LONG_PAGE)
+    asked = panel_comment(
+        serve.page_dir, "Which build should ship?", author="agent", obligation=True
+    )
+    page = floating(browser, url)
+    page.locator(".lf-fp-leaf").click()
+    card = page.locator(".lf-fp-on-item", has_text="Which build should ship?")
+    expect(card.locator(".lf-msg")).to_have_count(1)
+    notice = card.locator("[data-lf-news]")
+    expect(notice).to_have_count(0)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": asked,
+            "revision": 1,
+            "text": "Either one ships on Friday.",
+        },
+    )
+    told(page)
+    expect(notice).to_be_visible()
+    expect(card.locator(".lf-msg")).to_have_count(1)
+    notice.click()
+    expect(notice).to_have_count(0)
+
+
+def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
+    """A question the agent asks again in its thread after the user answered it takes
+    the place of the one On Me showed, though the list held back the thread's news of
+    the answer: taking up a message of a thread it draws shows what the thread holds,
+    as taking up a thread does."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Ship the release notes today.")
+    asked = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": root,
+            "responds": root,
+            "revision": 1,
+            "text": "Which build should ship?",
+            "obligation": True,
+        },
+    )["id"]
+    page = floating(browser, url)
+    page.locator(".lf-fp-leaf").click()
+    item = page.locator(".lf-fp-on-item", has_text="Ship the release notes today.")
+    expect(item.locator(".lf-msg", has_text="Which build should ship?")).to_be_visible()
+    answer = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": asked,
+            "revision": 1,
+            "text": "What's the difference?",
+        },
+    )["id"]
+    told(page)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": answer,
+            "responds": answer,
+            "revision": 1,
+            "text": "Which build ships, then?",
+            "obligation": [f"message:{asked}"],
+        },
+    )
+    told(page)
+    expect(item.locator(".lf-msg", has_text="Which build ships, then?")).to_be_visible()
+
+
 def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, serve):
     """An open view stands on its controls, and they stand right on the row, with no
     empty band between them. Clicking into the field shows nothing over it, since the
@@ -3909,10 +3993,11 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     """A walk's position stands where the panel says whatever passes, not against the
     window: On Me's, a pip per stop named by the position's words, at the start of the
     empty field. The room the page shows (dom/geometry.js, `shownWindow`) runs from the
-    window's head to the panel's row whether or not a walk is under way. The position
-    goes once the comment's thread opens over the row and the send leaves the user on
-    it: from the line over the field, and from the leaf's peek, which would lie on the
-    thread's last words."""
+    window's head to the panel's row whether or not a walk is under way. The pips leave
+    the field while the user writes in it, since it then says where the words go. The
+    position goes once the comment's thread opens over the row and the send leaves the
+    user on it: from the line over the field, and from the leaf's peek, which would lie
+    on the thread's last words."""
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
     page = floating(browser, serve(OBLIGATION_PAGE.replace(heading, heading + tall)))
@@ -3939,6 +4024,7 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
         })"""
     )
     field(page).click()
+    expect(pips).to_have_count(0)
     write(field(page), "Is this the one?")
     page.keyboard.press("Enter")
     expect(page.locator(panel_view("thread"))).to_be_focused()

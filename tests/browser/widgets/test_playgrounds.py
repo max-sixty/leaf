@@ -1882,7 +1882,9 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
             '<fieldset id="walk"><legend>Walk</legend>'
             '<label><input type="radio" name="walk" value="todos" checked> To-dos</label>'
             '<label><input type="radio" name="walk" value="threads"> Threads</label>'
-            "</fieldset></aside>"
+            "</fieldset>"
+            '<label id="compact-opt"><input type="checkbox" name="compact"> Compact</label>'
+            "</aside>"
             f'<div id="sizes-stage" style="display: grid; grid-template-columns: {columns}; gap: 16px">'
             f"{cells}</div>"
             "<lf-playground-output>Build the design.</lf-playground-output>"
@@ -1920,14 +1922,21 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     deck = page.locator(".lf-playground-controls").bounding_box()
     assert reached.bounding_box()["y"] >= deck["y"] + deck["height"] - 1
 
-    # On a narrow phone (<= 22rem), Choice switches to a vertical column without
-    # letting its `Choice` heading push the controls out of view.
+    # On a narrow phone (<= 22rem), Choice switches to a vertical column (stacking
+    # controls that fit side-by-side in a row) without letting its `Choice` heading
+    # push the controls out of view.
     resized(page, 360, 844)
     aside_box = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
     walk_box = page.locator("#walk").bounding_box()
+    compact_box = page.locator("#compact-opt").bounding_box()
+    assert compact_box["y"] >= walk_box["y"] + walk_box["height"] - 1, (
+        walk_box,
+        compact_box,
+    )
     assert walk_box["y"] >= aside_box["y"] and (
-        walk_box["y"] + walk_box["height"] <= aside_box["y"] + aside_box["height"] + 1
-    ), (aside_box, walk_box)
+        compact_box["y"] + compact_box["height"]
+        <= aside_box["y"] + aside_box["height"] + 1
+    ), (aside_box, walk_box, compact_box)
 
     # With `controls="rail"`, the same deck sits beside a fluid stage at >= 44rem and
     # stacks above below 44rem.

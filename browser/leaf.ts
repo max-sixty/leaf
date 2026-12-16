@@ -233,10 +233,15 @@ async function boot() {
 
     const baseAndEnv = Context.merge(coreContext, envContext);
     const app = mountApplication({ initialDocument, annotationRenderer });
-    const appWithSeats = Layer.mergeAll(
+    const withSeats = Layer.mergeAll(
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
+    // The overlay's margin chrome (annotations/margin-chrome.js) draws threads, so it
+    // needs what the app provides, the seats of their messages' widgets included.
+    const appWithSeats = app.overlay
+      ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
+      : withSeats;
     const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );

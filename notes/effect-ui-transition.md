@@ -23,8 +23,8 @@ runtime simpler to change than before.
 The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces, retiring the mutable `mountChrome` roots (`thread-preview.ts`,
-  `floating-panel.ts`; 1a retired `input.ts`'s two). Two roots stay outside the document tree by
+  chrome surfaces, retiring the mutable `mountChrome` roots (`floating-panel.ts`;
+  1a retired `input.ts`'s two, 1b `thread-preview.ts`'s). Two roots stay outside the document tree by
   design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
   (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
   `relayedKeyboard`, and `afterDraw` boundary stays).
@@ -153,11 +153,15 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   controls into views reading `annotationInventory` (#9605) and reporting card placement availability
   (#9669; today the facade's `stands`, which the card view then reports itself,
   drawing the thread `drawnAtom` puts in the card, `records/thread/destination.ts`),
-  retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
-  `margin-projection.ts` imperative DOM writes. With thread seats and `primary-reader`,
+  retiring `margin-projection.ts` imperative DOM writes. The margin's thread card is
+  drawn under `ChromeRoot` as the margin's chrome, a feature the overlay implements
+  (`annotations/margin-chrome.ts`), placed by one Mount on the card that holds its
+  placement session (`CardMount`, `thread-preview.ts`); `stands` reads the live
+  inventory and window, and a route waits for the card to stand beside a row the
+  margin has yet to draw; a surface puts the user on its card itself, the seat through
+  `surfaceFocusTarget` and the card as it draws a margin move's thread (#9803). With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
-  seat jump and held-news double-press on Shelf) and replace `inline.ts`'s `Reach` /
-  `FocusAsked` counter prop with `surfaceFocusTarget`. Take a seated thread's
+  seat jump and held-news double-press on Shelf). Take a seated thread's
   continuity, the user and the reply they write carried between a card and a seat
   (`records/thread/presentation.ts`, `holdReplies`; `records/thread/focus.ts`,
   `holdThreadPlace`), out of the document pass, as `carry` does for moves into or out
@@ -397,7 +401,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
-  state (#9752), one reading of where the open thread is drawn (#9782).
+  state (#9752), one reading of where the open thread is drawn (#9782), the margin's
+  card under the document root with no counter prop on `ThreadCard` (#9803).
 - **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671).

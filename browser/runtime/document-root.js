@@ -33,9 +33,11 @@
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
-   UI draws here as a child of `ChromeRoot`, the floating comment box ahead of that
-   node, where it stood among the imperative chrome, and the floating panel after it
-   (panel/panel-host.ts). */
+   UI draws here as a child of `ChromeRoot`, the floating comment box and the margin's
+   thread card ahead of that node, where they stood among the imperative chrome, and the
+   floating panel after it (panel/panel-host.ts). The margin's chrome is a feature the
+   annotation overlay implements (annotations/margin-chrome.js), so the core draws it
+   without loading the overlay on a page that presents its own annotations. */
 import {
   AtomRegistry,
   Cause,
@@ -76,6 +78,7 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
+import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 
@@ -107,7 +110,7 @@ import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import { DocumentConfig, runtime } from "./state/context.js";
+import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
 import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
 import { Presence } from "./state/presence.js";
 import {
@@ -314,6 +317,16 @@ export const ChromeRoot = Html.component({
         // and the panel after it.
         h.reads.comment === "floating"
           ? CommentBar(h, { key: "comment", props: { surface: "floating" } })
+          : null,
+        // The margin's chrome, its thread card, which the overlay draws on a page whose
+        // annotations it presents (annotations/margin-chrome.js), ahead of the
+        // foreground it passes under.
+        annotationMode === "overlay"
+          ? MarginChrome.render(h, {
+              key: "margin",
+              props: {},
+              fallback: () => contents(h, []),
+            })
           : null,
         h.div
           .key("imperative")

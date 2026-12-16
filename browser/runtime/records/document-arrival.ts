@@ -12,18 +12,18 @@
    - Reload or history traversal (`isRestoredNavigation`): the entry's `EntryRecord`
      owns the page place when present, whoever asked for the reload: the user, or Leaf
      for an update, a revision it can't patch in place or startup recovery
-     (records/history.js). A `?thread=` URL opens without scrolling only when the entry
-     holds no record (`thread.kind === "restored"`).
-   - Fresh navigation: there is no entry record. A `?thread=` URL travels to the thread
-     (`thread.kind === "fresh"`), opening beside any authored `#fragment` without taking
-     focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
+     (records/history.js). A `?thread=` or `#thread=` URL opens without scrolling only when
+     the entry holds no record (`thread.kind === "restored"`).
+   - Fresh navigation: there is no entry record. A `?thread=` or `#thread=` URL travels to
+     the thread (`thread.kind === "fresh"`), opening beside any authored `#fragment` without
+     taking focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
      `savedView` from a different revision places the page only when no fragment aimed
      it (`restoresSavedView(aimedAt, currentRevision)`); an "Updated to ..." notice is
      shown only when `savedView` came from an earlier revision
      (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
      arrival—and no saved composer reopened—an element marked with HTML `autofocus`
      receives default arrival focus (`landsAutofocus`).
-   - Any online arrival where neither an entry record nor a `?thread=` URL claims the
+   - Any online arrival where neither an entry record nor a thread URL claims the
      arrival allows a saved selection composer to reopen (`opensSavedComposer`). */
 
 export type NavigationKind = "navigate" | "reload" | "traverse";

@@ -31,6 +31,7 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
 import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
@@ -70,7 +71,14 @@ const KeyPart = Schema.Struct({
 });
 // An age a seat draws ticking (`voice.AgePart`), such as the one an On it carries.
 const AgePart = Schema.Struct({ since: Schema.String });
-export const VoiceWord = Schema.Union([Schema.String, SaidPart, KeyPart, AgePart]);
+const InlinePart = Schema.Struct({ inline: InlineSchema });
+export const VoiceWord = Schema.Union([
+  Schema.String,
+  SaidPart,
+  KeyPart,
+  AgePart,
+  InlinePart,
+]);
 
 
 const StatusSource = Schema.Struct({
@@ -88,6 +96,7 @@ export const StatusWord = Schema.Union([
   StatusSaidPart,
   KeyPart,
   AgePart,
+  InlinePart,
 ]);
 
 
@@ -157,8 +166,13 @@ export const statusNodes =      (
   for (const part of parts) {
     if (typeof part === "object" && "keys" in part) {
       nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
-    } else if (typeof part === "string" || "since" in part || !part.source) {
-      nodes.push(...voicedNodes(h, part));
+    } else if (
+      typeof part === "string" ||
+      "since" in part ||
+      "inline" in part ||
+      !part.source
+    ) {
+      for (const node of voicedNodes(h, part)) if (node !== null) nodes.push(node);
     } else {
       nodes.push(
         h.span
@@ -255,11 +269,11 @@ export const BandedGroups =                    (
               .attr("aria-expanded", isOpen ? "true" : "false")
               .on("click", () => onToggle?.(group.key))
               .children(
-                h.span.class("lf-row-main").children(group.title),
+                h.span.class("lf-row-main").children(drawInline(h, group.title)),
                 h.span.class("lf-row-end").children(String(count)),
               )
           : [
-              h.span.class("lf-row-main").children(group.title),
+              h.span.class("lf-row-main").children(drawInline(h, group.title)),
               h.span.class("lf-row-end").children(String(count)),
             ],
       );
@@ -270,7 +284,7 @@ export const BandedGroups =                    (
             .key(group.key)
             .class("lf-rows-group")
             .attr("role", "group")
-            .attr("aria-label", group.title)
+            .attr("aria-label", inlineText(group.title))
             .children(band, rows),
         ]
       : [band, ...rows];

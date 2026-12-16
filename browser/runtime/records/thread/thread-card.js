@@ -120,6 +120,8 @@ import {               } from "../../base/state-atom.js";
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
+import { inlineOfSegments } from "../../readings/passages.js";
+import { inlineText, joinInline } from "../../lib/inline.js";
 
 
 
@@ -211,9 +213,14 @@ export function quoteReading(get          , thread              ) {
       : changed
         ? leafSays("Changed")
         : null;
+  const quoteInline =
+    !moved && words && placement?.kind === "passage"
+      ? inlineOfSegments(placement.segments, placement.place) || words
+      : words;
   return Object.freeze({
     place,
     words,
+    quoteInline,
     detached,
     status,
     // Whether the page leaves what the thread is about unmarked where the thread
@@ -228,10 +235,12 @@ export function quoteReading(get          , thread              ) {
     localReading: Boolean(words) && (placement?.kind !== "passage" || moved),
     trail:
       !detached && placement?.place
-        ? partTrail(get, placement.place)
-            .map((part) => addressableLabelWith(get, part))
-            .filter(Boolean)
-            .join(" › ") || get(authoredTitleAtom)
+        ? joinInline(
+            partTrail(get, placement.place).map((part) =>
+              addressableLabelWith(get, part),
+            ),
+            " › ",
+          ) || get(authoredTitleAtom)
         : "",
   });
 }
@@ -414,7 +423,7 @@ export function threadReading(thread              , agent        )              
     );
   return Object.freeze({
     key: threadKey(thread),
-    name: threadName(thread),
+    name: inlineText(threadName(thread)),
     id: thread.id,
     attempt: thread.root.attempt ?? null,
     resolved,

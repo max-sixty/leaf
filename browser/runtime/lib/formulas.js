@@ -1,0 +1,166 @@
+/* Compiled from formulas.ts by build/typescript.mjs; edit that file. */ /* Stateless LaTeX formula typesetting via Temml (`/vendor/temml.esm.js`): lazy loading,
+   shared font-face and wrapping styles, shadow-hosted MathML rendering (`formulaElement`),
+   and idempotent per-element typesetting (`typesetFormula`) shared by the page pass
+   (`readings/formulas.js`), live editor previews (`field-editor-preview.js`), and echoed
+   inline markup (`lib/inline.js`).
+
+   The LaTeX source stays in light DOM while Temml's `<math>` stands in an open shadow
+   root with no `<slot>`, so quotes, search, and copy-paste still read the source. Temml's
+   sheet stands in each formula's shadow root while its `@font-face` rules go into the
+   document (Chromium reads font faces only from the document). Temml loads lazily on the
+   first formula, so pages with no math pay zero bytes. */
+import { inBaseLayer } from "./base-layer.js";
+import { keeps } from "./keeps.js";
+
+
+/** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
+export const FORMULA_CLASS = "language-math";
+// Runtime attribute painted onto a typeset formula's `<code>` (`inline` or `display`;
+// registered in `base/page-paint.ts`, which stays import-free for Node build checks).
+const FORMULA_PAINT = "data-lf-formula";
+
+/** Whether `className` carries the `language-math` token. */
+export const hasFormulaClass = (className                           )          =>
+  Boolean(className && className.split(/\s+/).includes(FORMULA_CLASS));
+
+/** Whether `element` is a canonical LaTeX formula (`<code class="language-math">`). */
+export const isFormula = (element         )          =>
+  element.localName === "code" && hasFormulaClass(element.getAttribute("class"));
+
+// A typeset formula's `<code>`, and a display formula's `<pre>`, only wrap its source, so
+// they draw nothing of their own: a formula takes the size and ink of the words around
+// it rather than code's face, and a display formula stands in no code block's frame,
+// keeping the block's room and scrolling in it where it is too wide for the column. A
+// formula can't wrap, so the block is contained: it asks what holds it for no width,
+// and a wide formula scrolls rather than widening a flex item or a grid track.
+const WRAPPING = `
+code[${FORMULA_PAINT}] {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+pre:has(> code[${FORMULA_PAINT}="display"]) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border-color: transparent;
+  white-space: normal;
+  overflow-x: auto;
+  contain: inline-size;
+}
+code[${FORMULA_PAINT}="display"],
+code[${FORMULA_PAINT}="display"] > * {
+  display: block;
+}`;
+
+let loadedTemml
+
+
+         = null;
+let temmlReady                              ;
+let loadFailure                                               = null;
+
+/** Whether Temml has loaded and `formulaElement` / `typesetFormula` can run synchronously. */
+export const formulasReady = () => loadedTemml !== null;
+
+/** Load Temml once if not already loaded. Never rejects (resolves `false` on failure);
+ *  if `onLoadError` is supplied, reports the load failure at most once. */
+export const loadFormulas = (
+  onLoadError                         ,
+)                   => {
+  const ready = (temmlReady ??= import("/vendor/temml.esm.js")
+    .then(({ default: renderer, styles }) => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(styles);
+      const faces = [...sheet.cssRules]
+        .filter((rule) => rule instanceof window.CSSFontFaceRule)
+        .map((rule) => rule.cssText);
+      const page = new CSSStyleSheet();
+      page.replaceSync(inBaseLayer([...faces, WRAPPING].join("\n")));
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, page];
+      loadedTemml = { renderer, sheet };
+      return true;
+    })
+    .catch((err) => {
+      loadFailure = { error: err, reported: false };
+      return false;
+    }));
+  if (!onLoadError) return ready;
+  return ready.then((ok) => {
+    if (!ok && loadFailure && !loadFailure.reported) {
+      loadFailure.reported = true;
+      onLoadError(loadFailure.error);
+    }
+    return ok;
+  });
+};
+
+/** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
+ *  Returns `null` before Temml has loaded or when Temml refuses the source. */
+export function formulaElement(
+  latex        ,
+  display         ,
+  onError                         ,
+)                         {
+  if (!loadedTemml) return null;
+  const { renderer, sheet } = loadedTemml;
+  // Temml renders into an element, which a shadow root isn't.
+  const into = document.createElement("span");
+  try {
+    renderer.render(latex, into, {
+      displayMode: display,
+      wrap: "tex",
+      throwOnError: true,
+    });
+  } catch (err) {
+    onError?.(err);
+    return null;
+  }
+  const host = document.createElement("span");
+  const stage = host.attachShadow({ mode: "open" });
+  stage.adoptedStyleSheets = [sheet];
+  stage.append(...into.childNodes);
+  return host;
+}
+
+// The source each host was typeset from. A formula is current while its host is all
+// it holds, holds that source still, and was set in the mode its place asks for: a live
+// revision that rewrites the source replaces the host or its words, one that adds words
+// beside a display formula makes it inline, and the pass typesets it again.
+const typeset = new WeakMap              ();
+
+/** Whether `code` already holds a current typeset host for its LaTeX and `display` mode. */
+export const isFormulaCurrent = (code         , display         )          =>
+  code.childNodes.length === 1 &&
+  typeset.get(code.firstChild        ) === code.textContent &&
+  code.getAttribute(FORMULA_PAINT) === (display ? "display" : "inline");
+
+// A formula's words, out of the host an earlier pass typeset them into.
+const formulaWords = (code         ) =>
+  [...code.childNodes].flatMap((node) =>
+    typeset.has(node) ? [...node.childNodes] : [node],
+  );
+
+/** Typeset `code`'s LaTeX in place into a shadow-hosted MathML span, keeping the raw
+ *  source in light DOM and painting `data-lf-formula`. Restores raw source on refusal. */
+export function typesetFormula(
+  code         ,
+  display         ,
+  onError                         ,
+)       {
+  if (isFormulaCurrent(code, display)) return;
+  const host = formulaElement(code.textContent ?? "", display, onError);
+  if (!host) {
+    if (code.hasAttribute(FORMULA_PAINT)) {
+      code.replaceChildren(...formulaWords(code));
+      keeps(code, FORMULA_PAINT, null);
+    }
+    return;
+  }
+  host.append(...formulaWords(code));
+  code.replaceChildren(host);
+  typeset.set(host, host.textContent ?? "");
+  keeps(code, FORMULA_PAINT, display ? "display" : "inline");
+}

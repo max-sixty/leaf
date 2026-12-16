@@ -9,6 +9,7 @@
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
 
 import { selectableAttributes } from "/runtime/lib/controls.js";
+import { drawInline, joinInline,             } from "/runtime/lib/inline.js";
 
 export const SettledRow =      (
   h             ,
@@ -37,6 +38,10 @@ export const SettledRow =      (
       h.span
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
-        .children(names.length ? `Settled: ${names.join(", ")}` : "Settled"),
+        .children(
+          names.length
+            ? drawInline(h, joinInline(["Settled: ", joinInline(names, ", ")], ""))
+            : "Settled",
+        ),
       changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,
     );

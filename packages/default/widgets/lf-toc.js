@@ -62,6 +62,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { drawInline,             } from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import {
   createSearchCountsFamily,
@@ -238,8 +239,11 @@ export function readSourceOutline(
   if (!scope) return { scope: null, sections: [] };
 
   let titleEntry                                                           = null;
-  const headings                                                                     =
-    [];
+  const headings
+
+
+
+      = [];
 
   const stack                  = [scope];
   // A Markdown body (`.lf-markdown-body`) is its widget's data, drawn from words the
@@ -276,8 +280,8 @@ export function readSourceOutline(
   if (!headings.length) return { scope, sections: [] };
 
   const title = titleEntry                                                            ;
-  const startLabel =
-    (title && named(get, title.heading)) ||
+  const startLabel         =
+    (title ? named(get, title.heading) : "") ||
     (isViewMember ? nameOf(get, scope) : "") ||
     "Top";
   const startDest = title ? sourceDestinationFor(scope, title.path) : scope;
@@ -1257,7 +1261,7 @@ export const Toc = Html.component({
               preventDefault: "always",
             })
           : base
-        ).children(row.label),
+        ).children(drawInline(h, row.label)),
         // What its marks stand for. The row's words already name the place it opens.
         {
           key: `row:${row.key}`,

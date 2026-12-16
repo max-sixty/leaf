@@ -47,6 +47,14 @@ import { runtimeAtoms } from "../../state/context.js";
 import { threadCollectionAtom, threadStateAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
+import {
+  drawInline,
+  InlineSchema,
+  joinInline,
+  normalizeInline,
+  sameInline,
+
+} from "../../lib/inline.js";
 import { repliesTo } from "./replies.js";
 import { engagedAtom } from "../editor-sessions.js";
 import { seatedThreadsAtom } from "./outlets.js";
@@ -74,7 +82,7 @@ export const surfaceContext = (get          )                 => ({
 const SeatedThread = Schema.Struct({
   key: Schema.String,
   id: Schema.String,
-  name: Schema.String,
+  name: InlineSchema,
   resolved: Schema.Boolean,
 });
 
@@ -118,7 +126,7 @@ const sameSeat = (a             , b             ) =>
     return (
       thread.key === other.key &&
       thread.id === other.id &&
-      thread.name === other.name &&
+      sameInline(thread.name, other.name) &&
       thread.resolved === other.resolved
     );
   }) &&
@@ -337,7 +345,17 @@ export const SeatThreads = Html.component({
     const open = props.threads.filter((thread) => !settled.includes(thread));
     // A name that is a sentence keeps its words but not its full stop, which a list
     // of names would read as two marks in a row.
-    const names = settled.map(({ name }) => name.replace(/\.$/, "")).join(", ");
+    const trimEndPeriod = (value        )         => {
+      if (typeof value === "string") return value.replace(/\.$/, "");
+      const last = value.at(-1);
+      return typeof last === "string"
+        ? normalizeInline([...value.slice(0, -1), last.replace(/\.$/, "")])
+        : value;
+    };
+    const names = joinInline(
+      settled.map(({ name }) => trimEndPeriod(name)),
+      ", ",
+    );
     return h.div
       .attr("id", props.outlet)
       .attr("class", props.class)
@@ -362,7 +380,7 @@ export const SeatThreads = Html.component({
                   .children(
                     "Resolved · ",
                     settled.length > 1 ? `${settled.length} · ` : "",
-                    names,
+                    drawInline(h, names),
                   ),
                 settled.map(({ key }) => h.children.cards(key)),
               )

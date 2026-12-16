@@ -20,9 +20,10 @@ import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
 import {
+  fragmentWords,
   renderAuthoredMarkdown,
   renderMarkdown,
-  renderedWords,
+  replaceImagesWithAlt,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import {
@@ -32,6 +33,14 @@ import {
   messageKey,
   turns,
 } from "../../state/thread/model.js";
+import {
+  drawInline,
+  excerptInline,
+  inlineFromNodes,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "../../lib/inline.js";
 import { counted, excerptWords, labelWords } from "../../lib/words.js";
 import {
   isCanonicalMediaUrl,
@@ -72,7 +81,16 @@ import {
 } from "../../state/widget-output.js";
 import { ago } from "../../state/presence.js";
 import { clockTime } from "../../lib/clock-time.js";
-import { elementById, followDrawn, followId, says } from "../../readings/passages.js";
+import {
+  elementById,
+  followDrawn,
+  followId,
+  formulaAncestor,
+  inlineOfSegments,
+  says,
+  saysInline,
+  textNodesUnder,
+} from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
   kindWordWith,
@@ -141,9 +159,111 @@ type ProseReading = {
   codeBlocks: readonly string[];
   mediaHtml: string;
   plainText: string;
+  inline: Inline;
+  openingInline: Inline;
   // The places on the page its links name, as its words render them (message-links.js,
   // `collectingLinks`).
   links: readonly string[];
+};
+
+// The enclosing line-level container of a passage segment's non-phrasing `words` holder:
+// table cells share their `<tr>` row, nested custom elements share their outer custom
+// widget so sibling choices stay on one line, and every native non-phrasing element
+// (`<p>`, `<div>`, `<li>`, `<pre>`, headings, `<section>`, etc.) forms its own line.
+function lineUnitOf(words: Element | null, root: Element): Element | null {
+  if (!words || words === root) return null;
+  const tag = words.localName;
+  if (tag === "td" || tag === "th") {
+    let row = words.parentElement;
+    while (row && row !== root && row.localName !== "tr") row = row.parentElement;
+    return row && row !== root ? row : words;
+  }
+  if (tag.includes("-")) {
+    let outer = words;
+    while (
+      outer.parentElement &&
+      outer.parentElement !== root &&
+      outer.parentElement.localName.includes("-")
+    )
+      outer = outer.parentElement;
+    return outer;
+  }
+  return words;
+}
+
+const insidePre = (node: Node, root: Element): boolean => {
+  for (let at = node.parentElement; at && at !== root; at = at.parentElement)
+    if (at.localName === "pre") return true;
+  return false;
+};
+
+// First-line `Inline` reader built over `textNodesUnder(..., "says")` and
+// `inlineOfSegments`, shared by rendered Markdown messages and authored HTML `sourceBox`
+// messages so both agree on block boundaries, `<br>` breaks, `<textarea>` exclusions,
+// table cells, widget choices, and atomic `<code class="language-math">` formulas.
+// `softNewlines` breaks on `\n` inside Markdown paragraphs (excluding inter-cell `\n`
+// between table cells); authored HTML breaks on `\n` only inside `<pre>`.
+function openingInlineFrom(root: Element, softNewlines: boolean): Inline {
+  const segments = textNodesUnder(root, "says");
+  const first: (typeof segments)[number][] = [];
+  let started = false;
+  let unit: Element | null = null;
+  for (const seg of segments) {
+    const segUnit = lineUnitOf(seg.words, root);
+    const raw = seg.node.data.slice(seg.start, seg.end);
+    if (!started && !raw.trim()) continue;
+    if (started && (seg.breakBefore || segUnit !== unit)) break;
+    const inFormula = formulaAncestor(seg.node, root) !== null;
+    const inRowWhitespace = !raw.trim() && seg.words?.localName === "tr";
+    const splitNewline =
+      !inFormula && !inRowWhitespace && (softNewlines || insidePre(seg.node, root));
+    if (!splitNewline || !raw.includes("\n")) {
+      if (!started) {
+        started = true;
+        unit = segUnit;
+      }
+      first.push(seg);
+      continue;
+    }
+    const parts = raw.split("\n");
+    let offset = seg.start;
+    let ended = false;
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i]!;
+      const hasMore = i < parts.length - 1;
+      if (part.trim()) {
+        if (!started) {
+          started = true;
+          unit = segUnit;
+        }
+        first.push({ ...seg, start: offset, end: offset + part.length });
+        if (hasMore) {
+          ended = true;
+          break;
+        }
+      } else if (started) {
+        if (part) first.push({ ...seg, start: offset, end: offset + part.length });
+        if (hasMore) {
+          ended = true;
+          break;
+        }
+      }
+      offset += part.length + 1;
+    }
+    if (ended) break;
+  }
+  return inlineOfSegments(first, root);
+}
+
+// Parse HTML into an inert `<template>` document's `<div>` so reading thread previews
+// never triggers speculative image or media fetches while still supplying an Element root
+// for `textNodesUnder`.
+const inertBox = (html: string): HTMLDivElement => {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = html;
+  const box = parsed.content.ownerDocument.createElement("div");
+  box.append(parsed.content);
+  return box;
 };
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
@@ -170,6 +290,18 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       return codeAttributes(anchor);
     });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
+    const body = inertBox(html);
+    replaceImagesWithAlt(body);
+    const bodyInline = inlineFromNodes(body);
+    const openingBody = openingInlineFrom(body, true) || bodyInline;
+    let mediaInline: Inline = "";
+    let mediaText = "";
+    if (mediaHtml) {
+      const media = inertBox(mediaHtml);
+      replaceImagesWithAlt(media);
+      mediaInline = inlineFromNodes(media);
+      mediaText = fragmentWords(media, false);
+    }
     reading = Object.freeze({
       id: message.id,
       edited,
@@ -178,8 +310,10 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       codeBlocks,
       mediaHtml,
       links,
-      // An image counts as the thread names it, its alt text (`renderedWords`).
-      plainText: renderedWords(html + mediaHtml, true),
+      // An image counts as the thread names it, its alt text (`replaceImagesWithAlt`).
+      plainText: fragmentWords(body, false) + mediaText,
+      inline: joinInline([bodyInline, mediaInline], " "),
+      openingInline: openingBody || mediaInline,
     });
     renderedProse.set(key, reading);
   }
@@ -205,25 +339,48 @@ export function messageText(message: {
   return message.suggestion ? (message.text ?? "") : proseReading(message).plainText;
 }
 
-// A whole message in words, on one line, as a thread holds it: what it renders, its
-// widgets' words and its images' alt text included (`messageText`), else Drawing for
-// one drawn without words, or Deleted message.
-export const messageWords = (
+const preparedAuthored = (
+  message: Pick<Parameters<typeof messageText>[0], "id" | "attempt" | "text">,
+): PreparedAuthoredMessage | null => {
+  const key = message.attempt ?? message.id;
+  return (
+    (key !== undefined && authoredMessages.get(key)?.get(message.text ?? "")) ||
+    (key !== undefined && adoptedMessages.get(key)) ||
+    null
+  );
+};
+
+// A whole message on one line, as a thread holds it: what it renders, keeping safe
+// inline markup from Markdown or authored HTML (its widgets' words and images' alt text
+// included), else Drawing for one drawn without words, or Deleted message.
+export function messageWords(
   message: Parameters<typeof messageText>[0] & {
     readonly drawing?: unknown;
     readonly withdrawn?: unknown;
   },
-) =>
-  labelWords(messageText(message)) ||
-  (message.drawing ? "Drawing" : deleted(message) ? "Deleted message" : "");
+): Inline {
+  let inline: Inline;
+  if (message.body?.kind === "authored") {
+    inline = preparedAuthored(message)?.inline ?? labelWords(message.body.text);
+  } else if (message.emoji) {
+    inline = message.emoji;
+  } else if (message.suggestion) {
+    inline = labelWords(message.text ?? "");
+  } else {
+    inline = proseReading(message).inline;
+  }
+  return (
+    inline || (message.drawing ? "Drawing" : deleted(message) ? "Deleted message" : "")
+  );
+}
 
-// A thread's name in words, as search, accessible names and prose read it: its title,
-// else its opening message's words (`messageWords`). A surface clips it to its own
-// room, and one that draws the name draws `threadHeadingNodes`.
+// A thread's name, as every surface reads it: its title, else its opening message's words
+// (`messageWords`). A surface clips it to its own room, draws it with `drawInline` or
+// `threadHeadingNodes`, and reads `inlineText` for search, accessible names, and logs.
 export const threadName = (thread: {
   readonly title: string | null;
   readonly root: Parameters<typeof messageWords>[0];
-}) => thread.title ?? messageWords(thread.root);
+}): Inline => thread.title ?? messageWords(thread.root);
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
@@ -274,9 +431,9 @@ export const threadHeadingNodes = <Msg>(
   pending
     ? [
         h.span.class("lf-thread-name-pending").children("Generating thread name…"),
-        h.span.class("lf-quiet").children(` ${name}`),
+        h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
-    : [name];
+    : [drawInline(h, name)];
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.
@@ -296,12 +453,23 @@ export const viewHeadingNodes = <Msg>(
     : [h.span.class("lf-thread-name-untitled").children(voicedNodes(h, UNTITLED))];
 
 // A message's opening line, as a preview reads it: its first line of words, else
-// Drawing for one drawn without words.
-const openingLine = (
-  message: Parameters<typeof messageText>[0] & { readonly drawing?: unknown },
-) =>
-  messageText(message).split("\n").map(labelWords).find(Boolean) ??
-  (message.drawing ? "Drawing" : "");
+// Drawing for one drawn without words, preserving inline markup for Markdown prose.
+export const openingLine = (message: Parameters<typeof messageWords>[0]): Inline => {
+  if (message.body?.kind === "authored") {
+    return (
+      preparedAuthored(message)?.openingInline ||
+      (message.body.text ?? "").split("\n").map(labelWords).find(Boolean) ||
+      (message.drawing ? "Drawing" : "")
+    );
+  }
+  if (message.emoji) return message.emoji;
+  if (message.suggestion)
+    return (
+      (message.text ?? "").split("\n").map(labelWords).find(Boolean) ??
+      (message.drawing ? "Drawing" : "")
+    );
+  return proseReading(message).openingInline || (message.drawing ? "Drawing" : "");
+};
 
 // Who a message's head names: the agent by its name, the user as Me.
 const authorName = (message: {
@@ -352,8 +520,10 @@ function threadStands(
 // The threads a preview lists before it counts the rest, which the card a press opens
 // steps through.
 const LISTED = 6;
-type ThreadLine = { turn: string | null; lead: string; words: Words };
-type ThreadsSaid = { name: string; lines: readonly (string | ThreadLine)[] };
+type ThreadLine = { turn: string | null; lead: Inline; words: Words };
+type ThreadsSaid = { name: Inline; lines: readonly (Inline | ThreadLine)[] };
+const isThreadLine = (line: Inline | ThreadLine): line is ThreadLine =>
+  typeof line === "object" && !Array.isArray(line);
 // What pointing at threads says, from the reading every surface paints a thread from, as
 // a name and lines. One thread is named as every surface names it (`threadName`), and
 // its lines say who wrote its last message and when, that message's opening line, and
@@ -371,7 +541,11 @@ function threadsSaid(
   if (!only) return null;
   const drafts = get(putAwayDraftsAtom);
   const drafted = drafts.length ? draftedThreads(drafts, state) : null;
-  const stands = (thread: ThreadRecord, lead = "", said: Words | null = null) => ({
+  const stands = (
+    thread: ThreadRecord,
+    lead: Inline = "",
+    said: Words | null = null,
+  ) => ({
     lead,
     ...threadStands(get, thread, said, Boolean(drafted?.has(thread.id))),
   });
@@ -382,7 +556,10 @@ function threadsSaid(
         ...threads
           .slice(0, LISTED)
           .map((thread) =>
-            stands(thread, `${excerptWords(threadName(thread), LISTED_NAME)} · `),
+            stands(
+              thread,
+              joinInline([excerptInline(threadName(thread), LISTED_NAME), " · "], ""),
+            ),
           ),
         ...(threads.length > LISTED
           ? [
@@ -405,7 +582,7 @@ function threadsSaid(
     ? RESOLVED
     : row && threadAttention(only, get(agentAtom))?.word;
   return {
-    name: excerptWords(threadName(only), PREVIEWED_LINE),
+    name: excerptInline(threadName(only), PREVIEWED_LINE),
     lines: [
       `${authorName(last)} · ${ago(get, last.ts)}`,
       ...(opening
@@ -413,7 +590,7 @@ function threadsSaid(
         : [
             deleted(last)
               ? { turn: null, lead: "", words: DELETED }
-              : excerptWords(openingLine(last), PREVIEWED_LINE),
+              : excerptInline(openingLine(last), PREVIEWED_LINE),
           ]),
       stands(only, "", shown || null),
       // A resolved thread's row ends in that word and how long ago.
@@ -458,13 +635,13 @@ export const ThreadsSay = Html.component({
       h,
       said
         ? tooltipFace(h, {
-            name: said.name,
+            name: drawInline(h, said.name),
             detail: said.lines.map((line) =>
-              typeof line === "string"
-                ? line
-                : h.span
+              isThreadLine(line)
+                ? h.span
                     .attr("data-lf-turn", line.turn ?? undefined)
-                    .children(line.lead, voicedNodes(h, line.words)),
+                    .children(drawInline(h, line.lead), voicedNodes(h, line.words))
+                : drawInline(h, line),
             ),
           })
         : [],
@@ -475,7 +652,7 @@ export const ThreadsSay = Html.component({
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
 // what its message would say, Drawing for ink alone, read through `get`, so the words
 // follow each edit, which the list itself doesn't move for.
-export const draftWords = (draft: ListedDraft, get: AtomRead) => {
+export const draftWords = (draft: ListedDraft, get: AtomRead): Inline => {
   const reading = get(draftAtom(draft.context));
   return messageWords({
     attempt: `draft:${draft.context}`,
@@ -502,6 +679,8 @@ type PreparedAuthoredMessage = {
   authored: ReturnType<typeof stageAuthoredStates>;
   descriptors: ReturnType<typeof stageWidgetDescriptors>;
   sourceBox: HTMLDivElement;
+  inline: Inline;
+  openingInline: Inline;
   sourceNodes: readonly SourceNode[];
   // The places on the page its links name, raw HTML's among them (message-links.js).
   links: readonly string[];
@@ -594,6 +773,8 @@ export function prepareAuthoredMessage(
     });
     const authored = stageAuthoredStates(sourceBox);
     const text = says(sourceBox);
+    const inline = saysInline(sourceBox);
+    const openingInline = openingInlineFrom(sourceBox, false) || inline;
     const scope: MessageOutputScope = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,
@@ -609,6 +790,8 @@ export function prepareAuthoredMessage(
       authored,
       descriptors,
       sourceBox,
+      inline,
+      openingInline,
       sourceNodes,
       links: [...sourceBox.querySelectorAll("a[href]")].flatMap((link) => {
         const href = link.getAttribute("href");
@@ -790,7 +973,7 @@ function coordinatePlace(
   anchor: Anchor | null | undefined,
   about: string | null | undefined,
   gone: string | undefined,
-) {
+): Inline {
   if (about === "design") {
     // A design subject is named by the element the page draws by its id, and by what
     // it draws there, as a `<pre>` whose contents become `<code>` is a code block.
@@ -815,11 +998,11 @@ function coordinatePlace(
     const named = source ?? addressable;
     return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
-  if (source) return `§ ${sectionLabelWith(get, source)}`;
+  if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,
   // or by `absent` until it does.
   const drawn = drawnAt(get, anchor.section);
-  return `§ ${drawn ? sectionLabelWith(get, drawn) : absent}`;
+  return drawn ? joinInline(["§ ", sectionLabelWith(get, drawn)], "") : `§ ${absent}`;
 }
 // The element the page draws or a message holds by `id`, read through `get`, which
 // follows an element bearing the id coming or going (passages.js, `followId`).
@@ -877,14 +1060,15 @@ export const anchorPlaceWith = (
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
   gone?: string,
-) =>
-  [
-    about === "design" && "design",
-    anchor?.part,
-    coordinatePlace(get, anchor, about, gone),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+): Inline =>
+  joinInline(
+    [
+      about === "design" ? "design" : null,
+      anchor?.part,
+      coordinatePlace(get, anchor, about, gone),
+    ],
+    " · ",
+  );
 
 // An anchor in running text, such as an accessible name or a feed's line: its place,
 // then the words it quotes, which only the marks set off from the words around them. A
@@ -895,11 +1079,12 @@ export const anchorLabelWith = (
   get: AtomRead,
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
-) =>
-  [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${anchor.quote}”`]
-    .filter(Boolean)
-    .join(" · ");
+): Inline =>
+  joinInline(
+    [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${anchor.quote}”`],
+    " · ",
+  );
 export const anchorLabel = (
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
-) => anchorLabelWith(readAtom, anchor, about);
+): Inline => anchorLabelWith(readAtom, anchor, about);

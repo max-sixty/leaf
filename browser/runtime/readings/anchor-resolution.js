@@ -89,6 +89,7 @@ import {
   LABEL_WORDS,
   ownName,
 } from "./addressable-names.js";
+import { inlineText } from "../lib/inline.js";
 
 
 
@@ -530,8 +531,10 @@ export function annotationAt(
 export const lightSeat = (seat                ) =>
   (seat && shadowHost(seat.getRootNode())) ?? seat;
 
-const aimLabel = (addressable         , says         = addressableLabel(addressable)) =>
-  [kindWord(addressable), says].filter(Boolean).join(": ");
+const aimLabel = (
+  addressable         ,
+  says         = inlineText(addressableLabel(addressable)),
+) => [kindWord(addressable), says].filter(Boolean).join(": ");
 
 const addressableAimTarget = (addressable         )            => ({
   anchor: { section: addressable.id },

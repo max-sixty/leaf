@@ -98,12 +98,13 @@ import {
 } from "./copy-mark.js";
 import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
+import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
   markdownSourceOffset,
-  markdownWords,
+  renderMarkdown,
 } from "/runtime/lib/markdown.js";
 
 type Editor = HTMLElementTagNameMap["leaf-text"];
@@ -263,7 +264,7 @@ export const DraftName = UiAtom.family(
       const source = key.id
         ? (sourceById(get, key.id, key.scope || undefined) as SourceElement | undefined)
         : undefined;
-      const label = source ? nameOf(get, source) : "";
+      const label = source ? inlineText(nameOf(get, source)) : "";
       return label ? `“${label}”` : `the ${addressableWord(source) || "draft"}`;
     }),
   ),
@@ -838,7 +839,7 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
 function answerWords(value: unknown) {
   if (typeof value !== "string")
     throw new Error("A draft answer must be Markdown text");
-  return markdownWords(value, false).trim() || "Empty";
+  return inlineFromHtml(renderMarkdown(value, {}, false)) || "Empty";
 }
 
 type DraftStep = Component.Step<typeof DraftModel.Type, DraftMsg, never>;

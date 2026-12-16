@@ -7,6 +7,7 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -100,8 +101,8 @@ export function createThreadsController({
     return words
       ? list.filter((thread) =>
           [
-            threadName(thread),
-            anchorLabelWith(get, threadPassage(thread), thread.root.about),
+            inlineText(threadName(thread)),
+            inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
             ...thread.msgs.map(messageText),
             ...thread.summaries.map(messageText),
           ]
@@ -217,7 +218,11 @@ export function createThreadsController({
     followFiling(get);
     return byRenderedOrder(
       words
-        ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
+        ? rows.filter((row) =>
+            `${inlineText(row.about)} ${inlineText(row.said)}`
+              .toLowerCase()
+              .includes(words),
+          )
         : rows,
       (row) =>
         row.thread ? resolveThreadPlace(get, row.thread) : draftPlace(get, row),

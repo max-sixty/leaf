@@ -13,6 +13,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
+import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
@@ -31,8 +32,8 @@ import {
 const DraftRowProps = Schema.Struct({
   key: Schema.String,
   context: Schema.String,
-  said: Schema.String,
-  about: Schema.String,
+  said: InlineSchema,
+  about: InlineSchema,
   gone: Schema.Boolean,
   kind: Schema.String,
 });
@@ -40,7 +41,7 @@ type DraftRowProps = typeof DraftRowProps.Type;
 
 const ThreadHeadingProps = Schema.Struct({
   pending: Schema.Boolean,
-  name: Schema.String,
+  name: InlineSchema,
   titled: Schema.Boolean,
 });
 
@@ -81,8 +82,8 @@ const DraftRowView = <Msg>(
   h: Html.H<Msg>,
   key: string,
   context: string,
-  said: string,
-  about: string,
+  said: Inline,
+  about: Inline,
   gone: boolean,
   kind: string,
   onEvent: (event: ThreadsListEvents) => Msg,
@@ -105,22 +106,31 @@ const DraftRowView = <Msg>(
         h.span
           .class("lf-fp-label lf-row-main")
           .children(
-            said,
+            drawInline(h, said),
             " ",
             h.span
               .class("lf-fp-note")
-              .children(gone ? voicedNodes(h, leafSays(about)) : [about]),
+              .children(
+                gone
+                  ? voicedNodes(h, leafSays(inlineText(about)))
+                  : [drawInline(h, about)],
+              ),
           ),
         h.span.class("lf-row-end").children(kind),
       ),
-    { key, side: "inline-end", name: about, detail: [said] },
+    {
+      key,
+      side: "inline-end",
+      name: drawInline(h, about),
+      detail: [drawInline(h, said)],
+    },
   );
 
 const ThreadRowView = <Msg>(
   h: Html.H<Msg>,
   key: string,
   pending: boolean,
-  name: string,
+  name: Inline,
   unread: boolean,
   resolved: boolean,
   userTurn: boolean,

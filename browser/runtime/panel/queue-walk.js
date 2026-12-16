@@ -136,6 +136,7 @@ import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
+
 import { preference } from "../state/storage.js";
 import {
   obligationPlaceNames,
@@ -403,7 +404,7 @@ export function createQueueWalk({
     get(chosenGrouping) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
-  const placeWith = (get          , item           ) => {
+  const placeWith = (get          , item           )         => {
     const { heading } = seatsWith(get)(item);
     return heading ? addressableLabelWith(get, heading) : "";
   };

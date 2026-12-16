@@ -14,6 +14,7 @@ import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 
 
+import { inlineText } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { paintProxyRing } from "../readings/target-paint.js";
@@ -661,7 +662,7 @@ export function createQueueController({
         ? messageReading(asking, { agent: get(agentAtom), workflows: [] }).body
             .plainText
         : record?.prompt.text;
-    const prompt = said && said.trim() !== title.trim() ? said : "";
+    const prompt = said && said.trim() !== inlineText(title).trim() ? said : "";
     const obligations = also.length ? get(obligationsAtom) : null;
     const carried = also.flatMap((id) => {
       const other = obligations?.byId.get(id);
@@ -678,7 +679,7 @@ export function createQueueController({
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading                   =
-      thread && title === threadName(thread)
+      thread && inlineText(title) === inlineText(threadName(thread))
         ? threadHeadingProp(thread)
         : { kind: "text", text: title };
     const answered = Boolean(record && record.state === "done");
@@ -720,7 +721,7 @@ export function createQueueController({
           chosen: Boolean(choice.chosen),
           commits: Boolean(choice.commits),
           recommended: Boolean(choice.recommended),
-          description: choice.description ?? null,
+          description: choice.description || null,
         })),
       };
     } else if (inWords && thread) {

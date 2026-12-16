@@ -38,12 +38,13 @@ import {
   drawSource,
 
 
-  sourceText,
+  sourceInline,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { aimedAt } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import { drawInline, inlineText,             } from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -64,20 +65,20 @@ const drawsHiddenTopLayer = firefox !== null && Number(firefox[1]) < 163;
 const isCardNode = (node            )                        =>
   typeof node !== "string" && Object.hasOwn(node.attrs, "popover");
 
-const collapseWords = (text        ) => text.replace(/\s+/g, " ").trim();
-
 function parseGloss(children                                   ) {
   const list = children ?? [];
   const card = list.find(isCardNode) ?? null;
-  if (!card) return { card: null, phrase: "", words: null                  };
-  const phrase = collapseWords(
-    list
-      .filter((node) => node !== card)
-      .map(sourceText)
-      .join(""),
-  );
-  const words = collapseWords(sourceText(card));
-  return { card, phrase, words };
+  if (!card)
+    return {
+      card: null,
+      phrase: ""          ,
+      words: null                 ,
+    };
+  return {
+    card,
+    phrase: sourceInline(list),
+    words: sourceInline(card),
+  };
 }
 
 // The author's popover card, drawn in the gloss's own `<lf-gloss>`.
@@ -248,14 +249,19 @@ export const Gloss = Html.component({
             h.button
               .attrs(pressAttributes("proxy", MARK))
               .attr("data-lf-focus-face", "control")
-              .attr("aria-label", `Explain “${phrase}”`)
+              .attr("aria-label", `Explain “${inlineText(phrase)}”`)
               .attr("aria-expanded", open ? "true" : "false")
               .attr("aria-controls", cardId)
               .attr("aria-describedby", cardId),
             // Nothing more to say while its card stands open.
             open
               ? { key: "mark" }
-              : { key: "mark", forParent: true, name: phrase, detail: [words] },
+              : {
+                  key: "mark",
+                  forParent: true,
+                  name: drawInline(h, phrase),
+                  detail: [drawInline(h, words)],
+                },
           ),
           rendered,
         ),

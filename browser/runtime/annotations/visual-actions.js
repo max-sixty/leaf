@@ -28,6 +28,7 @@ import {
 import { anchorKey, sameAnchor } from "../base/anchor-coordinate.js";
 import { sameFields } from "../base/snapshot.js";
 import { sectionLabelWith } from "../readings/addressable-names.js";
+import { inlineText } from "../lib/inline.js";
 import { relatedNote } from "../features/details-shelf.js";
 import {
   anchoringIsReady,
@@ -154,7 +155,7 @@ const pictureAt = Atom.family((picture         ) =>
     followLayout(get, picture);
     const id = get(pictureId(picture));
     if (id === null) return null;
-    const label = sectionLabelWith(get, elementByIdWith(get, id)) || id;
+    const label = inlineText(sectionLabelWith(get, elementByIdWith(get, id))) || id;
     return {
       whole: targetFor(id, null, label),
       parts: visualParts(picture)

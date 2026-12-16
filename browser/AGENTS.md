@@ -486,6 +486,8 @@ result:
   layout, grouping, or visual framing, check whether CSS (`grid`, `flex`, `subgrid`,
   `@container`) or an author-written container gives the same result without altering
   the tree.
+- **Words shown away from where the author wrote them keep their markup**: read them as
+  `Inline` and draw them with `drawInline` (`runtime/lib/inline.js`).
 
 ## The widget vocabulary stays open
 

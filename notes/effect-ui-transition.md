@@ -356,8 +356,9 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
   state (#9752), one reading of where the open thread is drawn (#9782).
-- **9 (Partial — inventory & marks):** `annotationInventory` (#9605), `CommentMarks`
-  (#9657).
+- **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
+  `CommentMarks` (#9657), notes, picture proxies and message links drawn by views
+  (#9671).
 - **10 (Partial — tab title):** document root tab title (#9666).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree

@@ -5,7 +5,6 @@
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
-   - `StopPips`: a walk's stops as pips, which lead the panel's fields while the walk stands.
    - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
@@ -25,7 +24,6 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
-import { type WalkStops, walkPositionLabel } from "../records/walk-position.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -183,84 +181,6 @@ export const statusNodes = <Msg>(
     }
   }
   return nodes;
-};
-
-// The most stops the strip draws as a pip each: past it a stop's share of the strip's
-// 180px (floating-panel.css, `.lf-stops`) falls under 4px, too narrow to tell one from
-// the next.
-const PIPS_AT_MOST = 45;
-// The track's fill: a band of colour per run of stops that share a mark, in the ink the
-// mark's pips take (floating-panel.css, `--lf-stop-ink-*`), each as wide as its stops'
-// share of the track, in the walk's order from the line's start (floating-panel.css
-// turns it for a right-to-left page).
-const trackFill = (stops: WalkStops["stops"]) => {
-  const bands: string[] = [];
-  let from = 0;
-  stops.forEach((stop, index) => {
-    if (stops[index + 1]?.mark === stop.mark) return;
-    const pct = (at: number) => `${((at / stops.length) * 100).toFixed(3)}%`;
-    bands.push(`var(--lf-stop-ink-${stop.mark}) ${pct(from)} ${pct(index + 1)}`);
-    from = index + 1;
-  });
-  return `linear-gradient(to right, ${bands.join(", ")})`;
-};
-
-/** A walk's stops as pips (records/walk-position.js, `WalkStops`), each marked for the
- *  theme to colour (floating-panel.css), the one the user is at among them, with news's
- *  one dot on a stop holding unread news. The pips stand in for the walk's position in
- *  words, so a reader who can't see them hears those words as the strip's name. A walk
- *  of more stops than the strip can draw a pip each for (`PIPS_AT_MOST`) draws a track
- *  instead, coloured by its stops' marks, with the stop the user is at on it and the
- *  place in figures after it, "37 of 240", since a step moves that stop by less than a
- *  pixel. It keeps in view where the stops of each standing lie across the whole walk,
- *  which a window of the pips around the user's place would hide past its ends, and
- *  shows a long walk the way a short one shows, where words past some count would show
- *  a walk two ways. */
-export const StopPips = <Msg>(h: Html.H<Msg>, { stops, at, label }: WalkStops) => {
-  const strip = h.span
-    .key("pips")
-    .class("lf-stops")
-    .attr("role", "img")
-    .attr("aria-label", label);
-  if (stops.length > PIPS_AT_MOST) {
-    const here = stops[at];
-    return strip.attr("data-lf-track", "").children([
-      h.span
-        .class("lf-stops-track")
-        .attr("style", `--lf-track-fill: ${trackFill(stops)}`)
-        .children(
-          here
-            ? h.span
-                .class("lf-stop")
-                .attr("data-lf-stop", here.mark)
-                .attr("data-lf-current", "")
-                .attr(
-                  "style",
-                  `--lf-stop-at: ${((at + 0.5) / stops.length).toFixed(4)}`,
-                )
-            : null,
-        ),
-      h.span
-        .class("lf-stops-place")
-        .children(walkPositionLabel(null, at + 1, stops.length)),
-    ]);
-  }
-  return strip.attr("style", `--lf-stops: ${stops.length}`).children(
-    stops.map((stop, index) =>
-      h.span
-        .class("lf-stop")
-        .attr("data-lf-stop", stop.mark)
-        .attr("data-lf-current", index === at ? "" : undefined)
-        .attr("data-lf-working", stop.working ? "" : undefined)
-        .children(
-          stop.unread
-            ? h.span
-                .class("lf-unread-dot")
-                .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
-            : null,
-        ),
-    ),
-  );
 };
 
 /** An age the panel shows, whose tooltip is the clock time behind it as every age's is

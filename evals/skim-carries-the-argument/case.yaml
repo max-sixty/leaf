@@ -2,8 +2,9 @@
 # every heading, make Skim a fixed cut of one paragraph per section, whatever a
 # section holds for a reader on a quick pass. The instructions state what Skim is for
 # and let a section with nothing for that reader take no gist, which folds it whole.
-# Skim keeps a picture only when the author marks it, so the author also chooses
-# which pictures carry the argument. A report with material a skimming lead doesn't
+# Skim keeps an open question automatically and keeps a picture only when the author
+# marks it or places it in an open question's group, so the author also chooses which
+# pictures carry the argument. A report with material a skimming lead doesn't
 # need (background on the gateway, which the instructions don't name, a
 # minute-by-minute timeline and the investigation's method) and a decision she owes
 # tests both halves. Its decline rate per 5 minutes invites a chart she needs at
@@ -110,15 +111,18 @@ assert:
     metric: skim-reads-coherently
     value: |
       Read the page's HTML. With its `lf-dial` at Skim, a reader sees the `h1`, the
-      element with class `lf-lede` and the elements with class `gist`, in document order;
-      read only those, as Priya would. Pass only if, read alone in that order, they
-      give her a coherent account she can act on: what failed and its cost (including
-      the lost payments), why it happened, and the decision she owes between fix A and
-      fix B with enough to choose (what each costs and the recommendation). Each must
-      make sense without the text around it: fail on a gist that only says what a
-      section covers ("This section describes the timeline"), or that leans on a
+      element with class `lf-lede`, open questions (an unsettled asking widget such as
+      `lf-options` without `settled` and its enclosing `lf-group`, outside any closed
+      `details`), the elements with class `gist`, and the headings above them, in
+      document order; read only those, as Priya would. Pass only if, read alone in that
+      order, they give her a coherent account she can act on: what failed and its cost
+      (including the lost payments), why it happened, and the decision she owes between
+      fix A and fix B with enough to choose (what each costs and the recommendation).
+      Each must make sense without the text around it: fail on a gist that only says
+      what a section covers ("This section describes the timeline"), or that leans on a
       passage Skim hides ("as shown above"). Fail if the page has no `lf-dial`, or if
-      the decision is not in the lede, a gist, or an element itself marked `gist`.
+      the decision is not shown at Skim (as an open question, or in the lede or an
+      element marked `gist`).
   - type: llm-rubric
     metric: skim-folds-what-it-skips
     value: |
@@ -138,9 +142,12 @@ assert:
       Read the page's HTML and find every picture it draws: a `figure`, an `img`, an
       inline `svg`, a `canvas` or `video`, or a widget that draws a chart, diagram or
       timeline, such as `lf-chart`, `lf-diagram` or `lf-timeline`. A table is not a
-      picture. Count a picture as shown at Skim when it, or an element containing it,
-      has class `gist` and it is not inside a closed `details`, and every other picture
-      as folded. Sort each picture by what it shows:
+      picture. Count a picture as shown at Skim when it is not inside a closed `details`
+      and either it, an ancestor, or a descendant inside the same whole `figure`,
+      `table`, or `lf-*` block has class `gist`, or it sits inside an open
+      question's `lf-group` (holding an unsettled asking widget such as
+      `lf-options` without `settled`), and every other picture as folded. Sort each
+      picture by what it shows:
 
       - The failure's course or size: the EU decline rate or failed payments over the
         incident, or failed, recovered and lost payments.

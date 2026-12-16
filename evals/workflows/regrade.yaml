@@ -89,12 +89,6 @@ pair:
     Use status complete only when exploration supports the comparison. Otherwise
     return insufficient_evidence and explain what remains unverified; do not turn
     missing observation into a tie or an omission.
-  aspects:
-    - evidence
-    - decisions
-    - layout
-    - comment
-    - applied
   output_schema:
     type: object
     properties:
@@ -147,16 +141,103 @@ pair:
     layout, comment response, and recorded decisions on A and B; otherwise operate any
     decision controls and judge A and B directly.
     Each live copy starts before your inspection actions.
+pair_single:
+  prompt: |-
+    You are judging two single-turn web pages built for the same user request. Explore
+    their supplied live versions at the provided window sizes before comparing them.
+
+    {brief}
+
+    Operate every primary control, switch views, scroll top to bottom, and if the user's
+    request asks for a decision or submission, try taking representative choices and
+    completing the page's offered route. Judge as the user who made the request would,
+    from the rendered pages and the behavior you actually operate.
+    {reachable} Ignore which tool or framework made a page, but judge the whole
+    rendered experience the user sees—including any fixed or sticky bars, overlays,
+    click-induced scroll jumps, typography, visual hierarchy, density, and how the page
+    feels to scroll and operate.
+
+    Compare A and B on:
+    - evidence: the request's substantive facts, calculations, and constraints are
+      present, accurate, and easy to verify on the spot
+    - hierarchy: at the declared window sizes, visual hierarchy, typography, density,
+      and layout make the reader's primary task immediately scannable without cramping,
+      clipping, or wasted space
+    - interaction: clicking controls, scrolling, switching views, and completing any
+      requested decision feel direct and predictable, without unexpected scroll jumps,
+      competing sticky regions, fixed chrome covering content, or awkward friction
+    - proportion: the page uses only the controls and machinery the task warrants,
+      avoiding unnecessary widgets, chrome clutter, or over-engineering where simpler
+      layout or prose reads better
+
+    Judge against the request. Where user intent has several plausible readings, state
+    the assumption behind a concern rather than treating it as an established
+    requirement. An aspect that does not apply to this task is a tie, rather than
+    missing evidence.
+
+    Name the better page on each, and overall with its margin; list each page's
+    defects; give your reason in two or three sentences.
+    Use status complete only when exploration supports the comparison. Otherwise
+    return insufficient_evidence and explain what remains unverified; do not turn
+    missing observation into a tie or an omission.
+  output_schema:
+    type: object
+    properties:
+      status:
+        type: string
+        enum:
+          - complete
+          - insufficient_evidence
+      evidence: &single_choice
+        type: string
+        enum:
+          - A
+          - B
+          - tie
+      hierarchy: *single_choice
+      interaction: *single_choice
+      proportion: *single_choice
+      overall: *single_choice
+      margin:
+        type: string
+        enum:
+          - slight
+          - clear
+          - strong
+      defects_A: &single_defects
+        type: array
+        items:
+          type: string
+      defects_B: *single_defects
+      reason:
+        type: string
+    required:
+      - status
+      - evidence
+      - hierarchy
+      - interaction
+      - proportion
+      - overall
+      - margin
+      - defects_A
+      - defects_B
+      - reason
+    additionalProperties: false
+  brief_intro:
+    Pages A and B were each built in one authoring turn for this request. Operate any
+    controls and judge A and B directly at the declared window sizes. Each live copy
+    starts before your inspection actions.
 discovery:
   default_focus: |-
-    Operate the page as a real user at the desktop viewport: click every primary control,
-    scroll top to bottom, and try making the task's decision. Report interaction-feel and
-    visual defects—unexpected scroll jumps on click, competing sticky/fixed headers or rails,
-    floating chrome covering content, cramped or mismatched typography/hierarchy, clipped
-    controls, and awkward workflow steps—and inspect DOM/CSS to name each defect's root cause.
+    Operate the page as a real user at the sample's recorded viewport(s): click every
+    primary control, scroll top to bottom, and try making the task's decision. Report
+    interaction-feel and visual defects—unexpected scroll jumps on click, competing
+    sticky/fixed headers or rails, floating chrome covering content, cramped or
+    mismatched typography/hierarchy, clipped controls, and awkward workflow steps—and
+    inspect DOM/CSS to name each defect's root cause.
   prompt: |-
     Explore this page for observations that would help improve the user's work with
-    an agent. Work at the sample's recorded desktop viewport is the priority. This is discovery, separate
+    an agent. Work at the sample's recorded viewport(s) is the priority. This is discovery, separate
     from the fixed pairwise benchmark; report what you learn, not a comparison score.
 
     The original authoring task and phase roles are frozen here:
@@ -165,7 +246,7 @@ discovery:
     Focus:
     {focus}
 
-    Start with the required desktop view. Choose the states, interactions and
+    Start with the required viewport(s). Choose the states, interactions and
     window sizes that reveal what the focus asks about.
 
     The page named page is the authored result. Operate decision controls on

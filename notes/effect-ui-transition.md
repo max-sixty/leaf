@@ -147,11 +147,12 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
 - **1b. Item 9 (Margin rail and contribution controls) & Item 8's tail:** A commented
   block's note, a picture's "Respond to…" proxies and a message's links to missing
   sections are views already (#9671; the headers of `annotations/comment-notes.ts`,
-  `annotations/visual-actions.ts` and `records/thread/message-links.ts`). Have
-  `CommentMarks` open threads through `ThreadActions` on marked-word presses (ignoring
-  default-prevented clicks and clicks on controls; keyboard activation reads its own
-  point; stops an active glide) so `composing/surface.ts` drops `markAt`. Move the
-  margin rail and contribution controls into views reading `annotationInventory` (#9605) and reporting card placement availability
+  `annotations/visual-actions.ts` and `records/thread/message-links.ts`).
+  `CommentMarkSurface` hears the page's click and opens a marked passage's thread on a
+  plain press of its words through `ThreadActions` (`annotations/comment-marks.ts`),
+  asking `composing/surface.ts` what the click means (`pageClick`, which answers Design
+  mode's itself); `markAt` is gone (#9788). Move the margin rail and contribution
+  controls into views reading `annotationInventory` (#9605) and reporting card placement availability
   (#9669; today the facade's `stands`, which the card view then reports itself,
   drawing the thread `drawnAtom` puts in the card, `records/thread/destination.ts`),
   retiring `thread-preview.ts`'s `mountChrome(FloatingCard)` root and
@@ -357,8 +358,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
   state (#9752), one reading of where the open thread is drawn (#9782).
 - **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
-  `CommentMarks` (#9657), notes, picture proxies and message links drawn by views
-  (#9671).
+  `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
+  and message links drawn by views (#9671).
 - **10 (Partial — tab title):** document root tab title (#9666).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree

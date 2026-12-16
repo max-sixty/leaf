@@ -120,7 +120,7 @@ import {
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
-import { createChangeWalk } from "./panel/change-walk.js";
+import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
@@ -286,6 +286,8 @@ function createApplication({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => overlay?.pointedThread() ?? null,
+    // A click before the chrome mounts, as a script's during startup, means nothing.
+    pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
   const drawingPaint = createDrawingInk({
     drawings: () => [
@@ -912,7 +914,6 @@ function createApplication({
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
-      markAt: (x, y) => getService(CommentMarkSurface).markAt(x, y),
       visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -1025,9 +1026,10 @@ function createApplication({
     trafficWatchLayer,
     dataProjectionLayer,
     repaintAsPageChanges,
-    Layer.mergeAll(commentMarks, threadPresenter.layer).pipe(
-      Layer.provideMerge(AnchorPlacement.layer),
-    ),
+    Layer.mergeAll(
+      commentMarks.pipe(Layer.provide(threadActionsLayer)),
+      threadPresenter.layer,
+    ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
     threadDestinations.layer,
     stateFeedLayer,
     deliveryLayer,
@@ -1044,6 +1046,7 @@ function createApplication({
     }),
     undo.layer,
     navigation.layer,
+    changeWalkLayer,
     walkOnMeLayer(() => queueWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),

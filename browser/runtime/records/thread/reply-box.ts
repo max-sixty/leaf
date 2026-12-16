@@ -27,8 +27,13 @@ import { editable } from "../../state/thread/model.js";
 import { EditorSessions } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
-import { CommentField, type CommentFieldProps } from "../comment-field.js";
+import {
+  CommentField,
+  RestPressSchema,
+  type CommentFieldProps,
+} from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
+import { WalkStopsSchema } from "../walk-position.js";
 
 // ---------------------------------------------------------------------------
 // The reply box
@@ -141,13 +146,9 @@ const ReplyBoxProps = Schema.Struct({
   hintParts: Schema.optional(Schema.NullOr(HintWordsSchema)),
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   enters: Schema.optional(
-    Schema.NullOr(
-      Schema.Union([
-        Schema.String,
-        Schema.Struct({ word: Schema.String, keys: Schema.Array(Schema.String) }),
-      ]),
-    ),
+    Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
   ),
+  pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
   closed: Schema.optional(Schema.Boolean),
   cornerAtRest: Schema.optional(Schema.Boolean),
   busy: Schema.optional(Schema.Boolean),
@@ -168,6 +169,7 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
   Sent: { sent: Schema.Boolean },
   Pressed: { command: Schema.String },
   PressedRest: {},
+  PressedStop: { index: Schema.Number },
   Drafted: {},
 });
 /** What the reply box tells the surface drawing it: its words changed, which moves a
@@ -179,6 +181,7 @@ const ReplyBoxEvents = UiSchema.TaggedEnum({
   EditLast: { id: Schema.String },
   Sent: {},
   PressedRest: {},
+  PressedStop: { index: Schema.Number },
 });
 
 const ReplyBoxNoDeps = Html.component({
@@ -215,6 +218,7 @@ const ReplyBoxNoDeps = Html.component({
         : $;
     },
     PressedRest: ($) => $.emit(ReplyBoxEvents.PressedRest()),
+    PressedStop: ($, { index }) => $.emit(ReplyBoxEvents.PressedStop({ index })),
     Drafted: ($) => $.emit(ReplyBoxEvents.Changed()),
   },
   view: (h) => {
@@ -230,6 +234,7 @@ const ReplyBoxNoDeps = Html.component({
       hintParts: props.hintParts ?? null,
       hintLead: props.hintLead ?? null,
       enters: props.enters ?? "",
+      ...(props.pips !== undefined && { pips: props.pips }),
       closed: Boolean(props.closed),
       cornerAtRest: props.cornerAtRest ?? true,
       busy: Boolean(props.busy),
@@ -264,6 +269,7 @@ const ReplyBoxNoDeps = Html.component({
             RequestedSend: ({ raw }) => ReplyBoxMessage.Sending({ raw }),
             PressedKey: ({ command }) => ReplyBoxMessage.Pressed({ command }),
             PressedRest: () => ReplyBoxMessage.PressedRest(),
+            PressedStop: ({ index }) => ReplyBoxMessage.PressedStop({ index }),
             RequestedUndoStroke: () => undefined,
             RequestedRemoveDrawing: () => undefined,
           },

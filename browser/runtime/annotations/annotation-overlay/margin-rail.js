@@ -77,7 +77,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE,                                } from "./margin-carriers.js";
+import { ROOT_LANE,                               } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -139,27 +139,6 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 /** Where a gesture asks a row to put the user once its draw commits (header): on its
  *  first or last option, back on its toggle, on the control the card hangs from, or on
  *  one control by its id (`controlId`, `readingId`, `MARKER`). */
-
-
-
-
-
-
-/** Where the layout stands each row, by the row's key (margin-carriers.js, `LaneHome`). */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1033,10 +1012,10 @@ export function createMarginRail            (host                      ) {
             .children(node ?? inner);
         return node;
       };
-      const items = (list                     )               =>
+      const items = (list                           )               =>
         list.map((item) =>
           item.kind === "row"
-            ? row(item.key)
+            ? row(item.row)
             : item.kind === "carrier"
               ? h.div
                   .key(item.key)

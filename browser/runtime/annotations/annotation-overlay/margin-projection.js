@@ -91,8 +91,6 @@ import {
 
 
 
-
-
 } from "./margin-rail.js";
 import { onPageModeEnter } from "../../dom/page-modes.js";
 import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
@@ -645,30 +643,16 @@ export function createMarginProjection({
 
   // Where the layout stands each row, by the row's key, for the rail to draw.
   const railHomes = Atom.make((get) => {
-    const keyed = (items                                      )             =>
-      items.flatMap((item)             => {
-        if (item.kind === "row") {
-          const key = rowsByElement.get(item.row)?.key;
-          return key ? [{ kind: "row", key }] : [];
-        }
-        if (item.kind === "carrier")
-          return [
-            {
-              kind: "carrier",
-              key: item.key,
-              style: item.style,
-              rows: item.rows.flatMap((row) => rowsByElement.get(row)?.key ?? []),
-            },
-          ];
-        return [
-          { kind: "cut", key: item.key, frames: item.frames, items: keyed(item.items) },
-        ];
+    const key = (row             ) => rowsByElement.get(row)?.key ?? [];
+
+    const keyed = (items                   )         =>
+      items.flatMap((item)         => {
+        if (item.kind === "row")
+          return [key(item.row)].flat().map((row) => ({ kind: "row", row }));
+        if (item.kind === "carrier") return [{ ...item, rows: item.rows.flatMap(key) }];
+        return [{ ...item, items: keyed(item.items)                             }];
       });
-    return get(marginHomesAtom).map((lane)           => ({
-      key: lane.key,
-      frames: lane.frames,
-      items: keyed(lane.items),
-    }));
+    return get(marginHomesAtom).map((lane) => ({ ...lane, items: keyed(lane.items) }));
   });
 
   // A row the rail drew, until it goes: in the directory, in the layout and in roving,

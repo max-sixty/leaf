@@ -74,6 +74,7 @@ export const ROOT_LANE = "root";
    frame, run and carrier keeps its key from pass to pass, so the rail keeps its box. */
 
 
+// Each home names its rows by `R`: the layout by their elements, the rail by their keys.
 
 
 

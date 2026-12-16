@@ -74,23 +74,24 @@ export type CarrierStand = {
    frame, run and carrier keeps its key from pass to pass, so the rail keeps its box. */
 export type HomeStyle = Readonly<Record<string, string>>;
 export type HomeFrame = { readonly key: string; readonly style: HomeStyle };
-export type CarrierHome = {
+// Each home names its rows by `R`: the layout by their elements, the rail by their keys.
+export type CarrierHome<R = HTMLElement> = {
   readonly kind: "carrier";
   readonly key: string;
   style: HomeStyle;
-  readonly rows: HTMLElement[];
+  readonly rows: R[];
 };
-export type RowHome = { readonly kind: "row"; readonly row: HTMLElement };
-export type CutHome = {
+export type RowHome<R = HTMLElement> = { readonly kind: "row"; readonly row: R };
+export type CutHome<R = HTMLElement> = {
   readonly kind: "cut";
   readonly key: string;
   readonly frames: readonly HomeFrame[];
-  readonly items: (RowHome | CarrierHome)[];
+  readonly items: (RowHome<R> | CarrierHome<R>)[];
 };
-export type LaneHome = {
+export type LaneHome<R = HTMLElement> = {
   readonly key: string;
   readonly frames: readonly HomeFrame[];
-  readonly items: (RowHome | CarrierHome | CutHome)[];
+  readonly items: (RowHome<R> | CarrierHome<R> | CutHome<R>)[];
 };
 export type CarrierPaint = {
   node: CarrierHome;

@@ -77,7 +77,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE, type HomeFrame, type HomeStyle } from "./margin-carriers.js";
+import { ROOT_LANE, type HomeFrame, type LaneHome } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -145,27 +145,6 @@ export type Landing = {
   readonly control?: string;
 };
 
-/** Where the layout stands each row, by the row's key (margin-carriers.js, `LaneHome`). */
-export type RailItem =
-  | { readonly kind: "row"; readonly key: string }
-  | {
-      readonly kind: "carrier";
-      readonly key: string;
-      readonly style: HomeStyle;
-      readonly rows: readonly string[];
-    }
-  | {
-      readonly kind: "cut";
-      readonly key: string;
-      readonly frames: readonly HomeFrame[];
-      readonly items: readonly RailItem[];
-    };
-export type RailLane = {
-  readonly key: string;
-  readonly frames: readonly HomeFrame[];
-  readonly items: readonly RailItem[];
-};
-
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
 export type RailHost<Registered = unknown> = {
@@ -174,8 +153,8 @@ export type RailHost<Registered = unknown> = {
     readonly keys: readonly string[];
     readonly count: number;
   }>;
-  // Where the layout last stood each row.
-  readonly homes: Atom.Atom<readonly RailLane[]>;
+  // Where the layout last stood each row, by its key.
+  readonly homes: Atom.Atom<readonly LaneHome<string>[]>;
   // The rail has drawn the homes it read.
   readonly homesDrawn: () => void;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
@@ -1033,10 +1012,10 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             .children(node ?? inner);
         return node;
       };
-      const items = (list: readonly RailItem[]): RailChildren =>
+      const items = (list: LaneHome<string>["items"]): RailChildren =>
         list.map((item) =>
           item.kind === "row"
-            ? row(item.key)
+            ? row(item.row)
             : item.kind === "carrier"
               ? h.div
                   .key(item.key)

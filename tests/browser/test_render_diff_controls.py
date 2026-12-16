@@ -184,11 +184,12 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
 
 
 def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
-    """Picking a file writes its key into the URL, and a reload opens that file again.
+    """Picking a file writes its key into the URL and keeps it in the tab across reloads.
 
-    A one-file view keeps every other file in the page, hidden until found, so the
-    picked file's node exists while it is closed: the arrival asks the diff to show it
-    rather than reading the node's existence as the file being drawn."""
+    After another in-page link replaces `location.hash`, a reload still reopens the
+    picked file and selects it in `<lf-file-tree>`. Navigating explicitly to a different
+    file's `#patch:...` fragment overrides the kept file, even though every unselected
+    file's node already stands in the DOM (`hidden="until-found"`)."""
     extra_lines = "".join(f"+line {i}\n" for i in range(40))
     patch = "".join(
         f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
@@ -200,11 +201,12 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
         serve(
             leaf_page(
                 "Pick a file",
-                '<header id="mast">Review</header><h1>Pick a file</h1>'
+                '<header id="mast">Review <a href="#decision">Decision</a></header>'
+                "<h1>Pick a file</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 '<p style="min-height:100vh">Review context</p>'
                 f'<lf-diff id="patch" view="file"><pre>{escape(patch)}</pre></lf-diff>'
-                '<p style="min-height:100vh">Decision</p>',
+                '<p id="decision" style="min-height:100vh">Decision</p>',
                 head="<style>#mast { position: fixed; top: 0; height: 64px; "
                 "background: white; z-index: 5; } [id] { scroll-margin-top: 72px; } "
                 "#patch { display: block; max-height: 240px; overflow-y: auto; }</style>",
@@ -212,10 +214,13 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
         ),
     )
     lines = page.locator("#patch [data-line]")
+    first = lines.filter(has_text="app.py new")
     picked = lines.filter(has_text="lib.py new")
-    expect(lines.filter(has_text="app.py new")).to_be_visible()
+    expect(first).to_be_visible()
     expect(picked).to_be_hidden()
-    item = page.locator("#files").get_by_role("treeitem", name="lib.py", exact=True)
+    files = page.locator("#files")
+    first_item = files.get_by_role("treeitem", name="app.py", exact=True)
+    item = files.get_by_role("treeitem", name="lib.py", exact=True)
     item.click()
     expect(picked).to_be_visible()
     page.wait_for_url(re.compile(r"#patch:"))
@@ -237,9 +242,28 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
         >= header.bounding_box()["y"] + header.bounding_box()["height"]
     )
 
+    # Clicking another in-page section link replaces `location.hash`; reloading still
+    # reopens the kept active file and keeps its `<lf-file-tree>` selection.
+    page.get_by_role("link", name="Decision").click()
+    page.wait_for_function("() => location.hash === '#decision'")
+    scroll_settled(page)
     page.reload()
+    wait_until_ready(page)
+    assert page.evaluate("() => location.hash") == "#decision"
     expect(picked).to_be_visible()
-    expect(lines.filter(has_text="app.py new")).to_be_hidden()
+    expect(first).to_be_hidden()
+    expect(item).to_have_attribute("aria-selected", "true")
+    expect(first_item).not_to_have_attribute("aria-selected", "true")
+
+    # An explicit URL fragment for another file still overrides the tab's kept active
+    # file on reload, opening a file that booted `hidden="until-found"`.
+    page.evaluate('() => history.replaceState(null, "", \'#patch:["app.py","file"]\')')
+    page.reload()
+    wait_until_ready(page)
+    expect(first).to_be_visible()
+    expect(picked).to_be_hidden()
+    expect(first_item).to_have_attribute("aria-selected", "true")
+    expect(item).not_to_have_attribute("aria-selected", "true")
 
 
 @pytest.mark.parametrize("bound", [False, True], ids=["inline", "bound"])

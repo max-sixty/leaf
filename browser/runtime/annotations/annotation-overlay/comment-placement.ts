@@ -1139,7 +1139,8 @@ export function commentPlacement() {
         const { scale, line } = measure(state);
         // The height a held surface caps no lower than (the header's `stood`): the
         // tallest what stands over its own line has stood while the rule's line
-        // stood where it stands now, else what last stood over it, with what stands
+        // stood where it stands now, else what last stood over it (until a sent card
+        // first lands, the comment box whose frame it adopted), with what stands
         // under that line now. The room is read from where the rule stands the
         // surface, so where the boundary's head holds it in, lower than that, only
         // this lets what joins it under its line grow it. It grows that way as far
@@ -1149,10 +1150,10 @@ export function commentPlacement() {
         // them, it otherwise caps at the tallest it has stood.
         const stationary = Boolean(tallest && Math.abs(tallest.line - line) < 0.5);
         const tall =
-          held &&
+          spot &&
           (stationary && tallest
             ? tallest
-            : { whole: held.height, over: held.height - held.under });
+            : { whole: spot.height, over: spot.height - spot.under });
         const stood = !tall
           ? 0
           : (across && !held?.covers

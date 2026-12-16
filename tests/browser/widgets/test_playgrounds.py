@@ -1163,6 +1163,8 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       const preview = playground.querySelector('.notification-stage');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
+      // `named` is an Inline: a string, or an array when the words hold markup.
+      const {inlineText} = await import('/runtime/lib/inline.js');
       const railBox = playground.querySelector('.lf-playground-controls').getBoundingClientRect();
       const controlsBox = controls.getBoundingClientRect();
       const previewBox = preview.getBoundingClientRect();
@@ -1187,7 +1189,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         controlsSize: [controls.clientHeight, controls.scrollHeight],
         pageScrolls: document.scrollingElement.scrollHeight > innerHeight,
         obligationDisplay: getComputedStyle(document.querySelector('#notification-ask')).display,
-        authoredWords: leaf.named(leaf.readAtom, playground).includes('Concurrent release events'),
+        authoredWords: inlineText(leaf.named(leaf.readAtom, playground)).includes('Concurrent release events'),
         spokenWords: leaf.says(leaf.readAtom, playground).includes('Concurrent release events'),
       };
     }"""
@@ -2655,7 +2657,8 @@ def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
 
 def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
     """Stacked or wrapped playground action rows keep Reset and Show instruction's
-    finger reaches off Submit in toolbar, compact, and right-rail layouts."""
+    finger reaches off Submit in toolbar, compact, and right-rail layouts, and wrapped
+    preset rows keep each preset's reach off the row above."""
     label = "Send these playground settings"
     page = open_page(
         browser,
@@ -2673,6 +2676,9 @@ def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
 </lf-group>
 <lf-group id="compact-q" label="Compact">
   <lf-playground id="compact-pg" submit-label="{label}">
+    <lf-playground-preset id="compact-soft" label="Soft outline"><lf-playground-setting for="mode" value="a"></lf-playground-setting></lf-playground-preset>
+    <lf-playground-preset id="compact-brackets" label="Corner brackets"><lf-playground-setting for="mode" value="b"></lf-playground-setting></lf-playground-preset>
+    <lf-playground-preset id="compact-ink" label="High-contrast ink"><lf-playground-setting for="mode" value="a"></lf-playground-setting></lf-playground-preset>
     <label>Mode <select name="mode"><option value="a" selected>A</option><option value="b">B</option></select></label>
     <lf-playground-output>Mode <output for="mode"></output>.</lf-playground-output>
   </lf-playground>
@@ -2706,6 +2712,15 @@ def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
             for pg_id in wrapped:
                 assert row_split(pg_id) >= 20, (
                     f"#{pg_id} actions stayed on one row at {width}px, so row-gap reaches were not tested"
+                )
+            if width < 400:
+                preset_rows = page.locator(
+                    "#compact-pg .lf-playground-preset"
+                ).evaluate_all(
+                    "(presets) => new Set(presets.map(p => Math.round(p.getBoundingClientRect().top))).size"
+                )
+                assert preset_rows >= 2, (
+                    f"the presets stayed on one row at {width}px, so their row gap was not tested"
                 )
             measured = page.locator("lf-playground").evaluate_all(
                 AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}

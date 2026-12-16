@@ -8,9 +8,11 @@
    One composition writes the address (`name`): every entry history writes, a
    route's step, a widget's or a rename, names the thread that stands open as it is
    written, keeping every other parameter, the page key above all, and any non-thread
-   fragment. In an embedded frame (`window.parent !== window`), `name` writes `#thread=`
-   and leaves `searchParams` unchanged so parent `#thread=` switches stay same-document.
-   Top-level pages write `?thread=` and strip any stale `#thread=`. As a
+   fragment when no thread needs the fragment. In an embedded frame
+   (`window.parent !== window`), `name` clears any `?thread=` parameter without touching
+   other query parameters and writes `#thread=` in the fragment so parent `#thread=`
+   switches stay same-document. Top-level pages write `?thread=` and strip any stale
+   `#thread=`. As a
    view opens, closes or turns to another thread where the user stands, the entry the
    user is on is renamed (`followOpenThread`), never added. Escape and the back
    gesture put a view away by its close request (dom/keyboard/keyboard.ts), so they
@@ -137,8 +139,8 @@ export function createThreadAddress({
     const renamed = new URL(url);
     if (hashThreadId(renamed.hash) !== null) renamed.hash = "";
     if (window.parent !== window) {
-      if (open && !renamed.hash)
-        renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
+      renamed.searchParams.delete(THREAD_PARAM);
+      if (open) renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
     } else if (open) renamed.searchParams.set(THREAD_PARAM, open);
     else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;

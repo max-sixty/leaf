@@ -1,11 +1,10 @@
 """Cross-port embed primitives: zero-reload `#thread=<id>` hash routing without stealing
-parent focus, Escape-at-floor `postMessage` return, and `m`/`Shift+m` On Me empty and
-boundary `postMessage` handoff across two distinct localhost ports."""
+parent focus, host `hello` opt-in, Escape-at-floor `postMessage` return, and `m`/`Shift+m`
+On Me empty and boundary `postMessage` handoff across two distinct localhost ports."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-import pytest
 from interact_support import append_carried_log_record, running_http_server
 from playwright.sync_api import expect
 from render_harness import expect_panel_says, leaf_page
@@ -19,7 +18,7 @@ def _origin(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _parent_host_server(leaf_url: str):
+def _parent_host_server(leaf_url: str, *, auto_hello: bool = False):
     """Serve a cross-port parent dashboard framing `leaf_url`.
 
     `bootstrap.ts` strips the one-shot `?t=` handover key on first load after the server
@@ -31,6 +30,7 @@ def _parent_host_server(leaf_url: str):
         [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "t"]
     )
     base_url = urlunsplit((parts.scheme, parts.netloc, parts.path, clean_query, ""))
+    leaf_origin = _origin(leaf_url)
     html = f"""<!doctype html>
 <html>
 <head>
@@ -49,7 +49,14 @@ def _parent_host_server(leaf_url: str):
     window.__messages = [];
     const frame = document.getElementById("leaf");
     const baseUrl = {base_url!r};
-    frame.addEventListener("load", () => {{ window.__loads += 1; }});
+    const leafOrigin = {leaf_origin!r};
+    window.sayHello = () => {{
+      frame.contentWindow.postMessage({{ type: "leaf-embed", kind: "hello" }}, leafOrigin);
+    }};
+    frame.addEventListener("load", () => {{
+      window.__loads += 1;
+      if ({str(auto_hello).lower()}) window.sayHello();
+    }});
     window.addEventListener("message", (event) => {{
       if (event.data && event.data.type === "leaf-embed")
         window.__messages.push({{ origin: event.origin, data: event.data }});
@@ -77,8 +84,8 @@ def _parent_host_server(leaf_url: str):
 
 def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
     """A cross-port parent switches threads via `#thread=<id>` without reloading the
-    iframe or stealing parent focus, keeps `location.search` untouched, and receives a
-    `return` postMessage only once Escape reaches the document floor."""
+    iframe or stealing parent focus, stays silent on floor Escape (and hides the `?` row)
+    until the parent sends `hello`, and then receives `return` at the document floor."""
     leaf_url = serve(
         leaf_page(
             "Embedded threads",
@@ -123,7 +130,7 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         wait_until_ready(child)
 
         # Parent holds focus; hash navigation opens thread `t1` with zero reload and
-        # without stealing focus or mutating `location.search`.
+        # without stealing focus or mutating `location.search` (no `hello` required).
         parent_btn = page.locator("#parent-btn")
         parent_btn.click()
         expect(parent_btn).to_be_focused()
@@ -162,7 +169,27 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         assert child.evaluate("() => location.hash") == ""
         assert page.evaluate("() => window.__messages") == []
 
-        # One more Escape at the document floor posts `{ type: "leaf-embed", kind: "return" }`.
+        # Before the parent sends `hello`, floor Escape posts nothing and `?` hides the row.
+        page.keyboard.press("Escape")
+        page.keyboard.press("?")
+        ref = frame_locator.locator(".lf-command-reference")
+        expect(ref).to_be_visible()
+        expect(ref).not_to_contain_text("Return to containing page")
+        page.keyboard.press("Escape")
+        expect(ref).to_be_hidden()
+        child.wait_for_function("() => document.activeElement === document.body")
+        assert page.evaluate("() => window.__messages") == []
+
+        # Once the parent opts in with `hello`, `?` shows the row and floor Escape posts `return`.
+        page.evaluate("() => window.sayHello()")
+        page.keyboard.press("?")
+        expect(ref).to_be_visible()
+        expect(ref).to_contain_text("Return to containing page")
+        page.keyboard.press("Escape")
+        expect(ref).to_be_hidden()
+        child.wait_for_function("() => document.activeElement === document.body")
+        assert page.evaluate("() => window.__messages") == []
+
         page.keyboard.press("Escape")
         page.wait_for_function("() => window.__messages.length === 1")
         assert page.evaluate("() => window.__messages") == [
@@ -172,9 +199,9 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
 
 
 def test_cross_port_embed_on_me_boundary_and_empty_handoff(browser, serve):
-    """In a cross-port iframe, `m` and `Shift+m` post boundary messages when wrapping past
-    either end of On Me (still letting local wrap proceed) and empty messages when On Me
-    has zero waiting items."""
+    """In a connected cross-port iframe, `m` and `Shift+m` post boundary messages when
+    wrapping past either end of On Me (still letting local wrap proceed) and empty
+    messages when On Me has zero waiting items."""
     leaf_url = serve(
         leaf_page(
             "Embedded obligations",
@@ -195,7 +222,7 @@ def test_cross_port_embed_on_me_boundary_and_empty_handoff(browser, serve):
     )
     leaf_origin = _origin(leaf_url)
 
-    with running_http_server(_parent_host_server(leaf_url)) as host:
+    with running_http_server(_parent_host_server(leaf_url, auto_hello=True)) as host:
         parent_url = f"http://127.0.0.1:{host.server_port}/"
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.goto(parent_url)
@@ -246,7 +273,9 @@ def test_cross_port_embed_on_me_boundary_and_empty_handoff(browser, serve):
 
         # Answer both obligations so On Me reaches zero while `phase === "ready"`.
         for expected_next in ("#ask-1", None):
-            applied = child.evaluate("() => Number(document.body.dataset.lfApplied || 0)")
+            applied = child.evaluate(
+                "() => Number(document.body.dataset.lfApplied || 0)"
+            )
             page.keyboard.press("1")
             child.wait_for_function(
                 "prev => Number(document.body.dataset.lfApplied || 0) > prev",

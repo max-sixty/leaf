@@ -223,7 +223,8 @@ test("name(url) strips stale #thread= top-level and keeps searchParams untouched
     "https://leaf.test/page?key=k&thread=t2#section-2",
   );
 
-  // Embedded (`window.parent !== window`) never mutates `searchParams` and writes `#thread=`.
+  // Embedded (`window.parent !== window`) clears `?thread=` without touching other
+  // query parameters and writes `#thread=` so reloads and host jumps stay consistent.
   const originalParent = Object.getOwnPropertyDescriptor(window, "parent");
   Object.defineProperty(window, "parent", { configurable: true, value: {} });
   t.after(() => {
@@ -235,17 +236,22 @@ test("name(url) strips stale #thread= top-level and keeps searchParams untouched
     address.name(new URL("https://leaf.test/page?key=k")).href,
     "https://leaf.test/page?key=k#thread=t2",
   );
+  // Opening a thread after following a `#section` fragment records `#thread=`.
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#section-2")).href,
+    "https://leaf.test/page?key=k#thread=t2",
+  );
   registry.set(openAtom, { id: "t/3", reader: "card" });
   assert.equal(
     address.name(new URL("https://leaf.test/page?key=k#thread=t2")).href,
     "https://leaf.test/page?key=k#thread=t%2F3",
   );
-  // Non-thread hashes stay intact alongside unchanged `searchParams`.
+  // Switching away from an initial `?thread=` arrival clears `?thread=` and writes `#thread=`.
   assert.equal(
-    address.name(new URL("https://leaf.test/page?key=k#section-2")).href,
-    "https://leaf.test/page?key=k#section-2",
+    address.name(new URL("https://leaf.test/page?key=k&thread=t1")).href,
+    "https://leaf.test/page?key=k#thread=t%2F3",
   );
-  // Closing strips `#thread=` without mutating `searchParams`.
+  // Closing strips `#thread=` or stale `?thread=` while keeping other params and `#section`.
   registry.set(openAtom, null);
   assert.equal(
     address.name(new URL("https://leaf.test/page?key=k#thread=t%2F3")).href,
@@ -253,7 +259,15 @@ test("name(url) strips stale #thread= top-level and keeps searchParams untouched
   );
   assert.equal(
     address.name(new URL("https://leaf.test/page?key=k&thread=t1")).href,
-    "https://leaf.test/page?key=k&thread=t1",
+    "https://leaf.test/page?key=k",
+  );
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k&thread=t1#section-2")).href,
+    "https://leaf.test/page?key=k#section-2",
+  );
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#section-2")).href,
+    "https://leaf.test/page?key=k#section-2",
   );
 });
 

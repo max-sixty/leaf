@@ -81,7 +81,7 @@ const HOST_RETURN = "navigation.return";
 const escapeAt = (get: AtomRead): KeyRow | null => {
   const on = focused(get, document);
   if (!on || on === document.body)
-    return inSample || embedParentOrigin()
+    return inSample || embedParentOrigin(get)
       ? {
           command: HOST_RETURN,
           title: "return to containing page",

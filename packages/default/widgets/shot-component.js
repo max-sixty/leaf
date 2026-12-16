@@ -38,10 +38,9 @@
  *
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
- * the focus rectangle. Pixel comparison runs after presentation, one comparison at a
- * time and a frame apart, so a page of shots stays responsive. A difference reading
- * waits its turn; a mask the reader pressed for goes to the front and waits only for
- * the comparison already running.
+ * the focus rectangle. Pixel comparison runs on demand, one comparison at a time and
+ * a frame apart, so a page of shots stays responsive. Masks are computed only while
+ * Pixels shows, and change outlines only while Outline changes is on outside Pixels.
  *
  * A pair opens in the view its `view` attribute names, Slider by default, unless the
  * reader chose another in this tab, and the reader chooses from there. The maintainer
@@ -49,7 +48,7 @@
  * change best and Slider's even split shows only one version of a change that sits in
  * one half of the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
  * `RadioGroup` (`radioGroup`) owns the view chooser. Pixels needs only the two images,
- * so it shows at once, and its mask follows. Masks are computed only once Pixels shows.
+ * so it shows at once, and its mask follows.
  * The divider's exact position survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and
  * viewports, preserving the reader's inspection. A replaced pair loads as the first
@@ -93,7 +92,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { afterPresentation, scopedMediaUrl } from "/runtime/widget-api.js";
+import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
@@ -234,11 +233,9 @@ async function takeTurns() {
   }
   comparing = false;
 }
-function inTurn   (work                          , pressed = false) {
+function inTurn   (work                          ) {
   return new Promise   ((resolve, reject) => {
-    const turn = () => Promise.resolve().then(work).then(resolve, reject);
-    if (pressed) turns.unshift(turn);
-    else turns.push(turn);
+    turns.push(() => Promise.resolve().then(work).then(resolve, reject));
     if (!comparing) void takeTurns();
   });
 }
@@ -295,14 +292,14 @@ class LoadCapture extends Query.Service             ()("lf-shot/LoadCapture", {
   error: Schema.String,
   staleTime: "Infinity",
 }) {}
-/** Where a pair's pixels differ, read after presentation, one shot at a time. */
+/** Where a pair's pixels differ, read on demand when outlines are on, one shot at a time. */
 class ReadDifference extends Query.Service                ()("lf-shot/ReadDifference", {
   args: { sources: Sources },
   success: Reading,
   error: Schema.String,
   staleTime: "Infinity",
 }) {}
-/** A pair's changed pixels as an image, ahead of the readings still queued. */
+/** A pair's changed pixels as an image, read on demand while Pixels shows. */
 class DrawMask extends Query.Service          ()("lf-shot/DrawMask", {
   args: { sources: Sources },
   success: Mask,
@@ -360,13 +357,11 @@ export const shotQueries = Layer.suspend(() => {
     ReadDifference.toLayer(({ sources }) =>
       Effect.tryPromise({
         try: (signal) =>
-          afterPresentation(() =>
-            inTurn(async () => {
-              superseded(signal);
-              const reading = await compareImages(...(await loadPair(sources)));
-              return { ...reading, description: describeDifference(reading) };
-            }),
-          ),
+          inTurn(async () => {
+            superseded(signal);
+            const reading = await compareImages(...(await loadPair(sources)));
+            return { ...reading, description: describeDifference(reading) };
+          }),
         catch: reasonOf,
       }),
     ),
@@ -386,7 +381,7 @@ export const shotQueries = Layer.suspend(() => {
             image.src = url;
             await image.decode();
             return { url, paper: paperOf(images[1]) };
-          }, true),
+          }),
         catch: reasonOf,
       }),
     ),
@@ -568,9 +563,6 @@ const sameRoom = Schema.toEquivalence(Room);
 
 
 
-
-
-
 function metadataOf(shown          , props       ) {
   return shown.capture?.metadata ?? attributesOf(props).metadata;
 }
@@ -597,8 +589,7 @@ const drawnPair = (capture                 ) => {
 };
 /** What the view draws from the queries' results: the frames the capture query
  *  holds, kept while a replacement loads; the reading and the mask only once read for
- *  those frames, so none stands over another pair's; whether there are changes to
- *  outline; and the first refusal. */
+ *  those frames, so none stands over another pair's; and the first refusal. */
 export function evidenceOf(queries
 
 
@@ -609,7 +600,6 @@ export function evidenceOf(queries
     capture: valueOf(capture),
     reading: fresh(reading),
     mask: fresh(mask),
-    outlinable: Boolean(valueOf(reading)?.regions.length),
     error:
       [capture, reading, mask]
         .map((result) => Option.getOrNull(AsyncResult.error                 (result)))
@@ -634,7 +624,7 @@ export const Shot = Html.component({
   model: ShotModel,
   message: Message,
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
-  // Masks are computed only while Pixels shows.
+  // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
     capture: {
       query: LoadCapture,
@@ -648,7 +638,10 @@ export const Shot = Html.component({
     },
     reading: {
       query: ReadDifference,
-      args: ({ queries }) => drawnPair(queries.capture),
+      args: ({ model, queries }) =>
+        model.outlines && model.view !== "pixels"
+          ? drawnPair(queries.capture)
+          : undefined,
     },
     mask: {
       query: DrawMask,
@@ -848,7 +841,6 @@ export const Shot = Html.component({
           "data-lf-scroll-host": "capture",
           "data-lf-shot-mode": model.view,
           "data-lf-shot-scale": model.scale,
-          "data-lf-shot-outlines": String(model.outlines),
           "data-lf-shot-layout": geometry?.layout,
           "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
           "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
@@ -906,7 +898,10 @@ export const Shot = Html.component({
           }),
           error && ShowFailure(h, { key: "failure", props: { reason: error } }),
           // Last, so the hold coming and going leaves every other child where it stands.
-          (queries.capture.waiting || queries.mask.waiting) && Busy(h, {}),
+          (queries.capture.waiting ||
+            queries.reading.waiting ||
+            queries.mask.waiting) &&
+            Busy(h, {}),
         ),
     );
   },
@@ -1114,7 +1109,7 @@ function toolbar(
           .attrs(offer("input", "lf-shot-outline", { type: "checkbox" }))
           .attr("type", "checkbox")
           .checked(model.outlines)
-          .disabled(model.view === "pixels" || !shown.outlinable)
+          .disabled(model.view === "pixels")
           .on("change", ({ checked }) =>
             Message.OutlinesChanged({ outlines: Boolean(checked) }),
           ),

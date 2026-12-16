@@ -269,7 +269,7 @@ class AntigravityHarness(EnvironmentHarness):
         return {"state": "idle", "since": updated}
 
     def _idle_with_summary(self, updated: object, summary: dict | None) -> dict | None:
-        if summary and summary["not_fully_idle"] and summary["has_active_child"]:
+        if _idle_has_active_child(summary):
             return self._busy_turn(updated if isinstance(updated, str) else None)
         return self._idle_turn(updated)
 
@@ -460,6 +460,10 @@ def _summary_instant(value: object) -> str | None:
     return normalized
 
 
+def _idle_has_active_child(summary: dict | None) -> bool:
+    return bool(summary and summary["not_fully_idle"] and summary["has_active_child"])
+
+
 def summary_busy(summary: dict | None) -> bool | None:
     """Whether an Antigravity summary row indicates active work (`True`), idle
     (`False`), or an unknown/absent state (`None`)."""
@@ -471,7 +475,7 @@ def summary_busy(summary: dict | None) -> bool | None:
     if status in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY"):
         return True
     if status == "CASCADE_RUN_STATUS_IDLE":
-        return bool(summary["not_fully_idle"] and summary["has_active_child"])
+        return _idle_has_active_child(summary)
     return None
 
 

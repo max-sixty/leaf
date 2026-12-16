@@ -33,7 +33,11 @@ function runPython(executable, config, prompt) {
       try {
         resolve(JSON.parse(stdout));
       } catch (error) {
-        reject(new Error(`antigravity_judge returned invalid JSON: ${error.message}\n${stdout}`));
+        reject(
+          new Error(
+            `antigravity_judge returned invalid JSON: ${error.message}\n${stdout}`,
+          ),
+        );
       }
     });
     child.stdin.end(prompt);

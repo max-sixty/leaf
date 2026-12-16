@@ -117,7 +117,9 @@ class StreamNormalizer:
                 tool_name = str(step.get("tool_name") or info.get("name") or "tool")
                 step_id = f"step-{step_index}"
                 if state == "ACTIVE":
-                    block = _tool_block(step_id, tool_name, info.get("parameters") or {})
+                    block = _tool_block(
+                        step_id, tool_name, info.get("parameters") or {}
+                    )
                     return [{"type": "assistant", "message": {"content": [block]}}]
                 if state in ("DONE", "ERROR"):
                     error = info.get("error")
@@ -202,9 +204,7 @@ def _prepare_runtime(
         **(env or {}),
     )
     executable = antigravity_program()
-    isolated = (
-        private_program(executable, home, cwd, *dirs) if sandbox else executable
-    )
+    isolated = private_program(executable, home, cwd, *dirs) if sandbox else executable
     rules_file = home / ".gemini" / "config" / "rules" / "eval-context.md"
     rules_parts = [
         part
@@ -235,9 +235,7 @@ def _prepare_runtime(
                 output=output,
             )
         # Serve through the same install as the hooks so `leaf` matches `hooks.json`.
-        child_env["PATH"] = os.pathsep.join(
-            (str(installed / "bin"), child_env["PATH"])
-        )
+        child_env["PATH"] = os.pathsep.join((str(installed / "bin"), child_env["PATH"]))
     return isolated, child_env
 
 
@@ -603,8 +601,7 @@ class AntigravityChild:
         mid = next(self.ids)
         self._send({"id": mid, "method": method, "params": params})
         assert self.proc.stdout is not None
-        deadline = time.monotonic() + 120
-        while time.monotonic() < deadline:
+        while True:
             ready, _, _ = select.select([self.proc.stdout], [], [], 0.5)
             if not ready:
                 if self.proc.poll() is not None:
@@ -621,7 +618,6 @@ class AntigravityChild:
                     raise RuntimeError(f"agy acp refused {method}: {message['error']}")
                 return message.get("result") or {}
             self._hear(message)
-        raise TimeoutError(f"agy acp did not answer {method}")
 
     def _start_prompt(self, text: str) -> None:
         mid = next(self.ids)
@@ -672,6 +668,7 @@ class AntigravityChild:
                 text=True,
                 bufsize=1,
             )
+            self.deadline.start()
             self._request(
                 "initialize",
                 {"protocolVersion": 1, "clientCapabilities": {}},
@@ -692,9 +689,9 @@ class AntigravityChild:
             )
             self._snapshot_transcript_offset()
             self._start_prompt(self.prompt)
-            self.deadline.start()
             return self
         except BaseException:
+            self.deadline.cancel()
             self._terminate()
             self.resources.close()
             raise
@@ -703,18 +700,12 @@ class AntigravityChild:
         assert self.proc.stdout is not None
         while True:
             while (
-                self.outbox
-                and self.pending_prompt_id is None
-                and not self.woken_turn
+                self.outbox and self.pending_prompt_id is None and not self.woken_turn
             ):
                 self._start_prompt(self.outbox.popleft())
             while self.queue:
                 yield self.queue.popleft()
-            if (
-                self.closing
-                and self.pending_prompt_id is None
-                and not self.woken_turn
-            ):
+            if self.closing and self.pending_prompt_id is None and not self.woken_turn:
                 return
             ready, _, _ = select.select([self.proc.stdout], [], [], 0.25)
             if ready:

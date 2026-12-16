@@ -1815,6 +1815,8 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     [waiting] = delivered_words["waiting"]
     assert waiting["id"] == "widget:store"
     assert waiting["text"].startswith("Which store should own sessions?")
+    # Their words hold the choice off On Me until the agent answers, which returns it.
+    assert delivered_words["discussed"] == [waiting]
     written(
         leaf(
             "thread",

@@ -343,6 +343,20 @@ _DELIVERED_EVENT = {
                     ),
                 },
             ),
+            "discussed": described(
+                "On the user's words owed an answer in a thread about a page "
+                "decision, the open decisions the thread is about, which left On Me "
+                "when they wrote and return there once the agent answers, unless an "
+                "open to-do names them in `gates` "
+                "(`obligations.discussed_in_thread`). Each is the obligation's `id` "
+                "and the `text` that asked it.",
+                {
+                    "type": "array",
+                    "items": object_schema(
+                        {"id": STRING, "text": {"type": ["string", "null"]}}
+                    ),
+                },
+            ),
             "settled": described(
                 "On the user's message in a thread, the agent's questions in words it "
                 "answered by rule, whatever it says, so they have left On Me "
@@ -593,6 +607,7 @@ def batch_data(
     from leaf.base.leases import lane_up
     from leaf.log.events import thread_structure
     from leaf.log.obligations import (
+        discussed_in_thread,
         settled_by_message,
         waiting_about,
         waiting_in_thread,
@@ -637,6 +652,25 @@ def batch_data(
         if durable is not None and replies
         else None
     )
+    # The user's words owed an answer in a thread about a page decision hold it off
+    # On Me until that answer, which the agent declares as it writes.
+    speaking = {
+        event["id"]
+        for event in batch
+        if event.get("author") == "user"
+        and (owed := responses.get(event["id"])) is not None
+        and owed["kind"] == "reply"
+    }
+    in_discussion = (
+        discussed_in_thread(
+            work.durable.all_obligations["all"],
+            work.durable.threads,
+            work.durable.within,
+            work.durable.log.owed,
+        )
+        if speaking
+        else None
+    )
 
     captured = []
     for event in batch:
@@ -671,6 +705,18 @@ def batch_data(
             entry["waiting"] = waiting
         if _users_reply_in_a_thread(event) and event["id"] in settled:
             entry["settled"] = settled[event["id"]]
+        if (
+            in_discussion is not None
+            and event["id"] in speaking
+            and (
+                discussed := [
+                    decision
+                    for thread in known["threads"]
+                    for decision in in_discussion(thread)
+                ]
+            )
+        ):
+            entry["discussed"] = discussed
         captured.append(entry)
     on_hold = [
         {

@@ -509,6 +509,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     ]
     cases = {
         "comment": {"kind": "comment", **untitled, **owes("reply")},
+        "comment on a decision": {
+            "kind": "comment",
+            "discussed": [{"id": "widget:w1", "text": "Which store should own it?"}],
+            **untitled,
+            **owes("reply"),
+        },
         "comment on the page, written while slides showed": {
             "kind": "comment",
             "viewing": ["results"],

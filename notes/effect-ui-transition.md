@@ -160,11 +160,16 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   margin has yet to draw; a surface puts the user on its card itself, the seat through
   `surfaceFocusTarget` and the card as it draws a margin move's thread (#E). With thread seats and `primary-reader`,
   scope `primary-reader.ts`'s `release` to its own card/parts (preventing the 210 px
-  seat jump and held-news double-press on Shelf). Take a seated thread's
-  continuity, the user and the reply they write carried between a card and a seat
-  (`records/thread/presentation.ts`, `holdReplies`; `records/thread/focus.ts`,
-  `holdThreadPlace`), out of the document pass, as `carry` does for moves into or out
-  of the primary.
+  seat jump and held-news double-press on Shelf; it shows only its own places now, #D).
+  A seated thread's continuity, the user and the reply they write carried between a
+  card and a seat, left the document pass (#D): `carry`
+  (`records/thread/destination.ts`) follows the open thread from the card into a seat
+  as it follows moves into or out of the primary, and a seat taking or letting go of a
+  thread the opening doesn't name, with the user in it or writing its reply, sends them
+  on with it by an ordinary route (`goOn`); a reply whose thread leaves the log ends with
+  it (`endGoneReplies`, `records/thread/replies.ts`). It deleted `holdReplies`,
+  `holdThreadPlace`, `carryingThreadPlace` and the pass's wait for the margin's commit.
+  The thread stage keeps placement and the primary reader's paint.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).

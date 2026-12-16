@@ -639,9 +639,9 @@ export function createAnchorTravel({
 
   // The threads a travel is taking the user to, each with the intents that may still
   // land it. Drawing a thread's part can take it off the margin entry or card the user
-  // stands on, and the thread pass then carries them to where it stands (records/thread/focus.js,
-  // `holdThreadPlace`); a travel that may still land takes them there instead, as its
-  // departure says.
+  // stands on, and the reading of where threads are drawn then carries them to where it
+  // stands (records/thread/destination.js, `goOn`); a travel that may still land takes
+  // them there instead, as its departure says.
   const travelling = new Map                         ();
   const travellingTo = (id        ) =>
     [

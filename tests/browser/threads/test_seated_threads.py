@@ -816,9 +816,9 @@ def test_a_turn_arriving_leaves_a_user_who_scrolled_away_from_their_box_reading(
 
 @pytest.mark.parametrize(
     ("resolved", "annotations"),
-    # A page margin draws the card in the pass that takes the thread off the diff; an
-    # overlay margin opens it afterwards, for the user carried there.
-    [(False, "overlay"), (True, "overlay"), (False, "page")],
+    # A page margin draws no card, and neither does a phone-width window, which puts
+    # the thread up in the floating panel instead.
+    [(False, "overlay"), (True, "overlay"), (False, "page"), (False, "narrow")],
 )
 def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     browser, serve, resolved, annotations
@@ -826,12 +826,16 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     """A new patch takes each thread off the diff to the margin, since its anchor
     names the patch it was written on, and the reply box the user was typing in goes
     with it, where focus falling to the page would let the next letters run page
-    commands. The user follows the thread to its margin card, typing on at the same
-    caret with its undo history restored, and no task between the two finds them on
-    the page."""
-    url, root = seated_thread(serve, "diff", 2, annotations)
+    commands. The user follows the thread to its margin card, or to the floating panel
+    where no card stands, typing on at the same caret with its undo history restored,
+    and no task between the two finds them on the page."""
+    narrow = annotations == "narrow"
+    url, root = seated_thread(serve, "diff", 2, "overlay" if narrow else annotations)
     page = open_page(browser, url)
-    resized(page, 1440, 900)
+    if narrow:
+        resized(page, 390, 760)
+    else:
+        resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     box = inline.locator(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
@@ -862,9 +866,9 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     )
     told(page)
     expect(inline).to_have_count(0)
-    # A page drawing no margin puts the thread up in the panel, its reply in the
-    # panel's field; an overlay margin in its card.
-    if annotations == "page":
+    # A page drawing no margin, or a window too narrow for a card, puts the thread up
+    # in the panel, its reply in the panel's field; an overlay margin in its card.
+    if annotations in ("page", "narrow"):
         expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
         reply = page.locator(PANEL_REPLY)
     else:

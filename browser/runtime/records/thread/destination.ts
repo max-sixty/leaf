@@ -132,9 +132,11 @@ import {
   Layer,
   Option,
   Schema,
+  Scheduler,
   Stream,
 } from "/vendor/effect-ui.js";
 import { aborted } from "../../base/abort.js";
+import { syncScheduler } from "../../base/effect-runtime.js";
 import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
 import { registerDraftHost } from "../draft-editors.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
@@ -974,15 +976,16 @@ export function createThreadDestinations({
       ? "thread"
       : null;
   };
-  // Leaf moving the open thread into or out of the primary, as a window crossing the
-  // card breakpoint, a thread reopened or a seat a widget comes to draw does (the
-  // header), moves no one. The view the reading now puts the thread in draws it: the
-  // primary by itself, the card at the place the margin gives it (`preview.open`), a
-  // seat as the thread pass draws it. A user who stood in the thread, or whom a draw
-  // dropped from it, then lands on the same part there, its reply box with the
-  // editor's words, caret and undo history (records/editor-sessions.js) or the thread,
-  // and every scroller stays still; only then does the primary's view of a thread moved
-  // to the page go (`handedOn`). A route moves the thread itself, as it records a new
+  // Leaf moving the open thread into or out of the primary, or from the margin's card
+  // into a seat, as a window crossing the card breakpoint, a thread reopened or a seat a
+  // widget comes to draw does (the header), moves no one. The view the reading now puts
+  // the thread in draws it: the primary by itself, the card at the place the margin
+  // gives it (`preview.open`), a seat as the thread pass draws it. A user who stood in
+  // the thread or on a margin entry standing for it, or whom a draw dropped from it,
+  // then lands on the same part there, its reply box with the editor's words, caret and
+  // undo history (records/editor-sessions.js) or the thread, and every scroller stays
+  // still, but for a seat taking the thread from a card, which comes into view; only
+  // then does the primary's view of a thread moved to the page go (`handedOn`). A route moves the thread itself, as it records a new
   // opening, and lands the user there; this follows a reading that moves under the
   // same opening, the latest move winning over one still waiting on its view.
   const carry = (drawn: ThreadDrawn, from: ThreadDrawn["at"]) =>
@@ -1204,7 +1207,11 @@ export function createThreadDestinations({
       Stream.runDrain,
       Effect.forkScoped({ startImmediately: true }),
     ),
-  );
+    // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js,
+    // `seatLayer`): a seat that lets go of a thread the user writes in takes their box in
+    // the draw that moved it, and they go on in the card or the panel in that task, so
+    // no task finds them on the page with their words off the screen.
+  ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
 
   // Where a thread about an element an agent sent in a message goes to its subject: the
   // message stands in for a place on the page (records/thread/anchor-placement.js), so the message's

@@ -301,7 +301,8 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     controls = toolbar.get_by_role("button").or_(toolbar.get_by_role("radio")).all()
     controls = [control for control in controls if control.is_visible()]
     boxes = [control.bounding_box() for control in controls]
-    assert len(boxes) == 4
+    # Three views, Comment and Image options.
+    assert len(boxes) == 5
     floor = 44 if touch else 24
     for index, box in enumerate(boxes):
         assert box["width"] >= floor - 0.5, box
@@ -508,8 +509,9 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
         "performance.getEntriesByType('resource').some(e => e.name.includes('photoswipe'))"
     )
     for index, state in enumerate(("before", "after")):
+        label = state.capitalize()
         link = shot.get_by_role(
-            "link", name=f"Open {state} image — the navigation rail"
+            "link", name=f"Open {label} image — the navigation rail"
         )
         link.scroll_into_view_if_needed()
         box = link.bounding_box()
@@ -539,10 +541,10 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
             re.compile(re.escape(sources[state]) + "$"),
         )
         expect(viewer.locator("img.pswp__img")).to_have_attribute(
-            "alt", f"{state}: the navigation rail"
+            "alt", f"{label}: the navigation rail"
         )
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(
-            f"{state}: the navigation rail"
+            f"{label}: the navigation rail"
         )
         viewer.get_by_role("button", name="Zoom to actual size", exact=True).click()
         expect(viewer.locator("img.pswp__img")).to_have_css("width", "1200px")
@@ -572,9 +574,9 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     focused = view.element_handle()
     place = view.bounding_box()
     restate(serve.page_dir, page, source, {"alt": "the updated rail"})
-    expect(after).to_have_accessible_name("Open after image — the updated rail")
+    expect(after).to_have_accessible_name("Open After image — the updated rail")
     expect(shot.locator(".lf-shotframe img").first).to_have_attribute(
-        "alt", "before: the updated rail"
+        "alt", "Before: the updated rail"
     )
     expect(shot.locator(".lf-shotstage")).to_have_attribute(
         "aria-label", "Screenshot comparison — the updated rail"
@@ -585,10 +587,10 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     assert view.bounding_box() == pytest.approx(place, abs=1)
     after.click()
     expect(viewer.locator("img.pswp__img")).to_have_attribute(
-        "alt", "after: the updated rail"
+        "alt", "After: the updated rail"
     )
     expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(
-        "after: the updated rail"
+        "After: the updated rail"
     )
     page.keyboard.press("Escape")
     expect(viewer).not_to_be_visible()
@@ -686,7 +688,7 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
     comparison = page.locator("lf-shot .lf-shotcomparison")
     handle = comparison.get_by_role("slider")
     handle_face = comparison.locator(".lf-shot-divider-handle")
-    expect(handle).to_have_accessible_name("Before and after — the navigation rail")
+    expect(handle).to_have_accessible_name("Before and After — the navigation rail")
 
     for width in (1200, 390):
         resized(page, width, 900)
@@ -1476,6 +1478,57 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
         assert stage.evaluate(
             "node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1"
         )
+
+
+def test_a_shot_displays_custom_labels_verbatim_across_views(browser, serve):
+    """Custom before/after labels appear verbatim in stacked frames, toolbar, and ARIA."""
+    data = {
+        "before": solid_png(1200, 400, (210, 220, 235)),
+        "after": solid_png(1200, 400, (235, 215, 205)),
+    }
+    sources = {
+        state: f"/media/{hashlib.sha256(value).hexdigest()[:16]}.png"
+        for state, value in data.items()
+    }
+    source = leaf_page(
+        "Labeled pair",
+        f'<h1>Labeled pair</h1><lf-shot id="labeled-pair" view="pair" '
+        f'before-label="Current (1920×720)" after-label="Proposed: 50dvh + 1120px" '
+        f'alt="card grid" before="{sources["before"]}" after="{sources["after"]}"></lf-shot>',
+    )
+    page = open_page(
+        browser,
+        serve(source, media={sources[state]: value for state, value in data.items()}),
+    )
+    resized(page, 1280, 800)
+    labeled = page.locator("#labeled-pair")
+    expect(labeled).to_have_attribute("data-lf-shot-layout", "stack")
+    frame_caps = labeled.locator(".lf-shot-frame-label .lf-shotcap")
+    toolbar_caps = labeled.locator(".lf-shot-toolbar .lf-shotcap")
+    expect(frame_caps.nth(0)).to_be_visible()
+    expect(frame_caps.nth(1)).to_be_visible()
+    expect(frame_caps).to_have_text(["Current (1920×720)", "Proposed: 50dvh + 1120px"])
+    expect(frame_caps.nth(1)).to_have_css("text-transform", "none")
+    expect(toolbar_caps.nth(0)).to_be_hidden()
+    expect(labeled.locator('[data-lf-shot-open="before"]')).to_have_attribute(
+        "data-lf-media-caption", "Current (1920×720): card grid"
+    )
+    expect(labeled.locator('[data-lf-shot-open="after"]')).to_have_attribute(
+        "data-lf-media-caption", "Proposed: 50dvh + 1120px: card grid"
+    )
+    labeled.get_by_role("radio", name="Slider", exact=True).click()
+    expect(toolbar_caps.nth(0)).to_be_visible()
+    expect(toolbar_caps.nth(1)).to_be_visible()
+    expect(toolbar_caps).to_have_text(
+        ["Current (1920×720)", "Proposed: 50dvh + 1120px"]
+    )
+    handle = labeled.get_by_role("slider")
+    expect(handle).to_have_accessible_name(
+        "Current (1920×720) and Proposed: 50dvh + 1120px — card grid"
+    )
+    expect(handle).to_have_attribute(
+        "aria-valuetext", "Current (1920×720) 50%, Proposed: 50dvh + 1120px 50%"
+    )
 
 
 def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):

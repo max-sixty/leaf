@@ -721,16 +721,19 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     def without_main(reading):
         return {k: v for k, v in reading.items() if k not in ("main", "inner")}
 
-    def measured(body, layout, width, head=""):
-        on_main = leaf_page("layout box", body, layout=layout, head=head)
-        in_child = leaf_page(
-            "layout box",
-            f'<section id="box" class="layout-{layout}">{body}</section>',
-            layout=None,
-            head=head,
-        )
+    def measured(body, layout, width, head="", on_main=True):
+        sources = [
+            leaf_page(
+                "layout box",
+                f'<section id="box" class="layout-{layout}">{body}</section>',
+                layout=None,
+                head=head,
+            )
+        ]
+        if on_main:
+            sources.insert(0, leaf_page("layout box", body, layout=layout, head=head))
         readings = []
-        for source in (on_main, in_child):
+        for source in sources:
             page = open_page(browser, serve(source))
             resized(page, width, 800)
             readings.append(page.evaluate(reading))
@@ -759,7 +762,9 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     assert on_main["regions"][3] == 792, on_main
 
     narrowed = "<style>main { max-width: 900px; margin-inline: auto; }</style>"
-    _, in_child = measured(column_body, "column", 1440, head=narrowed)
+    # A page that moves a column on `main` off its start room gets breakouts placed for
+    # that room (layouts.css), so only the child column measures the narrowed `main`.
+    (in_child,) = measured(column_body, "column", 1440, head=narrowed, on_main=False)
     left, right = in_child["main"][:2]
     assert right - left == 900, in_child
     for edges in (in_child["box"], in_child["room"][0]):

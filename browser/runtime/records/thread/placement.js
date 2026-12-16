@@ -14,6 +14,7 @@ import {
   kindWord,
   ownNamingWith,
 } from "../../readings/addressable-names.js";
+import { inlineText } from "../../lib/inline.js";
 import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
@@ -556,7 +557,8 @@ function parentHeading(
   return at;
 }
 
-const subjectLabel = (target         ) => addressableLabel(target) || kindWord(target);
+const subjectLabel = (target         ) =>
+  inlineText(addressableLabel(target)) || kindWord(target);
 
 // A repeated outline subject needs the nearest named reading region to remain
 // distinguishable after a route leaves the page: the name of that region, its context.

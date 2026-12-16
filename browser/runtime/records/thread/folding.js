@@ -33,7 +33,8 @@ import { Notifications,                  } from "../../transport/notifications.j
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { quotedWords } from "../../lib/words.js";
+import { inlineWords } from "../../base/voice.js";
+import { joinInline, quotedInline } from "../../lib/inline.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
 import { readAtom,               } from "../../base/state-atom.js";
@@ -82,14 +83,14 @@ export async function settleThread({
   const since = inputCount();
   const attempt = randomId();
   const thread = threadNamed(key, readAtom(threadStateAtom));
-  const named = thread ? quotedWords(threadName(thread), NAMED) : "the thread";
+  const named = thread ? quotedInline(threadName(thread), NAMED) : "the thread";
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
   undo.retainGesture(attempt, { settled: true });
   const said = resolved
-    ? `Reopened ${named}`
+    ? inlineWords(joinInline(["Reopened ", named], ""))
     : anyOpenThread(readAtom)
-      ? `Resolved ${named}`
+      ? inlineWords(joinInline(["Resolved ", named], ""))
       : "All threads resolved";
   getService(Notifications).notice(said, {
     press: nextStep(!resolved, undo.offerUndo(attempt)),

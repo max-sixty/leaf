@@ -394,6 +394,11 @@ _PAINTS_ASKED = """() => {
   const asked = document.querySelector('script[data-lf-entry]')?.lfPaintsAsked?.();
   return (asked ?? []).map((el) => `<${el.localName}${el.id ? ' id=' + el.id : ''}>`);
 }"""
+# Where the page's presentation stands (`presentationStanding` in runtime/state/
+# semantic-state.js): whether its current publication has sealed, and the regions it
+# claimed that have yet to present, which name the widget or stage the page waits on.
+_PRESENTATION_STANDING = """() => document.querySelector('script[data-lf-entry]')
+  ?.lfPresentationStanding?.() ?? null"""
 
 
 class PageNotReady(TimeoutError):
@@ -526,20 +531,33 @@ def wait_until_ready(
     if stage == "rendering" and (painting := _paints_asked(page)):
         were = "was" if len(painting) == 1 else "were"
         message += f", and {', '.join(painting)} {were} still asking for a paint"
+    if stage in ("upgraded", "presented") and (
+        presenting := _bounded_read(page, _PRESENTATION_STANDING)
+    ):
+        if not presenting["sealed"]:
+            message += ", and its presentation had not sealed"
+        elif waiting := presenting["pending"]:
+            message += f", and its presentation still waited on {', '.join(waiting)}"
+        else:
+            message += ", with its presentation complete"
     raise PageNotReady(stage, message)
 
 
 def _paints_asked(page) -> list[str]:
-    """The elements whose paints the page still owes, read through a bounded wait as the
-    stage is, or none where the page doesn't answer in time."""
+    """The elements whose paints the page still owes, or none where the page doesn't
+    answer in time."""
+    return _bounded_read(page, _PAINTS_ASKED) or []
+
+
+def _bounded_read(page, script):
+    """`script`'s answer, read through a bounded wait as the stage is, or None where the
+    page doesn't answer in time."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     try:
-        return page.wait_for_function(
-            _PAINTS_ASKED, timeout=_STAGE_READ_MS
-        ).json_value()
+        return page.wait_for_function(script, timeout=_STAGE_READ_MS).json_value()
     except PlaywrightTimeout:
-        return []
+        return None
 
 
 # The words of Playwright's error for a call whose document went away under it.

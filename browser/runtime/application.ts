@@ -41,7 +41,9 @@ import { createProjectionPresentation } from "./records/projection/presentation.
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
+import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
+import { endGoneReplies } from "./records/thread/replies.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import {
   createThreadActions,
@@ -104,7 +106,10 @@ import {
 } from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
-import { createAnchorControls } from "./annotations/anchor-controls.js";
+import {
+  visualActionAnchor,
+  visualActionsLayer,
+} from "./annotations/visual-actions.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
 import { createDesignMode } from "./annotations/design.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
@@ -334,11 +339,6 @@ function createApplication({
       floatingPanel.clearFor(destination, landed) ?? null,
   });
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
-  const anchorControls = createAnchorControls({
-    commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    openThread: openPageThread,
-    invalidateThread: refreshThread,
-  });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
   // panel's thread, which a live revision carries across a patch.
@@ -616,35 +616,15 @@ function createApplication({
     scrollToThread: anchorTravel.scrollToThread,
     revealThread: anchorTravel.revealThread,
     arrive: anchorTravel.arrive,
+    travellingTo: anchorTravel.travellingTo,
     ...(overlay ? { preview: overlay.threadPreview } : {}),
   });
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    anchorControls,
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    // Where a thread stands now, put up for a user carried there from a box a surface
-    // stopped drawing: the surface drawing it, its margin card, or the floating panel.
-    openThread: (id, options) =>
-      threadDestinations.openPageThread(id, { ...options, travel: false }),
-    // A native Tab visit outside a displaced row retains editing without taking focus.
-    continueThread: (id, intent) =>
-      threadDestinations.openPageThread(id, {
-        part: "reply",
-        focus: false,
-        travel: false,
-        scroll: false,
-        intent,
-      }),
-    // The thread a margin entry stands for, which a user on it goes on with when the
-    // thread leaves the margin.
-    threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
-    travellingTo: anchorTravel.travellingTo,
-    // The margin's own commit, which reply continuity waits for; before the margin
-    // mounts there is nothing to wait for.
-    marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
@@ -903,6 +883,7 @@ function createApplication({
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
       messageCommands: inlineView,
+      commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -916,7 +897,7 @@ function createApplication({
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
-      visualActionAnchor: anchorControls.visualActionAnchor,
+      visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
       openOnDesign: designMode.open,
@@ -1030,16 +1011,18 @@ function createApplication({
     repaintAsPageChanges,
     Layer.mergeAll(
       commentMarks.pipe(Layer.provide(threadActionsLayer)),
-      anchorControls.layer,
       threadPresenter.layer,
     ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
     threadDestinations.layer,
+    endGoneReplies,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
     threadActionsLayer,
+    openThreadLayer.pipe(Layer.provide(threadActionsLayer)),
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
+    visualActionsLayer((target) => responseSurface.commentOnTarget(target)),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1077,7 +1060,6 @@ function createApplication({
     presentThread,
     version,
     aim,
-    anchorControls,
     pageGeometry,
     designMode,
     drawingPaint,

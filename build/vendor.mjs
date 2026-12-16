@@ -772,7 +772,7 @@ const bundles = {
   }),
 
   // Temml typesets the LaTeX in a page's `<code class="language-math">` as MathML the
-  // browser draws itself (`runtime/readings/formulas.js`). Its sheet travels in the module as
+  // browser draws itself (`runtime/lib/formulas.js`). Its sheet travels in the module as
   // text, as PhotoSwipe's does, so only a page that shows a formula loads it, and the
   // font that sheet names for primes and script capitals travels inside the sheet, so
   // an export needs no file beside the module.

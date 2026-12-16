@@ -22,156 +22,40 @@
    margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    outlets.js `seatedThreadsAtom`), so a commit that moves one has the margin
    repainted before the pass settles, and one that moves none leaves it drawn once.
-   Reply continuity begins once the margin has committed, since the route it lands on
-   may be a margin card, and runs independently: its selected route may itself need
-   this renderer to finish. Its failures reach the page's existing asynchronous error
-   channel.
-
-   A reply the user is writing (records/editor-sessions.js, `engaged`) whose box this
-   pass takes away, or whose surface let its thread go on before it (replies.js,
-   `release`), continues where the thread stands once the pass has drawn it
-   (`holdReplies`): its words, caret and history go on in the box drawn there, which
-   takes up its editing session, and a user who was in the box goes on in it, unless they
-   have acted since. A reply whose box the user put away, as with a closed margin card,
-   waits for the next surface on its thread instead, and a thread gone ends its reply. */
-import { Atom, Cause, Effect } from "/vendor/effect-ui.js";
+   A user in a thread the pass moves, and the reply they write there, go on where it
+   stands, as the reading of where threads are drawn moves them, not this pass
+   (records/thread/destination.js, `carry`). */
+import { Atom, Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
-import { LayerClient } from "../../transport/layer-client.js";
-import { getService } from "../../base/document-context.js";
 import { threadCollectionAtom } from "./state.js";
-import { holdThreadPlace } from "./focus.js";
-import { activeDraftRecord, isReply, replyContext } from "../drafts.js";
-import { EditorSessions, engagedAtom } from "../editor-sessions.js";
-import { focusDestination } from "../../dom/focus.js";
-import { drawn } from "../../dom/focus-targets.js";
-import {
-  type UserIntent,
-  restrictUserIntent,
-  retainUserIntent,
-} from "../../dom/user-intent.js";
-import { threadKey } from "../../state/thread/model.js";
-import { SAY_ROW } from "./selectors.js";
-import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
 import {
   createPrimaryReader,
   readerHoldsAtom,
   type PrimaryParts,
 } from "./primary-reader.js";
-import { declareOutletSide, surfaceFocusTarget } from "./surfaces.js";
+import { declareOutletSide } from "./surfaces.js";
 import { outletsOf, type PartOffer } from "./outlets.js";
 import { surfaceContext } from "./inline.js";
 import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { settlementsWith } from "../../readings/passages.js";
-import { alike, draftAnchor, draftsAtom } from "../drafts.js";
 import {
-  hearPlacements,
-  placeThreads,
-  type PlacementReading,
-  type ThreadDraft,
-} from "./anchor-placement.js";
+  authoredScope,
+  pageDocument,
+  settlementsWith,
+} from "../../readings/passages.js";
+import { inChrome } from "../../base/ui-marks.js";
+import { LAYOUT } from "../../lib/widget-events.js";
+import { alike, draftAnchor, draftsAtom } from "../drafts.js";
+import { hearPlacements, placeThreads, type ThreadDraft } from "./anchor-placement.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
+import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
-import type {
-  OpenPrimary,
-  PrimaryPresentation,
-  createThreadDestinations,
-} from "./destination.js";
+import type { OpenPrimary, PrimaryPresentation } from "./destination.js";
 import type { createReadTracking } from "./read.js";
 
 type PrimaryReader = ReturnType<typeof createPrimaryReader>;
 const NO_PARTS: readonly PartOffer[] = Object.freeze([]);
-
-// The replies a pass continues now, which a pass its continuation starts leaves to it.
-const continuing = new Set<string>();
-// Read before the pass: each reply the user is writing in a thread the reading holds
-// (the header), with the user's intent, which a newer act of theirs, the writing
-// ending or another generation of the draft supersedes. The pass keeps each one's
-// editing session, and its dictation with it, from one box to the next (`clearHold`).
-// The step it returns runs once the pass has drawn every surface (`finish`), after
-// `restore`, which lands a user on a thread the pass took from under them (focus.js,
-// `holdThreadPlace`), and may itself reveal a route that starts another pass.
-function holdReplies(
-  threads: readonly ThreadRecord[],
-  realize: (id: string, intent: UserIntent) => Promise<Element | null>,
-) {
-  const sessions = getService(EditorSessions);
-  const current = new Map(
-    threads.map((thread) => [replyContext(threadKey(thread)), thread]),
-  );
-  const retained: {
-    context: string;
-    field: Element;
-    released: boolean;
-    id: string;
-    intent: UserIntent;
-  }[] = [];
-  const retired: string[] = [];
-  const holds: (() => void)[] = [];
-  for (const context of readAtom(engagedAtom)) {
-    if (!isReply(context)) continue;
-    const thread = current.get(context);
-    if (!thread) {
-      retired.push(context);
-      continue;
-    }
-    const field = sessions.field(context);
-    const released = sessions.released(context);
-    if (!field || (!field.isConnected && !released)) continue;
-    const attempt = activeDraftRecord(context)?.attempt;
-    const intent = restrictUserIntent(
-      retainUserIntent(),
-      () =>
-        sessions.engaged(context) && activeDraftRecord(context)?.attempt === attempt,
-    );
-    retained.push({ context, field, released, id: thread.id, intent });
-    holds.push(sessions.keep(context));
-  }
-  const clearHold = () => {
-    for (const release of holds.splice(0)) release();
-  };
-  const finish = async (restore: (() => unknown) | null | undefined) => {
-    for (const context of retired)
-      if (sessions.engaged(context)) {
-        sessions.end(context);
-        sessions.cancelDictation(context);
-      }
-    const displaced = retained.filter(
-      ({ context, field, intent }) =>
-        !field.isConnected && !continuing.has(context) && intent(),
-    );
-    // Focus restoration can itself reveal a route and start another pass. Claim the
-    // whole continuation before that wait, not just what follows it.
-    for (const { context } of displaced) continuing.add(context);
-    try {
-      await restore?.();
-      for (const { context, released, id, intent } of displaced) {
-        if (!intent()) continue;
-        const destination = await realize(id, intent);
-        // Native Tab may move the current location while this route paints. The
-        // session still holds its caret; only focus and scroll need the intent.
-        if (!intent.available()) continue;
-        const row = closestAcross(destination, SAY_ROW);
-        const replacement = row
-          ? row.querySelector<HTMLElement>(TEXT_FIELD)
-          : (destination?.querySelector<HTMLElement>(`${SAY_ROW} ${TEXT_FIELD}`) ??
-            null);
-        if (!replacement || !drawn(replacement)) continue;
-        // A user writing in a box their thread left goes on writing where it stands
-        // now, even where the surface that let it go put them elsewhere meanwhile.
-        if (released && sessions.userIn(context))
-          intent.handoff(() => focusDestination(replacement, "move"));
-      }
-    } finally {
-      for (const { context } of displaced) continuing.delete(context);
-      clearHold();
-    }
-  };
-  return { finish, clearHold };
-}
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
  *  (`parts`, outlets.js), read through `get`, what it is told the reader holds
@@ -208,33 +92,18 @@ type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
 
 export function createThreadPresentation({
   surfaceView,
-  anchorControls,
   drawingPaint,
   pageGeometry,
   readDraft,
-  openThread,
-  continueThread,
-  threadAt,
-  travellingTo,
-  marginCommitted,
   read,
   onPrimaryChange,
 }: {
   surfaceView: ThreadCommands & {
     composition: CompositionSurface;
   };
-  anchorControls: {
-    render: (reading: PlacementReading) => unknown;
-    withholdVisualActions: () => unknown;
-  };
   drawingPaint: { paint: () => unknown };
   pageGeometry: { pageShifted: () => unknown };
   readDraft: (get: AtomRead) => ThreadDraft;
-  openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
-  continueThread: (id: string, intent: UserIntent) => Promise<Element | null>;
-  threadAt: (node: Element) => string | null;
-  travellingTo: (id: string) => boolean;
-  marginCommitted: () => unknown;
   read: Pick<ReturnType<typeof createReadTracking>, "begin" | "present" | "abort">;
   onPrimaryChange?: () => void;
 }) {
@@ -326,11 +195,31 @@ export function createThreadPresentation({
   // Placement places again the threads, or the comment box's anchor, a script's change
   // to the page moved, and tells which after the script; where an outlet is offered for
   // one of them, the outlets are drawn again.
-  const layer = hearPlacements("thread presentation", ({ threads, pending }) => {
-    const offered = readAtom(offeredAtom);
-    if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
-      void present();
-  });
+  // Authored content that says its layout changed (`lf-layout`) asks for a pass: its
+  // parts can move or be replaced without a publication, and a pass asks a widget that
+  // seats threads for its outlets again. That is the page, and a message's markup, whose
+  // authored document is its body (`authoredScope`) though it stands in the runtime's
+  // chrome. The chrome's own scaffolding holds no outlet, so a Threads card opening or
+  // closing asks for none.
+  const asksForPass = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (inChrome(target) && authoredScope(target) === pageDocument()) return;
+    void present();
+  };
+  const layer = Layer.mergeAll(
+    hearPlacements("thread presentation", ({ threads, pending }) => {
+      const offered = readAtom(offeredAtom);
+      if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
+        void present();
+    }),
+    Layer.effectDiscard(
+      Effect.acquireRelease(
+        Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
+        () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
+      ),
+    ),
+  );
 
   // Interruption from a superseding claim or disconnect aborts preparation and cancels
   // surface callbacks without touching the primary reader's live DOM; an actual failure
@@ -343,26 +232,14 @@ export function createThreadPresentation({
     const { collection, draft, saved, agent, ready, gestured } = reading;
     const { threads } = collection;
     const context = { agent, ready, gestured };
-    let replyHold: ReturnType<typeof holdReplies> | null = null;
-    let repliesContinued = false;
 
     return Effect.gen(function* () {
       read.begin();
-      // Where the user is on a thread, which this pass may take off the surface
-      // drawing it (records/thread/focus.js, `holdThreadPlace`).
-      const restorePlace = holdThreadPlace(openThread, {
-        threadAt,
-        travellingTo,
-        seated: (id) => Boolean(surfaceFocusTarget(readAtom, id, { part: "thread" })),
-      });
-      replyHold = holdReplies(threads, continueThread);
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = placeThreads({ threads, draft, saved });
-        if (anchors) anchorControls.render(anchors);
+        placeThreads({ threads, draft, saved });
         drawingPaint.paint();
-        return anchors;
       };
       placeTargets();
       const primaryCandidate = primary?.owner.isConnected
@@ -394,23 +271,6 @@ export function createThreadPresentation({
       placeTargets();
       pageGeometry.pageShifted();
       read.present();
-      // Continuity lands the user where the pass left their thread, a margin card
-      // included, so it starts once the margin has committed (`marginCommitted`)
-      // rather than when the whole pass settles. The margin's claim for what this
-      // commit moved lands when this stretch's batch ends, so its commit is read a
-      // microtask later. A margin owing no repaint has already committed; one that
-      // repaints commits in the pipeline pass that follows. A claim that supersedes this
-      // pass before then, a write in its own commit included, ends it there, and the
-      // pass that supersedes it holds where the user is as this one left them.
-      // Continuity may reveal a route needing this very presenter, and never joins the
-      // ticket it is completing.
-      yield* Effect.promise(() => Promise.resolve().then(marginCommitted));
-      repliesContinued = true;
-      void replyHold
-        .finish(restorePlace)
-        .catch((error) =>
-          getService(LayerClient).reportPageError(error, `Reply continuation failed`),
-        );
       yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
     }).pipe(
       Effect.onError((cause) =>
@@ -418,17 +278,8 @@ export function createThreadPresentation({
           abort.abort();
           if (Cause.hasInterruptsOnly(cause)) return;
           if (!current()) return;
-          // Placement and control preparation both read visual coordinates. A
-          // failure in either invalidates the proxies retained from the previous
-          // reading.
-          anchorControls.withholdVisualActions();
           read.abort();
           primary?.reader.cancel();
-        }),
-      ),
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (!repliesContinued) replyHold?.clearHold();
         }),
       ),
     );

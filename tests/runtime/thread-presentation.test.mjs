@@ -9,7 +9,7 @@ import {
   turns,
 } from "./seated-threads.mjs";
 
-import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,
@@ -74,31 +74,17 @@ const surfaceView = {
 };
 
 // The page's thread presenter with every capability but the ones a test watches
-// standing still: `passes` counts the passes that began, and `carries` the times a
-// pass, once drawn, went to carry on a user whose node it took away (focus.js,
-// `holdThreadPlace`, which asks `travellingTo` first), the node `threadAt` names the
-// thread `carrying` for.
+// standing still: `passes` counts the passes that began.
 function threadPresenter({
   readDraft = () => CLOSED_DRAFT,
   pageShifted = () => {},
-  marginCommitted = () => Promise.resolve(),
-  carrying = { node: null, thread: null },
 } = {}) {
-  const counts = { passes: 0, carries: 0 };
+  const counts = { passes: 0 };
   const presenter = createThreadPresentation({
     surfaceView,
-    anchorControls: { render() {}, withholdVisualActions() {} },
     drawingPaint: { paint() {} },
     pageGeometry: { pageShifted },
     readDraft,
-    openThread: async () => null,
-    continueThread: async () => null,
-    threadAt: (node) => (node === carrying.node ? carrying.thread : null),
-    travellingTo: () => {
-      counts.carries++;
-      return true;
-    },
-    marginCommitted,
     read: {
       begin() {
         counts.passes++;
@@ -304,77 +290,6 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
   saveDraft(comment, "A comment being written", { anchor, drawing: null });
   await turns();
   assert.equal(counts.passes - passes, 3);
-});
-
-// A node the user stands on in the thread, which `drop` takes away, as a draw does,
-// for continuity to carry them on from (focus.js, `holdThreadPlace`).
-const userOn = (thread) => {
-  const node = document.createElement("button");
-  document.body.append(node);
-  node.focus();
-  return { node, thread, drop: () => node.remove() };
-};
-
-// Continuity follows the pass that drew last: a pass that a write in its own commit
-// superseded leaves it to the pass that supersedes it.
-test("a pass superseded by a write in its own commit leaves continuity to the next", async (t) => {
-  applicationState.setPhase("ready");
-  const page = await seatOn("superseded-seat");
-  serve([servedThreadAbout(page.owner.id, [said("ss1", page.owner.id)])]);
-  const draft = createStateAtom(CLOSED_DRAFT);
-  const carrying = userOn("ss1");
-  let written = false;
-  const { presenter, counts } = threadPresenter({
-    readDraft: (get) => get(draft.atom),
-    carrying,
-    // The first commit writes what the reading holds, as a draw's write would, and
-    // takes the user's node away.
-    pageShifted() {
-      if (written) return;
-      written = true;
-      carrying.drop();
-      draft.set({ ...CLOSED_DRAFT, about: "written in the commit" });
-    },
-  });
-  t.after(() => page.end());
-  await presenter.present();
-  await turns();
-  assert.deepEqual(counts, { passes: 2, carries: 1 });
-});
-
-// A pass superseded while it waits for the margin to commit what it moved ends there,
-// and only the pass that supersedes it carries the user on.
-test("a pass superseded while the margin commits leaves continuity to the next", async (t) => {
-  applicationState.setPhase("ready");
-  const page = await seatOn("margin-wait-seat");
-  serve([servedThreadAbout(page.owner.id, [said("mw1", page.owner.id)])]);
-  const margins = [];
-  let ended = false;
-  const carrying = userOn("mw1");
-  const { presenter, counts } = threadPresenter({
-    carrying,
-    marginCommitted: () => {
-      // The presenter outlives the test, and its later passes wait on nothing.
-      if (ended) return Promise.resolve();
-      const committed = Promise.withResolvers();
-      margins.push(committed);
-      return committed.promise;
-    },
-  });
-  t.after(() => {
-    ended = true;
-    page.end();
-  });
-  void presenter.present();
-  await turns();
-  assert.equal(margins.length, 1);
-  carrying.drop();
-  void presenter.present();
-  await turns();
-  assert.equal(margins.length, 2);
-  for (const committed of margins) committed.resolve();
-  await turns();
-  assert.deepEqual(counts, { passes: 2, carries: 1 });
 });
 
 // A route to a message a seat holds back waits for the seat to draw it, which a failing

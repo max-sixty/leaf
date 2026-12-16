@@ -218,6 +218,21 @@ const delivered = (sent: () => Promise<unknown> | null | undefined) =>
 const requested = <A>(asked: () => Promise<A>) =>
   Effect.tryPromise({ try: asked, catch: exceptionError });
 
+/** Open a thread, at its reply box or one of its messages where asked, for a widget or
+ *  for the chrome (annotations/comment-notes.js). */
+export const openThreadLayer = OpenThread.toLayer(
+  Effect.gen(function* () {
+    const threads = yield* ThreadActions;
+    return ({ thread, part, message }) =>
+      Effect.sync(() => {
+        void threads.threadActions.open(
+          thread,
+          message !== undefined ? { message } : { part: part ?? "thread" },
+        );
+      });
+  }),
+);
+
 // Shared command services that depend on no host element.
 const sharedServicesLayer = Layer.mergeAll(
   Announce.toLayer(
@@ -241,18 +256,7 @@ const sharedServicesLayer = Layer.mergeAll(
         });
     }),
   ),
-  OpenThread.toLayer(
-    Effect.gen(function* () {
-      const threads = yield* ThreadActions;
-      return ({ thread, part, message }) =>
-        Effect.sync(() => {
-          void threads.threadActions.open(
-            thread,
-            message !== undefined ? { message } : { part: part ?? "thread" },
-          );
-        });
-    }),
-  ),
+  openThreadLayer,
   Generate.toLayer(({ input, instructions, schema }) =>
     requested(() =>
       generate({

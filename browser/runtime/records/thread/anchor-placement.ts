@@ -90,6 +90,7 @@ import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { followKeys, invalidateKeys, type AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -116,9 +117,6 @@ export type ThreadDraft = {
   anchor: Anchor | null;
   about: string | null;
   drawing: DraftDrawing | null;
-};
-export type PlacementReading = {
-  readings: { thread: Thread; placement: Placement }[];
 };
 export type ThreadPlacements = {
   placedAt: (get: AtomRead, id: string | null | undefined) => Placement | undefined;
@@ -263,9 +261,11 @@ function createAnchorPlacement(
     return resolved;
   }
 
-  // Every placement as the page stands now. The presentation making it follows what the
-  // page's words are read from, the settlements and the document presented, so it places
-  // again as either moves (records/thread/presentation.js).
+  // Every placement as the page stands now, which its readers take through `get`
+  // (`placedThread`, `pendingPlacement`).
+  // The presentation making it follows what the page's words are read from, the
+  // settlements and the document presented, so it places again as either moves
+  // (records/thread/presentation.js).
   function read({
     threads: all,
     draft,
@@ -274,8 +274,8 @@ function createAnchorPlacement(
     threads: readonly Thread[];
     draft: ThreadDraft;
     saved: readonly { context: string; anchor: Anchor }[];
-  }): PlacementReading | null {
-    if (!anchoringIsReady()) return null;
+  }) {
+    if (!anchoringIsReady()) return;
     // What the walk holds unheard is heard first, so `hear` places nothing this reading
     // goes on to place from the page as it stands.
     walk.drain();
@@ -301,7 +301,6 @@ function createAnchorPlacement(
       if (anchor?.section) file(bySection, anchor.section, id);
     }
     walk.quotes.trackQuotes(byQuote.keys());
-    const readings = [];
     const pointable = [];
     for (const thread of all) {
       if (!thread.anchor) continue;
@@ -309,7 +308,6 @@ function createAnchorPlacement(
       if (!placement) continue;
       const target = targetElement(placement) ?? placement.place;
       placed.set(thread.id, placement);
-      readings.push({ thread, placement });
       if (!thread.resolved && !thread.anchor.visual && target)
         pointable.push({ id: thread.id, key: threadKey(thread), target, placement });
     }
@@ -344,7 +342,6 @@ function createAnchorPlacement(
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
     if (pendingChanged) again.add(DRAFT);
     moved(again);
-    return { readings };
   }
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came
@@ -407,7 +404,11 @@ function createAnchorPlacement(
     // placement has yet to read too, which it then hears placed.
     placedAt(get: AtomRead, id: string | null | undefined) {
       if (id == null) return undefined;
-      const key = names.get(id)?.id ?? id;
+      // A thread the log has answered since the last read stands where it stood under
+      // its pending name until placement reads it again, found by its key, which the
+      // answer doesn't change.
+      const answered = names.has(id) ? null : threadNamed(id, get(threadStateAtom));
+      const key = names.get(id)?.id ?? (answered && names.get(answered.key)?.id) ?? id;
       followKeys(get, [placedKey(key)]);
       return placed.get(key);
     },

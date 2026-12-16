@@ -32,12 +32,14 @@ import {
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
+import { inlineText,             } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
 import { drawNodes, SourceNodes, sourceText } from "./readings/authored-tree.js";
+import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
@@ -77,7 +79,7 @@ export {                                     } from "./state/page-source.js";
 
 
 export { datumMarks } from "./records/projection/data.js";
-export { sourceText };
+export { sourceInline, sourceText };
 
 
 // ---------- Public props schema & widget options ----------
@@ -274,19 +276,26 @@ const HostKeyScope = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-const keyRow =      (row               , keys                   )         => ({
-  command: row.id,
-  title: row.title,
-  ...(row.description && { description: row.description }),
-  keys,
-  ...(row.label && { label: row.label }),
-  does:
-    row.when === false ? "unavailable" : row.message === undefined ? "browser" : "runs",
-  ...(row.repeat && { repeat: true }),
-  ...(row.native && { native: true }),
-  ...(row.travels && { travels: true }),
-  ...(row.itself && { itself: true }),
-});
+const keyRow =      (row               , keys                   )         => {
+  const description = inlineText(row.description);
+  return {
+    command: row.id,
+    title: inlineText(row.title),
+    ...(description && { description }),
+    keys,
+    ...(row.label && { label: row.label }),
+    does:
+      row.when === false
+        ? "unavailable"
+        : row.message === undefined
+          ? "browser"
+          : "runs",
+    ...(row.repeat && { repeat: true }),
+    ...(row.native && { native: true }),
+    ...(row.travels && { travels: true }),
+    ...(row.itself && { itself: true }),
+  };
+};
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand
 // on the field ahead of the keys typing claims, and the keys that run there now.

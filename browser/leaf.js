@@ -63,6 +63,7 @@ import { mountApplication } from "./runtime/application.js";
 import { beginRead, StateFeed } from "./runtime/host/state-feed.js";
 import {
   applicationState,
+  presentationStanding,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
@@ -80,7 +81,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
-import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
+import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
@@ -159,6 +160,7 @@ async function boot() {
     // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
     // whether its counted queue or complete finite preparation has
     // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
+    // which presentation regions it has yet to present (`presentationStanding`),
     // and which native layers expose reading and controls.
     // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
     // widget preparation tracing at each declaration and its settlement.
@@ -170,6 +172,7 @@ async function boot() {
       validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
       validationEntry.lfRenderingState = renderingState;
       validationEntry.lfPaintsAsked = paintsAsked;
+      validationEntry.lfPresentationStanding = presentationStanding;
       validationEntry.lfObserveQueuedWork = observeQueuedWork;
       validationEntry.lfObserveWidgetPreparations = observePreparations;
       validationEntry.lfNativeLayers = nativeLayers;
@@ -233,22 +236,19 @@ async function boot() {
 
     const baseAndEnv = Context.merge(coreContext, envContext);
     const app = mountApplication({ initialDocument, annotationRenderer });
-    const appWithSeats = Layer.mergeAll(
+    const withSeats = Layer.mergeAll(
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
+    // The overlay's margin chrome (annotations/margin-chrome.js) draws threads, so it
+    // needs what the app provides, the seats of their messages' widgets included.
+    const appWithSeats = app.overlay
+      ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
+      : withSeats;
     const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );
-    const {
-      version,
-      aim,
-      anchorControls,
-      pageGeometry,
-      designMode,
-      drawingPaint,
-      anchorTravel,
-    } = app;
+    const { version, aim, pageGeometry, designMode, drawingPaint, anchorTravel } = app;
     let chrome                                     ;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
@@ -279,11 +279,14 @@ async function boot() {
             if (!intent.handoff(show)) return false;
             return Boolean(await shown) && intent.available();
           }
+          // A page surface asks for the page's drawing first, whatever the panel
+          // shows, with the panel as the last resort where the page draws no view.
           return Boolean(
             await app.threadDestinations.openPageThread(id, {
               focus: false,
               travel: false,
               intent,
+              reader: "card",
             }),
           );
         });
@@ -336,7 +339,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorControls.mount();
       pageGeometry.mount();
       items.mount();
       commandHints.mount();
@@ -393,15 +395,16 @@ async function boot() {
     });
     const threadAddress = createThreadAddress({
       shown: openThreadAtom,
-      putAway: (list, from, intent) => {
+      putAway: (list, from) => {
         app.overlay?.inlineThreadView.dismiss();
-        return floatingPanel.putThreadAway(list, from, intent);
+        return floatingPanel.putThreadAway(list, from);
       },
       openPageThread: (id, options) =>
         app.threadDestinations.openPageThread(id, options),
     });
     mountHistory({
-      followFragment: anchorTravel.followFragment,
+      followFragment: (url) =>
+        threadAddress.follow(url) ?? anchorTravel.followFragment(url),
       returnToFragment: anchorTravel.returnToFragment,
       view: entryView,
       thread: {
@@ -450,7 +453,7 @@ async function boot() {
         restoration,
         url: arrivalUrl,
         intent: arrivalIntent,
-        threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
+        threadId: urlThreadId(arrivalUrl),
         landAutofocus,
         releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
         wasDraftOpened: () => draftOpened,
@@ -576,7 +579,6 @@ async function boot() {
         await app.presentThread();
         await responseSurface.fabPositioned();
       }
-      anchorControls.publishVisualActions();
       responseSurface.updateFab();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }

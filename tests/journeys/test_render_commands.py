@@ -207,6 +207,12 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     passes = {"desktop-1280px-1.png", "widest-1920px.png", "phone-390px-1.png"}
     assert passes <= set(names)
     assert "widest-1920px-2.png" not in names
+    assert Image.open(into / "desktop-1280px-1.png").size == (1280, 720)
+    assert Image.open(into / "widest-1920px.png").size == (1920, 1080)
+    arrangements = [name for name in names if name.endswith("-arrangement.png")]
+    assert arrangements and all(
+        Image.open(into / name).size[1] == 720 for name in arrangements
+    ), arrangements
     assert {
         "1280px-obligation-1.png",
         "1280px-obligation-2.png",
@@ -849,8 +855,8 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
         "node => [getComputedStyle(node).borderStyle, "
         "getComputedStyle(node).borderRadius]"
     ) == ["none solid", "0px"]
-    expect(handle).to_have_accessible_name("Before and after — the navigation rail")
-    expect(handle).to_have_attribute("aria-valuetext", "Before 50%, after 50%")
+    expect(handle).to_have_accessible_name("Before and After — the navigation rail")
+    expect(handle).to_have_attribute("aria-valuetext", "Before 50%, After 50%")
     # Labels keep source order across the viewport-wide header, while fitted images
     # can be narrower. Each image half must show that source.
     comparison.scroll_into_view_if_needed()
@@ -898,7 +904,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     image_point = (bounds["x"] + bounds["width"] / 4, bounds["y"] + 80)
     page.mouse.click(*image_point)
     expect(comparison).to_have_attribute("data-lf-position", "100")
-    expect(handle).to_have_attribute("aria-valuetext", "Before 100%, after 0%")
+    expect(handle).to_have_attribute("aria-valuetext", "Before 100%, After 0%")
     page.mouse.click(*image_point)
     expect(comparison).to_have_attribute("data-lf-position", "0")
     page.keyboard.down("Shift")
@@ -930,7 +936,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     expect(handle).to_be_focused()
     page.keyboard.press("ArrowLeft")
     expect(comparison).to_have_attribute("data-lf-position", "99")
-    expect(handle).to_have_attribute("aria-valuetext", "Before 99%, after 1%")
+    expect(handle).to_have_attribute("aria-valuetext", "Before 99%, After 1%")
     page.keyboard.press("Shift+ArrowLeft")
     expect(comparison).to_have_attribute("data-lf-position", "89")
     page.keyboard.press("End")
@@ -954,7 +960,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     dragged = float(comparison.get_attribute("data-lf-position"))
     assert 70 <= dragged <= 80
     expect(handle).to_have_attribute(
-        "aria-valuetext", f"Before {dragged:g}%, after {100 - dragged:g}%"
+        "aria-valuetext", f"Before {dragged:g}%, After {100 - dragged:g}%"
     )
 
     handle.fill("100")

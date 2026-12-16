@@ -86,7 +86,6 @@ export type CardTransition =
       readonly kind: "stay";
       readonly intent: CardIntent;
       readonly moved: boolean;
-      readonly resetPlacement: boolean;
       readonly landing: "none" | "opener";
     }
   | {
@@ -227,7 +226,6 @@ export function advanceCardIntent(
 export function decideCardTransition({
   prev,
   posture,
-  carriedByPass,
   inventory,
   targetThreadIds,
   seated,
@@ -239,7 +237,6 @@ export function decideCardTransition({
 }: {
   prev: CardIntent;
   posture: FocusPosture;
-  carriedByPass: boolean;
   inventory: readonly Entry[];
   targetThreadIds: readonly string[];
   seated: { readonly has: (id: string) => boolean };
@@ -252,8 +249,7 @@ export function decideCardTransition({
     options: { accompanies: boolean; forced: boolean },
   ) => { state: ControlState; changed: boolean };
 }): CardTransition {
-  const closeLanding: "none" | "target" =
-    posture === "in-card" && !carriedByPass ? "target" : "none";
+  const closeLanding: "none" | "target" = posture === "in-card" ? "target" : "none";
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
@@ -285,14 +281,13 @@ export function decideCardTransition({
       kind: "stay",
       intent,
       moved: resolved.moved,
-      resetPlacement: resolved.moved || control.changed,
       landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }
 
   if (standing && seated.has(standing.id)) return { kind: "yield" };
   if (standing && (!standing.resolved || editing)) {
-    if (!carriedByPass && (posture === "in-card" || editing)) return { kind: "yield" };
+    if (posture === "in-card" || editing) return { kind: "yield" };
     return { kind: "close", landing: closeLanding };
   }
 

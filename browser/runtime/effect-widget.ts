@@ -32,12 +32,14 @@ import {
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
+import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
 import { drawNodes, SourceNodes, sourceText } from "./readings/authored-tree.js";
+import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
@@ -77,7 +79,7 @@ export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 
 export { datumMarks } from "./records/projection/data.js";
-export { sourceText };
+export { sourceInline, sourceText };
 export type { WidgetState };
 
 // ---------- Public props schema & widget options ----------
@@ -187,10 +189,10 @@ export function declare(node: Node, declarations: Declarations): () => void {
 export type DrawnRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
-  readonly title: string;
+  readonly title: Inline;
   /** A line under the title in `?`, and under an answer on On Me, for what the title
    *  and the section's heading leave out. */
-  readonly description?: string | undefined;
+  readonly description?: Inline | undefined;
   readonly keys?: readonly string[] | undefined;
   /** What `?` writes for the keys in their place (dom/keyboard/key-reading.ts, `label`). */
   readonly label?: string | undefined;
@@ -274,19 +276,26 @@ const HostKeyScope = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
-  command: row.id,
-  title: row.title,
-  ...(row.description && { description: row.description }),
-  keys,
-  ...(row.label && { label: row.label }),
-  does:
-    row.when === false ? "unavailable" : row.message === undefined ? "browser" : "runs",
-  ...(row.repeat && { repeat: true }),
-  ...(row.native && { native: true }),
-  ...(row.travels && { travels: true }),
-  ...(row.itself && { itself: true }),
-});
+const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => {
+  const description = inlineText(row.description);
+  return {
+    command: row.id,
+    title: inlineText(row.title),
+    ...(description && { description }),
+    keys,
+    ...(row.label && { label: row.label }),
+    does:
+      row.when === false
+        ? "unavailable"
+        : row.message === undefined
+          ? "browser"
+          : "runs",
+    ...(row.repeat && { repeat: true }),
+    ...(row.native && { native: true }),
+    ...(row.travels && { travels: true }),
+    ...(row.itself && { itself: true }),
+  };
+};
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand
 // on the field ahead of the keys typing claims, and the keys that run there now.

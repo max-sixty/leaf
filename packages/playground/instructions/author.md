@@ -23,7 +23,11 @@ play several animations in sync.
 
 ## Arrange the comparison
 
-Give the playground room to work (`data-width="available"` or a workspace).
+Put a single-screen tuning or design tool's `lf-group` inside
+`<main class="layout-workspace">` (`references/page-layout.md`) with a single
+stage container so the preview and controls fill the window (especially with
+`controls="rail"`). Use `data-width="available"` when embedding a playground
+inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
 change. Direct stage children stay unwrapped inside `<lf-playground>`:
 

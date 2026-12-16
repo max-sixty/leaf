@@ -10,6 +10,7 @@ const { Equal } = await import("/vendor/effect-ui.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
+const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
@@ -347,7 +348,14 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
   const user = (extra) =>
     agent("opening", { kind: "comment", author: "user", ...extra });
   const prose = named(user({ text: "Is **this** the\n\n`retry` path?" }));
-  assert.equal(threadName(prose), "Is this the retry path?");
+  assert.deepEqual(threadName(prose), [
+    "Is ",
+    { tag: "strong", children: ["this"] },
+    " the ",
+    { tag: "code", children: ["retry"] },
+    " path?",
+  ]);
+  assert.equal(inlineText(threadName(prose)), "Is this the retry path?");
   // A drawing with no words still has a name to stand under.
   assert.equal(
     threadName(named(user({ text: "", drawing: { strokes: [] } }))),
@@ -539,6 +547,7 @@ async function placingRouter({
       },
       focusTarget: () => card,
       accompanied: () => null,
+      standsFor: () => null,
       control: () => null,
       stands: (get) => get(stands.atom),
     },
@@ -792,6 +801,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
       },
       focusTarget: () => card,
       accompanied: () => null,
+      standsFor: () => null,
       control: () => null,
       stands: () => true,
     },

@@ -78,6 +78,12 @@ import {
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
+import {
+  drawInline,
+  InlineSchema,
+  inlineText,
+
+} from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -104,7 +110,7 @@ const TabsAsked = Schema.Struct({
   onAgent: Schema.Number,
   open: Schema.Number,
   total: Schema.Number,
-  words: Schema.String,
+  words: InlineSchema,
 });
 // What a tab shows of its panel. `face` is the markup of the <template> the panel opens
 // with, which the tab shows in place of its label and summary where text can't say it;
@@ -282,10 +288,14 @@ export const TabFacts = UiAtom.family(
         ? (sourceById(get, key.id)                             )
         : undefined;
       const label =
-        (set?.tag === "lf-tabs"
-          ? nameOf(get, set)
-          : key.ariaLabel.trim() || key.labelAttr.trim()) ||
-        (root && typeof document !== "undefined" ? nameOf(get, document) : "");
+        inlineText(
+          set?.tag === "lf-tabs"
+            ? nameOf(get, set)
+            : key.ariaLabel.trim() || key.labelAttr.trim(),
+        ) ||
+        (root && typeof document !== "undefined"
+          ? inlineText(nameOf(get, document))
+          : "");
 
       return {
         panels,
@@ -486,7 +496,13 @@ function opened(
 }
 
 // The counts of a panel whose markup asks the user nothing.
-const unasked = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
+const unasked
+
+
+
+
+
+  = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
 
 /** What a tab says of its panel beyond its name: the words its answer line shows, and
  *  its description, which says what the tab shows only as a mark, its summary where
@@ -510,7 +526,7 @@ export function rowFacts(
       return total === 1 ? turn : `${turn}, ${total - open} of ${total} answered`;
     if (total > 1)
       return mine ? `${counted(total, "question")} answered` : `All ${total} answered`;
-    if (answer && panel.face !== null) return `Answered: ${answer}`;
+    if (answer && panel.face !== null) return `Answered: ${inlineText(answer)}`;
     return mine ? "" : "Answered";
   };
   const { changes } = panel;
@@ -714,7 +730,10 @@ const Tab = (
             .children(panel.summary ?? "")
         : null,
       panel.asked?.total === 1
-        ? h.span.class("lf-tab-answer").onMount(TitleWhereCut({})).children(answer)
+        ? h.span
+            .class("lf-tab-answer")
+            .onMount(TitleWhereCut({}))
+            .children(drawInline(h, answer))
         : null,
       h.span
         .class("lf-tabdiff lf-chip")

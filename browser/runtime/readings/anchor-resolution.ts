@@ -89,6 +89,7 @@ import {
   LABEL_WORDS,
   ownName,
 } from "./addressable-names.js";
+import { inlineText } from "../lib/inline.js";
 import type { Anchor } from "../../types/domain.js";
 import type {
   ElementTarget,
@@ -453,7 +454,8 @@ export const unclaimedVisualGesture = (target: Node | null) => {
 
 // A declared provider owns every hit inside it. Outside one, the outermost native
 // drawing is the visual reading. The nearest authored id remains the durable seat.
-export function visualAt(
+// Which picture owns `target`, without the part it hits (`visualAt`).
+export function visualOwner(
   target: Node | null,
   { unclaimed = true }: { unclaimed?: boolean } = {},
 ) {
@@ -467,9 +469,12 @@ export function visualAt(
   }
   if (!element) return null;
   const seat = closestAcross(element, ADDRESSABLE);
-  return seat
-    ? { element, seat, id: seat.id, part: visualPartAt(element, target) }
-    : null;
+  return seat ? { element, seat, id: seat.id } : null;
+}
+// The picture that owns `target` and the part of it the hit lands on.
+export function visualAt(target: Node | null, options: { unclaimed?: boolean } = {}) {
+  const owner = visualOwner(target, options);
+  return owner ? { ...owner, part: visualPartAt(owner.element, target) } : null;
 }
 
 // One candidate reading serves Design interception, direct aim and the picker.
@@ -526,8 +531,10 @@ export function annotationAt(
 export const lightSeat = (seat: Element | null) =>
   (seat && shadowHost(seat.getRootNode())) ?? seat;
 
-const aimLabel = (addressable: Element, says: string = addressableLabel(addressable)) =>
-  [kindWord(addressable), says].filter(Boolean).join(": ");
+const aimLabel = (
+  addressable: Element,
+  says: string = inlineText(addressableLabel(addressable)),
+) => [kindWord(addressable), says].filter(Boolean).join(": ");
 
 const addressableAimTarget = (addressable: Element): AimTarget => ({
   anchor: { section: addressable.id },

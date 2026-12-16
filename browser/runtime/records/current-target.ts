@@ -482,6 +482,7 @@ export function stepWalk<T, K = unknown>({
   arrive,
   position,
   onLanded,
+  onWrap,
 }: {
   walk: WalkId;
   keys: readonly string[];
@@ -506,6 +507,7 @@ export function stepWalk<T, K = unknown>({
     jump?: ((index: number) => unknown) | null;
   };
   onLanded?: (closeLeft: readonly K[]) => void;
+  onWrap?: () => void;
 }): Promise<boolean> {
   const byKey = new Map(stops.map((stop) => [identity(stop), stop]));
   const stopKeys = [...byKey.keys()];
@@ -513,7 +515,7 @@ export function stepWalk<T, K = unknown>({
     origin && cursor.tag === "stepping" && cursor.chaining
       ? { ...cursor, chaining: false }
       : cursor;
-  const { state, outcome } = beginStep<K, WeakRef<Element>, WeakRef<Element>>(
+  const { state, outcome, wrapped } = beginStep<K, WeakRef<Element>, WeakRef<Element>>(
     baseState as WalkCursor<K, WeakRef<Element>, WeakRef<Element>>,
     {
       walk,
@@ -537,6 +539,7 @@ export function stepWalk<T, K = unknown>({
     if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
     return Promise.resolve(false);
   }
+  if (wrapped) onWrap?.();
   const report = (stop: T) => {
     getService(Notifications).announce(
       beginWalk(walk, position.noun, position.read, {

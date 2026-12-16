@@ -26,6 +26,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
+import { InlineSchema, inlineText } from "../../lib/inline.js";
 import { questionScope } from "../../state/obligations/source.js";
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
@@ -36,8 +37,8 @@ import type { ObligationRecord } from "../../state/semantic-application.js";
  *  commits the answer the user has composed, as a group's Done does. */
 const OfferedAnswer = Schema.Struct({
   command: Schema.String,
-  title: Schema.String,
-  description: Schema.optional(Schema.String),
+  title: InlineSchema,
+  description: Schema.optional(InlineSchema),
   keys: Schema.Array(Schema.String),
   available: Schema.Boolean,
   recommended: Schema.Boolean,
@@ -137,13 +138,14 @@ export const OfferAnswers = Component.define({
               (each) => each.command === command && each.available,
             )
           : undefined;
+      const description = inlineText(answer?.description);
       return answer
         ? $.emit(OfferEvents.Pressed({ command, binding: null })).run(
             SayRan.make({
               row: {
                 command,
-                title: answer.title,
-                ...(answer.description && { description: answer.description }),
+                title: inlineText(answer.title),
+                ...(description && { description }),
                 keys: answer.keys,
                 does: "runs",
               },

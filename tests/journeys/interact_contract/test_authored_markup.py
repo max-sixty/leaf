@@ -177,7 +177,8 @@ def test_package_ergonomic_attribute_schemas(tmp_path):
         '<video muted playsinline width="160" height="90" aria-label="Clip"></video>'
         "</lf-motion>"
         '<lf-shot id="shot" alt="View" before="/media/0000000000000001.png" '
-        'after="/media/0000000000000001.png" focus="10 20 100 50"></lf-shot>'
+        'after="/media/0000000000000001.png" before-label="Current" '
+        'after-label="Proposed" focus="10 20 100 50"></lf-shot>'
     )
     (page / "index.html").write_text(PAGE.replace("</main>", valid + "</main>"))
     status, findings = check_findings(page)
@@ -191,9 +192,11 @@ def test_package_ergonomic_attribute_schemas(tmp_path):
         'after="/media/0000000000000001.png" focus="10 20 100"></lf-shot>'
         '<lf-shot id="legacy-focus" alt="View" before="/media/0000000000000001.png" '
         'after="/media/0000000000000001.png" focus-x="10"></lf-shot>'
+        '<lf-shot id="empty-label" alt="View" before="/media/0000000000000001.png" '
+        'after="/media/0000000000000001.png" before-label="" after-label="   "></lf-shot>'
     )
     (page / "index.html").write_text(PAGE.replace("</main>", invalid + "</main>"))
     status, findings = check_findings(page)
     assert status == 1
     assert found(findings, "attribute-schema", "<lf-trace-bookmark>")
-    assert len(found(findings, "attribute-schema", "<lf-shot>")) == 2
+    assert len(found(findings, "attribute-schema", "<lf-shot>")) == 4

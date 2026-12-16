@@ -90,6 +90,19 @@ export function stateOf          (
    something else is a string that says what it names. */
 
 
+/** One atom per object, as `Atom.family` gives one per argument, holding each object
+ *  weakly. `Atom.family` holds its arguments until the garbage collector has taken the
+ *  atom and its finalizer has run, so an element it keys outlives its removal from the
+ *  page by a collection at least; this family's atom goes with its element. */
+export function weakFamily                     (make               ) {
+  const made = new WeakMap      ();
+  return (key   )    => {
+    let atom = made.get(key);
+    if (atom === undefined) made.set(key, (atom = make(key)));
+    return atom;
+  };
+}
+
 /** A new invalidation, which nothing follows until a reading reads it through `get`. */
 export const invalidation = ()               => Atom.make(0);
 
@@ -106,14 +119,18 @@ export function invalidate(moved              ) {
  *  event's listeners as the node is built, so a listener for the same event added
  *  earlier runs before the invalidation moves. Code in such a listener reads the fact by
  *  calling its reading with `readAtom`, which asks the DOM, rather than through an atom
- *  that keeps a reading of it. */
+ *  that keeps a reading of it. With `own`, only an event dispatched at `target` itself
+ *  moves it, not one that bubbles to it from below. */
 export const eventInvalidation = (
   target             ,
   type        ,
+  own = false,
 )                    =>
   Atom.make((get) => {
     let moves = 0;
-    const moved = () => Atom.batch(() => get.setSelf(++moves));
+    const moved = (event       ) => {
+      if (!own || event.target === target) Atom.batch(() => get.setSelf(++moves));
+    };
     target.addEventListener(type, moved);
     get.addFinalizer(() => target.removeEventListener(type, moved));
     return moves;

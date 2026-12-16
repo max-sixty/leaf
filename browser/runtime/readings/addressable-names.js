@@ -2,7 +2,7 @@
  * (`addressableSays`), the name the authoring contract gives it (`addressableName`),
  * the element a heading titles by that contract (`titledElement`), the label every
  * surface shows for it away from the page (`addressableLabel`), and the word and label
- * an anchor on it shows (`sectionLabel`). Each reads authored words through the passage
+ * an anchor on it shows (`sectionLabelWith`). Each reads authored words through the passage
  * reader, so generated chrome never names anything. The word for an element's kind is
  * its widget module's where it gives one (`kindWord`), else the library's
  * (lib/element-word.js, `addressableWord`).
@@ -35,6 +35,7 @@ import { registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
+  elementInlineReading,
   elementReading,
   followFiling,
   followOwn,
@@ -43,6 +44,7 @@ import {
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
+import { excerptInline, inlineText, joinInline,             } from "../lib/inline.js";
 import {
   PAGE_OUTPUT_SCOPE,
   sourceLabelsOf,
@@ -53,7 +55,6 @@ import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
-import { excerptWords } from "../lib/words.js";
 import { readAtom,               } from "../base/state-atom.js";
 
 
@@ -124,8 +125,6 @@ const drawn = (node          )                  => "nodeType" in node;
 const tagOf = (node          ) => (drawn(node) ? node.localName : node.tag);
 const attributeOf = (node          , name        ) =>
   ((drawn(node) ? node.getAttribute(name) : node.attrs[name]) ?? "").trim();
-const wordsOf = (get          , node          ) =>
-  drawn(node) ? elementReading(get, node, "named") : named(get, node);
 // The words a child of a drawn element holds bare, or null where it is an element: a
 // run of text, or the span a widget's view draws one in (readings/authored-tree.js,
 // `drawSource`).
@@ -212,11 +211,14 @@ const declaredName = (node          ) =>
   registeredTag(tagOf(node)) ? attributeOf(node, "label") : "";
 
 
+
+
 // Where a name comes from: an attribute's words, or an element whose words, in the
-// `named` reading, are the name. A reader that reads names as something else draws
-// them, as a preview reads them as the page draws them, reads the same source.
-const namingWords = (get          , naming                         )         =>
-  !naming ? "" : "words" in naming ? naming.words : wordsOf(get, naming.by);
+// `named` reading, are the name (captured once by `namedBy`). A reader that reads names
+// as something else draws them, as a preview reads them as the page draws them, reads
+// the same `by` element.
+const namingInline = (naming                         )         =>
+  !naming ? "" : "words" in naming ? naming.words : naming.inline;
 // What `addressableName` reads, by the rule above: its declared attribute, else its
 // leading title.
 function addressableNaming(get          , node          )                          {
@@ -229,9 +231,13 @@ function addressableNaming(get          , node          )                       
 const namedBy = (
   get          ,
   by                             ,
-)                          => (by && wordsOf(get, by) ? { by } : null);
+)                          => {
+  if (!by) return null;
+  const inline = named(get, by);
+  return inline ? { by, inline } : null;
+};
 export const addressableName = (node                             ) =>
-  node ? namingWords(readAtom, addressableNaming(readAtom, node)) : "";
+  node ? inlineText(namingInline(addressableNaming(readAtom, node))) : "";
 
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
@@ -297,7 +303,7 @@ function firstControlIn(node               )                       {
   return null;
 }
 export const accessibleName = (element         ) =>
-  namingWords(readAtom, accessibleNaming(readAtom, element));
+  inlineText(namingInline(accessibleNaming(readAtom, element)));
 // The name an element has itself, before any holder lends it one, and where it comes
 // from. A drawn element's is read from how it is put together, its children and
 // attributes, which it follows (`followOwn`), and from the words of what names it.
@@ -312,7 +318,8 @@ const ownNamingOf = (get          , node          )                          => 
 export const ownNamingWith = (get          , element         ) =>
   ownNamingOf(get, element)                 ;
 export const ownNaming = (element         ) => ownNamingWith(readAtom, element);
-export const ownName = (element         ) => namingWords(readAtom, ownNaming(element));
+export const ownName = (element         ) =>
+  inlineText(namingInline(ownNaming(element)));
 // Bare words a widget's view holds in its outlet (`authored`) are still its own. A table
 // row's cells are the fields of one record, so their words are the row's own, unlike a
 // list's items.
@@ -331,32 +338,35 @@ const saysItself = (node          ) =>
 // a script rewrites in a paragraph further down, and a result its section names follows
 // the words a script later gives it. It follows a <label> for it or a caption over it
 // as the walk refiles (`followFiling`).
-export function addressableLabelWith(get          , node                             ) {
+export function addressableLabelWith(
+  get          ,
+  node                             ,
+)         {
   if (!node) return "";
   if (drawn(node)) followFiling(get);
-  const own = namingWords(get, ownNamingOf(get, node));
+  const own = namingInline(ownNamingOf(get, node));
   if (own) return own;
   const said = widgetSays(get, node);
-  if (said) return excerptWords(said, LABEL_WORDS);
+  if (said) return excerptInline(said, LABEL_WORDS);
   // Whether it holds words of its own is read from what its outlet holds directly.
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
-    excerptWords(
-      drawn(node) ? elementReading(get, node) : named(get, node),
+    excerptInline(
+      drawn(node) ? elementInlineReading(get, node) : named(get, node),
       LABEL_WORDS,
     );
   if (saysItself(node)) {
     const words = excerpt();
     if (words) return words;
   }
-  const held = namingWords(get, holderNaming(get, node));
+  const held = namingInline(holderNaming(get, node));
   if (held) return held;
   // A registered widget has a word of its own, which says more than its members' words
   // run together. Plain markup has none worth saying (a `div`), so its words are the
   // last resort.
   return registeredTag(tagOf(node)) ? "" : excerpt();
 }
-export const addressableLabel = (element                            ) =>
+export const addressableLabel = (element                            )         =>
   addressableLabelWith(readAtom, element);
 
 // The name of the nearest element holding `element` that has one, short of the document
@@ -397,9 +407,8 @@ function* holdersOf(get          , node          )                      {
 export const sectionLabelWith = (
   get          ,
   addressable                             ,
-) =>
-  [kindWordWith(get, addressable), addressableLabelWith(get, addressable)]
-    .filter(Boolean)
-    .join(" · ");
-export const sectionLabel = (addressable                            ) =>
-  sectionLabelWith(readAtom, addressable);
+)         =>
+  joinInline(
+    [kindWordWith(get, addressable), addressableLabelWith(get, addressable)],
+    " · ",
+  );

@@ -11,6 +11,7 @@ import { elementFrame } from "../dom/element-frame.js";
 import { carriedBox } from "../dom/element-axes.js";
 import { shellRight } from "../dom/geometry.js";
 import { inChrome } from "../base/ui-marks.js";
+import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 
 let documentLayoutOpen = false;
 let readFinished: ((changed: boolean) => unknown) | null | undefined = null;
@@ -126,6 +127,12 @@ export const railStands = (main: Element | null = layoutBox()) => {
 // targets; at or below it, every thread opens in the floating panel.
 const cardWindow = matchMedia("(width > 40rem)");
 export const windowHoldsCard = () => cardWindow.matches;
+const cardWindowMoved = eventInvalidation(cardWindow, "change");
+/** The same, read through `get`, so a reading follows the window crossing it. */
+export const windowHoldsCardWith = (get: AtomRead) => {
+  get(cardWindowMoved);
+  return cardWindow.matches;
+};
 
 // The header a Layout sticks over its body, as a workspace does where the window is
 // too small to be its screen (layouts.css, "Workspace"): what the body stands under is

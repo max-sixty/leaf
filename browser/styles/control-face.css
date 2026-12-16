@@ -49,3 +49,8 @@
     font-size: max(var(--lf-entry-floor), var(--lf-t-5));
   }
 }
+/* Keep superscripts and subscripts from inflating single-line chrome and echoed rows,
+   without touching authored page prose outside `.lf-phrasing`. */
+:where(.lf-phrasing :is(sub, sup)) {
+  line-height: 0;
+}

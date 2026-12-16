@@ -58,7 +58,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
   assignRows,
@@ -310,12 +310,14 @@ export const TimelineMessage = UiSchema.TaggedEnum({
 
 
 /** Reports the ruler's width and the labels' font as the ruler connects and whenever
- * they change. Labels follow it in the same frame, so a timeline first shown in a
- * closed tab places them before it paints. Chromium lays the page out for paper
- * before it prints but runs no size observer there; it does report the print media
- * change, at the paper's width. */
+ * they change. Size deliveries defer to the next render pass (`nextRender`), since
+ * stacking colliding labels onto another row grows `<lf-timeline>` and its ancestors
+ * and would otherwise trigger a ResizeObserver loop error. Chromium lays the page out
+ * for paper before it prints but runs no size observer there; it does report the print
+ * media change, at the paper's width. */
 const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node             ) =>
   listenEvents                 ((send, signal) => {
+    let frame = 0;
     const measure = () => {
       if (!node.clientWidth) return;
       const style = getComputedStyle(node);
@@ -326,12 +328,21 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node             ) =>
         }),
       );
     };
+    const later = () => {
+      frame ||= nextRender(() => {
+        frame = 0;
+        measure();
+      });
+    };
     document.fonts.addEventListener("loadingdone", measure, { signal });
     matchMedia("print").addEventListener("change", measure, { signal });
-    const sizes = sizeObserver(measure);
+    const sizes = sizeObserver(later);
     sizes.observe(node);
     measure();
-    return () => sizes.disconnect();
+    return () => {
+      sizes.disconnect();
+      cancelRender(frame);
+    };
   }),
 );
 

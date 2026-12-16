@@ -54,6 +54,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
+import { inlineText } from "/runtime/lib/inline.js";
 import { readAtom,               } from "../runtime/base/state-atom.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
@@ -103,8 +104,8 @@ const changeWord = (children                       ) => {
 const changeSubject = (children                       , id        , get          ) => {
   const cut = slotIn(children, "lf-old");
   const put = slotIn(children, "lf-new");
-  const before = cut ? named(get, cut) : "";
-  const after = put ? named(get, put) : "";
+  const before = cut ? inlineText(named(get, cut)) : "";
+  const after = put ? inlineText(named(get, put)) : "";
   if (before && after) return `${before} → ${after}`;
   return before || after || id;
 };
@@ -310,7 +311,7 @@ const SuggestionMount = Mount.makeStream(
         const label = () => {
           const slot =
             slotIn(current.children, "lf-new") || slotIn(current.children, "lf-old");
-          const text = (slot && named(readAtom, slot)) || current.id;
+          const text = (slot && inlineText(named(readAtom, slot))) || current.id;
           return text.length > 48 ? text.slice(0, 48) + "…" : text;
         };
 

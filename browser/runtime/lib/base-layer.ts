@@ -1,4 +1,4 @@
-/* A widget module's own rules join the tier of Leaf's faces for what it draws, `lf-base`
+/* A widget or library sheet joins the tier of Leaf's faces for what it draws, `lf-base`
    (layer.py, PART_LAYERS), so specificity, then order, rank their rules with every
    package's defaults, above the page's `base` layer and below Layouts, package
    overrides, semantic state and the page's other layers and unlayered rules. Shared

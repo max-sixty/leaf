@@ -1463,7 +1463,6 @@
   /* New reply (answers.js, `fit`) stands on the panel's ground at the view's
      foot, pulling past the transcript's horizontal inset to the panel's edges. */
   .lf-fp-view .lf-awaited {
-    --lf-awaited-ground: var(--lf-fp-surface);
     margin-inline: calc(-1 * var(--lf-fp-text-edge)) calc(-1 * var(--lf-thread-pad));
     padding-block: 10px 6px;
   }
@@ -1491,9 +1490,6 @@
       #000 calc(100% - var(--lf-fp-fade-end)),
       transparent 100%
     );
-  }
-  .lf-fp-opened[data-lf-resolved] .lf-awaited {
-    --lf-awaited-ground: var(--lf-settled-ground);
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
      edge, as reach marks it (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js),
@@ -1913,7 +1909,7 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
-  .lf-fp-on-head > .lf-fp-show {
+  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
     margin-block: calc((1lh - var(--lf-fp-press)) / 2);

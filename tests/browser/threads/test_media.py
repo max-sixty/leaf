@@ -243,7 +243,7 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
     place = viewer.locator(".lf-media-viewer-place")
     caption = viewer.locator(".lf-media-viewer-caption")
     page.locator("#pair a.lf-shot-open").first.click()
-    expect(shown).to_have_attribute("alt", "before: the rail")
+    expect(shown).to_have_attribute("alt", "Before: the rail")
     expect(place).to_have_text("1/6")
     # The next image's decode waits, and the image on screen stands with its words.
     page.evaluate(
@@ -262,10 +262,10 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
     )
     page.keyboard.press("ArrowRight")
     page.wait_for_function("Boolean(window.finishDecode)")
-    expect(shown).to_have_attribute("alt", "before: the rail")
+    expect(shown).to_have_attribute("alt", "Before: the rail")
     expect(place).to_have_text("1/6")
     page.evaluate("window.finishDecode()")
-    expect(shown).to_have_attribute("alt", "after: the rail")
+    expect(shown).to_have_attribute("alt", "After: the rail")
     expect(place).to_have_text("2/6")
     for words, at in (
         ("The figure", "3/6"),

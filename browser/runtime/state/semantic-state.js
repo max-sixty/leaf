@@ -192,6 +192,9 @@ export const whenDocumentPresented = () => Promise.resolve().then(documentPass.p
 
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();
+/** Whether the current publication has sealed and which of its regions have yet to
+ *  present. A reader outside the page whose wait for presentation ran out names them. */
+export const presentationStanding = () => presentation.read();
 export const whenWidgetsPresented = (widgets                   ) =>
   presentation.whenCurrentRegionsPresented(
     widgets.map((widget) => widgetRegion(widget)),

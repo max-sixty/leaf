@@ -323,11 +323,16 @@ def _overflow(overflow: int, misplaced: list) -> dict[tuple[str, str], Finding]:
     return found | _keyed(misplaced)
 
 
-# The widths the sweep takes a loaded page through: a version holds at every width from
-# the narrowest phone to a wide desktop window, not only at the desktop window it loaded
-# at. A grid that stacks at one width can leave its narrow track narrower than what it
-# holds just above it, and the margin content arrives above the desktop viewport.
+# The widths the sweep takes a loaded page through: a version is read across every
+# width from the narrowest phone to a wide desktop window, not only at the desktop
+# window it loaded at. A grid that stacks at one width can leave its narrow track
+# narrower than what it holds just above it, and the margin content arrives above the
+# desktop viewport.
 SWEEP_WIDTHS = range(360, 1921, 40)
+# The narrowest desktop width. Swept reachability faults standing strictly below this
+# width downgrade to `advice` unless a phone or narrow viewport is active or targeted
+# (`swept_faults`, `command.narrow_viewed`).
+DESKTOP_MIN_WIDTH = 768
 
 
 def settle_at(page, width: int, height: int) -> None:
@@ -457,17 +462,20 @@ def arrangement_changes(readings) -> list[tuple[int, str, str]]:
     return changes
 
 
-def swept_faults(samples) -> list[Finding]:
+def swept_faults(samples, *, narrow_errors: bool = False) -> list[Finding]:
     """Sideways overflow, misplaced boxes and clipped content, clipped controls and
     covered words across the gate's geometry samples, with the widths each run spans
     and what it reads at the narrowest. Whether each fails the check is its code's
-    (`findings._TEXT`): a control cut off at 400px is as far out of reach as one cut
-    off at 540px, while a page that scrolls sideways or a box set past the column or
-    its frame leaves every word in reach, so the author decides them.
+    (`findings._TEXT`), except that a failing run standing strictly below
+    `DESKTOP_MIN_WIDTH` (768px) downgrades to `advice` unless `narrow_errors` is true
+    (a phone or narrow viewport is active or targeted). A run reaching any desktop
+    width (`>= 768px`) still fails the check, while a page that scrolls sideways or a
+    box set past the column or its frame leaves every word in reach and advises at
+    every width.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
-    the page loaded and again in the sweep (`version._render_version_attempt`). A fault any
-    of them reads stands at that width, as the first of them to read it says, so a
+    the page loaded and again in the sweep (`version._render_version_attempt`). A fault
+    any of them reads stands at that width, as the first of them to read it says, so a
     fault read at several is one run."""
 
     def faults(reading):
@@ -487,7 +495,17 @@ def swept_faults(samples) -> list[Finding]:
     by_width = {}
     for width, reading in samples:
         by_width.setdefault(width, []).append(reading)
-    return _swept(sorted(by_width.items(), reverse=True), at_any)
+    runs = _swept(sorted(by_width.items(), reverse=True), at_any)
+    if narrow_errors:
+        return runs
+    return [
+        finding.but(advisory=True)
+        if finding.refuses
+        and finding.widths is not None
+        and finding.widths[1] < DESKTOP_MIN_WIDTH
+        else finding
+        for finding in runs
+    ]
 
 
 # The advice below is read from the sweep, at every swept width, since a narrower window

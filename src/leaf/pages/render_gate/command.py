@@ -15,9 +15,10 @@ from leaf.pages.page_snapshot import PageSnapshot
 from leaf.pages.render_gate.browser import browser_hint, launch_browser
 from leaf.pages.render_gate.page_code import run_page_code
 from leaf.pages.render_gate.preview import preview_server
+from leaf.pages.render_gate.readings import DESKTOP_MIN_WIDTH
 from leaf.pages.render_gate.screens import ScreenFailed, save_screens
 from leaf.pages.render_gate.version import RenderReading, render_version
-from leaf.serving.user_views import read_user_views
+from leaf.serving.user_views import active_sessions, read_user_views
 from leaf.source.render_checks import RENDER_VIEWPORT
 
 # Set to `fixed` by a caller whose verdicts must not depend on who viewed the page: the
@@ -98,14 +99,32 @@ def user_scheme(page_dir: Path) -> str:
     return "light" if view is None else view["color_scheme"]
 
 
+def narrow_viewed(page_dir: Path) -> bool:
+    """Whether any active reader view (`user_views.active_sessions`) is narrower than
+    desktop (`readings.DESKTOP_MIN_WIDTH`), so sub-768px reachability faults remain
+    errors rather than advice. Pinned checks (`PIN_VARIABLE`) ignore user views."""
+    if _pinned():
+        return False
+    return any(
+        round(view["viewport"]["width"]) < DESKTOP_MIN_WIDTH
+        for view in active_sessions(_reader_views(page_dir))
+    )
+
+
+def _reader_views(page_dir: Path) -> list[dict]:
+    """Every retained view of a browser that showed the page to its reader, newest
+    first. A browser a script drives says so (`navigator.webdriver`) and is passed
+    over: an agent that opened the live page in a headless Chromium while its reader's
+    Firefox tab stood hidden, and so silent, would otherwise have the check draw in
+    Chromium at the agent's window."""
+    views = read_user_views(page_dir, None)["sessions"]
+    return [v for v in views if not v["identity"]["browser"]["webdriver"]]
+
+
 def _reader_view(page_dir: Path) -> dict | None:
     """The view of the browser that last reported showing the page to its reader, or
-    None where none has in the last day. A browser a script drives says so
-    (`navigator.webdriver`) and is passed over: an agent that opened the live page in
-    a headless Chromium while its reader's Firefox tab stood hidden, and so silent,
-    would otherwise have the check draw in Chromium at the agent's window."""
-    views = read_user_views(page_dir, None)["sessions"]
-    return next((v for v in views if not v["identity"]["browser"]["webdriver"]), None)
+    None where none has in the last day."""
+    return next(iter(_reader_views(page_dir)), None)
 
 
 def _pinned() -> bool:
@@ -265,6 +284,7 @@ def browser_check(
         if wanted
     ]
     desktop = desktop_viewport(page_dir) if render else None
+    enforce_narrow = narrow_viewed(page_dir) if render else False
     scheme = user_scheme(page_dir)
 
     def read(browser, url: str):
@@ -282,6 +302,7 @@ def browser_check(
             scheme=scheme,
             page_declarations=artifact.page_declarations,
             page_code=errors,
+            narrow_errors=enforce_narrow,
         )
         if errors:
             return errors, None, None

@@ -44,19 +44,21 @@ browser's reading of a page, which fails the check while the page is still serve
 A code declared `_Unread` says the browser could not read the page, as where it
 crashed: it is advice, and the check counts its gate as not run, as on a host with
 no browser (`Finding.unread`). Every other code is advice, which leaves the decision
-to the author. `severity`, `error` or `advice`, reads that declaration. A refusal's
-words end with its guarantee, so the agent learns what the refusal protects, and a
-door that refuses what it read (`Rejected`), as the message door does, words a
-`_fails` guarantee as a refusal too. Codes that protect the same thing, such as the
-registry's, the capture's and the event door's, name one guarantee, written once.
-`Rejected` raises only findings whose code refuses.
+to the author. `severity`, `error` or `advice`, reads that declaration, except that a
+swept browser finding may carry `advisory=True` (`render_gate.readings.swept_faults`),
+turning it into `advice` without lifting any non-swept refusal or letting an advice
+code refuse. A refusal's words end with its guarantee, so the agent learns what the
+refusal protects, and a door that refuses what it read (`Rejected`), as the message
+door does, words a `_fails` guarantee as a refusal too. Codes that protect the same
+thing, such as the registry's, the capture's and the event door's, name one guarantee,
+written once. `Rejected` raises only findings that refuse.
 
 The maintainer chose this, following `skills/leaf/SOUL.md`, "Let the agent decide":
 Leaf refuses only input that would break a guarantee whatever the agent meant, so each
 refusal names that guarantee, and a new check advises until its author names one.
-Choosing the severity where a check builds its finding, as a later change may be tempted
-to, lets a check refuse by default without saying what it protects, and lets one code
-refuse at one door and advise at another.
+Choosing the severity arbitrarily where a check builds its finding, as a later change
+may be tempted to, lets a check refuse by default without saying what it protects, and
+lets one code refuse at one door and advise at another.
 """
 
 import json
@@ -75,17 +77,24 @@ class Finding:
     values: dict = field(default_factory=dict)
     widths: tuple[int, int] | None = None
     samples: tuple[str | None, ...] = ()
+    advisory: bool = False
 
     def __post_init__(self):
         if self.code not in _TEXT:
             raise ValueError(f"no words for finding code {self.code!r}")
+        if self.advisory and (
+            not isinstance(_TEXT[self.code], _Refuses) or self.widths is None
+        ):
+            raise ValueError(
+                f"finding {self.code!r} can be advisory only when it is a swept refusal"
+            )
 
     def __hash__(self) -> int:
         return hash(json.dumps(self.json(text=False), sort_keys=True))
 
     def __str__(self) -> str:
         said = _TEXT[self.code]
-        if isinstance(said, _Refuses):
+        if isinstance(said, _Refuses) and not self.advisory:
             return f"{self.said} ({said.how} {said.keeps})"
         return self.said
 
@@ -108,15 +117,16 @@ class Finding:
         the guarantee its code keeps, introduced as what was refused for, since that
         door refuses what it read whichever check found it."""
         said = _TEXT[self.code]
-        if not isinstance(said, _Refuses):
-            return self.said
-        return f"{self.said} (refused so that {said.keeps})"
+        if isinstance(said, _Refuses) and not self.advisory:
+            return f"{self.said} (refused so that {said.keeps})"
+        return self.said
 
     @property
     def refuses(self) -> bool:
-        """Whether the finding's code refuses what the check read or fails the check
-        (`_refuses`, `_fails`), as its `severity` says `error`."""
-        return isinstance(_TEXT[self.code], _Refuses)
+        """Whether the finding refuses what the check read or fails the check
+        (`_refuses`, `_fails`, unless marked `advisory`), as its `severity` says
+        `error`."""
+        return isinstance(_TEXT[self.code], _Refuses) and not self.advisory
 
     @property
     def unread(self) -> bool:
@@ -138,12 +148,15 @@ class Finding:
     @classmethod
     def loads(cls, found: dict) -> "Finding":
         """The finding `json` wrote."""
+        code = found["code"]
         return cls(
-            found["code"],
+            code,
             found.get("at", ""),
             found.get("values", {}),
             tuple(found["widths"]) if "widths" in found else None,
             tuple(found.get("samples", ())),
+            advisory=isinstance(_TEXT.get(code), _Refuses)
+            and found.get("severity") == "advice",
         )
 
     def json(self, *, text: bool = True) -> dict:
@@ -2916,7 +2929,7 @@ class Rejected(Refused):
     `heading`, or are the findings' own words where there is none, and `findings`
     keeps their records for a reader that wants the facts.
 
-    Every finding's code refuses or fails a check (`_refuses`, `_fails`), so a check
+    Every finding refuses or fails a check (`Finding.refuses`), so a check
     refuses only with a guarantee to name. The person whose gesture was refused reads
     a finding's `_USER` words where its code has them, and otherwise its words
     without the guarantee (`Finding.said`)."""

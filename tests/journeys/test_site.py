@@ -342,7 +342,9 @@ def test_published_product_page_renders(site, browser, name):
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
-        failures = render_gate_model.render_version(browser, url).failures
+        failures = render_gate_model.render_version(
+            browser, url, narrow_errors=True
+        ).failures
     assert failures == [], "\n".join(map(str, failures))
 
 

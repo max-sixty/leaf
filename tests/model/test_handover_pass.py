@@ -512,11 +512,34 @@ def test_advice_holds_no_turn_and_goes_in_with_what_a_hook_hands_over(
 
 def test_only_what_the_last_reading_did_not_hold_is_told(claimed, told):
     """An edit that moves a measurement tells nothing again; a fault fixed and
-    reintroduced is told again."""
+    reintroduced is told again, and narrow advice that escalates to an error is told
+    and wakes the agent."""
     assert len(told([FAILURE])) == 1
     moved = {**FAILURE, "widths": [360, 700], "text": "at 360–700px wide, moved"}
     assert len(told([moved])) == 1
     assert told([]) and len(told([moved])) == 2
+
+    narrow_advice = {
+        "code": "covered-words",
+        "severity": "advice",
+        "at": "<p id=overlap>",
+        "widths": [360, 440],
+        "values": {"words": "A", "under": "<p id=b>", "covered": "B"},
+        "text": "at 360–440px wide, <p id=overlap> draws A in the same place as B",
+    }
+    after_advice = told([narrow_advice])
+    assert len(after_advice) == 3 and after_advice[-1]["attention"] is False
+    # Repeating the same narrow advice tells nothing again.
+    assert len(told([narrow_advice])) == 3
+    # Escalating to error (desktop width or phone view) tells and wakes the agent.
+    escalated = {
+        **narrow_advice,
+        "severity": "error",
+        "widths": [360, 900],
+        "text": "at 360–900px wide, <p id=overlap> draws A in the same place as B",
+    }
+    after_error = told([escalated])
+    assert len(after_error) == 4 and after_error[-1]["attention"] is True
 
 
 def test_a_finding_naming_no_element_is_not_told_again_for_its_measurements(

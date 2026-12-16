@@ -21,6 +21,7 @@ from leaf.pages.render_gate.command import (
     BrowserCheck,
     WidgetQuality,
     desktop_viewport,
+    narrow_viewed,
     user_engine,
     user_scheme,
 )
@@ -118,9 +119,8 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
         }
 
     readings = [(width, at(width)) for width in widths]
-    swept = render_gate_readings.swept_faults(
-        [(1280, at(1280, loaded=True)), *readings]
-    )
+    samples = [(1280, at(1280, loaded=True)), *readings]
+    swept = render_gate_readings.swept_faults(samples)
     assert [(f.code, f.at, f.widths) for f in swept] == [
         ("past-column", "<pre>", (1560, 1600)),
         ("clipped-control", "<button id=loaded>", (1280, 1280)),
@@ -128,10 +128,19 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
         ("clipped-control", "<button id=mid>", (520, 560)),
         ("clipped-control", "<button id=narrow>", (360, 440)),
     ]
-    spill, _, _, _, clipped = swept
-    assert clipped.severity == "error"
+    spill, loaded_clipped, _, mid_clipped, clipped = swept
+    assert loaded_clipped.severity == "error"
+    assert (mid_clipped.severity, clipped.severity) == ("advice", "advice")
     assert clipped.values["lost"] == 360
     assert spill.values["past"] == 1560
+    narrow_enforced = render_gate_readings.swept_faults(samples, narrow_errors=True)
+    assert [f.severity for f in narrow_enforced] == [
+        "advice",
+        "error",
+        "advice",
+        "error",
+        "error",
+    ]
     assert str(spill) == (
         "at 1560–1600px wide, <pre> is set 1560px past the column, out in the margin"
         '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"'
@@ -152,6 +161,127 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
     ], advice
     assert {f.values["width"] for f in advice} == {360}
     assert all("place" not in f.values for f in [*swept, *squeezed, *advice])
+
+
+def test_narrow_swept_faults_downgrade_below_768px_unless_narrow_is_enforced():
+    """Swept refusing runs strictly below `DESKTOP_MIN_WIDTH` (768px) downgrade to
+    `advice` on desktop-only checks; runs reaching 768px stay `error`, and
+    `narrow_errors=True` keeps sub-768px faults as `error` without escalating advice."""
+
+    def cover(place_id):
+        return {
+            "code": "covered-words",
+            "at": f"<p id={place_id}>",
+            "place": [{"id": place_id, "steps": []}, {"id": "other", "steps": []}],
+            "words": "Top",
+            "under": "<p id=other>",
+            "covered": "Under",
+        }
+
+    def sample(width, covered, overflow=0):
+        return (
+            width,
+            {
+                "overflow": overflow,
+                "misplaced": [],
+                "contained": [],
+                "clipped": [],
+                "covered": [cover(p) for p in covered],
+            },
+        )
+
+    samples = [
+        sample(800, ("spanning",)),
+        sample(768, ("spanning", "floor")),
+        sample(760, ("spanning", "narrow"), overflow=40),
+        sample(360, ("spanning", "narrow"), overflow=80),
+    ]
+    desktop = {
+        (f.code, f.at): (f.widths, f.severity)
+        for f in render_gate_readings.swept_faults(samples)
+    }
+    assert desktop == {
+        ("covered-words", "<p id=spanning>"): ((360, 800), "error"),
+        ("covered-words", "<p id=floor>"): ((768, 768), "error"),
+        ("covered-words", "<p id=narrow>"): ((360, 760), "advice"),
+        ("page-scrolls", ""): ((360, 760), "advice"),
+    }
+    phone = {
+        (f.code, f.at): f.severity
+        for f in render_gate_readings.swept_faults(samples, narrow_errors=True)
+    }
+    assert phone == {
+        ("covered-words", "<p id=spanning>"): "error",
+        ("covered-words", "<p id=floor>"): "error",
+        ("covered-words", "<p id=narrow>"): "error",
+        ("page-scrolls", ""): "advice",
+    }
+
+
+def test_narrow_viewed_tracks_active_reader_views_and_wires_browser_check(
+    page_dir, monkeypatch
+):
+    """`narrow_viewed` follows `user_views.active_sessions` (fresh sessions, else the
+    latest retained session) for real readers, ignoring webdriver sessions and
+    `LEAF_RENDER_VIEWPORT=fixed`, and `browser_check` forwards it to `render_version`."""
+    monkeypatch.delenv(PIN_VARIABLE)
+    now = datetime(2026, 12, 16, tzinfo=UTC)
+    monkeypatch.setattr(user_views, "_now", lambda: now)
+
+    def record(session, width, *, webdriver=False):
+        view = report(session=session * 32)
+        view["viewport"] = {"width": width, "height": 844}
+        view["identity"]["browser"]["webdriver"] = webdriver
+        user_views.observe_user_view(page_dir, view)
+
+    assert narrow_viewed(page_dir) is False
+    record("a", 768)  # Exact desktop floor is desktop, not narrow.
+    record("b", 390, webdriver=True)  # Script-driven browser is ignored.
+    assert narrow_viewed(page_dir) is False
+
+    # Phone only: stays active while fresh AND once stale/locked (latest-view fallback).
+    now += timedelta(minutes=2)
+    record("c", 390)
+    assert narrow_viewed(page_dir) is True
+    now += timedelta(seconds=user_views.FRESH_FOR_S + 5)
+    assert narrow_viewed(page_dir) is True
+
+    # Fresh desktop with stale phone: active views contain only desktop -> False.
+    record("d", 1440)
+    assert narrow_viewed(page_dir) is False
+
+    # Fresh phone + fresh desktop both open -> True (even when desktop is newest).
+    phone_fresh = report(session="c" * 32, sequence=2)
+    phone_fresh["viewport"] = {"width": 390, "height": 844}
+    user_views.observe_user_view(page_dir, phone_fresh)
+    now += timedelta(seconds=1)
+    desktop_fresh = report(session="d" * 32, sequence=2)
+    desktop_fresh["viewport"] = {"width": 1440, "height": 900}
+    user_views.observe_user_view(page_dir, desktop_fresh)
+    assert desktop_viewport(page_dir).width == 1440
+    assert narrow_viewed(page_dir) is True
+
+    # `check_page` wires `narrow_viewed` into `render_version(..., narrow_errors=...)`.
+    seen = []
+    monkeypatch.setattr(
+        render_gate_command, "run_in_browser", lambda read, engine: (read(None), "none")
+    )
+    monkeypatch.setattr(
+        render_gate_command,
+        "render_version",
+        lambda *_args, **kwargs: (
+            seen.append(kwargs["narrow_errors"]),
+            render_gate_model.RenderReading([], []),
+        )[1],
+    )
+    monkeypatch.setattr(
+        render_gate_command, "save_screens", lambda *args: (page_dir, [])
+    )
+    check_page(page_dir, render=True)
+    monkeypatch.setenv(PIN_VARIABLE, "fixed")
+    assert narrow_viewed(page_dir) is False
+    check_page(page_dir, render=True)
+    assert seen == [True, False]
 
 
 def test_arrangement_changes_collapse_repeated_siblings_and_cap_entries():
@@ -273,6 +403,26 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
     )
     with pytest.raises(ValueError):
         Rejected([finding])
+    # A swept refusal marked advisory drops its guarantee clause, round-trips through
+    # JSON as advice, and cannot refuse; non-swept or already-advice codes reject it.
+    downgraded = Finding(
+        "covered-words",
+        "<p id=a>",
+        {"words": "Top", "under": "<p id=b>", "covered": "Under"},
+        widths=(360, 760),
+        advisory=True,
+    )
+    assert (downgraded.severity, downgraded.refuses) == ("advice", False)
+    assert (
+        "fails the check" not in str(downgraded) and "refused" not in downgraded.refusal
+    )
+    assert Finding.loads(downgraded.json()) == downgraded
+    with pytest.raises(ValueError, match="advice cannot refuse"):
+        Rejected([downgraded])
+    with pytest.raises(ValueError, match="swept refusal"):
+        Finding("covered-words", "<p id=a>", advisory=True)
+    with pytest.raises(ValueError, match="swept refusal"):
+        Finding("past-column", "<pre>", {"past": 10}, widths=(360, 400), advisory=True)
 
 
 def test_page_check_json_names_only_the_gates_that_read_the_page():
@@ -644,7 +794,7 @@ def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
         monkeypatch.setattr(
             render_gate_model,
             "_render_version_attempt",
-            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light": (
+            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light", narrow_errors=False: (
                 left.pop(0)
             ),
         )

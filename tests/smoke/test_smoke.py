@@ -31,7 +31,12 @@ from leaf_dev.example_data import named_source
 
 def test_a_shipped_page_passes_the_real_browser_gate(browser, serve):
     example = named_source("ship-review")
-    assert render_gate_model.render_version(browser, serve(example)).failures == []
+    assert (
+        render_gate_model.render_version(
+            browser, serve(example), narrow_errors=True
+        ).failures
+        == []
+    )
 
 
 def test_ship_review_obligations_are_directly_answerable(browser, serve):

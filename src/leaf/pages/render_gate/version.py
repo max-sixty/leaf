@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from leaf.base.findings import Finding
 from leaf.pages.render_gate.page_code import PageCode
 from leaf.pages.render_gate.readings import (
+    DESKTOP_MIN_WIDTH,
     SWEEP_WIDTHS,
     DevtoolsIssues,
     _page_findings,
@@ -312,6 +313,7 @@ def _render_version_attempt(
     page_declarations=None,
     page_code=None,
     scheme: str = "light",
+    narrow_errors: bool = False,
 ) -> tuple[RenderReading, list]:
     """Everything wrong with a served version that only a browser can see, read on one
     page loaded at the `desktop` viewport in `scheme`: a
@@ -341,10 +343,11 @@ def _render_version_attempt(
     are advice wherever they are read. No failures is a pass.
 
     The geometry has one reading (`readings.swept_faults`), reported by the runs of
-    widths each fault stands across. It reads the geometry first at the size the page
-    loaded at, before the sweep or a thread opens, since a widget can lay itself out
-    by the window it first met. The sweep keeps the desktop's height, so a widget that
-    sizes by the window's height is read at that one height.
+    widths each fault stands across; sub-desktop runs advise unless `narrow_errors` is
+    true or `desktop["width"] < readings.DESKTOP_MIN_WIDTH`. It reads the geometry
+    first at the size the page loaded at, before the sweep or a thread opens, since a
+    widget can lay itself out by the window it first met. The sweep keeps the desktop's
+    height, so a widget that sizes by the window's height is read at that one height.
 
     One implementation with two callers — `page check --render` on the page an agent
     just wrote, and the render suite on the shipped examples
@@ -362,7 +365,7 @@ def _render_version_attempt(
     advice = []
     arrangement = []
     visuals = []
-    steps = sorted({*SWEEP_WIDTHS, desktop["width"]}, reverse=True)
+    steps = sorted({*SWEEP_WIDTHS, DESKTOP_MIN_WIDTH, desktop["width"]}, reverse=True)
 
     def desktop_sweep(page, registry):
         open_tags = open_widgets(registry)
@@ -402,8 +405,13 @@ def _render_version_attempt(
         raise
     if page_code:
         return RenderReading([], []), []
+    enforce_narrow = narrow_errors or desktop["width"] < DESKTOP_MIN_WIDTH
     reading = RenderReading(
-        [*dict.fromkeys(found), *swept_faults(samples), *advice],
+        [
+            *dict.fromkeys(found),
+            *swept_faults(samples, narrow_errors=enforce_narrow),
+            *advice,
+        ],
         arrangement,
         complete,
         visuals[0] if visuals else {},
@@ -420,6 +428,7 @@ def render_version(
     scheme: str = "light",
     page_declarations=None,
     page_code: list | None = None,
+    narrow_errors: bool = False,
 ) -> RenderReading:
     """Read a version at the `desktop` window in `scheme`, confirming a complete
     attempt that reports a ResizeObserver loop notice. Advice is the first attempt's:
@@ -458,6 +467,7 @@ def render_version(
                 page_declarations=page_declarations,
                 page_code=page_code,
                 scheme=scheme,
+                narrow_errors=narrow_errors,
             )
         except PlaywrightError as error:
             failure = Finding("gate-failed", values={"error": str(error).strip()})

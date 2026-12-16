@@ -59,7 +59,7 @@ from leaf.records.transaction import PageTransaction, owned_pages, unacknowledge
 from leaf.records.work import page_subject
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
-from leaf.serving.user_views import read_user_views, viewed_at
+from leaf.serving.user_views import active_sessions, read_user_views, viewed_at
 from leaf.source.data import data_errors
 from leaf.source.data_contracts import measurement_lag_entries
 from leaf.source.file_bindings import bound_paths, granted_files
@@ -439,8 +439,7 @@ def _compact_whole_page(state: dict) -> dict:
 
     user_views = state["user_views"]
     sessions = user_views["sessions"]
-    fresh_sessions = [entry for entry in sessions if entry["freshness"] == "fresh"]
-    kept_sessions = fresh_sessions if fresh_sessions else sessions[:1]
+    kept_sessions = active_sessions(sessions)
     stale_user_views = len(sessions) - len(kept_sessions)
 
     omitted = {

@@ -619,7 +619,7 @@ def test_page_fixture_renders(browser, serve, source):
         url="/",
     )
     with preview_server(serve.page_dir, snapshot) as preview:
-        gate = render_gate_model.render_version(browser, preview)
+        gate = render_gate_model.render_version(browser, preview, narrow_errors=True)
     # Reduced motion, which the still_page asks for, also holds the sort film still
     # while the scroll pass measures its writes.
     page = still_page(browser, url, width=RESIZE_PATH[0])
@@ -1356,10 +1356,11 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
 ):
     """A body beside its track, and a row that spills only from 600 to 900px: the
     desktop window reads the page clean, and only the sweep below it sees it. Below
-    them, a decision in a card of fixed height, whose prose grows at 440px and narrower
-    (a margin stands in for its wrapping) until it pushes the decision's controls under
-    the card's clip: a press nobody can reach, which only the sweep's narrowest widths
-    see."""
+    them, a decision in a card of fixed height clips at 440px and narrower, a narrow
+    overlap collides only at 600px and narrower, and a desktop overlap collides between
+    768px and 900px: on a desktop-only check, only the desktop overlap fails while
+    sub-768px clipping and overlap downgrade to advice; at a phone viewport, sub-768px
+    clipping and overlap remain failures."""
     source = leaf_page(
         "mid-width overflow",
         f"""
@@ -1369,6 +1370,14 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
   <div id="rail">{_panel("checks")}{_panel("log")}</div>
 </div>
 <p id="mid-spill">{"A line that wraps at both viewports and runs on unbroken between them. " * 4}</p>
+<div id="desktop-pair">
+  <p id="desktop-top">Desktop colliding heading</p>
+  <p id="desktop-under">Desktop underlying copy</p>
+</div>
+<div id="narrow-pair">
+  <p id="narrow-top">Narrow colliding heading</p>
+  <p id="narrow-under">Narrow underlying copy</p>
+</div>
 <div id="card"><lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>
 <p>The release passed its checks.</p><lf-options id="go">
 <lf-option id="go-yes" label="Yes"><strong>Yes</strong></lf-option>
@@ -1377,33 +1386,62 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
         head="""<style>
 #tracks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lf-sp-4); }
 @media (min-width: 600px) and (max-width: 900px) { #mid-spill { white-space: nowrap; } }
+@media (min-width: 768px) and (max-width: 900px) { #desktop-under { margin-top: -2rem; } }
+@media (max-width: 600px) { #narrow-under { margin-top: -2rem; } }
 #card { height: 400px; overflow: hidden; }
 @media (max-width: 440px) { #card p { margin-bottom: 400px; } }
 </style>""",
     )
 
+    url = serve(source, packages=("default",))
     reading = render_gate_model.render_version(
         browser,
-        serve(source, packages=("default",)),
+        url,
         desktop={"width": 1280, "height": 900},
     )
 
-    clipped = [f for f in reading.failures if f.code == "clipped-control"]
-    assert clipped, reading.failures
-    assert {(f.values["by"], f.widths) for f in clipped} == {
+    # Desktop-width overlap (down to the 768px floor) stays a hard failure.
+    assert [(f.code, f.at, f.widths) for f in reading.failures] == [
+        ("covered-words", "<p id=desktop-top>", (768, 880)),
+    ], reading.failures
+    # Sub-768px overlap and card clipping downgrade to advice on a desktop-only page.
+    clipped = [f for f in reading.advice if f.code == "clipped-control"]
+    assert clipped and {(f.values["by"], f.widths) for f in clipped} == {
         ("<div id=card>", (360, 440)),
-    }, clipped
-    # The card that loses its controls loses the prose above them too, at the same
-    # widths: the content reading names the card, with what would show the rest.
-    cut = {(f.at, f.widths) for f in reading.failures if f.code == "clipped-content"}
-    assert cut == {(f.values["by"], f.widths) for f in clipped}, reading.failures
-    assert {(f.code, f.at, f.widths) for f in reading.failures} - {
-        (f.code, f.at, f.widths) for f in clipped
-    } - {("clipped-content", *box) for box in cut} == set(), reading.failures
+    }, reading.advice
+    cut = {(f.at, f.widths) for f in reading.advice if f.code == "clipped-content"}
+    assert cut == {("<div id=card>", (360, 440))}, reading.advice
+    narrow_covered = [
+        (f.at, f.widths) for f in reading.advice if f.code == "covered-words"
+    ]
+    assert narrow_covered == [("<p id=narrow-top>", (360, 600))], reading.advice
     # The row that spills between 600 and 880px scrolls the page sideways, which keeps
     # every word in reach, so the author judges it.
     [scrolls] = [f for f in reading.advice if f.code == "page-scrolls"]
     assert (scrolls.at, scrolls.widths) == ("", (600, 880)), reading.advice
+
+    # When checked at a phone viewport, sub-768px overlap and clipping stay failures,
+    # while sideways scroll remains advice.
+    phone_reading = render_gate_model.render_version(
+        browser,
+        url,
+        desktop={"width": 390, "height": 844},
+    )
+    phone_clipped = [f for f in phone_reading.failures if f.code == "clipped-control"]
+    assert phone_clipped and {(f.values["by"], f.widths) for f in phone_clipped} == {
+        ("<div id=card>", (360, 440)),
+    }, phone_reading.failures
+    assert {
+        (f.code, f.at, f.widths)
+        for f in phone_reading.failures
+        if f.code != "clipped-control"
+    } == {
+        ("covered-words", "<p id=desktop-top>", (768, 880)),
+        ("covered-words", "<p id=narrow-top>", (360, 600)),
+        ("clipped-content", "<div id=card>", (360, 440)),
+    }, phone_reading.failures
+    [phone_scrolls] = [f for f in phone_reading.advice if f.code == "page-scrolls"]
+    assert (phone_scrolls.at, phone_scrolls.widths) == ("", (600, 880))
 
 
 @pytest.mark.shifts_unsurveyed

@@ -128,7 +128,11 @@ use that window's height, and the widest-window screen is at least
 `screens.WIDEST_MIN_HEIGHT` (1080px) tall. It draws in that browser's engine where the
 host has it, Firefox, and in Chromium otherwise (`render_gate.command.user_engine`), and
 prefers the color scheme that browser drew the page in, or light
-(`render_gate.command.user_scheme`).
+(`render_gate.command.user_scheme`). Swept reachability faults standing strictly below
+desktop width (`< 768px`, `render_gate.readings.DESKTOP_MIN_WIDTH`) advise rather than
+fail the check unless an active reader view (`render_gate.command.narrow_viewed`) or
+the target viewport is narrower than 768px; faults reaching any desktop width
+(`>= 768px`) remain failures.
 The suite uses Chromium's headless shell, and for the Firefox launch, Playwright's own
 Firefox driven as an installed one; the end-to-end render-check tests cover the launches
 the command uses.

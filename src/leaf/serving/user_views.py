@@ -233,6 +233,13 @@ def observe_user_view(page_dir: Path, payload: dict) -> bool:
     return True
 
 
+def active_sessions(sessions: list[dict]) -> list[dict]:
+    """The sessions currently active on screen (`freshness == "fresh"`), or the single
+    most recent session when none is fresh."""
+    fresh = [entry for entry in sessions if entry["freshness"] == "fresh"]
+    return fresh if fresh else sessions[:1]
+
+
 def read_user_views(page_dir: Path, active_revision: int | None) -> dict:
     """Read every retained document's context with explicit recency and scope.
 

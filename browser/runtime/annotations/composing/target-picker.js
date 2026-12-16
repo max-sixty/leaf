@@ -686,13 +686,15 @@ export function createTargetPicker({
     );
   }
 
+  // A match an edit took out of the page stays in the list until the search finds again,
+  // so its pip goes unlabelled rather than read in words the page no longer holds.
   function matchMarks(found                  )                         {
     if (found.length > CLICKABLE_PIPS_AT_MOST) return undefined;
     return found.map((segments) => ({
       mark: "plain",
       unread: false,
       working: false,
-      label: matchDescription(segments),
+      ...(matchIsRangeable(segments) ? { label: matchDescription(segments) } : {}),
     }));
   }
 

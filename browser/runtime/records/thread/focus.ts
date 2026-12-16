@@ -1,8 +1,6 @@
 /* Focus readings shared by thread paint and commands. */
-import { drawn } from "../../dom/focus-targets.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { onPress, pressRecords } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
@@ -11,13 +9,12 @@ import { repaint } from "../../dom/repaint.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
-import { replyControlDestination, replyIsEditing, replyThreadKey } from "./replies.js";
+import { replyIsEditing } from "./replies.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import type { createThreadDestinations } from "./destination.js";
 
 type UserIntent = ReturnType<typeof retainUserIntent>;
 type OpenThread = ReturnType<typeof createThreadDestinations>["openPageThread"];
-type CarriedPlace = { node: Element; may: UserIntent };
 
 // A drawn thread's root is where the user is on it.
 export function focusThread(thread: Element, cause: "move" | "return") {
@@ -121,47 +118,16 @@ const mayReplyTo = (id: string, intent: UserIntent) =>
       thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
     );
   });
-// Whether the thread `id` names stands open.
-const standsOpen = (id: string) => {
-  const thread = threadNamed(id, readAtom(threadStateAtom));
-  return Boolean(thread && !thread.resolved);
-};
 
-// A pass that redraws threads hands the user on a thread across itself, under
-// the thread's identity. A surface that stops drawing a thread takes what the user was
-// on with it: a widget rebuilding its tree, a thread leaving a widget for the margin
-// because its anchor no longer lands there, or coming back, which closes its margin card
-// and takes its marker away. The thread still stands somewhere, and the user goes on
-// with it there. From its reply box they go on in that thread's reply box wherever the
-// thread stands, its margin card or Threads put up for it, with the draft, caret, and
-// undo history restored on mount (replies.js). From anywhere else on the thread or its
-// marker they land on the thread itself, since the node they had focused has no like
-// there, wherever the page draws the open thread: the seat the pass drew it in, or its
-// margin card, as when a revision moves the words its card quoted to another row. The
-// pass puts up no view of the thread outside the page, in the primary reader or
-// floating panel, which would undo a route that has just shown another thread there or
-// hold a thread whose passage the page hides as the last resort.
-//
-// Read before the pass (`holdThreadPlace`): the node the user is on in a drawn thread,
-// or on a node standing for one, as a margin marker does (`threadAt`), or the one a
-// change took out from under them before the pass began (focus.js, `holdCurrentLocation`). The
-// step it returns runs once the pass has drawn every surface. Where the node is still
-// drawn, they stay on it. Otherwise it lands them through `open`, which puts the thread
-// up where it stands. Typing on in the box during the pass keeps them in it; standing
-// anywhere else, a press on the page included, is a newer word, and so is a surface
-// that landed them itself, as a list carrying its own row does. A node left behind is
-// carried once, to an open thread the reading still holds, and for a reply box also a
-// resolved one with a reply still being edited. Nothing is put up for a thread that is
-// gone, and one that comes back later does not pull the user to it.
-// Replacement resolves through the current route, never another visible mirror of
-// the same draft. Both in-document paint and executable replacement use this admission.
-// `scroll: false` lands the user back in a box they had scrolled away from, moving no
-// scroller to show it.
-//
-// From the pass's start until that step has run, the node is being carried
-// (`carryingThreadPlace`) wherever the step would place the user: a surface closing
-// under them meanwhile, as the margin card does when its thread goes back to a widget
-// or to another row, places no one, and the step places them.
+// A user on a reply box, or its Send, whose thread a surface stopped drawing goes on in
+// that thread's reply box wherever it stands now, its margin card or the floating panel
+// put up for it, on the same control (replies.js, `replyControlDestination`), with the
+// draft, caret and undo history its editing session carries (records/editor-sessions.js):
+// the reading of where threads are drawn moving them (destination.js, `goOn`), or a
+// live revision putting the user back where they wrote (features/version-continuity.js).
+// The thread must still stand open, or be resolved with a reply still being edited in it
+// (`mayReplyTo`). `scroll: false` lands the user back in a box they had scrolled away
+// from, moving no scroller to show it.
 export async function replyDestination(
   id: string,
   open: OpenThread,
@@ -183,97 +149,4 @@ export async function replyDestination(
   if (control !== focused(readAtom))
     mayReply.handoff(() => focusDestination(control, "move"));
   return focused(readAtom) === control && mayReply() ? control : null;
-}
-
-// The thread itself, for a user whose node has no like where it now stands. Another
-// owner that put them on a drawn node meanwhile, as a list keeping its rows does, has
-// placed them already, and a travel taking them to the thread lands them itself
-// (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker
-// opens the file and the thread leaves the marker for a seat beside its line. A seat the
-// pass drew the thread in is brought into view (`seated`), as when a patch returns the
-// thread to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
-// moves and no tab or disclosure they left closed opens, and a thread the page no
-// longer shows leaves the user to the surface that closed (`reader: "page"`).
-async function threadDestination(
-  id: string,
-  open: OpenThread,
-  may: UserIntent,
-  travellingTo: (id: string) => boolean,
-  seated: (id: string) => boolean,
-) {
-  const at = focused(readAtom);
-  if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
-  const shown = await open(id, {
-    part: "thread",
-    reader: "page",
-    scroll: seated(id),
-    intent: may,
-  });
-  return shown instanceof Element && focused(readAtom) === shown && may()
-    ? shown
-    : null;
-}
-
-const carried = new WeakSet<Element>();
-let carrying: CarriedPlace | null = null;
-// The same admission the step lands the user by (`may`). A thread's new place, such as
-// a seat, can appear later in the pass than the close of the card that showed it, so
-// the close defers whenever the open thread still stands.
-export const carryingThreadPlace = (node: Element | null | undefined) => {
-  const place = carrying;
-  return Boolean(place && place.node === node && place.may());
-};
-export function holdThreadPlace(
-  open: OpenThread,
-  {
-    threadAt,
-    seated,
-    travellingTo,
-  }: {
-    threadAt: (node: Element) => string | null;
-    seated: (id: string) => boolean;
-    travellingTo: (id: string) => boolean;
-  },
-) {
-  carrying = null;
-  const held = holdCurrentLocation();
-  const node = held?.node;
-  if (!node || carried.has(node)) return null;
-  const destination = replyControlDestination(node);
-  // A reply box in any view of its thread names its thread itself; anything else on a
-  // thread the page draws, its margin card or a seat, or on its margin entry. Threads
-  // keeps its own cards' places.
-  const key = destination && replyThreadKey(node);
-  const thread = !destination && closestAcross(node, ".lf-page-thread");
-  const id = key
-    ? threadNamed(key, readAtom(threadStateAtom))?.id
-    : thread
-      ? drawnThreadId(thread)
-      : threadAt(node);
-  if (!id) return null;
-  // Margin card transitions (staying, moving rows, advancing, or closing) belong to the
-  // margin card's place owner (`margin-place.js`); the thread pass carries a non-reply
-  // user out of a margin card only when a widget seat claims the thread.
-  const fromCard = closestAcross(node, ".lf-margin-thread") !== null;
-  const intent = retainUserIntent({ source: node });
-  const may = destination
-    ? mayReplyTo(id, intent)
-    : restrictUserIntent(intent, () => standsOpen(id) && (!fromCard || seated(id)));
-  const carry = { node, may };
-  carrying = carry;
-  return async () => {
-    try {
-      return await held.restore(async () => {
-        carried.add(node);
-        const control = destination
-          ? await replyDestination(id, open, intent, { destination })
-          : await threadDestination(id, open, may, travellingTo, seated);
-        // The row itself came along (replies.js), so it is the user's box still.
-        if (control === node) carried.delete(node);
-        return control;
-      });
-    } finally {
-      if (carrying === carry) carrying = null;
-    }
-  };
 }

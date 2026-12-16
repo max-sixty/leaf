@@ -29,6 +29,7 @@ from render_harness import (
     scroll_settled,
     sending,
     shown,
+    stored_draft_text,
     stored_drafts,
     take_browser_errors,
     told,
@@ -816,9 +817,9 @@ def test_a_turn_arriving_leaves_a_user_who_scrolled_away_from_their_box_reading(
 
 @pytest.mark.parametrize(
     ("resolved", "annotations"),
-    # A page margin draws the card in the pass that takes the thread off the diff; an
-    # overlay margin opens it afterwards, for the user carried there.
-    [(False, "overlay"), (True, "overlay"), (False, "page")],
+    # A page margin draws no card, and neither does a phone-width window, which puts
+    # the thread up in the floating panel instead.
+    [(False, "overlay"), (True, "overlay"), (False, "page"), (False, "narrow")],
 )
 def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     browser, serve, resolved, annotations
@@ -826,12 +827,16 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     """A new patch takes each thread off the diff to the margin, since its anchor
     names the patch it was written on, and the reply box the user was typing in goes
     with it, where focus falling to the page would let the next letters run page
-    commands. The user follows the thread to its margin card, typing on at the same
-    caret with its undo history restored, and no task between the two finds them on
-    the page."""
-    url, root = seated_thread(serve, "diff", 2, annotations)
+    commands. The user follows the thread to its margin card, or to the floating panel
+    where no card stands, typing on at the same caret with its undo history restored,
+    and no task between the two finds them on the page."""
+    narrow = annotations == "narrow"
+    url, root = seated_thread(serve, "diff", 2, "overlay" if narrow else annotations)
     page = open_page(browser, url)
-    resized(page, 1440, 900)
+    if narrow:
+        resized(page, 390, 760)
+    else:
+        resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     box = inline.locator(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
@@ -862,9 +867,9 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     )
     told(page)
     expect(inline).to_have_count(0)
-    # A page drawing no margin puts the thread up in the panel, its reply in the
-    # panel's field; an overlay margin in its card.
-    if annotations == "page":
+    # A page drawing no margin, or a window too narrow for a card, puts the thread up
+    # in the panel, its reply in the panel's field; an overlay margin in its card.
+    if annotations in ("page", "narrow"):
         expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
         reply = page.locator(PANEL_REPLY)
     else:
@@ -933,6 +938,33 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(box).to_have_js_property("value", "Half a thought")
 
 
+def test_a_user_on_send_in_a_card_whose_thread_returns_to_the_diff_stays_on_send(
+    browser, serve
+):
+    """The user has written a reply in a margin card and moved on to its Send when the
+    patch the thread was written on comes back. The thread takes its seat on the diff
+    line again, and the user stands on that seat's Send, with the words beside it."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    reply_box = ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    box = inline.locator(f"{reply_box} leaf-text")
+    box.scroll_into_view_if_needed()
+    write(box, "Half a thought")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
+    card.locator(f"{reply_box} .lf-compose-submit").focus()
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    told(page)
+    expect(card).to_be_hidden()
+    expect(inline.locator(f"{reply_box} .lf-compose-submit")).to_be_focused()
+    expect(box).to_have_js_property("value", "Half a thought")
+
+
 def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_back(
     browser, serve
 ):
@@ -965,6 +997,90 @@ def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_b
     assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [17, 19]
     page.keyboard.press("ControlOrMeta+z")
     expect(reply).not_to_have_js_property("value", "Half a thought more")
+
+
+def test_a_patch_taking_two_replies_off_the_diff_keeps_the_user_in_the_one_they_type_in(
+    browser, serve
+):
+    """The user starts a reply on one diff line, Tabs on to another line's reply and
+    types there, and a new patch takes both threads off the diff. The reply they were
+    typing in goes on in its margin card, with them in it. The one they left takes no
+    card, since one card stands at a time, and its words wait in its draft."""
+    patch = SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    url, first = seated_thread(serve, "diff", 1, patch=patch)
+    line = '["app.py","new",9]'
+    second = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Second remark.",
+            "anchor": {
+                "section": "patch",
+                "datum": line,
+                "source": "review-patch",
+                "value": patch_value(serve.page_dir, "review-patch", line),
+            },
+        },
+    )["id"]
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    seat_box = (
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
+    boxes = [
+        page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]').locator(
+            seat_box
+        )
+        for root in (first, second)
+    ]
+    boxes[0].scroll_into_view_if_needed()
+    write(boxes[0], "First")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if boxes[1].evaluate("box => box.matches(':focus')"):
+            break
+    expect(boxes[1]).to_be_focused()
+    page.keyboard.type("Second")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", patch + "@@ -20 +20 @@\n-x = 1\n+x = 2\n"
+    )
+    told(page)
+    expect(boxes[1]).to_have_count(0)
+    card = page.locator(
+        f'.lf-margin-preview .lf-page-thread[data-lf-thread="{second}"]'
+    )
+    reply = card.locator(seat_box)
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", "Second")
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "First"})
+    assert stored_draft_text(page, f"reply:{first}") == "First"
+
+
+def test_a_reply_typed_on_the_diff_while_the_panel_shows_its_thread_goes_on_there(
+    browser, serve
+):
+    """The floating panel shows a thread its diff line also draws, and the user types its
+    reply in the diff line's box. A new patch takes the thread off the diff, and the
+    user goes on in the panel's reply box, which the thread already stands in."""
+    url, root = seated_thread(serve, "diff", 2)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    open_panel_thread(page, root)
+    box = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]').locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
+    box.scroll_into_view_if_needed()
+    write(box, "Half a thought")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    expect(box).to_have_count(0)
+    reply = page.locator(PANEL_REPLY)
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", "Half a thought")
 
 
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(

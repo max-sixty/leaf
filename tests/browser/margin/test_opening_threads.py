@@ -586,8 +586,8 @@ def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(
     # (margin-projection.js, `followCardThread`).
     expect(card).to_be_visible()
     if reader == "in-card":
-        # The thread pass places the user it carries wherever the thread now stands
-        # (records/thread/focus.js, `holdThreadPlace`), with the card's ring on them.
+        # The card keeps the user on its thread as it moves with it, with the card's
+        # ring on them.
         expect(thread).to_be_focused()
         ring = current_location_ring(page)
         assert ring and "lf-margin-preview-card" in ring["who"], ring

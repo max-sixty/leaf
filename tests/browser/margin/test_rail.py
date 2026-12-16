@@ -469,6 +469,28 @@ def test_a_comment_in_a_table_wider_than_the_column_keeps_the_rail(browser, serv
     ).to_have_attribute("data-lf-place", "rail")
 
 
+def test_rows_that_ask_for_one_place_stand_in_the_order_of_their_targets(
+    browser, serve
+):
+    """Rows whose targets share a line stack in the order their targets read, whatever
+    their entries are called."""
+    fixture = leaf_page(
+        "One line",
+        '<p>Swap <lf-suggestion id="zz-first"><lf-old>a</lf-old><lf-new>b</lf-new>'
+        '</lf-suggestion> then <lf-suggestion id="mm-second"><lf-old>c</lf-old>'
+        '<lf-new>d</lf-new></lf-suggestion> then <lf-suggestion id="aa-third">'
+        "<lf-old>e</lf-old><lf-new>f</lf-new></lf-suggestion>.</p>",
+    )
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    tops = [
+        page.locator(f'[data-lf-margin-for="{target}"]').bounding_box()["y"]
+        for target in ("zz-first", "mm-second", "aa-third")
+    ]
+    assert tops == sorted(tops) and len(set(tops)) == 3, tops
+
+
 def test_the_margin_layer_follows_the_page_in_the_tab_order(browser, serve):
     """Leaf inserts nothing into the page's content, so a suggestion's controls stand in
     the margin layer and come after the page's content in the tab order. Tab from the

@@ -895,7 +895,8 @@ function drawnAgain(event: Event) {
 
 // Each row states its target (`anchor`), the row inside it it stands level with, if any
 // (`point`, readings/pointed-place.js), and its place among the others in the layer
-// (`order`). The rail registers a row again each time what it registers may have changed
+// (`order`), which orders its lane's children and settles which of two rows asking for
+// one seat takes it. The rail registers a row again each time what it registers may have changed
 // (margin-projection.js, `registration`), so a pass is asked
 // for only where a row is new or names another target, point, passage or place in the
 // order, and it reads again only a row that is new or names another target, point or
@@ -1159,7 +1160,10 @@ function readRows(layer: Layer, context: PassContext) {
         if (!inChrome(sibling)) geometry.add(sibling);
     }
   }
-  for (const [row, options] of rows) {
+  // The rows in their place in the order, which decides between rows that ask for one
+  // seat, whatever order they registered in.
+  const ordered = [...rows].sort(([, a], [, b]) => a.order - b.order);
+  for (const [row, options] of ordered) {
     const seating = keptSeating(row, options, context);
     if (seating) {
       const { read } = seating;

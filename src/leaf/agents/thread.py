@@ -1350,10 +1350,10 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
     the request stays owed (`events.owed_turns`) and its answer, like the result of
     work the agent promised, brings nothing back to their list.
 
-    The user also chose that bringing the thread back is the agent's call (root
-    `AGENTS.md`, "Leaf's role"), which it makes with `cmd_reopen`, before or after
-    the message, so no rule here reads the call off the message. The reply's
-    command says that it stayed closed (`stays-closed`, `post_reply`), since the
+    The user also chose that bringing the thread back is the agent's call
+    (`skills/leaf/SOUL.md`, "Let the agent decide"), which it makes with `cmd_reopen`,
+    before or after the message, so no rule here reads the call off the message. The
+    reply's command says that it stayed closed (`stays-closed`, `post_reply`), since the
     user's resolve reaches the agent only where it retires a question, and the
     agent that was never told can still bring back what it just said.
 

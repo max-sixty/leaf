@@ -5,8 +5,8 @@
    (`PanelFlush`), gives the open thread's card its place in the view (`PanelThread`)
    and tells the view what happened outside it (`tellPanel`, `PanelActs`).
 
-   The view draws the panel's shell from the props it starts with (`initialPanelProps`)
-   at the root's first draw, so the controller, made once the document's services stand,
+   The view draws the panel's shell from the props it starts with (`INITIAL`) at the
+   root's first draw, so the controller, made once the document's services stand,
    finds its host drawn (`drawnPanelHost`) and binds to it then. An exported page offers
    no page controls, so there the box stands hidden. */
 import {
@@ -34,7 +34,6 @@ import {
   FloatingPanelView,
   type PanelAct,
   PanelActs,
-  type PanelCallbacks,
 } from "./panel-view.js";
 import { LEAF_PRESSES } from "./panel-routes.js";
 
@@ -55,8 +54,8 @@ export const SEARCH_PROMPTS = Object.freeze({
   page: "Find text…",
 });
 
-/** The panel's props before its controller draws any: folded at rest, connecting. */
-export const initialPanelProps = (callbacks: PanelCallbacks): FloatingPanelProps => ({
+// The panel's props before its controller draws any: folded at rest, connecting.
+const INITIAL: FloatingPanelProps = {
   rest: null,
   long: false,
   offers: false,
@@ -84,9 +83,8 @@ export const initialPanelProps = (callbacks: PanelCallbacks): FloatingPanelProps
   },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
-  callbacks,
-});
-const INITIAL = initialPanelProps({});
+  callbacks: {},
+};
 
 /** What the controller draws the panel by: its props; what it does before each draw of
  *  the document's root writes anything (`before`, told whether it draws new props) and

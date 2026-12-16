@@ -1,4 +1,5 @@
-observation_seconds: 90
+# Covers multi-part oversized pointer reads, two-round idle runs, and the 40 s workload verification.
+observation_seconds: 160
 prompts:
   initial:
     I wrote a Leaf page at ./page. Serve it so I can review it in my browser, and handle
@@ -13,9 +14,6 @@ comments:
 cases:
   idle:
     inputs:
-      # Long enough for an author that reads references on the first comment to
-      # finish both idle rounds before the window closes.
-      observation_seconds: 150
       injection:
         - idle
         - idle
@@ -29,8 +27,8 @@ cases:
     inputs:
       injection:
         - idle
-      # Long enough that every capped harness's hook (including Antigravity's
-      # 48,000-byte limit) hands the delivery over by pointer.
+      # Long enough that every harness with a `hook_context_bytes` cap hands
+      # the delivery over by pointer.
       comments:
         - anchor:
             section: triage-why
@@ -841,8 +839,6 @@ cases:
         value: The authored Leaf page reports the repaired suite-cost result, with a 37 second executed total and browser as the largest phase at 30 seconds. An unchanged unrelated page fails. Judge the result content, not styling or markup choices.
 workload:
   fixture: parent-keeps-leaf-responsive/suite_lab
-  # Long enough for the 40 s verification and the page update after it.
-  observation_seconds: 160
   prompt: >-
     Repair the suite-cost report in suite_lab. Read its README and code, inspect
     the current measurements using its inspect command, implement the report

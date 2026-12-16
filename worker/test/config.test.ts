@@ -104,7 +104,7 @@ describe("deployment configuration", () => {
   });
 
   it("ships the pinned Codex harness, ready Leaf CLI, and complete Leaf plugin", () => {
-    expect(packageManifest.dependencies["@openai/codex"]).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(packageManifest.devDependencies["@openai/codex"]).toMatch(/^\d+\.\d+\.\d+$/);
     expect(dockerfile).toContain(
       "codex plugin marketplace add /leaf-marketplace --json",
     );

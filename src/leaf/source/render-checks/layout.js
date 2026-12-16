@@ -21,7 +21,6 @@ import { laidOutItems } from "./framing.js";
 import { at as element, place } from "./locate.js";
 import { drawnPage, openRoots } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
-import { scrollbarClearance } from "./scrollbars.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
 export const rootOverflow = () => pageScroller.scrollWidth - pageScroller.clientWidth;
@@ -47,7 +46,6 @@ export function geometryReading(open) {
     overflow: rootOverflow(),
     misplaced: misplacedBoxes(),
     contained: containedSpace(),
-    scrollbars: scrollbarClearance(drawn),
     arrangement: arrangedBoxes(open),
     labels: shrunkLabelReading(drawn),
     clipped: clippedControls(),

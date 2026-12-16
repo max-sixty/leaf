@@ -17,6 +17,9 @@ import {
 import { FloatingPanelView } from "/runtime/panel/panel-view.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 
+// No thread is drawn.
+const NO_READING = { drawn: null, handedOn: null, primary: true };
+
 const err = (id) => ({
   id,
   message: `Error ${id}`,
@@ -300,7 +303,7 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
 test("createPanelStore backs state in documentRuntime.registry and keeps trailAtom selective", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
-  const store = createPanelStore(doc);
+  const store = createPanelStore(doc, { reading: () => NO_READING, letGo: () => {} });
   let atomRuns = 0;
   let trailAtomRuns = 0;
   const stopAtom = runtime.registry.subscribe(store.atom, () => {
@@ -344,6 +347,89 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
   } finally {
     stopAtom();
     stopTrailAtom();
+    runtime.registry.reset();
+  }
+});
+
+// The panel's view of a thread is the thread the reading puts in the primary, which
+// stands over the list it opened from, or Threads; it takes the lists it stood over
+// with it as the reading takes it elsewhere, and only the panel's way back returns to
+// them, letting go of the thread. A thread the reading moves to the page stands in the
+// view until the primary has handed it on.
+test("the reading's thread stands over the panel's lists, and goes with them unless the way back keeps them", () => {
+  const doc = document.implementation.createHTMLDocument("panel-thread");
+  const runtime = documentRuntimeFor(doc);
+  const reading = Atom.make(NO_READING).pipe(Atom.keepAlive);
+  const drawn = (key, at = "primary") => ({ key, id: key, at, placed: false });
+  const read = (key, at) => {
+    const now = drawn(key, at);
+    runtime.registry.set(reading, { drawn: now, handedOn: null, primary: true });
+    return now;
+  };
+  const let_go = [];
+  const store = createPanelStore(doc, {
+    reading: (get) => get(reading),
+    letGo: (key) => {
+      let_go.push(key);
+      if (runtime.registry.get(reading).drawn?.key === key)
+        runtime.registry.set(reading, NO_READING);
+    },
+  });
+  const trail = () => store.peek().trail.map((route) => route.thread ?? route.view);
+  try {
+    // A thread with no list open stands over Threads, so its way back opens Threads.
+    read("t-1");
+    assert.deepEqual(trail(), ["threads", "t-1"]);
+    const first = store.peek().openingId;
+    assert.equal(store.dispatch({ _tag: "Back" }).changed, true);
+    assert.deepEqual(trail(), ["threads"]);
+    assert.deepEqual(let_go, ["t-1"]);
+    assert.ok(store.peek().openingId > first);
+
+    // Opened from On Me, it stands over On Me, keeping the list's route; an act that
+    // leaves the trail as it was keeps the thread.
+    store.dispatch({ _tag: "Open", route: { view: "queue" } });
+    const queue = store.peek().trail[0];
+    read("t-2");
+    assert.deepEqual(trail(), ["queue", "t-2"]);
+    assert.equal(store.peek().trail[0], queue);
+    store.dispatch({ _tag: "ToggleExpand" });
+    assert.equal(store.peek().threadExpanded, true);
+    assert.deepEqual(trail(), ["queue", "t-2"]);
+
+    // Another thread the reading puts there stands over Threads, as one opened from a
+    // thread does.
+    read("t-3");
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+
+    // Moved to the page, it stands until the primary hands it on, then goes with the
+    // lists it stood over, as a close does.
+    const moved = read("t-3", "card");
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    runtime.registry.set(reading, { drawn: moved, handedOn: moved, primary: true });
+    assert.deepEqual(trail(), []);
+    assert.equal(store.peek().threadExpanded, false);
+    assert.deepEqual(let_go, ["t-1"]);
+    // An act that changes no list leaves it closed.
+    store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
+    assert.deepEqual(trail(), []);
+    // A thread drawn on the page that the view never showed doesn't open it.
+    read("t-5", "card");
+    assert.deepEqual(trail(), []);
+    // Nor does the primary's thread while the panel isn't the primary.
+    runtime.registry.set(reading, {
+      drawn: drawn("t-5"),
+      handedOn: null,
+      primary: false,
+    });
+    assert.deepEqual(trail(), []);
+
+    // A door from a thread opens its list and lets go of the thread.
+    read("t-4");
+    store.dispatch({ _tag: "Open", route: { view: "menu" } });
+    assert.deepEqual(trail(), ["menu"]);
+    assert.deepEqual(let_go, ["t-1", "t-4"]);
+  } finally {
     runtime.registry.reset();
   }
 });

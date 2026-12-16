@@ -336,8 +336,9 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     threadOpening: {
       drawn: () => null,
       handedOn: () => null,
+      primaryOwner: () => null,
       record: () => {},
-      release: () => {},
+      leave: () => {},
     },
     resumeDraft: () => Promise.resolve(),
     // No comment box stands in the panel's row here (comment-bar.js).

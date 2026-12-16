@@ -888,7 +888,6 @@ function createApplication({
       searchPageText: (value) => targets.search(value),
       read,
       threadActions,
-      settlement: settlementView,
       registerChromeThreadPresentation:
         threadPresenter.registerChromeThreadPresentation,
       queueActions,

@@ -18,9 +18,10 @@
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so resetting the registry resets it
      cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
+
 import {
   panelRouteKey,
   panelRouteOver,
@@ -283,21 +284,106 @@ export function reducePanel(state              , action             )           
 
 
 
+// The reading of where the open thread is drawn, as the panel takes it
+// (records/thread/destination.js): where it is drawn, the move away from the primary
+// the page has taken on (`handedOn`), and whether the panel is the primary reader.
+
+
+
+
+
+
+// What the panel shows, composed from what its own acts left (`acted`) and the reading,
+// with what it showed before.
+
+
+
+
+
+const shownOver = (
+  acted              ,
+  reading              ,
+  before              ,
+)        => {
+  if (before?.acted === acted && before.reading === reading) return before;
+  // An act that left the trail as it was keeps the thread standing over it.
+  let state =
+    before === null || before.acted === acted
+      ? (before?.state ?? acted)
+      : acted.trail === before.acted.trail
+        ? { ...acted, trail: before.state.trail }
+        : acted;
+  const standing = state.trail.at(-1)?.thread ?? null;
+  // The thread the panel's view shows while the panel is the primary reader: the one the
+  // reading puts in the primary, or the one it shows that the reading has moved to the
+  // page, until the user has landed on the page's drawing of it, so the view they are in
+  // goes only once they have left it. A thread closed, or one the reading no longer
+  // holds, as a refused send's or an undone comment's, leaves the view nothing to draw.
+  const { drawn, handedOn, primary } = reading;
+  const thread =
+    primary &&
+    drawn &&
+    (drawn.at === "primary" || (drawn.key === standing && handedOn !== drawn))
+      ? drawn.key
+      : null;
+  // The thread arriving opens over the list it is chosen from, and the one going takes
+  // the lists it stood over with it, as closing the view does.
+  if (thread !== standing)
+    state = thread
+      ? reducePanel(state, { _tag: "Open", route: { view: "thread", thread } })
+      : standing
+        ? reducePanel(state, { _tag: "Close" })
+        : state;
+  return { acted, reading, state };
+};
+
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
- *  `AtomRegistry`. */
-export function createPanelStore(doc          )             {
-  const state = createStateAtom(INITIAL_PANEL_STATE, {
-    registry: documentRuntimeFor(doc).registry,
-  });
+ *  `AtomRegistry`. Its trail holds the lists the panel's own acts open; the thread whose
+ *  view stands over them is the one `reading` puts there (`shownOver`), which the store's
+ *  state shows over the lists as an `Open` of it would, and whose going closes them as a
+ *  `Close` would. An act that takes the thread's view away lets go of it (`letGo`)
+ *  before it stands the lists it leaves. */
+export function createPanelStore(
+  doc          ,
+  {
+    reading,
+    letGo,
+  }
+
+
+   ,
+)             {
+  const { registry } = documentRuntimeFor(doc);
+  const acted = createStateAtom(INITIAL_PANEL_STATE, { registry });
+  const readingAtom = Atom.make(reading).pipe(
+    Atom.withEquality              (
+      (a, b) =>
+        a.drawn === b.drawn && a.handedOn === b.handedOn && a.primary === b.primary,
+    ),
+  );
+  const shownAtom = Atom.make((get) =>
+    shownOver(get(acted.atom), get(readingAtom), Option.getOrNull(get.self       ())),
+  ).pipe(Atom.keepAlive);
+  const atom = Atom.make((get) => get(shownAtom).state);
+  const peek = () => registry.get(atom);
   const dispatch = (action             )                      => {
-    const prev = state.peek();
+    const prev = peek();
     const next = reducePanel(prev, action);
-    return { prev, next, changed: state.set(next) };
+    if (next === prev) return { prev, next, changed: false };
+    const standing = prev.trail.at(-1)?.thread;
+    if (standing && next.trail.at(-1)?.thread !== standing) letGo(standing);
+    const lists = next.trail.at(-1)?.thread
+      ? next.trail === prev.trail
+        ? acted.peek().trail
+        : next.trail.slice(0, -1)
+      : next.trail;
+    acted.set({ ...next, trail: lists });
+    return { prev, next: peek(), changed: true };
   };
   return {
-    atom: state.atom,
-    trailAtom: Atom.make((get) => get(state.atom).trail),
-    peek: state.peek,
+    atom,
+    trailAtom: Atom.make((get) => get(atom).trail),
+    peek,
     dispatch,
   };
 }

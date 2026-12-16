@@ -118,7 +118,7 @@ import type { ShotGeometry } from "./shot-geometry.js";
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
 const Scale = Schema.Literals(["fit", "actual"]);
-const labels = { before: "Before", after: "After" };
+const defaultLabels = { before: "Before", after: "After" };
 const views = { slider: "Slider", pair: "Pair", pixels: "Pixels" };
 const scales = { fit: "Fit", actual: "100%" };
 const sides = Side.literals;
@@ -136,6 +136,7 @@ const Sources = Schema.Struct({ before: Schema.String, after: Schema.String });
 const ShotAttributes = Schema.Struct({
   alt: Schema.String,
   sources: Sources,
+  labels: Sources,
   metadata: Metadata,
 });
 const Capture = Schema.Struct({
@@ -215,6 +216,10 @@ export function readAttributes(
     sources: {
       before: attr("before") ?? "",
       after: attr("after") ?? "",
+    },
+    labels: {
+      before: attr("before-label") || defaultLabels.before,
+      after: attr("after-label") || defaultLabels.after,
     },
     metadata: {
       pixelRatio: density > 0 ? density : undefined,
@@ -731,7 +736,8 @@ export const Shot = Html.component({
   view: (h, model) => {
     // The options popover, named by an id no other shot gives its own.
     const optionsId = h.id("options");
-    const { alt } = attributesOf(h.props);
+    const { alt, labels } = attributesOf(h.props);
+    const afterWord = labels.after === defaultLabels.after ? "after" : labels.after;
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const source = sourceOf(shown, h.props);
@@ -747,7 +753,7 @@ export const Shot = Html.component({
     const stacked = model.view === "pair" && geometry?.layout === "stack";
     const frames = sides.map((side) =>
       h.children.frames(side, {
-        slots: { frame: shotFrame(h, side, model, shown, alt, stacked) },
+        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, stacked) },
       }),
     );
     // A refused pair draws no frames beside its refusal, nor a divider over none.
@@ -803,13 +809,13 @@ export const Shot = Html.component({
                                 element: h.div
                                   .class("lf-shot-divider-handle")
                                   .attr("data-lf-focus-face", "")
-                                  .attr("title", "Before and after")
+                                  .attr("title", `${labels.before} and ${afterWord}`)
                                   .attrs(generated),
                                 input: h.input.class("lf-shot-divider-input").attrs({
                                   ...generated,
                                   "data-lf-focus-face": "control",
-                                  "aria-label": `Before and after — ${alt}`,
-                                  "aria-valuetext": `Before ${model.position}%, after ${100 - model.position}%`,
+                                  "aria-label": `${labels.before} and ${afterWord} — ${alt}`,
+                                  "aria-valuetext": `${labels.before} ${model.position}%, ${afterWord} ${100 - model.position}%`,
                                 }),
                               })
                               .children(
@@ -921,13 +927,13 @@ const dividerRows = [
 function caption<M>(
   h: Html.H<M>,
   side: typeof Side.Type,
+  label: string,
   said: boolean,
   alt?: string,
   hidden = false,
 ) {
-  const label = labels[side];
   return h.span
-    .attrs(offerAttributes("span", "lf-shotcap lf-label"))
+    .attrs(offerAttributes("span", "lf-shotcap"))
     .attrs({
       "data-lf-state": side,
       "data-lf-said": said ? "" : undefined,
@@ -941,6 +947,7 @@ function caption<M>(
 function shotFrame(
   h: Html.H<Msg>,
   side: typeof Side.Type,
+  label: string,
   model: Model,
   shown: Evidence,
   alt: string,
@@ -963,14 +970,15 @@ function shotFrame(
     h.div
       .class("lf-shot-frame-label")
       .attrs({ ...generated, "data-lf-state": side })
-      .children(caption(h, side, stacked)),
-    shotViewport(h, side, model, shown, alt),
+      .children(caption(h, side, label, stacked)),
+    shotViewport(h, side, label, model, shown, alt),
   );
 }
 
 function shotViewport(
   h: Html.H<Msg>,
   side: typeof Side.Type,
+  label: string,
   model: Model,
   shown: Evidence,
   alt: string,
@@ -978,6 +986,7 @@ function shotViewport(
   const source = shown.capture?.urls[side];
   const { reading } = shown;
   const pair = model.view === "pair";
+  const sideText = label === defaultLabels[side] ? side : label;
   const marks =
     reading &&
     h.div
@@ -1001,8 +1010,8 @@ function shotViewport(
       ...generated,
       "data-lf-focus-face": "control",
       "data-lf-shot-open": side,
-      "data-lf-media-caption": `${side}: ${alt}`,
-      "aria-label": `Open ${side} image — ${alt}`,
+      "data-lf-media-caption": `${sideText}: ${alt}`,
+      "aria-label": `Open ${sideText} image — ${alt}`,
       href: pair ? source : undefined,
       tabindex: pair ? undefined : "-1",
     })
@@ -1013,7 +1022,7 @@ function shotViewport(
         .children(
           h.img.attrs({
             crossorigin: "anonymous",
-            alt: `${side}: ${alt}`,
+            alt: `${sideText}: ${alt}`,
             src: source,
           }),
           marks ?? undefined,
@@ -1026,7 +1035,7 @@ function shotViewport(
       ...generated,
       "data-lf-focus-face": "",
       role: "region",
-      "aria-label": `${labels[side]} — ${alt}`,
+      "aria-label": `${label} — ${alt}`,
     })
     .children(
       // Only a pair's picture is a link to open; in the slider the tooltip is held
@@ -1034,7 +1043,7 @@ function shotViewport(
       // views keeps the picture's element.
       tooltip(h, open, {
         key: `open:${side}`,
-        name: `Open ${side} image`,
+        name: `Open ${sideText} image`,
         disabled: !pair,
       }),
     );
@@ -1124,9 +1133,9 @@ function toolbar(
     );
   const end = (position: number) =>
     model.view === "slider" && model.position === position;
-  const alt = attributesOf(props).alt;
+  const { alt, labels } = attributesOf(props);
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", !stacked, alt, end(0)),
+    caption(h, "before", labels.before, !stacked, alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       radioGroup(h, {
         className: "lf-shot-views",
@@ -1150,7 +1159,7 @@ function toolbar(
         options,
       ),
     ),
-    caption(h, "after", !stacked, alt, end(100)),
+    caption(h, "after", labels.after, !stacked, alt, end(100)),
   );
 }
 

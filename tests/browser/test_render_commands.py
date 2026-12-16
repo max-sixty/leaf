@@ -1478,6 +1478,57 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
         )
 
 
+def test_a_shot_displays_custom_labels_verbatim_across_views(browser, serve):
+    """Custom before/after labels appear verbatim in stacked frames, toolbar, and ARIA."""
+    data = {
+        "before": solid_png(1200, 400, (210, 220, 235)),
+        "after": solid_png(1200, 400, (235, 215, 205)),
+    }
+    sources = {
+        state: f"/media/{hashlib.sha256(value).hexdigest()[:16]}.png"
+        for state, value in data.items()
+    }
+    source = leaf_page(
+        "Labeled pair",
+        f'<h1>Labeled pair</h1><lf-shot id="labeled-pair" view="pair" '
+        f'before-label="Current (1920×720)" after-label="Proposed: 50dvh + 1120px" '
+        f'alt="card grid" before="{sources["before"]}" after="{sources["after"]}"></lf-shot>',
+    )
+    page = open_page(
+        browser,
+        serve(source, media={sources[state]: value for state, value in data.items()}),
+    )
+    resized(page, 1280, 800)
+    labeled = page.locator("#labeled-pair")
+    expect(labeled).to_have_attribute("data-lf-shot-layout", "stack")
+    frame_caps = labeled.locator(".lf-shot-frame-label .lf-shotcap")
+    toolbar_caps = labeled.locator(".lf-shot-toolbar .lf-shotcap")
+    expect(frame_caps.nth(0)).to_be_visible()
+    expect(frame_caps.nth(1)).to_be_visible()
+    expect(frame_caps).to_have_text(["Current (1920×720)", "Proposed: 50dvh + 1120px"])
+    expect(frame_caps.nth(1)).to_have_css("text-transform", "none")
+    expect(toolbar_caps.nth(0)).to_be_hidden()
+    expect(labeled.locator('[data-lf-shot-open="before"]')).to_have_attribute(
+        "data-lf-media-caption", "Current (1920×720): card grid"
+    )
+    expect(labeled.locator('[data-lf-shot-open="after"]')).to_have_attribute(
+        "data-lf-media-caption", "Proposed: 50dvh + 1120px: card grid"
+    )
+    labeled.get_by_role("radio", name="Slider", exact=True).click()
+    expect(toolbar_caps.nth(0)).to_be_visible()
+    expect(toolbar_caps.nth(1)).to_be_visible()
+    expect(toolbar_caps).to_have_text(
+        ["Current (1920×720)", "Proposed: 50dvh + 1120px"]
+    )
+    handle = labeled.get_by_role("slider")
+    expect(handle).to_have_accessible_name(
+        "Current (1920×720) and Proposed: 50dvh + 1120px — card grid"
+    )
+    expect(handle).to_have_attribute(
+        "aria-valuetext", "Current (1920×720) 50%, Proposed: 50dvh + 1120px 50%"
+    )
+
+
 def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     """Visible view controls work by keyboard; outlines remain an independent choice."""
     plain = solid_png(600, 300, (210, 220, 235))

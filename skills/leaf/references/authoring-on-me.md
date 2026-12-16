@@ -32,14 +32,20 @@ in prose by title (“I'd keep handwritten types”) rather than position or let
 Let the user judge each option by its result rather than a description of it, on plans
 and work-item lists too: an operable interaction, a drawing of the arrangement or
 mechanism in the same frame as the other options, a capture of today beside the change
-with the fault marked, wording as it would appear, or a code diff before and after. Leave
-non-visual choices (such as a refactor) in words. Put each option's examples inside that
-option, where the user picks it, and put evidence the whole question shares, such as the
-before-and-after pair of an accept-or-reject decision, in the enclosing group outside the
-options. When an option's result spans several captures (surfaces or states), give each
-option its own table of captures with the same columns in the same order
-(`authoring-evidence.md`, "Source files and media"). Vary only what the choice changes,
-and show today in the option that keeps it, or above the options when none does.
+with the fault marked, wording as it would appear, or a code diff before and after.
+Leave non-visual choices (such as a refactor) in words, and vary only what the choice
+changes. When comparing current behavior against a proposed change (accept-or-reject or
+a recommended fix with alternatives), lead the question's group above the options with
+one aligned comparison naming each side by its state, instead of splitting current and
+proposed into separate option cards. Use a before-and-after capture pair when both
+states are captured, or today's capture beside a concrete sketch when it is not built
+yet. Keep alternative variants, diagnostic captures, and deeper tradeoffs out of that
+primary view (`authoring-evidence.md`, "Interactive and visual evidence"), and show any
+concrete visual downside visually rather than in prose alone. For distinct designs or
+alternatives, put each option's own examples (its picture, capture table, or wording)
+inside that option, where the user picks it, showing today in the option that keeps it
+(or above the options when none does); give multi-capture option tables the same columns
+in the same order (`authoring-evidence.md`, "Source files and media").
 
 When the user compares options on a page through controls they share, such as stepping
 every option through the same states, select a playground package (`leaf package list`) to

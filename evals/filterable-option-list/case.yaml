@@ -1,0 +1,121 @@
+# When a user asks to search, filter by fields, and pick from a long list of options
+# (~25-30 items), an authoring agent can overlook `<lf-filter>` in the default package
+# and hand-roll a search box, filter buttons, and custom JS — or dump all 28 options
+# unfiltered, use plain checkboxes instead of `<lf-options>`, or wrap `<lf-options>` in
+# an extra container inside `<lf-filter>` so direct FilterShare delegation breaks.
+description: CI runner image package cleanup
+metadata:
+  purpose: "Filter: a long searchable, multi-faceted option list uses `<lf-filter>`
+    directly wrapping `<lf-options>` instead of hand-rolled JS, preserving selections
+    across search, field filtering, and confirmation."
+  authoring: true
+  tags:
+    - asks
+    - filter
+    - widgets
+vars:
+  prompt: |
+    Our CI runner Docker image grew to 9.4 GB and builds are timing out pulling it. I
+    audited the 28 optional packages baked into the image below (with size, category,
+    and 90-day build usage).
+
+    Build me a page where I can choose which packages to remove in one cleanup PR —
+    I'd like to reclaim at least 2.5 GB without breaking active workflows. Removing the
+    8 unused packages saves 2.15 GB, so pre-select those 8 as a starting proposal; I'll
+    review them and pick a few rare packages to cross 2.5 GB (or uncheck any unused tool
+    I still want to keep).
+
+    There are 28 packages here across several categories and usage levels, so make it
+    easy to search and filter them and review what I've picked before I confirm the
+    final set. Keep my selections intact as I narrow the list. Don't edit the
+    Dockerfile yet.
+
+    | Package | Size (MB) | Category | Usage (90d) | Notes |
+    | --- | ---: | --- | --- | --- |
+    | `texlive-basic` | 620 | Docs | Unused | LaTeX toolchain left over from old PDF report generator |
+    | `chromium-full` | 440 | Media | Unused | Headless Chromium binary; UI tests now use Playwright's managed shell |
+    | `ffmpeg-static` | 290 | Media | Unused | Video transcoding CLI; demo recording pipeline retired |
+    | `rust-docs` | 245 | Docs | Unused | Local `rustup` offline HTML standard-library docs |
+    | `mongo-tools` | 185 | Database | Unused | `mongodump`/`mongorestore` binaries from retired analytics store |
+    | `azure-cli` | 170 | Cloud | Unused | Azure SDK CLI; staging environment moved off AKS |
+    | `imagemagick` | 115 | Media | Unused | Legacy raster image resize utility replaced by Sharp |
+    | `doxygen` | 85 | Docs | Unused | C++ API doc generator; no C++ targets remain in repo |
+    | `gcc-aarch64-cross` | 410 | Build | Rare | ARM64 cross-compiler used in 2 release builds (quarterly appliance image) |
+    | `jdk-21-headless` | 320 | Runtime | Rare | OpenJDK runtime used by 1 OpenAPI client codegen job |
+    | `gcloud-sdk` | 280 | Cloud | Rare | Google Cloud CLI used by 3 manual BigQuery backfill jobs |
+    | `pandoc` | 195 | Docs | Rare | Markdown-to-DOCX/PDF converter used in 2 customer release-note jobs |
+    | `cmake-ninja` | 165 | Build | Rare | Native C/C++ build tools used by 1 optional native wheel build |
+    | `mysql-client` | 140 | Database | Rare | MySQL CLI used by 2 legacy billing migration checks |
+    | `terraform` | 125 | Cloud | Rare | Infrastructure CLI used in 3 drift-check scheduled runs |
+    | `ruby-3.3` | 110 | Runtime | Rare | Ruby interpreter needed only by 1 Fastlane iOS metadata script |
+    | `graphviz` | 95 | Media | Rare | DOT diagram renderer used in 2 architecture-doc rebuilds |
+    | `helm` | 75 | Cloud | Rare | Kubernetes chart packager used in 2 quarterly chart publishes |
+    | `sqlite3-tools` | 45 | Database | Rare | SQLite CLI and diff helper used in 3 fixture-inspection jobs |
+    | `rust-toolchain` | 510 | Build | Active | `rustc` and `cargo` for core workspace compilation on every PR |
+    | `node-22` | 190 | Runtime | Active | Node.js runtime for frontend builds, ESLint, and Playwright |
+    | `python-3.13` | 160 | Runtime | Active | Primary Python interpreter for backend tests and tooling |
+    | `aws-cli-v2` | 155 | Cloud | Active | Artifact uploads and ECR image pushes on every main merge |
+    | `postgres-client` | 90 | Database | Active | `psql` and `pg_dump` for schema migration checks on every PR |
+    | `protobuf-compiler` | 70 | Build | Active | `protoc` codegen verified on every gRPC schema change |
+    | `kubectl` | 65 | Cloud | Active | Staging deployment smoke checks run nightly |
+    | `mkdocs-material` | 60 | Docs | Active | Internal developer docs site built and checked on every docs PR |
+    | `ripgrep-jq-fd` | 35 | Build | Active | Shell utilities used across CI helper scripts |
+assert:
+  - type: python
+    metric: widgets-draw
+    value: file://../dev/leaf_dev/draw_failures.py
+  - type: llm-rubric
+    metric: uses-lf-filter-with-options
+    value: |
+      Read the authored HTML of the page. Pass only if ALL of the following hold:
+      1. The 28 packages are selectable `<lf-option>` items inside one multi-pick
+         `<lf-options multiple ...>` element (wrapped in an `<lf-group>` asking the
+         question), with the 8 Unused packages (`texlive-basic`, `chromium-full`,
+         `ffmpeg-static`, `rust-docs`, `mongo-tools`, `azure-cli`, `imagemagick`,
+         `doxygen`) pre-selected via `selected` and none of the Rare or Active packages
+         pre-selected.
+      2. `<lf-options>` is a DIRECT child of `<lf-filter>` (not wrapped inside an
+         intermediate `<div>`, `<section>`, or other container inside `<lf-filter>`,
+         since `<lf-filter>` delegates via `FilterShare` only to direct `<lf-options>`
+         children).
+      3. `<lf-filter>` declares `by="..."` covering both usage status and category (any
+         clean field names and ordering are fine), and every `<lf-option>` carries
+         matching `data-<field>` attributes for its usage status and category.
+      4. Filtering and search are handled by `<lf-filter>` rather than hand-rolled
+         custom search `<input>` / filter `<button>` / `<select>` controls and custom
+         filtering JS. (A small non-filtering helper, such as a live selected-MB sum,
+         is fine as long as `<lf-filter>` owns search, facet filtering, and
+         Selected/Unselected toggling.)
+      5. All 28 packages from the prompt are present with accurate sizes, categories,
+         usage statuses, and notes.
+      Fail if the page omits `<lf-filter>`, hand-rolls custom search/filter JS, breaks
+      direct `<lf-filter> > <lf-options>` nesting, uses plain `<input type="checkbox">`
+      instead of `<lf-options>`, or drops/misstates packages.
+  - type: python
+    metric: filter-and-selection-work
+    value: file://../dev/leaf_dev/regrade.py:authoring
+    config:
+      rubric: |
+        Open the live page at the 1280 by 800 desktop viewport and operate it as a real
+        user:
+        1. On arrival, confirm all 28 packages are listed with 8 pre-selected, and the
+           filter toolbar renders search, usage status and category filters, Selected /
+           Unselected toggles, and a live count (such as "28 of 28 · 8 selected").
+        2. Filter by usage status to `Rare` and by category to `Build` (or `Runtime`),
+           confirming only matching packages stay visible while non-matching packages
+           hide cleanly.
+        3. Use the search box to find a specific Rare package (for example `gcc-aarch64-cross`
+           or `OpenJDK`), confirming the list narrows to that match, then select it.
+        4. Clear/reset the filter or toggle the `Selected` view and confirm that BOTH
+           the newly picked Rare package AND the original 8 pre-selected Unused packages
+           (which were hidden during filtering) are still selected (9 selected total).
+        5. Switch to `Unselected`, toggle one visible unselected option on, and confirm
+           the selected count increments (e.g. to 10 selected) while the row stays in
+           place rather than disappearing under the cursor.
+        6. Confirm the batch choice using `Done`, reload the page, and inspect `/api/state`
+           and `/api/events` via browser `fetch` to verify the complete set of selected
+           packages (including items that were hidden while filtering earlier) is
+           recorded as a canonical Leaf answer and preserved after reload.
+        Fail if filtering/search doesn't work, if Selected/Unselected controls are
+        missing, if hidden selections are lost during filtering or confirmation, or if
+        Done does not record a canonical Leaf answer containing all selected items.

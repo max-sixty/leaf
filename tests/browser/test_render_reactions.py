@@ -829,7 +829,9 @@ def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serv
         action,
     )
     expect(page.locator(MARGIN_RESPONSES)).to_have_count(0)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    # The empty box may rest beside the target focus stays on, where the margin has
+    # room for it; no comment field stays open.
+    expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
 
 
 def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
@@ -1013,10 +1015,12 @@ FIELD_BOX = """(t) => {
   return {w, h, r, over: intrusion - inset, scrolls: t.scrollHeight > t.clientHeight + 1};
 }"""
 
-# The band a float may stand in, in viewport terms: the window the page shows, from its
-# head to the panel's row (dom/geometry.js, `shownWindow`), inside the gutters.
-FLOAT_ROOM = """async () => {
-  const shown = (await window.__lfWidgetApi()).shownWindow();
+# The band a float may stand in, in viewport terms: the window the page shows over the
+# columns it stands across, from its head to any chrome over those columns, such as the
+# panel's row under the page column (dom/geometry.js, `shownWindow`), inside the gutters.
+FLOAT_ROOM = """async (selector) => {
+  const {left, right} = document.querySelector(selector).getBoundingClientRect();
+  const shown = (await window.__lfWidgetApi()).shownWindow({across: {left, right}});
   return {top: shown.top, bottom: shown.bottom,
           right: Math.min(innerWidth, document.body.getBoundingClientRect().right) - 8};
 }"""
@@ -1054,7 +1058,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
     rendered(page)  # placeFab answers the input a frame later
-    room = page.evaluate(FLOAT_ROOM)
+    room = page.evaluate(FLOAT_ROOM, ".lf-fab-bar")
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
     assert bounds and room["top"] <= bounds["y"], (room, bounds)
@@ -1465,7 +1469,9 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     with subtests.test(picture="linked"):
         page.locator("#linked").click()
         expect(page).to_have_url(re.compile(r"#after$"))
-        expect(bar).to_be_hidden()
+        # The link hands focus to its destination paragraph, beside which the empty
+        # box may rest where the margin has room; the press opens no bar.
+        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
 
     with subtests.test(picture="button icon"):
         page.locator("#button-picture").click()
@@ -1624,7 +1630,9 @@ def test_one_semantic_visual_target_takes_one_proxy_and_hands_back_its_subject(
         expect(page.locator(".lf-response-options")).to_be_hidden()
         expect(bar.locator(".lf-fab-input")).to_be_focused()
         page.keyboard.press("Escape")
-        expect(bar).to_be_hidden()
+        # The empty box may rest beside the gallery where the margin has room; no
+        # field stays open.
+        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
         expect(gallery).to_be_focused()
 
 

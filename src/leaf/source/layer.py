@@ -255,7 +255,7 @@ def _directory(root: Path, sub: str) -> Iterator[Path]:
 # package's theme.css) stand below the page's `base`. Leaf's rules for its own elements
 # stand above it: the kernel's faces for Leaf's controls and surfaces, every widget
 # package's defaults, and each widget module's adopted sheet
-# (runtime/base/base-layer.js) share `lf-base`, so specificity, then order, rank their
+# (runtime/lib/base-layer.js) share `lf-base`, so specificity, then order, rank their
 # rules. The kernel's Layouts sit above it. Package overrides sit above those defaults
 # and the Layouts (`lf-overrides`), so a package styles every page the way the page's
 # own sheet styles one. Semantic state follows: retirement must outrank a package's

@@ -5,8 +5,10 @@
    inline markup (`lib/inline.js`).
 
    The LaTeX source stays in light DOM while Temml's `<math>` stands in an open shadow
-   root with no `<slot>`, so quotes, search, and copy-paste still read the source. Temml
-   loads lazily on the first formula, so pages with no math pay zero bytes. */
+   root with no `<slot>`, so quotes, search, and copy-paste still read the source. Temml's
+   sheet stands in each formula's shadow root while its `@font-face` rules go into the
+   document (Chromium reads font faces only from the document). Temml loads lazily on the
+   first formula, so pages with no math pay zero bytes. */
 import { inBaseLayer } from "./base-layer.js";
 import { keeps } from "./keeps.js";
 
@@ -20,6 +22,10 @@ const FORMULA_PAINT = "data-lf-formula";
 /** Whether `className` carries the `language-math` token. */
 export const hasFormulaClass = (className                           )          =>
   Boolean(className && className.split(/\s+/).includes(FORMULA_CLASS));
+
+/** Whether `element` is a canonical LaTeX formula (`<code class="language-math">`). */
+export const isFormula = (element         )          =>
+  element.localName === "code" && hasFormulaClass(element.getAttribute("class"));
 
 // A typeset formula's `<code>`, and a display formula's `<pre>`, only wrap its source, so
 // they draw nothing of their own: a formula takes the size and ink of the words around
@@ -143,19 +149,18 @@ export function typesetFormula(
   code         ,
   display         ,
   onError                         ,
-)          {
-  if (isFormulaCurrent(code, display)) return true;
+)       {
+  if (isFormulaCurrent(code, display)) return;
   const host = formulaElement(code.textContent ?? "", display, onError);
   if (!host) {
     if (code.hasAttribute(FORMULA_PAINT)) {
       code.replaceChildren(...formulaWords(code));
       keeps(code, FORMULA_PAINT, null);
     }
-    return false;
+    return;
   }
   host.append(...formulaWords(code));
   code.replaceChildren(host);
   typeset.set(host, host.textContent ?? "");
   keeps(code, FORMULA_PAINT, display ? "display" : "inline");
-  return true;
 }

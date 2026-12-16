@@ -9,19 +9,12 @@
  * wherever they are drawn. Plain-text slots (`aria-label`, native `title`, search, logs)
  * read `inlineText`. */
 
-import {
-  Component,
-  Effect,
-  FiberHandle,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   FORMULA_CLASS,
   formulasReady,
   hasFormulaClass,
+  isFormula,
   loadFormulas,
   typesetFormula,
 } from "./formulas.js";
@@ -362,15 +355,13 @@ export function quotedInline(value        , cap         = 60)         {
 
 
 
-
-
 /** Extract normalized `Inline` markup from a DOM `Element`, `DocumentFragment`, or
  *  node iterable. */
 export function inlineFromNodes(
   target                             ,
   options                   = {},
 )         {
-  const { skip, imageAlt = false } = options;
+  const { skip } = options;
   const nodes = "childNodes" in target ? target.childNodes : target;
 
   const visitList = (list                )               => {
@@ -389,11 +380,8 @@ export function inlineFromNodes(
         out.push(" ");
         continue;
       }
-      if (tag === "img") {
-        if (imageAlt) out.push(el.getAttribute("alt")?.trim() || "Image");
-        continue;
-      }
-      if (tag === "code" && hasFormulaClass(el.getAttribute("class"))) {
+      if (tag === "img") continue;
+      if (isFormula(el)) {
         const latex = el.textContent ?? "";
         if (latex.trim()) {
           const attrs = safeInlineAttrs(
@@ -444,28 +432,21 @@ const DrawFormula = Mount.make(
   "leaf/DrawFormula",
   { args: { latex: Schema.String } },
   (element         , _args, changes) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const dressing = yield* FiberHandle.make();
-        yield* Stream.runForEach(changes, () =>
-          FiberHandle.run(
-            dressing,
-            Effect.promise((signal) => {
-              if (formulasReady()) {
-                typesetFormula(element, false);
-                return Promise.resolve();
-              }
-              const done = loadFormulas().then((ok) => {
-                if (ok && !signal.aborted) typesetFormula(element, false);
-              });
-              element.dispatchEvent(new PendingTaskEvent(done));
-              return done;
-            }),
-          ),
-        );
-        return Component.noop;
-      }),
-    ),
+    Effect.gen(function* () {
+      yield* Stream.runForEach(changes, () =>
+        Effect.sync(() => {
+          if (formulasReady()) {
+            typesetFormula(element, false);
+            return;
+          }
+          const done = loadFormulas().then((ok) => {
+            if (ok) typesetFormula(element, false);
+          });
+          element.dispatchEvent(new PendingTaskEvent(done));
+        }),
+      );
+      return Component.noop;
+    }),
 );
 
 const drawInlineNode =      (

@@ -215,7 +215,7 @@ import {
   type Inline,
   type InlineNode,
 } from "../lib/inline.js";
-import { hasFormulaClass } from "../lib/formulas.js";
+import { hasFormulaClass, isFormula } from "../lib/formulas.js";
 import {
   createQuoteIndex,
   eachPlace,
@@ -1303,14 +1303,14 @@ export function inlineOfSegments(
       const children = openLists.pop()!;
       if (children.length > 0) {
         const tag = el.localName;
-        const isFormula = tag === "code" && hasFormulaClass(el.getAttribute("class"));
-        const raw = isFormula ? inlineText(children) : "";
+        const formula = isFormula(el);
+        const raw = formula ? inlineText(children) : "";
         // Retain `language-math` only when the formula's entire source was captured; a
         // partial passage or truncated excerpt degrades cleanly to ordinary `<code>`.
-        const wholeFormula = isFormula && raw === (el.textContent ?? "");
+        const wholeFormula = formula && raw === (el.textContent ?? "");
         const attrs = safeInlineAttrs(
           [...el.attributes].map((a) => [a.name, a.value]),
-          isFormula && !wholeFormula ? undefined : tag,
+          formula && !wholeFormula ? undefined : tag,
         );
         openLists
           .at(-1)!
@@ -1378,15 +1378,11 @@ export function excerpt(
     cut: segments.at(-1)?.cut === true,
   };
 }
-const formulaAncestor = (node: Node, root: Node): Element | null => {
-  for (let at = readingParent(node); at && at !== root; at = readingParent(at)) {
-    if (
-      at.nodeType === Node.ELEMENT_NODE &&
-      (at as Element).localName === "code" &&
-      hasFormulaClass((at as Element).getAttribute("class"))
-    )
+/** Nearest `<code class="language-math">` ancestor of `node` strictly below `root`. */
+export const formulaAncestor = (node: Node, root: Node): Element | null => {
+  for (let at = readingParent(node); at && at !== root; at = readingParent(at))
+    if (at.nodeType === Node.ELEMENT_NODE && isFormula(at as Element))
       return at as Element;
-  }
   return null;
 };
 

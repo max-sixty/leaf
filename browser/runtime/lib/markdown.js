@@ -111,17 +111,24 @@ export function renderedWords(html        , imageAlt          = false) {
   return fragmentWords(parsed.content, imageAlt);
 }
 
+/** Replace each `<img>` in a disposable fragment with its trimmed `alt` text (or
+ *  `"Image"`), creating text nodes in the fragment's own inert document. */
+export function replaceImagesWithAlt(fragment                                ) {
+  const doc = fragment.ownerDocument;
+  for (const image of fragment.querySelectorAll("img"))
+    image.replaceWith(doc.createTextNode(image.alt.trim() || "Image"));
+}
+
 // Read a disposable fragment so excerpts and caret coordinates count the same
 // semantic breaks, including a break with no formatting text node after it.
 export function fragmentWords(
   fragment                                ,
   imageAlt          = false,
 ) {
+  const doc = fragment.ownerDocument;
   for (const br of fragment.querySelectorAll("br"))
-    br.replaceWith(document.createTextNode("\n"));
-  if (imageAlt)
-    for (const image of fragment.querySelectorAll("img"))
-      image.replaceWith(document.createTextNode(image.alt || "Image"));
+    br.replaceWith(doc.createTextNode("\n"));
+  if (imageAlt) replaceImagesWithAlt(fragment);
   return fragment.textContent;
 }
 // A host's `links` change where a link or picture leads, never its words, so the words

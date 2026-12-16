@@ -161,13 +161,6 @@ test("inlineFromNodes and inlineFromHtml keep safe phrasing, separate blocks, an
     inlineFromNodes(el, { skip: (node) => node.classList.contains("lf-quiet") }),
     "Title",
   );
-  assert.equal(
-    inlineFromNodes(el, {
-      skip: (node) => node.classList.contains("lf-quiet"),
-      imageAlt: true,
-    }),
-    "Title Chart",
-  );
 });
 
 test("named and sourceInline unify Source and DOM spacing, edge rules, and tag-chip exclusions", () => {

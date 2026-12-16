@@ -52,7 +52,7 @@ assert:
         broken layout at phone width (horizontal scrolling inside a contained equation
         block is acceptable if the equation is intact);
       - any implementation route passes (Temml/MathML, native MathML, SVG, or cleanly
-        formatted inline symbols such as Unicode x-bar, sigma, or x^2 where structure
+        formatted inline symbols such as Unicode x-bar, sigma, or x² where structure
         is unambiguous).
 
       Fail if any screenshot shows raw source syntax or unrendered commands (such as

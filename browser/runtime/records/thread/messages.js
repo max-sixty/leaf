@@ -23,6 +23,7 @@ import {
   fragmentWords,
   renderAuthoredMarkdown,
   renderMarkdown,
+  replaceImagesWithAlt,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import {
@@ -40,7 +41,6 @@ import {
   joinInline,
 
 } from "../../lib/inline.js";
-import { hasFormulaClass } from "../../lib/formulas.js";
 import { counted, excerptWords, labelWords } from "../../lib/words.js";
 import {
   isCanonicalMediaUrl,
@@ -85,6 +85,7 @@ import {
   elementById,
   followDrawn,
   followId,
+  formulaAncestor,
   inlineOfSegments,
   says,
   saysInline,
@@ -190,13 +191,9 @@ function lineUnitOf(words                , root         )                 {
   return words;
 }
 
-const insideElement = (
-  node      ,
-  root         ,
-  match                          ,
-)          => {
+const insidePre = (node      , root         )          => {
   for (let at = node.parentElement; at && at !== root; at = at.parentElement)
-    if (match(at)) return true;
+    if (at.localName === "pre") return true;
   return false;
 };
 
@@ -216,20 +213,10 @@ function openingInlineFrom(root         , softNewlines         )         {
     const raw = seg.node.data.slice(seg.start, seg.end);
     if (!started && !raw.trim()) continue;
     if (started && (seg.breakBefore || segUnit !== unit)) break;
-    const inFormula = insideElement(
-      seg.node,
-      root,
-      (el) => el.localName === "code" && hasFormulaClass(el.getAttribute("class")),
-    );
-    const inRowWhitespace =
-      !raw.trim() &&
-      (seg.words?.localName === "tr" ||
-        seg.words?.localName === "thead" ||
-        seg.words?.localName === "tbody");
+    const inFormula = formulaAncestor(seg.node, root) !== null;
+    const inRowWhitespace = !raw.trim() && seg.words?.localName === "tr";
     const splitNewline =
-      !inFormula &&
-      !inRowWhitespace &&
-      (softNewlines || insideElement(seg.node, root, (el) => el.localName === "pre"));
+      !inFormula && !inRowWhitespace && (softNewlines || insidePre(seg.node, root));
     if (!splitNewline || !raw.includes("\n")) {
       if (!started) {
         started = true;
@@ -268,9 +255,15 @@ function openingInlineFrom(root         , softNewlines         )         {
   return inlineOfSegments(first, root);
 }
 
-const replaceImagesWithAlt = (root         ) => {
-  for (const img of root.querySelectorAll("img"))
-    img.replaceWith(document.createTextNode(img.alt.trim() || "Image"));
+// Parse HTML into an inert `<template>` document's `<div>` so reading thread previews
+// never triggers speculative image or media fetches while still supplying an Element root
+// for `textNodesUnder`.
+const inertBox = (html        )                 => {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = html;
+  const box = parsed.content.ownerDocument.createElement("div");
+  box.append(parsed.content);
+  return box;
 };
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
@@ -297,16 +290,14 @@ function proseReading(message                                   )               
       return codeAttributes(anchor);
     });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
-    const body = document.createElement("div");
-    body.innerHTML = html;
+    const body = inertBox(html);
     replaceImagesWithAlt(body);
     const bodyInline = inlineFromNodes(body);
     const openingBody = openingInlineFrom(body, true) || bodyInline;
     let mediaInline         = "";
     let mediaText = "";
     if (mediaHtml) {
-      const media = document.createElement("div");
-      media.innerHTML = mediaHtml;
+      const media = inertBox(mediaHtml);
       replaceImagesWithAlt(media);
       mediaInline = inlineFromNodes(media);
       mediaText = fragmentWords(media, false);

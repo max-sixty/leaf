@@ -32,7 +32,6 @@ lf-playground {
   width: 100%;
   margin: var(--lf-sp-4) 0;
   isolation: isolate;
-  container: lf-playground / inline-size;
   anchor-scope: --lf-playground-submit;
 }
 
@@ -76,6 +75,10 @@ lf-playground > form[method="dialog" i]::before {
 /* ---------- Default top-bar layout ---------- */
 
 lf-playground:not([controls="rail"]) {
+  /* Size container only for top-bar playgrounds so `@container (width >= 43.5rem)` in
+   * `controls="rail"` queries the same enclosing container for both the host and its
+   * children (preventing host/child split around 720px in `.layout-column`). */
+  container: lf-playground / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-content: start;

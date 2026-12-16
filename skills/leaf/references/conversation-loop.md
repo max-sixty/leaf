@@ -37,9 +37,10 @@ rereading current state when later input could change the work, and avoiding rep
 edits or external actions on retried input. `DELIVERY` in `src/leaf/agents/delivery.py`
 declares every field; key semantics:
 
-- `says` / `names`: `says` holds the words pressed on that revision (unchanged by later
-  rewording; Done on `lf-options` lists picked options, or nothing if none); `names` maps
-  referenced and `viewing` element ids to declared `label`/heading, else full words.
+- `says` / `names`: `says` maps every element id the gesture names (such as a picked
+  option, moved card and column, or committed selection) to its authored words on that
+  revision, unchanged by later rewording; `names` maps referenced and `viewing` element
+  ids to declared `label`/heading, else full words.
 - `was` / `unsent`: `was` holds replaced words on a message edit (empty `text` means
   deletion; `suggestion: true` means `text` is the exact proposed replacement). `unsent`
   on a thread message or edit holds the unsubmitted widget work present when the user
@@ -191,7 +192,7 @@ resolving their thread.
 
 | Request                                                                          | Register it                                                                                | What answers it                                                                                                            |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`) | The widget's declared answer; a multiple-choice widget also needs the user's Done                                          |
+| A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`) | The widget's declared answer                                                                                               |
 | A question answered in words                                                     | `--obligation` on `thread create` or `thread reply` (`threads.md`)                         | The user's next message there                                                                                              |
 | Permission for an action you take, such as merging a pull request                | Options to take the action or keep things as they are (`authoring-on-me.md`, "Permission") | The user's pick and its row in On Me                                                                                       |
 | An action only the user can take, such as trying a build or connecting a browser | A thread saying what to do and asking for the result (below)                               | Your resolve of its thread once you see its effect, which you check yourself wherever you can; or the user's pick or reply |

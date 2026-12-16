@@ -208,12 +208,12 @@ const placing = (
 // it folded (`reveal`), the summary comes into view, since a long thread's stands where
 // its head stood, which may be above the window, and a reader who scrolled away from the
 // thread stays where they read. A user on the summary as the disclosure goes, as its
-// only thread reopens, goes on to that thread's card, which stands outside by then. Where the user stood is read as Leaf last knew it: a place the draw
-// moved or took away still names it (dom/focus.ts, `getLastLocation`), since this runs
-// after the draw where the change came with the seat's props; a summary the draw took
-// away names the outlet it stood in, so only this seat's own hands the user on. The
-// thread that reopened stands outside by then, where the page draws it
-// (surfaces.js, `surfaceFocusTarget`).
+// only thread reopens, goes on to that thread's card, which stands outside by then,
+// where the page draws it (surfaces.js, `surfaceFocusTarget`). Where the user stood is
+// read as Leaf last knew it: a place the draw moved or took away still names it
+// (dom/focus.ts, `getLastLocation`), since this runs after the draw where the change
+// came with the seat's props; a summary the draw took away names the outlet it stood
+// in, so only this seat's own hands the user on.
 const HandOn = Command.make(
   "SeatThreads.handOn",
   {

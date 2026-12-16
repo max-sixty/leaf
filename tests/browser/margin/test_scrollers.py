@@ -1622,6 +1622,9 @@ def test_a_constrained_target_carries_its_row_through_scroll(
                   constrained.style.top = fixed ? '300px' : '0';
                   if (fixed) {
                     constrained.style.left = '180px';
+                    // Over the page's later positioned blocks, such as a diff's
+                    // scroller, which would otherwise paint over its top.
+                    constrained.style.zIndex = '1';
                     document.body.style.minHeight = '2000px';
                   }
                   if (position === 'fixed') {

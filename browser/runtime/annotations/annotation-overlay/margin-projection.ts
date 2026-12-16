@@ -1213,12 +1213,13 @@ export function createMarginProjection({
           return;
         case "stay":
         case "advance":
-          card.setIntent(decision.intent);
+          card.setIntent(decision.intent, {
+            land: decision.kind === "advance" && decision.landing === "card",
+          });
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
-            if (decision.landing === "card") card.landOnThread();
-            else if (decision.landing === "opener") {
+            if (decision.landing === "opener") {
               const opener = card.opener(readAtom);
               if (opener) focusDestination(opener, "return");
             }

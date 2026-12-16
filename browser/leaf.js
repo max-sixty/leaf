@@ -237,9 +237,8 @@ async function boot() {
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
-    // The margin's chrome draws threads, and so the widgets their messages hold.
-    // The margin's chrome the overlay draws (annotations/margin-chrome.js), which needs
-    // what the app provides.
+    // The overlay's margin chrome (annotations/margin-chrome.js) draws threads, so it
+    // needs what the app provides, the seats of their messages' widgets included.
     const appWithSeats = app.overlay
       ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
       : withSeats;

@@ -16,7 +16,7 @@
    upgrades and across revisions that move a quoted thread to another margin row.
    Switching to a different `threadKey` replaces the section cleanly; a margin move that
    lands on the card puts the user on the new thread as the card draws it
-   (`landOnThread`). A route that opens the card waits for its placement to stand it
+   (`setIntent`, `land`). A route that opens the card waits for its placement to stand it
    (`show`), which may wait for the margin to draw the row it hangs from.
 
    The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
@@ -513,7 +513,7 @@ export function createThreadPreview({
   // The asks the card's placement answers, each as state it reads as it places: where
   // the transcript stood as a route moved the card's place, which the fit holds while
   // the user has done nothing since (`held`); the thread a margin move puts the user on
-  // once the card draws it (`landOnThread`); and the routes waiting for the card to
+  // once the card draws it (`setIntent`, `land`); and the routes waiting for the card to
   // stand for a thread (`landed`), told once it stands there or once the reading puts
   // another thread or none in the card.
   let held                                                        = null;
@@ -1379,10 +1379,13 @@ export function createThreadPreview({
                 }
                 const active = session ;
                 // A margin move that lands on the card puts the user on its thread once the
-                // card draws it (`landOnThread`).
-                if (landing === thread) {
+                // card draws it (`setIntent`, `land`); one the card draws another thread
+                // before is let go.
+                if (landing !== null) {
+                  const asked = landing;
                   landing = null;
-                  const destination = focusTarget(thread, { part: "thread" });
+                  const destination =
+                    asked === thread ? focusTarget(thread, { part: "thread" }) : null;
                   if (destination) focusDestination(destination, "move");
                 }
                 placeNow(active);
@@ -1798,8 +1801,10 @@ export function createThreadPreview({
   }
 
   /** Updates the open card's place (or keeps it when equal); its placement places it
-   *  again after the draw, afresh where its row moved. */
-  function setIntent(next            ) {
+   *  again after the draw, afresh where its row moved. A margin move that lands on the
+   *  card (`land`) puts the user on its thread once the card draws it. */
+  function setIntent(next            , { land = false }                     = {}) {
+    if (land) landing = next.threadKey;
     const shown = shownNow();
     const before = cardPlace.peek();
     if (shown?.threadKey === next.threadKey) holdReading(next.threadKey);
@@ -1812,12 +1817,6 @@ export function createThreadPreview({
     // A thread or a row of its own places as its draw commits (`CardMount`).
     if (before?.threadKey === next.threadKey && before.entryKey === next.entryKey)
       asked?.(true);
-  }
-
-  // A margin move that lands on the card puts the user on its thread once the card
-  // draws it (`CardMount`).
-  function landOnThread() {
-    landing = cardPlace.peek()?.threadKey ?? null;
   }
 
   // The card closing lets the thread it shows go (records/thread/destination.js,
@@ -1876,7 +1875,6 @@ export function createThreadPreview({
     pressOpener,
     show,
     setIntent,
-    landOnThread,
     close,
     place: () => asked?.(true),
     schedulePosition: () => asked?.(false),

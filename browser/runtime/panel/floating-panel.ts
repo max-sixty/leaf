@@ -1068,7 +1068,9 @@ export function createFloatingPanel({
   let opening = createOpening(store.peek().opening);
   const getOpening = () => {
     const id = store.peek().opening;
-    if (opening.id !== id) opening = createOpening(id);
+    if (opening.id === id) return opening;
+    opening.markShown();
+    opening = createOpening(id);
     return opening;
   };
   function stageBody(route: PanelRoute, get: AtomRead): PanelStageProps["body"] {
@@ -1583,9 +1585,7 @@ export function createFloatingPanel({
   // ---------- the head and the controls: the view's name, and its presses ----------
   // Threads' own search, which its search button and `/` in Threads open: a fresh
   // search the first time, and the one standing, words kept, after that. The view lands
-  // the user in its field (panel-view.js, `Found`).
-  // Threads' search opens, and the view lands the user in its field once it stands
-  // (panel-view.js, `SearchOpened`).
+  // the user in its field once it stands (panel-view.js, `SearchOpened`).
   function findThreads() {
     if (!store.dispatch({ _tag: "OpenThreadsSearch" }).changed) return;
     refit();

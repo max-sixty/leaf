@@ -159,8 +159,9 @@ export interface Opening {
   room: number | null;
   rewriting: boolean;
   // Settles once the opening's view stands, which its own mount says
-  // (panel-thread-controller.js, `mountView`): what waits on the view to be drawn
-  // waits on this.
+  // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
+  // (floating-panel.js, `getOpening`): what waits on the view to be drawn waits on
+  // this, and finds the opening replaced where it never drew.
   shown: Promise<void>;
   markShown: () => void;
 }

@@ -169,7 +169,7 @@ test("the submission withdraws the choice its values and instruction match", () 
   story(
     verbs({ choose: { values, instruction: "Build it." }, undoable: true }),
     (s) => {
-      s.send(Message.Chose());
+      s.send(Message.Choose());
       assert.deepEqual(command(s, "leaf/TakeBack").args, { verb: "choose" });
       assert.ok(!names(s).includes("leaf/RecordAction"));
     },
@@ -183,7 +183,7 @@ test("an edited configuration submits a replacement choice, recording its settin
     (s) => {
       s.send(Message.Edited({ name: "tone", value: "bold" }));
       settleKept(s);
-      s.send(Message.Chose());
+      s.send(Message.Choose());
       const recorded = s.pending
         .filter(({ command }) => command.name === "leaf/RecordAction")
         .map(({ command }) => command.args.verb);

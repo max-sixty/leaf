@@ -1617,9 +1617,9 @@ test("overlay boot publishes documentEntries once and draws MarginCard under its
   const baseAndEnv = Context.merge(coreContext, envContext);
   const appLayer = app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
   // The overlay's margin chrome, which boot provides as leaf.ts does.
-  assert.ok(app.marginChrome);
+  assert.ok(app.overlay);
   closeDocument = await mountDocument(
-    app.marginChrome.pipe(Layer.provideMerge(appLayer)),
+    app.overlay.chrome.pipe(Layer.provideMerge(appLayer)),
     unframed,
     scope,
     memoMap,

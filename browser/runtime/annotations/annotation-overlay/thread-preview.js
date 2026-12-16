@@ -514,23 +514,22 @@ export function createThreadPreview({
   // the transcript stood as a route moved the card's place, which the fit holds while
   // the user has done nothing since (`held`); the thread a margin move puts the user on
   // once the card draws it (`landOnThread`); and the routes waiting for the card to
-  // stand for a thread (`landed`), each told once it stands or once it never will.
+  // stand for a thread (`landed`), told once it stands there or once the reading puts
+  // another thread or none in the card.
   let held                                                        = null;
   let landing                = null;
-  const waiting = new Map                                       ();
+  let pending                                                           = null;
   const settle = (key               , stood         ) => {
-    for (const [waited, resolvers] of waiting)
-      if (key === null || (stood ? waited === key : waited !== key)) {
-        waiting.delete(waited);
-        for (const resolve of resolvers) resolve(stood);
-      }
+    if (!pending || (stood ? pending.key !== key : pending.key === key)) return;
+    pending.resolve(stood);
+    pending = null;
   };
-  const landed = (key        ) =>
-    new Promise         ((resolve) => {
-      const resolvers = waiting.get(key) ?? new Set();
-      resolvers.add(resolve);
-      waiting.set(key, resolvers);
-    });
+  const landed = (key        ) => {
+    if (pending?.key === key) return pending.promise;
+    settle(key, false);
+    pending = { ...Promise.withResolvers         (), key };
+    return pending.promise;
+  };
   // The side the card's placement stands it on, for the thread it draws, which its
   // thread asks as it decides whether news at its end waits (`endNewsMoves`).
   let standing                                     = null;
@@ -561,13 +560,8 @@ export function createThreadPreview({
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
   // them again; its thread's card moves its own (card.ts, `cardsDrawnAtom`).
   const cardDrawn = invalidation();
-  const cardStops = (get          , root         ) => {
-    get(cardDrawn);
-    get(cardsDrawnAtom);
-    return tabStops(root);
-  };
-  const stopsBeside = (get          , root         , at         , side        ) =>
-    cardStops(get, root).filter(
+  const stopsBeside = (root         , at         , side        ) =>
+    tabStops(root).filter(
       (stop) =>
         stop !== at &&
         !renderedUnder(at, stop) &&
@@ -661,7 +655,7 @@ export function createThreadPreview({
     }
     const opener = openerControl(readAtom);
     const chrome = closestAcross(card, ".lf-chrome");
-    const before = opener && chrome && stopsBeside(readAtom, chrome, opener, -1).at(-1);
+    const before = opener && chrome && stopsBeside(chrome, opener, -1).at(-1);
     if (command === "margin.card.over" && under(before, card))
       focusDestination(card, "return");
   };
@@ -1369,7 +1363,6 @@ export function createThreadPreview({
               // driver stops once the fade has ended.
               const follow = ({ thread, fading }           ) => {
                 if (thread === null) {
-                  settle(null, false);
                   retire();
                   clearMotion();
                   if (!fading) {
@@ -1462,8 +1455,7 @@ export function createThreadPreview({
                         !driver.resized()
                       )
                         return null;
-                      const landedHere = landed(active.threadKey);
-                      return placeNow(active) ? landedHere : null;
+                      return placeNow(active) ? landed(active.threadKey) : null;
                     },
                     bringBack: (behavior) => {
                       const shown = readAtom(shownCardAtom);
@@ -1526,14 +1518,7 @@ export function createThreadPreview({
     "MarginCard.act",
     {
       args: {
-        act: Schema.Literals([
-          "step-back",
-          "step-on",
-          "dismiss",
-          "left",
-          "faded",
-          "reply",
-        ]),
+        act: Schema.Literals(["step-back", "step-on", "dismiss", "left", "reply"]),
       },
     },
     ({ act }) =>
@@ -1542,21 +1527,17 @@ export function createThreadPreview({
         return Component.noop;
       }),
   );
-  function actOn(
-    act                                                                  ,
-  ) {
+  function actOn(act                                                        ) {
     switch (act) {
       case "step-back":
       case "step-on":
         return stepPreviewThread(act === "step-back" ? -1 : 1);
       case "dismiss":
         return dismiss();
-      // The reading moved the card's thread elsewhere (`close`).
+      // The reading moved the card's thread elsewhere (`close`); a place the margin
+      // has yet to draw the row of stays.
       case "left":
-        if (!previewOpen()) close();
-        return;
-      case "faded":
-        invalidate(cardDrawn);
+        if (!placedNow()) close();
         return;
       // The card places again in the next frame (`CardMount`).
       case "reply":
@@ -1608,7 +1589,7 @@ export function createThreadPreview({
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
           ? $.model
-          : $.evolve({ fading: null }).run(Act.make({ act: "faded" })),
+          : $.evolve({ fading: null }),
       Stepped: ($, { delta }) =>
         $.run(Act.make({ act: delta < 0 ? "step-back" : "step-on" })),
       OpenedInPanel: ($, { id }) => $.run(OpenInPanel.make({ id })),

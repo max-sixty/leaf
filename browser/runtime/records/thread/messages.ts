@@ -351,7 +351,7 @@ export const viewHeadingNodes = <Msg>(
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words, preserving inline markup for Markdown prose.
-const openingLineInline = (message: Parameters<typeof messageWords>[0]): Inline => {
+const openingLine = (message: Parameters<typeof messageWords>[0]): Inline => {
   if (message.body?.kind === "authored") return messageWords(message);
   if (message.emoji) return message.emoji;
   if (message.suggestion)
@@ -481,7 +481,7 @@ function threadsSaid(
         : [
             deleted(last)
               ? { turn: null, lead: "", words: DELETED }
-              : excerptInline(openingLineInline(last), PREVIEWED_LINE),
+              : excerptInline(openingLine(last), PREVIEWED_LINE),
           ]),
       stands(only, "", shown || null),
       // A resolved thread's row ends in that word and how long ago.
@@ -835,7 +835,7 @@ export const addressableAt = (id: string) =>
 // drawing's part or a section. A passage is named by its words alone. A section the
 // page holds no element for goes by `gone`, the label it had where it last stood
 // (`goneLabel`), else its id.
-function coordinatePlaceInline(
+function coordinatePlace(
   get: AtomRead,
   anchor: Anchor | null | undefined,
   about: string | null | undefined,
@@ -932,7 +932,7 @@ export const anchorPlaceWith = (
     [
       about === "design" ? "design" : null,
       anchor?.part,
-      coordinatePlaceInline(get, anchor, about, gone),
+      coordinatePlace(get, anchor, about, gone),
     ],
     " · ",
   );

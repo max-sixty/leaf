@@ -5,8 +5,8 @@
  * inline elements) or a frozen, whitespace-normalized `readonly InlineNode[]` restricted
  * to safe non-interactive phrasing tags, `<code class="lf-formula">`, and native MathML.
  * `drawInline` renders formatted runs inside `<span class="lf-phrasing">` so
- * `styles/components/inline-face.css` (composed onto `.lf-phrasing` in `layer.py`) styles
- * them identically across chrome, tooltips, widget UI, shadow trees, and themes.
+ * `styles/components/inline-face.css` (composed onto `.lf-phrasing` in `layer.py`) gives
+ * them the theme's inline code face wherever they are drawn.
  * Plain-text slots (`aria-label`, native `title`, search, logs) read `inlineText`. */
 import type { View } from "effect/ui";
 import {
@@ -22,7 +22,6 @@ import {
 import { excerptWords, labelWords } from "./words.js";
 
 const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 // Non-interactive HTML phrasing elements safe inside buttons, links, tooltips, and
 // single-line chrome rows. Interactive tags (`<a>`, `<button>`, `<label>`, form fields)
@@ -50,50 +49,6 @@ const INLINE_TAGS: ReadonlySet<string> = new Set([
   "u",
   "bdi",
   "bdo",
-]);
-
-// HTML block and table-cell elements that separate adjacent text with a space when
-// flattened to one inline run (e.g. `<td>alpha</td><td>beta</td>`).
-const BLOCK_HTML_TAGS: ReadonlySet<string> = new Set([
-  "address",
-  "article",
-  "aside",
-  "blockquote",
-  "caption",
-  "dd",
-  "details",
-  "div",
-  "dl",
-  "dt",
-  "figcaption",
-  "figure",
-  "footer",
-  "form",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "header",
-  "hgroup",
-  "hr",
-  "li",
-  "main",
-  "nav",
-  "ol",
-  "p",
-  "pre",
-  "section",
-  "summary",
-  "table",
-  "tbody",
-  "td",
-  "tfoot",
-  "th",
-  "thead",
-  "tr",
-  "ul",
 ]);
 
 const SKIP_TAGS: ReadonlySet<string> = new Set([
@@ -192,10 +147,6 @@ const DressFormula = Mount.make(
 // ---------------------------------------------------------------------------
 // Queries, equality, normalization, and composition
 // ---------------------------------------------------------------------------
-
-/** Whether `el` is a phrasing element `Inline` keeps (safe HTML phrasing or MathML). */
-export const isInlineMarkupElement = (el: Element): boolean =>
-  el.namespaceURI === MATHML_NS || INLINE_TAGS.has(el.localName);
 
 /** Plain text of `value`, for accessible names, native `title`, search, and logs. */
 export function inlineText(value: Inline | null | undefined): string {
@@ -401,8 +352,11 @@ export function excerptInline(value: Inline, cap: number): Inline {
 }
 
 /** `value` cut as `excerptInline` cuts it, in quotes: `“Rollout safety”`. */
-export const quotedInline = (value: Inline, cap: number = 60): Inline =>
-  joinInline(["“", excerptInline(value, cap), "”"], "");
+export function quotedInline(value: string, cap?: number): string;
+export function quotedInline(value: Inline, cap?: number): Inline;
+export function quotedInline(value: Inline, cap: number = 60): Inline {
+  return joinInline(["“", excerptInline(value, cap), "”"], "");
+}
 
 // ---------------------------------------------------------------------------
 // Extraction from DOM, `Source`, and HTML strings
@@ -463,10 +417,6 @@ const skipDomElement = (el: Element): boolean =>
   el.hasAttribute("data-lf-gen") ||
   CHROME_CLASS.test(el.getAttribute("class") ?? "");
 
-const isHtmlBlock = (el: Element): boolean =>
-  (!el.namespaceURI || el.namespaceURI === HTML_NS) &&
-  BLOCK_HTML_TAGS.has(el.localName);
-
 /** Extract normalized `Inline` markup from live DOM nodes (or an inert fragment). */
 export function inlineFromNodes(
   nodes: Iterable<Node>,
@@ -503,8 +453,6 @@ export function inlineFromNodes(
         if (latex) out.push(freezeElement("code", [latex], { math: latex }));
         continue;
       }
-      const block = isHtmlBlock(el);
-      if (block) out.push(" ");
       const inner = visitList(el.childNodes);
       if (INLINE_TAGS.has(tag)) {
         const attrs = safeAttrsFrom(
@@ -515,7 +463,6 @@ export function inlineFromNodes(
       } else {
         out.push(...inner);
       }
-      if (block) out.push(" ");
     }
     return out;
   };

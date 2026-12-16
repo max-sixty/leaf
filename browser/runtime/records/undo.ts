@@ -191,8 +191,13 @@ import {
 } from "./thread/selectors.js";
 import { ago, Presence } from "../state/presence.js";
 import { inlineWords } from "../base/voice.js";
-import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
-import { labelWords, quotedWords as quoted } from "../lib/words.js";
+import {
+  inlineText,
+  joinInline,
+  quotedInline as quoted,
+  type Inline,
+} from "../lib/inline.js";
+import { labelWords } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
@@ -287,7 +292,7 @@ function widgetNamed(id: string | null | undefined): Inline {
   const element = elementById(id);
   if (!element) return "a widget";
   const label = addressableLabel(element);
-  return label ? quotedInline(label) : `the ${kindWord(element)}`;
+  return label ? quoted(label) : `the ${kindWord(element)}`;
 }
 
 // What an action did, from the server's reading of it in its own document. The verbs
@@ -359,7 +364,7 @@ function gestureWords(
     case "resolve":
     case "unresolve": {
       const thread = threadNamed(event.parent, get(threadStateAtom));
-      const name = thread ? quotedInline(threadName(thread), 48) : "a thread";
+      const name = thread ? quoted(threadName(thread), 48) : "a thread";
       return joinInline(
         [event.kind === "resolve" ? "resolved " : "reopened ", name],
         "",
@@ -518,7 +523,7 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   const message = threadNamed(id, get(threadStateAtom))?.msgs.find(
     (one) => one.id === id,
   );
-  return message ? quotedInline(messageWords(message), 48) : "a message";
+  return message ? quoted(messageWords(message), 48) : "a message";
 };
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the

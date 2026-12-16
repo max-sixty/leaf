@@ -145,12 +145,8 @@ test("inlineFromElement and inlineFromHtml keep safe phrasing and strip ids, att
     }),
     "Title Chart",
   );
-  assert.equal(
-    inlineFromHtml("<table><tr><td>alpha</td><td>beta</td></tr></table>"),
-    "alpha beta",
-  );
   assert.deepEqual(
-    inlineFromHtml("<p>First <code>a</code></p><p>Second <em>b</em></p>"),
+    inlineFromHtml("<p>First <code>a</code></p>\n<p>Second <em>b</em></p>"),
     [
       "First ",
       { tag: "code", children: ["a"] },

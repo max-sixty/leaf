@@ -54,7 +54,6 @@ import {
   normalizeInline,
   sameInline,
 
-
 } from "../../lib/inline.js";
 import { repliesTo } from "./replies.js";
 import { engagedAtom } from "../editor-sessions.js";
@@ -348,19 +347,10 @@ export const SeatThreads = Html.component({
     // of names would read as two marks in a row.
     const trimEndPeriod = (value        )         => {
       if (typeof value === "string") return value.replace(/\.$/, "");
-      const trimNodes = (nodes                       )               => {
-        if (!nodes.length) return [];
-        const copy = [...nodes];
-        const last = copy.at(-1) ;
-        if (typeof last === "string") {
-          copy[copy.length - 1] = last.replace(/\.$/, "");
-          return copy;
-        }
-        if (last.math !== undefined || last.ns) return copy;
-        copy[copy.length - 1] = { ...last, children: trimNodes(last.children) };
-        return copy;
-      };
-      return normalizeInline(trimNodes(value));
+      const last = value.at(-1);
+      return typeof last === "string"
+        ? normalizeInline([...value.slice(0, -1), last.replace(/\.$/, "")])
+        : value;
     };
     const names = joinInline(
       settled.map(({ name }) => trimEndPeriod(name)),

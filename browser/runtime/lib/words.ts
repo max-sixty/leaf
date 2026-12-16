@@ -45,11 +45,6 @@ export const lastWords = (value: unknown, cap: number) =>
     .toReversed()
     .join("");
 
-// Words a notice names something by, cut as `excerptWords` cuts them, in quotes:
-// “Rollout safety”.
-export const quotedWords = (value: unknown, cap: number = 60) =>
-  `“${excerptWords(value, cap)}”`;
-
 // A count with its noun, singular for one: "1 reply", "3 replies", "0 replies".
 export const counted = (count: number, one: string, many: string = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;

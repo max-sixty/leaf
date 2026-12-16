@@ -58,7 +58,6 @@ import {
   inlineFromNodes,
   InlineSchema,
   inlineText,
-  isInlineMarkupElement,
   joinInline,
   type Inline,
 } from "./inline.js";
@@ -95,7 +94,7 @@ const isQuiet = (el: Element) => el.classList.contains("lf-quiet");
 // phrasing markup directly keep adjacent punctuation intact; multi-span labels such as
 // `v1<span class="lf-fp-note">Initial draft</span>` join direct children with a space.
 const cutBoxInline = (box: Element): Inline =>
-  box.classList.contains("lf-phrasing") || [...box.children].some(isInlineMarkupElement)
+  box.classList.contains("lf-phrasing")
     ? inlineFromElement(box, { skip: isQuiet })
     : joinInline(
         [...box.childNodes].map((part) => inlineFromNodes([part], { skip: isQuiet })),

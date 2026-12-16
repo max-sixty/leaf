@@ -233,7 +233,18 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     (`panel/floating-panel.ts`, the header's rule). Moving the root alone doesn't retire
     `panelBodyKeyFlip`: the document's root draws each place focus passes through in a
     task as the panel's root did; a landing in the draw passes through none.
-  - Open: the panel drawn under the document's root (PR C).
+  - **Done: the document's root draws the panel (C2).** `ChromeRoot` draws
+    `FloatingPanel` (`panel/panel-host.ts`), which the controller binds to and draws
+    from its props atom (`drawPanel`); the keep and the work after a draw of new props
+    run around each flush of the root (`PanelFlush`), so `mountChrome` lost `keep`,
+    `latest` and `keepAcross`. What waited on the panel's draw (`whenCommitted`) waits
+    on the mount of what the draw puts up: the view's (`Opening.shown`) for the reader's
+    pass, the sample command and history's put-away, the page's box for Resume
+    writing; a release with no view arriving presents in the act. Design mode reads
+    its first aim from its legend's mount, and a rewrite ↑ opens is entered as the draw
+    that shows it commits. Open: Chromium's removal `blur` publishes "the user is
+    nowhere" in the middle of a commit, which the rewrite walk's write watch shows
+    (maintainer's pick pending).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`

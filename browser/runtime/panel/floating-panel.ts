@@ -1322,7 +1322,8 @@ export function createFloatingPanel({
         releaseDeferred(false);
         throw error;
       }
-      if (deferred) void Promise.resolve(presented).finally(() => releaseDeferred(true));
+      if (deferred)
+        void Promise.resolve(presented).finally(() => releaseDeferred(true));
       return presented;
     };
     if (!changed || !after) return Promise.resolve(settle());

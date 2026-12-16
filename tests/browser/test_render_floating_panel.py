@@ -927,6 +927,38 @@ def test_on_shows_an_obligation_as_its_message_and_reply_comes_back(browser, ser
     expect(page.locator(".lf-fp-on-item")).to_have_count(0)
 
 
+def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serve):
+    """A question On Me shows as its thread's message keeps the thread as it drew it
+    while news joins the thread on screen, and says so in the message's head, as a
+    thread's parts do; a press on the notice shows the thread as it stands."""
+    url = serve(LONG_PAGE)
+    asked = panel_comment(
+        serve.page_dir, "Which build should ship?", author="agent", obligation=True
+    )
+    page = floating(browser, url)
+    page.locator(".lf-fp-leaf").click()
+    card = page.locator(".lf-fp-on-item", has_text="Which build should ship?")
+    expect(card.locator(".lf-msg")).to_have_count(1)
+    notice = card.locator("[data-lf-news]")
+    expect(notice).to_have_count(0)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": asked,
+            "revision": 1,
+            "text": "Either one ships on Friday.",
+        },
+    )
+    told(page)
+    expect(notice).to_be_visible()
+    expect(card.locator(".lf-msg")).to_have_count(1)
+    notice.click()
+    expect(notice).to_have_count(0)
+
+
 def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, serve):
     """An open view stands on its controls, and they stand right on the row, with no
     empty band between them. Clicking into the field shows nothing over it, since the

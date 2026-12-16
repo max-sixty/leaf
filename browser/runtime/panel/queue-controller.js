@@ -285,7 +285,6 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-
 export function createQueueController({
   stage,
   queueActions,
@@ -303,7 +302,6 @@ export function createQueueController({
   showingQueue,
   shownView,
   hasPrimaryReader,
-  presentQueue,
   open,
   close,
   openRow,
@@ -1180,33 +1178,7 @@ export function createQueueController({
     );
   }
 
-  // Each `.lf-fp-asked` outlet whose message Leaf's reader has not drawn yet asks it to
-  // (`presentQueue`), once, releasing held news so the card stands with its question
-  // (records/thread/held-news.js). `HoldCardSeat` (`queue-view.ts`) measures and holds
-  // each open card's `min-height` once its outlets have drawn.
-  const asked = new WeakSet         ();
-  function seatOnItems() {
-    if (!showingQueue()) return;
-    let draw = false;
-    let refit = false;
-    for (const outlet of stage.querySelectorAll(".lf-fp-asked:empty")) {
-      if (asked.has(outlet)) continue;
-      asked.add(outlet);
-      draw = true;
-      refit ||= Boolean(outlet.closest(".lf-fp-on-item[data-lf-open]"));
-    }
-    // The drawing grows an open card after it was fitted, so that card is fitted again
-    // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
-    // the reader has it, though a card stands open elsewhere in it.
-    if (draw)
-      void presentQueue().then(() => {
-        fitting ||= refit;
-        fitOpened();
-      });
-  }
-
   function afterCommit() {
-    seatOnItems();
     fitOpened();
     showFromTop();
     landWalked();

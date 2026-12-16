@@ -902,7 +902,7 @@ function createApplication({
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
       commentBox,
-      settlement: settlementView,
+      messageCommands: inlineView,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;

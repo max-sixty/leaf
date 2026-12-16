@@ -200,8 +200,18 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
     the same reading. It deleted `followReading`, the trail's stored thread level, the
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
-  - Open: On Me's messages drawn in the panel's tree (PR B); the panel drawn under the
-    document's root (PR C).
+  - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
+    carried message draws as a part of its thread (`records/thread/message-part.ts`,
+    `MessagePart`, the contract's home) in the queue view, acting by the thread's
+    commands (`partCommands`), and the On Me list measures each thread's news once
+    across every part it draws (`MeasureParts`, the parts place, with the one movement
+    test `partsMove` the primary reader shares). A primary reader measures only the
+    threads its outlets offer or it draws. It deleted `ChromeOutlets`, `chromeParts`,
+    On Me's empty outlets and their reports, `seatOnItems`/`presentQueue`,
+    `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
+    `drawsThreads`; a package's reader keeps its own root for parts it places
+    (`partView`).
+  - Open: the panel drawn under the document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`

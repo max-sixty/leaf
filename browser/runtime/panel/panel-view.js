@@ -101,6 +101,7 @@ import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
+
 import {
   keepsFocus,
   ListboxRef,
@@ -296,6 +297,9 @@ const PanelPeekProps = Schema.Struct({
   kind: Schema.Literal("notice"),
   words: Schema.Array(VoiceWord),
 });
+
+
+
 
 
 
@@ -1418,7 +1422,9 @@ const stageView = (
       }),
     );
   if (body.kind === "queue")
-    return base.children(queueView(h, body.props, onQueueEvent));
+    return base.children(
+      queueView(h, body.props, onQueueEvent, callbacks?.partCommands ?? null),
+    );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(

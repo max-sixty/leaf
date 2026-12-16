@@ -233,7 +233,7 @@ const MessageReadingSchema = Schema.declare((value)                          =>
   isObject(value),
 );
 const PlaceSchema = Schema.declare((value)                 => isObject(value));
-const MessageCommandsSchema = strictRef                 (
+export const MessageCommandsSchema = strictRef                 (
   (value)                           => isObject(value),
 );
 const TranscriptCommandsSchema = strictRef                    (

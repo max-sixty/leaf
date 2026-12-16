@@ -41,6 +41,7 @@ import { threadReplyInput } from "./focus.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { orderChildren } from "../../dom/dom-children.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
+import { measureParts } from "./message-part.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { watchReadingContinuity } from "../../base/reading-continuity.js";
@@ -61,10 +62,8 @@ import {
   READER,
   showHeld,
   shownIn,
-  threadChange,
   type NewsNotice,
   type ShownThread,
-  type ThreadChange,
 } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import type { SemanticDocument } from "../../state/semantic-application.js";
@@ -270,22 +269,6 @@ const partBox = (className: string) => {
   generatedElement(node);
   return node;
 };
-// Whether the news `change` of a thread would move what the reader sees of the parts it
-// draws of it, `parts`: a part standing where its growth is seen while the news joins
-// the thread or settles it, changes the part's own message or the fold over it, or
-// brings or takes a summary. A whole thread's card holds its own news.
-const partsMove = (parts: readonly RetainedPart[], change: ThreadChange) =>
-  parts.some(
-    (part) =>
-      part.kind !== "thread" &&
-      (change.news.appended ||
-        change.news.settled ||
-        (part.kind === "message" &&
-          (change.changed.has(part.messageKey) ||
-            change.folds.messages.includes(part.messageKey))) ||
-        Boolean(change.folds.summaries.length)) &&
-      growthIsSeen(part.node),
-  );
 export function createPrimaryReader(
   owner: Element,
   { held: heldBy }: PrimaryParts,
@@ -479,35 +462,36 @@ export function createPrimaryReader(
     // Each thread as the reader shows it, held news and all, which the presentation's
     // view is told too, so it lays out the turns the parts draw: as its card shows it,
     // where the reader draws it whole, else as the thread's places decide of what the
-    // reader measured of its parts, which it measures each pass, as it stands where it
-    // draws none.
+    // reader measured of its parts, which it measures each pass where its outlets offer
+    // a part of the thread or it draws one; as it stands where it draws none, so a
+    // reader drawing no parts, as the floating panel's draws none, measures nothing.
     const byKey = new Map<string, ShownThread>();
+    const offered = new Set(parts.map(({ thread }) => thread));
     for (const thread of collection.threads) {
       // The thread's reading every place of it measures, so a reading as it was reads
       // as the same one (thread-card.ts, `threadReadingAtom`).
       const reading =
         registry.get(threadReadingAtom(threadKey(thread))) ??
         threadReading(thread, context.agent);
-      const places = placesAtom(reading.key);
-      const drawn = shownIn(registry.get(places), PARTS);
-      const change = drawn && threadChange(drawn, reading);
-      registry.set(places, {
-        _tag: "Measured",
-        place: PARTS,
+      if (!offered.has(reading.key) && !destinations.has(reading.key)) {
+        byKey.set(reading.key, plain(reading));
+        continue;
+      }
+      measureParts(
         by,
         reading,
-        against: drawn,
-        change,
-        measure: {
-          moves: Boolean(
-            change && partsMove(destinations.get(reading.key) ?? [], change),
-          ),
-          settlement: false,
-          inside: false,
-          folded: false,
-          kept: [],
-        },
-      });
+        (destinations.get(reading.key) ?? []).flatMap((part) =>
+          part.kind === "thread"
+            ? []
+            : [
+                {
+                  node: part.node,
+                  message: part.kind === "message" ? part.messageKey : null,
+                },
+              ],
+        ),
+      );
+      const places = placesAtom(reading.key);
       const place = drawnWhole(reading.key) ? READER : PARTS;
       byKey.set(reading.key, shownIn(registry.get(places), place) ?? plain(reading));
     }

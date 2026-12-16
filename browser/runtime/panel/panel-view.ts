@@ -101,6 +101,7 @@ import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
+import type { PartCommands } from "../records/thread/message-part.js";
 import {
   keepsFocus,
   ListboxRef,
@@ -303,6 +304,9 @@ export interface PanelCallbacks {
   // The field's outlet for the open thread's reply, which declares the thread's parts
   // on it as it stands (panel-thread-controller.ts).
   readonly mountReplyOutlet?: (outlet: HTMLElement) => () => void;
+  // What a message On Me draws of the thread `thread` names acts by
+  // (records/thread/message-part.js, `partCommands`).
+  readonly partCommands?: (thread: string) => PartCommands;
 }
 
 const CallbacksSchema = strictRef<PanelCallbacks>(
@@ -1418,7 +1422,9 @@ const stageView = (
       }),
     );
   if (body.kind === "queue")
-    return base.children(queueView(h, body.props, onQueueEvent));
+    return base.children(
+      queueView(h, body.props, onQueueEvent, callbacks?.partCommands ?? null),
+    );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(

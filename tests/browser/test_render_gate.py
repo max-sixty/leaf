@@ -2750,6 +2750,20 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
   <summary>Side by side</summary>
   <ul id="grid-details-closing"><li>Disclosed item</li></ul>
 </details>
+<div id="group-frame" style="padding:24px;--lf-block-frame:1">
+  <lf-group id="propagated-group">
+    <h2>Group at a frame edge</h2>
+    <section><p id="group-closing">Closing inside a nested wrapper.</p></section>
+  </lf-group>
+</div>
+<lf-group id="framed-group" style="padding:24px;--lf-block-frame:1">
+  <h2>Framed group</h2>
+  <p id="framed-group-closing">Closing inside a framed group.</p>
+</lf-group>
+<lf-group id="mid-group">
+  <h2>Unframed group</h2>
+  <p id="mid-group-closing">Keeps its margin between siblings.</p>
+</lf-group>
 <p>Between the frames.</p>
 <div>
   <p>Prose before the padded box.</p>
@@ -2822,10 +2836,13 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
         assert items["eyebrow-led"]["gap"] == pytest.approx(48, abs=0.5), items
         assert items["framed"]["margin"] == pytest.approx(18, abs=0.5), items
     with subtests.test("frame edges"):
+        for group_id in ("propagated-group", "framed-group", "mid-group"):
+            expect(page.locator(f"#{group_id} > .lf-group-comment")).to_be_attached()
         margins = page.evaluate(
             """() => Object.fromEntries(
               ['opening', 'middle-heading', 'closing', 'grid-heading', 'contents-heading',
-               'padded-heading', 'details-closing', 'grid-details-closing'].map(id => {
+               'padded-heading', 'details-closing', 'grid-details-closing',
+               'group-closing', 'framed-group-closing', 'mid-group-closing'].map(id => {
                 const s = getComputedStyle(document.getElementById(id));
                 return [id, [parseFloat(s.marginBlockStart), parseFloat(s.marginBlockEnd)]];
               }))"""
@@ -2838,11 +2855,22 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
         assert margins["padded-heading"][0] > 0
         assert margins["details-closing"][1] == 0
         assert margins["grid-details-closing"][1] == 0
+        assert margins["group-closing"][1] == 0
+        assert margins["framed-group-closing"][1] == 0
+        assert margins["mid-group-closing"][1] > 0
         trapped = render_checks_model.evaluate_probe(page, "trappedMargins")
         assert not [
             f
             for f in trapped
-            if f["id"] in {"frame", "grid-frame", "contents-frame", "details-frame"}
+            if f["id"]
+            in {
+                "frame",
+                "grid-frame",
+                "contents-frame",
+                "details-frame",
+                "group-frame",
+                "framed-group",
+            }
         ], trapped
         assert any(
             f["id"] == "padded" and f["child"] == "h2" and not f["frameDeclared"]

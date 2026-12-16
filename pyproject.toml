@@ -138,7 +138,6 @@ force-exclude = true
 extend-exclude = [
   "browser/vendor",
   "packages/**/vendor",
-  "evals/ui-review-detection/fixtures",
 ]
 
 [tool.ruff.lint]
@@ -271,12 +270,11 @@ ignore_names = [
 ]
 
 [tool.typos.files]
-# Generated output and captured evidence retain their original text. Explicit
-# filenames need --force-exclude, which the pre-commit hook already supplies.
+# Generated output retains its original text. Explicit filenames need
+# --force-exclude, which the pre-commit hook already supplies.
 extend-exclude = [
   "browser/vendor/**",
   "packages/**/vendor/**",
-  "evals/ui-review-detection/fixtures/**",
 ]
 
 [tool.typos.default]

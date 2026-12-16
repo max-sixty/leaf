@@ -229,9 +229,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                     )
 
         elif suffix in {".js", ".mjs"}:
-            if "vendor" in parts or rel.startswith(
-                "evals/ui-review-detection/fixtures/"
-            ):
+            if "vendor" in parts:
                 continue
             data = path.read_bytes()
             if rel.startswith("browser/"):

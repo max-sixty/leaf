@@ -2,8 +2,18 @@
  * mark (`OptionMark`), authored children directly under `<lf-option>`, and § reference.
  * `lf-option` itself is a module-less declared tag — `lf-options` draws each authored
  * and added `<lf-option>` directly via `drawSource` / `OptionItem`. */
-import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { readObligations, rowWalk } from "/runtime/widget-api.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { motion, readObligations, rowWalk } from "/runtime/widget-api.js";
 import {
   drawSource,
   withKeys,
@@ -14,6 +24,7 @@ import {
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { drawInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
 
 // The title of the keys a mark and its group answer.
@@ -125,6 +136,37 @@ const markKeys = (face: Face, replies: boolean): DrawnKeys<OptionMessage> => ({
   ],
 });
 
+// Pop the picked check (`::before`) on a live false -> true transition only, leaving
+// authored defaults, log replay (`motionPlays()`), settled reveals, and exhibits at
+// rest. Animates only `transform` and `opacity` — never fill or border, which palette
+// flips also change.
+const CHECK_POP: Keyframe[] = [
+  { transform: "scale(0.65)", opacity: 0 },
+  { transform: "scale(1)", opacity: 1 },
+];
+
+const PopMark = Mount.make(
+  "PopOptionMark",
+  { args: { checked: Schema.Boolean } },
+  (mark: HTMLElement, _initial, changes) =>
+    Effect.gen(function* () {
+      let playing: Animation | null = null;
+      yield* Effect.addFinalizer(() => Effect.sync(() => playing?.cancel()));
+      yield* Stream.runForEach(Stream.drop(changes, 1), ({ checked }) =>
+        Effect.sync(() => {
+          playing?.cancel();
+          playing =
+            checked && mark.checkVisibility()
+              ? motion(mark, CHECK_POP, motionTime("--lf-motion-mark", mark), {
+                  pseudoElement: "::before",
+                })
+              : null;
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
 /** Pressable checkbox mark for one option, owning its keyboard walk and thread reply. */
 const OptionMark = Html.component({
   name: "OptionMark",
@@ -165,6 +207,7 @@ const OptionMark = Html.component({
       );
       return keys
         .scope(h.span)
+        .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
         .attr("part", "mark press")

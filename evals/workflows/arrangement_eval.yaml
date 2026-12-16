@@ -1,11 +1,3 @@
-preference: "I use these windows:
-  {windows}. Make evidence, decisions and
-  navigation comfortable to work through at those sizes, using the available space
-  where it helps the task."
-reachable:
-  A labeled control whose content is out of view, such as a collapsed section, an unselected
-  item or a scroll region's remainder, counts as reachable but costs the user a step; content
-  cut off with no visible way to reach it does not count.
 prompts:
   first:
     leaf: |-

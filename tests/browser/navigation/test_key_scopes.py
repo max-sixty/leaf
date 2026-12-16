@@ -659,7 +659,7 @@ HOVER_CARD_PAGE = """<!doctype html>
 <html lang="en">
   <head><title>Escape under a hover card</title></head>
   <body>
-    <main>
+    <main class="layout-column">
       <p id="para">
         <span id="word">Hover this word</span>, or focus this
         <a id="link" href="#para">link</a>.

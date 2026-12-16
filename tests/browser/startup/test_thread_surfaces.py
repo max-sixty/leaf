@@ -755,6 +755,10 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
                   <p id="ship-p2">The regression test covers Escape and outside presses.</p>
                   <pre>{"x" * 120}</pre>
                 </lf-group>
+                <lf-group id="avail-q">
+                  <h2>Available-width group</h2>
+                  <div data-width="available">Full width strip.</div>
+                </lf-group>
                 <lf-shot id="shot-compare" before="{before}" after="{after}" alt="the rail"></lf-shot>""",
             ),
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
@@ -800,6 +804,34 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
             and geom["btn"]["top"] < line["bottom"]
         )
         assert not overlaps, (line, geom["btn"])
+    # Hovering the opening heading still reveals its link control without disturbing the
+    # group's anchored Comment mark (block-controls merges anchor names).
+    page.locator("#ship-q > h2").hover()
+    expect(page.get_by_role("button", name="Copy link to section")).to_be_visible()
+    after_hover = page.evaluate("""() => {
+      const h2 = document.querySelector("#ship-q > h2").getBoundingClientRect();
+      const b = document.querySelector("#ship-q > .lf-group-comment").getBoundingClientRect();
+      return { h2Right: h2.right, btnRight: b.right, btnTop: b.top, h2Top: h2.top };
+    }""")
+    assert abs(after_hover["btnRight"] - geom["btn"]["right"]) <= 1, (after_hover, geom)
+    assert abs(after_hover["btnTop"] - geom["btn"]["top"]) <= 1, (after_hover, geom)
+    # Available-width reach keeps the Comment mark at the opening heading's edge too.
+    avail = page.evaluate("""() => {
+      const g = document.getElementById("avail-q");
+      const h2 = g.querySelector("h2").getBoundingClientRect();
+      const b = g.querySelector(".lf-group-comment").getBoundingClientRect();
+      return {
+        reach: g.getAttribute("data-lf-reach"),
+        h2Right: h2.right,
+        btnRight: b.right,
+        btnLeft: b.left,
+        h2Left: h2.left,
+      };
+    }""")
+    assert avail["reach"] == "available", avail
+    assert (
+        avail["h2Left"] < avail["btnLeft"] and avail["btnRight"] <= avail["h2Right"] + 1
+    ), avail
     group_btn.click()
     expect(editor).to_be_focused()
     assert composing_section() == "ship-q"
@@ -837,4 +869,81 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
     assert not anchor.get("detached"), anchor
     assert "recordings" in (anchor.get("quote") or ""), anchor
     assert "regression" in (anchor.get("quote") or ""), anchor
+    editor.press("Escape")
+
+
+def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
+    """A `label`-named `lf-group` without an opening heading omits its corner Comment
+    mark so a leading inner `lf-group` or `<pre><code>` keeps its top-right corner
+    unobstructed; an `<hgroup>`-led group still draws and opens its Comment mark."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Headingless groups",
+                """<h1>Headingless groups</h1>
+                <lf-group id="outer-g" label="Outer group">
+                  <lf-group id="inner-g">
+                    <h2>Inner group</h2>
+                    <p>Inner body.</p>
+                  </lf-group>
+                </lf-group>
+                <lf-group id="code-g" label="Code group">
+                  <pre><code>const x = 1;</code></pre>
+                </lf-group>
+                <lf-group id="hg-g" label="Short label">
+                  <hgroup>
+                    <p>issue #423 · Rhea</p>
+                    <h2>Close the report?</h2>
+                  </hgroup>
+                  <p>Body.</p>
+                </lf-group>""",
+            ),
+        ),
+    )
+
+    def composing_section():
+        return page.evaluate("""async () => {
+          const { readThreads } = await window.__lfThreadsApi();
+          const { readAtom } = await window.__lfWidgetApi();
+          return readThreads(readAtom).composing?.anchor?.section ?? null;
+        }""")
+
+    editor = page.locator(".lf-fab-input")
+
+    # Outer label-named group omits the corner mark; inner heading-led group's mark is
+    # unobstructed at its center and opens a comment on #inner-g.
+    expect(page.locator("#outer-g > .lf-group-comment")).to_have_count(0)
+    inner_btn = page.locator("#inner-g > .lf-group-comment")
+    expect(inner_btn).to_be_visible()
+    assert page.evaluate("""() => {
+      const btn = document.querySelector("#inner-g > .lf-group-comment");
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === btn || btn.contains(hit);
+    }""")
+    inner_btn.click()
+    expect(editor).to_be_focused()
+    assert composing_section() == "inner-g"
+    editor.press("Escape")
+    expect(editor).not_to_be_focused()
+
+    # Code-led label-named group omits the corner mark; code Copy stays unobstructed.
+    expect(page.locator("#code-g > .lf-group-comment")).to_have_count(0)
+    code_pre = page.locator("#code-g pre")
+    code_pre.hover()
+    copy_btn = page.get_by_role("button", name="Copy code")
+    expect(copy_btn).to_be_visible()
+    assert copy_btn.evaluate("""btn => {
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === btn || btn.contains(hit);
+    }""")
+
+    # `<hgroup>`-led group still draws its Comment mark and opens on #hg-g.
+    hg_btn = page.locator("#hg-g > .lf-group-comment")
+    expect(hg_btn).to_be_visible()
+    hg_btn.click()
+    expect(editor).to_be_focused()
+    assert composing_section() == "hg-g"
     editor.press("Escape")

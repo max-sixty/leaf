@@ -98,7 +98,7 @@ export function proseRect(
     (parseFloat(style[`border${side}Width`]) || 0) +
     (parseFloat(style[`padding${side}`]) || 0);
   const content = Math.max(0, frame.width - edge("Left") - edge("Right"));
-  const measure = parseFloat(style.getPropertyValue("--lf-prose-measure")) || 0;
+  const measure = proseMeasure(holder);
   const width = measure > 0 ? Math.min(measure, content) : content;
   const left =
     style.direction === "rtl" ? frame.width - edge("Right") - width : edge("Left");

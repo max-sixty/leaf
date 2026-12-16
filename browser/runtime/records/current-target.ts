@@ -70,6 +70,7 @@ import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
+import { repaint } from "../dom/repaint.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
@@ -414,6 +415,7 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     flightHandle.keys.some((key) => answers(key, event))
       ? cursor.walk
       : null;
+  const wasParked = cursor.tag === "parked";
   cursor = onInputEvent(cursor, {
     leavingPage: LEAVING.has(event.type) && !inChrome(eventSource(event)),
     scrollKey: scrollsFor(event),
@@ -421,7 +423,25 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     keepsWalk,
   });
   if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
+  if (wasParked && cursor.tag !== "parked") repaint();
 });
+
+const parkedTarget = () =>
+  readParked(cursor, {
+    isPlaceVisible: (ref) => {
+      const place = ref.deref();
+      return Boolean(place?.isConnected && seenAhead(place));
+    },
+    currentScrollChoice: scrollChoices(),
+  });
+
+/** Whether `walk` is still mid-step or the user is parked on the page after letting go of
+ *  a stop (`walk-cursor.js`), so the walk's pips stay standing until they move on. */
+export function walkCursorHolds(walk: WalkId) {
+  if (cursor.tag === "stepping" && cursor.walk === walk) return true;
+  const at = focused(readAtom);
+  return (!at || at === document.body) && parkedTarget() !== null;
+}
 
 // Where a walk starts: the user's current location, else what they let go of while they
 // still see it (or before they choose a scroll for a placeless thread), else what the
@@ -432,13 +452,7 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
 export function walkOrigin(): WalkOrigin {
   const here = currentLocationOrigin();
   if (here) return here;
-  const parked = readParked(cursor, {
-    isPlaceVisible: (ref) => {
-      const place = ref.deref();
-      return Boolean(place?.isConnected && seenAhead(place));
-    },
-    currentScrollChoice: scrollChoices(),
-  });
+  const parked = parkedTarget();
   if (parked) {
     if (parked.kind === "placed") {
       const place = parked.place.deref();
@@ -542,7 +556,7 @@ export function stepWalk<T, K = unknown>({
   if (wrapped) onWrap?.();
   const report = (stop: T) => {
     getService(Notifications).announce(
-      beginWalk(walk, position.noun, position.read, {
+      beginWalk(walk, position.read, {
         about: position.about ?? null,
         press: position.press ?? null,
         jump: position.jump ?? null,

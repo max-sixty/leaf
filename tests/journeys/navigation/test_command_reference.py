@@ -54,6 +54,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     expect(commands.first).to_have_attribute("aria-selected", "true")
 
     page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_count(0)
     page.keyboard.press("?")
     commands = help_el.locator(".lf-command-reference-command:visible")
     page.keyboard.press("ArrowUp")
@@ -162,6 +163,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
         search.fill(query)
         expect(help_el.locator(".lf-rows-empty")).to_be_visible()
     page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_count(0)
     page.keyboard.press("?")
     # The shared description names both directions, so its words match both rows.
     # Search the stable command id to run this exact direction through the reference.

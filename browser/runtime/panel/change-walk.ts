@@ -118,6 +118,7 @@ const position = (): WalkPosition | null => {
     target: base,
     position: index + 1,
     total: list.length,
+    noun: "Change",
     qualifier: `since ${base.name}`,
     marks: changeMarks(list),
   };
@@ -222,7 +223,7 @@ export const changeWalkLayer = Layer.effectDiscard(
           (changes) => {
             const base = registry.get(comparisonBaseAtom);
             if (changes.length && base && walkPosition()?.target !== base) {
-              beginWalk("change", "Change", position, {
+              beginWalk("change", position, {
                 about: "comparison",
                 press: NEXT_CHANGE,
                 jump: jumpToChange,

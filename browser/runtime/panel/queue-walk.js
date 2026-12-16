@@ -103,12 +103,14 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
+  obligationIn,
   placeOf,
   currentLocationOrigin,
   locationAt,
   questionAsked,
   stepFrom,
   stepWalk,
+  walkCursorHolds,
   walkOrigin,
 
 } from "../records/current-target.js";
@@ -145,7 +147,8 @@ import {
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
   beginWalk,
-  listWalkPosition,
+  retireWalk,
+
 
 } from "../records/walk-position.js";
 import { queueTitleWith } from "./queue-title.js";
@@ -750,18 +753,25 @@ export function createQueueWalk({
   // Where the walk stands in the list, named by the list since it counts every kind.
   // The item the user stands on is in front of them and shows what it is, so the
   // position names neither it nor its kind, as an On Me card names no kind.
-  function position(region                ) {
+  function position(region                )                      {
     const stops = stopsOf(region);
-    const at = listWalkPosition(stops.list, currentLocationStop(stops), {
-      identity: (stop) => stop.key,
-    });
-    return (
-      at && {
-        ...at,
-        qualifier: qualifier(region, stops.list),
-        marks: stops.marks,
-      }
-    );
+    if (!stops.list.length) return null;
+    const origin = currentLocationOrigin();
+    const current = currentLocationStop(stops, origin);
+    const onObligation =
+      Boolean(origin && obligationIn(readAtom, origin.node)) &&
+      (!region || Boolean(origin?.place && under(origin.place, region)));
+    if (!current && !onObligation && !walkCursorHolds("queue")) return null;
+    const index = current
+      ? stops.list.findIndex((stop) => stop.key === current.key)
+      : -1;
+    return {
+      target: current?.key ?? null,
+      position: index + 1,
+      total: stops.list.length,
+      qualifier: qualifier(region, stops.list),
+      marks: stops.marks,
+    };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
@@ -830,19 +840,19 @@ export function createQueueWalk({
   // own there. A finished one says how it ended.
   function goToObligation(record            , from                 = null) {
     const key = `obligation:${record.id}`;
-    // Read where the obligation's own stop is the one the user stands on, and nowhere
-    // else, so a position another stop declared ends here too.
-    const own = () => {
-      const at = position(null);
-      return at?.target === key ? at : null;
-    };
     const ready = arriveAtRecord(record, from).then((arrived) => {
       if (!arrived) return false;
+      // Begin the walk only where the user landed on this obligation's own waiting stop,
+      // and clear any prior walk otherwise so a position another stop declared ends here.
+      const landedOnOwn = position(null)?.target === key;
       const said =
-        beginWalk("queue", null, own, {
-          press: NEXT_ON_ME,
-          jump: (index) => walk(1, null, undefined, null, index),
-        }) ?? (record.state !== "done" ? null : obligationEnding(record));
+        (landedOnOwn
+          ? beginWalk("queue", () => position(null), {
+              press: NEXT_ON_ME,
+              jump: (index) => walk(1, null, undefined, null, index),
+            })
+          : (retireWalk(), null)) ??
+        (record.state !== "done" ? null : obligationEnding(record));
       if (said) getService(Notifications).announce(said);
       return true;
     });

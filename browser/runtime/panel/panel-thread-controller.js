@@ -112,6 +112,9 @@ import {
 
 
 
+
+
+
 export function createPanelThreadController({
   host,
   head,
@@ -130,6 +133,7 @@ export function createPanelThreadController({
   getTrail,
   getOpening,
   open,
+  record,
   showThread,
   back,
   close,
@@ -483,13 +487,17 @@ export function createPanelThreadController({
   // A margin card's Open in panel hands its thread here, where a long thread reads
   // wider than in the card's room beside the column (thread-preview.js). It chooses
   // this panel for the threads after it, offering this thread's Show on page back, and
-  // opens the thread by the route every opening takes (records/thread/destination.js), which
-  // the choice now puts here.
+  // asks for the thread here with the choice, so the reading moves it as the user's
+  // act, not Leaf's, and the card goes as the panel takes it. It then lands the user by
+  // the route every opening takes (records/thread/destination.js).
   function openThread(id        ) {
     const thread = threadByKey(id, readAtom(threadStateAtom));
     if (!thread) return;
     const { key } = thread;
-    chooseThreadsInPanel(true, () => showOnPage(key));
+    Atom.batch(() => {
+      chooseThreadsInPanel(true, () => showOnPage(key));
+      record(key);
+    });
     void threadActions.open(key, {
       part: openingPart({ moved: key }),
       travel: false,

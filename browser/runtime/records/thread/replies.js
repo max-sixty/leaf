@@ -6,11 +6,10 @@
    a thread moving from one surface to another, diff seat, margin card or floating
    panel, carries its caret, undo history and dictation from the box that goes to the
    one that comes. A surface its thread leaves outside a thread pass, as a seat a widget
-   stops drawing or the floating panel whose thread the page takes, releases its box
-   (`releases`, `releaseReplyIn`), so the next pass continues the reply where the thread
-   now stands (records/thread/presentation.js), and puts back there a user who was
-   writing in it. A surface put away, as a closed margin card's is, waits for the next
-   surface on its thread instead.
+   stops drawing, releases its box (`releases`), so the next pass continues the reply
+   where the thread now stands (records/thread/presentation.js), and puts back there a
+   user who was writing in it. A surface put away, as a closed margin card's is, waits
+   for the next surface on its thread instead.
 
    A reply send draws its turn in the gesture that makes it. Its provisional result
    masks the words while the user's writing there still owes a refusal; acceptance ends
@@ -75,13 +74,6 @@ const replyAt = (node                ) => {
 const replyFieldIn = (node                            ) =>
   node?.querySelector            (`${SAY_ROW} ${TEXT_FIELD}`) ?? null;
 
-// The thread the reply box under `node` draws leaves it for another surface, as the
-// floating panel's does when the page takes its thread.
-export const releaseReplyIn = (node         ) => {
-  const field = replyFieldIn(node);
-  const context = replyAt(field);
-  if (field && context) sessions().release(context, field);
-};
 export const replyThreadKey = (node                ) => {
   const context = replyAt(node);
   return context === null ? null : (threadDraft(context)?.name ?? null);

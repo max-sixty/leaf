@@ -938,7 +938,6 @@ export function createFloatingPanel({
     observeFeedback,
     getStatus: status,
     getTop: (get = readAtom) => get(store.trailAtom).at(-1),
-    getTrailLength: () => getTrail().length,
     isFolded: (get = readAtom) => isFolded(get(store.atom), get),
     hasPointerAtom,
     hasActiveSearch: (get = readAtom) => Boolean(activeSearch(get(store.atom), get)),
@@ -1528,6 +1527,7 @@ export function createFloatingPanel({
     getTrail,
     getOpening,
     open,
+    record: (key) => threadOpening.record(key, "primary"),
     showThread,
     back,
     close,
@@ -2001,32 +2001,17 @@ export function createFloatingPanel({
     pressLeaf,
   });
 
-  // The thread the panel's view shows while it is the page's primary reader: the open
-  // thread the reading puts in the primary (records/thread/destination.js, `drawnAtom`),
-  // or one the reading has moved to the page, until the user has landed on the page's
-  // drawing of it (`handedOn`), so the view they are in goes only once they have left
-  // it. A thread closed, or one the reading no longer holds, as a refused send's or an
-  // undone comment's, leaves the view nothing to draw.
-  const panelThreadAtom = Atom.make((get) => {
-    const drawn = threadOpening.drawn(get);
-    // The reading still names the thread the view shows, wherever it puts it.
-    const named = drawn !== null && get(store.trailAtom).at(-1)?.thread === drawn.key;
-    const want =
-      drawn?.at === "primary" || (named && threadOpening.handedOn(get) !== drawn)
-        ? drawn
-        : null;
-    return { want, named };
-  }).pipe(
-    Atom.withEquality<{ want: ThreadDrawn | null; named: boolean }>(
-      (a, b) => a.want === b.want && a.named === b.named,
+  // Where the open thread is drawn, and whether the page has taken on its move away from
+  // the primary (records/thread/destination.js, `drawnAtom`, `handedOn`), which the
+  // panel's view follows (`followReading`).
+  const readingAtom = Atom.make((get) => ({
+    drawn: threadOpening.drawn(get),
+    handedOn: threadOpening.handedOn(get),
+  })).pipe(
+    Atom.withEquality<{ drawn: ThreadDrawn | null; handedOn: ThreadDrawn | null }>(
+      (a, b) => a.drawn === b.drawn && a.handedOn === b.handedOn,
     ),
   );
-  // The view's thread level follows that thread (`panelThreadAtom`), over the list it
-  // opened from, or Threads: the one place a thread's view opens or goes but for the
-  // user's own way back, Close and doors (`transition`). It lands no one; the route that
-  // opened the thread, or the move Leaf made, does (records/thread/destination.js,
-  // `carry`). A thread Leaf placed here keeps the page's mode, as a send's last resort
-  // does (dom/keyboard/AGENTS.md, "Escape").
   // A thread the panel's own act opens here, as a page comment's send starts one or a
   // live sample's host shows one: the opening records it in the primary, the view
   // follows (`followReading`), and the user lands in it as in any view the panel opens
@@ -2044,15 +2029,31 @@ export function createFloatingPanel({
     if (focus && top?.thread === threadByKey(key, readAtom(threadStateAtom))?.key)
       focusView(top, present(), null, part);
   }
+  // The thread the panel's view shows while it is the page's primary reader: the open
+  // thread the reading puts in the primary, or one the reading has moved to the page,
+  // until the user has landed on the page's drawing of it (`handedOn`), so the view
+  // they are in goes only once they have left it. A thread closed, or one the reading
+  // no longer holds, as a refused send's or an undone comment's, leaves the view nothing
+  // to draw. The view's thread level follows that thread, over the list it opened from,
+  // or Threads: the one place a thread's view opens or goes but for the user's own way
+  // back, Close and doors (`transition`). It lands no one; the route that opened the
+  // thread, or the move Leaf made, does (records/thread/destination.js, `carry`). A
+  // thread Leaf placed here keeps the page's mode, as a send's last resort does
+  // (dom/keyboard/AGENTS.md, "Escape").
   function followReading({
-    want,
-    named,
+    drawn,
+    handedOn,
   }: {
-    want: ThreadDrawn | null;
-    named: boolean;
+    drawn: ThreadDrawn | null;
+    handedOn: ThreadDrawn | null;
   }) {
     const shown = getTrail().at(-1)?.thread ?? null;
-    const thread = hasPrimaryReader() ? want : null;
+    // The reading still names the thread the view shows, wherever it puts it.
+    const named = drawn !== null && shown === drawn.key;
+    const thread =
+      hasPrimaryReader() && (drawn?.at === "primary" || (named && handedOn !== drawn))
+        ? drawn
+        : null;
     if ((thread?.key ?? null) === shown) return;
     if (thread)
       open(
@@ -2082,7 +2083,7 @@ export function createFloatingPanel({
     };
     registry.subscribe(gestureAtom, playGesture);
     playGesture(registry.get(gestureAtom));
-    registry.subscribe(panelThreadAtom, followReading, { immediate: true });
+    registry.subscribe(readingAtom, followReading, { immediate: true });
     const panelSizeStateAtom = Atom.make((get) => {
       const state = get(store.atom);
       const top = state.trail.at(-1) ?? null;

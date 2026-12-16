@@ -231,9 +231,7 @@ type ThreadPreview = {
 type PrimaryRequest = {
   part: ThreadPart;
   message: string | null;
-  focus: boolean;
   signal: AbortSignal;
-  current: () => boolean;
 };
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
  *  when its layout has committed. */
@@ -614,12 +612,7 @@ export function createThreadDestinations({
           (focus === false ? intent.available() : intent())
         );
       };
-      const request = {
-        ...addressedPart(thread, id, part),
-        focus,
-        signal: abort.signal,
-        current: mayPresent,
-      };
+      const request = { ...addressedPart(thread, id, part), signal: abort.signal };
       const arriving = restrictUserIntent(intent, mayPresent);
       record(id, reader);
       let result: ReturnType<OpenPrimary>;
@@ -1020,23 +1013,25 @@ export function createThreadDestinations({
   const layer = Layer.effectDiscard(
     Atom.toStream(readingAtom).pipe(
       Stream.zipWithPrevious,
-      Stream.map(leafMove),
-      Stream.filter((drawn): drawn is ThreadDrawn => drawn !== null),
-      Stream.switchMap((drawn) =>
-        Stream.fromEffect(
-          carry(drawn).pipe(
-            Effect.catchCause((cause) =>
-              Effect.sync(() => {
-                if (!Cause.hasInterruptsOnly(cause))
-                  getService(LayerClient).reportPageError(
-                    Cause.squash(cause),
-                    "Carrying a thread failed",
-                  );
-              }),
-            ),
-          ),
-        ),
-      ),
+      // Every change ends a carry still waiting on its view, a move or not.
+      Stream.switchMap((change) => {
+        const drawn = leafMove(change);
+        return drawn
+          ? Stream.fromEffect(
+              carry(drawn).pipe(
+                Effect.catchCause((cause) =>
+                  Effect.sync(() => {
+                    if (!Cause.hasInterruptsOnly(cause))
+                      getService(LayerClient).reportPageError(
+                        Cause.squash(cause),
+                        "Carrying a thread failed",
+                      );
+                  }),
+                ),
+              ),
+            )
+          : Stream.empty;
+      }),
       Stream.runDrain,
       Effect.forkScoped({ startImmediately: true }),
     ),

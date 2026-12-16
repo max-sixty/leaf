@@ -204,7 +204,6 @@ export interface FieldControllerOptions {
   observeFeedback: ObserveFeedbackFn;
   getStatus: (get?: AtomRead) => { summaryParts: readonly StatusWord[] };
   getTop: (get?: AtomRead) => PanelRoute | undefined;
-  getTrailLength: () => number;
   isFolded: (get?: AtomRead) => boolean;
   hasPointerAtom: Atom.Atom<boolean>;
   hasActiveSearch: (get?: AtomRead) => boolean;
@@ -229,7 +228,6 @@ export function createFieldController({
   observeFeedback,
   getStatus,
   getTop,
-  getTrailLength,
   isFolded,
   hasPointerAtom,
   hasActiveSearch,
@@ -713,7 +711,8 @@ export function createFieldController({
       // stands for the page again holding them, and the user who has done nothing since
       // in it (records/draft-delivery.js, `sendMessage`).
       () => {
-        if (getTrailLength() && getTop()?.thread !== started) return;
+        const top = getTop();
+        if (top && top.thread !== started) return;
         focusPageField(document.documentElement);
       },
     );

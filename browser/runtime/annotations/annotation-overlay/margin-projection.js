@@ -1672,7 +1672,8 @@ export function createMarginProjection({
   // found among an entry's threads alone.
   // Whether a card can stand for the thread `key` names as the margin last drew: on a
   // window that held cards, out of Design mode, from an entry the drawn inventory holds
-  // for the thread, which no widget seats (thread-preview.js, `shownCardAtom`). The card
+  // for the thread (thread-preview.js, `shownCardAtom`); the reading asks it only of a
+  // thread no widget seats. The card
   // keeps a thread it stands for while the document hides its passage, withheld until it
   // is drawn again (thread-preview.js), and a resolved thread it holds for a reply or
   // draft (replies.js, `standsOnPage`); it takes a thread up only beside a drawn
@@ -1683,7 +1684,7 @@ export function createMarginProjection({
     get(marginDrawn);
     if (!cardRoom || designModeActive(get)) return false;
     const found = findThreadEntry(get(inventoryAtom.atom), key);
-    if (!found || get(seatedThreadsAtom).has(found.item.thread.id)) return false;
+    if (!found) return false;
     if (card.placeFor(get) === key) return true;
     const target = targetFor(found.entry);
     return (
@@ -2171,7 +2172,6 @@ export function createMarginProjection({
     inlineThreadView,
     keyboardRung,
     optionsRung,
-    openInlineThread,
     threadPreview: {
       open: openInlineThread,
       focusTarget: card.focusTarget,

@@ -1675,8 +1675,8 @@ export function createThreadPreview({
           case "Stepped":
             stepPreviewThread(event.delta);
             break;
+          // The panel takes the thread, and the card goes as the reading moves it.
           case "OpenedInPanel":
-            dismiss();
             openInPanel(event.id);
             break;
           case "Dismissed":

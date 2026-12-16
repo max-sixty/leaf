@@ -99,7 +99,7 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
      contract. The card draws the reading's thread at its own place (row, index), the
      panel's thread level follows the reading (`followReading`), and the primary's view
      of a thread the reading moves to the page stands until the user has landed there
-     (`handedOn`). One host service (`carry`, `AtomRegistry.toStream` +
+     (`handedOn`). One host service (`carry`, `Atom.toStream` +
      `Stream.switchMap`) lands a user whom a move Leaf makes into or out of the primary
      carries across. It deleted `placement`, `move` and the `latest`/`moving` chain,
      `cardIntent` as the owner of the card's thread, routes writing the panel's trail,

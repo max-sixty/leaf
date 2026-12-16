@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import "./boot.mjs";
-import { servedThread } from "../served.mjs";
+import { servedMessage as said, servedThread } from "../served.mjs";
 import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
@@ -23,15 +23,6 @@ const NO_DOCUMENT = {
   descriptors: new Map(),
   messageBodies: new Map(),
 };
-const said = (id, extra = {}) => ({
-  id,
-  kind: "reply",
-  author: "agent",
-  text: id,
-  seq: 1,
-  ts: "2026-03-01T12:00:00Z",
-  ...extra,
-});
 /** The thread's messages, each read as a message. */
 const readings = (...messages) => {
   const [record] = readThreadRecords(

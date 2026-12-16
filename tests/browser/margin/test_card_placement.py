@@ -37,7 +37,7 @@ from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
 from leaf.log import event_log
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL, PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -438,13 +438,15 @@ def test_a_card_s_head_line_holds_a_whole_notice_and_its_presses(
     assert name.evaluate("node => node.scrollWidth <= node.clientWidth")
 
 
+@pytest.mark.parametrize("opened", ["marker", "show on page"])
 def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
-    browser, serve
+    browser, serve, opened
 ):
     """The rail falling takes the card's room, not its thread: the marker becomes a pin,
     and the thread goes on in the floating panel, the reply being written in the card
     with it, keeping focus, words, caret and undo history. The rail returning gives the
-    thread back to a card the same way."""
+    thread back to a card the same way, whether the card was opened from its marker or
+    by the panel's Show on page, which asked for the page alone."""
     page = open_page(
         browser,
         serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
@@ -454,6 +456,13 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     marker.click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
+    if opened == "show on page":
+        card.get_by_role("button", name="Open in panel", exact=True).click()
+        expect(card).to_be_hidden()
+        page.locator(PANEL).get_by_role(
+            "button", name="Show on page", exact=True
+        ).click()
+        expect(card).to_be_visible()
     reply = text_field(card, name="Reply", exact=True)
     reply.click()
     page.keyboard.type("Keep the reaper")
@@ -480,6 +489,30 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     # The history came along both ways: undo takes back what was typed in the card.
     page.keyboard.press("ControlOrMeta+z")
     assert typed.evaluate("el => el.value") != "Keep the reaper"
+
+
+def test_a_caret_an_opening_left_in_the_reply_crosses_to_the_small_screen(
+    browser, serve
+):
+    """A press on a marker leaves the caret in the card's empty reply, which begins no
+    writing; the rail falling carries that caret to the floating panel's reply, so the
+    next letter the user types goes into it rather than running a thread command."""
+    page = open_page(
+        browser,
+        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+    )
+    resized(page, 1440, 900)
+    page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
+    card = page.locator(".lf-margin-preview")
+    expect(text_field(card, name="Reply", exact=True)).to_be_focused()
+
+    resized(page, 390, 760)
+    margins_laid_out(page)
+    expect(card).to_be_hidden()
+    field = page.locator(".lf-fp-field leaf-text")
+    expect(field).to_be_focused()
+    page.keyboard.type("r")
+    expect(field).to_have_js_property("value", "r")
 
 
 def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):
@@ -1335,3 +1368,149 @@ The regression came from cache drag across six months of shared incremental buil
     assert after_close["x"] == pytest.approx(before["x"], abs=1)
     assert after_close["y"] == pytest.approx(before["y"], abs=1)
     assert after_close["width"] == pytest.approx(before["width"], abs=1)
+
+
+def test_a_card_on_a_playground_toolbar_control_uses_the_window_height(browser, serve):
+    """A sticky toolbar inside `lf-playground[controls="toolbar"]` is a widget's own
+    scrolling box inside the page's flow, not a workspace pane. A long thread anchored
+    on one of its controls grows past the toolbar's height into the window without
+    scrolling or clipping, and clips at the toolbar's top edge only once the toolbar
+    scrolls the control past it."""
+    extra_lenses = "".join(
+        f'<fieldset id="extra-{n}"><legend>Axis {n}</legend>'
+        f'<label><input type="radio" name="axis-{n}" value="a" checked> Alpha</label>'
+        f'<label><input type="radio" name="axis-{n}" value="b"> Beta</label>'
+        "</fieldset>"
+        for n in range(12)
+    )
+    source = leaf_page(
+        "Toolbar card height",
+        '<div style="height: 280px"></div>'
+        '<lf-group id="bar-q" label="Pick a bar layout">'
+        '<lf-playground id="bar-pg" controls="toolbar" data-width="available">'
+        '<form method="dialog" id="bar-lenses">'
+        '<fieldset id="bar-scenario"><legend>Scenario</legend>'
+        '<label><input type="radio" name="scen" value="ab" checked> In-place A/B</label>'
+        '<label><input type="radio" name="scen" value="multi"> Small multiples</label>'
+        "</fieldset>"
+        f"{extra_lenses}"
+        "</form>"
+        "<aside><fieldset><legend>Look</legend>"
+        '<label><input type="radio" name="look" value="caps" checked> Capsules</label>'
+        '<label><input type="radio" name="look" value="tracks"> Tracks</label>'
+        "</fieldset></aside>"
+        '<div style="height: 600px"><p>Stage preview.</p></div>'
+        '<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>'
+        "</lf-playground></lf-group>",
+        head="<style>#bar-pg .lf-playground-rail { max-block-size: 160px; }</style>",
+    )
+    events = [
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c-toolbar",
+            "text": "Why does this toolbar control open such a short thread card?",
+            "anchor": {"section": "bar-scenario"},
+        },
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": "c-toolbar",
+            "revision": 1,
+            "text": " ".join(
+                [
+                    "A widget scrolling box inside the page's flow takes the window's"
+                    " height rather than capping the card at the toolbar's box."
+                ]
+                * 8
+            ),
+        },
+    ]
+    page = open_page(browser, serve(source, events=events))
+    resized(page, 964, 900)
+    page.locator('[data-lf-margin-for="bar-scenario"] .lf-margin-marker').click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    rendered(page)
+
+    rail_box = page.locator("#bar-pg .lf-playground-rail").bounding_box()
+    card_box = card.bounding_box()
+    scrolls = card.locator(".lf-thread-transcript").evaluate(
+        "el => el.scrollHeight > el.clientHeight + 1"
+    )
+    cut_top = "el => parseFloat(el.style.getPropertyValue('--lf-cut-top') || '0')"
+    assert card_box["height"] > rail_box["height"] + 80, (card_box, rail_box)
+    assert not scrolls, card_box
+    assert card.evaluate(cut_top) <= 0, card_box
+
+    # Scrolling the toolbar itself so the control crosses its top edge cuts the card
+    # cleanly at that edge, as a bounded block does.
+    page.evaluate(
+        """() => {
+          const rail = document.querySelector('#bar-pg .lf-playground-rail');
+          rail.scrollTop = 120;
+        }"""
+    )
+    scroll_settled(page, "#bar-pg .lf-playground-rail")
+    rendered(page)
+    page.wait_for_function(
+        "() => parseFloat(document.querySelector('.lf-margin-preview')"
+        ".style.getPropertyValue('--lf-cut-top') || '0') > 5"
+    )
+    cut_edge = card.evaluate(
+        "el => el.getBoundingClientRect().top"
+        " + parseFloat(el.style.getPropertyValue('--lf-cut-top'))"
+    )
+    assert cut_edge == pytest.approx(rail_box["y"], abs=1)
+
+
+def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, serve):
+    """In a full-height workspace, a side-list tab panel fills `--lf-full-height: 1` as
+    a place of its own, so a wide card opened inside it keeps clear of the tab strip
+    beside it rather than unwrapping into the outer `<lf-tabs>` container."""
+    source = leaf_page(
+        "Side-tab workspace",
+        "<header><h1>Alerts</h1></header>"
+        '<lf-tabs id="queue" list="side">'
+        '<lf-tab id="item-a" label="Canary check">'
+        '<div style="height: 220px"></div>'
+        '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px">'
+        '<p id="col-a">Three consecutive probes.</p>'
+        '<p id="col-b">Mute for five minutes after each deploy.</p>'
+        '<p id="col-c">Keep paging on one failed probe.</p>'
+        "</div>"
+        "</lf-tab>"
+        '<lf-tab id="item-b" label="Checkout latency"><p>Second item.</p></lf-tab>'
+        "</lf-tabs>",
+        layout="workspace",
+    )
+    events = [
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Agent",
+            "revision": 1,
+            "text": " ".join(
+                [
+                    "Should the old cluster stay warm for a whole week, or would three"
+                    " days do? A week covers the slowest batch jobs, which run on Sundays."
+                ]
+                * 6
+            ),
+            "anchor": {"section": "col-b"},
+        }
+    ]
+    page = open_page(browser, serve(source, events=events))
+    resized(page, 1000, 700)
+    page.locator('[data-lf-margin-for="col-b"] .lf-margin-marker').click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    rendered(page)
+
+    strip_box = page.locator("#queue .lf-tabstrip").bounding_box()
+    tab_box = page.locator("#item-a").bounding_box()
+    card_box = card.bounding_box()
+    assert card_box["x"] >= strip_box["x"] + strip_box["width"], (card_box, strip_box)
+    assert card_box["x"] >= tab_box["x"] - 1, (card_box, tab_box)

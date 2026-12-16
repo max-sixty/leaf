@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -39,12 +39,12 @@ test("a press carries whether the card was open when the pointer went down", () 
     s.send({ _tag: "Pressed", startedOpen: false });
     s.expectExact(ToggleCard);
     assert.equal(s.pending[0].command.args.startedOpen, false);
-    s.resolve(ToggleCard, { _tag: "CardChanged", open: true });
+    s.resolve(ToggleCard, Component.noop);
     s.send({ _tag: "CardChanged", open: false });
     s.send({ _tag: "Pressed", startedOpen: true });
     s.expectExact(ToggleCard);
     assert.equal(s.pending[0].command.args.startedOpen, true);
-    s.resolve(ToggleCard, { _tag: "CardChanged", open: false });
+    s.resolve(ToggleCard, Component.noop);
     assert.equal(s.model.open, false);
     s.expectNone();
   }));

@@ -216,9 +216,10 @@ export function advanceCardIntent(
 
 /** Single decision owner for what an open margin card shows and where focus lands after a
  *  reading: stay (in place or moved to another row), advance to the next thread at the
- *  same passage/target, unfold a folded owner, yield to the floating panel (at phone width
- *  or when a thread leaves the margin while the user is in the card or editing a reply),
- *  or close. */
+ *  same passage/target, unfold a folded owner, yield (keep the intent on a thread the
+ *  card can't stand here, at phone width or when it leaves the margin while the user is
+ *  in the card or editing a reply, which the thread's destination owner hands to the
+ *  floating panel; records/thread/destination.js, `placement`), or close. */
 export function decideCardTransition({
   prev,
   posture,
@@ -252,7 +253,7 @@ export function decideCardTransition({
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
-    if (!room) return { kind: "yield", threadId: resolved.threadId };
+    if (!room) return { kind: "yield" };
     const accompanies =
       resolved.moved && accompaniesOnMove(resolved.entry) ? true : prev.accompanies;
     const intent             = resolved.moved
@@ -288,8 +289,7 @@ export function decideCardTransition({
   const isSeated = Boolean(standing && seated.has(standing.id));
   if (isSeated) return { kind: "close", landing: "none" };
   if (standing && (!standing.resolved || editing)) {
-    if (!carriedByPass && (posture === "in-card" || editing))
-      return { kind: "yield", threadId: standing.id };
+    if (!carriedByPass && (posture === "in-card" || editing)) return { kind: "yield" };
     return { kind: "close", landing: closeLanding };
   }
 
@@ -298,10 +298,7 @@ export function decideCardTransition({
   if (!advanced || !advancedResolved) return { kind: "close", landing: closeLanding };
 
   const moved = advanced.entryKey !== prev.entryKey;
-  if (!room)
-    return !moved
-      ? { kind: "yield", threadId: advancedResolved.threadId }
-      : { kind: "close", landing: closeLanding };
+  if (!room && moved) return { kind: "close", landing: closeLanding };
 
   const control = controlFor(advancedResolved.entry, advanced);
   if (control.state === "needs-unfold")

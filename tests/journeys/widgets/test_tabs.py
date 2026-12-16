@@ -423,7 +423,8 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     mark = """strip => {
       const tab = strip.querySelector('[aria-selected="true"]');
       const name = getComputedStyle(tab.querySelector('.lf-tab-name'));
-      const foot = getComputedStyle(strip.querySelector('.lf-tab-selection'));
+      const selection = strip.querySelector('.lf-tab-selection');
+      const foot = selection && getComputedStyle(selection);
       const edge = row => getComputedStyle(row).borderInlineStartColor;
       const other = strip.querySelector('[aria-selected="false"]');
       return {flow: getComputedStyle(strip).flexDirection,
@@ -432,8 +433,8 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         linedRow: parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0
           && edge(tab) !== edge(other),
         nameRule: parseFloat(name.borderBottomWidth),
-        rule: foot.display === 'none' ? 0 : parseFloat(foot.blockSize),
-        ruleInk: foot.backgroundColor === name.color};
+        rule: !foot || foot.display === 'none' ? 0 : parseFloat(foot.blockSize),
+        ruleInk: Boolean(foot && foot.backgroundColor === name.color)};
     }"""
     for source, strip in ((ROOT_PARTS_PAGE, "#root-parts"), (queue, "#queue")):
         page = open_page(browser, serve(source))

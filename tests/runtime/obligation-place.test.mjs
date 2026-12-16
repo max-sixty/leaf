@@ -1020,35 +1020,6 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
-  const { matchesSourceSelector } = await import("/runtime/records/views.js");
-  // Pure Source selector matching never constructs custom elements while probing.
-  let constructed = 0;
-  const probeTag = "x-view-probe-selector";
-  if (!customElements.get(probeTag)) {
-    customElements.define(
-      probeTag,
-      class extends HTMLElement {
-        constructor() {
-          super();
-          constructed++;
-        }
-      },
-    );
-  }
-  const probeTpl = document.createElement("template");
-  probeTpl.innerHTML = `<${probeTag} id="skip"></${probeTag}><section id="chosen">Body</section>`;
-  const probeNodes = walkSource(probeTpl.content);
-  constructed = 0;
-  assert.deepEqual(
-    probeNodes
-      .filter(
-        (node) => typeof node !== "string" && matchesSourceSelector(node, "section"),
-      )
-      .map((node) => node.attrs.id),
-    ["chosen"],
-  );
-  assert.equal(constructed, 0);
-
   // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
   // counted in the ids the reads look up on the page and the On Me rows they visit, which
   // the filing walks once for every region.

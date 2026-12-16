@@ -37,12 +37,7 @@ import { createHeldReading } from "./records/thread/held-news.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
-import {
-  drawNodes,
-  sourceDataBody,
-  SourceNodes,
-  sourceText,
-} from "./readings/authored-tree.js";
+import { drawNodes, SourceNodes, sourceText } from "./readings/authored-tree.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
@@ -82,7 +77,7 @@ export {                                     } from "./state/page-source.js";
 
 
 export { datumMarks } from "./records/projection/data.js";
-export { sourceDataBody, sourceText };
+export { sourceText };
 
 
 // ---------- Public props schema & widget options ----------

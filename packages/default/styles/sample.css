@@ -100,7 +100,6 @@ lf-sample {
 lf-sample:not(
     [interactive],
     :has(> template[data-sample]),
-    :has(> div > template[data-sample]),
     :has(> .lf-sample-view)
   )::before {
   content: "quoted";
@@ -132,11 +131,7 @@ lf-sample:not(
 lf-sample:has(> .lf-sample-view:modal) {
   height: var(--lf-sample-height);
 }
-lf-sample:has(
-  > template[data-sample],
-  > div > template[data-sample],
-  > .lf-sample-view
-) {
+lf-sample:has(> template[data-sample], > .lf-sample-view) {
   padding-left: 0;
   border-left: 0;
 }
@@ -147,13 +142,11 @@ lf-sample:has(
   border-left: 3px solid var(--lf-border);
 }
 .lf-sample-controls {
-  margin-bottom: 10px;
-}
-.lf-sample-controls > div {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 10px;
 }
 /* The status keeps one row's room whatever it says, so loading, ready and a failure
  * wrap the row alike and move neither the frame nor what follows: its basis, not its

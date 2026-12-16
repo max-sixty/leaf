@@ -81,9 +81,6 @@ const heldBy = (box         ) => {
 export const followingItsEnd = (box         ) =>
   Boolean(heldBy(box)?.follow?.standsAtEnd());
 
-// The bounded block a registered region body scrolls, or null for any other box.
-export const boundedBlockOf = (box         ) => heldBy(box)?.bounded ?? null;
-
 /** Hold `bounded`, bounded at `bound`, as the header says, until the returned release.
  *  `region` makes the box that scrolls the bound a reading region's body, until the
  *  release it returns. */

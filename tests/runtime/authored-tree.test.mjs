@@ -289,6 +289,36 @@ test("an external link takes its mark where it shows words outside its drawings,
   }
 });
 
+test("walkSource marks the direct children a holder's views.members selector matches, as CSS matches them, and a revision follows them", () => {
+  const walk = (steps) =>
+    parseNodes(
+      `<lf-chained><style>p {}</style><section id="a"><p id="inner">In</p></section><p id="b">B</p></lf-chained>` +
+        `<lf-steps>${steps}</lf-steps>`,
+      {
+        declarations: {
+          "lf-chained": { views: { members: ":not(script):not(style)" } },
+          "lf-steps": { views: { members: "[id^='step-'] + [id^='step-']" } },
+        },
+      },
+    );
+  const members = (nodes, tag) =>
+    nodes
+      .find((node) => typeof node !== "string" && node.tag === tag)
+      .children.filter((node) => node.view)
+      .map((node) => node.attrs.id);
+  const nodes = walk(`<p id="step-1">1</p><p id="step-2">2</p><p id="aside">3</p>`);
+  assert.deepEqual(members(nodes, "lf-chained"), ["a", "b"]);
+  assert.deepEqual(members(nodes, "lf-steps"), ["step-2"]);
+  assert.equal(indexSourceById(nodes).get("inner").view, undefined);
+  // A step written before the first makes it a member, though it reads as it did.
+  const revised = reviseSource(
+    nodes,
+    walk(`<p id="step-0">0</p><p id="step-1">1</p><p id="step-2">2</p>`),
+    { held: null, arriving: null },
+  );
+  assert.deepEqual(members(revised, "lf-steps"), ["step-1", "step-2"]);
+});
+
 test("walkSource lets SVG href win over xlink:href regardless of attribute order", () => {
   const nodes = parseNodes(
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">` +

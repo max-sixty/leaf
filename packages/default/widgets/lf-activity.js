@@ -8,8 +8,9 @@
  *
  * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `kept`, `scope`), reacts
  * to `readHistory` via `ActivityHistory`, reacts to live destination existence via
- * `Standing`, holds back unread arrivals via `HoldReading`, and persists its tab-scoped
- * presentation via `Kept.set` (`kept: ["presentation"]`). */
+ * `Standing`, holds back unread arrivals via `HoldReading` on `<lf-activity>`, and
+ * persists its tab-scoped presentation via `Kept.set` (`kept: ["presentation"]`) on
+ * user and arrival transitions. */
 import {
   Atom,
   Component,
@@ -19,7 +20,6 @@ import {
   Mount,
   Option,
   Schema,
-  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -194,24 +194,32 @@ const ActivityProps = Schema.Struct(widgetProps);
 
 
 // The feed's presentation as the tab keeps it (`kept: ["presentation"]`): whether it
-// stood open, the rows it drew and its notice's words. The feed draws it on screen until
-// the history is ready.
+// stood open and the rows it drew. The feed draws it on screen until the history is
+// ready.
 const Presentation = Schema.Struct({
   open: Schema.Boolean,
   shown: Rows,
-  label: Schema.String,
 });
 
 const decodePresentation = Schema.decodeUnknownOption(Presentation);
 const keptPresentation = (props               ) =>
   Option.getOrUndefined(decodePresentation(props.kept?.presentation));
 
+const keepPresentation = (
+  props               ,
+  open         ,
+  shown                        ,
+) =>
+  Kept.set(
+    { id: props.id ?? "", name: "presentation", scope: props.scope },
+    { open, shown },
+  );
+
 const ActivityModel = Schema.Struct({
   open: Schema.Boolean,
   shown: Schema.NullOr(Rows),
-  // Whether the page is being printed, which shows the history as served, open or
-  // not; null until the browser has said, so no presentation is kept before then.
-  printing: Schema.NullOr(Schema.Boolean),
+  // Whether the page is being printed, which shows the history as served, open or not.
+  printing: Schema.Boolean,
 });
 
 
@@ -220,11 +228,9 @@ const ActivityMessage = UiSchema.TaggedEnum({
   ShowCurrent: { current: Rows },
   ClickedNotice: { ready: Schema.Boolean, current: Rows },
   ClickedThread: { id: Schema.String },
-  PersistPresentation: { presentation: Presentation },
 });
 
 const sameRows = Schema.toEquivalence(Rows);
-const samePresentation = Schema.toEquivalence(Presentation);
 
 
 
@@ -257,17 +263,18 @@ export const ActivityHistory = UiAtom.share(
   { name: "ActivityHistory" },
 );
 
-// What the feed draws from its Model, props, and live history: its rows, the notice's
-// words, and whether the rows differ from the authoritative reading.
-function reading(model               , props               , history                ) {
+// What the feed draws from its Model and live history: its rows, the notice's words,
+// and whether the rows differ from the authoritative reading.
+function reading(model               , history                ) {
   const latest = history.ready || model.printing ? history.current : [];
   const rows = model.printing ? latest : (model.shown ?? latest);
   const news = history.ready && !sameRows(rows, latest);
   const known = new Set(rows.map(({ id }) => id));
   const arrived = latest.filter(({ id }) => !known.has(id)).length;
   const label = !history.ready
-    ? (keptPresentation(props)?.label ??
-      (model.open ? "Hide activity" : "Show activity"))
+    ? model.open
+      ? "Hide activity"
+      : "Show activity"
     : !model.open
       ? `Show activity${arrived ? ` · ${arrived} new` : ""}`
       : news
@@ -277,19 +284,6 @@ function reading(model               , props               , history            
         : "Hide activity";
   return { rows, news, label };
 }
-
-/** The feed's presentation as it is drawn, which the tab keeps for the fresh document
- *  that follows. It gives none until the history is ready and the browser has said the
- *  page is on screen, so the tab keeps the one it holds. */
-export const presentationOf = (
-  model               ,
-  props               ,
-  history                ,
-)                           => {
-  if (!history.ready || model.printing !== false) return undefined;
-  const { rows, label } = reading(model, props, history);
-  return { open: model.open, shown: rows, label };
-};
 
 // The fragment links the rows of a history can have, as one space-separated string,
 // the key `Standing` reads them by.
@@ -354,23 +348,6 @@ const HoldRows = HoldReading(
   },
 );
 
-// Keeps tab-scoped `presentation` in sync with the rendered screen state.
-const SyncActivity = Mount.makeStream(
-  "SyncActivity",
-  { args: { presentation: Schema.NullOr(Presentation) } },
-  (_node         , _initial, changes) =>
-    changes.pipe(
-      Stream.map(({ presentation }) => presentation),
-      Stream.filter(
-        (presentation)                               => presentation !== null,
-      ),
-      Stream.changesWith(samePresentation),
-      Stream.map((presentation) =>
-        ActivityMessage.PersistPresentation({ presentation }),
-      ),
-    ),
-);
-
 export const Activity = Html.component({
   name: "Activity",
   props: ActivityProps,
@@ -395,7 +372,7 @@ export const Activity = Html.component({
     return {
       open: kept?.open ?? false,
       shown: kept?.shown ?? null,
-      printing: null,
+      printing: false,
     };
   },
   subscriptions: () => [
@@ -405,35 +382,33 @@ export const Activity = Html.component({
   ],
   update: {
     ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
-    ShowCurrent: ($, { current }) => $.evolve({ shown: current }),
+    ShowCurrent: ($, { current }) => {
+      const next = $.evolve({ shown: current });
+      return $.model.printing
+        ? next
+        : next.run(keepPresentation($.props, $.model.open, current));
+    },
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.
     ClickedNotice: ($, { ready, current }) => {
-      const { news } = reading($.model, $.props, { ready, current });
+      const { news } = reading($.model, { ready, current });
       const open = news || !$.model.open;
-      return $.evolve({
-        open,
-        shown: ready ? current : $.model.shown,
-      });
+      const shown = ready ? current : $.model.shown;
+      const next = $.evolve({ open, shown });
+      return shown !== null && !$.model.printing
+        ? next.run(keepPresentation($.props, open, shown))
+        : next;
     },
     ClickedThread: ($, { id }) =>
       $.run(OpenThread.make({ thread: id, part: "thread" })),
-    PersistPresentation: ($, { presentation }) =>
-      $.run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "presentation", scope: $.props.scope },
-          presentation,
-        ),
-      ),
   },
   view: (h, model) => {
     const history = h.reads.history;
     const { ready, current } = history;
     const { printing } = model;
-    const { rows, news, label } = reading(model, h.props, history);
+    const { rows, news, label } = reading(model, history);
     const hidden = !model.open && !printing;
     const live = new Set(h.reads.standing);
-    const presentation = presentationOf(model, h.props, history) ?? null;
     const target = (row             ) => {
       // When the row happened, as the age at its end says it to a pointer, since the
       // keyboard reaches the target and not the age.
@@ -477,88 +452,81 @@ export const Activity = Html.component({
         { key: `target:${row.id}`, detail: [when] },
       );
     };
-    // The feed's own `<lf-activity>` keeps its presentation; the box inside it holds
-    // back the rows that arrive while the reader reads (`HoldRows`).
-    const sync = SyncActivity({ presentation });
-    const feed =
-      ready && (model.shown === null || (model.open && news))
-        ? h.div.onMount(
-            HoldRows({
-              current,
-              shown: model.shown,
-            }).pipe(
-              Mount.map(({ pending }) =>
-                pending ? Component.noop : ActivityMessage.ShowCurrent({ current }),
-              ),
+    const hold =
+      ready && !printing && (model.shown === null || (model.open && news))
+        ? HoldRows({
+            current,
+            shown: model.shown,
+          }).pipe(
+            Mount.map(({ pending }) =>
+              pending ? Component.noop : ActivityMessage.ShowCurrent({ current }),
             ),
           )
-        : h.div;
+        : null;
     return drawRoot(h, (root) =>
-      root.onMount(sync).children(
-        feed.children(
-          actionPress(
-            h,
-            "inline",
-            "lf-activity-news",
-            undefined,
-            { key: "news" },
-            (press) =>
-              press
-                .attr("data-lf-carry", "notice")
-                .attr("aria-expanded", model.open ? "true" : "false")
-                .attr("data-lf-news", news ? "" : undefined)
-                .on("click", ActivityMessage.ClickedNotice({ ready, current }))
-                .children(label),
-          ),
-          // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view
-          // and its focus ring is not clipped by the host.
-          h.ol
-            .class("lf-activity-list")
-            .attr("data-lf-bound-box", "")
-            .pipe(asReadingRegion({ name: "" }))
-            .attr("data-lf-gen", "1")
-            .attr("hidden", hidden ? "" : undefined)
-            .children(
-              rows.map((row) =>
-                h.li
-                  .key(row.id)
-                  .class("lf-activity-row")
-                  .attr("data-lf-undone", row.undone ? "" : undefined)
-                  .children(
-                    h.p
-                      .class("lf-activity-line")
-                      .children(
-                        h.strong.class("lf-activity-actor").children(row.actor),
-                        " ",
-                        h.span.class("lf-activity-what").children(row.what),
-                        " ",
-                        target(row),
-                        row.after ? " " : null,
-                        row.after
-                          ? h.span.class("lf-activity-what").children(row.after)
-                          : null,
-                        " ",
-                        h
-                          .el("lf-age")
-                          .attr("class", "lf-activity-time")
-                          .attr("datetime", row.ts),
-                        row.undone ? " " : null,
-                        row.undone
-                          ? h.span.class("lf-activity-undone").children("undone")
-                          : null,
-                      ),
-                    row.excerpt
-                      ? h.p.class("lf-activity-excerpt").children(row.excerpt)
-                      : null,
-                  ),
-              ),
-            ),
-          h.p
-            .class("lf-activity-empty")
-            .attr("data-lf-gen", "1")
-            .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
-            .children("Nothing shown yet."),
+      (hold ? root.onMount(hold) : root).children(
+        actionPress(
+          h,
+          "inline",
+          "lf-activity-news",
+          undefined,
+          { key: "news" },
+          (press) =>
+            press
+              .attr("data-lf-carry", "notice")
+              .attr("aria-expanded", model.open ? "true" : "false")
+              .attr("data-lf-news", news ? "" : undefined)
+              .on("click", ActivityMessage.ClickedNotice({ ready, current }))
+              .children(label),
         ),
+        // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view
+        // and its focus ring is not clipped by the host.
+        h.ol
+          .class("lf-activity-list")
+          .attr("data-lf-bound-box", "")
+          .pipe(asReadingRegion({ name: "" }))
+          .attr("data-lf-gen", "1")
+          .attr("hidden", hidden ? "" : undefined)
+          .children(
+            rows.map((row) =>
+              h.li
+                .key(row.id)
+                .class("lf-activity-row")
+                .attr("data-lf-undone", row.undone ? "" : undefined)
+                .children(
+                  h.p
+                    .class("lf-activity-line")
+                    .children(
+                      h.strong.class("lf-activity-actor").children(row.actor),
+                      " ",
+                      h.span.class("lf-activity-what").children(row.what),
+                      " ",
+                      target(row),
+                      row.after ? " " : null,
+                      row.after
+                        ? h.span.class("lf-activity-what").children(row.after)
+                        : null,
+                      " ",
+                      h
+                        .el("lf-age")
+                        .attr("class", "lf-activity-time")
+                        .attr("datetime", row.ts),
+                      row.undone ? " " : null,
+                      row.undone
+                        ? h.span.class("lf-activity-undone").children("undone")
+                        : null,
+                    ),
+                  row.excerpt
+                    ? h.p.class("lf-activity-excerpt").children(row.excerpt)
+                    : null,
+                ),
+            ),
+          ),
+        h.p
+          .class("lf-activity-empty")
+          .attr("data-lf-gen", "1")
+          .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
+          .children("Nothing shown yet."),
       ),
     );
   },

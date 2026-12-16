@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  LEAST_CAPPED_HEIGHT,
   LEAST_HEIGHT,
   commentBoundary,
   commentPlacement,
@@ -710,10 +711,86 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   // Starting 200px from the room's left edge, they are nearer the start of a place
   // the room holds there.
   assert.deepEqual(await stands(wide, 208, "rtl"), ["bottom", "left", 8]);
-  // On the whole paragraph it starts at the paragraph's left edge.
+  // On the whole paragraph it starts at the paragraph's left edge when at least
+  // LEAST_CAPPED_HEIGHT clears it, and ends at the room's right edge when cramped.
   assert.deepEqual(await stands(wide), ["bottom", "left", 40]);
+  const cramped = block(40, 1240, 180, 700);
+  assert.deepEqual(await stands(cramped), ["bottom", "right", 972]);
+  // A quoted passage on a cramped block still aligns to its words.
+  assert.deepEqual(await stands(cramped, 100), ["bottom", "left", 100]);
   // With nothing to stand by, it starts at the room's edge.
   assert.deepEqual(await stands(null), ["bottom", "left", 8]);
+});
+
+test("under or over caps height to clear room when at least LEAST_CAPPED_HEIGHT fits, even after scroll", async () => {
+  const ui = await import("/vendor/floating-ui.esm.js");
+  const held = { name: "held", fn: ({ rects }) => ({ data: rects.floating }) };
+  const placeAt = async (card, room, clear, floatingHeight) => {
+    let offeredHeight = 0;
+    const seat = card.choose({
+      clear,
+      room: paragraph,
+      boundary: room,
+      element: subject,
+      scroller: scroller(1000),
+      coarse: false,
+    });
+    const { reference, placement, middleware } = seat.options(ui, {
+      clear,
+      room: paragraph,
+      row: clear.top,
+      boundary: room,
+      fit({ height }) {
+        offeredHeight = Math.round(height);
+      },
+    });
+    const answer = await ui.computePosition(
+      { getBoundingClientRect: () => reference },
+      document.body,
+      {
+        placement,
+        middleware: [...middleware, held],
+        platform: windowPlatform(() => ({ width: 592, height: floatingHeight })),
+        strategy: "fixed",
+      },
+    );
+    card.landed(answer);
+    return { side: seat.side, x: Math.round(answer.x), offeredHeight };
+  };
+
+  // 960x1000-like room (height 926) over a 409px block: clearHeight = 501 >= 320.
+  const tallRoom = windowBoundary(8, 8, 944, 926);
+  const card = commentPlacement();
+  const opened = await placeAt(card, tallRoom, block(120, 720, 525, 934), 501);
+  assert.equal(opened.side, "top");
+  assert.equal(opened.x, 120);
+  assert.equal(opened.offeredHeight, 501);
+  // Once the page scrolls the block 250px down, 750px shows above it, and the card is
+  // still offered 501px.
+  const scrolledUp = await placeAt(card, tallRoom, block(120, 720, 775, 1184), 501);
+  assert.equal(scrolledUp.offeredHeight, 501);
+
+  // Right at LEAST_CAPPED_HEIGHT (clearHeight = 320), the card caps; 1px tighter, it is
+  // offered the full room height uncapped and aligns to the room's right edge.
+  const atFloorHeight = 409 + 16 + LEAST_CAPPED_HEIGHT;
+  const atFloor = await placeAt(
+    commentPlacement(),
+    windowBoundary(8, 8, 1264, atFloorHeight),
+    block(280, 720, 196, 605),
+    LEAST_CAPPED_HEIGHT,
+  );
+  assert.equal(atFloor.offeredHeight, LEAST_CAPPED_HEIGHT);
+  assert.equal(atFloor.x, 280);
+
+  const tightHeight = atFloorHeight - 1;
+  const tight = await placeAt(
+    commentPlacement(),
+    windowBoundary(8, 8, 1264, tightHeight),
+    block(280, 720, 196, 605),
+    tightHeight,
+  );
+  assert.equal(tight.offeredHeight, tightHeight);
+  assert.equal(tight.x, 1272 - 592);
 });
 
 test("a surface under words near a line's end crosses a sideways scroll with them", async () => {
@@ -1086,7 +1163,7 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
   blockEl.checkVisibility = () => true;
   childEl.checkVisibility = () => true;
 
-  // Hold the block as the view that draws it does, so boundedBlockOf(blockEl) knows it.
+  // Hold the block as the view that draws it does, so reading-regions knows it.
   const letGo = holdBound(blockEl, "start", (box) =>
     registerReadingRegion({
       id: "lf-region:bounded-unit-test:bound",
@@ -1400,4 +1477,191 @@ test("commentAttachment falls back contextNode to target when a passage has no d
   });
   assert.equal(place?.contextNode, host);
   assert.equal(place?.column, null);
+});
+
+test("commentBoundary unwraps in-flow and sticky widget scrollers while keeping panes and full-height workspace regions bounded", async (t) => {
+  const { registerReadingRegion } =
+    await import("/runtime/readings/reading-regions.js");
+  const { flowOf } =
+    await import("/runtime/annotations/annotation-overlay/margin-layout.js");
+
+  const origDocWidth = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientWidth",
+  );
+  const origDocHeight = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientHeight",
+  );
+  const origBodyRect = document.body.getBoundingClientRect;
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    get: () => 1440,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    get: () => 900,
+  });
+  document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1440, 900);
+
+  const stops = [];
+  const makeBox = (
+    id,
+    rect,
+    { host, attrs = {}, hostAttrs = {}, style = {}, hostStyle = {} } = {},
+  ) => {
+    const el = document.createElement("div");
+    el.id = id;
+    el.style.overflowY = "auto";
+    for (const [k, v] of Object.entries(style)) el.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    el.getBoundingClientRect = () => new DOMRect(...rect);
+    el.checkVisibility = () => true;
+    const regionHost = host ?? el;
+    if (host) {
+      for (const [k, v] of Object.entries(hostAttrs)) host.setAttribute(k, v);
+      for (const [k, v] of Object.entries(hostStyle)) host.style.setProperty(k, v);
+      host.getBoundingClientRect = () => new DOMRect(...rect);
+      host.checkVisibility = () => true;
+      host.append(el);
+      document.body.append(host);
+    } else {
+      document.body.append(el);
+    }
+    stops.push(
+      registerReadingRegion({ id: `lf-region:${id}:r`, host: regionHost, body: el }),
+    );
+    return { el, host: regionHost };
+  };
+
+  // Sticky toolbar in a full-height split (still unwraps because it is sticky).
+  const workspaceSplit = document.createElement("div");
+  workspaceSplit.style.setProperty("--lf-full-height", "1");
+  document.body.append(workspaceSplit);
+  const toolbarEl = document.createElement("div");
+  toolbarEl.id = "widget-toolbar";
+  toolbarEl.style.overflowY = "auto";
+  toolbarEl.style.position = "sticky";
+  toolbarEl.getBoundingClientRect = () => new DOMRect(24, 490, 900, 210);
+  toolbarEl.checkVisibility = () => true;
+  workspaceSplit.append(toolbarEl);
+  stops.push(
+    registerReadingRegion({
+      id: "lf-region:widget-toolbar:r",
+      host: toolbarEl,
+      body: toolbarEl,
+    }),
+  );
+
+  // In-flow widget-generated pane (e.g. stacked controls bar in a column playground:
+  // no `--lf-full-height: 1`, so it unwraps into the page flow).
+  const inFlowGenPane = makeBox("in-flow-gen-body", [24, 260, 600, 115], {
+    host: document.createElement("div"),
+    hostAttrs: { "data-lf-reading-role": "pane", "data-lf-generated": "" },
+  });
+
+  // Full-height widget-generated pane (e.g. workspace playground preview pane).
+  const fullHeightGenPane = makeBox("workspace-gen-body", [24, 60, 900, 700], {
+    host: document.createElement("div"),
+    hostAttrs: { "data-lf-reading-role": "pane", "data-lf-generated": "" },
+    hostStyle: { "--lf-full-height": "1" },
+  });
+
+  // Full-height side-list tab panel (no `reading-role="pane"`, parent has `--lf-full-height: 1`).
+  const sideTabs = document.createElement("div");
+  sideTabs.style.setProperty("--lf-full-height", "1");
+  document.body.append(sideTabs);
+  const tabPanel = document.createElement("div");
+  tabPanel.id = "side-tab-panel";
+  tabPanel.style.overflowY = "auto";
+  tabPanel.getBoundingClientRect = () => new DOMRect(300, 40, 1100, 820);
+  tabPanel.checkVisibility = () => true;
+  sideTabs.append(tabPanel);
+  stops.push(
+    registerReadingRegion({
+      id: "lf-region:side-tab-panel:panel",
+      host: tabPanel,
+      body: tabPanel,
+    }),
+  );
+
+  // Authored pane (data-lf-reading-role="pane", even without `--lf-full-height: 1`).
+  const authoredPane = makeBox("authored-pane-body", [24, 60, 600, 700], {
+    host: document.createElement("div"),
+    hostAttrs: { "data-lf-reading-role": "pane" },
+  });
+
+  // Workspace body (parent `<main class="layout-workspace">` carries `--lf-full-height: 1`).
+  const workspaceMain = document.createElement("main");
+  workspaceMain.style.setProperty("--lf-full-height", "1");
+  document.body.append(workspaceMain);
+  const workspaceBody = document.createElement("div");
+  workspaceBody.id = "workspace-body";
+  workspaceBody.style.overflowY = "auto";
+  workspaceBody.setAttribute("data-lf-scroll", "layout");
+  workspaceBody.getBoundingClientRect = () => new DOMRect(12, 48, 1416, 840);
+  workspaceBody.checkVisibility = () => true;
+  workspaceMain.append(workspaceBody);
+  stops.push(
+    registerReadingRegion({
+      id: "lf-region:workspace-body:layout",
+      host: workspaceBody,
+      body: workspaceBody,
+    }),
+  );
+
+  t.after(() => {
+    for (const stop of stops) stop();
+    for (const node of [
+      workspaceSplit,
+      sideTabs,
+      workspaceMain,
+      inFlowGenPane.host,
+      fullHeightGenPane.host,
+      authoredPane.host,
+    ])
+      node.remove();
+    if (origDocWidth)
+      Object.defineProperty(document.documentElement, "clientWidth", origDocWidth);
+    if (origDocHeight)
+      Object.defineProperty(document.documentElement, "clientHeight", origDocHeight);
+    document.body.getBoundingClientRect = origBodyRect;
+  });
+
+  // Sticky widget toolbar and in-flow generated controls bar unwrap to page flow, take
+  // window height, and cut only once `at` crosses their edges.
+  for (const [label, el, insideAt, outsideAt, expectedTop] of [
+    ["sticky toolbar", toolbarEl, { x: 100, y: 510 }, { x: 100, y: 480 }, 490],
+    [
+      "in-flow generated pane",
+      inFlowGenPane.el,
+      { x: 100, y: 290 },
+      { x: 100, y: 250 },
+      260,
+    ],
+  ]) {
+    assert.deepEqual(
+      flowOf(el),
+      { blocks: [el], flow: document.scrollingElement },
+      label,
+    );
+    const room = commentBoundary({ scroller: el, at: insideAt });
+    assert.equal(room.height, 900 - 16, label);
+    assert.equal(room.cut, null, label);
+    const cut = commentBoundary({ scroller: el, at: outsideAt });
+    assert.equal(cut.cut?.top, expectedTop, label);
+  }
+
+  // Full-height workspace regions, authored panes, and workspace bodies keep their own room.
+  for (const [label, box, expectedHeight] of [
+    ["full-height generated pane", fullHeightGenPane.el, 700 - 16],
+    ["full-height side-tab panel", tabPanel, 820 - 16],
+    ["authored pane", authoredPane.el, 700 - 16],
+    ["workspace body", workspaceBody, 840 - 16],
+  ]) {
+    assert.deepEqual(flowOf(box), { blocks: [], flow: box }, label);
+    const room = commentBoundary({ scroller: box, at: { x: 400, y: 200 } });
+    assert.equal(room.height, expectedHeight, label);
+    assert.notEqual(room.cut, null, label);
+  }
 });

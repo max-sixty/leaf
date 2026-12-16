@@ -46,6 +46,7 @@ import {
   quietWord,
 
 
+  SourceNodes,
 
   widgetProps,
   withKeys,
@@ -56,6 +57,7 @@ import {
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
@@ -67,39 +69,39 @@ import {
   AXIS_LABEL_GAP as LABEL_GAP,
   AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 
-const Named = { label: Schema.String, abbr: Schema.NullOr(Schema.String) };
-// Runs, lanes and events refer to one another by their index in the reading, so it is
-// plain data that compares by value.
-const TimelineReading = Schema.Struct({
-  runs: Schema.Array(Schema.Struct({ ...Named, row: Schema.Number })),
-  lanes: Schema.Array(
-    Schema.Struct({
-      ...Named,
-      run: Schema.NullOr(Schema.Number),
-      name: Schema.String,
-      row: Schema.Number,
-      events: Schema.Array(Schema.Number),
-    }),
-  ),
-  events: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      label: Schema.String,
-      lane: Schema.Number,
-      at: Schema.Number,
-      end: Schema.NullOr(Schema.Number),
-      step: Schema.Number,
-    }),
-  ),
-  steps: Schema.Array(
-    Schema.Struct({ time: Schema.Number, events: Schema.Array(Schema.Number) }),
-  ),
-  bands: Schema.Number,
-  start: Schema.NullOr(Schema.String),
-  duration: Schema.Number,
-  problems: Schema.Array(Schema.String),
-});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Runs, lanes and events refer to one another by their index in the reading.
+
+
+
+
+
+
+
+
+
 
 
 
@@ -108,23 +110,13 @@ const TimelineReading = Schema.Struct({
 const time = (value               ) =>
   value == null || value === "" ? null : Number(value);
 
+const elements = (nodes                                   )                  =>
+  (nodes ?? []).filter((child)                         => typeof child !== "string");
 
-
-
-
-
-
-
-const fromSourceElement = (node               )             => ({
-  tag: node.tag,
-  id: node.attrs.id ?? "",
-  attr: (name) => (Object.hasOwn(node.attrs, name) ? node.attrs[name]  : null),
-  get children() {
-    return node.children
-      .filter((child)                         => typeof child !== "string")
-      .map(fromSourceElement);
-  },
-});
+const attrOf = (
+  attrs                                              ,
+  name        ,
+)                => (attrs && Object.hasOwn(attrs, name) ? attrs[name]  : null);
 
 /** Authored runs, lanes and events, from the widget's `{ attrs, children }` props, become
  *  the timeline's one ordered reading. */
@@ -132,37 +124,29 @@ export function readTimeline(source
 
 
  )                  {
-  const root             = {
-    tag: "lf-timeline",
-    id: source.attrs?.id ?? "",
-    attr: (name) =>
-      source.attrs && Object.hasOwn(source.attrs, name) ? source.attrs[name]  : null,
-    children: (source.children ?? [])
-      .filter((child)                         => typeof child !== "string")
-      .map(fromSourceElement),
-  };
   const problems           = [];
   const runs                = [];
   const lanes                 = [];
-  const events                                                     = [];
+  const events                  = [];
   // Grid row 1 holds the ruler; a run's name takes the row above its lanes.
   let row = 1;
-  const readLane = (lane            , run               ) => {
+  const readLane = (lane               , run               ) => {
     const index = lanes.length;
-    const label = lane.attr("label") ?? "";
+    const label = attrOf(lane.attrs, "label") ?? "";
     const held           = [];
-    for (const event of lane.children) {
+    for (const event of elements(lane.children)) {
       if (event.tag !== "lf-event") continue;
-      const at = time(event.attr("at")) ?? 0;
-      let end = time(event.attr("end"));
+      const id = event.attrs.id ?? "";
+      const at = time(attrOf(event.attrs, "at")) ?? 0;
+      let end = time(attrOf(event.attrs, "end"));
       if (end !== null && end < at) {
-        problems.push(`lf-event #${event.id} ends (${end}) before it starts (${at})`);
+        problems.push(`lf-event #${id} ends (${end}) before it starts (${at})`);
         end = null;
       }
       held.push(events.length);
       events.push({
-        id: event.id,
-        label: event.attr("label") ?? "",
+        id,
+        label: attrOf(event.attrs, "label") ?? "",
         lane: index,
         at,
         end: end === at ? null : end,
@@ -171,15 +155,15 @@ export function readTimeline(source
     }
     lanes.push({
       label,
-      abbr: lane.attr("abbr"),
+      abbr: attrOf(lane.attrs, "abbr"),
       run,
       name: run === null ? label : `${runs[run]?.label} · ${label}`,
       row: ++row,
       events: held,
     });
   };
-  let bare                    = null;
-  for (const child of root.children) {
+  let bare                       = null;
+  for (const child of elements(source.children)) {
     if (child.tag === "lf-lane") {
       readLane(child, null);
       bare ??= child;
@@ -187,18 +171,19 @@ export function readTimeline(source
     if (child.tag !== "lf-run") continue;
     const run = runs.length;
     runs.push({
-      label: child.attr("label") ?? "",
-      abbr: child.attr("abbr"),
+      label: attrOf(child.attrs, "label") ?? "",
+      abbr: attrOf(child.attrs, "abbr"),
       row: ++row,
     });
-    for (const lane of child.children) if (lane.tag === "lf-lane") readLane(lane, run);
+    for (const lane of elements(child.children))
+      if (lane.tag === "lf-lane") readLane(lane, run);
   }
   if (runs.length && bare)
     problems.push(
-      `lf-lane "${bare.attr("label")}" stands beside lf-run elements; put it in a run`,
+      `lf-lane "${attrOf(bare.attrs, "label")}" stands beside lf-run elements; put it in a run`,
     );
   // A start off the calendar is reported, and the timeline reads elapsed time.
-  let start = root.attr("start");
+  let start = attrOf(source.attrs, "start");
   if (start !== null && !onCalendar(start)) {
     problems.push(
       `lf-timeline start "${start}" is not a date and time on the calendar`,
@@ -298,29 +283,7 @@ const TimelineModel = Schema.Struct({
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
 
-const readingCache = new WeakMap
-
-
- ();
-function readingOf(props               )                  {
-  const children = props.children;
-  const start = props.attrs?.start;
-  if (children) {
-    let byStart = readingCache.get(children);
-    if (!byStart) {
-      byStart = new Map();
-      readingCache.set(children, byStart);
-    }
-    let cached = byStart.get(start);
-    if (!cached) {
-      cached = readTimeline(props);
-      byStart.set(start, cached);
-    }
-    return cached;
-  }
-  return readTimeline(props);
-}
-
+const NO_CHILDREN                        = [];
 const StepRow = Html.ref("Timeline.step", "span");
 
 /** The time of the step the timeline stands at, which the tab keeps (`kept: ["time"]`),
@@ -329,7 +292,7 @@ export const timeOf = (
   { current }                           ,
   props               ,
 ) => {
-  const reading = readingOf(props);
+  const reading = readTimeline(props);
   return reading.steps[clamp(current, reading)]?.time;
 };
 
@@ -413,22 +376,31 @@ const timelineKeys = (current        , last        ) => {
 
 
 /** The timeline's events as visual parts (`lfParts`), on `<lf-timeline>`, and the
- * reading's problems as its `error`s. It declares them on each draw that moves the
- * ruler, so Leaf reads them again (effect-widget.js, `declare`). */
+ * reading's problems as its `error`s. Registers `lfParts` once on mount and announces
+ * layout changes when the source or ruler moves. */
 const DeclareTimeline = Mount.makeStream(
   "DeclareTimeline",
   {
     args: {
-      reading: TimelineReading,
+      children: SourceNodes,
+      start: Schema.UndefinedOr(Schema.String),
       ruler: TimelineModel.fields.ruler,
     },
   },
-  (node             , { reading: initial }, changes) =>
+  (node             , initial, changes) =>
     Stream.callback                 ((queue) =>
       Effect.gen(function* () {
-        let current = initial;
+        const readFrom = (children                       , start                    ) =>
+          readTimeline({
+            attrs: start === undefined ? undefined : { start },
+            children,
+          });
+        let current = readFrom(initial.children, initial.start);
         let byId = new Map(current.events.map((event) => [event.id, event]));
         const eventOf = (id        ) => byId.get(id.slice("event:".length));
+        const report = (problems                   ) => {
+          for (const problem of problems) reportFailure(node, new Error(problem));
+        };
         const lfParts                                  = {
           read: () =>
             current.events.flatMap((event) => {
@@ -461,35 +433,22 @@ const DeclareTimeline = Mount.makeStream(
               );
           },
         };
-        let reported                         = null;
-        let undeclare                      = null;
-        const apply = (reading                 ) => {
-          if (reading !== reported) {
-            reported = reading;
-            current = reading;
-            byId = new Map(reading.events.map((event) => [event.id, event]));
-            for (const problem of reading.problems)
-              node.dispatchEvent(
-                new ErrorEvent("error", {
-                  error: new Error(problem),
-                  bubbles: true,
-                  composed: true,
-                }),
-              );
-          }
-          const prev = undeclare;
-          undeclare = declare(node, { lfParts });
-          prev?.();
-        };
-        apply(initial);
-        yield* Effect.addFinalizer(() =>
+        report(current.problems);
+        const undeclare = declare(node, { lfParts });
+        yield* Effect.addFinalizer(() => Effect.sync(undeclare));
+        let lastChildren = initial.children;
+        let lastStart = initial.start;
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ children, start }) =>
           Effect.sync(() => {
-            undeclare?.();
-            undeclare = null;
+            if (children !== lastChildren || start !== lastStart) {
+              lastChildren = children;
+              lastStart = start;
+              current = readFrom(children, start);
+              byId = new Map(current.events.map((event) => [event.id, event]));
+              report(current.problems);
+            }
+            layoutChanged(node);
           }),
-        );
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ reading }) =>
-          Effect.sync(() => apply(reading)),
         ).pipe(Effect.forkScoped);
       }),
     ),
@@ -503,7 +462,7 @@ const DeclareTimeline = Mount.makeStream(
 
 
 function selectStep($                , target        , announce         ) {
-  const reading = readingOf($.props);
+  const reading = readTimeline($.props);
   const current = clamp(target, reading);
   const selected = reading.steps[current];
   if (current === $.model.current || !selected) return $.model;
@@ -535,7 +494,7 @@ export const Timeline = Html.component({
 }).make({
   // The timeline opens at the step whose time the tab kept, or at its first.
   init: ({ props }) => {
-    const reading = readingOf(props);
+    const reading = readTimeline(props);
     return {
       current: Math.max(
         0,
@@ -561,7 +520,7 @@ export const Timeline = Html.component({
     RevealedEvent: ($, { step }) => selectStep($, step, false),
   },
   view: (h, model) => {
-    const reading = readingOf(h.props);
+    const reading = readTimeline(h.props);
     const label = h.props.attrs?.["aria-label"] ?? "Timeline";
     const current = clamp(model.current, reading);
     const steps = timelineKeys(current, reading.steps.length - 1);
@@ -631,7 +590,13 @@ export const Timeline = Html.component({
     return drawRoot(h, (root) =>
       root
         .attr("tabindex", h.props.attrs?.tabindex ?? "-1")
-        .onMount(DeclareTimeline({ reading, ruler: model.ruler }))
+        .onMount(
+          DeclareTimeline({
+            children: h.props.children ?? NO_CHILDREN,
+            start: h.props.attrs?.start,
+            ruler: model.ruler,
+          }),
+        )
         .children(
           withKeys(h, steps, (keys) => [
             h.div

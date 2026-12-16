@@ -40,6 +40,9 @@ export type SourceElement = Readonly<{
   // A `pre` holding code (readings/block-anchors.js, `codeOf`), read from the element the
   // Source was walked from.
   code?: true | undefined;
+  // One of its parent's declared views: the browser matches the parent's `views.members`
+  // selector on the element the Source was walked from.
+  view?: true | undefined;
   scope?: OutputScope | undefined;
   inExhibit?: boolean | undefined;
 }>;

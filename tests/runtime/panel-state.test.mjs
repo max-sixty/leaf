@@ -425,6 +425,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     opens("t-3");
     assert.deepEqual(trail(), ["threads", "t-3"]);
     assert.equal(store.peek().threadExpanded, true);
+    const visit = store.peek();
 
     // Moved to the page, it stands until the primary hands it on, then goes with the
     // lists it stood over, as a close does.
@@ -433,7 +434,15 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     handOn();
     assert.deepEqual(trail(), []);
     assert.equal(store.peek().threadExpanded, false);
-    // Opened in the panel again, it is a fresh visit: over Threads, unexpanded.
+    // Given back to the panel by the reading alone, as a window narrowing past cards
+    // does, or opened there again, it is a fresh visit: a new opening, over a fresh
+    // Threads, unexpanded.
+    const { handedOn: handed } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { ...primaryReading("t-3"), handedOn: handed });
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    assert.notEqual(store.peek().opening, visit.opening);
+    assert.notEqual(store.peek().trail[0], visit.trail[0]);
+    assert.equal(store.peek().threadExpanded, false);
     opens("t-3");
     assert.deepEqual(trail(), ["threads", "t-3"]);
     assert.equal(store.peek().threadExpanded, false);

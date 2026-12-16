@@ -317,14 +317,15 @@ export type PanelReading = Readonly<{
   primary: boolean;
 }>;
 
-// The lists a thread's view stands over where it arrives without its own: those
-// standing, where their top is a list a thread opens over, else Threads, as an `Open`
-// of the thread does (`panelRouteOver`).
-const THREAD_OVER = panelRouteOver({ view: "thread", thread: "" }) ?? [];
-const THREADS: PanelRoute = Object.freeze({ view: "threads" });
-const listsUnder = (trail: readonly PanelRoute[]): readonly PanelRoute[] => {
+// The trail a thread's view stands in over the lists `trail` leaves: over them where
+// their top is a list a thread opens over, else as a route to it opens, over a fresh
+// Threads (`pathToRoute`).
+const trailOver = (trail: readonly PanelRoute[], thread: string) => {
+  const route: PanelRoute = { view: "thread", thread };
   const top = trail.at(-1);
-  return top && THREAD_OVER.some((view) => view === top.view) ? trail : [THREADS];
+  return top && panelRouteOver(route)?.some((view) => view === top.view)
+    ? [...trail, route]
+    : pathToRoute(route);
 };
 
 // A state whose lists are gone keeps no search, Expand or unfolded section, as a
@@ -342,11 +343,11 @@ const closed = (state: PanelUiState): PanelUiState =>
 // What the panel's acts left, as the reading leaves it: the thread that arrived in the
 // view (`under`) went, with the lists it stood over, once the page has taken on a move
 // of it since it arrived (`handedOn`), as it does once the user lands on the page's
-// drawing of it after Show on page.
+// drawing of it after Show on page, so whatever the view shows next is a fresh opening.
 const standing = (acted: PanelUiState, reading: PanelReading): PanelUiState =>
   !acted.under || reading.handedOn === acted.under.since
     ? acted
-    : closed({ ...acted, under: null });
+    : closed({ ...acted, under: null, openingId: acted.openingId + 1 });
 
 /** What the panel shows: what its own acts left (`acted`), and over its lists the
  *  thread the reading puts in its view while the panel is the primary reader: the one
@@ -373,22 +374,17 @@ export function composed(acted: PanelUiState, reading: PanelReading): PanelUiSta
   const opening = `${base.openingId}:${thread ?? ""}`;
   const unreadSeat = base.unreadSeatAt === opening;
   if (!thread) return { ...(base.under ? closed(base) : base), opening, unreadSeat };
-  const lists =
-    base.under?.thread === thread ? base.under.lists : listsUnder(base.trail);
-  return {
-    ...base,
-    trail: [...lists, { view: "thread", thread }],
-    opening,
-    unreadSeat,
-  };
+  const trail =
+    base.under?.thread === thread
+      ? [...base.under.lists, { view: "thread", thread } as const]
+      : trailOver(base.trail, thread);
+  return { ...base, trail, opening, unreadSeat };
 }
 
-// Two trails stand for the same views: the same lists, and the same thread over them.
+// Two trails stand for the same views.
 const sameTrail = (a: readonly PanelRoute[], b: readonly PanelRoute[]) =>
   a.length === b.length &&
-  a.every((route, at) =>
-    route.thread ? route.thread === b[at]?.thread : route === b[at],
-  );
+  a.every((route, at) => panelRouteKey(route) === panelRouteKey(b[at]!));
 
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
  *  `AtomRegistry`. Its state is what the panel's acts left, composed with the reading
@@ -413,8 +409,8 @@ export function createPanelStore(
     ),
   );
   // A composed trail standing for the views the last did keeps its identity, and its
-  // thread's route with it, which readers of the trail compare (`trailAtom`,
-  // floating-panel.js, `focusView`).
+  // routes' with it, which readers of the trail compare and the panel keys each list's
+  // place by (`trailAtom`; floating-panel.js, `places`, `focusView`).
   let lastTrail: readonly PanelRoute[] = EMPTY_TRAIL;
   const stable = (state: PanelUiState): PanelUiState => {
     if (state.trail === lastTrail) return state;
@@ -456,7 +452,7 @@ export function createPanelStore(
     const reading = readingNow();
     const before = standing(acted.peek(), reading);
     if (again && before.under?.thread === thread) return;
-    const lists = listsUnder(before.trail);
+    const lists = trailOver(before.trail, thread).slice(0, -1);
     acted.set({
       ...before,
       // A fresh visit is a fresh opening; the view already standing keeps its own.

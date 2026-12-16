@@ -40,11 +40,10 @@ import {
 import {
   elementByIdWith,
   followDrawn,
+  followFiling,
   followLayout,
   followLayoutAt,
-  pageDocument,
   readingElements,
-  settlementsWith,
 } from "../readings/passages.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
 import { targetElement, targetParts } from "../readings/resolved-target.js";
@@ -88,21 +87,23 @@ const pictureId = Atom.family((candidate         ) =>
   }),
 );
 
-// The elements the page's reading finds that may be pictures, read again once for each
-// batch of changes the walk hears in the page (`followDrawn` at its body) and as a
-// settlement takes part of the page off it (`settlementsWith`). Those are the two
-// things `readingElements` reads. A widget's `lf-layout` says that something moved
-// inside it, and widgets say it several times each as a page loads, so the readings of
-// the pictures in and around the element it is said at follow it (`pictureId`,
-// `pictureAt`) and this one doesn't. An element that a widget adds or removes reaches
-// this reading through the walk. A proxy mints an anchor, so the pictures are read once
-// anchoring is ready (`anchoringIsReady`). One value while the same pictures stand in
-// the same order, so a change that moves no picture reads no seat again.
+// The elements the page's reading finds that may be pictures, read again as the page's
+// filings change (`followFiling`). The walk tells of a filing change when an element
+// that bears an id or a name, or a heading, comes or goes, as when a widget's own
+// drawing replaces its loading view, and when it starts reading a widget's shadow stage.
+// A widget's `lf-layout`, its word that what it holds moved, has only the pictures in and
+// around the element it is said at read again (`pictureId`, `pictureAt`), since widgets
+// say it several times each as a page loads and every reading of the page's pictures
+// reads all of them. So a picture the walk files nothing for, as a drawing with no id or
+// name that a widget draws after the page loads, or an image in what Leaf draws from data
+// (`data-lf-projection`), as a Markdown preview's is, joins a group at the page's next
+// filing change. A proxy mints an anchor, so the pictures are read once anchoring is
+// ready (`anchoringIsReady`). One value while the same pictures stand in the same order,
+// so a filing change that moves no picture reads no seat again.
 const NONE                     = [];
 const candidatesAtom = Atom.make((get) => {
   if (!anchoringIsReady(get)) return NONE;
-  followDrawn(get, pageDocument());
-  settlementsWith(get);
+  followFiling(get);
   return readingElements(visualCandidates());
 }).pipe(Atom.withEquality(sameFields));
 

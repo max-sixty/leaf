@@ -362,18 +362,33 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   const let_go = [];
   const store = createPanelStore(doc, {
     reading: (get) => get(reading),
-    // Letting go closes a thread the reading puts in the primary.
+    // Letting go closes a thread the reading puts in the primary, and hands on one it
+    // has moved to the page (destination.js, `leave`).
     letGo: (key) => {
       let_go.push(key);
       const { drawn } = runtime.registry.get(reading);
-      if (drawn?.key === key && drawn.at === "primary")
-        runtime.registry.set(reading, NO_READING);
+      if (drawn?.key !== key) return;
+      runtime.registry.set(
+        reading,
+        drawn.at === "primary" ? NO_READING : { drawn, handedOn: drawn, primary: true },
+      );
     },
   });
-  // A route puts the thread `key` in the primary, and it arrives in the view.
+  // A route puts the thread `key` in the primary, and it arrives in the view, a
+  // fresh visit of it, Expand standing where a view stood.
   const opens = (key) => {
-    runtime.registry.set(reading, primaryReading(key));
-    store.arrive(key, { open: store.peek().trail.length > 0 });
+    const open = store.peek().trail.length > 0;
+    const { handedOn } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { ...primaryReading(key), handedOn });
+    store.arrive(key, { open, again: false });
+  };
+  // The reading moves the thread `key` to the page, then the page takes the move on.
+  const movesToPage = (key) => {
+    const moved = drawnAt(key, "card");
+    const { handedOn } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { drawn: moved, handedOn, primary: true });
+    return () =>
+      runtime.registry.set(reading, { drawn: moved, handedOn: moved, primary: true });
   };
   const trail = () => store.peek().trail.map((route) => route.thread ?? route.view);
   // Each trail a reader of the state hears.
@@ -413,12 +428,26 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
 
     // Moved to the page, it stands until the primary hands it on, then goes with the
     // lists it stood over, as a close does.
-    const moved = drawnAt("t-3", "card");
-    runtime.registry.set(reading, { drawn: moved, handedOn: null, primary: true });
+    const handOn = movesToPage("t-3");
     assert.deepEqual(trail(), ["threads", "t-3"]);
-    runtime.registry.set(reading, { drawn: moved, handedOn: moved, primary: true });
+    handOn();
     assert.deepEqual(trail(), []);
     assert.equal(store.peek().threadExpanded, false);
+    // Opened in the panel again, it is a fresh visit: over Threads, unexpanded.
+    opens("t-3");
+    assert.deepEqual(trail(), ["threads", "t-3"]);
+    assert.equal(store.peek().threadExpanded, false);
+    movesToPage("t-3")();
+    // Its card closed and opened again on the page draws nothing in the panel.
+    heard.length = 0;
+    const { handedOn } = runtime.registry.get(reading);
+    runtime.registry.set(reading, { drawn: null, handedOn, primary: true });
+    runtime.registry.set(reading, {
+      drawn: drawnAt("t-3", "card"),
+      handedOn,
+      primary: true,
+    });
+    assert.ok(heard.every((heardTrail) => !heardTrail.length));
     // An act that changes no list leaves it closed.
     store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
     assert.deepEqual(trail(), []);
@@ -432,6 +461,14 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     // Nor does the primary's thread while the panel isn't the primary.
     runtime.registry.set(reading, { ...primaryReading("t-5"), primary: false });
     assert.deepEqual(trail(), []);
+
+    // Next unread offered in one visit of a thread isn't offered in the next.
+    opens("t-7");
+    store.dispatch({ _tag: "OfferUnread", opening: store.peek().opening });
+    assert.equal(store.peek().unreadSeat, true);
+    opens("t-8");
+    opens("t-7");
+    assert.equal(store.peek().unreadSeat, false);
 
     // A door from a thread opens its list and lets go of the thread, even as the doors
     // that turn On's tab and clear the search first do, in one batch whose reading
@@ -452,8 +489,8 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     // thread open there, and returns to the list.
     store.dispatch({ _tag: "Open", route: { view: "threads" } });
     opens("t-6");
-    const going = drawnAt("t-6", "card");
-    runtime.registry.set(reading, { drawn: going, handedOn: null, primary: true });
+    movesToPage("t-6");
+    const going = runtime.registry.get(reading).drawn;
     store.dispatch({ _tag: "Back" });
     assert.deepEqual(trail(), ["threads"]);
     assert.equal(runtime.registry.get(reading).drawn, going);

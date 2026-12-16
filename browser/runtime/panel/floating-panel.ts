@@ -2032,17 +2032,21 @@ export function createFloatingPanel({
   // into the primary draws the thread here with no arrival, as a view the user didn't
   // open (`carry`).
   function arrive() {
-    const opening = getOpening();
     const route = getTrail().at(-1);
-    if (!route?.thread || opening.arrived) return present({ release: true });
+    if (!route?.thread) return present({ release: true });
+    // The view standing as the thread arrives: its own, where a move Leaf made drew it
+    // here before the route, or the one the thread arrives in place of, whose reply's
+    // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
+    const standing = drawnThreadId(shownView());
+    const drawn = threadOpening.drawn(readAtom);
+    const again = standing !== null && standing === drawn?.id;
+    const before = store.peek().under?.thread;
+    if (standing && !again && before && before !== route.thread) dismissReply(before);
+    store.arrive(route.thread, { open: Boolean(shownView()), again });
+    const opening = getOpening();
+    if (opening.arrived) return present({ release: true });
     opening.arrived = true;
-    // A thread arriving in place of the one the view stands for ends the editing
-    // session of that one's reply, as the way back does (`createPanelStore`, `letGo`).
-    const standing = store.peek().under?.thread;
-    if (standing && standing !== route.thread && drawnThreadId(shownView()))
-      dismissReply(standing);
-    store.arrive(route.thread, { open: Boolean(shownView()) });
-    if (!threadOpening.drawn(readAtom)?.placed) leavePageModes();
+    if (!drawn?.placed) leavePageModes();
     if (opening.drawn) return present({ release: true });
     const parent = getTrail().at(-2) ?? null;
     if (parent && shownView()?.dataset.lfRoute === parent.view) {

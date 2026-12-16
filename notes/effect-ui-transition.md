@@ -186,9 +186,10 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     its lists is composed from the reading as the store is read (`panel/panel-state.ts`,
     `composed`, the contract's home): the thread `drawnAtom` puts in the primary while
     the panel is the primary, or the one that arrived in the view that the reading has
-    moved to the page until `handedOn` says the user has landed there. A thread arriving
-    through a route or the panel's own send opens as any view does and takes the lists
-    standing under it (`arrive`), so its going closes them as a `Close` does; the panel's
+    moved to the page until the page takes the move on (`handedOn` changes since the
+    arrival). A thread arriving through a route or the panel's own send is a fresh
+    opening and takes the lists standing under it (`arrive`), so its going closes them
+    as a `Close` does; the panel's
     acts that take the view away let go of it through `leave`
     (`records/thread/destination.ts`), which closes one the reading puts in the primary
     and hands on one it has moved to the page, so Back during a move no longer closes

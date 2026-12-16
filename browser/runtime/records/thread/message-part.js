@@ -117,6 +117,56 @@ export const measureParts = (
   });
 };
 
+/** Follows whether the parts a view draws hold news of a thread (`watch(holding)`),
+ *  and while they do, runs `again` once growth in `view` would move nothing the user
+ *  sees, or the reading breaks, as a hidden tab breaks it, so the view shows the news. */
+export const watchHeldParts = (view         , again            ) => {
+  let watching                      = null;
+  return (holding         ) => {
+    if (!holding) {
+      watching?.();
+      watching = null;
+    } else if (!watching) {
+      const unwatch = whenNone([view], growthIsSeen, again);
+      const uninterrupt = watchReadingContinuity((continuous) => {
+        if (!continuous) again();
+      });
+      watching = () => {
+        unwatch();
+        uninterrupt();
+      };
+    }
+  };
+};
+
+/** Follows the user's arrivals in the parts a view draws, `partAt` naming the part a
+ *  node stands in by its box and its thread's key. An arrival from outside a part of a
+ *  thread whose parts hold news (`held`) shows what the thread holds, a press aside,
+ *  which puts the user in it, and the view measures the thread's parts again
+ *  (`measure`), keeping the control they arrived on where it stood until it has
+ *  (readings/user-place.js, `holdUserPlace`). An arrival on the part's box itself keeps
+ *  nothing: the hold would keep the controls below it still, and so move what the user
+ *  arrived on up by the news. A drop leaves the user in the thread, for its owner to
+ *  put them back in, and a return measures nothing. Returns the end of following. */
+export const followPartArrivals = (
+  partAt                                                         ,
+  held                          ,
+  measure                                         ,
+) => {
+  let at                = null;
+  return onCurrentLocation((node, cause) => {
+    if (cause === "drop") return;
+    const part = node ? partAt(node) : null;
+    const key = part?.key ?? null;
+    const arrived = key !== null && key !== at;
+    at = key;
+    if (!part || !arrived || cause === "return" || !held(part.key)) return;
+    const keep = node === part.box ? () => {} : holdUserPlace();
+    if (cause !== "press") showHeld(part.key);
+    measure(part.key, keep);
+  });
+};
+
 // The thread `key` names as the parts drawn of it show it, held news included, else as
 // it stands.
 const partsShownAtom = Atom.family((key        ) =>
@@ -287,31 +337,12 @@ export const MeasureParts = Mount.make(
       // following.
 
       let drawing                               = new Map();
-      // While a thread's parts hold its news, they show it once growth there would
-      // move nothing the user sees, or the reading breaks, as a hidden tab breaks it.
-      let watching                      = null;
-      const watch = () => {
-        const holding = [...drawing.keys()].some(
-          (key) => registry.get(partsShownAtom(key))?.held,
-        );
-        if (!holding) {
-          watching?.();
-          watching = null;
-        } else if (!watching) {
-          const all = () => {
-            for (const key of drawing.keys()) measure(key);
-            watch();
-          };
-          const unwatch = whenNone([view], growthIsSeen, all);
-          const uninterrupt = watchReadingContinuity((continuous) => {
-            if (!continuous) all();
-          });
-          watching = () => {
-            unwatch();
-            uninterrupt();
-          };
-        }
-      };
+      const held = (key        ) => Boolean(registry.get(partsShownAtom(key))?.held);
+      const watchHeld = watchHeldParts(view, () => {
+        for (const key of drawing.keys()) measure(key);
+        watch();
+      });
+      const watch = () => watchHeld([...drawing.keys()].some(held));
       const follow = (
         threads                                                            ,
       ) => {
@@ -340,9 +371,8 @@ export const MeasureParts = Mount.make(
         drawing = next;
         watch();
       };
-      // The thread the user is in among the parts, and their arrival in another, whose
-      // control stands still once the parts it shows have drawn (`keeping`).
-      let at                = null;
+      // An arrival in a part keeps the control the user arrived on still once the parts
+      // the measure shows have drawn (`keeping`).
       let keeping                      = null;
       yield* Renderer.onFlush({
         after: () => {
@@ -351,29 +381,26 @@ export const MeasureParts = Mount.make(
           keep?.();
         },
       });
-      const stopArrivals = onCurrentLocation((node, cause) => {
-        // A drop leaves them in the thread, for its owner to put them back in.
-        if (cause === "drop") return;
-        const part =
-          node && under(node, view)
+      const stopArrivals = followPartArrivals(
+        (node) => {
+          const part = under(node, view)
             ? node.closest             ("[data-lf-part-of]")
             : null;
-        const key = part?.dataset.lfPartOf ?? null;
-        const arrived = key !== null && key !== at;
-        at = key;
-        if (!key || !arrived || cause === "return") return;
-        if (!registry.get(partsShownAtom(key))?.held) return;
-        // An arrival on the part's box itself takes no hold: the hold would keep the
-        // controls below it still, and so move what they arrived on up by the news.
-        if (node !== part?.querySelector(":scope > .lf-primary-part"))
-          keeping = holdUserPlace();
-        if (cause !== "press") showHeld(key);
-        measure(key);
-      });
+          const key = part?.dataset.lfPartOf;
+          return part && key
+            ? { box: part.querySelector(":scope > .lf-primary-part") ?? part, key }
+            : null;
+        },
+        held,
+        (key, keep) => {
+          keeping = keep;
+          measure(key);
+        },
+      );
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           stopArrivals();
-          watching?.();
+          watchHeld(false);
           for (const [key, { stop }] of drawing) {
             stop();
             registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });

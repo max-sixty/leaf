@@ -205,9 +205,11 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     `MessagePart`, the contract's home) in the queue view, every part acting by one set
     of commands (`partCommands`), and the On Me list measures each thread's news once
     across every part it draws (`MeasureParts`, the parts place, with the one movement
-    test `partsMove` the primary reader shares), showing what a thread holds as it takes
-    up a thread or a new message of one. A primary reader measures only the
-    threads its outlets offer or it draws. It deleted `ChromeOutlets`, `chromeParts`,
+    test `partsMove`, the watch on held parts and the handling of arrivals in them the
+    primary reader shares), showing what a thread holds as it takes up a thread or a
+    new message of one. A primary reader measures only the
+    threads its outlets offer or it draws, and a thread it stops measuring leaves the
+    parts place. It deleted `ChromeOutlets`, `chromeParts`,
     On Me's empty outlets and their reports, `seatOnItems`/`presentQueue`,
     `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
     `drawsThreads`; a package's reader keeps its own root for parts it places

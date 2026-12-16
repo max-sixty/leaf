@@ -45,7 +45,7 @@ where a package answers with the browser's own call instead.
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
-| Which thread view an entry of session history shows, the `?thread=` its URL names                     | `records/thread/address.js` `createThreadAddress`                                      |
+| Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names       | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)            | `records/views.js` `viewMembers`                                                       |
@@ -195,4 +195,5 @@ where a package answers with the browser's own call instead.
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and what stood over each element, as the walk reading it met them               | `readings/passages.js` `documentOutline`, `headed`                                     |
+| Whether a framed page may notify its embedding host, and sending it a message                         | `base/embed-host.js` `embedParentOrigin`, `notifyParent`                               |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them   | `readings/passages.js` `PageWalk`                                                      |

@@ -10,10 +10,10 @@
    That step depends on where the user is, one at a time: letting go of a thread, an
    obligation or a control of the page's, which waits for the page's own listeners
    (`last`), since a popup of the page's may close on the same Escape and keep focus on its
-   trigger; back to the page from Leaf's chrome; and, in a live sample with nothing held,
-   back to the containing page. What is open nearer, a box, a mode, the panel, the
-   selection, a native layer, closes first by the order the keyboard reads every Escape
-   in, so this step reads none of them.
+   trigger; back to the page from Leaf's chrome; and, in a live sample or an embedded page
+   with nothing held, back to the containing page. What is open nearer, a box, a mode, the
+   panel, the selection, a native layer, closes first by the order the keyboard reads every
+   Escape in, so this step reads none of them.
 
    The chrome draws `PageKeys` (document-root.ts), which reports them from the state that
    says where the user is and hears each press as a view does. */
@@ -29,6 +29,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { inSample } from "../../base/sample-port.js";
+import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
@@ -76,13 +77,13 @@ const BROWSER                    = [
 // Escape's step at the page's place, from where the user is (the header).
 const LET_GO = "navigation.release";
 const BACK_TO_PAGE = "navigation.page";
-const SAMPLE_RETURN = "navigation.sample.return";
+const HOST_RETURN = "navigation.return";
 const escapeAt = (get          )                => {
   const on = focused(get, document);
   if (!on || on === document.body)
-    return inSample
+    return inSample || embedParentOrigin()
       ? {
-          command: SAMPLE_RETURN,
+          command: HOST_RETURN,
           title: "return to containing page",
           keys: ["Escape"],
           does: "runs",
@@ -175,6 +176,9 @@ const PressPage = Command.make(
         case BACK_TO_PAGE:
           letGo();
           break;
+        case HOST_RETURN:
+          notifyParent({ type: "leaf-embed", kind: "return" });
+          break;
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
           nativePress(focused(readAtom))?.();
@@ -198,7 +202,7 @@ export const PageKeys = Html.component({
     // send through the same port.
     Pressed: ($, { command }) =>
       $.run(
-        command === SAMPLE_RETURN
+        command === HOST_RETURN && inSample
           ? TellHost.make({ message: { type: "return" } })
           : PressPage.make({ command }),
       ),

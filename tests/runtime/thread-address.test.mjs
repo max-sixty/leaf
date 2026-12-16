@@ -1,11 +1,14 @@
 /* Effect-native thread address (`records/thread/address.ts`): synchronous history rename
-   on panel/card/index transitions, reader-handoff preservation, immediate post-close
-   naming, and cleanup on stop. */
+   on panel/card/index transitions, `#thread=` hash parsing and embedded naming,
+   reader-handoff preservation, immediate post-close naming, `follow`, and cleanup. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { mountHistory } from "/runtime/records/history.js";
-import { createThreadAddress } from "/runtime/records/thread/address.js";
+import { createThreadAddress, urlThreadId } from "/runtime/records/thread/address.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { markPagePresented } from "/runtime/readings/presentation.js";
+import { servedMessage, servedState, servedThread } from "../served.mjs";
 
 function installHistoryHarness(t) {
   const originalNavigation = Object.getOwnPropertyDescriptor(window, "navigation");
@@ -167,4 +170,166 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   const renamesAfterStop = renames.length;
   registry.set(cardAtom, "m-card-3");
   assert.equal(renames.length, renamesAfterStop);
+});
+
+test("urlThreadId parses #thread= with precedence over ?thread=", () => {
+  assert.equal(urlThreadId(new URL("https://leaf.test/page#thread=h1")), "h1");
+  assert.equal(
+    urlThreadId(new URL("https://leaf.test/page#thread=a%2Fb%20c")),
+    "a/b c",
+  );
+  assert.equal(
+    urlThreadId(new URL("https://leaf.test/page#thread=%E0%A4%A")),
+    "%E0%A4%A",
+  );
+  assert.equal(urlThreadId(new URL("https://leaf.test/page?thread=q1")), "q1");
+  assert.equal(
+    urlThreadId(new URL("https://leaf.test/page?thread=q1#thread=h1")),
+    "h1",
+  );
+  assert.equal(
+    urlThreadId(new URL("https://leaf.test/page?thread=q1#section-1")),
+    "q1",
+  );
+  assert.equal(urlThreadId(new URL("https://leaf.test/page#thread=")), null);
+  assert.equal(urlThreadId(new URL("https://leaf.test/page?thread=")), null);
+  assert.equal(urlThreadId(new URL("https://leaf.test/page#section-1")), null);
+  assert.equal(urlThreadId(new URL("https://leaf.test/page")), null);
+});
+
+test("name(url) strips stale #thread= top-level and keeps searchParams untouched when embedded", (t) => {
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
+  const openAtom = Atom.make(null).pipe(Atom.keepAlive);
+  const address = createThreadAddress({
+    shown: openAtom,
+    registry,
+    putAway: () => {},
+    openPageThread: () => Promise.resolve(true),
+  });
+
+  // Top-level strips stale `#thread=` on close and on switch to `?thread=`.
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#thread=t1")).href,
+    "https://leaf.test/page?key=k",
+  );
+  registry.set(openAtom, { id: "t2", reader: "card" });
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#thread=t1")).href,
+    "https://leaf.test/page?key=k&thread=t2",
+  );
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#section-2")).href,
+    "https://leaf.test/page?key=k&thread=t2#section-2",
+  );
+
+  // Embedded (`window.parent !== window`) never mutates `searchParams` and writes `#thread=`.
+  const originalParent = Object.getOwnPropertyDescriptor(window, "parent");
+  Object.defineProperty(window, "parent", { configurable: true, value: {} });
+  t.after(() => {
+    if (originalParent) Object.defineProperty(window, "parent", originalParent);
+    else delete window.parent;
+  });
+
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k")).href,
+    "https://leaf.test/page?key=k#thread=t2",
+  );
+  registry.set(openAtom, { id: "t/3", reader: "card" });
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#thread=t2")).href,
+    "https://leaf.test/page?key=k#thread=t%2F3",
+  );
+  // Non-thread hashes stay intact alongside unchanged `searchParams`.
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#section-2")).href,
+    "https://leaf.test/page?key=k#section-2",
+  );
+  // Closing strips `#thread=` without mutating `searchParams`.
+  registry.set(openAtom, null);
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k#thread=t%2F3")).href,
+    "https://leaf.test/page?key=k",
+  );
+  assert.equal(
+    address.name(new URL("https://leaf.test/page?key=k&thread=t1")).href,
+    "https://leaf.test/page?key=k&thread=t1",
+  );
+});
+
+test("follow(url) handles #thread= root and reply ids, awaits presentation, and supersedes stale calls", async (t) => {
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
+  const openAtom = Atom.make(null).pipe(Atom.keepAlive);
+
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      taken: 1,
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                servedThread([
+                  servedMessage("t1", {
+                    kind: "comment",
+                    author: "user",
+                    text: "Root",
+                  }),
+                  servedMessage("r1", { text: "Reply" }),
+                ]),
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+
+  const opened = [];
+  const address = createThreadAddress({
+    shown: openAtom,
+    registry,
+    putAway: () => {},
+    openPageThread: (id, options) => {
+      opened.push({ id, options });
+      return Promise.resolve(true);
+    },
+  });
+
+  // Non-thread and empty fragments are not claimed.
+  assert.equal(address.follow(new URL("https://leaf.test/page#section-1")), null);
+  assert.equal(address.follow(new URL("https://leaf.test/page#thread=")), null);
+
+  // Before presentation, a newer `#thread=` supersedes an earlier waiting call.
+  const staleHandler = address.follow(new URL("https://leaf.test/page#thread=t1"));
+  const freshHandler = address.follow(new URL("https://leaf.test/page#thread=r1"));
+  assert.equal(typeof staleHandler, "function");
+  assert.equal(typeof freshHandler, "function");
+  const staleRun = staleHandler();
+  const freshRun = freshHandler();
+  await Promise.resolve();
+  assert.equal(opened.length, 0);
+  markPagePresented();
+  await Promise.all([staleRun, freshRun]);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].id, "r1");
+  assert.equal(opened[0].options.part, "message");
+  assert.equal(opened[0].options.history, false);
+  assert.equal(opened[0].options.focus, true);
+  assert.equal(opened[0].options.travel, true);
+
+  // After presentation, a root id opens with `part: "thread"`, and a subsequent
+  // non-thread fragment supersedes a pending `#thread=` handler before it runs.
+  const rootHandler = address.follow(new URL("https://leaf.test/page#thread=t1"));
+  await rootHandler();
+  assert.equal(opened.length, 2);
+  assert.equal(opened[1].id, "t1");
+  assert.equal(opened[1].options.part, "thread");
+
+  const cancelledHandler = address.follow(new URL("https://leaf.test/page#thread=t1"));
+  assert.equal(address.follow(new URL("https://leaf.test/page#section-1")), null);
+  await cancelledHandler();
+  assert.equal(opened.length, 2);
 });

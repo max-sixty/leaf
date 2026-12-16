@@ -101,8 +101,8 @@ Android's back gesture, takes the same step (`keyboard.ts`, `CloseRequests`), an
 last step, letting go of a control of the page's, waits until the page's own listeners
 have had the key, so a popup open on that control closes first.
 
-- The document is the base. In a live sample, one more Escape returns focus to the
-  containing page.
+- The document is the base. One more Escape returns focus to the containing page in a live
+  sample, or notifies the containing page in an embedded frame (`base/embed-host.js`).
 - A preview standing over the page is the first step: Escape puts it away and does
   nothing else (`annotations/previews.ts`).
 - Page modes and targeting modes share one slot (`dom/page-modes.ts`). Opening a

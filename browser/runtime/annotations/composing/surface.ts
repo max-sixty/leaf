@@ -1315,30 +1315,26 @@ export function createResponseSurface({
       } else observeSelection();
     });
     onPressAway(pressedAway, standDown);
-    // Design mode changes what a plain click on the page means: it comments on the block
-    // the click landed in. Read where it landed rather than at a widget host, since a
-    // Leaf surface the widget seats in its shadow tree answers for itself
-    // (annotations/design.js). Out of Design mode a plain click on marked words opens
-    // their thread (annotations/comment-marks.js, `presses`); unadorned authored content
-    // keeps the browser's native meaning. Comment targeting belongs to Alt-click, `s`,
-    // and the visual proxies instead.
-    document.addEventListener("click", (ev) => {
-      if (!plainClick(ev) || !designModeActive()) return;
-      const design = designTarget(eventSource(ev));
-      if (design) openOnDesign(design);
-    });
   }
 
-  // Whether a click on the page is a plain press, which means what it lands on: a click
-  // on the page's words, out of Draw mode, by a press that took no words. A press that
-  // ends holding words it did not begin with took them, and is that selection's mouseup
-  // rather than a click on whatever lies under it: the user was reaching for the words,
-  // and the 💬 is already up on them (updateFab, on the same mouseup). The same
-  // complaint `offer` answers for a press on a control (reachedForWords), and it governs
-  // the whole of what a click on prose means: the block Design mode comments on, and
-  // the thread a mark opens. Marked words show it most: a gesture inside one would
-  // travel to its thread, and with Threads open the reply box it lands in would
-  // collapse the selection the user just made, taking the words and the 💬 with it.
+  // What a plain click on the page means, decided once, for the one listener that hears
+  // it (annotations/comment-marks.js, `CommentMarkSurface`): whether the click is left
+  // to what it lands on, which a mark answers by opening its thread. Design mode
+  // changes the grammar: a click comments on the block it landed in, read where it
+  // landed rather than at a widget host, since a Leaf surface the widget seats in its
+  // shadow tree answers for itself (annotations/design.js). Unadorned authored content
+  // keeps the browser's native meaning; Comment targeting belongs to Alt-click, `s`, and
+  // the visual proxies instead.
+  //
+  // A press that ends holding words it did not begin with took them, and is that
+  // selection's mouseup rather than a click on whatever lies under it: the user was
+  // reaching for the words, and the 💬 is already up on them (updateFab, on the same
+  // mouseup). The same complaint `offer` answers for a press on a control
+  // (reachedForWords), and it governs the whole of what a click on prose means: the
+  // block Design mode comments on, and the thread a mark opens. Marked words show it
+  // most: a gesture inside one would travel to its thread, and with Threads open the
+  // reply box it lands in would collapse the selection the user just made, taking the
+  // words and the 💬 with it.
   //
   // Asked of what this press changed rather than of the current selection those two
   // have to read, because a mark is a painted range with no element to put the question
@@ -1351,11 +1347,17 @@ export function createResponseSurface({
   // Changed, and not "dragged": how far the pointer travelled covers one of the three
   // ways a user takes words, and a double-click's second press and a shift-click's
   // extension both arrive here having just taken some without moving it at all.
-  function plainClick(ev: MouseEvent) {
-    if (drawModeActive() || !pageWords(eventSource(ev))) return false;
+  function pageClick(ev: MouseEvent) {
+    if (drawModeActive()) return false;
+    const target = eventSource(ev);
+    if (!pageWords(target)) return false;
     const words = pageSelection();
     const press = pagePresses.kept();
-    return !words || words.toString() === (press?.words ?? "");
+    if (words && words.toString() !== (press?.words ?? "")) return false;
+    if (!designModeActive()) return true;
+    const design = designTarget(target);
+    if (design) openOnDesign(design);
+    return false;
   }
 
   // ---------- where "comment" goes ----------
@@ -1751,9 +1753,7 @@ export function createResponseSurface({
     hasPageSelectionTarget,
     updateFab,
     fabAnchorAt,
-    // A click that means what it lands on: out of Design mode, the thread of the marked
-    // words under it (annotations/comment-marks.js, `presses`).
-    plainClick: (ev: MouseEvent) => plainClick(ev) && !designModeActive(),
+    pageClick,
     // What the bars standing on each surface act by (comment-bar.js, `CommentBox`).
     bar: {
       admits,

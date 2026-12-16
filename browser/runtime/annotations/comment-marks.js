@@ -2,7 +2,7 @@
  * about, the draft's over the words the comment box is about, the wash over the words
  * of the thread the pointer is on and of the thread the user is in, the contour an
  * element wears for a moment, and the hand over marked words a press opens a thread
- * from, which a press there opens (`presses`).
+ * from, which a plain press there opens (`CommentMarkSurface`).
  *
  * What is marked is a reading (`markReadingAtom`) of where placement stands each thread
  * and the comment box's anchor (records/thread/anchor-placement.js, `placedThread`,
@@ -402,8 +402,6 @@ const LocatedSchema = Schema.Struct({
 
 
 
-
-
 /** The marks' reach into the page, the highlight registry and the pointer, which the
  *  application provides (`commentMarksLayer`). */
 export class CommentMarkSurface extends Context.Service                             ()(
@@ -416,8 +414,9 @@ const { markedWords: MARKED_WORDS, overMark: OVER_MARK } = RUNTIME_PAINT_ATTRIBU
 /** The surface, over Threads' rows (`rowThread` names the thread whose row holds the
  *  element under the pointer, `threadRow` is the row Threads draws for a thread) and the
  *  margin (`marginThread` names the thread whose margin entry the pointer is on), each
- *  null where there is none; and over what a click on the page means (`plainClick`,
- *  composing/surface.js: out of Draw and Design mode, by a press that took no words). */
+ *  null where there is none; and over what a click on the page means (`pageClick`,
+ *  composing/surface.js), which answers Design mode's click itself and says whether the
+ *  click is a plain press on the page's words, which a mark under it answers. */
 
 
 
@@ -425,17 +424,14 @@ const { markedWords: MARKED_WORDS, overMark: OVER_MARK } = RUNTIME_PAINT_ATTRIBU
 
 
 export const commentMarksLayer = (readers         ) =>
-  Layer.mergeAll(
-    Reread.toLayer(
-      Effect.gen(function* () {
-        const surface = yield* CommentMarkSurface;
-        return () => Effect.sync(() => surface.reread());
-      }),
-    ),
-    openMarkedLayer,
+  Reread.toLayer(
+    Effect.gen(function* () {
+      const surface = yield* CommentMarkSurface;
+      return () => Effect.sync(() => surface.reread());
+    }),
   ).pipe(Layer.provideMerge(surfaceLayer(readers)));
 
-const surfaceLayer = ({ rowThread, threadRow, marginThread, plainClick }         ) =>
+const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         ) =>
   Layer.effect(
     CommentMarkSurface,
     Effect.gen(function* () {
@@ -689,45 +685,49 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, plainClick }        
         };
       });
 
-      // A plain click on marked words opens their thread (`plainClick`), the first of
-      // them in reading order (`markHit`). Marked words may stand in a working control or
-      // editing region, whose native click keeps its meaning over the mark. So does a
-      // click a widget took, which it says by preventing the click's default
-      // (extending-leaf.md, "Focus, step landings, and popovers"), as the keyboard reads a
-      // key (dom/keyboard/keyboard.js): a press on an option card's marked words picks the
-      // option and opens no thread. The hit is read at the pointer's record rather than
-      // the click's own coordinates, for the reason the record is kept from a pointer
-      // event at all (base/pointer.js): `click` is a legacy mouse event and carries the
-      // pointer's place rounded to a whole pixel, while the hit test measures against
-      // `getClientRects`, whose edges are floats. Asked at the rounded point, it can
-      // answer a different thread than the marks' aim just promised at the true one: a
-      // quote lit up under the hand and a press on it opening nothing. A click with no
-      // press behind it carries 0,0 rather than a position (`offer` calls click() to
-      // supply the keys a span doesn't come with), and the record would answer for
-      // wherever the pointer is parked, so that one reads the event.
+      // The page's click, which means what it lands on (`pageClick`, which answers
+      // Design mode's itself): a plain press on marked words opens their thread, the
+      // first of them in reading order (`markHit`), where the user is, without travel.
+      // Marked words may stand in a working control or editing region, whose native
+      // click keeps its meaning over the mark. So does a click a widget took, which it
+      // says by preventing the click's default (extending-leaf.md, "Focus, step
+      // landings, and popovers"), as the keyboard reads a key (dom/keyboard/keyboard.js):
+      // a press on an option card's marked words picks the option and opens no thread.
+      // The hit is read at the pointer's record rather than the click's own coordinates,
+      // for the reason the record is kept from a pointer event at all (base/pointer.js):
+      // `click` is a legacy mouse event and carries the pointer's place rounded to a
+      // whole pixel, while the hit test measures against `getClientRects`, whose edges
+      // are floats. Asked at the rounded point, it can answer a different thread than the
+      // marks' aim just promised at the true one: a quote lit up under the hand and a
+      // press on it opening nothing. A click with no press behind it carries 0,0 rather
+      // than a position (`offer` calls click() to supply the keys a span doesn't come
+      // with), and the record would answer for wherever the pointer is parked, so that
+      // one reads the event.
       //
       // The press picked words where they stood, and the thread opens without travel, so
       // a glide under way that carries them stops there, as a spatial command stops one
       // (dom/scrolling.js, `stopGlide`): the card the thread opens moves no scroller of
       // its own (readings/scroll-containers.js, `scrollersOf`), so its landing would
       // leave a walk's glide carrying the clicked words out of the window.
-      const presses = listenEvents        ((send, signal) => {
-        const click = (event            ) => {
-          const target = eventSource(event);
-          if (event.defaultPrevented || closestAcross(target, WORKS)) return;
-          if (!plainClick(event)) return;
-          const at = pressIsKeyboardActivation(event)
-            ? { x: event.clientX, y: event.clientY }
-            : pointerAt();
-          const hit = markHit(registry.get(markIndexAtom), at.x, at.y);
-          if (!hit) return;
-          const clicked =
-            target instanceof Element ? target : (target?.parentElement ?? null);
-          for (const box of carriersOf(clicked)) stopGlide(box);
-          send(hit.id);
-        };
-        document.addEventListener("click", click, { signal });
-      });
+      const { threadActions } = yield* ThreadActions;
+      const click = (event            ) => {
+        if (!pageClick(event)) return;
+        const target = eventSource(event);
+        if (event.defaultPrevented || closestAcross(target, WORKS)) return;
+        const at = pressIsKeyboardActivation(event)
+          ? { x: event.clientX, y: event.clientY }
+          : pointerAt();
+        const hit = markHit(registry.get(markIndexAtom), at.x, at.y);
+        if (!hit) return;
+        const clicked =
+          target instanceof Element ? target : (target?.parentElement ?? null);
+        for (const box of carriersOf(clicked)) stopGlide(box);
+        void threadActions.open(hit.id, { travel: false });
+      };
+      yield* Effect.acquireRelease(
+        Effect.sync(() => document.addEventListener("click", click)),
+        () => Effect.sync(() => document.removeEventListener("click", click)),
+      );
 
       return CommentMarkSurface.of({
         reading,
@@ -746,7 +746,6 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, plainClick }        
           for (const ask of rereads) ask();
         },
         located,
-        presses,
         marksFor: (id) => marksOf(reading(), id),
       });
     }),
@@ -811,27 +810,10 @@ const MarkPaintMessage = UiSchema.TaggedEnum({
   Located: { located: LocatedSchema },
   // The marks moved, which may move them under a still pointer.
   Read: {},
-  // A press on marked words names their thread (`CommentMarkSurface`, `presses`).
-  Pressed: { thread: Schema.String },
 });
 
 /** Have the aims and the location read again (`CommentMarkSurface`, `reread`). */
 class Reread extends Command.Service        ()("CommentMarks.reread", { args: {} }) {}
-
-/** Open the thread a press on its marked words names, where the user is: without
- *  travel, as a press on the passage opens it (records/thread/destination.js). */
-class OpenMarked extends Command.Service            ()("CommentMarks.openMarked", {
-  args: { thread: Schema.String },
-}) {}
-const openMarkedLayer = OpenMarked.toLayer(
-  Effect.gen(function* () {
-    const { threadActions } = yield* ThreadActions;
-    return ({ thread }) =>
-      Effect.sync(() => {
-        void threadActions.open(thread, { travel: false });
-      });
-  }),
-);
 
 /** Paints the reading it is handed, and hears where the pointer rests and where the
  *  user is, which its own paintings follow. */
@@ -851,7 +833,6 @@ const MarkPaint = Html.component({
         ? $.model
         : $.evolve({ located }),
     Read: ($) => $.run(Reread.make()),
-    Pressed: ($, { thread }) => $.run(OpenMarked.make({ thread })),
   },
   subscriptions: ({ props: { reading }, model: { aim, located } }) => {
     const { hover, hand } = aim;
@@ -875,14 +856,6 @@ const MarkPaint = Html.component({
         Stream.unwrap(
           Effect.map(CommentMarkSurface, ({ aims }) =>
             aims.pipe(Stream.map((next) => MarkPaintMessage.Aimed({ aim: next }))),
-          ),
-        ),
-      ),
-      Subscription.make(
-        "presses",
-        Stream.unwrap(
-          Effect.map(CommentMarkSurface, ({ presses }) =>
-            presses.pipe(Stream.map((thread) => MarkPaintMessage.Pressed({ thread }))),
           ),
         ),
       ),

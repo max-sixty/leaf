@@ -282,7 +282,8 @@ function createApplication({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => overlay?.pointedThread() ?? null,
-    plainClick: (event) => responseSurface.plainClick(event),
+    // A click before the chrome mounts, as a script's during startup, means nothing.
+    pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
   const drawingPaint = createDrawingInk({
     drawings: () => [

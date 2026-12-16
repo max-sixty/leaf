@@ -655,19 +655,17 @@ export const HoldCardSeat = Mount.make(
     }),
 );
 
-// The message parts the list draws, by the key of each one's thread and message, and
-// what each acts by; the first part of each thread says what the thread's parts hold.
-type Parts = Readonly<{
-  first: ReadonlySet<string>;
-  commandsOf: (thread: string) => PartCommands;
-}>;
-const partKey = (threadKey: string, messageKey: string) => `${threadKey}:${messageKey}`;
+// The message parts the list draws, as it draws them: what they act by, and each
+// thread's messages by key in the order they stand.
+type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
 // What a card draws, its message parts among it, which read the page's atoms.
 type Drawn<Msg> = View.Content<Msg, AtomRegistry.AtomRegistry>;
 
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
-// finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message.
+// finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message. A message
+// already drawn draws nothing more, and the first part of a thread draws the notice of
+// what the thread's parts hold.
 const askedMessage = <Msg>(
   h: Html.H<Msg>,
   threadKey: string,
@@ -675,10 +673,12 @@ const askedMessage = <Msg>(
   parts: Parts | null,
   keyed = "asked",
 ) => {
-  const key = partKey(threadKey, messageKey);
+  const drawn = parts?.drawn.get(threadKey);
+  if (drawn?.includes(messageKey)) return null;
+  parts?.drawn.set(threadKey, [...(drawn ?? []), messageKey]);
   return h.div
-    .key(`${keyed}:${key}`)
-    .class("lf-fp-asked lf-fp-outlet")
+    .key(`${keyed}:${threadKey}:${messageKey}`)
+    .class("lf-fp-asked")
     .attr("data-lf-part-of", threadKey)
     .attr("data-lf-message", messageKey)
     .children(
@@ -688,8 +688,8 @@ const askedMessage = <Msg>(
           props: {
             thread: threadKey,
             message: messageKey,
-            notice: parts.first.has(key),
-            commands: parts.commandsOf(threadKey),
+            notice: !drawn,
+            commands: parts.commands,
           },
         }),
     );
@@ -707,7 +707,7 @@ const queueItemView = <Msg>(
     : null;
   const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
-    const parts: Drawn<Msg>[] = [];
+    const parts: (Drawn<Msg> | null)[] = [];
     if (item.message) {
       if (item.title)
         parts.push(
@@ -756,7 +756,7 @@ const queueItemView = <Msg>(
             show,
           ),
         rest,
-        item.carried.map((carried, index): Drawn<Msg> =>
+        item.carried.map((carried, index): Drawn<Msg> | null =>
           carried.kind === "outlet"
             ? askedMessage(h, carried.threadKey, carried.messageKey, drawn, "carried")
             : h.p
@@ -872,48 +872,28 @@ export const queueWalkStops = (props: QueueViewProps): string[] => {
   return stops;
 };
 
-// The message parts the list draws, in the order they stand: an item's asked message,
-// then those its card carries, in the items its groups show, on a card or a line
-// opened into one.
-const partsDrawn = (groups: QueueViewProps & { kind: "list" }) => {
-  const drawn: { thread: string; message: string }[] = [];
-  for (const group of groups.groups) {
-    if (group.folds && !group.open) continue;
-    for (const item of group.items) {
-      if ("steps" in item || !(item.card || item.opened)) continue;
-      if (item.message)
-        drawn.push({
-          thread: item.message.threadKey,
-          message: item.message.messageKey,
-        });
-      if (item.card)
-        for (const carried of item.carried)
-          if (carried.kind === "outlet")
-            drawn.push({ thread: carried.threadKey, message: carried.messageKey });
-    }
-  }
-  return drawn;
-};
-
 export const queueView = <Msg>(
   h: Html.H<Msg>,
   props: QueueViewProps,
   onEvent: Emit<Msg>,
-  commandsOf: ((thread: string) => PartCommands) | null,
+  commands: PartCommands | null,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
   const { loading, empty, groups, latest } = props;
-  const drawn = commandsOf ? partsDrawn(props) : [];
-  const threads = [...new Set(drawn.map(({ thread }) => thread))];
-  const parts: Parts | null = commandsOf && {
-    first: new Set(
-      threads.map((thread) => {
-        const first = drawn.find((part) => part.thread === thread);
-        return partKey(thread, first?.message ?? "");
-      }),
-    ),
-    commandsOf,
-  };
+  const parts: Parts | null = commands && { commands, drawn: new Map() };
+  const rows = BandedGroups(
+    h,
+    groups,
+    (item) =>
+      "steps" in item
+        ? planCardView(h, item, onEvent)
+        : queueItemView(h, item, onEvent, parts),
+    (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
+  );
+  const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
+    thread,
+    messages,
+  }));
   const list = h.div.key("list").class("lf-fp-on-list lf-rows lf-rows-group");
   return h.div
     .key("queue")
@@ -922,17 +902,7 @@ export const queueView = <Msg>(
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.
-      (threads.length ? list.onMount(MeasureParts({ threads })) : list).children(
-        BandedGroups(
-          h,
-          groups,
-          (item) =>
-            "steps" in item
-              ? planCardView(h, item, onEvent)
-              : queueItemView(h, item, onEvent, parts),
-          (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
-        ),
-      ),
+      (threads.length ? list.onMount(MeasureParts({ threads })) : list).children(rows),
       latest ? latestView(h, latest) : null,
     );
 };

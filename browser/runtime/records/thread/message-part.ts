@@ -132,27 +132,22 @@ const Agent = UiAtom.share(agentAtom, { name: "MessagePart.agent" });
  *  a press on its reactions showing what the thread holds (`partCommands`). */
 export type PartCommands = ThreadMessageProps["commands"];
 
-/** What a message part of the thread `key` names acts by: the thread's acts `commands`,
- *  a press on its reactions showing what the thread holds, as in a card, and the
- *  thread's rewrites over `messages`, the user's messages the parts draw of it. */
-export const partCommands = (
-  commands: ThreadCommands,
-  key: string,
-  rewrites: Pick<Parameters<typeof threadRewrites>[0], "messages" | "messageNode">,
-): PartCommands => ({
+/** What the message parts a view draws act by: the threads' acts `commands`, a press on
+ *  a message's reactions showing what its thread holds, as in a card. The parts draw
+ *  the questions the agent's messages ask, so none of the user's messages, which a
+ *  rewrite opens on, is among them. */
+export const partCommands = (commands: ThreadCommands): PartCommands => ({
   ...commands,
-  reaction: { ...commands.reaction, pressed: () => showHeld(key) },
+  reaction: { ...commands.reaction, pressed: showHeld },
   edit: threadRewrites({
-    ...rewrites,
-    // The parts declare no reply box of their own.
+    messages: () => [],
+    messageNode: () => null,
     box: () => null,
     home: (node) => {
       const home = node?.closest(THREAD);
       if (!home) throw new Error("A message part must stand in its drawn thread");
       return home;
     },
-    // Opening a rewrite shows what the thread holds.
-    opening: () => showHeld(key),
   }).edit,
 });
 
@@ -254,16 +249,24 @@ export const MessagePart = Html.component({
 });
 
 /** Measures each thread whose message parts the view drawing it on its element holds,
- *  `threads` naming them by key in the order they stand, once across all of them, as
- *  the thread's parts place (`PARTS`): as each thread's reading changes, as the view
- *  comes to draw a part of it, which shows what every place holds of it first, as a
- *  part holding news leaves the reader's sight or the reading breaks, and as the user
- *  arrives in a part from outside it, which shows what the thread holds, a press
- *  aside, and holds the control they arrive on still (readings/user-place.js,
- *  `holdUserPlace`). A thread the view stops drawing leaves the place. */
+ *  `threads` naming each by key with the messages it draws of it, in the order they
+ *  stand, once across all of them, as the thread's parts place (`PARTS`): as each
+ *  thread's reading changes, as the view comes to draw a part of it, which shows what
+ *  every place holds of it first, since what the place holds back may lack the part's
+ *  message, as a part holding news leaves the reader's sight or the reading breaks,
+ *  and as the user arrives in a part from outside it, which shows what the thread
+ *  holds, a press aside, and holds the control they arrive on still
+ *  (readings/user-place.js, `holdUserPlace`). A thread the view stops drawing leaves
+ *  the place. */
 export const MeasureParts = Mount.make(
   "MessagePart.measure",
-  { args: { threads: Schema.Array(Schema.String) } },
+  {
+    args: {
+      threads: Schema.Array(
+        Schema.Struct({ thread: Schema.String, messages: Schema.Array(Schema.String) }),
+      ),
+    },
+  },
   (view: HTMLElement, args, changes) =>
     Effect.gen(function* () {
       const { registry } = documentRuntime;
@@ -280,7 +283,10 @@ export const MeasureParts = Mount.make(
         const reading = registry.get(threadReadingAtom(key));
         if (reading) measureParts(by, reading, partsOf(key));
       };
-      let drawing: ReadonlyMap<string, () => void> = new Map();
+      // Each thread the view draws parts of: the messages it draws, and the end of its
+      // following.
+      type Drawing = { messages: readonly string[]; stop: () => void };
+      let drawing: ReadonlyMap<string, Drawing> = new Map();
       // While a thread's parts hold its news, they show it once growth there would
       // move nothing the user sees, or the reading breaks, as a hidden tab breaks it.
       let watching: (() => void) | null = null;
@@ -306,25 +312,27 @@ export const MeasureParts = Mount.make(
           };
         }
       };
-      const follow = (threads: readonly string[]) => {
-        const next = new Map<string, () => void>();
-        for (const key of threads) {
+      const follow = (
+        threads: readonly { thread: string; messages: readonly string[] }[],
+      ) => {
+        const next = new Map<string, Drawing>();
+        for (const { thread: key, messages } of threads) {
           const was = drawing.get(key);
-          if (was) {
-            next.set(key, was);
-            continue;
+          if (!was || messages.some((message) => !was.messages.includes(message))) {
+            showHeld(key);
+            measure(key);
           }
-          showHeld(key);
-          measure(key);
-          next.set(
-            key,
-            registry.subscribe(threadReadingAtom(key), () => {
-              measure(key);
-              watch();
-            }),
-          );
+          next.set(key, {
+            messages,
+            stop:
+              was?.stop ??
+              registry.subscribe(threadReadingAtom(key), () => {
+                measure(key);
+                watch();
+              }),
+          });
         }
-        for (const [key, stop] of drawing)
+        for (const [key, { stop }] of drawing)
           if (!next.has(key)) {
             stop();
             registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
@@ -366,7 +374,7 @@ export const MeasureParts = Mount.make(
         Effect.sync(() => {
           stopArrivals();
           watching?.();
-          for (const [key, stop] of drawing) {
+          for (const [key, { stop }] of drawing) {
             stop();
             registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
           }

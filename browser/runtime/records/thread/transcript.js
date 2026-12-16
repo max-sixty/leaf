@@ -609,13 +609,13 @@ const PickReaction = Command.make(
       emoji: Schema.String,
       active: Schema.Boolean,
       setReaction: callbackRef                                                       (),
-      pressed: Schema.NullOr(callbackRef            ()),
+      pressed: Schema.NullOr(callbackRef                          ()),
     },
   },
   ({ thread, message, emoji, active, setReaction, pressed }) =>
     Effect.sync(() => {
       void setReaction(thread, message, emoji, active);
-      pressed?.();
+      pressed?.(thread);
       return Component.noop;
     }),
 );

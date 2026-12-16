@@ -208,7 +208,7 @@ import {
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
 import { settlementProps, type ThreadCommands } from "../records/thread/thread-card.js";
-import { partCommands, type PartCommands } from "../records/thread/message-part.js";
+import { partCommands } from "../records/thread/message-part.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { mountChrome } from "../readings/effect-root.js";
@@ -477,23 +477,7 @@ export function createFloatingPanel({
   const panelCallbacks: PanelCallbacks = {
     mountView: (view) => mountView(view),
     mountReplyOutlet: (outlet) => mountReplyOutlet(outlet),
-    partCommands: (thread) => partCommandsOf(thread),
-  };
-  // What each message On Me draws of a thread acts by (records/thread/message-part.js,
-  // `partCommands`), one for each thread so a redraw hands its message the same. On Me
-  // draws the questions the agent's messages ask, so the user's messages it draws,
-  // which a rewrite opens on, are none.
-  const partCommandsByThread = new Map<string, PartCommands>();
-  const partCommandsOf = (thread: string) => {
-    let commands = partCommandsByThread.get(thread);
-    if (!commands) {
-      commands = partCommands(messageCommands, thread, {
-        messages: () => [],
-        messageNode: () => null,
-      });
-      partCommandsByThread.set(thread, commands);
-    }
-    return commands;
+    partCommands: partCommands(messageCommands),
   };
   function heardPanel(event: FloatingPanelEvents) {
     switch (event._tag) {
@@ -1403,8 +1387,7 @@ export function createFloatingPanel({
     const targetOpening = getOpening();
     const byPress = pressLed();
     const intent = retainUserIntent();
-    const needsPresent = reading;
-    let deferred = changed && needsPresent;
+    let deferred = changed && reading;
     const releaseDeferred = (play: boolean) => {
       if (!deferred) return;
       deferred = false;
@@ -1413,8 +1396,8 @@ export function createFloatingPanel({
         playPendingHeight({ includeSend: true });
     };
     if (deferred) deferHeightCount += 1;
-    // The reader draws what the view arriving holds, and lets go of what the one
-    // going held: a thread's messages, or the obligations On shows as messages.
+    // The reader draws the thread the view arriving holds, and lets go of the one the
+    // view going held.
     const drawn = whenCommitted().then(
       () => {
         if (getOpening() !== targetOpening) {
@@ -1429,7 +1412,7 @@ export function createFloatingPanel({
           });
         let presented: Promise<void> | null;
         try {
-          presented = needsPresent ? present({ release: reading }) : null;
+          presented = reading ? present({ release: true }) : null;
         } catch (error) {
           releaseDeferred(false);
           throw error;

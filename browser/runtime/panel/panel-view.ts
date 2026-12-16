@@ -304,9 +304,9 @@ export interface PanelCallbacks {
   // The field's outlet for the open thread's reply, which declares the thread's parts
   // on it as it stands (panel-thread-controller.ts).
   readonly mountReplyOutlet?: (outlet: HTMLElement) => () => void;
-  // What a message On Me draws of the thread `thread` names acts by
-  // (records/thread/message-part.js, `partCommands`).
-  readonly partCommands?: (thread: string) => PartCommands;
+  // What the messages On Me draws of threads act by (records/thread/message-part.js,
+  // `partCommands`).
+  readonly partCommands?: PartCommands;
 }
 
 const CallbacksSchema = strictRef<PanelCallbacks>(

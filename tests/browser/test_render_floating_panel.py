@@ -959,6 +959,51 @@ def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serv
     expect(notice).to_have_count(0)
 
 
+def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
+    """A question the agent asks again in its thread after the user answered it takes
+    the place of the one On Me showed, though the list held back the thread's news of
+    the answer: taking up a message of a thread it draws shows what the thread holds,
+    as taking up a thread does."""
+    url = serve(LONG_PAGE)
+    asked = panel_comment(
+        serve.page_dir, "Which build should ship?", author="agent", obligation=True
+    )
+    page = floating(browser, url)
+    page.locator(".lf-fp-leaf").click()
+    item = page.locator(
+        ".lf-fp-on-item", has=page.locator(f'[data-lf-part-of="{asked}"]')
+    )
+    expect(item.locator(".lf-msg")).to_have_count(1)
+    answer = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": asked,
+            "revision": 1,
+            "text": "What's the difference?",
+        },
+    )["id"]
+    told(page)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": answer,
+            "responds": answer,
+            "revision": 1,
+            "text": "Friday's build is signed. Which should ship?",
+            "obligation": [f"message:{asked}"],
+        },
+    )
+    told(page)
+    expect(
+        page.locator(".lf-fp-on-item .lf-msg", has_text="Friday's build is signed")
+    ).to_be_visible()
+
+
 def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, serve):
     """An open view stands on its controls, and they stand right on the row, with no
     empty band between them. Clicking into the field shows nothing over it, since the

@@ -155,7 +155,6 @@ import { queueTitleWith } from "./queue-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
-import { notifyParent } from "../base/embed-host.js";
 import { getService } from "../base/document-context.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
@@ -315,11 +314,7 @@ export const walkOnMeLayer = (
         Effect.sync(() => {
           const reading = registry.get(queuesAtom);
           if (reading.on_user.length) void walks().walk(dir);
-          else {
-            notifications.notice(emptyOnList(reading.phase, "me"));
-            if (reading.phase === "ready")
-              notifyParent({ type: "leaf-embed", kind: "on-me", reason: "empty", dir });
-          }
+          else notifications.notice(emptyOnList(reading.phase, "me"));
         });
     }),
   );
@@ -806,17 +801,6 @@ export function createQueueWalk({
         ...step(stops, dir, region, origin, explicitStopKey),
         stay: false,
       }),
-      ...(region === null
-        ? {
-            onWrap: () =>
-              notifyParent({
-                type: "leaf-embed",
-                kind: "on-me",
-                reason: "boundary",
-                dir,
-              }),
-          }
-        : {}),
       arrive: arriveAt,
       position: {
         noun: null,

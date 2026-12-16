@@ -9,14 +9,7 @@ import { inSample } from "./sample-port.js";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-type EmbedMessage =
-  | { readonly type: "leaf-embed"; readonly kind: "return" }
-  | {
-      readonly type: "leaf-embed";
-      readonly kind: "on-me";
-      readonly reason: "empty" | "boundary";
-      readonly dir: 1 | -1;
-    };
+type EmbedMessage = { readonly type: "leaf-embed"; readonly kind: "return" };
 
 function trustedParentOrigin(): string | null {
   if (inSample || window.parent === window) return null;

@@ -50,11 +50,11 @@ script finds the root at `host.shadowRoot`.
 
 Leaf asks four things of page code:
 
-- **Persist user answers through widgets**: send anything the agent must receive via a
-  playground's `PlaygroundShare` slices or actions (the playground package's author
-  instructions), `lf-options`, `lf-draft`, or a page widget calling `RecordAction`
-  (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). State kept in
-  memory or `localStorage` never reaches the log.
+- **Persist user answers through widgets**: send anything the agent must receive through
+  a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
+  page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
+  obligations, and bound data"). State kept in memory or `localStorage` never reaches the
+  log.
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
@@ -75,10 +75,10 @@ Add to the page inside your own elements: replacing `document.body.innerHTML` de
 Leaf's panel until a reload, and an element appended to `body` at the largest `z-index`
 covers it.
 
-Leave what a Leaf widget draws to the widget, and do not drive one through imperative JS
-properties (such as `.values`, `.instruction`, or `.renderFrame`), synthetic widget `change`
-events, or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs`
-and `outputs`, or HTML attributes instead.
+Leave what a Leaf widget draws to the widget, and do not drive one through undocumented
+JS properties, synthetic widget events, or `customElements.whenDefined`. Coordinate
+through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `inputs` and
+`outputs`, or documented Effect UI shares instead.
 
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
 document. The others are Leaf's own and change without notice.

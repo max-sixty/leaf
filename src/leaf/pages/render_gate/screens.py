@@ -12,12 +12,13 @@ A separate fresh phone supplies mobile input capabilities from startup.
 
 Desktop and phone captures each cover the first eight screens at most, with the label
 saying how many of the page's screens they are. The widest-window capture takes one
-top-of-page screen when the desktop is narrower, and arrangement captures keep at most
-`MOST_ARRANGEMENT_SCREENS` breakpoints spread widest to narrowest, showing the first
-box that changed. An independent desktop arrival walks the first eight open obligations
-with `m` from the top, opening the view that holds each one; this keeps the walk's
-opened disclosures out of the expansion views. `m` walks everything waiting on the user,
-so a thread or a handed-back widget action it stops at on the way gets no screen.
+top-of-page screen, at least `WIDEST_MIN_HEIGHT` tall, when the desktop is narrower,
+and arrangement captures keep at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread
+widest to narrowest, showing the first box that changed. An independent desktop
+arrival walks the first eight open obligations with `m` from the top, opening the view
+that holds each one; this keeps the walk's opened disclosures out of the expansion
+views. `m` walks everything waiting on the user, so a thread or a handed-back widget
+action it stops at on the way gets no screen.
 
 Every screen is drawn in a browser preferring the reader's color scheme
 (`command.user_scheme`) but one: a fresh desktop arrival preferring the other, so an
@@ -72,6 +73,12 @@ from leaf.source.render_checks import (
 )
 
 PHONE = {"width": 390, "height": 844}
+# Floor height for the widest-window capture (1920×1080 at RENDER_VIEWPORT's aspect
+# ratio), so widening a laptop or split-pane desktop produces a desktop-proportioned
+# screen rather than a letterbox strip.
+WIDEST_MIN_HEIGHT = round(
+    max(SWEEP_WIDTHS) * RENDER_VIEWPORT["height"] / RENDER_VIEWPORT["width"]
+)
 # How far down a long page the desktop, phone and obligation screens go.
 MOST_SCREENS = 8
 # Maximum arrangement breakpoint screens captured per check.
@@ -262,10 +269,10 @@ def save_screens(
     browser, url: str, reading, page_dir: Path, desktop: dict, scheme: str
 ) -> tuple[Path, list[tuple[Path, str]]]:
     """Save the screens for `reading`'s page, replacing the last check's, in `scheme`
-    but for one desktop screen in the other, with the desktop and wide screens at the
-    `desktop` window's height; return their directory and each file with what it
-    shows. Raises `ScreenFailed` where the page fails when opened for a screen
-    (`_open`)."""
+    but for one desktop screen in the other, with desktop and arrangement screens at
+    the `desktop` window's height and the widest-window screen at least
+    `WIDEST_MIN_HEIGHT` tall; return their directory and each file with what it shows.
+    Raises `ScreenFailed` where the page fails when opened for a screen (`_open`)."""
     final = screens_dir(page_dir)
     other = OTHER_SCHEME[scheme]
     saved = []
@@ -299,7 +306,7 @@ def save_screens(
             # A desktop already at or past the widest swept width needs no widest pass.
             if desktop["width"] < max(SWEEP_WIDTHS):
                 width = max(SWEEP_WIDTHS)
-                settle_at(page, width, desktop["height"])
+                settle_at(page, width, max(desktop["height"], WIDEST_MIN_HEIGHT))
                 shot = into / f"widest-{width}px.png"
                 page.screenshot(path=shot)
                 saved.append(

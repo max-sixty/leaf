@@ -215,6 +215,14 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     `HoldCardSeat`'s outlet observer, the `.lf-fp-asked:empty` waits and the views'
     `drawsThreads`; a package's reader keeps its own root for parts it places
     (`partView`).
+  - **Done: the panel hears its presses wherever its root stands.** The judge of a run
+    of clicks decides at the press's `mousedown` and refuses its click through
+    `claimReleaseClick`, which `dom/press.ts` enforces on the document; the view-height
+    holds read where a click, a key's included, stood from a document capture listener
+    and judge it once the draw has committed, from the stage's bubbling click
+    (`box-motion-controller.ts`, `pressAt`, `judgePress`). Neither depends on the
+    order of the root's listeners. It deleted `Opening.pressed`, the `beforeClick`
+    hand-off and the panel's click listener with its `stopImmediatePropagation`.
   - Open: the panel drawn under the document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,

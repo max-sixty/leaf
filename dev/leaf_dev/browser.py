@@ -691,12 +691,24 @@ def mouse_press(control: Locator) -> None:
 
 def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the leaf, by `.` or where focus landed on a place its
-    row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf, which
-    then opens no view."""
+    row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf.
+    When On Me items wait on the user, that press opens On Me in the same step
+    (panel/floating-panel.js, `pressLeaf`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
         press(page.locator(LEAF))
         expect(host).to_have_attribute("data-lf-rest", "row")
+
+
+def unfold_row(page: Page | FrameLocator, press=mouse_press):
+    """Stand the floating panel at its resting row with no view open above it,
+    unfolding a folded panel and closing any open view (such as On Me opened by
+    unfolding, or a thread left open by an earlier send)."""
+    host = page.locator(PANEL)
+    unfold(page, press)
+    if host.get_attribute("data-lf-open") is not None:
+        press(page.locator(".lf-fp-close"))
+        expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):

@@ -1,6 +1,8 @@
 # Leaf evals
 
-Each `evals/<task>/case.yaml` is a Promptfoo test that runs on Claude Code, Codex and Antigravity.
+Each `evals/<task>/case.yaml` is a Promptfoo test; most run across Claude Code, Codex
+and Antigravity, while a few pin one harness for harness-specific hooks or hosted
+adapters.
 `leaf-dev eval run` builds the Leaf arms, turns the selected cases into a Promptfoo
 config, and runs `promptfoo eval`; Promptfoo does the rest.
 
@@ -42,7 +44,10 @@ pnpm run eval:view
   with no default. Author models use `MODELS` in `dev/leaf_dev/arms.py`; judging uses the
   separate `JUDGE_MODELS` pins. Runs on `--harness antigravity` alone default their text,
   screenshot, live and simulated-user agents to Antigravity; mixed runs use one shared
-  judge and simulated-user instrument across all columns. `--judge-harness HARNESS`
+  judge and simulated-user instrument across all columns. Authorless cases
+  (`reader_eval` calibrations and `providerOutput` controls) run once on `head` under
+  the run's judge (`judge/<harness>`) instead of duplicating across `--harness` or
+  `--base`. `--judge-harness HARNESS`
   overrides the judge harness on any run or `--from` regrade (for example
   `--from RUN --judge pair --judge-harness antigravity --model gemini-4-neon-xhigh`, or
   `--judge-harness codex` to cross-check with `JUDGE_MODELS["codex"]`). The
@@ -258,8 +263,12 @@ run whose link is gone, so removing a worktree removes its runs.
 Each result's `provider.label` joins `config.providers[].label`; provider ids alone
 are shared by multiple arms and models. That provider's `config` records the
 requested author `model`, `harness`, `condition`, runtime `payload` and selected
-`viewports`. Reports read these saved values, never the current model pins. A copied
-or recovered run index retains the provider configurations its results name.
+`viewports`. When an executor records the model it runs in `response.metadata.model`
+(as hosted `website_eval` does with `HOSTED_MODEL`), reports attribute the sample to
+that recorded model; fixed-answer controls (`providerOutput`) and judge-only
+calibrations (`reader_eval`) carry no author model. Reports read these saved values,
+never the current model pins. A copied or recovered run index retains the provider
+configurations its results name.
 
 The result's `testCase.metadata` distinguishes `authoring` from an `executor` workflow.
 `response.metadata.diagnostics.comparison.widths` records the

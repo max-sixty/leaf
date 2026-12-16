@@ -1,11 +1,12 @@
 """Isolated, resumable Antigravity (`agy`) sessions for the shared eval harness.
 
-Single-turn runs (`run_antigravity_turn`) drive `agy --input-format stream-json
---output-format stream-json` with `--json-schema`, `--conversation` (resume), and
-`--add-dir`, keeping prompts on stdin so large evidence payloads never hit `ARG_MAX`.
-Live multi-turn sessions (`AntigravityChild`) drive `agy acp`, which streams tool
-and reply updates for both client-sent prompts (`session/prompt`) and externally
-woken turns (`agentapi send-message` from Leaf's page server).
+Single-turn runs (`run_antigravity_turn`) and Promptfoo rubric judges
+(`antigravity_judge`) share `run_antigravity_stream`, which drives `agy
+--input-format stream-json --output-format stream-json` with `--json-schema` and
+`--add-dir`, keeping prompts on stdin so large evidence payloads never hit
+`ARG_MAX`. Live multi-turn sessions (`AntigravityChild`) drive `agy acp`, which
+streams tool and reply updates for both client-sent prompts (`session/prompt`)
+and externally woken turns (`agentapi send-message` from Leaf's page server).
 
 Both share the same isolated `HOME` (sharing only the host's Keychain login),
 macOS Seatbelt `authoring_sandbox`, `agy plugin install` into that home, always-on
@@ -20,11 +21,13 @@ import json
 import os
 import select
 import subprocess
+import tempfile
 import threading
 import time
 from collections import deque
 from collections.abc import Iterable
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Self
 
@@ -158,9 +161,9 @@ class StreamNormalizer:
             usage = res.get("usage")
             normalized_usage = (
                 {
-                    "input_tokens": usage["input_tokens"],
-                    "cache_read_input_tokens": usage.get("cache_read_tokens", 0),
-                    "output_tokens": usage["output_tokens"],
+                    "input_tokens": int(usage["input_tokens"]),
+                    "cache_read_input_tokens": int(usage.get("cache_read_tokens") or 0),
+                    "output_tokens": int(usage["output_tokens"]),
                 }
                 if isinstance(usage, dict)
                 and usage.get("input_tokens") is not None
@@ -186,14 +189,15 @@ class StreamNormalizer:
 
 def _prepare_runtime(
     cwd: Path,
-    options: dict[str, str],
+    options: dict[str, str] | None = None,
     *,
     dirs: Iterable[Path] = (),
     env: dict[str, str] | None = None,
     sandbox: bool = True,
     output: IO[str] | None = None,
 ) -> tuple[Path, dict[str, str]]:
-    """Build the isolated Antigravity home, rules, plugin install, and launcher."""
+    """Build the isolated Antigravity home, launcher, and env (plus rules and
+    plugin install when `options` is supplied)."""
     home = keychain_home(child_home(cwd))
     temporary = cwd / "tmp"
     temporary.mkdir(exist_ok=True)
@@ -205,6 +209,8 @@ def _prepare_runtime(
     )
     executable = antigravity_program()
     isolated = private_program(executable, home, cwd, *dirs) if sandbox else executable
+    if options is None:
+        return isolated, child_env
     rules_file = home / ".gemini" / "config" / "rules" / "eval-context.md"
     rules_parts = [
         part
@@ -239,23 +245,52 @@ def _prepare_runtime(
     return isolated, child_env
 
 
-def run_antigravity_turn(
+@dataclass(frozen=True)
+class StreamResult:
+    """Outcome of one `agy --input-format stream-json` turn."""
+
+    command: list[str]
+    result: dict | None
+    returncode: int | None
+    stderr: str
+    timed_out: bool
+
+
+def run_antigravity_stream(
     cwd: Path,
     prompt: str,
-    *args: str,
-    out: Path,
-    err: Path,
+    *,
+    model: str,
+    extra_args: Iterable[str] = (),
     dirs: Iterable[Path] = (),
-    env: dict[str, str] | None = None,
-    model: str | None = None,
+    schema: str | None = None,
     limit: float,
+    options: dict[str, str] | None = None,
+    env: dict[str, str] | None = None,
     sandbox: bool = True,
-) -> None:
-    """Run one isolated Antigravity turn via `agy --input-format stream-json`."""
-    options = parse_eval_options(args, harness="Antigravity")
+    out: Path | None = None,
+    err: Path | None = None,
+) -> StreamResult:
+    """Run one isolated `agy --input-format stream-json --output-format stream-json` turn.
+
+    Pipes `prompt` over stdin in a background thread so large payloads never
+    deadlock, tees raw and normalized events when `err`/`out` are given,
+    captures stderr otherwise, and kills the process group on `limit`.
+    """
     dirs_list = list(dirs)
     normalizer = StreamNormalizer()
-    with err.open("w") as stderr_file:
+    timed_out = threading.Event()
+    last_result: dict | None = None
+    with ExitStack() as stack:
+        stream = stack.enter_context(out.open("w")) if out is not None else None
+        raw_stream = (
+            stack.enter_context(err.with_suffix(".agy.jsonl").open("w"))
+            if err is not None
+            else None
+        )
+        stderr_file = stack.enter_context(
+            err.open("w") if err is not None else tempfile.TemporaryFile(mode="w+")
+        )
         launcher, child_env = _prepare_runtime(
             cwd,
             options,
@@ -267,37 +302,29 @@ def run_antigravity_turn(
         command = [
             str(launcher),
             "--model",
-            model or MODELS[AntigravityHarness.name],
-            "--dangerously-skip-permissions",
+            model,
+            *extra_args,
             "--input-format",
             "stream-json",
             "--output-format",
             "stream-json",
             *(arg for d in dirs_list for arg in ("--add-dir", str(d))),
+            *(("--json-schema", schema) if schema else ()),
         ]
-        if conversation := options.get("--resume"):
-            command += ["--conversation", conversation]
-        if schema := options.get("--json-schema"):
-            command += ["--json-schema", schema]
-        raw_path = err.with_suffix(".agy.jsonl")
-        timed_out_flag = out.with_suffix(".timed-out")
-        timed_out = threading.Event()
-        with out.open("w") as stream, raw_path.open("w") as raw:
-            proc = subprocess.Popen(
-                command,
-                cwd=cwd,
-                env=child_env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=stderr_file,
-                start_new_session=True,
-                text=True,
-                bufsize=1,
-            )
+        with subprocess.Popen(
+            command,
+            cwd=cwd,
+            env=child_env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=stderr_file,
+            start_new_session=True,
+            text=True,
+            bufsize=1,
+        ) as proc:
 
             def give_up() -> None:
                 timed_out.set()
-                timed_out_flag.touch()
                 kill_process_group(proc)
 
             timer = threading.Timer(limit, give_up)
@@ -326,29 +353,82 @@ def run_antigravity_turn(
                 writer = threading.Thread(target=write_input, daemon=True)
                 writer.start()
                 for line in proc.stdout:
-                    raw.write(line)
-                    raw.flush()
+                    if raw_stream is not None:
+                        raw_stream.write(line)
+                        raw_stream.flush()
                     if not line.strip():
                         continue
-                    event = json.loads(line)
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
                     for record in normalizer.feed(event):
-                        enriched = {
-                            **record,
-                            "harness": AntigravityHarness.name,
-                            "received_at": now(),
-                        }
-                        stream.write(json.dumps(enriched) + "\n")
-                        stream.flush()
+                        if record.get("type") == "result":
+                            last_result = record
+                        if stream is not None:
+                            enriched = {
+                                **record,
+                                "harness": AntigravityHarness.name,
+                                "received_at": now(),
+                            }
+                            stream.write(json.dumps(enriched) + "\n")
+                            stream.flush()
                 writer.join(timeout=5)
                 code = proc.wait()
-                if code and not timed_out.is_set():
-                    raise subprocess.CalledProcessError(code, command)
             finally:
                 timer.cancel()
                 timer.join()
                 if proc.poll() is None:
                     kill_process_group(proc)
                     proc.wait()
+        stderr_text = ""
+        if err is None:
+            stderr_file.seek(0)
+            stderr_text = stderr_file.read()
+    return StreamResult(
+        command=command,
+        result=last_result,
+        returncode=code,
+        stderr=stderr_text,
+        timed_out=timed_out.is_set(),
+    )
+
+
+def run_antigravity_turn(
+    cwd: Path,
+    prompt: str,
+    *args: str,
+    out: Path,
+    err: Path,
+    dirs: Iterable[Path] = (),
+    env: dict[str, str] | None = None,
+    model: str | None = None,
+    limit: float,
+    sandbox: bool = True,
+) -> None:
+    """Run one isolated Antigravity turn via `agy --input-format stream-json`."""
+    options = parse_eval_options(args, harness="Antigravity")
+    extra = ["--dangerously-skip-permissions"]
+    if conversation := options.get("--resume"):
+        extra += ["--conversation", conversation]
+    turn = run_antigravity_stream(
+        cwd,
+        prompt,
+        model=model or MODELS[AntigravityHarness.name],
+        extra_args=extra,
+        dirs=dirs,
+        schema=options.get("--json-schema"),
+        limit=limit,
+        options=options,
+        env=env,
+        sandbox=sandbox,
+        out=out,
+        err=err,
+    )
+    if turn.timed_out:
+        out.with_suffix(".timed-out").touch()
+    elif turn.returncode:
+        raise subprocess.CalledProcessError(turn.returncode, turn.command)
 
 
 class AntigravityChild:

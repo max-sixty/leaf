@@ -10,18 +10,12 @@ its config and executes each grading call in a disposable isolated home.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from leaf_dev.arms import JUDGE_MODELS, environment
-from leaf_dev.sandbox import (
-    antigravity_program,
-    keychain_home,
-    kill_process_group,
-    private_program,
-)
+from leaf_dev.arms import JUDGE_MODELS
+from leaf_dev.eval_antigravity import run_antigravity_stream
 
 JUDGE_TIMEOUT = 15 * 60
 # `agy` truncates a single user message near 190 KiB; spill larger prompts into
@@ -84,82 +78,45 @@ def run_judge(prompt: str, config: dict) -> dict:
     screenshots = Path(config["screenshots"]) if config.get("screenshots") else None
     schema = config.get("output_schema")
     model = config["model"]
-    executable = antigravity_program()
     with tempfile.TemporaryDirectory(prefix="leaf-agy-judge-") as root_name:
-        root = Path(root_name)
-        home = keychain_home(root / "home")
-        work = root / "work"
+        work = Path(root_name) / "work"
         work.mkdir()
-        tdir = work / "tmp"
-        tdir.mkdir()
         effective_prompt, prompt_dir = _stage_prompt(prompt, work)
         read_dirs = [d for d in (screenshots, prompt_dir) if d is not None]
-        owned = (work, *([screenshots] if screenshots is not None else ()))
-        launcher = private_program(executable, home, *owned)
-        command = [
-            str(launcher),
-            "--model",
-            model,
-            "--disable-slash-commands",
-            "--settings",
-            json.dumps(_judge_settings(read_dirs)),
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            *(("--add-dir", str(screenshots.resolve())) if screenshots else ()),
-            *(("--json-schema", json.dumps(schema)) if schema else ()),
-        ]
-        env = environment(HOME=str(home), TMPDIR=str(tdir))
-        message = (
-            json.dumps({"event": "user", "message": {"content": effective_prompt}})
-            + "\n"
+        turn = run_antigravity_stream(
+            work,
+            effective_prompt,
+            model=model,
+            extra_args=(
+                "--disable-slash-commands",
+                "--settings",
+                json.dumps(_judge_settings(read_dirs)),
+            ),
+            dirs=(screenshots.resolve(),) if screenshots else (),
+            schema=json.dumps(schema) if schema else None,
+            limit=JUDGE_TIMEOUT,
         )
-        proc = subprocess.Popen(
-            command,
-            cwd=work,
-            env=env,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-            text=True,
-        )
-        try:
-            stdout, stderr = proc.communicate(input=message, timeout=JUDGE_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            kill_process_group(proc)
-            proc.wait()
-            return {"error": f"Antigravity judge timed out after {JUDGE_TIMEOUT}s"}
-    result_event = None
-    for line in stdout.splitlines():
-        if not line.strip():
-            continue
-        try:
-            parsed = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if parsed.get("event") == "result":
-            result_event = parsed.get("result")
-    if result_event is None or result_event.get("status") != "SUCCESS":
+    if turn.timed_out:
+        return {"error": f"Antigravity judge timed out after {JUDGE_TIMEOUT}s"}
+    result = turn.result
+    if result is None or result["is_error"]:
         detail = (
-            (result_event or {}).get("error")
-            or stderr.strip()
-            or f"agy exited {proc.returncode} without a result"
+            (result or {}).get("error")
+            or turn.stderr.strip()
+            or f"agy exited {turn.returncode} without a result"
         )
         return {"error": f"Antigravity judge failed: {detail}"}
-    structured = result_event.get("structured_output")
+    structured = result.get("structured_output")
     output = (
         json.dumps(structured)
         if structured is not None
-        else str(result_event.get("response") or "")
+        else str(result.get("result") or "")
     )
-    usage = result_event.get("usage") or {}
     token_usage = {}
-    if usage.get("input_tokens") is not None:
-        cached = int(usage.get("cache_read_tokens") or 0)
-        prompt_tokens = int(usage["input_tokens"]) + cached
-        completion_tokens = int(usage.get("output_tokens") or 0)
+    if usage := result.get("usage"):
+        cached = usage["cache_read_input_tokens"]
+        prompt_tokens = usage["input_tokens"] + cached
+        completion_tokens = usage["output_tokens"]
         token_usage = {
             "prompt": prompt_tokens,
             "completion": completion_tokens,
@@ -172,7 +129,7 @@ def run_judge(prompt: str, config: dict) -> dict:
         "metadata": {
             "harness": "antigravity",
             "model": model,
-            "conversation_id": result_event.get("conversation_id"),
+            "conversation_id": result["session_id"] or None,
         },
     }
 

@@ -342,27 +342,11 @@ def prepare(
     """One test per selected address and condition, run on each column it applies to."""
     providers: dict[str, dict] = {}
     tests = []
-    selected_cases: list[str] = []
     excluded: dict[str, list[str]] = defaultdict(list)
     skipped: dict[tuple[tuple[str, ...], str], list[str]] = defaultdict(list)
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
     screenshots = samples.with_name("screenshots")
     effective_judge = _default_judge_harness(harnesses, judge_harness)
-    selected_harnesses = {
-        harness
-        for test in cases.values()
-        if _uses_author_harness(test)
-        and any(
-            condition in test.get("metadata", {}).get("conditions", ["leaf"])
-            for condition in conditions
-        )
-        for harness in harnesses
-        if harness in test.get("metadata", {}).get("harnesses", HARNESSES)
-    }
-    text_judge_target = _text_judge_harness(
-        selected_harnesses or set(harnesses), effective_judge
-    )
-    agent_judge_target = _agent_judge_harness(effective_judge)
     user_harness = (
         AntigravityHarness.name
         if set(harnesses) == {AntigravityHarness.name}
@@ -375,16 +359,16 @@ def prepare(
             judge_harness=effective_judge,
         )
     )
+    planned = []
     for address, test in cases.items():
         metadata = test.get("metadata", {})
-        executor = metadata.get("executor")
-        instructions = metadata.get("instructions")
         allowed_conditions = metadata.get("conditions", ["leaf"])
         matching_conditions = [c for c in conditions if c in allowed_conditions]
         if not matching_conditions:
             excluded[f"conditions: {', '.join(allowed_conditions)}"].append(address)
             continue
         author_case = _uses_author_harness(test)
+        matching_harnesses: list[str] = []
         if author_case:
             allowed_harnesses = metadata.get("harnesses", HARNESSES)
             matching_harnesses = [h for h in harnesses if h in allowed_harnesses]
@@ -398,7 +382,18 @@ def prepare(
                 skipped[
                     (missing_harnesses, f"harnesses: {', '.join(allowed_harnesses)}")
                 ].append(address)
-        selected_cases.append(address)
+        planned.append(
+            (address, test, author_case, matching_conditions, matching_harnesses)
+        )
+    selected_harnesses = {h for *_, hs in planned for h in hs}
+    text_judge_target = _text_judge_harness(
+        selected_harnesses or set(harnesses), effective_judge
+    )
+    agent_judge_target = _agent_judge_harness(effective_judge)
+    for address, test, author_case, matching_conditions, matching_harnesses in planned:
+        metadata = test.get("metadata", {})
+        executor = metadata.get("executor")
+        instructions = metadata.get("instructions")
         for condition in matching_conditions:
             labels = []
             if not author_case:
@@ -484,6 +479,7 @@ def prepare(
             param_hint="--harness/--condition",
         )
     if exclusion_lines:
+        selected_cases = [address for address, *_ in planned]
         click.echo(f"selected ({len(selected_cases)}): {', '.join(selected_cases)}")
         for line in exclusion_lines:
             click.echo(line)

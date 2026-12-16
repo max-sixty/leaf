@@ -1,8 +1,8 @@
 # Leaf evals
 
-Each `evals/<task>/case.yaml` is a Promptfoo test. Most run on Claude Code, Codex and
-Antigravity; a few pin one harness for harness-specific hooks or hosted adapters, and
-judge calibrations and fixed-answer controls run under the selected judge.
+Each `evals/<task>/case.yaml` is a Promptfoo test; most run across Claude Code, Codex
+and Antigravity, while a few pin one harness for harness-specific hooks or hosted
+adapters.
 `leaf-dev eval run` builds the Leaf arms, turns the selected cases into a Promptfoo
 config, and runs `promptfoo eval`; Promptfoo does the rest.
 
@@ -262,10 +262,10 @@ are shared by multiple arms and models. That provider's `config` records the
 requested author `model`, `harness`, `condition`, runtime `payload` and selected
 `viewports`. When an executor records the model it runs in `response.metadata.model`
 (as hosted `website_eval` does with `HOSTED_MODEL`), reports attribute the sample to
-that recorded model while keeping the provider's configured model alongside it;
-fixed-answer controls (`providerOutput`) and judge-only calibrations (`reader_eval`)
-carry no author model. Reports read these saved values, never the current model pins. A
-copied or recovered run index retains the provider configurations its results name.
+that recorded model; fixed-answer controls (`providerOutput`) and judge-only
+calibrations (`reader_eval`) carry no author model. Reports read these saved values,
+never the current model pins. A copied or recovered run index retains the provider
+configurations its results name.
 
 The result's `testCase.metadata` distinguishes `authoring` from an `executor` workflow.
 `response.metadata.diagnostics.comparison.widths` records the

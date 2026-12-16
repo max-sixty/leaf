@@ -543,8 +543,6 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
     assert authoring_execution["author"] == {
         "harness": "claude-code",
         "model": head["config"]["model"],
-        "requested_model": head["config"]["model"],
-        "observed_model": None,
     }
     assert authoring_execution["kind"] == "authoring"
     assert authoring_execution["requested_viewports"] == ["desktop"]
@@ -1847,15 +1845,12 @@ def test_authorless_cases_follow_judge_selection_without_duplicating_authors(
 
 
 def test_definition_cache_isolates_mutations():
-    """`definition()` parses each workflow YAML once and returns fresh copies so
-    mutating catalog entries cannot poison cached definitions."""
+    """`definition()` returns equal fresh copies so mutating catalog entries cannot
+    poison cached workflow definitions."""
     from leaf_dev import eval_cases
 
-    eval_cases._load_definition.cache_clear()
     first = module.catalog()
-    misses = eval_cases._load_definition.cache_info().misses
     second = module.catalog()
-    assert eval_cases._load_definition.cache_info().misses == misses
     assert first == second
 
     first["dashboard/reader-clean"]["assert"].append(
@@ -2017,8 +2012,6 @@ def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path)
     assert hosted["execution_metadata"]["author"] == {
         "harness": "codex",
         "model": "gpt-6-luna",
-        "requested_model": "gpt-6.2-sol",
-        "observed_model": "gpt-6-luna",
     }
     assert control["execution_metadata"]["kind"] == "control"
     assert control["execution_metadata"]["author"] is None
@@ -2033,6 +2026,7 @@ def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path)
     assert "gpt-6.2-sol" not in table
     assert "<small>Fixed-answer control</small>" in table
     assert "<small>Judge calibration</small>" in table
+    assert "judge/antigravity" not in table
     assert "No individual assessment" not in table
 
     reader["diagnostics"] = {

@@ -149,12 +149,8 @@ def leaf(*args: str) -> str:
 def condition_labels(columns: dict) -> dict[str, str]:
     """Name the condition when it distinguishes arms, and the recorded arm otherwise."""
     names = {
-        column: (
-            {"leaf": "Leaf", "html": "Plain HTML"}.get(
-                members[0]["execution_metadata"]["condition"], column
-            )
-            if members[0]["execution_metadata"]["author"] is not None
-            else column
+        column: {"leaf": "Leaf", "html": "Plain HTML"}.get(
+            members[0]["execution_metadata"]["condition"], column
         )
         for column, members in columns.items()
     }
@@ -704,7 +700,7 @@ def author_label(execution: dict) -> str:
         return "Fixed-answer control"
     if execution["kind"] == "judge":
         return "Judge calibration"
-    return execution["author"]["model"] or "Model unavailable in retained run"
+    return execution["author"]["model"]
 
 
 def quality_results(sample: dict) -> list[dict]:

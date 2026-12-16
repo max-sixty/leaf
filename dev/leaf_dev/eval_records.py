@@ -9,11 +9,11 @@ reads those, since they judge samples rather than being samples.
 The saved provider configuration owns the requested author model, harness, condition
 and viewport names, including when execution fails before producing diagnostics.
 When an executor records the model it runs in `response.metadata.model` (as hosted
-`website_eval` does with `HOSTED_MODEL`), `execution_metadata` keeps both
-`requested_model` and `observed_model` and attributes the sample to the observed
-model. Fixed-answer controls (`testCase.providerOutput`) and judge-only calibrations
-(`config.harness is None`, such as `reader_eval`) record `author: None` rather than
-attributing output to a model that never ran. A result's provider label joins that
+`website_eval` does with `HOSTED_MODEL`), `execution_metadata` attributes the sample
+to that model instead of the provider's configured pin. Fixed-answer controls
+(`testCase.providerOutput`) and judge-only calibrations (`config.harness is None`,
+such as `reader_eval`) record `author: None` rather than attributing output to a model
+that never ran. A result's provider label joins that
 configuration; the provider id alone is shared by multiple arms and models. The saved
 test metadata owns the execution kind (`authoring`, `workflow`, `control`, or
 `judge`). A regraded result was authored by the result it replays,
@@ -65,13 +65,9 @@ def execution_metadata(result: dict, providers: list[dict]) -> dict:
         kind, author = "judge", None
     else:
         kind = "authoring" if test.get("authoring") else "workflow"
-        requested = config["model"]
-        observed = response_metadata.get("model")
         author = {
             "harness": config["harness"],
-            "model": observed or requested,
-            "requested_model": requested,
-            "observed_model": observed,
+            "model": response_metadata.get("model") or config["model"],
         }
     return {
         "kind": kind,

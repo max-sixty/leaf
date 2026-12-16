@@ -429,7 +429,9 @@ cases instead read the model, reasoning effort and
 instructions from each arm's website adapter, so they follow the deployed agent
 configuration. They use the local login and adapter, without the Worker, container
 or browser; `leaf-dev journey run website-adapter` and the website delivery checks
-cover those boundaries. The `llm-rubric` judge grades text and opens nothing. The screenshot judge
+cover those boundaries. The `llm-rubric` judge grades text and opens nothing, except
+that an Antigravity judge reads a prompt over `INLINE_PROMPT_BYTES` from one read-only
+file. The screenshot judge
 runs on the installed `codex` under a permission profile that lets it read the
 run's `screenshots/` and no other file of the repository. Promptfoo counts a
 judge's tokens but not its cost, so read its reason and recorded evidence. Complete

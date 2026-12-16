@@ -2688,7 +2688,7 @@ def page_comment(page):
     """Return the page comment's box in the panel's field, focused.
 
     The field writes a page comment while no view stands open over it
-    (panel/field-controller.ts, `pageEditor`); a send opens the new thread's view there, the
+    (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the leaf."""
     host = page.locator(PANEL)

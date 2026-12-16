@@ -77,8 +77,9 @@ export function openDocumentLayout({
 // Annotations read the browser's resolved prose, never allocate it. The box that
 // holds the prose declares its measure (`--lf-prose-measure`, layouts.css): the prose
 // starts at that box's content edge and runs the measure, or the content box where it
-// is narrower. `main` or a box directly in it may hold it; otherwise a custom page's
-// actual box is its reading region. The declaration keeps this independent of Layout classes.
+// is narrower. `main` or a box directly in it may hold it; otherwise `main`'s own
+// content box is its reading region, so `--lf-rail-hang` measures from the content
+// edge. The declaration keeps this independent of Layout classes.
 export const proseMeasure = (node         ) =>
   parseFloat(getComputedStyle(node).getPropertyValue("--lf-prose-measure")) || 0;
 
@@ -88,17 +89,17 @@ export function proseRect(
   main                             = layoutBox(),
 )                  {
   if (!main) return null;
-  const holder = [main, ...main.children].find((node) => proseMeasure(node) > 0);
-  if (!holder) return main.getBoundingClientRect();
+  const holder =
+    [main, ...main.children].find((node) => proseMeasure(node) > 0) ?? main;
   const style = getComputedStyle(holder);
   const frame = elementFrame(holder);
   if (!frame) return holder.getBoundingClientRect();
   const edge = (side                  ) =>
-    parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
-  const width = Math.min(
-    proseMeasure(holder),
-    frame.width - edge("Left") - edge("Right"),
-  );
+    (parseFloat(style[`border${side}Width`]) || 0) +
+    (parseFloat(style[`padding${side}`]) || 0);
+  const content = Math.max(0, frame.width - edge("Left") - edge("Right"));
+  const measure = proseMeasure(holder);
+  const width = measure > 0 ? Math.min(measure, content) : content;
   const left =
     style.direction === "rtl" ? frame.width - edge("Right") - width : edge("Left");
   return carriedBox(frame.matrix, {

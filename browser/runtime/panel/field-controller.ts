@@ -488,7 +488,7 @@ export function createFieldController({
   // What the empty field says and what its end offers, as field-readings.js orders the
   // readings, from the moment's facts for the field asked about: the page's (`key`
   // null) or an open thread's reply box. `drawn` is the thread as its view draws it,
-  // which the reply box's words read (`replyOptionsFor`).
+  // which the reply box's words read (`replyFieldProps`).
   function fieldReading(
     key: string | null,
     drawn: DrawnThread | null = null,
@@ -744,7 +744,7 @@ export function createFieldController({
           ...(viewing.length && { viewing }),
         })?.delivery,
       // A refusal takes back the thread the send drew, which the server never held, and
-      // its view closes with it (floating-panel.js, `followReading`); the words go back
+      // its view closes with it (panel-state.js, `createPanelStore`); the words go back
       // to the page's draft. Unless the user has opened another view since, the field
       // stands for the page again holding them, and the user who has done nothing since
       // in it (records/draft-delivery.js, `sendMessage`).

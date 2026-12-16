@@ -4792,9 +4792,7 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
 
     Controls, ordinary text flow, and words a widget puts in its open shadow tree
     all reach the same check. Fitting content and an intentionally hidden bar do not.
-    Adding block-end room preserves both horizontal overflow and keyboard access. The
-    gate's report of the same reading is
-    `test_the_render_gate_fails_a_wide_page_that_scrolls_sideways_only_between_viewports`'s.
+    Adding block-end room preserves both horizontal overflow and keyboard access.
     """
     monkeypatch.chdir(tmp_path)
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
@@ -5237,8 +5235,9 @@ body { width: 40vw; }
 
 
 def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serve):
-    """An HTML template appended under SVG is not an SVG label; it must not
-    crash the label probe or hide the genuine small SVG label beside it."""
+    """An HTML template appended under SVG is not an SVG label, and an intentional small
+    label downscaled by less than 15% does not trigger shrunk-labels advice; neither
+    hides a genuinely downscaled SVG label beside it."""
     page = open_page(
         browser,
         serve(
@@ -5246,7 +5245,10 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
                 "Mixed drawing namespaces",
                 '<svg id="drawing" viewBox="0 0 1000 100" '
                 'style="width:250px;font-size:20px">'
-                '<text x="10" y="30">SVG label</text><g></g></svg>',
+                '<text x="10" y="30">SVG label</text><g></g></svg>'
+                '<svg id="barely-scaled" viewBox="0 0 100 40" '
+                'style="width:95px;font-size:8.2px">'
+                '<text x="5" y="20">Small intentional</text></svg>',
             )
         ),
     )
@@ -5259,6 +5261,7 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
     reading = render_checks_model.evaluate_probe(page, "shrunkLabelReading")
     assert reading["threshold_px"] == 10
     [drawing] = reading["drawings"]
+    assert drawing["at"] == "<svg id=drawing>"
     assert drawing["labels"] == 1
     assert drawing["words"] == "SVG label"
     assert drawing["set"] == 20

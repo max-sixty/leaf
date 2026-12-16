@@ -3509,11 +3509,40 @@ def test_floating_menu_tracks_stalled_detail_hidden_by_a_draft(browser, serve, r
     assert "text" not in rows[0]
 
 
+def assert_sheen_moves_words_only(page, words, *still_locators):
+    """Pause every `lf-sheen` animation in the document and the panel field's closed
+    shadow root, seek across two phases, and assert that `words` changes while every
+    sibling in `still_locators` stays pixel-identical."""
+    animations = field(page).evaluate_handle("""host => [
+      ...document.getAnimations(),
+      ...window.editorRoots.get(host).getAnimations(),
+    ].filter(animation => animation.animationName === 'lf-sheen')""")
+    assert animations.evaluate(
+        "list => list.length > 0 && list.every(a => a.playState === 'running')"
+    )
+    words_box = words.bounding_box()
+    boxes = [loc.bounding_box() for loc in still_locators]
+    animations.evaluate("list => list.forEach(a => { a.pause(); a.currentTime = 0; })")
+    words_zero = page.screenshot(clip=words_box)
+    still_zero = [page.screenshot(clip=box) for box in boxes]
+    animations.evaluate("list => list.forEach(a => { a.currentTime = 1000; })")
+    assert page.screenshot(clip=words_box) != words_zero, (
+        "the working status stands still"
+    )
+    for loc, before, box in zip(still_locators, still_zero, boxes, strict=True):
+        assert page.screenshot(clip=box) == before, (
+            f"{loc} animated alongside the working status"
+        )
+    animations.evaluate("list => list.forEach(a => a.play())")
+    animations.dispose()
+
+
 def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, serve):
     """At rest the empty field says what the agent is doing, in the status's words and
     dimmer than anything written there, and while the work runs it carries the one sheen
     that marks work under way, standing still under reduced motion and once the work
-    ends, and never hiding the words under forced colours. Clicking in gives the
+    ends, and never hiding the words under forced colours. Entry hints (`Comment…` and
+    its key cap) stay still while the status animates. Clicking in gives the
     placeholder to where the words go; words in the field need no additional line. It never names who reads them, since every word here goes
     to the one agent."""
     url = serve(LONG_PAGE)
@@ -3522,37 +3551,25 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     page = open_page(browser, url, init_script=EDITOR_ROOTS)
     status = re.compile(r"Drafting the rollout")
     expect(field(page)).to_have_attribute("placeholder", status)
-    # The sheen runs on the field's placeholder part, inside the field's closed tree,
-    # where no animation list reaches: a moving mask dims the words, and the field reads
-    # differently from one moment to the next.
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
+    enters = page.locator(".lf-fp-field .lf-compose-placeholder-enters")
+    key = page.locator(".lf-fp-field .lf-compose-placeholder > kbd")
     ink = """node => getComputedStyle(node).color"""
 
     def sheen(running):
         page.wait_for_function(
             """running => {
-              const host = document.querySelector('.lf-fp-field leaf-text');
-              const part = window.editorRoots.get(host)
-                .querySelector('[part~="placeholder"]');
-              return (getComputedStyle(part).maskImage !== 'none') === running;
+              const words = document.querySelector(
+                '.lf-fp-field .lf-compose-placeholder-words'
+              );
+              return Boolean(words)
+                && (getComputedStyle(words).maskImage !== 'none') === running;
             }""",
             arg=running,
         )
 
     sheen(True)
-    box = page.locator(".lf-fp-field").bounding_box()
-    animation = field(page).evaluate_handle("""node => window.editorRoots.get(node)
-      .querySelector('[part~="placeholder"]').getAnimations()
-      .find(animation => animation.animationName === 'lf-sheen')""")
-    assert animation.evaluate("animation => animation?.playState") == "running"
-    # The highlight spends part of each sweep beyond this short line. Compare known
-    # phases so two captures cannot both land on that unchanged part of the sweep.
-    animation.evaluate("animation => { animation.pause(); animation.currentTime = 0; }")
-    first = page.screenshot(clip=box)
-    animation.evaluate("animation => animation.currentTime = 1000")
-    assert page.screenshot(clip=box) != first, "the working status stands still"
-    animation.evaluate("animation => animation.play()")
-    animation.dispose()
+    assert_sheen_moves_words_only(page, words, enters, key)
     # Still under reduced motion, in a face well short of the ink words are written in.
     page.emulate_media(reduced_motion="reduce")
     sheen(False)
@@ -3594,6 +3611,41 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     told(page)
     expect(field(page)).not_to_have_attribute("placeholder", status)
     sheen(False)
+
+
+def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
+    browser, serve
+):
+    """While the agent works, the status sheen stays on the status words and never
+    bleeds onto the field-end control (`Next On Me` in `slot="end"`) or walk pips
+    (`slot="start"`)."""
+    url = serve(OBLIGATION_PAGE)
+    record_claim(serve.page_dir)
+    working(serve.page_dir, "Drafting the rollout")
+    page = open_page(browser, url, init_script=EDITOR_ROOTS)
+    expect(page.locator(".lf-floating-panel")).to_be_visible()
+    words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
+    press = page.locator(".lf-fp-field .lf-compose-press")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    page.wait_for_function(
+        """() => {
+          const host = document.querySelector('.lf-fp-field leaf-text');
+          return Boolean(host) && [
+            ...document.getAnimations(),
+            ...window.editorRoots.get(host).getAnimations(),
+          ].some(a => a.animationName === 'lf-sheen' && a.playState === 'running');
+        }"""
+    )
+    assert_sheen_moves_words_only(page, words, press)
+
+    # Walking On Me adds interactive walk pips in `slot="start"` beside the status;
+    # both the pips and `Next On Me` stay still across sheen phases.
+    page.locator("body").focus()
+    page.keyboard.press("m")
+    stops = page.locator(".lf-fp-field .lf-stops")
+    expect(stops).to_be_visible()
+    settled(page)
+    assert_sheen_moves_words_only(page, words, stops, press)
 
 
 def test_a_refused_key_is_an_error_the_field_says(browser, serve):

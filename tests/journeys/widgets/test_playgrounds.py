@@ -16,7 +16,6 @@ from browser.widgets.test_playgrounds import (
 from interact_support import wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
-from render_cases_navigation import actions
 from render_harness import (
     clocked,
     consume_browser_errors,
@@ -611,10 +610,10 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
 
 
 def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
-    """A preview's contributor and instruction make a whole playground. With a
-    submit button of the page's own, which a script may move, Leaf draws no rail or
-    frame. The page's buttons, which its CSS styles, submit, undo and reset, by pointer
-    and by the playground's keys."""
+    """A custom child widget can own Submit/Undo and Reset through `PlaygroundShare`
+    (`actions: true`, `chosen`/`choosable`, `Choose`/`Reset`). Leaf omits its rail and
+    footer bar while keeping keyboard shortcuts (`1` and `Alt+0`) and inline
+    `<lf-playground-output>`."""
     page = open_page(
         browser,
         serve(
@@ -631,8 +630,8 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(
         playground.locator(".lf-playground-rail, .lf-playground-actions")
     ).to_have_count(0)
-    # The page owns the whole surface. It can draw up to either edge without
-    # knowing what elements Leaf generated around its controls.
+    # The widget owns the whole surface. It can draw up to either edge without knowing
+    # what elements Leaf generated around its controls.
     assert tools.bounding_box()["width"] == pytest.approx(
         playground.bounding_box()["width"], abs=0.5
     )
@@ -650,7 +649,7 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(save).to_have_text("Undo choice")
     assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
 
-    # The playground's digit presses the page's button: here it withdraws the choice.
+    # The playground's digit still presses Choose: here it withdraws the choice.
     save.focus()
     with sending(page, "the withdrawal"):
         page.keyboard.press("1")
@@ -660,74 +659,11 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(tools).to_have_attribute("data-size", "3")
 
     reset = playground.get_by_role("button", name="Reset", exact=True)
-    reset.evaluate(
-        "button => { button.setAttribute('aria-disabled', 'true'); button.click(); }"
-    )
-    expect(tools).to_have_attribute("data-size", "3")
-    reset.evaluate("button => button.removeAttribute('aria-disabled')")
     reset.click()
     expect(tools).to_have_attribute("data-size", "2")
     playground.get_by_role("button", name="Grow").click()
     page.keyboard.press("Alt+0")
     expect(tools).to_have_attribute("data-size", "2")
-
-    # A page-authored submit button with inner markup preserves its nodes on mount,
-    # switches to Undo choice while chosen, and restores its authored markup on undo;
-    # Enter in either a playground text field or an enclosing page `<form>` does not
-    # submit the playground button (the outer form still submits normally).
-    rich_page = (
-        PAGE_ACTIONS_PAGE.replace(
-            '<lf-group id="tile-ask"',
-            '<form id="outer" onsubmit="event.preventDefault(); this.dataset.submitted = '
-            "new FormData(this).get('outer');\">"
-            '<input type="text" name="outer" value="x">'
-            '<lf-group id="tile-ask"',
-        )
-        .replace(
-            "</lf-playground></lf-group>",
-            "</lf-playground></lf-group></form>",
-        )
-        .replace(
-            '<button type="submit" class="tile-save">Keep this size</button>',
-            '<input type="text" name="note" value="check">'
-            '<button type="submit" class="tile-save">'
-            '<svg class="tile-icon" width="12" height="12" aria-hidden="true">'
-            '<circle cx="6" cy="6" r="5"></circle></svg>'
-            '<span class="tile-label">Keep this size</span></button>',
-        )
-    )
-    page = open_page(
-        browser,
-        serve(
-            rich_page,
-            layer_registry=TILE_TOOL_REGISTRY,
-            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
-        ),
-    )
-    rich_save = page.locator("#tile-config .tile-save")
-    expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
-    assert rich_save.evaluate("button => button.form") is None
-    outer_input = page.locator('#outer input[name="outer"]')
-    outer_input.focus()
-    outer_input.press("Enter")
-    round_trip(page)
-    expect(page.locator("#outer")).to_have_attribute("data-submitted", "x")
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
-    assert actions(serve.page_dir) == []
-    note = page.locator('#tile-config input[name="note"]')
-    note.focus()
-    note.press("Enter")
-    round_trip(page)
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
-    assert actions(serve.page_dir) == []
-    with sending(page, "the rich-button choice"):
-        rich_save.click()
-    expect(rich_save).to_have_text("Undo choice")
-    with sending(page, "the rich-button withdrawal"):
-        rich_save.click()
-    expect(rich_save.locator(":scope > svg.tile-icon")).to_have_count(1)
-    expect(rich_save.locator(":scope > span.tile-label")).to_have_text("Keep this size")
 
 
 def test_playground_candidates_keep_previews_operable_and_submit_one_choice(

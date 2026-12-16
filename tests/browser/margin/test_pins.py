@@ -897,6 +897,48 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
     expect(page.get_by_text("A comment on this.", exact=True).first).to_be_visible()
 
 
+def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser, serve):
+    """At 390px under a finger, an On-Me `?` pin draws the same 26px paper face inside
+    a 44px tap target as a thread pin, so it clears copy directly below a decision
+    heading rather than covering it with a 44px opaque box."""
+    source = leaf_page(
+        "Incident decision",
+        '<div style="margin-bottom:8px;padding:10px;border:1px solid var(--lf-rule)">'
+        "<p style='margin:0;text-align:right'>Incident KPI summary — eu-west 504 rate 14.2%</p>"
+        "<p style='margin:0;text-align:right'>Payments SDK 7.2 rollout 14:40 UTC</p>"
+        "</div>"
+        '<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">'
+        '<lf-group id="eu-west-ask">'
+        '<h2 style="margin:0 0 6px;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>'
+        '<div style="border:1px solid var(--lf-rule);border-radius:6px;padding:8px 12px;margin-bottom:10px">'
+        '<p id="rc" style="margin:0;font-size:0.875rem;line-height:1.4">'
+        "<strong>Root cause:</strong> Only <code>eu-west</code> is affected — 92% of its errors "
+        "are HTTP 504 timeouts from cart-service talking to Adyen EU.</p></div>"
+        '<lf-options id="eu-west-choice">'
+        '<lf-option id="opt-rollback" recommended>Roll back to 4.11</lf-option>'
+        '<lf-option id="opt-drain">Drain eu-west traffic</lf-option>'
+        "</lf-options></lf-group></section>"
+        '<p style="margin:8px 0 0">Following section with latency percentiles across regions.</p>',
+        layout=None,
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(source, reading=False), context=context)
+    margins_laid_out(page)
+    pin = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
+    expect(pin).to_have_attribute("data-lf-place", "pin")
+    marker = pin.locator('.lf-margin-marker[data-lf-kinds="on-me"]')
+    expect(marker).to_be_visible()
+    reading = pin_reading(page, "eu-west-ask")
+    (entry,) = reading["entries"]
+    covered = [word for word in reading["words"] if _meets(word, entry)]
+    assert not covered, (entry, covered)
+    # Without the 26px compact face, a 44px box seated at the row's top would cover the
+    # first line of card copy directly under the heading.
+    assert any(_meets(word, reading["carrier"]) for word in reading["words"]), reading
+
+
 FOOTER_OBLIGATION_PAGE = leaf_page(
     "an Ask in a pane's footer",
     """

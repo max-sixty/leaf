@@ -1955,6 +1955,33 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     assert transcript.evaluate(past_end) <= 1
 
 
+def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
+    """A rewrite's pictures stand under its words, where the newest of those an upload
+    brings can arrive past the transcript's foot: it is the paste's result, so it comes
+    into view in the draw that holds it, though the draft holds it only once the
+    rewrite saves what landed."""
+    page, card, transcript = open_long_thread(browser, serve, height=480)
+    root = card.locator(".lf-msg").first
+    root.locator(".lf-msg-edit").click()
+    editor = root.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
+    # The paste is the user's newest input, as Mod+V's keydown makes it.
+    page.keyboard.down("ControlOrMeta")
+    dispatch_paste(editor, pixels, count=3)
+    page.keyboard.up("ControlOrMeta")
+    pictures = root.locator(".lf-msg-editor .lf-composer-media-item")
+    expect(pictures).to_have_count(3)
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    shown = transcript.bounding_box()
+    newest = pictures.last.bounding_box()
+    assert newest["y"] + newest["height"] <= shown["y"] + shown["height"] + 1, (
+        newest,
+        shown,
+    )
+
+
 def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, serve):
     """Save in the message's head is the rewrite's send key pressed from its box, so it
     holds while a picture the rewrite took is still uploading, as Enter there does, and

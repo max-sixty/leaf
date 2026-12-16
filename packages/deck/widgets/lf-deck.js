@@ -126,10 +126,7 @@ const TOUCH_CONTROLS =
 // ---------------------------------------------------------------------------
 
 const isCardNode = (node            )                        =>
-  typeof node !== "string" &&
-  node.tag !== "script" &&
-  node.tag !== "style" &&
-  node.tag !== "template";
+  typeof node !== "string" && Boolean(node.view);
 
 const cardNodesOf = (children                                   )                  =>
   (children ?? []).filter(isCardNode);

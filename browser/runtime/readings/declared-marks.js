@@ -33,6 +33,8 @@ export const isPagePaint = (name        )          =>
 
 
 
+
+
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
@@ -253,7 +255,7 @@ export function computeDeclaredMarks(
           if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
             const viewLayouts                                       = [];
             for (const view of child.children) {
-              if (typeof view === "string") continue;
+              if (typeof view === "string" || !view.view) continue;
               for (const box of view.children) {
                 if (typeof box === "string") continue;
                 if (layoutNames(box.attrs.class).length > 0)

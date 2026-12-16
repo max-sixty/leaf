@@ -188,7 +188,7 @@ const revealFlash = new WeakMap                    ();
 // ---------------------------------------------------------------------------
 
 const isMemberNode = (node            )                        =>
-  typeof node !== "string" && node.tag === "lf-tab";
+  typeof node !== "string" && Boolean(node.view);
 
 const memberNodesOf = (children                                   )                  =>
   (children ?? []).filter((child)                         => isMemberNode(child));
@@ -206,23 +206,6 @@ function resolveEffectiveOpen(
 
 const samePanelIds = (a                      , b                      ) =>
   a === b || (a.length === b.length && a.every((panel, i) => panel.id === b[i]?.id));
-
-// The set's own Source in the page when it has no id, matched by the children it draws,
-// since the page keeps their identity.
-const findInSource = (
-  nodes                       ,
-  children                       ,
-)                       => {
-  for (const item of nodes) {
-    if (typeof item === "string") continue;
-    if (item.tag === "lf-tabs" && item.children === children) return item;
-    if (item.tag === "template" || item.opaque) continue;
-    const found = findInSource(item.children, children);
-    if (found) return found;
-  }
-  return null;
-};
-
 const panelFaceMarkup = (panel               )                => {
   const first = panel.children.find(
     (child)                         => typeof child !== "string",
@@ -293,17 +276,15 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const byId = key.id
+      // Leaf requires an `id` on a widget that declares `views`, so the set's Source is
+      // the element its id names.
+      const set = key.id
         ? (sourceById(get, key.id)                             )
         : undefined;
-      const set =
-        byId?.tag === "lf-tabs"
-          ? byId
-          : key.id
-            ? null
-            : findInSource(pageNodes, key.children);
       const label =
-        (set ? nameOf(get, set) : key.ariaLabel.trim() || key.labelAttr.trim()) ||
+        (set?.tag === "lf-tabs"
+          ? nameOf(get, set)
+          : key.ariaLabel.trim() || key.labelAttr.trim()) ||
         (root && typeof document !== "undefined" ? nameOf(get, document) : "");
 
       return {

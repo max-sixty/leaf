@@ -88,9 +88,8 @@ import {
   draftsAtom,
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
-import { CommentField } from "../../records/comment-field.js";
+import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { drawingThumbnail } from "./drawing-context.js";
-import type { ShelfDrawing } from "../../records/field-frame.js";
 
 /** The comment's editing session, which the composer keeps whatever passage the box
  *  stands on (selection.js; records/editor-sessions.js). */

@@ -227,11 +227,14 @@ def test_the_root_names_the_layout_of_a_child_of_a_main_without_one():
 
 def test_the_root_names_the_layouts_of_page_views():
     """Which view opens is the browser's, so every view's child Layout goes across,
-    while a boxed tab set with no child Layouts or a box at the same depth under a
-    non-views child names none."""
+    while a boxed tab set with no child Layouts, or a box at the same depth under a
+    non-views child or under a holder's child that is none of its views, names none."""
     registry = {
         "lf-tabs": {
             "views": {"members": "lf-tab"},
+        },
+        "lf-steps": {
+            "views": {"members": "section"},
         },
     }
     views = structure_model.SourceDocument(
@@ -247,9 +250,14 @@ def test_the_root_names_the_layouts_of_page_views():
     non_views = structure_model.SourceDocument(
         '<main><section><div><div class="layout-workspace"></div></div></section></main>'
     )
+    beside_views = structure_model.SourceDocument(
+        '<main><lf-steps id="steps"><aside><div class="layout-column"></div></aside>'
+        '<section id="step"><p>Step.</p></section></lf-steps></main>'
+    )
     assert structure_model.page_layout(views, registry) == "workspace column"
     assert structure_model.page_layout(plain_tabs, registry) is None
     assert structure_model.page_layout(non_views, registry) is None
+    assert structure_model.page_layout(beside_views, registry) is None
 
 
 SAMPLE_DOCUMENT_CASES = [

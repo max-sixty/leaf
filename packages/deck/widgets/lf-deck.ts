@@ -126,10 +126,7 @@ export type DeckReadingValue = Readonly<{
 // ---------------------------------------------------------------------------
 
 const isCardNode = (node: SourceNode): node is SourceElement =>
-  typeof node !== "string" &&
-  node.tag !== "script" &&
-  node.tag !== "style" &&
-  node.tag !== "template";
+  typeof node !== "string" && Boolean(node.view);
 
 const cardNodesOf = (children: readonly SourceNode[] | undefined): SourceElement[] =>
   (children ?? []).filter(isCardNode);

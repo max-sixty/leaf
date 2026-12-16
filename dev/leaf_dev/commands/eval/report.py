@@ -687,6 +687,22 @@ def quality_unavailable(sample: dict) -> str | None:
     }.get(sample["execution"])
 
 
+def is_rubric_assertion(result: dict) -> bool:
+    """Whether a component result came from a text or screenshot rubric, positive or negated."""
+    return (result.get("assertion", {}).get("type") or "").endswith(
+        ("llm-rubric", "agent-rubric")
+    )
+
+
+def author_label(execution: dict) -> str:
+    """Describe who generated a sample: author model, fixed control, or judge calibration."""
+    if execution["kind"] == "control":
+        return "Fixed-answer control"
+    if execution["kind"] == "judge":
+        return "Judge calibration"
+    return execution["author"]["model"]
+
+
 def quality_results(sample: dict) -> list[dict]:
     """Keep model judgments separate from execution assertions."""
     return [
@@ -694,7 +710,7 @@ def quality_results(sample: dict) -> list[dict]:
         for result in (sample.get("gradingResult") or {}).get("componentResults", [])
         if result.get("metadata", {}).get("authoring_grade")
         or "page_defects" in result.get("metadata", {})
-        or result.get("assertion", {}).get("type") in {"llm-rubric", "agent-rubric"}
+        or is_rubric_assertion(result)
     ]
 
 
@@ -757,7 +773,7 @@ def overview(found: dict) -> str:
                 rows.append(
                     f'<tr><td data-label="Task"><a href="#{task_anchor(subject)}">{escape(task_title(columns))}</a></td>'
                     f'<td data-label="Version">{escape(labels[column])}<small>Output {sample["attempt"]} · {escape(run_names(sample))}</small>'
-                    f"<small>{escape(sample['execution_metadata']['author']['model'] or 'Model unavailable in retained run')}</small></td>"
+                    f"<small>{escape(author_label(sample['execution_metadata']))}</small></td>"
                     f'<td data-label="Checks">{escape(check_summary(sample))}</td>'
                     f'<td data-label="Recorded reviews">{escape(grade_summary(sample))}</td>'
                     f'<td data-label="Output"><a href="#{anchor}">View output</a></td></tr>'
@@ -793,7 +809,7 @@ def sample_section(page: Path, sample: dict, label: str, output_url: str | None)
         )
         return (
             f'<section id="{anchor}"><h3>{escape(sample["title"][:1].upper() + sample["title"][1:])} · {escape(label)} · Output {sample.get("attempt", 1)}</h3>'
-            + f'<p class="output-status">{escape(run_names(sample))}</p>'
+            + f'<p class="output-status">{escape(run_names(sample))} · {escape(author_label(sample["execution_metadata"]))}</p>'
             + f"<p>No saved page or frozen comparison was recorded. {escape(sample.get('error') or '')}</p>"
             f"<p>{escape(check_summary(sample))}. Quality: {escape(grade_summary(sample))}.</p><p>{result_link}</p></section>"
         )
@@ -805,9 +821,9 @@ def sample_section(page: Path, sample: dict, label: str, output_url: str | None)
             f'<section id="{anchor}-review-{index}"><h4>{escape(quality_name(result))} — {escape(quality_status(result, sample))}</h4>'
             f"<p>{escape(result.get('reason') or '')}</p>"
             + (
-                f"<p><strong>Criterion:</strong> {escape(str(result['assertion']['value']))}</p>"
-                if result.get("assertion", {}).get("type")
-                in {"llm-rubric", "agent-rubric"}
+                f"<p><strong>{'Criterion (expects rejection)' if (result.get('assertion', {}).get('type') or '').startswith('not-') else 'Criterion'}:</strong> "
+                f"{escape(str(result['assertion']['value']))}</p>"
+                if is_rubric_assertion(result)
                 else ""
             )
             + "</section>"
@@ -948,6 +964,13 @@ def sample_section(page: Path, sample: dict, label: str, output_url: str | None)
     execution = f'<p class="output-status">{escape(grade_summary(sample))}.</p>'
     if sample["execution_error"]:
         execution += f"<p><strong>Execution error:</strong> {escape(sample['execution_error'])}</p>"
+    meta = sample["execution_metadata"]
+    author_line = (
+        f"<p>Author: {escape(author_label(meta))} "
+        f"via {escape(meta['author']['harness'])} · {escape(meta['kind'])}.</p>"
+        if meta["author"] is not None
+        else f"<p>{escape(author_label(meta))}.</p>"
+    )
     return (
         f'<section id="{anchor}">'
         f'<p class="output-status">{escape(label)} · {escape(run_names(sample))}</p>'
@@ -958,9 +981,8 @@ def sample_section(page: Path, sample: dict, label: str, output_url: str | None)
         "<p>Saved pages preserve the reviewed state and support local navigation. "
         "Leaf actions that record edits or decisions require a live page. "
         "No agent is connected to these copies.</p>"
-        f"<p>Author: {escape(sample['execution_metadata']['author']['model'] or 'Unavailable in retained run')} "
-        f"via {escape(sample['execution_metadata']['author']['harness'])} · {escape(sample['execution_metadata']['kind'])}.</p>"
-        f"<p>Selected viewport conditions: {escape(', '.join(sample['execution_metadata']['requested_viewports']))}.</p>"
+        f"{author_line}"
+        f"<p>Selected viewport conditions: {escape(', '.join(meta['requested_viewports']))}.</p>"
         f"<p>Captured sizes: {escape(widths)}.</p><ul>{''.join(sources)}</ul>"
         f"<dl><dt>Case ID</dt><dd>{escape(sample['subject'])}</dd>"
         f"<dt>Result ID</dt><dd>{escape(sample['result_id'])}</dd>"
@@ -1448,7 +1470,7 @@ def cited_outputs(
 def output_links(sample: dict, phase: str) -> str:
     """A cited phase's saved page, its place in the browser, and what it is: its
     condition, author model and phase."""
-    author = sample["execution_metadata"]["author"]
+    meta = sample["execution_metadata"]
     saved = sample["diagnostics"].get("phases", {}).get(phase, {}).get("page")
     role = phase_label(sample, phase) if saved else "No saved page"
     provenance = " · ".join(
@@ -1456,8 +1478,7 @@ def output_links(sample: dict, phase: str) -> str:
             {"html": "Plain HTML", "leaf": "Leaf"}.get(
                 sample["diagnostics"].get("condition"), "Generated page"
             ),
-            author["model"]
-            or f"{author['harness']} · model unavailable in retained run",
+            author_label(meta),
             role,
         ]
     )

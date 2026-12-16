@@ -242,9 +242,9 @@ jobs:
       - name: 🧪 Python developer-tool tests
         timeout-minutes: 60
         run: uv run pytest dev/tests -n 3 -v
-      - name: 🧪 Eval harness smoke tests
+      - name: 🧪 Node developer-tool tests
         if: ${{ !cancelled() }}
-        run: pnpm run test:evals
+        run: pnpm run test:dev-node
 
   # The daily benchmark: `leaf-dev bench` on its generated pages, in the browser and
   # on the server, on a runner of its own so the suite's tests don't share its cores.

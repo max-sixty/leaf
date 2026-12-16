@@ -23,7 +23,8 @@ def call_api(prompt: str, options: dict, context: dict) -> dict:
     config, metadata = options["config"], context["test"]["metadata"]
     from leaf_dev.arms import MODELS
 
-    MODELS[config["harness"]] = config["model"]
+    if config["harness"]:
+        MODELS[config["harness"]] = config["model"]
     os.environ["CLAUDE_CONFIG_DIR"] = config["claude_config_dir"]
     samples = Path(config["samples"])
     samples.mkdir(parents=True, exist_ok=True)
@@ -54,12 +55,13 @@ def call_api(prompt: str, options: dict, context: dict) -> dict:
         inputs["viewports"] = tuple(config["viewports"])
     if "user_harness" in parameters:
         inputs["user_harness"] = config["user_harness"]
+    if not getattr(executor, "AUTHORLESS", False):
+        inputs["harness"] = config["harness"]
     response = executor.execute_scenario(
         metadata["scenario"],
         Path(config["payload"]),
         work,
         **inputs,
-        harness=config["harness"],
         condition=config["condition"],
     )
     response.setdefault("metadata", {})["work"] = str(work)

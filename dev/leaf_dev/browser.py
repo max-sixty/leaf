@@ -202,18 +202,10 @@ def launch(engine: str, scheme: str = "light"):
             yield browser
 
 
-def shell_executable() -> str:
-    """The installed Playwright registry's pinned headless shell."""
-    return playwright_executable("chromium-headless-shell")
-
-
 @cache
-def playwright_executable(name: str) -> str:
-    """Ask the installed Playwright registry for its pinned build of browser `name`.
+def shell_executable() -> str:
+    """Ask the installed Playwright registry for its pinned headless shell.
 
-    `leaf-dev setup` installs only Python Playwright's builds, and Node's Playwright
-    pins its own, which can be a different build. A Node tool that must see what
-    Python sees launches this path (`evals/ui-review-detection/provider.mjs`).
     A subprocess works even while the caller already holds sync_playwright open.
     """
     from playwright._impl._driver import compute_driver_executable
@@ -225,10 +217,9 @@ def playwright_executable(name: str) -> str:
             "-e",
             (
                 "console.log(require(process.argv[1]).registry.registry"
-                ".findExecutable(process.argv[2]).executablePathOrDie('python'))"
+                ".findExecutable('chromium-headless-shell').executablePathOrDie('python'))"
             ),
             str(Path(cli).parent / "lib/coreBundle.js"),
-            name,
         ],
         check=True,
         stdout=subprocess.PIPE,
@@ -691,12 +682,24 @@ def mouse_press(control: Locator) -> None:
 
 def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the leaf, by `.` or where focus landed on a place its
-    row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf, which
-    then opens no view."""
+    row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf.
+    When On Me items wait on the user, that press opens On Me in the same step
+    (panel/floating-panel.js, `pressLeaf`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
         press(page.locator(LEAF))
         expect(host).to_have_attribute("data-lf-rest", "row")
+
+
+def unfold_row(page: Page | FrameLocator, press=mouse_press):
+    """Stand the floating panel at its resting row with no view open above it,
+    unfolding a folded panel and closing any open view (such as On Me opened by
+    unfolding, or a thread left open by an earlier send)."""
+    host = page.locator(PANEL)
+    unfold(page, press)
+    if host.get_attribute("data-lf-open") is not None:
+        press(page.locator(".lf-fp-close"))
+        expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):

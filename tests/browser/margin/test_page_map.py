@@ -207,7 +207,7 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
           let state = {state: 'engaged', expanded: true, popup: 'dialog',
             pressed: true, disabled: false, behavior: 'disclosure'};
           const read = () => ({entries: [{
-            key: 'inspect', icon: 'question', label: 'Inspect source',
+            key: 'inspect', icon: 'inbox', label: 'Inspect source',
             context: 'Patch ready', behavior: state.behavior, tone: 'negative',
             rank: 'reading', state: state.state, disabled: state.disabled,
             pressed: state.pressed,
@@ -848,6 +848,9 @@ def test_the_chrome_names_an_obligation_by_its_question(browser, serve):
     )
     expect(group).to_have_count(1)
     expect(group.locator(".lf-page-map-action")).to_have_text(["Waiting on me"])
+    expect(group.locator(".lf-page-map-action .lf-margin-kind")).to_have_attribute(
+        "data-lf-icon", "inbox"
+    )
 
 
 def test_g_hints_reach_a_late_visible_action_only_location(browser, serve):

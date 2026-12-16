@@ -115,7 +115,7 @@ from leaf.source.render_checks import open_render_context, open_render_page
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
-from leaf_dev.browser import PANEL, WINDOWS
+from leaf_dev.browser import WINDOWS, unfold_row
 from leaf_dev.page_fixtures import copy_page_logs, record_run_context
 from leaf_dev.review_scenario import (
     COMMENTS,
@@ -484,10 +484,9 @@ def write_comment(session: Session, text: str, passage: str | None = None) -> Lo
     page = session.page
     if passage is None:
         # The field writes a page comment while no view stands open over it. A send
-        # opens its thread there, the field becoming its reply box, so a later page
-        # comment closes that view first.
-        if page.locator(f"{PANEL}[data-lf-open]").count():
-            page.locator(".lf-fp-close").click()
+        # opens its thread there, the field becoming its reply box, and a custom-layout
+        # or workspace page arrives folded, so stand the panel at its resting row first.
+        unfold_row(page)
         box = page.locator(".lf-fp-field leaf-text")
         box.click()
     else:

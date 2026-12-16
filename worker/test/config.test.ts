@@ -45,7 +45,7 @@ const codexConfig = parse(
 const workerSource = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
 const packageManifest = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-) as { dependencies: Record<string, string> };
+) as { devDependencies: Record<string, string> };
 
 describe("deployment configuration", () => {
   it("lets each session object start its container from the image its code names", () => {
@@ -104,7 +104,7 @@ describe("deployment configuration", () => {
   });
 
   it("ships the pinned Codex harness, ready Leaf CLI, and complete Leaf plugin", () => {
-    expect(packageManifest.dependencies["@openai/codex"]).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(packageManifest.devDependencies["@openai/codex"]).toMatch(/^\d+\.\d+\.\d+$/);
     expect(dockerfile).toContain(
       "codex plugin marketplace add /leaf-marketplace --json",
     );

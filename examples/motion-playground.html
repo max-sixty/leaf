@@ -10,6 +10,8 @@
       #motion-page {
         max-inline-size: 80rem;
         margin-inline: auto;
+        padding: var(--lf-page-pad-start) clamp(1rem, 4vw, 3rem);
+        --lf-block-frame: trim;
       }
       #motion-question {
         max-inline-size: none;
@@ -75,7 +77,7 @@
         block-size: 100vh;
       }
       #motion-method {
-        margin-block: var(--lf-sp-5);
+        margin-block: var(--lf-sp-5) 0;
         max-inline-size: 72ch;
       }
       @media (width <= 47.5rem) {

@@ -10,8 +10,8 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
-        # Generated output, source patches and captured evidence keep their bytes.
-        exclude: &verbatim ^((browser/vendor|packages/.*/vendor)/|examples/pr-walkthrough\.patch$|evals/ui-review-detection/fixtures/)|\.patch$
+        # Generated output and source patches keep their bytes.
+        exclude: &verbatim ^((browser/vendor|packages/.*/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
       - id: end-of-file-fixer
         exclude: *verbatim
       - id: check-yaml
@@ -22,7 +22,7 @@ repos:
       - id: mixed-line-ending
         exclude: *verbatim
       - id: check-added-large-files
-        exclude: ^((browser/vendor|packages/.*/vendor)/|examples/pr-walkthrough\.patch$|evals/ui-review-detection/fixtures/)
+        exclude: ^((browser/vendor|packages/.*/vendor)/|examples/pr-walkthrough\.patch$)
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.3
     hooks:

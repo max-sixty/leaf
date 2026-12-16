@@ -25,9 +25,8 @@
     "check:tools": "tsc --project build/tsconfig.json",
     "check": "pnpm run check:hooks && pnpm run check:tools && pnpm run check:framework && pnpm run test:runtime && pnpm run check:worker",
     "test:worker": "vitest run --root worker",
-    "test:evals": "node --test dev/tests/node/*.cjs",
+    "test:dev-node": "node --test dev/tests/node/*.cjs",
     "eval:legibility": "uv run leaf-dev probe release-notes --journey evals/control-legibility/views.py && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
-    "eval:ui-review": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/ui-review-detection/promptfooconfig.mjs --filter-providers 'sol/(no-tools|browser)$'",
     "eval:root-guidance": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/root-guidance/promptfooconfig.mjs",
     "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo view -y",
     "site:dev": "uv run leaf-dev site build && wrangler dev --config worker/wrangler.toml",
@@ -47,7 +46,6 @@
     "@codemirror/merge": "6.13.0",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
-    "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@effect/platform-node": "4.2.1",
     "@effect/tsgo": "0.76.0",
@@ -59,6 +57,7 @@
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
     "@observablehq/plot": "0.6.19",
+    "@openai/codex": "0.174.0",
     "@openai/codex-sdk": "0.169.1",
     "@pierre/diffs": "1.7.2",
     "@pierre/trees": "1.1.1",
@@ -100,12 +99,7 @@
     "typescript": "7.0.2",
     "vite": "8.4.1",
     "vitest": "5.1.2",
-    "wrangler": "4.171.1",
-    "yaml": "2.9.1",
-    "zod": "4.6.7"
-  },
-  "dependencies": {
-    "@openai/codex": "0.174.0"
+    "wrangler": "4.171.1"
   },
   "packageManager": "pnpm@12.29.0"
 }

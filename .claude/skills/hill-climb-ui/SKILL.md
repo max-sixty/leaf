@@ -21,9 +21,13 @@ Size each wave to the token budget, machine load, and goal:
 - **Lean** (when token-sensitive or checking one narrow hypothesis): 1–2 tasks, `-j 1–2`,
   one fix PR at a time, cross-checking only close verdicts.
 - **Wide** (when tokens are plentiful for broad discovery): 6–8 diverse active tasks
-  (`-j 4–6` authors; `-j 2–4` single-turn live judges as browser load allows, keeping
-  multi-turn grading serial per `evals/README.md`, "Isolation and models"), fanning out
-  2–4 disjoint fix PRs in isolated worktrees.
+  (`-j 4–6` authors; follow `evals/README.md`, "Isolation and models", for live-judge
+  concurrency to bound browser load), fanning out 2–4 disjoint fix PRs in isolated
+  worktrees.
+
+With no run limit, finish one cycle and put the live triage report in front of the user
+so their taste steers the next cycle before spending more tokens. On longer runs, check
+in once a real product fix lands or a pattern points to a larger design call.
 
 Reuse saved HTML controls within a campaign so later waves re-author Leaf alone, matching
 Leaf and HTML author models in each pair. Keep each harness or `--model` override in its

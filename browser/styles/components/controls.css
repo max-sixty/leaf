@@ -2145,17 +2145,75 @@ input[data-lf-voice="leaf"]::placeholder {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Trial (pointer-control field end): an external action at the floating panel field's end
+   that has no adjacent control in the row (`data-lf-control`) wears a compact framed
+   button face within one line height so swapping with placeholder text never shifts row
+   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions. */
+.lf-inline-action[data-lf-control] {
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
+  border-radius: var(--lf-r-s);
+  background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
+  color: var(--lf-ink);
+  font: var(--lf-font-status);
+  text-decoration: none;
+  cursor: pointer;
+}
+.lf-inline-action[data-lf-control][data-lf-tone="user"] {
+  color: var(--lf-ok-ink);
+  background-color: var(--lf-ok-tint);
+  border-color: color-mix(in srgb, var(--lf-ok) 35%, transparent);
+}
+.lf-inline-action[data-lf-control][data-lf-tone="thread"] {
+  color: var(--lf-accent);
+  background-color: color-mix(in srgb, var(--lf-accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
+}
+/* Inside a framed field-end control, the key badge drops its own box so it never crowds
+   the control's top and bottom edges while keeping its monospace key ink (`--lf-ink-2`). */
+.lf-inline-action[data-lf-control] .lf-key-badge {
+  min-width: 0;
+  height: auto;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+}
+/* Clickable walk pip wrapper (`data-lf-pip`): transparent hit target around its `.lf-stop`
+   bar so all stop mark styles stay in one place without duplicating role faces. */
+.lf-inline-action[data-lf-pip] {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
 /* It declines the wash every generated press takes under the pointer (surfaces.css),
    which a finger's tap leaves behind too, and so does one among a box's empty words,
    which the user chose to read as those words do. */
 :where(button).lf-inline-action:hover,
-.lf-inline-action[data-lf-hint]:hover {
+.lf-inline-action[data-lf-hint]:hover,
+.lf-inline-action[data-lf-control]:hover,
+.lf-inline-action[data-lf-pip]:hover {
   box-shadow: none;
 }
 @media (hover: hover) {
-  :where(button).lf-inline-action:hover {
+  :where(button).lf-inline-action:not([data-lf-control], [data-lf-pip]):hover {
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  .lf-inline-action[data-lf-control]:hover {
+    background-color: color-mix(in srgb, var(--lf-ink) 9%, transparent);
+    border-color: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+  }
+  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover {
+    background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
+    border-color: var(--lf-ok);
+  }
+  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
+    background-color: color-mix(in srgb, var(--lf-accent) 16%, transparent);
+    border-color: var(--lf-accent);
   }
 }
 /* The row face: one row of a list or menu, such as the floating panel's Threads, menu

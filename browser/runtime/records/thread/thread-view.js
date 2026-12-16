@@ -531,6 +531,7 @@ export const ThreadCardView = Html.component({
                   EditLast: ({ id }) => ThreadCardMessage.EditLast({ id }),
                   Sent: () => undefined,
                   PressedRest: () => undefined,
+                  PressedStop: () => undefined,
                 },
               }),
             )

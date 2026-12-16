@@ -8,6 +8,7 @@ belongs in widget_quality; readings of Leaf's own chrome or theme belong in the 
 which holds Leaf's half."""
 
 import json
+import re
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -300,12 +301,13 @@ def thread_findings(context: _PageContext, known: list[Finding]) -> list[Finding
 
 
 def _keyed(records: list) -> dict[tuple[str, str], Finding]:
-    """Width-dependent readings, such as overlay track collisions and clipped
-    controls, each keyed by its element's place and kind. Covered words name the
-    places of both elements as theirs."""
+    """Width-dependent readings, such as misplaced boxes and clipped controls,
+    each keyed by its element's place and kind, dropping the internal `place`
+    sweep key from the resulting finding. Covered words name the places of both
+    elements as theirs."""
     return {
         (json.dumps(record["place"], sort_keys=True), record["code"]): Finding.read(
-            record
+            {k: v for k, v in record.items() if k != "place"}
         )
         for record in records
     }
@@ -412,37 +414,56 @@ def _swept(readings, faults) -> list[Finding]:
     return [run.finding.but(widths=(min(run.widths), max(run.widths))) for run in runs]
 
 
+# Maximum distinct change groups named in one arrangement screen's description.
+MAX_ARRANGEMENT_CHANGES = 3
+
+
+def _box_kind(at: str) -> str:
+    """An element's shape without authored ids, so repeated boxes collapse."""
+    return re.sub(r" id=[^>]+", "", at)
+
+
 def arrangement_changes(readings) -> list[tuple[int, str, str]]:
     """Where the page's own arrangement changes, widest first, at the sweep's steps.
 
     For each step across which a flex or grid box of the page's own splits its children
     into rows differently, the narrowest swept width at which the wider arrangement still
-    holds, the first box that changes (a selector), and what changes below it
-    (`<div id=regions> 1+2 → 1+1+1`). That is the arrangement at its tightest, the width an
-    author most needs to see."""
+    holds, the first box that changes (a selector), and a concise summary of what changes
+    below it (`<div id=regions> 1+2 → 1+1+1`). Repeated boxes making the same transition
+    collapse with their count, and changes past `MAX_ARRANGEMENT_CHANGES` are counted
+    rather than listed."""
     changes = []
     for (high, above), (_low, below) in pairwise(readings):
         wide = {box["path"]: box for box in above["arrangement"]}
         narrow = {box["path"]: box["rows"] for box in below["arrangement"]}
         moved = [path for path, box in wide.items() if narrow.get(path) != box["rows"]]
         if moved:
-            said = "; ".join(
-                f"{wide[path]['at']} {wide[path]['rows']} → "
-                f"{narrow.get(path, 'unarranged')}"
-                for path in moved
-            )
-            changes.append((high, moved[0], said))
+            groups: dict[tuple[str, str, str], list[str]] = {}
+            for path in moved:
+                at = wide[path]["at"]
+                before = wide[path]["rows"]
+                after = narrow.get(path, "unarranged")
+                groups.setdefault((_box_kind(at), before, after), []).append(at)
+            items = list(groups.items())
+            parts = [
+                f"{ats[0]} {before} → {after}"
+                + (f" (×{len(ats)})" if len(ats) > 1 else "")
+                for (_, before, after), ats in items[:MAX_ARRANGEMENT_CHANGES]
+            ]
+            if len(items) > MAX_ARRANGEMENT_CHANGES:
+                extra = sum(len(ats) for _, ats in items[MAX_ARRANGEMENT_CHANGES:])
+                parts.append(f"and {extra} more")
+            changes.append((high, moved[0], "; ".join(parts)))
     return changes
 
 
 def swept_faults(samples) -> list[Finding]:
-    """Sideways overflow, misplaced boxes and clipped content, scrollbar collisions,
-    clipped controls and covered words across the gate's geometry samples, with the
-    widths each run spans and what it reads at the narrowest. Whether each fails the
-    check is its code's (`findings._TEXT`): a control cut off at 400px is as far out
-    of reach as one cut off at 540px, while a page that scrolls sideways, a box set past
-    the column or its frame, and scrollbar clearance leave every word in reach, so the
-    author decides them.
+    """Sideways overflow, misplaced boxes and clipped content, clipped controls and
+    covered words across the gate's geometry samples, with the widths each run spans
+    and what it reads at the narrowest. Whether each fails the check is its code's
+    (`findings._TEXT`): a control cut off at 400px is as far out of reach as one cut
+    off at 540px, while a page that scrolls sideways or a box set past the column or
+    its frame leaves every word in reach, so the author decides them.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
     the page loaded and again in the sweep (`version._render_version_attempt`). A fault any
@@ -452,7 +473,6 @@ def swept_faults(samples) -> list[Finding]:
     def faults(reading):
         return (
             _overflow(reading["overflow"], reading["misplaced"])
-            | _keyed(reading["scrollbars"])
             | _keyed(reading["contained"])
             | _keyed(reading["clipped"])
             | _keyed(reading["covered"])
@@ -490,12 +510,7 @@ def squeezed_advice(readings) -> list[Finding]:
     columns at phone widths, which a phone reader then missed."""
     return _swept(
         readings,
-        lambda reading: {
-            (json.dumps(table["place"], sort_keys=True), table["code"]): Finding.read(
-                table
-            )
-            for table in [*reading["squeezed"], *reading["broken"]]
-        },
+        lambda reading: _keyed([*reading["squeezed"], *reading["broken"]]),
     )
 
 
@@ -513,7 +528,6 @@ def shrunk_label_advice(readings) -> list[Finding]:
                 "shrunk-labels",
                 d["at"],
                 {
-                    "place": d["place"],
                     "threshold": threshold,
                     "labels": d["labels"],
                     "width": width,

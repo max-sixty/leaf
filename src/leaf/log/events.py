@@ -662,9 +662,9 @@ def active_summaries(events: list, threads: dict) -> dict[str, list[dict]]:
     asks the agent to check it (the kernel registry's `edit` clauses). The maintainer
     chose this. Retiring a summary on the user's change,
     which a later change might reach for so that no summary hides the user's words,
-    decides for the agent whether the summary still holds, as root `AGENTS.md`'s
-    "Leaf's role" says code doesn't. A summary folds no progress: the thread shows
-    only the steps nothing has superseded, as working messages
+    decides for the agent whether the summary still holds, as `skills/leaf/SOUL.md`,
+    "Let the agent decide", says code doesn't. A summary folds no progress: the thread
+    shows only the steps nothing has superseded, as working messages
     (`progress_completions`).
     """
     written = {}

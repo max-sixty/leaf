@@ -14,8 +14,8 @@ import { nextRender } from "../lib/frame-pass.js";
 import { move } from "../dom/dom-move.js";
 import { keeps, keepsOnEach } from "../lib/keeps.js";
 import {
+  drawnMarkBox,
   inkedBox,
-  markedBox,
   markedParts,
   readMarkRoom,
   shownParts,
@@ -92,9 +92,10 @@ export function labelAim(labelStand: PaintStand, node: HTMLElement) {
     placed: { rect, shown, levels },
     surface,
   } = aimed;
-  // The label stands clear above the marks at the box's top (dom/geometry.js, `markedBox`),
-  // and at the start of what the box draws (`inkedBox`), over a list marker beside it.
-  const room = Math.max(0, rect.top - (markedBox(surface) ?? rect).top);
+  // The label stands on the ring the aim draws at the box's top (dom/geometry.js,
+  // `drawnMarkBox`), and at the start of what the box draws (`inkedBox`), over a list
+  // marker beside it.
+  const room = Math.max(0, rect.top - (drawnMarkBox(surface) ?? rect).top);
   const reach = Math.max(0, rect.left - (inkedBox(surface) ?? rect).left);
   // The label stacks with what it names: over the chrome's surfaces where the aimed
   // item stands in one, as a widget in a reply does.

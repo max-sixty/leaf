@@ -29,23 +29,6 @@ something the user relies on, such as an admitted event or a stored decision. Ev
 check, option and special case costs every later maintainer, so remove one that
 gives nothing beyond what the agent's next attempt would give.
 
-A reasonable choice is the agent's to make. Leaf helps it choose well and reflects
-back what a choice does, and refuses only input that would break a guarantee
-whatever the agent meant. In particular, do not block or warn against standard web
-platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
-scripts) on an authored page just because an author might misuse them where a Leaf
-primitive belongs: they have legitimate uses for client-side UI state and layout, and
-policing them gets in the authoring agent's way (a widget module keeps its state as
-`skills/leaf/references/extending-leaf.md` says). Some choices harm the user only in some
-cases, as an edit that relabels an option the user already picked can. Leaf accepts
-such a choice and tells the agent what the choice did, rather than refusing every
-choice of that kind to stop the worst one. Nor does Leaf's code make such a choice in
-the agent's place, even where a fork of the agent acts for it, as in writing a thread's
-summary. The code offers evidence, such as the range of messages it suggests folding
-into the summary; the instructions state the goal; and the agent or the fork judges the
-case. Code that decided by a cutoff on a measure would misjudge the cases near the
-cutoff.
-
 ## Stage
 
 Leaf has no users, deployment, database or persisted state that constrains new code.
@@ -308,17 +291,6 @@ a second read, a story or thesis heading where a topic's name belongs, and an op
 sentence that restates the heading over it.
 
 ## Cross-runtime invariants
-
-### The agent says what it is working on
-
-Only the agent knows which of its items it is still working on
-(`src/leaf/session-lifetime.md`). Once its session ends, it is working on none of them.
-Each prompt the agent gets lists the items it has marked running, and the agent corrects
-any that are wrong. Leaf doesn't infer what the agent is working on from harness events,
-such as a turn ending or the harness reporting no background work. Those events don't
-say which item the work was for, and Leaf misses some of them. A rule that infers from
-them goes wrong on each event it misses, and each fix to it adds one more event to
-watch.
 
 ### The document starts state; the log changes it
 

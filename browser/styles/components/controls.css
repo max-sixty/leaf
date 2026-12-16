@@ -846,7 +846,6 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
   display: inline-block;
   align-content: center;
-  justify-self: start;
   padding: var(--lf-choice-pad);
   min-block-size: var(--lf-aim-floor);
   min-inline-size: var(--lf-aim-floor);

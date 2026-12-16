@@ -233,7 +233,7 @@ const MessageReadingSchema = Schema.declare((value)                          =>
   isObject(value),
 );
 const PlaceSchema = Schema.declare((value)                 => isObject(value));
-const MessageCommandsSchema = strictRef                 (
+export const MessageCommandsSchema = strictRef                 (
   (value)                           => isObject(value),
 );
 const TranscriptCommandsSchema = strictRef                    (
@@ -609,13 +609,13 @@ const PickReaction = Command.make(
       emoji: Schema.String,
       active: Schema.Boolean,
       setReaction: callbackRef                                                       (),
-      pressed: Schema.NullOr(callbackRef            ()),
+      pressed: Schema.NullOr(callbackRef                          ()),
     },
   },
   ({ thread, message, emoji, active, setReaction, pressed }) =>
     Effect.sync(() => {
       void setReaction(thread, message, emoji, active);
-      pressed?.();
+      pressed?.(thread);
       return Component.noop;
     }),
 );

@@ -208,7 +208,7 @@ import {
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
 import { settlementProps, type ThreadCommands } from "../records/thread/thread-card.js";
-import { ChromeOutlets } from "../records/thread/outlets.js";
+import { partCommands } from "../records/thread/message-part.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { mountChrome } from "../readings/effect-root.js";
@@ -398,11 +398,10 @@ export type FloatingPanelOptions = {
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What the comment box's bar in the panel's row acts by (comment-bar.js).
   commentBox: Layer.Layer<CommentBox>;
-  // What settling a thread acts by (records/thread/card.js, `settle`).
-  settlement: ThreadCommands["settlement"];
+  // What a thread's messages the panel draws act by, its settlement among them
+  // (records/thread/thread-card.js).
+  messageCommands: ThreadCommands;
 };
-
-const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
 
 export function createFloatingPanel({
   pageSearchOpen,
@@ -418,7 +417,7 @@ export function createFloatingPanel({
   threadOpening,
   resumeDraft,
   commentBox,
-  settlement,
+  messageCommands,
 }: FloatingPanelOptions) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -478,6 +477,7 @@ export function createFloatingPanel({
   const panelCallbacks: PanelCallbacks = {
     mountView: (view) => mountView(view),
     mountReplyOutlet: (outlet) => mountReplyOutlet(outlet),
+    partCommands: partCommands(messageCommands),
   };
   function heardPanel(event: FloatingPanelEvents) {
     switch (event._tag) {
@@ -781,17 +781,16 @@ export function createFloatingPanel({
   // view's handler.
   let committedOpening = "";
   let pendingLeaveReply: UserIntent | null = null;
-  // The panel's root collects the outlets its views draw for Leaf's reader
-  // (records/thread/outlets.js, `ChromeOutlets`), and gives the open thread's card the
-  // field's place for its reply box and the view's landing (records/thread/card.js,
-  // `PanelThread`), both made once the panel's host stands.
+  // The panel's root gives the open thread's card the field's place for its reply box,
+  // the view's landing and its settlement's hold (records/thread/card.js,
+  // `PanelThread`), made once the panel's host stands.
   const panelThread = Layer.succeed(PanelThread, {
     drawn: (key) => threadDrawn(key),
     settling: (key, reopen) => settling(key, reopen),
   });
   const chrome = mountChrome(
     Component.provide(
-      PanelWithOutlets,
+      FloatingPanelView,
       Layer.mergeAll(panelThread, commentBox, threadSettlement),
     ),
     mountPoint,
@@ -974,7 +973,7 @@ export function createFloatingPanel({
       settle(
         { key, id, reopen: true, surface: PANEL },
         settling(key, true),
-        settlement,
+        messageCommands.settlement,
       ),
     observeFeedback,
     getStatus: status,
@@ -1051,8 +1050,6 @@ export function createFloatingPanel({
   // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
   //   `quiet` where something in view already says it, so the heading names it to
   //   assistive tech alone, as On's tabs do.
-  // - `drawsThreads`: it draws outlets Leaf's reader draws threads or messages in
-  //   (records/thread/outlets.js, `OutletReport`).
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
   // - `at`: the row a list opens at (`focusView`).
@@ -1077,12 +1074,10 @@ export function createFloatingPanel({
     },
     thread: {
       title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
-      drawsThreads: true,
     },
     queue: {
       title: (_route, get) => tabLabel(get(store.atom).queueTab, get(agentAtom)),
       quiet: () => true,
-      drawsThreads: true,
       listed: (get) => get(queuesAtom).phase === "ready",
     },
     leaves: {
@@ -1392,8 +1387,7 @@ export function createFloatingPanel({
     const targetOpening = getOpening();
     const byPress = pressLed();
     const intent = retainUserIntent();
-    const needsPresent = Boolean(reading || (before && viewOf(before).drawsThreads));
-    let deferred = changed && needsPresent;
+    let deferred = changed && reading;
     const releaseDeferred = (play: boolean) => {
       if (!deferred) return;
       deferred = false;
@@ -1402,8 +1396,8 @@ export function createFloatingPanel({
         playPendingHeight({ includeSend: true });
     };
     if (deferred) deferHeightCount += 1;
-    // The reader draws what the view arriving holds, and lets go of what the one
-    // going held: a thread's messages, or the obligations On shows as messages.
+    // The reader draws the thread the view arriving holds, and lets go of the one the
+    // view going held.
     const drawn = whenCommitted().then(
       () => {
         if (getOpening() !== targetOpening) {
@@ -1418,7 +1412,7 @@ export function createFloatingPanel({
           });
         let presented: Promise<void> | null;
         try {
-          presented = needsPresent ? present({ release: reading }) : null;
+          presented = reading ? present({ release: true }) : null;
         } catch (error) {
           releaseDeferred(false);
           throw error;
@@ -1658,14 +1652,12 @@ export function createFloatingPanel({
     };
   };
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
-  // or On's card, whose question the reader draws from it.
+  // or On's card, whose question it draws as a part of the thread (queue-view.js,
+  // `askedMessage`).
   const rowOf = (row: HTMLElement, id: string | null) =>
     id !== null &&
     (threadByKey(rowKey(row), readAtom(threadStateAtom))?.id === id ||
-      threadByKey(
-        drawnThreadId(row.querySelector(".lf-fp-asked")),
-        readAtom(threadStateAtom),
-      )?.id === id);
+      drawnThreadId(row.querySelector(".lf-fp-asked > .lf-primary-part")) === id);
 
   // ---------- On: obligations answered where they are read ----------
   const {
@@ -1703,7 +1695,6 @@ export function createFloatingPanel({
     showingQueue: () => showing({ view: "queue" }),
     shownView,
     hasPrimaryReader,
-    presentQueue: () => present({ release: true }),
     open,
     close,
     openRow,

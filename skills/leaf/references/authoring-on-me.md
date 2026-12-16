@@ -97,10 +97,10 @@ beside or just before the control, and optional or lengthy detail after it:
 ```
 
 On a quick-answer page, open with the question and collapse optional detail below it. On a
-dashboard, review, or comparison, keep the active decision beside the top finding, in a
-sticky sidebar, or in a full-height workspace's or pane's `<footer>` (such as `lf-pane`;
-`page-layout.md`, "A workspace") rather than below long tables or scrolling panes. Place
-per-entry questions beside the entry or claim they decide.
+dashboard, review, or comparison, place a compact decision beside the top finding, in a
+sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane
+`<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions in normal
+flow, and place per-entry questions beside their entry or claim.
 
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the
@@ -123,7 +123,7 @@ action, stating the exact action and backing evidence in the group's heading and
 <lf-group id="publish-report-question">
   <h2>Publish this report to the team workspace?</h2>
   <p>The report shown above, including the revised cost estimate.</p>
-  <lf-options id="publish-report">
+  <lf-options id="publish-report" closed>
     <lf-option id="publish-report-keep" label="Keep it private"
       ><strong>Keep it private</strong></lf-option
     >

@@ -277,19 +277,21 @@ def page_list() -> list[dict]:
         row, claim = rows.get(page), claims.get(page)
         restarting, url = unrowed.get(page, (False, None))
         if row is None:
-            row = {
-                "title": latest_title(page)[1] or page.name,
-                "url": url,
-                "on_user": None,
-                "threads": None,
-            }
+            title = latest_title(page)[1] or page.name
+            on_user = None
+            threads = None
+        else:
+            title = row["title"]
+            url = row["url"]
+            on_user = len(row["on_user_items"])
+            threads = row["threads"]
         listed.append(
             {
                 "page": str(page),
-                "title": row["title"],
-                "url": row["url"],
-                "on_user": row["on_user"],
-                "threads": row["threads"],
+                "title": title,
+                "url": url,
+                "on_user": on_user,
+                "threads": threads,
                 "restarting": restarting,
                 "harness": claim["harness"] if claim else None,
                 "claim_session": claim["id"] if claim else None,

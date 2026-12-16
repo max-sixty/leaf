@@ -169,8 +169,8 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
     serving(claimed, 1)
     server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
     [(_, row)] = presence_model.live_leaves({claimed.resolve()})
-    assert (row["on_user"], row["on_user_names"]) == (
-        (0, []) if preview else (1, ["Runner image"])
+    assert [item["title"] for item in row["on_user_items"]] == (
+        [] if preview else ["Runner image"]
     )
     assert len(page_state(claimed)["browser"]["views"]["1"]["queues"]["on_user"]) == 1
 
@@ -207,8 +207,16 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
         "page_key": "k",
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
-        "on_user": on_me,
-        "on_user_names": [],
+        "on_user_items": [
+            {
+                "id": f"widget:q{i}",
+                "kind": "widget",
+                "title": None,
+                "target": None,
+                "thread": None,
+            }
+            for i in range(on_me)
+        ],
         "threads": {"open": 0, "unread": 0},
         "activity": {},
     }
@@ -226,7 +234,13 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
     hooks_model.cmd_pages({"session_id": "s1"})
     listed, released = map(json.loads, capsys.readouterr().out.splitlines())
     assert listed.get("title") == first
-    assert listed["pages"] == ([] if restarting else [{**leaf, "preview": False}])
+    expected_leaf = {
+        **{k: v for k, v in leaf.items() if k != "on_user_items"},
+        "on_user": on_me,
+        "on_user_names": [],
+        "preview": False,
+    }
+    assert listed["pages"] == ([] if restarting else [expected_leaf])
     assert released == {"pages": [], "do": [], **({"title": last} if last else {})}
 
 

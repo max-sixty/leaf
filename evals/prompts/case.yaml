@@ -105,3 +105,9 @@ variants:
     description: prompts/saturday-roster
     vars:
       prompt: file://prompts/saturday-roster.md
+  # Technical design review comparing three retry-store options on outage failure mode,
+  # staging benchmarks, operational footprint, and code cost, plus a rollout-gate choice.
+  design-rfc:
+    description: prompts/design-rfc
+    vars:
+      prompt: file://prompts/design-rfc.md

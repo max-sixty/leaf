@@ -141,7 +141,7 @@ const kinds = {
   "on-me": {
     label: "On Me",
     plural: "On Me",
-    icon: "question",
+    icon: "inbox",
     priority: 2,
   },
   sent: {

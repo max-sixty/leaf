@@ -86,8 +86,7 @@ const ICONS                                      = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
-  // What waits on the user, an inbox's tray: a tab's On Me mark. The question mark
-  // stays with an obligation and with help (`?`).
+  // What waits on the user, an inbox's tray: On Me in the panel, tabs, margin, and Page Map.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],
@@ -115,10 +114,6 @@ const ICONS                                      = {
   arrange: [path("M3 4.5h10M3 8h7M3 11.5h4")],
   all: [path("M3 4h6M3 8h6M3 12h6M12 8v4M10 10h4")],
   pickup: [path("M8 2.75v6.5M5.5 6.75 8 9.25l2.5-2.5M3 10.5v2h10v-2")],
-  question: [
-    path("M5.6 6.1a2.5 2.5 0 1 1 3.1 2.45c-.7.2-.7.8-.7 1.2"),
-    circle({ cx: "8", cy: "12.35", r: ".7", ...SOLID }),
-  ],
   reaction: [
     circle({ cx: "6.5", cy: "8.25", r: "4.25" }),
     circle({ cx: "5", cy: "7.25", r: ".55", ...SOLID }),

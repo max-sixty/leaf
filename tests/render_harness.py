@@ -2542,22 +2542,36 @@ def band_over(row):
     )
 
 
-def issue(page, service, args=None):
+def issue(page, service, args=None, *, pressing=None):
     """Issue the Command `service` of Leaf's services (`effect-widget.js`) with `args`
     on the page's body, as a widget's component issues it, and return what it succeeded
-    with: a delivery's word, or None for a Command that says nothing."""
-    return page.evaluate(
-        """async ([service, args]) => {
-          const services = await window.__lfWidgetServices();
-          const command = services[service] ?? (await window.__lfThreadsApi())[service];
-          const {leafServices} = await window.__lfCheckApi();
-          const {Effect} = await window.__lfVendorImport('effect-ui.js');
-          const result = await Effect.runPromise(command.make(args).effect.pipe(
-            leafServices(document.body)));
-          return typeof result === 'string' ? result : null;
-        }""",
+    with: a delivery's word, or None for a Command that says nothing.
+
+    With `pressing`, a control in view, the Command runs from that control's click,
+    which this presses, as a widget issues one from the press that asks for it; what
+    the Command draws then follows that input, as the health watches judge it."""
+    prepare = """async ([target, service, args]) => {
+      const services = await window.__lfWidgetServices();
+      const command = services[service] ?? (await window.__lfThreadsApi())[service];
+      const {leafServices} = await window.__lfCheckApi();
+      const {Effect} = await window.__lfVendorImport('effect-ui.js');
+      const run = () => Effect.runPromise(command.make(args).effect.pipe(
+        leafServices(document.body))).then(word =>
+          typeof word === 'string' ? word : null);
+      if (!target) return run();
+      window.__lfIssued = new Promise((resolve, reject) =>
+        target.addEventListener('click', () => run().then(resolve, reject),
+          {once: true}));
+      return null;
+    }"""
+    if pressing is None:
+        return page.evaluate(prepare, [None, service, args or {}])
+    pressing.evaluate(
+        f"(target, [service, args]) => ({prepare})([target, service, args])",
         [service, args or {}],
     )
+    press_visible(page, pressing)
+    return page.evaluate("() => window.__lfIssued")
 
 
 # How many open threads the page's reading holds, the number the Threads tab says

@@ -1,4 +1,4 @@
-You review pull requests in the user's `syncd` repository, a daemon that uploads a
+You review pull requests in the user's `foldersync` repository, a daemon that uploads a
 folder to their storage server in 4 MB chunks. A Codex review of #2113 found that when
 the network drops mid-upload, the daemon starts the whole file again, and proposed three
 fixes. Its notes:

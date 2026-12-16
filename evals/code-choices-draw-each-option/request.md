@@ -19,6 +19,7 @@ grow faster with page size than main does (exponent 1.22 against main's 0.96; 47
 > exclude, (iii) a drawing with no id or name that a widget draws after load.
 >
 > Options for attempt 2:
+>
 > - A: also follow the page's draw batches. One line; re-reads once per batch of drawing
 >   that touches the page (3–4 re-reads at 8 and 16 comparisons) and covers all three
 >   cases. Risk: any input that changes page DOM without a layout event, such as typing in

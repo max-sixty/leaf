@@ -230,7 +230,7 @@ export interface FieldControllerOptions {
   openPageField: () => void;
   writeOnPage: () => void;
   whenCommitted: () => Promise<void>;
-  focusPageField: (source?: unknown) => void;
+  focusPageField: () => void;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
 }
 
@@ -752,7 +752,7 @@ export function createFieldController({
       () => {
         const top = getTop();
         if (top && top.thread !== started) return;
-        focusPageField(document.documentElement);
+        focusPageField();
       },
     );
     if (!handle) return;

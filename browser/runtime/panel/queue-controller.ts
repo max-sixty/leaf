@@ -3,12 +3,14 @@
    choice, plan/summary/item prop builders for `queue-view.ts`, `m`-walk stand-in
    tracking, card open/fold height fitting, and emitted queue events. */
 import { Atom, Schema } from "/vendor/effect-ui.js";
+import type { PanelEntering } from "./panel-state.js";
+import { PanelAct } from "./panel-view.js";
 import type { ServedPlanStep } from "../../types/contract.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
-import { focusDestination, focused, pressLed } from "../dom/focus.js";
+import { focused, pressLed } from "../dom/focus.js";
 import { seenRect, whenChanges } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
@@ -271,7 +273,14 @@ export interface QueueControllerOptions {
   onMe: QueueWalk["onMe"];
   commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   getQueueTab: (get?: AtomRead) => QueueTab;
-  selectQueueTab: (tab: QueueTab) => boolean;
+  // Turns On to the list `tab`, entered as `entry` says where the act enters it
+  // (panel-state.js, `PanelEntry`).
+  selectQueueTab: (tab: QueueTab, entry?: PanelEntering) => boolean;
+  // Tells the panel's view what happened, which lands the user in it (panel-view.js,
+  // `PanelAct`).
+  tell: (act: PanelAct) => void;
+  // How the act under way enters a list (floating-panel.js, `entering`).
+  entering: () => PanelEntering;
   getOpenItem: (get?: AtomRead) => string | null;
   toggleOpenItem: (key: string) => void;
   setOpenItem: (key: string | null) => void;
@@ -285,12 +294,10 @@ export interface QueueControllerOptions {
   open: (route: PanelRoute, options?: { focus?: boolean }) => unknown;
   close: () => void;
   openRow: (key: string) => unknown;
-  focusQueueView: (route: PanelRoute | undefined, byPress: boolean) => void;
   refit: () => void;
   extendViewMotion: () => void;
   syncRoom: () => void;
   playPendingHeight: () => void;
-  whenCommitted: () => Promise<void>;
 }
 
 export function createQueueController({
@@ -301,6 +308,8 @@ export function createQueueController({
   commentOnTarget,
   getQueueTab,
   selectQueueTab,
+  entering,
+  tell,
   getOpenItem,
   toggleOpenItem,
   setOpenItem,
@@ -314,12 +323,10 @@ export function createQueueController({
   open,
   close,
   openRow,
-  focusQueueView,
   refit,
   extendViewMotion,
   syncRoom,
   playPendingHeight,
-  whenCommitted,
 }: QueueControllerOptions) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
   // `m` walk steps through in the same order (queue-walk.js, `groupsOf`), with what
@@ -371,8 +378,8 @@ export function createQueueController({
   }
 
   // Turning to another list seats its items afresh, in a view that fits it.
-  const chooseQueueTab = (tab: QueueTab): boolean => {
-    if (!selectQueueTab(tab)) return false;
+  const chooseQueueTab = (tab: QueueTab, entry?: PanelEntering): boolean => {
+    if (!selectQueueTab(tab, entry)) return false;
     if (tab === "you" && showingQueue()) seatOnMe(null);
     else onMeSeat.set(null);
     refit();
@@ -382,22 +389,11 @@ export function createQueueController({
 
   // A list's door, as `g M` presses On Me's and `g A` On <agent>'s: the view on that
   // list, turned to it where the view shows the other, else opened or closed. Turning
-  // lands the user on the list as opening it does (`focusView`), since the row they
+  // enters the list as opening it does (panel-view.js, `entered`), since the row they
   // stood on went with the other list.
   function openOnList(tab: QueueTab) {
-    const turned = chooseQueueTab(tab);
-    if (!turned || !showingQueue()) {
-      open({ view: "queue" });
-      return;
-    }
-    const route = getTop();
-    const targetOpening = getOpening();
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (getOpening() === targetOpening && getTop() === route && intent())
-        focusQueueView(route, byPress);
-    });
+    const turned = chooseQueueTab(tab, entering());
+    if (!turned || !showingQueue()) open({ view: "queue" });
   }
 
   // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
@@ -481,7 +477,6 @@ export function createQueueController({
     toggleOpenItem(key);
     fitting = true;
     fitIntent = retainUserIntent();
-    return fitIntent;
   }
 
   // The open item still drawn by the current list, or null when it has left the list.
@@ -502,16 +497,8 @@ export function createQueueController({
 
   // Escape folds the open card back to its line, where it leaves the user.
   function foldItem(key: string) {
-    const intent = toggleItem(key);
-    const targetOpening = getOpening();
-    void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !intent()) return;
-      const line = shownView()?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
-      );
-      // The press keeps its intent across the focus it moves, for the fits after it.
-      if (line) intent.handoff(() => focusDestination(line, "return"));
-    });
+    toggleItem(key);
+    tell(PanelAct.ItemFolded({ key }));
   }
 
   // A card opening or folding changes the view's height only by what the list makes
@@ -1159,7 +1146,7 @@ export function createQueueController({
   // (records/thread/messages.js): On <agent> opens at the to-do's row with its card
   // open, which says what the agent is doing about it and where it stands among the
   // rest. The keys land on the row's line, as `g M` lands on a list's first row; a
-  // pointer leaves focus on the view (`focusView`), and the card stands in view either
+  // pointer leaves focus on the view (panel-view.js, `TodoShown`), and the card stands in view either
   // way (`fitOpened`). Only the List layout draws rows, so the press turns a Summary to
   // it, as its chooser would, and the chooser turns it back.
   function showTodo(todo: string) {
@@ -1172,22 +1159,11 @@ export function createQueueController({
       if (!showingQueue()) open({ view: "queue" }, { focus: false });
       setOpenItem(todo);
     });
-    const targetOpening = getOpening();
     fitting = true;
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    fitIntent = intent;
-    void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !intent()) return;
-      const view = shownView();
-      const line = view?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
-      );
-      // The press keeps its intent across the focus it moves into the panel, so the
-      // card's fit still brings it into view (`fitOpened`).
-      if (view)
-        intent.handoff(() => focusDestination(byPress || !line ? view : line, "move"));
-    });
+    // The view lands the user in the panel (panel-view.js, `TodoShown`), where the
+    // card's fit still brings it into view (`fitOpened`).
+    fitIntent = retainUserIntent({ source: stage });
+    tell(PanelAct.TodoShown({ key: todo, press: pressLed() }));
   }
 
   // On Me, put away under a view opened over it, seats again what still waits on the

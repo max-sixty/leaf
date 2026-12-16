@@ -63,12 +63,51 @@ export interface PanelUiState {
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
   readonly copyRefused: boolean;
-  readonly threadsSettle: { readonly gen: number; readonly keys: readonly string[] };
+  // The threads Threads' notice settled into the list (`keys`), counted by `gen`, and
+  // whether the press carried the user into the list (`carried`, under a coarse pointer
+  // or not), which lands them on the first row it named (panel-view.js, `Joined`).
+  readonly threadsSettle: {
+    readonly gen: number;
+    readonly keys: readonly string[];
+    readonly carried: boolean;
+    readonly coarse: boolean;
+  };
+  // How the user entered the list standing now, published with the act that shows it
+  // (`PanelEntry`), else null: the view lands them in it as it draws it.
+  readonly entry: PanelEntry | null;
 }
 
+/** How the user entered a list the panel shows, which the view lands them in as it draws
+ *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
+ *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
+ *  that the user stood in as they left it. A way back (`back`) returns them to the row
+ *  they stood on in the list (`row`), else the one leading to the view they left
+ *  (`left`, by its route's key), else to the list, or to the leaf where they left a
+ *  reply for nothing else (`leaf`). */
+export type PanelEntry = Readonly<{
+  at: string;
+  press: boolean;
+  coarse: boolean;
+  stood: string | null;
+  back: Readonly<{
+    row: string | null;
+    left: string | null;
+    rowTop: number | null;
+    scroll: number | null;
+  }> | null;
+}>;
+/** What the act entering a list knows of it (`PanelEntry`), which the store stamps with
+ *  the list it shows. */
+export type PanelEntering = Omit<PanelEntry, "at">;
+
 export type PanelAction =
-  | { readonly _tag: "Open"; readonly route: PanelRoute; readonly replace?: boolean }
-  | { readonly _tag: "Back" }
+  | {
+      readonly _tag: "Open";
+      readonly route: PanelRoute;
+      readonly replace?: boolean;
+      readonly entry?: PanelEntering;
+    }
+  | { readonly _tag: "Back"; readonly entry?: PanelEntering }
   | { readonly _tag: "Close" }
   | { readonly _tag: "ClearRow" }
   | { readonly _tag: "SetRest"; readonly rest: string }
@@ -76,7 +115,11 @@ export type PanelAction =
   | { readonly _tag: "SetQuery"; readonly query: string }
   | { readonly _tag: "OpenThreadsSearch" }
   | { readonly _tag: "CloseThreadsSearch" }
-  | { readonly _tag: "SelectQueueTab"; readonly tab: QueueTab }
+  | {
+      readonly _tag: "SelectQueueTab";
+      readonly tab: QueueTab;
+      readonly entry?: PanelEntering;
+    }
   | { readonly _tag: "ToggleExpand" }
   | { readonly _tag: "ClearFieldExpanded" }
   | { readonly _tag: "ToggleFoldGroup"; readonly key: string }
@@ -84,6 +127,8 @@ export type PanelAction =
       readonly _tag: "SettleThreads";
       readonly keys: readonly string[];
       readonly unfoldResolved?: boolean;
+      readonly carried?: boolean;
+      readonly coarse?: boolean;
     }
   | { readonly _tag: "OfferUnread"; readonly opening: string }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
@@ -111,7 +156,13 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   left: null,
   openItem: null,
   copyRefused: false,
-  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
+  threadsSettle: Object.freeze({
+    gen: 0,
+    keys: EMPTY_KEYS,
+    carried: false,
+    coarse: false,
+  }),
+  entry: null,
 });
 
 // A list search's highlighted row holds only until the query next changes, even back to
@@ -124,7 +175,7 @@ function withTrail(
   nextTrail: readonly PanelRoute[],
   overrides: Partial<
     Pick<PanelUiState, "searching" | "threadExpanded" | "fieldExpanded" | "unfolded">
-  > = {},
+  > & { entry?: PanelEntering } = {},
 ): PanelUiState {
   const trail =
     nextTrail.length === 0
@@ -155,8 +206,14 @@ function withTrail(
   const openItem = keyChanged ? null : state.openItem;
   const threadsSettle =
     keyChanged && state.threadsSettle.keys.length
-      ? { gen: state.threadsSettle.gen, keys: EMPTY_KEYS }
+      ? { ...state.threadsSettle, keys: EMPTY_KEYS }
       : state.threadsSettle;
+  // A change of view is entered as the act says, or not at all.
+  const entry = keyChanged
+    ? overrides.entry
+      ? { ...overrides.entry, at: `${openingId}:${state.queueTab}` }
+      : null
+    : state.entry;
 
   if (
     trail === state.trail &&
@@ -166,7 +223,8 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     openItem === state.openItem &&
-    threadsSettle === state.threadsSettle
+    threadsSettle === state.threadsSettle &&
+    entry === state.entry
   ) {
     return state;
   }
@@ -180,6 +238,7 @@ function withTrail(
     unfolded,
     openItem,
     threadsSettle,
+    entry,
   };
 }
 
@@ -197,13 +256,14 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
             ? [before, route]
             : pathToRoute(route);
       if (replace && nextTrail.length === 1) nextTrail = pathToRoute(route);
-      return withTrail(state, nextTrail);
+      return withTrail(state, nextTrail, action.entry ? { entry: action.entry } : {});
     }
     case "Back":
       if (state.trail.length === 0) return state;
       return withTrail(
         state,
         state.trail.length === 1 ? EMPTY_TRAIL : state.trail.slice(0, -1),
+        action.entry ? { entry: action.entry } : {},
       );
     case "Close":
       return withTrail(state, EMPTY_TRAIL, {
@@ -244,7 +304,14 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
     case "SelectQueueTab":
       return action.tab === state.queueTab
         ? state
-        : { ...state, queueTab: action.tab, openItem: null };
+        : {
+            ...state,
+            queueTab: action.tab,
+            openItem: null,
+            entry: action.entry
+              ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
+              : null,
+          };
     case "ToggleExpand": {
       const top = state.trail.at(-1);
       return top?.view === "thread"
@@ -268,7 +335,12 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       return {
         ...state,
         unfolded,
-        threadsSettle: { gen: state.threadsSettle.gen + 1, keys: action.keys },
+        threadsSettle: {
+          gen: state.threadsSettle.gen + 1,
+          keys: action.keys,
+          carried: Boolean(action.carried),
+          coarse: Boolean(action.coarse),
+        },
       };
     }
     case "OfferUnread":

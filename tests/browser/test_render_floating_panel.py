@@ -2577,9 +2577,11 @@ PRESS_AND_HEAD = """(toggle) => new Promise((done) =>
 )"""
 
 
-def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve):
+@pytest.mark.parametrize("press", ["pointer", "key"])
+def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve, press):
     """Opening a summary holds its toggle and the thread's head under the press,
-    while earlier messages open inside the view."""
+    while earlier messages open inside the view, a key's Enter on the toggle as a
+    pointer's press."""
     from browser.threads import summarize_thread
 
     url = serve(LONG_PAGE)
@@ -2616,7 +2618,11 @@ def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve)
     settled(page)
     toggle = ".lf-fp-view .lf-summary-checkpoint .lf-summary-expand"
     stood = page.evaluate(PRESS_AND_HEAD, toggle)
-    page.locator(toggle).click()
+    if press == "key":
+        page.locator(toggle).focus()
+        page.keyboard.press("Enter")
+    else:
+        page.locator(toggle).click()
     expect(page.locator(toggle)).to_have_attribute("aria-expanded", "true")
     settled(page)
     assert page.evaluate(PRESS_AND_HEAD, toggle) == pytest.approx(stood, abs=0.5)

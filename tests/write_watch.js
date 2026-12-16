@@ -436,9 +436,11 @@
   // (dom/keyboard/keyboard.ts, `Keys`, which sets `KeyboardMirror` once for each reading
   // `Keyboard` passes through), so it can draw two readings in one task: the keys that
   // run from the body, Escape on the panel and `o` on its leaf, come and go. A user sees
-  // nothing, since both writes land in one task. Only those keys are credited. Effect
-  // UI item 10, where the panel draws under the document's root and reads `Keyboard`
-  // itself, removes this.
+  // nothing, since both writes land in one task. Only those keys are credited. Drawing
+  // the panel under the document's root doesn't remove this by itself: the document's
+  // root draws each place focus passes through in a task too. What removes it is each
+  // landing happening in the draw that shows its target, so focus passes through no
+  // place a later draw undoes (Effect UI item 10, panel/floating-panel.ts).
   const bodyKeys = [
     ["leaf-floating-panel", "Escape"],
     ["button.lf-fp-leaf", "o"],

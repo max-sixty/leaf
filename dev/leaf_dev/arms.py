@@ -41,6 +41,7 @@ from typing import NamedTuple
 import click
 
 from leaf.base.harness import IDENTITY_VARIABLES
+from leaf.base.harnesses.antigravity import AntigravityHarness
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.pages.render_gate import browser as browser_model
@@ -80,20 +81,23 @@ PAYLOAD = (
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
-HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name)
+HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name, AntigravityHarness.name)
 
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
 MODELS = {
     ClaudeCodeHarness.name: "claude-opus-5-5",
     CodexHarness.name: "gpt-6.2-sol",
+    AntigravityHarness.name: "gemini-4-neon-medium",
     "user": "gpt-6.2-sol",
+    "user-antigravity": "gemini-4-neon-medium",
     # It answers only setup and the developer's turns, so a fast one does.
     "journey-session": "claude-sonnet-5-5",
 }
 JUDGE_MODELS = {
     ClaudeCodeHarness.name: "claude-opus-5-5",
     CodexHarness.name: "gpt-6.3-astra",
+    AntigravityHarness.name: "gemini-4-neon-high",
 }
 # Models an experiment compares beside the pinned authors and judges.
 COMPARED_MODELS = ("claude-fable-5-2",)

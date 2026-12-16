@@ -1,4 +1,4 @@
-"""Run the eval catalog through Promptfoo on Claude Code and Codex.
+"""Run the eval catalog through Promptfoo on Claude Code, Codex and Antigravity.
 
 This command does only what Promptfoo cannot: it builds each Leaf arm (`head` from the
 working tree, and with `--base` a `base` at the merge base or a ref, as
@@ -42,7 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from copy import deepcopy
 from functools import cache, partial
 from importlib import import_module
@@ -52,8 +52,11 @@ import click
 import yaml
 from click.core import ParameterSource
 
+from leaf.base.harnesses.antigravity import AntigravityHarness
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
+from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev import ROOT, state_home
+from leaf_dev.antigravity_judge import antigravity_judge
 from leaf_dev.arms import (
     HARNESSES,
     JUDGE_MODELS,
@@ -166,6 +169,7 @@ def workflow_provider(
     screenshots: Path,
     viewports: tuple[str, ...],
     model: str | None = None,
+    user_harness: str = CodexHarness.name,
 ) -> dict:
     """The Python provider that hands one complete task to its declared executor."""
     return {
@@ -177,6 +181,7 @@ def workflow_provider(
             "claude_config_dir": str(claude_code_config()),
             "harness": harness,
             "model": model or MODELS[harness],
+            "user_harness": user_harness,
             "condition": condition,
             "payload": str(payload),
             "samples": str(samples),
@@ -190,7 +195,51 @@ def workflow_provider(
     }
 
 
-def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
+def _default_judge_harness(
+    harnesses: Iterable[str], explicit: str | None
+) -> str | None:
+    """Resolve the run-wide judge harness once (`antigravity` on Antigravity-only runs)."""
+    if explicit is not None:
+        return explicit
+    return (
+        AntigravityHarness.name if set(harnesses) == {AntigravityHarness.name} else None
+    )
+
+
+def _agent_judge(
+    screenshots: Path,
+    login: Path,
+    *,
+    judge_harness: str | None = None,
+    judge_model: str | None = None,
+) -> dict:
+    if judge_harness == AntigravityHarness.name:
+        return antigravity_judge(screenshots, model=judge_model, output_schema=VERDICT)
+    if judge_harness == ClaudeCodeHarness.name:
+        return {
+            "id": "anthropic:claude-agent-sdk",
+            "config": {
+                "model": judge_model or JUDGE_MODELS[ClaudeCodeHarness.name],
+                "apiKeyRequired": False,
+                "persist_session": False,
+                "working_dir": str(screenshots),
+                "output_format": {"type": "json_schema", "schema": VERDICT},
+            },
+        }
+    provider = screenshot_judge(screenshots, login)
+    if judge_model:
+        provider["config"]["model"] = judge_model
+    return provider
+
+
+def grading(
+    test: dict,
+    condition: str,
+    judge: Callable[[], dict],
+    *,
+    judge_harness: str | None = None,
+    judge_model: str | None = None,
+) -> dict:
     """A case's assertions and grading options under one condition, for a sample
     authored now or one saved earlier.
 
@@ -236,6 +285,14 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
             assertion["value"] = (
                 f"file://{ROOT / 'evals' / value.removeprefix('file://')}"
             )
+        if (judge_harness or judge_model) and assertion.get("type") == "python":
+            existing = assertion.get("config")
+            config = dict(existing) if isinstance(existing, dict) else {}
+            if judge_harness:
+                config["harness"] = judge_harness
+            if judge_model:
+                config["model"] = judge_model
+            assertion["config"] = config
     return {"assert": assertions}
 
 
@@ -248,6 +305,7 @@ def prepare(
     samples: Path,
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS,
     model: str | None = None,
+    judge_harness: str | None = None,
 ) -> dict:
     """One test per selected address and condition, run on each column it applies to."""
     selected_harnesses = set()
@@ -255,7 +313,17 @@ def prepare(
     tests = []
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
     screenshots = samples.with_name("screenshots")
-    judge = cache(lambda: screenshot_judge(screenshots, scratch / "judge-login"))
+    effective_judge = _default_judge_harness(harnesses, judge_harness)
+    user_harness = (
+        AntigravityHarness.name
+        if set(harnesses) == {AntigravityHarness.name}
+        else CodexHarness.name
+    )
+    judge = cache(
+        lambda: _agent_judge(
+            screenshots, scratch / "judge-login", judge_harness=effective_judge
+        )
+    )
     for address, test in cases.items():
         metadata = test.get("metadata", {})
         executor = metadata.get("executor")
@@ -280,12 +348,16 @@ def prepare(
                             screenshots,
                             viewports,
                             model,
+                            user_harness=user_harness,
                         )
                         providers[label] = {**configured, "label": label}
                     labels.append(label)
             if not labels:
                 continue
-            sample = {**deepcopy(test), **grading(test, condition, judge)}
+            sample = {
+                **deepcopy(test),
+                **grading(test, condition, judge, judge_harness=effective_judge),
+            }
             if executor:
                 sample["vars"] = {"prompt": address}
             else:
@@ -315,7 +387,11 @@ def prepare(
             param_hint="--harness/--condition",
         )
     return promptfoo_config(
-        list(providers.values()), tests, scratch, selected_harnesses
+        list(providers.values()),
+        tests,
+        scratch,
+        selected_harnesses,
+        judge_harness=effective_judge,
     )
 
 
@@ -324,16 +400,28 @@ def promptfoo_config(
     tests: list[dict],
     scratch: Path,
     harnesses: set[str],
+    *,
+    judge_harness: str | None = None,
+    judge_model: str | None = None,
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
-    if harnesses == {"codex"}:
+    effective = judge_harness or (
+        CodexHarness.name
+        if harnesses == {CodexHarness.name}
+        else ClaudeCodeHarness.name
+    )
+    if effective == AntigravityHarness.name:
+        text_judge = antigravity_judge(None, model=judge_model, output_schema=VERDICT)
+    elif effective == CodexHarness.name:
         text_judge = screenshot_judge(None, scratch / "text-judge-login")
         text_judge["config"]["output_schema"] = VERDICT
+        if judge_model:
+            text_judge["config"]["model"] = judge_model
     else:
         text_judge = {
             "id": "anthropic:claude-agent-sdk",
             "config": {
-                "model": JUDGE_MODELS[ClaudeCodeHarness.name],
+                "model": judge_model or JUDGE_MODELS[ClaudeCodeHarness.name],
                 "apiKeyRequired": False,
                 "persist_session": False,
                 "output_format": {"type": "json_schema", "schema": VERDICT},
@@ -371,6 +459,7 @@ def saved_config(
     out: Path,
     scratch: Path,
     model: str | None = None,
+    judge_harness: str | None = None,
 ) -> dict:
     """Tests that grade RUNS' saved outputs again, each replaying the saved results it
     names: by its case's current assertions, or by the named judgment."""
@@ -403,6 +492,7 @@ def saved_config(
             )
     if unjudged:
         click.echo(f"{unjudged} results saved no task for a judge")
+    effective_judge = _default_judge_harness(selected_harnesses, judge_harness)
     evidence = out / "judgments"
     tests: list[dict] = []
     if judge == "pair":
@@ -413,7 +503,14 @@ def saved_config(
                     {
                         "description": f"{subject} · pair {number} · order {order}",
                         "vars": x["result"]["testCase"]["vars"],
-                        "assert": [judgment("pair", evidence, model=model)],
+                        "assert": [
+                            judgment(
+                                "pair",
+                                evidence,
+                                harness=effective_judge,
+                                model=model,
+                            )
+                        ],
                         "providers": [f"{first} vs {second}"],
                         "metadata": {
                             "judgment": "pair",
@@ -427,8 +524,11 @@ def saved_config(
     else:
         # An agent rubric's judge may read only the screenshots of the sample's run.
         judges = cache(
-            lambda shots: screenshot_judge(
-                shots, Path(tempfile.mkdtemp(dir=scratch)) / "login"
+            lambda shots: _agent_judge(
+                shots,
+                Path(tempfile.mkdtemp(dir=scratch)) / "login",
+                judge_harness=effective_judge,
+                judge_model=model,
             )
         )
         for subject, columns in selected.items():
@@ -448,10 +548,21 @@ def saved_config(
                             definitions[case],
                             metadata["condition"],
                             partial(judges, sample["shots"].parent),
+                            judge_harness=effective_judge,
+                            judge_model=model,
                         )
                     else:
                         metadata = {"judgment": judge, "subject": subject}
-                        graded = {"assert": [judgment(judge, evidence, model=model)]}
+                        graded = {
+                            "assert": [
+                                judgment(
+                                    judge,
+                                    evidence,
+                                    harness=effective_judge,
+                                    model=model,
+                                )
+                            ]
+                        }
                     tests.append(
                         {
                             "description": f"{test.get('description') or subject}"
@@ -468,7 +579,14 @@ def saved_config(
         {"id": REPLAY, "label": label}
         for label in dict.fromkeys(test["providers"][0] for test in tests)
     ]
-    return promptfoo_config(providers, tests, scratch, selected_harnesses)
+    return promptfoo_config(
+        providers,
+        tests,
+        scratch,
+        selected_harnesses,
+        judge_harness=effective_judge,
+        judge_model=model,
+    )
 
 
 def saved(sample: dict, column: str) -> dict:
@@ -546,12 +664,18 @@ def run_name(scope: str, globs: tuple[str, ...]) -> str:
 @base_option()
 @click.option(
     "--harness",
-    type=click.Choice([*HARNESSES, "both"]),
-    help="The harness the motivating failure came from, or the one you work in.",
+    type=click.Choice([*HARNESSES, "all"]),
+    multiple=True,
+    help="Harness to run; repeat for several, or 'all'.",
+)
+@click.option(
+    "--judge-harness",
+    type=click.Choice(HARNESSES),
+    help="Harness for rubric and live judges (defaults to antigravity on antigravity runs).",
 )
 @click.option(
     "--model",
-    help="Author model (or judge model with --from --judge) in place of the default "
+    help="Author model (or judge model with --from) in place of the default "
     "pin; all selected conditions use the same model.",
 )
 @click.option(
@@ -576,7 +700,8 @@ def eval(
     runs: tuple[Path, ...],
     judge: str | None,
     base: str | None,
-    harness: str | None,
+    harness: tuple[str, ...],
+    judge_harness: str | None,
     model: str | None,
     condition: str,
     viewports: tuple[str, ...],
@@ -590,8 +715,15 @@ def eval(
     split = next((i for i, arg in enumerate(args) if arg.startswith("-")), len(args))
     globs, promptfoo_args = args[:split], args[split:]
     if runs:
-        # Every other option chooses what to author; --model also overrides --judge.
-        allowed = {"runs", "judge", *({"model"} if judge else ())}
+        # Every other option chooses what to author; --judge-harness overrides
+        # the grader on --from, and --model overrides its model when a single
+        # judge (--judge or --judge-harness) is named.
+        allowed = {
+            "runs",
+            "judge",
+            "judge_harness",
+            *({"model"} if judge or judge_harness else ()),
+        }
         authoring = [
             option.opts[0]
             for option in context.command.params
@@ -608,11 +740,11 @@ def eval(
         raise click.UsageError(
             "--judge grades saved outputs; name their runs with --from"
         )
-    elif harness is None:
+    elif not harness:
         raise click.UsageError("Missing option '--harness'.")
     else:
         cases = select_cases(globs)
-        harnesses = HARNESSES if harness == "both" else (harness,)
+        harnesses = HARNESSES if "all" in harness else tuple(dict.fromkeys(harness))
         conditions = ("leaf", "html") if condition == "both" else (condition,)
         # Only the Leaf condition runs on more than the working tree.
         if "leaf" not in conditions:
@@ -626,7 +758,15 @@ def eval(
     with tempfile.TemporaryDirectory(prefix="leaf-eval-") as temporary:
         scratch = Path(temporary)
         if runs:
-            config = saved_config(runs, globs, judge, out, scratch, model=model)
+            config = saved_config(
+                runs,
+                globs,
+                judge,
+                out,
+                scratch,
+                model=model,
+                judge_harness=judge_harness,
+            )
             graded = f"{judge} judgment" if judge else "current assertions"
             config["description"] = run_name(
                 f"{graded} of saved {' '.join(run.name for run in runs)}", globs
@@ -644,6 +784,7 @@ def eval(
                 out / "samples",
                 viewports,
                 model,
+                judge_harness=judge_harness,
             )
             config["description"] = run_name(describe(arms), globs) + (
                 f" [{model}]" if model else ""
@@ -664,6 +805,7 @@ def eval(
             "OPENAI_API_KEY",
             "CODEX_API_KEY",
             "ANTHROPIC_API_KEY",
+            "GEMINI_API_KEY",
             "CLAUDE_CONFIG_DIR",
         ):
             env.pop(key, None)

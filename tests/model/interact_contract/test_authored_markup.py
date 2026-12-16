@@ -77,12 +77,11 @@ def test_check_requires_an_initialized_page(tmp_path):
     assert f"{d} is not an initialized page" in result.output
 
 
-def test_check_rejects_an_invalid_bound_and_advises_on_loose_pane_text(page_dir):
+def test_check_rejects_an_invalid_bound(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace(
             "<h2>Plan</h2>",
-            '<h2>Plan</h2><pre data-bound="bottom">log</pre>'
-            '<lf-pane id="queue" label="Queue">loose<p>Two</p></lf-pane>',
+            '<h2>Plan</h2><pre data-bound="bottom">log</pre>',
         )
     )
     status, findings = check_findings(page_dir)
@@ -96,8 +95,6 @@ def test_check_rejects_an_invalid_bound_and_advises_on_loose_pane_text(page_dir)
         value="bottom",
         allowed=["start", "end"],
     )
-    (pane,) = found(findings, "pane-body", "<lf-pane>", body=["#text", "p"])
-    assert pane.severity == "advice"
 
 
 @pytest.mark.parametrize("target", ["Plan_Notes", "missing-notes"])
@@ -428,7 +425,7 @@ def sample_holder_findings(page_dir, holder, source) -> list[Finding]:
 
 @pytest.mark.parametrize("nested", [False, True])
 def test_sample_diagnostics_report_authored_lines(page_dir, nested):
-    markup = '<lf-unknown\n id="bad">Unknown</lf-unknown>\n<noscript>Hidden</noscript>'
+    markup = '<lf-unknown\n id="bad">Unknown</lf-unknown>'
     if nested:
         markup = f'<template\n id="nested"\n data-sample>\n{markup}</template>'
     source = PAGE.replace(
@@ -439,11 +436,9 @@ def test_sample_diagnostics_report_authored_lines(page_dir, nested):
     status, findings = check_findings(page_dir)
     assert status == 1
     samples = ("practice", "nested") if nested else ("practice",)
-    line = source[: source.index("<noscript>")].count("\n") + 1
     unknown = source[: source.index("<lf-unknown")].count("\n") + 1
     assert [(f.code, f.samples, f.values["line"]) for f in findings] == [
         ("unknown-widget", samples, unknown),
-        ("noscript", samples, line),
     ]
 
 
@@ -592,21 +587,19 @@ def test_a_sheet_delivery_refuses_reports_nothing_dropped(page_dir, door):
 
 def test_a_message_takes_the_advice_its_markup_draws_on_a_page(page_dir):
     """The advice that reads only markup reaches a message's HTML as it reaches a
-    page's source: a code block naming a language Leaf doesn't colour posts, and its
-    command says so beside it."""
+    page's source: literal Markdown inside an HTML block posts, and its command says so
+    beside it."""
     published(page_dir)
     noted = command_notes(
         "thread",
         "create",
         page_dir,
         "--text",
-        'Run:\n\n<pre><code class="language-nope">go</code></pre>',
+        "Run:\n\n<div>Use **bold** here.</div>",
         "--title",
         "Agent thread",
     )
-    assert [(f.code, f.values["language"]) for f in noted] == [
-        ("uncoloured-language", "nope")
-    ]
+    assert [f.code for f in noted] == ["literal-markdown"]
 
 
 def test_a_dropped_declaration_is_advice(page_dir):

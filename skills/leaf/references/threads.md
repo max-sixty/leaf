@@ -202,8 +202,8 @@ leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
 ```
 
 Progress displays as one dim working message (not unread), replaced by your next message
-(unless the user wrote after it) and cleared at turn end once nothing before it owes an
-answer. Progress carries text only — questions, to-dos, HTML, anchor moves, and failure
+(unless the user wrote after it) and cleared once its linked start or session generation
+ends if nothing before it owes an answer. Progress carries text only — questions, to-dos, HTML, anchor moves, and failure
 receipts require ordinary replies. Asking widgets keep their thread at "Your turn" until
 answered; opening a thread waits on the user only with `--obligation` or an asking widget.
 

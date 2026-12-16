@@ -23,7 +23,6 @@ from leaf.log.interaction_log import read_interactions
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records.revisioning import activate_source
-from leaf.source.registry.kernel import title_limit
 
 
 def hook(capsys, event: str, prompt_id: str = "p1") -> str:
@@ -653,7 +652,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
         "Started items, which the page shows as under way, each with its line:\n"
         f'- {todo["id"]}, the agent\'s to-do "Revise the plan": "revising the plan"'
     ) in prompt
-    assert f"each title under {title_limit()} characters" in prompt
+    assert "each title short plain text" in prompt
 
 
 def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
@@ -1283,18 +1282,6 @@ def test_a_finding_needs_no_edit():
         carrier_model.read_answer(json.dumps(answer), turn_end_check_model.ANSWER)
         == answer
     )
-
-
-def test_a_long_title_is_cut_at_a_word_to_fit_a_thread(claimed, capsys):
-    """A model can't count characters, so a title past a thread's limit is cut rather
-    than refusing the answer and the asks it found."""
-    page = claimed.resolve()
-    hook(capsys, "UserPromptSubmit")
-    words = "Choose " + "the retry limit " * 8 + "for the suite?"
-    [record] = take_answer("s1", reply(page, words), asked()["basis"])["wrote"]
-    title = record["title"]
-    assert len(title) <= title_limit()
-    assert title.endswith("…") and words.startswith(title[:-1] + " ")
 
 
 def test_a_fenced_answer_is_read():

@@ -699,7 +699,8 @@ def put_deck_back(page, built):
 def put_filter(page, built):
     page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
     scroll_settled(page)
-    draft = page.get_by_role("radio", name="Draft")
+    page.get_by_role("button", name="Filter by Status").click()
+    draft = page.get_by_role("checkbox", name=re.compile(r"Draft"))
     expect(draft).to_be_in_viewport(ratio=1)
     draft.hover()
 
@@ -1377,7 +1378,7 @@ PLACES = [
         "filter",
         "filter",
         put_filter,
-        Found('lf-filter [role="radio"]', "Draft"),
+        Found("lf-filter .lf-filter-menu-row", "Draft"),
         {"filter rows": "changes"},
         engines=BOTH_ENGINES,
     ),

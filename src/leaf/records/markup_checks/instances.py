@@ -3,8 +3,6 @@
 import re
 from collections.abc import Callable, Iterable
 
-import turbohtml
-
 from leaf.base.findings import Finding, element_at
 from leaf.base.schema import DEFAULT_PACKAGE, INPUT_BINDINGS
 from leaf.log.projection import recorded_owner
@@ -36,10 +34,7 @@ from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
     GLOBAL_ATTRIBUTES,
     SourceDocument,
-    element_attrs,
     enclosing_widgets,
-    layout_boxes,
-    layout_names,
     shown_in,
 )
 
@@ -322,25 +317,23 @@ def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     `label` (`passages.element_name`), the words On Me lists and the agent hears. A
     question with no words, as where neither the widget nor a group round it has a
     non-empty `label` or (for a group) opening heading, is refused (`unnamed-question`).
-    Where the widget's own label alone names it, On Me selects and rings only the widget,
-    so a premise written outside the widget is out of view (`ungrouped-question`, advice).
     A widget set among words (`inline`) is named by them, so it needs no group. A
     message's widget needs none either, since the message names what it asks, so only a
     page's documents are checked."""
     errors = []
     for rec, group in _asking_widget_groups(document, registry):
-        values = {"line": rec["line"], "groups": group_tags(registry)}
         owner = group or rec
-        if not element_name(document.authoring.node_of(owner) or owner, registry):
-            code = "unnamed-question"
-            if group is not None:
-                values["group"] = element_at(group["tag"], group["attrs"].get("id", ""))
-        elif group is None:
-            code = "ungrouped-question"
-        else:
+        if element_name(document.authoring.node_of(owner) or owner, registry):
             continue
+        values = {"line": rec["line"], "groups": group_tags(registry)}
+        if group is not None:
+            values["group"] = element_at(group["tag"], group["attrs"].get("id", ""))
         errors.append(
-            Finding(code, element_at(rec["tag"], rec["attrs"].get("id", "")), values)
+            Finding(
+                "unnamed-question",
+                element_at(rec["tag"], rec["attrs"].get("id", "")),
+                values,
+            )
         )
     return errors
 
@@ -459,74 +452,6 @@ def suggestion_errors(lf_elements: list, registry: dict) -> list[Finding]:
     return errors
 
 
-def pane_advice(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each pane (`reading-role: pane`) whose direct children aren't an optional header,
-    one body element and an optional footer, in that order, with what its grid does with
-    them (`base.css`, "A pane is one task region"). Advice, since a pane holding a
-    `<script>`, or blocks a script shows one at a time, works as it is."""
-    findings = []
-    for rec in document.lf_elements:
-        role = registry.get(rec["tag"], {}).get("reading-role")
-        if role != "pane":
-            continue
-        direct = rec["direct"]
-        headers = [i for i, child in enumerate(direct) if child == "header"]
-        footers = [i for i, child in enumerate(direct) if child == "footer"]
-        if len(headers) > 1 or len(footers) > 1:
-            findings.append(found_at("pane-ends", rec, role=role))
-        if headers and headers[0] != 0:
-            findings.append(found_at("pane-header-first", rec, role=role))
-        if footers and footers[0] != len(direct) - 1:
-            findings.append(found_at("pane-footer-last", rec, role=role))
-        body = [child for child in direct if child not in {"header", "footer"}]
-        if len(body) > 1 or body == ["#text"]:
-            findings.append(found_at("pane-body", rec, role=role, body=body))
-    return findings
-
-
-def _takes_room(element) -> bool:
-    """Whether `element` takes room in its parent's flow by HTML's own rules: not a
-    script, a style or a template, which draw nothing; not a dialog or a popover, which
-    stand above the page or nowhere; and not an element hidden other than until found,
-    which keeps its box."""
-    attrs = element_attrs(element)
-    hidden = "hidden" in attrs and attrs["hidden"] != "until-found"
-    return (
-        element.tag not in {"script", "style", "template", "dialog"}
-        and "popover" not in attrs
-        and not hidden
-    )
-
-
-def workspace_advice(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each workspace (`layout-workspace`) holding more than one body that takes room
-    beside its header and footer. While it fills the window, its header and footer take
-    their own height and its bodies share the rest evenly (layouts.css), so a block
-    written beside the regions, such as a list of what waits on the user, takes half the
-    window from them and leaves blank space under its own lines. Nothing is out of
-    reach, so the render check passes it. Advice, since the page works as written."""
-    findings = []
-    for box in layout_boxes(document, registry):
-        if "workspace" not in layout_names(box):
-            continue
-        bodies = [
-            element_at(child.tag, element_attrs(child).get("id", ""))
-            for child in box.children
-            if isinstance(child, turbohtml.Element)
-            and child.tag not in {"header", "footer"}
-            and _takes_room(child)
-        ]
-        if len(bodies) > 1:
-            findings.append(
-                Finding(
-                    "workspace-bodies",
-                    element_at(box.tag, element_attrs(box).get("id", "")),
-                    {"line": SourceDocument._position(box)[0], "bodies": bodies},
-                )
-            )
-    return findings
-
-
 def inert_allocation_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     """A page's allocations that mean nothing where they stand
     (`registry.contract.authored_inert`), which the runtime leaves unpainted, so nothing on
@@ -564,35 +489,6 @@ def inert_allocation_advice(document: SourceDocument, registry: dict) -> list[Fi
     return findings
 
 
-def group_advice(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each standalone `reading-role: group` element that resolves to no name — neither
-    a non-empty `label` nor an opening heading or `<hgroup>`. Groups holding an active
-    asking widget are refused by `question_errors` (`unnamed-question`), so skip them
-    here rather than reporting the same group twice."""
-    asking_groups = {
-        id(group)
-        for _, group in _asking_widget_groups(document, registry)
-        if group is not None
-    }
-    findings = []
-    for rec in document.lf_elements:
-        if (
-            registry.get(rec["tag"], {}).get("reading-role") != "group"
-            or id(rec) in asking_groups
-        ):
-            continue
-        node = document.authoring.node_of(rec) or rec
-        if not element_name(node, registry):
-            findings.append(
-                Finding(
-                    "unnamed-group",
-                    element_at(rec["tag"], rec["attrs"].get("id", "")),
-                    {"line": rec["line"]},
-                )
-            )
-    return findings
-
-
 def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """Every instance check that needs only the registry, no id namespace, what it
     refuses and what it advises, so a new check of that kind reaches page source and
@@ -601,9 +497,6 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     return (
         widget_errors(lf_elements, registry)
         + declared_data_bindings(lf_elements, registry)[1]
-        + pane_advice(document, registry)
-        + group_advice(document, registry)
-        + workspace_advice(document, registry)
     )
 
 

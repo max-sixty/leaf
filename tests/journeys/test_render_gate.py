@@ -861,9 +861,9 @@ def test_the_render_gate_reports_a_box_its_container_clips_away(browser, serve):
     the converse of the box hung off `holding`, which is placed out of a clip that never
     held it.
 
-    HTML drawings own their clipped internal coordinates just as SVG does. Their
-    viewport still belongs to page flow, and offered controls still lose presses
-    when clipped, beside a clean control the viewport shows completely.
+    HTML drawings own their clipped internal coordinates just as SVG does (`--lf-drawing: 1`).
+    Their viewport still belongs to page flow, and offered controls still fail when
+    clipped, while clipped boxes and clipped content are reported as advice.
 
     A box's own content has no box to lose, so the box answers for it, down as well as
     across: a log capped by a max-height, a short box of paragraphs and a label that
@@ -881,58 +881,58 @@ def test_the_render_gate_reports_a_box_its_container_clips_away(browser, serve):
     expect(page.locator("#clipped-drawing-control")).to_have_text("Inspect")
     expect(page.locator("#clean-drawing-control")).to_have_text("Inspect")
     page.close()
-    failures = render_gate_model.render_version(browser, url).failures
-    clipped = {
-        (f.at, f.values["container"]) for f in failures if f.code == "clipped-out"
-    }
+    reading = render_gate_model.render_version(browser, url)
+    advice = reading.advice
+    failures = reading.failures
+    clipped = {(f.at, f.values["container"]) for f in advice if f.code == "clipped-out"}
     controls = {f.values["id"] for f in failures if f.code == "clipped-control"}
 
     assert (
         "<div id=eaten>",
         "<div id=clipping>",
-    ) in clipped, f"a box drawn nowhere went out with the handover: {failures}"
-    assert not [f for f in failures if names(f, "reachable", "scrolling")], (
+    ) in clipped, f"a box drawn nowhere went unreported: {advice}"
+    assert not [f for f in advice if names(f, "reachable", "scrolling")], (
         "a box the user scrolls to is where its container means it to be"
     )
     assert not [
-        f for f in failures if names(f, "id=hung>") and names(f, "id=holding>")
+        f for f in advice if names(f, "id=hung>") and names(f, "id=holding>")
     ], "a placed box was laid at the door of a static box that never held it"
-    assert not [f for f in failures if f.at == "<span id=told>"], (
-        f"a box that marks its own cut was refused for making it: {failures}"
+    assert not [f for f in advice if f.at == "<span id=told>"], (
+        f"a box that marks its own cut was reported for making it: {advice}"
     )
-    assert not [f for f in failures if names(f, "foreignobject")], (
+    assert not [f for f in advice if names(f, "foreignobject")], (
         "a drawing's own accounting inside its svg read as the page losing words"
     )
     assert (
         "<div id=under-border>",
         "<div id=bordered>",
-    ) in clipped, f"a box drawn under a border read as inside it: {failures}"
+    ) in clipped, f"a box drawn under a border read as inside it: {advice}"
     assert ("<div id=over-by-far>", "<div id=inner-box>") in clipped, (
-        f"a 3px loss out of one box hid a 400px loss out of another: {failures}"
+        f"a 3px loss out of one box hid a 400px loss out of another: {advice}"
     )
     assert ("<div id=cut-by-paint>", "<div id=contained>") in clipped, (
-        f"a container that cuts by containment answered for nothing: {failures}"
+        f"a container that cuts by containment answered for nothing: {advice}"
     )
-    assert not [f for f in failures if names(f, "id=drawing-pixels>")], failures
+    assert not [f for f in advice if names(f, "id=drawing-pixels>")], advice
     assert (
         "<div id=outside-viewport>",
         "<div id=drawing-holder>",
-    ) in clipped, f"a drawing viewport escaped its page-flow holder: {failures}"
+    ) in clipped, f"a drawing viewport escaped its page-flow holder: {advice}"
     assert "clipped-drawing-control" in controls, (
         f"the drawing declaration concealed a lost control: {failures}"
     )
     assert "clean-drawing-control" not in controls, failures
     cut = {
         f.at: (f.values["down"], f.values["across"])
-        for f in failures
+        for f in advice
         if f.code == "clipped-content"
     }
     assert cut.get("<pre id=capped-log>", (0, 0))[0] > 500, (
-        f"a log cut off at a max-height went out with the handover: {failures}"
+        f"a log cut off at a max-height went unreported: {advice}"
     )
-    assert cut.get("<div id=short-box>", (0, 0))[0] > 0, failures
+    assert cut.get("<div id=short-box>", (0, 0))[0] > 0, advice
     assert cut.get("<div id=unwrapped>", (0, 0))[1] > 0, (
-        f"words with no box of their own ran out of their box unnamed: {failures}"
+        f"words with no box of their own ran out of their box unnamed: {advice}"
     )
     quiet = {
         "<div id=clipping>",
@@ -944,7 +944,7 @@ def test_the_render_gate_reports_a_box_its_container_clips_away(browser, serve):
         "<span id=listening>",
     }
     assert not quiet & cut.keys(), (
-        f"a box that cuts on purpose, or one a lost box already names: {failures}"
+        f"a box that cuts on purpose, or one a lost box already names: {advice}"
     )
 
 
@@ -1394,12 +1394,12 @@ def test_the_render_gate_reads_a_page_that_scrolls_sideways_only_between_viewpor
         ("<div id=card>", (360, 440)),
     }, clipped
     # The card that loses its controls loses the prose above them too, at the same
-    # widths: the content reading names the card, with what would show the rest.
-    cut = {(f.at, f.widths) for f in reading.failures if f.code == "clipped-content"}
-    assert cut == {(f.values["by"], f.widths) for f in clipped}, reading.failures
-    assert {(f.code, f.at, f.widths) for f in reading.failures} - {
+    # widths: the content reading names the card as advice, while the lost control fails.
+    cut = {(f.at, f.widths) for f in reading.advice if f.code == "clipped-content"}
+    assert cut == {(f.values["by"], f.widths) for f in clipped}, reading.advice
+    assert {(f.code, f.at, f.widths) for f in reading.failures} == {
         (f.code, f.at, f.widths) for f in clipped
-    } - {("clipped-content", *box) for box in cut} == set(), reading.failures
+    }, reading.failures
     # The row that spills between 600 and 880px scrolls the page sideways, which keeps
     # every word in reach, so the author judges it.
     [scrolls] = [f for f in reading.advice if f.code == "page-scrolls"]

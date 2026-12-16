@@ -5120,8 +5120,7 @@ def test_a_row_headings_name_stays_on_one_line(engine, request, serve):
     name take two or three lines in a 420px window. A row heading keeps its name whole,
     and the table still fits. A name wider than a third of the column breaks inside a
     box that third wide, and the sentence beside it keeps the rest. A name in another
-    column is the table's to break until the page keeps its cells on one line, which it
-    can, and the render check names such a name so its author can (`brokenNames`). It
+    column is the table's to break until the page keeps its cells on one line. It
     holds in every engine: a rule using a feature Firefox lacks would leave the names
     broken there."""
     rows = (
@@ -5196,14 +5195,6 @@ def test_a_row_headings_name_stays_on_one_line(engine, request, serve):
                 table,
                 measured,
             )
-        # The gate names the short names the table breaks, and only those: neither the
-        # column the page keeps on one line nor a name past a third of the table.
-        broken = {
-            f["at"]: f["names"]
-            for f in render_checks_model.evaluate_probe(page, "brokenNames")
-        }
-        assert set(broken) <= {"<table id=options>"}, (width, broken)
-    assert broken == {"<table id=options>": ["lf-options", "lf-ask"]}, broken
 
 
 def test_the_render_gate_measures_sideways_room_at_the_root_scrollport(browser, serve):

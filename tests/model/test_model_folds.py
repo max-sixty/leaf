@@ -465,13 +465,13 @@ def test_progress_ends_survive_edits_and_explicit_summaries():
     assert explicit["unread"] == {"e4": "e4"}
 
 
-def test_a_step_toward_no_owed_answer_ends_with_the_turn_that_wrote_it():
-    """A step the thread owes no answer before, as one after a pick the agent
-    answers on the page, stands while the turn that wrote it runs and ends with it.
-    A step after a message still owed stands past its turn, as the line a line
-    fork writes for the session does, even once the session ends, until the agent
-    next speaks there."""
+def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
+    """A step the thread owes no answer before stays shown across turn boundaries
+    while its session generation (or linked to-do start) holds, and ends once that
+    start or generation ends. A step after a message still owed stands past its
+    session's end until the agent next speaks there."""
     agent = {"author": "agent", "agent": "Claude", "session": "session-1"}
+    claimed_gen = {**CLAIMED, "session_began": model.NOW}
     answered = (
         {"kind": "comment", "text": "Which fork writes the summary?"},
         {
@@ -495,13 +495,15 @@ def test_a_step_toward_no_owed_answer_ends_with_the_turn_that_wrote_it():
         state = model.served_reading(HUB, events, presence=presence)["browser"]
         return progress_ends(model.threads(state)["e1"])
 
-    assert ends(answered, CLAIMED) == {}
-    assert ends(answered, {**CLAIMED, "turn_closed": model.NOW}) == {"e3": None}
-    # A later turn of the main thread never brings it back.
-    assert ends(answered, {**CLAIMED, "turn": "turn-2"}) == {"e3": None}
-    owed = (*answered, {"kind": "reply", "parent": "e1", "text": "And the title?"})
-    assert ends(owed, {**CLAIMED, "turn_closed": model.NOW}) == {"e3": None}
+    assert ends(answered, claimed_gen) == {}
+    # Closing a turn or moving to a later turn in the same session generation keeps it.
+    assert ends(answered, {**claimed_gen, "turn_closed": model.NOW}) == {}
+    assert ends(answered, {**claimed_gen, "turn": "turn-2"}) == {}
+    # Ending the session ends the unstarted step.
+    ended = {**claimed_gen, "turn_closed": model.NOW, "session_alive": False}
+    assert ends(answered, ended) == {"e3": None}
 
+    owed = (*answered, {"kind": "reply", "parent": "e1", "text": "And the title?"})
     line = (
         *owed,
         {
@@ -513,9 +515,42 @@ def test_a_step_toward_no_owed_answer_ends_with_the_turn_that_wrote_it():
             "turn": "turn-1",
         },
     )
-    assert ends(line, {**CLAIMED, "turn_closed": model.NOW}) == {"e3": None}
-    ended = {**CLAIMED, "turn_closed": model.NOW, "session_alive": False}
     assert ends(line, ended) == {"e3": None}
+
+    # A step tied to a to-do's start stands across turns while the to-do runs and ends
+    # immediately once the to-do settles, even while the session stays alive.
+    started_todo = (
+        {"kind": "comment", "text": "Run the migration."},
+        {
+            **agent,
+            "kind": "reply",
+            "parent": "e1",
+            "responds": "e1",
+            "text": "Will do.",
+            "todo": {"title": "Run migration"},
+        },
+        {
+            **agent,
+            "kind": "reply",
+            "parent": "e2",
+            "text": "Running migration.",
+            "ephemeral": True,
+            "start": {"item": "e2"},
+            "turn": "turn-1",
+        },
+    )
+    assert ends(started_todo, {**claimed_gen, "turn_closed": model.NOW}) == {}
+    done_todo = (
+        *started_todo,
+        {
+            **agent,
+            "kind": "task_status",
+            "item": "e2",
+            "state": "done",
+            "detail": "Migrated.",
+        },
+    )
+    assert ends(done_todo, claimed_gen) == {"e3": None}
 
 
 def test_the_agent_s_emoji_ends_a_step_and_another_thread_s_message_none():

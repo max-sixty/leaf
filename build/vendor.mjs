@@ -1187,8 +1187,7 @@ async function bundle(spec) {
  * it, and each name and alias Shiki gives a grammar, which a `language-…` class names,
  * read here so that identifying a block loads no grammar. Both come from this build,
  * which a page's grammars need anyway, so the browser doesn't read `$languages.names`
- * itself. `page check` reads the names too, as the one line of JSON
- * `syntaxLanguageNames` is written on (`leaf.records.markup_checks.markup.COLOURED_LANGUAGES`).
+ * itself.
  */
 async function syntaxLoaders() {
   const names = languages();

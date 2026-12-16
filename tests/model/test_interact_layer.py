@@ -49,7 +49,6 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
 from leaf.agents import delivery as delivery_model
-from leaf.agents.thread import fit_title
 from leaf.base import files as interact_files
 from leaf.base import locations as interact_locations
 from leaf.base import machine as machine_model
@@ -625,19 +624,17 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (refused.code, refused.values["kind"]) == ("invalid-event", "thread_title")
     assert events_model.read_events(page_dir) == before
 
-    # A title too long or broken over lines breaks nothing, so it is fitted rather
-    # than refused, and the command says what the thread is named.
+    # A long or multiline title is collapsed to one line and stored whole without truncation.
     words = "Which store the cache should use,\nweighed by its write amplification and its recovery time"
+    expected = " ".join(words.split())
     posted = leaf(
         "thread", "create", page_dir, "--text", "and recovery?", "--title", words
     )
     assert posted.exit_code == 0, posted.output
-    fitted = json.loads(posted.output)
-    [cut] = fitted.pop("findings")
-    assert fitted == logged(fitted)
-    assert fitted["title"] == fit_title(words) and fitted["title"].endswith("…")
-    assert (cut["code"], cut["severity"]) == ("title-fitted", "advice")
-    assert repr(fitted["title"]) in cut["text"]
+    created = json.loads(posted.output)
+    assert "findings" not in created
+    assert created == logged(created)
+    assert created["title"] == expected
 
     followed = leaf("thread", "reply", page_dir, root, "--text", "and wal mode")
     assert followed.exit_code == 0, followed.output

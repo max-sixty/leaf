@@ -16,7 +16,6 @@ from leaf.agents.delivery import (
 )
 from leaf.agents.thread_titles import (
     fallback_title,
-    fit_title,
     title_event,
 )
 from leaf.base.files import (
@@ -61,10 +60,10 @@ from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import drawn_readings, read_data
 from leaf.source.obligation_sources import local_obligation_entry
-from leaf.source.passages import drawn_markup
+from leaf.source.passages import collapse, drawn_markup
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
-from leaf.source.registry.kernel import kinds_declaring, title_limit
+from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import (
     RevisionArtifact,
     active_enclosing,
@@ -370,7 +369,7 @@ def cmd_comment(
     since the render gate stands above this module; until then it is raised as
     `UndrawnPart`. For the same reason the command passes `check`, which runs the
     message's HTML before the page lease is taken."""
-    title = agent_title(title)
+    title = collapse(title) if title is not None else None
     body = checked_text(page_dir, text, html=True)
     if check is not None and (markup := drawn_markup(body)):
         check(page_dir, "comment", markup)
@@ -703,7 +702,7 @@ def post_reply(
     ``todo`` titles work the reply promises and does not deliver: the reply opens
     that to-do on its thread, under the reply's own id (`todos.todo_reading`), so
     the user's message is answered and the work stays on the agent in one write.
-    ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
+    ``waiting_on`` names what that work waits on (`todos`).
     ``gates`` names widget obligation ids (`widget:<id>`) gated off On Me
     until the to-do ends. ``running`` starts the newly opened to-do atomically
     in the same transaction with that working line.
@@ -731,7 +730,7 @@ def post_reply(
     """
     if running is not None and todo is None:
         raise ValueError("running requires todo")
-    promise = {"title": agent_title(todo)} if todo is not None else {}
+    promise = {"title": collapse(todo)} if todo is not None else {}
     promise.update(task_fields(todo_state, waiting_on, gates))
     if not no_reply and emoji is None:
         text = checked_text(page_dir, text, html=True)
@@ -1279,8 +1278,8 @@ def _compose_and_append(
         event["start"] = {"item": in_hand}
 
     # The turn the reply's command acts in, which names the start it carries
-    # (`todos.start_reading`) and says whether the turn that wrote a progress
-    # message still runs (`activity.turn_runs`).
+    # (`todos.start_reading`) and ties an unstarted step to its generation
+    # (`activity.start_holds`).
     if turn := acting_turn(posting_identity.get("session")):
         event["turn"] = turn
     if effective_obligation:
@@ -1495,22 +1494,6 @@ def _fail_page_action_answer(
         return record_pickup(page, [update], phase="failed", failure=failure)
 
 
-def agent_title(words: str | None) -> str | None:
-    """The title the agent gave a command, fitted (`fit_title`), noting beside the
-    command's result the name a cut leaves."""
-    if words is None:
-        return None
-    title = fit_title(words)
-    if len(" ".join(words.split())) > title_limit():
-        note(
-            Finding(
-                "title-fitted",
-                values={"title": title, "limit": title_limit()},
-            )
-        )
-    return title
-
-
 @contract_writer
 def cmd_edit(
     page_dir: Path,
@@ -1537,7 +1520,7 @@ def cmd_edit(
     (`event_contracts.append_all_admitted`), so a refused title leaves the text
     unedited.
     """
-    title = agent_title(title)
+    title = collapse(title) if title is not None else None
     body = (
         checked_text(page_dir, text, html=True)
         if text is not None or title is None
@@ -1679,20 +1662,6 @@ def cmd_summarize(
                 **({"label": label} if label is not None else {}),
             },
         )
-        threads = build_threads(page.events, active_enclosing(page_dir))
-        summaries = active_summaries(page.events, threads).get(thread_id, [])
-        if len(summaries) > 1:
-            note(
-                Finding(
-                    "multiple-summaries",
-                    values={
-                        "thread": thread_id,
-                        "count": len(summaries),
-                        "first": summaries[0]["from"],
-                        "last": summaries[-1]["through"],
-                    },
-                )
-            )
         return record
 
 

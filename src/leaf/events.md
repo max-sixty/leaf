@@ -493,8 +493,7 @@ are separate records; Leaf never creates a to-do from an obligation.
   readings read the messages (`events.exchange`).
 - **Thread titles**: a comment or reply's `title` names its thread atomically with the
   message, leaving any existing title unchanged. `thread_title` names or renames a thread
-  with a single line of plain text within the registry's `title` limit
-  (`registry.kernel.title_limit`). An unnamed thread has a `null` title.
+  with a single line of plain text. An unnamed thread has a `null` title.
 - **`summary`**: covers an inclusive `from`–`through` range of one or more messages in
   one thread, replacing any overlapping summaries whole. A delivery's `summary_hint`
   spans the suggested run of messages plus every summary in force older than the newest
@@ -513,8 +512,9 @@ are separate records; Leaf never creates a to-do from an obligation.
   update, it carries `start: {item}` alongside the reply's `turn`, so progress history
   and running work stay one fact (`todos.start_reading`). It is superseded by the agent's
   next message in that thread — or, if the user wrote in between, by the agent's next
-  non-progress message (`events.progress_completions`). Ending the turn that wrote it
-  also ends the progress line if no earlier user message is still waiting for an answer
+  non-progress message (`events.progress_completions`). Where no earlier user message
+  still waits for an answer, a step carrying a `start` ends once that start is no longer
+  active, and a step without one ends once its session's generation ends
   (`served_state.thread.progress_ends`). The browser draws only a progress line that
   hasn't ended, as a dim working line where it was posted.
 - **Moving or detaching threads**: an agent `reply` may move its thread with an `anchor`

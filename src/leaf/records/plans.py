@@ -33,8 +33,8 @@ status ... done`) and left obligations out of the tree, over grouping
 to-dos by the element they stand on, which shows no steps ahead, and over writing the
 plan into the page's markup, which makes every reshape a revision.
 
-Admission (`plan_error`) refuses a step naming an item the page doesn't hold, and a
-heading with no step under it, whose standing nothing would decide. A step written more
+Admission (`plan_error`) refuses a step naming an item the page doesn't hold. An empty
+heading (one with no steps under it yet) stands as `waiting` (`0 of 0`). A step written more
 than one level below the step before it reads one level below that step, and a first
 step below the root reads as a goal (`_depths`), so `leaf task plan` says so beside the
 plan it wrote (`skipped_levels`) rather than refusing an outline that draws whole.
@@ -54,7 +54,7 @@ Experimental, like to-dos and the lists; nothing outside this repository depends
 """
 
 from leaf.base.findings import Finding
-from leaf.base.standing import ended, leading
+from leaf.base.standing import ended, leading, on
 
 _STANDING = ("next_actor", "state", "reason", "outcome")
 
@@ -96,13 +96,9 @@ def plan_error(event: dict, todos: list[dict], known: set[str]) -> Finding | Non
     if event["kind"] != "plan":
         return None
     known = known | {todo["id"] for todo in todos}
-    steps = event["steps"]
-    depths = _depths(steps)
-    for at, step in enumerate(steps):
+    for step in event["steps"]:
         if "item" in step and step["item"] not in known:
             return Finding("unknown-plan-item", values={"item": step["item"]})
-        if "title" in step and (at + 1 == len(steps) or depths[at + 1] <= depths[at]):
-            return Finding("plan-empty-heading", values={"title": step["title"]})
     return None
 
 
@@ -188,9 +184,11 @@ def _settle(node: dict, by_id: dict[str, dict]) -> list[dict]:
 
 def _heading_standing(beneath: list[dict]) -> dict:
     """A heading's standing from `beneath`, the records its steps name at any depth:
-    that of the open record `leading` picks (with its `waiting_on` when `on_hold`),
-    and once none is open, dropped where every one was dropped, failed where one
-    failed, and done otherwise."""
+    `waiting` when no steps stand beneath it yet, that of the open record `leading`
+    picks (with its `waiting_on` when `on_hold`), and once none is open, dropped where
+    every one was dropped, failed where one failed, and done otherwise."""
+    if not beneath:
+        return {**on("agent"), "waiting_on": None}
     if lead := leading(beneath):
         return {
             **{key: lead[key] for key in _STANDING},

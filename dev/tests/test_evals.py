@@ -24,7 +24,7 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import child_home, private_program, scratch
+from leaf_dev.sandbox import child_home, private_program, sandboxed_browser, scratch
 from leaf_dev.sessions import LiveSession
 
 
@@ -183,6 +183,29 @@ print("isolated")
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.stdout.splitlines() == ["isolated", "isolated"]
+
+        # A child running headless Chrome inside `authoring_sandbox` cannot
+        # initialize Chromium's nested Seatbelt sandbox unless wrapped with
+        # `--no-sandbox`.
+        from leaf_dev.browser import shell_executable
+
+        browser = sandboxed_browser(shell_executable(), home)
+        assert sandboxed_browser(browser, home) == browser
+        shot = work / "shot.png"
+        chrome = subprocess.run(
+            [
+                str(private_program(Path(browser), home, work)),
+                f"--user-data-dir={work / 'chrome-profile'}",
+                f"--screenshot={shot}",
+                "data:text/html,<h1>Hi</h1>",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert chrome.returncode == 0, chrome.stderr
+        assert shot.is_file() and shot.stat().st_size > 0
         assert stale.read_text() == "unrelated sample"
         assert host_skill.read_text() == "other installed instructions"
 

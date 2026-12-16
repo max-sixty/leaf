@@ -411,3 +411,23 @@ def private_program(executable: Path, home: Path, *owned: Path) -> Path:
     launcher.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
     launcher.chmod(0o700)
     return launcher
+
+
+def sandboxed_browser(executable: str, home: Path) -> str:
+    """Return a headless Chrome path usable inside `authoring_sandbox`.
+
+    macOS refuses Chromium's nested Seatbelt sandbox inside `sandbox-exec`,
+    crashing its GPU/renderer processes right after printing the DevTools
+    endpoint unless `--no-sandbox` is passed. Wrapping `executable` in `home`
+    supplies `--no-sandbox` automatically without repeating it in prompts.
+    """
+    if shutil.which("sandbox-exec") is None:
+        return executable
+    launcher = home / "headless-chrome"
+    if Path(executable) == launcher:
+        return executable
+    launcher.write_text(
+        f'#!/bin/sh\nexec {shlex.quote(executable)} --no-sandbox "$@"\n'
+    )
+    launcher.chmod(0o700)
+    return str(launcher)

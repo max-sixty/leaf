@@ -29,15 +29,13 @@ change. Direct stage children stay unwrapped inside `<lf-playground>`:
 
 - A direct `<aside>` puts shared submitted choices in a sticky top bar by
   default, with any `<lf-playground-preset>` buttons above it. Add
-  `controls="rail"` for a sticky right rail (best for vertical sliders and
-  form-heavy editors); the rail moves above a preview too wide to stand beside
-  it, and a multi-element stage should sit in one wrapper element so it stays
-  in the preview column. A preview that adapts to its width with `@container`
-  gives itself a container.
+  `controls="rail"` for a sticky right rail alongside narrow or fluid stages
+  (on a narrow page it moves above the stage; omit it for wide fixed-width
+  comparisons). A preview that adapts to its width with `@container` gives
+  itself a container.
 - A direct `<form method="dialog">` puts local scene or inspection switches
   (such as state, theme, or viewport) in a neutral `Preview` bar below `Choice`
-  (or at the top in `explore` mode). Place `<aside>` before
-  `<form method="dialog">` in markup so DOM and Tab order match visual order.
+  (or at the top in `explore` mode).
 - For a full-width surface of your own, write a declared page widget inside
   `<lf-playground>` that reports `actions: true` through `PlaygroundShare`
   (below) so Leaf omits its default action bar.

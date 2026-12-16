@@ -66,6 +66,19 @@ craft that authors would otherwise rebuild. Simplification should remove
 machinery while preserving the freedom to compose capabilities beyond the
 bundled defaults.
 
+**Let the agent decide.** Leaf's code enforces guarantees and acts on directly
+observed facts, such as a broken contract or an ended session. It leaves
+judgment and state that only the agent knows, including which items the agent is
+working on, to the agent or its fork, not to cutoffs or rules over harness
+events, timers, or content. Such rules fail on missed signals and borderline
+cases, and each fix adds another special case. The agent sees what it declared
+alongside Leaf's evidence so it can correct mistakes, and instructions state the
+goal. A clock or harness reading Leaf draws itself, such as work going quiet,
+appears in Leaf's voice and leaves the declaration standing. Leaf refuses input
+only when it breaks a guarantee whatever the agent meant, and doesn't warn on
+legitimate choices. Where a change could harm the user in some cases, Leaf
+accepts it and reports what changed.
+
 **Keep Leaf's code plain.** Leaf's ingenuity lies in what these principles
 promise the user, not in technically difficult code. Its code is ordinary and
 idiomatic wherever it runs, built on what the platform and maintained libraries

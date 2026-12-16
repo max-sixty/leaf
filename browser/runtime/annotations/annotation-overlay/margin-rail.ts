@@ -4,17 +4,13 @@
    The projection (margin-projection.js) owns what the rail reads and what its presses do;
    this module draws the rail and lands the user in it.
 
-   Every row stands in a seat of its own, a box that takes no room (`display: contents`),
-   and the margin's layout moves the row from there into its home: the rail's root lane,
-   a pane's lane, the frames a sticky header cuts or a carrier (margin-carriers.js).
-   Works around Effect: Effect UI draws no element into a container another owner places.
-   A home clips and carries its rows, so a row has to stand in it, while Effect UI
-   reconciles a keyed list through where each node stands, and a removal or a reorder
-   throws once a row has left the list that drew it. So Effect UI reconciles the seats,
-   which never move, and patches each row where it stands; the row's Mount hands the row to
-   the layout and puts it back in its seat as the row goes, so the seat leaves with it.
-   Removed by a change to Leaf's design: the layout publishing each row's home, and the rail
-   drawing the lanes, cut frames and carriers with each row in its own.
+   Each row is a child the rail binds once (`rows`) and places where the margin's layout
+   last stood it (margin-layout.js, `marginHomesAtom`): the rail's root lane, a pane's
+   lane, the frames a sticky header cuts or a carrier, which the rail draws with the
+   styles the layout measured for them (margin-carriers.js, `LaneHome`). A row the layout
+   has yet to place stands at the root lane's end until it does. Moving a row's placement
+   keeps the row, its Model and its nodes, and the layout is done once the rail has drawn
+   where the pass stood each row (`homesDrawn`).
 
    The rail draws its own controls, faces included (`entryFace`): the marker, More, the
    options group, each reading the options hold, and the spill. The contribution owner
@@ -50,6 +46,7 @@ import {
   UiAtom,
   UiSchema,
   type Atom,
+  type AtomRegistry,
 } from "/vendor/effect-ui.js";
 import {
   contributionEntry,
@@ -80,6 +77,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
+import { ROOT_LANE, type HomeFrame, type HomeStyle } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -100,6 +98,7 @@ import type {
 } from "../../features/margin-model.js";
 import type { ContributionOffer } from "../../features/contributions.js";
 import type { Workflow } from "../../../types/domain.js";
+import type { View } from "effect/ui";
 
 type Projection = ReturnType<typeof clusterProjection<ContributionOffer>>;
 type ContributionItem = Extract<Projection["direct"][number], { kind: "contribution" }>;
@@ -146,6 +145,27 @@ export type Landing = {
   readonly control?: string;
 };
 
+/** Where the layout stands each row, by the row's key (margin-carriers.js, `LaneHome`). */
+export type RailItem =
+  | { readonly kind: "row"; readonly key: string }
+  | {
+      readonly kind: "carrier";
+      readonly key: string;
+      readonly style: HomeStyle;
+      readonly rows: readonly string[];
+    }
+  | {
+      readonly kind: "cut";
+      readonly key: string;
+      readonly frames: readonly HomeFrame[];
+      readonly items: readonly RailItem[];
+    };
+export type RailLane = {
+  readonly key: string;
+  readonly frames: readonly HomeFrame[];
+  readonly items: readonly RailItem[];
+};
+
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
 export type RailHost<Registered = unknown> = {
@@ -154,6 +174,10 @@ export type RailHost<Registered = unknown> = {
     readonly keys: readonly string[];
     readonly count: number;
   }>;
+  // Where the layout last stood each row.
+  readonly homes: Atom.Atom<readonly RailLane[]>;
+  // The rail has drawn the homes it read.
+  readonly homesDrawn: () => void;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   // The landing asked of the row for `key`, if any.
   readonly landing: (key: string) => Atom.Atom<Landing | null>;
@@ -353,6 +377,7 @@ const RowMessage = UiSchema.TaggedEnum({
 
 export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
+  const Homes = UiAtom.share(host.homes, { name: "MarginRail.homes" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
   const Landings = UiAtom.family(host.landing, { name: "MarginRail.landing" });
 
@@ -371,7 +396,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     "MarginRow.row",
     { args: { key: Schema.String }, beforeCommit: true },
     (element: HTMLElement, { key }) => {
-      const seat = element.parentElement;
       const part = (selector: string) => element.querySelector<HTMLElement>(selector)!;
       const followed = host.follow({
         key,
@@ -390,7 +414,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           Effect.sync(() => {
             stop();
             followed.release();
-            if (seat && element.parentNode !== seat) move(seat, element);
           }),
         ),
       );
@@ -960,17 +983,75 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
-  const MarginRail = Html.component({
-    name: "MarginRail",
-    props: Schema.Struct({}),
+  // The rail has drawn the homes the layout last published, which ends the layout's pass.
+  const Placed = Command.make("MarginRail.placed", { args: {} }, () =>
+    Effect.sync(() => {
+      host.homesDrawn();
+      return Component.noop;
+    }),
+  );
+  const RailMessage = UiSchema.TaggedEnum({ Placed: {} });
+  type RailMsg = typeof RailMessage.Type;
+  type RailContent = View.Content<RailMsg, AtomRegistry.AtomRegistry>;
+  type RailChildren = View.Children<RailMsg, AtomRegistry.AtomRegistry>;
+
+  // The rail, each of its rows bound once and placed in its home.
+  const RailView = Html.component({
+    name: "MarginRailView",
+    props: Schema.Struct({ keys: Schema.Array(Schema.String), count: Schema.Number }),
     model: Schema.Null,
-    message: Schema.Never,
-    reads: { rows: Rows },
+    message: RailMessage,
+    reads: { homes: { provider: Homes, onChange: () => RailMessage.Placed() } },
+    children: ($) => ({
+      rows: Component.childMany(MarginRow, {
+        keys: $.props.keys,
+        props: (key) => ({ key }),
+      }),
+    }),
   }).make({
     init: () => null,
-    update: {},
+    update: { Placed: ($) => $.run(Placed.make({})) },
     view: (h) => {
-      const { keys, count } = h.reads.rows;
+      const { keys, count } = h.props;
+      const placed = new Set<string>();
+      const row = (key: string) => {
+        placed.add(key);
+        return h.children.rows(key);
+      };
+      // The frames, outermost first, the innermost holding `inner`.
+      const chain = (
+        className: string,
+        frames: readonly HomeFrame[],
+        inner: RailChildren,
+      ): RailContent | null => {
+        let node: RailContent | null = null;
+        for (const frame of frames.toReversed())
+          node = h.div
+            .key(frame.key)
+            .class(className)
+            .style(frame.style)
+            .children(node ?? inner);
+        return node;
+      };
+      const items = (list: readonly RailItem[]): RailChildren =>
+        list.map((item) =>
+          item.kind === "row"
+            ? row(item.key)
+            : item.kind === "carrier"
+              ? h.div
+                  .key(item.key)
+                  .class("lf-ui lf-margin-carrier")
+                  .style(item.style)
+                  .children(item.rows.map(row))
+              : chain("lf-margin-cut", item.frames, items(item.items)),
+        );
+      const lanes = h.reads.homes;
+      const panes = lanes
+        .filter((lane) => lane.key !== ROOT_LANE)
+        .map((lane) => chain("lf-margin-lane", lane.frames, items(lane.items)));
+      const root = items(lanes.find((lane) => lane.key === ROOT_LANE)?.items ?? []);
+      // A row the layout has yet to place, which its registration brings a pass for.
+      const fresh = keys.filter((key) => !placed.has(key)).map(row);
       return h.nav
         .attrs({
           class: "lf-ui lf-margin-projection",
@@ -983,30 +1064,33 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .children(
           // A group, not a toolbar: a toolbar is one tab stop walked across, while each
           // entry an open cluster shows takes Tab of its own and the markers walk up and
-          // down. Rows stand in it as the layout places them; the view draws none here.
-          h.div.key("toolbar").attrs({
-            class: "lf-margin-toolbar",
-            role: "group",
-            "aria-label":
-              "Changes, threads, items on me, delivery status, and activity",
-          }),
-          // The seats stand in their keys' order, which no inventory change reorders: a
-          // seat holds its row only until the layout seats it, and the layout orders the
-          // rows (`order`), so moving an empty seat would draw nothing new.
+          // down.
           h.div
-            .key("seats")
-            .class("lf-margin-seats")
-            .style({ display: "contents" })
-            .children(
-              [...keys].sort().map((key) =>
-                h.div
-                  .key(key)
-                  .class("lf-margin-seat")
-                  .style({ display: "contents" })
-                  .children(MarginRow(h, { key, props: { key } })),
-              ),
-            ),
+            .key("toolbar")
+            .attrs({
+              class: "lf-margin-toolbar",
+              role: "group",
+              "aria-label":
+                "Changes, threads, items on me, delivery status, and activity",
+            })
+            .children(root, fresh),
+          panes,
         );
+    },
+  });
+
+  const MarginRail = Html.component({
+    name: "MarginRail",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { rows: Rows },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      const { keys, count } = h.reads.rows;
+      return RailView(h, { key: "rail", props: { keys, count } });
     },
   });
 

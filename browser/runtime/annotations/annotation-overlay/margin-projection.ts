@@ -89,6 +89,8 @@ import {
   controlId,
   type Landing,
   type Place,
+  type RailItem,
+  type RailLane,
   type RailRow,
   type RowReading,
 } from "./margin-rail.js";
@@ -99,14 +101,17 @@ import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
 import { nextRender } from "../../lib/frame-pass.js";
 import {
+  homesDrawn,
   layoutMarginRows,
   flushMarginLayout,
   marginColumn,
+  marginHomesAtom,
   mountMarginLayer,
   registerMarginRow,
   standsWithheld,
   unregisterMarginRow,
 } from "./margin-layout.js";
+import type { LaneHome } from "./margin-carriers.js";
 import { foldedRowsAtom } from "./pin-seating.js";
 
 import {
@@ -122,8 +127,6 @@ import {
   canFold,
   clusterProjection,
 } from "../../features/margin-model.js";
-
-import { move } from "../../dom/dom-move.js";
 
 import {
   declareRelease,
@@ -640,19 +643,43 @@ export function createMarginProjection({
     ),
   );
 
-  // A row the rail drew, until it goes: in the directory, in the rail's root lane, in
-  // the layout and in roving, registered again as what it registers changes, with the
-  // pointer's place in it traced on the page and a press on its direct primary folding a
-  // temporary expansion first.
+  // Where the layout stands each row, by the row's key, for the rail to draw.
+  const railHomes = Atom.make((get) => {
+    const keyed = (items: readonly LaneHome["items"][number][]): RailItem[] =>
+      items.flatMap((item): RailItem[] => {
+        if (item.kind === "row") {
+          const key = rowsByElement.get(item.row)?.key;
+          return key ? [{ kind: "row", key }] : [];
+        }
+        if (item.kind === "carrier")
+          return [
+            {
+              kind: "carrier",
+              key: item.key,
+              style: item.style,
+              rows: item.rows.flatMap((row) => rowsByElement.get(row)?.key ?? []),
+            },
+          ];
+        return [
+          { kind: "cut", key: item.key, frames: item.frames, items: keyed(item.items) },
+        ];
+      });
+    return get(marginHomesAtom).map((lane): RailLane => ({
+      key: lane.key,
+      frames: lane.frames,
+      items: keyed(lane.items),
+    }));
+  });
+
+  // A row the rail drew, until it goes: in the directory, in the layout and in roving,
+  // registered again as what it registers changes, with the pointer's place in it
+  // traced on the page and a press on its direct primary folding a temporary expansion
+  // first.
   function follow(drawnRow: RailRow) {
     const entry = entryNamed(drawnRow.key)!;
     const row: Row = { ...drawnRow, entry, target: targetFor(entry) };
     rows.set(row.key, row);
     rowsByElement.set(row.element, row);
-    const toolbar = row.element
-      .closest(".lf-margin-projection")
-      ?.querySelector<HTMLElement>(":scope > .lf-margin-toolbar");
-    if (toolbar) move(toolbar, row.element);
     roving.observeMarker(row.marker);
     const takePointerOwnership = (event: PointerEvent) => {
       const control = document
@@ -1819,6 +1846,8 @@ export function createMarginProjection({
   const drawnRail = createMarginRail({
     rows: railRows,
     row: rowReading,
+    homes: railHomes,
+    homesDrawn,
     landing: landingFor,
     mountRail: (toolbar, nav) => {
       railNav = nav;

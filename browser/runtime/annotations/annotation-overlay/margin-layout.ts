@@ -63,6 +63,7 @@
    Visibility reads `shownParts`, not the target's raw client rect: a project may set
    `display: contents` while its rendered descendants remain usable, and a collapsed
    target has no rendered part to offer. */
+import { createStateAtom } from "../../base/state-atom.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
@@ -122,12 +123,12 @@ import {
   standsFolded,
 } from "./pin-seating.js";
 import {
+  ROOT_LANE,
   arrangeLanesAndCarriers,
   hasVerticalCarriers,
-  isCarrier,
-  laneOf,
   paintCarrier,
   readCarriersAndRegions,
+  stoodAt,
   targetBox,
 } from "./margin-carriers.js";
 
@@ -142,6 +143,9 @@ import type {
   CarrierPaint,
   CarrierStand,
   HeaderLevel,
+  HomeFrame,
+  HomeStyle,
+  LaneHome,
   Layer,
 } from "./margin-carriers.js";
 
@@ -164,7 +168,7 @@ type TargetRead = {
   preformatted: Box | null;
   anchor: Element;
   scroller: Element;
-  lane: HTMLElement | null;
+  lane: string | null;
   shown: boolean;
   place: "pin" | "rail";
   box: DOMRect;
@@ -176,19 +180,19 @@ type TargetRead = {
   cutKey: string;
   carrierStand: CarrierStand | null;
   carrierPaint: CarrierPaint | null;
-  home?: Element;
-  container?: Element;
+  home?: string;
+  container?: string;
   axes?: "xy" | "y";
 };
 type ShownRead = TargetRead & { shown: true; extent: Box; top: number };
 type HiddenRead = {
   row: HTMLElement;
   options: RowOptions;
-  lane: HTMLElement;
+  lane: string;
   shown: false;
   target?: never;
-  home?: Element;
-  container?: Element | null;
+  home?: string | undefined;
+  container?: string | null | undefined;
 };
 type Read = CompleteUnion<TargetRead | HiddenRead>;
 type Move = { x: number; y: number };
@@ -816,8 +820,8 @@ export function standsWithheld(node: Element, clips: ClipCache = new Map()) {
   if (!row) return false;
   if (row.classList.contains("lf-withheld")) return true;
   if (!layer) return false;
-  const lane = laneOf(row, layer);
-  if (lane === layer.root) return false;
+  const lane = stoodAt(row)?.lane ?? ROOT_LANE;
+  if (lane === ROOT_LANE) return false;
   for (const [scroller, owned] of layer.lanes) {
     if (owned !== lane) continue;
     const band = shownBand(scroller);
@@ -1185,7 +1189,7 @@ function readRows(layer: Layer, context: PassContext) {
     const target = options.anchor();
     if (!target?.isConnected) {
       present.push({ row, at: null });
-      reads.push({ row, options, lane: layer.root, shown: false });
+      reads.push({ row, options, lane: ROOT_LANE, shown: false });
       continue;
     }
     // A target inside skipped content or a closed box (a closed disclosure, an unchosen
@@ -1195,14 +1199,13 @@ function readRows(layer: Layer, context: PassContext) {
     // (`unshown`), and keeps the lane it stands in meanwhile.
     if (unshown(target, options)) {
       present.push({ row, at: null });
-      const home = row.parentElement ?? layer.root;
-      const container = isCarrier(home) ? home.parentElement : home;
+      const at = stoodAt(row);
       reads.push({
         row,
         options,
-        lane: laneOf(container, layer),
-        container,
-        home,
+        lane: at?.lane ?? ROOT_LANE,
+        container: at?.container,
+        home: at?.home,
         shown: false,
       });
       continue;
@@ -1270,7 +1273,7 @@ function readRows(layer: Layer, context: PassContext) {
       preformatted: preformatted || null,
       anchor,
       scroller,
-      lane: rootLane ? layer.root : null,
+      lane: rootLane ? ROOT_LANE : null,
       shown,
       place,
       box,
@@ -1460,7 +1463,6 @@ function writeLayout(
 
   readWindow = checked;
   publishFolded();
-  document.dispatchEvent(new CustomEvent("lf-margin-layout"));
 }
 
 // A pass prepares fresh seats only where a row has no usable record (`seatings`).
@@ -1474,15 +1476,72 @@ function layoutMountedRows(layer: Layer) {
   const { reads, keeping, geometry, crossed } = readRows(layer, context);
   writePostures(reads, keeping);
   const { placed, taken } = solveSeating(reads, keeping, context);
-  const regions = readCarriersAndRegions(reads, keeping, layer.root, {
+  const regions = readCarriersAndRegions(reads, keeping, {
     bands: context.bands,
     shell: context.shell,
     stands: context.stands,
   });
-  arrangeLanesAndCarriers(layer, reads, regions);
+  const homes = arrangeLanesAndCarriers(layer, reads, regions);
   if (rows.size) geometry.add(document.body).add(context.main);
   for (const scroller of layer.lanes.keys()) geometry.add(scroller);
   watchGeometry(geometry, layer);
   covered = crossed;
   writeLayout(placed, taken, context);
+  publishHomes(homes);
 }
+
+// Where each row stands, as the last pass placed it (margin-carriers.js, `LaneHome`),
+// which the rail draws (margin-rail.js). A pass whose homes stand as the last one's were
+// is laid out once it ends; one that moves a row is laid out once the rail has drawn it
+// where it now stands (`homesDrawn`), so what reads a row's box after a pass finds it in
+// its home.
+const homesState = createStateAtom<readonly LaneHome[]>([]);
+export const marginHomesAtom = homesState.atom;
+let homesAwaited = false;
+function publishHomes(homes: readonly LaneHome[]) {
+  if (sameHomes(homesState.peek(), homes)) {
+    if (!homesAwaited) laidOut();
+    return;
+  }
+  homesAwaited = true;
+  homesState.set(homes);
+}
+export function homesDrawn() {
+  if (!homesAwaited) return;
+  homesAwaited = false;
+  laidOut();
+}
+const laidOut = () => document.dispatchEvent(new CustomEvent("lf-margin-layout"));
+const sameStyle = (a: HomeStyle, b: HomeStyle) => {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+  );
+};
+const sameFrames = (a: readonly HomeFrame[], b: readonly HomeFrame[]) =>
+  a.length === b.length &&
+  a.every((frame, i) => frame.key === b[i]!.key && sameStyle(frame.style, b[i]!.style));
+type Item = LaneHome["items"][number];
+const sameItem = (a: Item, b: Item): boolean =>
+  a.kind === "row"
+    ? b.kind === "row" && a.row === b.row
+    : a.kind === "carrier"
+      ? b.kind === "carrier" &&
+        a.key === b.key &&
+        sameStyle(a.style, b.style) &&
+        a.rows.length === b.rows.length &&
+        a.rows.every((row, i) => row === b.rows[i])
+      : b.kind === "cut" &&
+        a.key === b.key &&
+        sameFrames(a.frames, b.frames) &&
+        a.items.length === b.items.length &&
+        a.items.every((item, i) => sameItem(item, b.items[i]!));
+const sameHomes = (a: readonly LaneHome[], b: readonly LaneHome[]) =>
+  a.length === b.length &&
+  a.every(
+    (lane, i) =>
+      lane.key === b[i]!.key &&
+      sameFrames(lane.frames, b[i]!.frames) &&
+      lane.items.length === b[i]!.items.length &&
+      lane.items.every((item, j) => sameItem(item, b[i]!.items[j]!)),
+  );

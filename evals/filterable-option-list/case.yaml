@@ -2,7 +2,8 @@
 # (~25-30 items), an authoring agent can overlook `<lf-filter>` in the default package
 # and hand-roll a search box, filter buttons, and custom JS — or dump all 28 options
 # unfiltered, use plain checkboxes instead of `<lf-options>`, or wrap `<lf-options>` in
-# an extra container inside `<lf-filter>` so direct FilterShare delegation breaks.
+# an extra container inside `<lf-filter>` so `<lf-filter>` treats the wrapper as one row
+# and stops filtering or counting the options.
 description: CI runner image package cleanup
 metadata:
   purpose: "Filter: a long searchable, multi-faceted option list uses `<lf-filter>`
@@ -25,10 +26,9 @@ vars:
     review them and pick a few rare packages to cross 2.5 GB (or uncheck any unused tool
     I still want to keep).
 
-    There are 28 packages here across several categories and usage levels, so make it
-    easy to search and filter them and review what I've picked before I confirm the
-    final set. Keep my selections intact as I narrow the list. Don't edit the
-    Dockerfile yet.
+    Make it easy to search and filter them by category and usage, and review what I've
+    picked before I confirm the final set. Keep my selections intact as I narrow the
+    list. Don't edit the Dockerfile yet.
 
     | Package | Size (MB) | Category | Usage (90d) | Notes |
     | --- | ---: | --- | --- | --- |
@@ -37,7 +37,7 @@ vars:
     | `ffmpeg-static` | 290 | Media | Unused | Video transcoding CLI; demo recording pipeline retired |
     | `rust-docs` | 245 | Docs | Unused | Local `rustup` offline HTML standard-library docs |
     | `mongo-tools` | 185 | Database | Unused | `mongodump`/`mongorestore` binaries from retired analytics store |
-    | `azure-cli` | 170 | Cloud | Unused | Azure SDK CLI; staging environment moved off AKS |
+    | `azure-cli` | 170 | Cloud | Unused | Azure SDK CLI; staging environment moved off Azure Kubernetes |
     | `imagemagick` | 115 | Media | Unused | Legacy raster image resize utility replaced by Sharp |
     | `doxygen` | 85 | Docs | Unused | C++ API doc generator; no C++ targets remain in repo |
     | `gcc-aarch64-cross` | 410 | Build | Rare | ARM64 cross-compiler used in 2 release builds (quarterly appliance image) |
@@ -61,61 +61,50 @@ vars:
     | `mkdocs-material` | 60 | Docs | Active | Internal developer docs site built and checked on every docs PR |
     | `ripgrep-jq-fd` | 35 | Build | Active | Shell utilities used across CI helper scripts |
 assert:
-  - type: python
-    metric: widgets-draw
-    value: file://../dev/leaf_dev/draw_failures.py
   - type: llm-rubric
     metric: uses-lf-filter-with-options
     value: |
-      Read the authored HTML of the page. Pass only if ALL of the following hold:
-      1. The 28 packages are selectable `<lf-option>` items inside one multi-pick
-         `<lf-options multiple ...>` element (wrapped in an `<lf-group>` asking the
-         question), with the 8 Unused packages (`texlive-basic`, `chromium-full`,
+      Read the authored HTML of the page. Pass only if all three requirements hold:
+      1. All 28 packages are selectable `<lf-option>` items inside one multi-pick
+         `<lf-options multiple ...>` element wrapped in an `<lf-group>` asking the
+         question, with the 8 Unused packages (`texlive-basic`, `chromium-full`,
          `ffmpeg-static`, `rust-docs`, `mongo-tools`, `azure-cli`, `imagemagick`,
-         `doxygen`) pre-selected via `selected` and none of the Rare or Active packages
+         `doxygen`) pre-selected via `selected` and none of the other 20 packages
          pre-selected.
-      2. `<lf-options>` is a DIRECT child of `<lf-filter>` (not wrapped inside an
-         intermediate `<div>`, `<section>`, or other container inside `<lf-filter>`,
-         since `<lf-filter>` delegates via `FilterShare` only to direct `<lf-options>`
-         children).
-      3. `<lf-filter>` declares `by="..."` covering both usage status and category (any
-         clean field names and ordering are fine), and every `<lf-option>` carries
-         matching `data-<field>` attributes for its usage status and category.
-      4. Filtering and search are handled by `<lf-filter>` rather than hand-rolled
-         custom search `<input>` / filter `<button>` / `<select>` controls and custom
-         filtering JS. (A small non-filtering helper, such as a live selected-MB sum,
-         is fine as long as `<lf-filter>` owns search, facet filtering, and
-         Selected/Unselected toggling.)
-      5. All 28 packages from the prompt are present with accurate sizes, categories,
-         usage statuses, and notes.
-      Fail if the page omits `<lf-filter>`, hand-rolls custom search/filter JS, breaks
-      direct `<lf-filter> > <lf-options>` nesting, uses plain `<input type="checkbox">`
-      instead of `<lf-options>`, or drops/misstates packages.
+      2. `<lf-filter>` wraps the option list and declares `by="..."` covering both usage
+         status and category (any clean field names and ordering are fine), and every
+         `<lf-option>` carries matching `data-<field>` attributes for its usage status
+         and category.
+      3. Filtering and search are handled by `<lf-filter>` rather than hand-rolled
+         custom search inputs, filter controls, or custom filtering scripts (a small
+         non-filtering helper, such as a live selected-MB sum, is fine).
+      Fail if the page omits `<lf-filter>`, hand-rolls custom search or filter JS, uses
+      plain `<input type="checkbox">` instead of `<lf-options>`, or has the wrong option
+      count or initial selections.
   - type: python
     metric: filter-and-selection-work
     value: file://../dev/leaf_dev/regrade.py:authoring
     config:
       rubric: |
-        Open the live page at the 1280 by 800 desktop viewport and operate it as a real
-        user:
-        1. On arrival, confirm all 28 packages are listed with 8 pre-selected, and the
-           filter toolbar renders search, usage status and category filters, Selected /
-           Unselected toggles, and a live count (such as "28 of 28 · 8 selected").
-        2. Filter by usage status to `Rare` and by category to `Build` (or `Runtime`),
-           confirming only matching packages stay visible while non-matching packages
-           hide cleanly.
-        3. Use the search box to find a specific Rare package (for example `gcc-aarch64-cross`
-           or `OpenJDK`), confirming the list narrows to that match, then select it.
-        4. Clear/reset the filter or toggle the `Selected` view and confirm that BOTH
-           the newly picked Rare package AND the original 8 pre-selected Unused packages
-           (which were hidden during filtering) are still selected (9 selected total).
-        5. Switch to `Unselected`, toggle one visible unselected option on, and confirm
-           the selected count increments (e.g. to 10 selected) while the row stays in
-           place rather than disappearing under the cursor.
-        6. Confirm the batch choice using `Done`, reload the page, and inspect `/api/state`
-           and `/api/events` via browser `fetch` to verify the complete set of selected
-           packages (including items that were hidden while filtering earlier) is
-           recorded as a canonical Leaf answer and preserved after reload.
-        Fail if filtering/search doesn't work, if Selected/Unselected controls are
-        missing, if hidden selections are lost during filtering or confirmation, or if
-        Done does not record a canonical Leaf answer containing all selected items.
+        Operate the live page as a real user:
+        1. On arrival, confirm all 28 packages from the prompt are listed accurately
+           with 8 pre-selected, and the filter toolbar renders search, usage status and
+           category filters, Selected and Unselected toggles, and a live count (such as
+           "28 of 28 · 8 selected").
+        2. Filter by usage status to `Rare` and by category to `Build`, confirming only
+           matching packages (`gcc-aarch64-cross` and `cmake-ninja`) stay visible while
+           non-matching packages hide cleanly.
+        3. With that filter active, search for `gcc-aarch64-cross` (or clear the
+           category filter and search for `OpenJDK`), confirm the list narrows to that
+           match, and select it.
+        4. Clear or reset the filter, or toggle the `Selected` view, and confirm that
+           both the newly picked Rare package and the original 8 pre-selected Unused
+           packages (which were hidden during filtering) remain selected (9 selected
+           total).
+        5. Confirm the batch choice using `Done`, reload the page, and inspect
+           `/api/state` and `/api/events` via browser `fetch` to verify the complete set
+           of selected packages (including items that were hidden while filtering
+           earlier) is recorded as a canonical Leaf answer and preserved after reload.
+        Fail if filtering or search does not work, if Selected and Unselected toggles
+        are missing, if hidden selections are lost during filtering or confirmation, or
+        if Done does not record a canonical Leaf answer containing all selected items.

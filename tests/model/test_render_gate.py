@@ -25,7 +25,10 @@ from leaf.pages.render_gate.command import (
     user_scheme,
 )
 from leaf.pages.render_gate.messages import message_check
-from leaf.pages.render_gate.screens import save_example_screens
+from leaf.pages.render_gate.screens import (
+    _selected_arrangements,
+    save_example_screens,
+)
 from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
 from leaf.serving.served_state.service import PageStateService
@@ -68,7 +71,6 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
             ]
             if spill
             else [],
-            "scrollbars": [],
             "contained": [],
             "clipped": [
                 {"code": "clipped-control", "at": f"<button id={place[1:]}>"}
@@ -149,6 +151,85 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
         ("<svg> in <figure id=f>", (360, 800), 3, "worst", 5),
     ], advice
     assert {f.values["width"] for f in advice} == {360}
+    assert all("place" not in f.values for f in [*swept, *squeezed, *advice])
+
+
+def test_arrangement_changes_collapse_repeated_siblings_and_cap_entries():
+    """Repeated sibling boxes making the same transition collapse with their count,
+    and steps with many distinct change groups summarize the tail."""
+    wide = [
+        {"path": "body > :nth-child(1)", "at": "<header id=h>", "rows": "3"},
+        *(
+            {
+                "path": f"body > :nth-child(2) > :nth-child({i})",
+                "at": f"<summary> in <details id=sq-{i}>",
+                "rows": "7",
+            }
+            for i in range(1, 61)
+        ),
+        {"path": "body > :nth-child(3)", "at": "<section id=a>", "rows": "2+2"},
+        {"path": "body > :nth-child(4)", "at": "<aside id=b>", "rows": "2"},
+        {"path": "body > :nth-child(5)", "at": "<nav id=c>", "rows": "4"},
+    ]
+    narrow = [
+        {"path": "body > :nth-child(1)", "at": "<header id=h>", "rows": "2+1"},
+        *(
+            {
+                "path": f"body > :nth-child(2) > :nth-child({i})",
+                "at": f"<summary> in <details id=sq-{i}>",
+                "rows": "6",
+            }
+            for i in range(1, 61)
+        ),
+        {"path": "body > :nth-child(3)", "at": "<section id=a>", "rows": "1+1+1+1"},
+        {"path": "body > :nth-child(4)", "at": "<aside id=b>", "rows": "1+1"},
+        {"path": "body > :nth-child(5)", "at": "<nav id=c>", "rows": "2+2"},
+    ]
+    [(width, selector, said)] = render_gate_readings.arrangement_changes(
+        [(1000, {"arrangement": wide}), (960, {"arrangement": narrow})]
+    )
+    assert (width, selector) == (1000, "body > :nth-child(1)")
+    assert said == (
+        "<header id=h> 3 → 2+1; "
+        "<summary> in <details id=sq-1> 7 → 6 (×60); "
+        "<section id=a> 2+2 → 1+1+1+1; "
+        "and 2 more"
+    )
+
+
+def test_selected_arrangements_and_grouped_screens_json(tmp_path):
+    """Arrangement screen selection keeps up to three breakpoints spread across widths,
+    and `_screens_json` groups adjacent files that share a view description."""
+    many = [
+        (w, f"body > :nth-child({i})", f"w{w}")
+        for i, w in enumerate(range(1440, 360, -80))
+    ]
+    assert [w for w, _, _ in _selected_arrangements(many[:2])] == [1440, 1360]
+    assert [w for w, _, _ in _selected_arrangements(many)] == [1440, 960, 400]
+
+    grouped = render_gate_command._screens_json(
+        (
+            tmp_path,
+            [
+                (tmp_path / "desktop-1280px-1.png", "desktop"),
+                (tmp_path / "desktop-1280px-2.png", "desktop"),
+                (tmp_path / "dark-1280px.png", "desktop, dark"),
+                (tmp_path / "phone-390px-1.png", "phone"),
+                (tmp_path / "phone-390px-2.png", "phone"),
+            ],
+        )
+    )
+    assert grouped == {
+        "directory": str(tmp_path),
+        "views": [
+            {
+                "shows": "desktop",
+                "files": ["desktop-1280px-1.png", "desktop-1280px-2.png"],
+            },
+            {"shows": "desktop, dark", "files": ["dark-1280px.png"]},
+            {"shows": "phone", "files": ["phone-390px-1.png", "phone-390px-2.png"]},
+        ],
+    }
 
 
 def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():

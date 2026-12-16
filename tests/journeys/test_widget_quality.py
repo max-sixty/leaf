@@ -130,7 +130,7 @@ def test_package_check_render_reports_advice_and_saves_screens(
         "browser": headless_shell,
     }
     into = Path(screens["directory"])
-    shows = {screen["file"]: screen["shows"] for screen in screens["files"]}
+    shows = {name: view["shows"] for view in screens["views"] for name in view["files"]}
     assert sorted(path.name for path in into.iterdir()) == sorted(shows)
     # Each widget an example draws is named once per Layout, on its own screen or on
     # the one before where its own would repeat it, and no screen repeats another.

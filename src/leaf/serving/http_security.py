@@ -158,7 +158,7 @@ def check_key_authorization(
 def apply_loopback_proxy_headers(scope: dict) -> tuple[dict, str]:
     """Apply `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Prefix`
     when the raw TCP peer is loopback (including IPv4-mapped `::ffff:127.0.0.1`
-    on dual-stack `::` sockets, which `ipaddress.IPv6Address.is_loopback` covers).
+    on dual-stack `::` sockets).
 
     Uvicorn's default `ProxyHeadersMiddleware` rewrites `scope["client"]` from
     `X-Forwarded-For` before the app runs, hiding whether the TCP peer was local.
@@ -167,9 +167,16 @@ def apply_loopback_proxy_headers(scope: dict) -> tuple[dict, str]:
     """
     client = scope.get("client")
     try:
-        if not client or not ipaddress.ip_address(client[0]).is_loopback:
-            return scope, ""
+        address = ipaddress.ip_address(client[0]) if client else None
     except ValueError:
+        return scope, ""
+    if address is None:
+        return scope, ""
+    # Python 3.12.0–3.12.3 (Ubuntu 24.04) returns False for `::ffff:127.0.0.1`
+    # in `IPv6Address.is_loopback` (fixed in 3.12.4, CPython gh-117566).
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if not address.is_loopback:
         return scope, ""
     headers = Headers(scope=scope)
     proto = (headers.get("x-forwarded-proto") or "").split(",", 1)[0].strip().lower()

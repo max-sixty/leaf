@@ -124,11 +124,13 @@ export const sidewaysBlock = (
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
 // names (features/details-shelf.js), and the keyboard stop focus lends an arrival or a
-// code block or zoomable image claims (dom/focus.js). An author may write each of these too,
-// so unlike the paint above no reading removes them from authored markup.
+// code block or zoomable image claims (dom/focus.js), and the new tab a link that leaves the
+// page opens in (readings/authored-tree.js). An author may write each of these too, so
+// unlike the paint above no reading removes them from authored markup.
 export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
   details: "aria-details",
   tabIndex: "tabindex",
+  target: "target",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({

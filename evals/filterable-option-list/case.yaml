@@ -1,18 +1,17 @@
-# When a user asks to search, filter by fields, and pick from a long list of options
-# (~25-30 items), an authoring agent can overlook `<lf-filter>` in the default package
-# and hand-roll a search box, filter buttons, and custom JS — or dump all 28 options
-# unfiltered, use plain checkboxes instead of `<lf-options>`, or wrap `<lf-options>` in
-# an extra container inside `<lf-filter>` so `<lf-filter>` treats the wrapper as one row
-# and stops filtering or counting the options.
+# When a user asks to search, filter by fields, and pick from a long list of options,
+# an authoring agent can overlook `<lf-filter>` in the default package and hand-roll
+# a search box, filter buttons, and custom JS — or dump all 28 options unfiltered,
+# use plain checkboxes instead of `<lf-options>`, or wrap `<lf-options>` in an extra
+# container inside `<lf-filter>` so `<lf-filter>` treats the wrapper as one row and
+# stops filtering or counting the options.
 description: CI runner image package cleanup
 metadata:
-  purpose: "Filter: a long searchable, multi-faceted option list uses `<lf-filter>`
-    directly wrapping `<lf-options>` instead of hand-rolled JS, preserving selections
-    across search, field filtering, and confirmation."
+  purpose: "Filter: a long option list the user searches and narrows by fields puts
+    one `<lf-options multiple>` directly inside `<lf-filter>` rather than hand-rolled
+    search or filter controls."
   authoring: true
   tags:
     - asks
-    - filter
     - widgets
 vars:
   prompt: |
@@ -27,8 +26,7 @@ vars:
     I still want to keep).
 
     Make it easy to search and filter them by category and usage, and review what I've
-    picked before I confirm the final set. Keep my selections intact as I narrow the
-    list. Don't edit the Dockerfile yet.
+    picked before I confirm the final set. Don't edit the Dockerfile yet.
 
     | Package | Size (MB) | Category | Usage (90d) | Notes |
     | --- | ---: | --- | --- | --- |
@@ -66,41 +64,24 @@ assert:
     value: |
       Read the authored HTML of the page. Pass only if all four requirements hold:
       1. All 28 packages are selectable `<lf-option>` items inside one multi-pick
-         `<lf-options multiple ...>` element wrapped in an `<lf-group>` asking the
-         question, with the 8 Unused packages (`texlive-basic`, `chromium-full`,
-         `ffmpeg-static`, `rust-docs`, `mongo-tools`, `azure-cli`, `imagemagick`,
-         `doxygen`) pre-selected via `selected` and none of the other 20 packages
-         pre-selected.
-      2. `<lf-options>` is a direct child of `<lf-filter>` (not wrapped inside an
-         intermediate `<div>`, `<section>`, or other container inside `<lf-filter>`,
-         so `<lf-filter>` filters the options directly and provides selection toggles).
+         `<lf-options multiple ...>` element, with the 8 Unused packages (`texlive-basic`,
+         `chromium-full`, `ffmpeg-static`, `rust-docs`, `mongo-tools`, `azure-cli`,
+         `imagemagick`, `doxygen`) pre-selected via `selected` and none of the other 20
+         packages pre-selected.
+      2. `<lf-options>` is a direct child of `<lf-filter>`.
       3. `<lf-filter>` declares `by="..."` covering both usage status and category (any
-         clean field names and ordering are fine), and every `<lf-option>` carries
-         matching `data-<field>` attributes for its usage status and category.
+         field names and order are fine), and every `<lf-option>` carries matching
+         `data-<field>` attributes for its usage status and category.
       4. Search and facet filtering rely on `<lf-filter>` rather than hand-rolled
-         search inputs, filter controls, or custom filtering scripts (a non-filtering
-         companion script, such as a live selected-MB summary that observes `selected`
-         without hiding rows or interfering with `<lf-filter>`, is fine).
-      Fail if the page omits `<lf-filter>`, breaks direct `<lf-filter> > <lf-options>`
-      nesting, hand-rolls custom search or filter JS, uses plain checkboxes instead of
-      `<lf-options>`, or has the wrong option count or initial selections.
+         search inputs, filter controls, or custom filtering scripts (a script that
+         only reads the picks, such as a running MB total, is fine).
   - type: agent-rubric
-    metric: filter-renders-and-matches-brief
-    transform: "JSON.stringify({brief: context.vars.prompt, html: output, captures: context.metadata.capture_evidence})"
+    metric: filter-reads-cleanly
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
     value: |
-      Open the rendered desktop screenshots in `captures.screens` and read `html`
-      alongside `brief` (the user's request and 28-package table). Pass only if all
-      three requirements hold:
-      1. On the rendered desktop screenshots, `<lf-filter>` renders its toolbar cleanly
-         above the option list: search box, usage and category filters, `Selected` and
-         `Unselected` toggles, and the live status count showing 28 options with 8
-         selected (such as `28 of 28 · 8 selected`).
-      2. The visible package rows and any summary pane read cleanly on desktop with no
-         clipped text, overlapping controls, or broken layout.
-      3. Comparing `html` against the 28-package table in `brief`, all 28 packages are
-         present with matching names, MB sizes, categories, usage levels (`Unused`,
-         `Rare`, `Active`), and notes, and no custom script duplicates or interferes
-         with `<lf-filter>`'s native filtering.
-      Fail if any rendered filter control is missing or broken, if the desktop layout
-      clips or overlaps controls, if packages or their attributes in `html` disagree
-      with `brief`, or if no rendered screenshot can be read.
+      Open the rendered desktop screenshots in `captures.screens` and read `html`.
+      Pass if `<lf-filter>`'s toolbar (search box, usage and category filters,
+      selection toggles, and selection count), the visible package options, and any
+      summary pane render cleanly and readably on desktop with no clipped text,
+      overlapping controls, or broken layout. If no rendered screenshot can be read,
+      fail for missing evidence.

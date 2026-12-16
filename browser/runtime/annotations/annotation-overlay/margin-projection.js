@@ -84,6 +84,7 @@ import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 import { afterScript } from "../../base/rendering.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject, countedKind } from "../../base/contribution-model.js";
+import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
 import {
   flushMarginLayout,
@@ -575,7 +576,7 @@ export function createMarginProjection({
     const lone = choice?.items.length === 1 ? choice.items[0] : null;
     // A workflow item says what the work is about, which its target's title doesn't,
     // without the workflow's word, which the face says.
-    const subject = lone?.subject ?? entry.title;
+    const subject = lone?.subject ?? inlineText(entry.title);
     // A lone item's own words, such as a to-do's title, which its subject does not say.
     const own = lone?.label ?? null;
     const said = own && !subject.includes(own) ? `, ${own}` : "";
@@ -883,7 +884,7 @@ export function createMarginProjection({
     const kind = countedKind(face, count);
     const userContext = spokenContext(choice);
     const behavior = presentReading(node, entry, choice, {
-      accessibleLabel: `${kind} for ${spokenSubject(entry.title)}${userContext ? `, ${userContext}` : ""}`,
+      accessibleLabel: `${kind} for ${spokenSubject(inlineText(entry.title))}${userContext ? `, ${userContext}` : ""}`,
     });
     node.lfChoice = choice;
     keeps(node, "data-lf-kinds", choice.kind);

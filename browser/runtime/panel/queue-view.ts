@@ -55,6 +55,12 @@ import {
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
+import {
+  capitalizeInline,
+  drawInline,
+  InlineSchema,
+  inlineText,
+} from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -122,9 +128,9 @@ const PlanCardProps = Schema.Struct({
 export type PlanCardProps = typeof PlanCardProps.Type;
 
 const LatestResult = Schema.Struct({
-  title: Schema.String,
+  title: InlineSchema,
   outcome: VoiceWord,
-  detail: Schema.NullOr(Schema.String),
+  detail: Schema.NullOr(InlineSchema),
   ended: Schema.NullOr(AgeProps),
 });
 
@@ -146,12 +152,12 @@ export type WorkSummaryProps = typeof WorkSummaryProps.Type;
 const ItemHeadingProps = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("text"),
-    text: Schema.String,
+    text: InlineSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal("thread"),
     pending: Schema.Boolean,
-    name: Schema.String,
+    name: InlineSchema,
   }),
 ]);
 export type ItemHeadingProps = typeof ItemHeadingProps.Type;
@@ -175,11 +181,11 @@ const CarriedItemProps = Schema.Union([
 
 const ChoiceOptionProps = Schema.Struct({
   key: Schema.String,
-  label: Schema.String,
+  label: InlineSchema,
   chosen: Schema.Boolean,
   commits: Schema.Boolean,
   recommended: Schema.Boolean,
-  description: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(InlineSchema),
 });
 
 const ItemAnswersProps = Schema.Union([
@@ -215,7 +221,7 @@ const LineEndProps = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("where"),
-    text: Schema.String,
+    text: InlineSchema,
   }),
 ]);
 
@@ -228,21 +234,22 @@ const QueueItemProps = Schema.Struct({
   opened: Schema.Boolean,
   obligationId: Schema.NullOr(Schema.String),
   walked: Schema.Boolean,
-  where: Schema.String,
+  where: InlineSchema,
   kind: Schema.String,
   heading: ItemHeadingProps,
   name: ItemHeadingProps,
-  title: Schema.String,
+  title: InlineSchema,
   prompt: Schema.String,
   message: Schema.NullOr(MessageOutletProps),
   carried: Schema.Array(CarriedItemProps),
   canShow: Schema.Boolean,
+  commentTarget: Schema.NullOr(Schema.String),
   answered: Schema.Boolean,
   answers: ItemAnswersProps,
   discussThreadKey: Schema.NullOr(Schema.String),
   end: LineEndProps,
   runningLine: Schema.NullOr(VoiceWord),
-  result: Schema.NullOr(Schema.String),
+  result: Schema.NullOr(InlineSchema),
   state: Schema.String,
   previewAt: Schema.NullOr(Schema.String),
 });
@@ -250,7 +257,7 @@ export type QueueItemProps = typeof QueueItemProps.Type;
 
 const QueueGroupProps = Schema.Struct({
   key: Schema.String,
-  title: Schema.String,
+  title: InlineSchema,
   items: Schema.Array(Schema.Union([QueueItemProps, PlanCardProps])),
   count: Schema.Union([Schema.Number, Schema.String]),
   folds: Schema.Boolean,
@@ -280,6 +287,7 @@ export const QueueViewEvents = UiSchema.TaggedEnum({
   ToggledGroup: { key: Schema.String },
   ToggledItem: { key: Schema.String },
   PressedDiscuss: { threadKey: Schema.String },
+  PressedComment: { key: Schema.String, target: Schema.String },
   PressedShow: { key: Schema.String },
   PressedUndo: { key: Schema.String },
   PressedChoice: {
@@ -296,7 +304,7 @@ const headingNodes = <Msg>(
   heading: ItemHeadingProps,
 ): View.Children<Msg, never> =>
   heading.kind === "text"
-    ? [heading.text]
+    ? [drawInline(h, heading.text)]
     : threadHeadingNodes(h, {
         pending: heading.pending,
         name: heading.name,
@@ -390,8 +398,10 @@ const latestView = <Msg>(h: Html.H<Msg>, result: typeof LatestResult.Type) =>
           voicedNodes(h, result.outcome),
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
-      h.div.class("lf-fp-result-title").children(result.title),
-      result.detail ? h.div.class("lf-fp-result-detail").children(result.detail) : null,
+      h.div.class("lf-fp-result-title").children(drawInline(h, result.title)),
+      result.detail
+        ? h.div.class("lf-fp-result-detail").children(drawInline(h, result.detail))
+        : null,
     );
 
 const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummaryProps) => {
@@ -436,6 +446,22 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummaryProps) => {
       summary.lastDone ? latestView(h, summary.lastDone) : null,
     );
 };
+
+const commentButton = <Msg>(
+  h: Html.H<Msg>,
+  key: string,
+  target: string,
+  onEvent: Emit<Msg>,
+) =>
+  actionPress(
+    h,
+    "symbol",
+    "lf-fp-comment",
+    undefined,
+    { action: "comment", key: `comment:${key}` },
+    (press) =>
+      press.on("click", onEvent(QueueViewEvents.PressedComment({ key, target }))),
+  );
 
 const showButton = <Msg>(h: Html.H<Msg>, key: string, onEvent: Emit<Msg>) =>
   actionPress(
@@ -545,7 +571,7 @@ const answersNodes = <Msg>(
           undefined,
           {
             key: `choice:${obligationKey}:${choice.key}`,
-            detail: [choice.description],
+            detail: choice.description ? [drawInline(h, choice.description)] : [],
           },
           (press) =>
             press
@@ -559,7 +585,7 @@ const answersNodes = <Msg>(
                   }),
                 ),
               )
-              .children(capitalized(choice.label)),
+              .children(drawInline(h, capitalizeInline(choice.label))),
         );
       const told = Boolean(choice.description || choice.recommended);
       return actionPress(
@@ -586,7 +612,7 @@ const answersNodes = <Msg>(
                 ? [
                     h.span
                       .class("lf-fp-choice-name")
-                      .children(capitalized(choice.label)),
+                      .children(drawInline(h, capitalizeInline(choice.label))),
                     ...(choice.recommended
                       ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
                       : []),
@@ -594,12 +620,12 @@ const answersNodes = <Msg>(
                       ? [
                           h.span
                             .class("lf-fp-choice-says")
-                            .attr("title", choice.description)
-                            .children(choice.description),
+                            .attr("title", inlineText(choice.description))
+                            .children(drawInline(h, choice.description)),
                         ]
                       : []),
                   ]
-                : [capitalized(choice.label)],
+                : [drawInline(h, capitalizeInline(choice.label))],
             ),
       );
     });
@@ -705,6 +731,9 @@ const queueItemView = <Msg>(
   const discuss = item.discussThreadKey
     ? discussButton(h, item.discussThreadKey, onEvent)
     : null;
+  const comment = item.commentTarget
+    ? commentButton(h, item.key, item.commentTarget, onEvent)
+    : null;
   const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
     const parts: (Drawn<Msg> | null)[] = [];
@@ -752,7 +781,10 @@ const queueItemView = <Msg>(
           .class("lf-fp-on-head")
           .children(
             first,
-            item.where ? h.span.class("lf-fp-on-place").children(item.where) : null,
+            item.where
+              ? h.span.class("lf-fp-on-place").children(drawInline(h, item.where))
+              : null,
+            comment,
             show,
           ),
         rest,
@@ -776,7 +808,7 @@ const queueItemView = <Msg>(
             item.end.age ? [" ", PanelAge(h, item.end.age)] : [],
           )
       : item.end.kind === "where"
-        ? h.span.class("lf-fp-value").children(item.end.text)
+        ? h.span.class("lf-fp-value").children(drawInline(h, item.end.text))
         : null;
   const carded =
     item.opened &&
@@ -825,7 +857,7 @@ const queueItemView = <Msg>(
                 end,
               ),
             item.result
-              ? h.span.class("lf-fp-result-detail").children(item.result)
+              ? h.span.class("lf-fp-result-detail").children(drawInline(h, item.result))
               : null,
             item.runningLine
               ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))

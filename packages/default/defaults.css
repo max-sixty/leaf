@@ -7,6 +7,7 @@
  * cascade order. */
 
 @import "./styles/chip.css";
+@import "./styles/group.css";
 @import "./styles/shot.css";
 @import "./styles/gloss.css";
 @import "./styles/options-drawn.css";

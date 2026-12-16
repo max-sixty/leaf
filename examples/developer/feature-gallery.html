@@ -2502,16 +2502,18 @@ gallery/
 
             <section id="bg-neutral-comparison">
               <hgroup>
-                <p class="bg-feature-elements">section · small</p>
+                <p class="bg-feature-elements">section · small · fieldset</p>
                 <h3>
-                  <strong>Compare</strong>, <strong>Variants</strong>, and
-                  <strong>Chips</strong
+                  <strong>Compare</strong>, <strong>Variants</strong>,
+                  <strong>Chips</strong>, and <strong>Capsules</strong
                   ><span class="bg-feature-detail">: parallel alternatives</span>
                 </h3>
               </hgroup>
               <p id="bg-compare-guide">
                 Ordinary sections compare alternatives. Small labels carry their
-                attributes.
+                attributes. A radio fieldset with class
+                <code>lf-radio-group</code> draws as a capsule: click a segment, or Tab
+                to it and use the arrow keys.
               </p>
               <div id="bg-compare">
                 <section id="bg-variant-paper">
@@ -2525,6 +2527,15 @@ gallery/
                   <strong>Tablet map</strong> Searchable and backlit.
                 </section>
               </div>
+              <fieldset id="bg-map-pick" class="lf-radio-group">
+                <legend>Map to carry</legend>
+                <label id="bg-map-pick-paper"
+                  ><input type="radio" name="bg-map" value="paper" checked />
+                  Paper</label
+                ><label id="bg-map-pick-tablet"
+                  ><input type="radio" name="bg-map" value="tablet" /> Tablet</label
+                >
+              </fieldset>
               <table id="bg-route-distances">
                 <caption>
                   Route distances — numeric columns align on the right

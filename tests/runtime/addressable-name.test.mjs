@@ -56,7 +56,7 @@ const both = (markup) => {
 // What `read` answers for `#it` in either shape, which must agree.
 const alike = (markup, read) => {
   const [drawn, source] = both(markup).map(read);
-  assert.equal(source, drawn, "the Source and the drawn page name it differently");
+  assert.deepEqual(source, drawn, "the Source and the drawn page name it differently");
   return drawn;
 };
 const named = (markup) => alike(markup, addressableName);
@@ -143,10 +143,11 @@ test("a drawing's part is a figure, named by its aria-label", () => {
 });
 
 test("an element whose words are its own is named by them, cut short", () => {
-  assert.equal(
-    labelled('<p id="it">Some <em>plain</em> words.</p>'),
-    "Some plain words.",
-  );
+  assert.deepEqual(labelled('<p id="it">Some <em>plain</em> words.</p>'), [
+    "Some ",
+    { tag: "em", children: ["plain"] },
+    " words.",
+  ]);
   assert.equal(labelled('<pre id="it">cart:{user_id}\n</pre>'), "cart:{user_id}");
   assert.equal(
     labelled(

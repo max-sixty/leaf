@@ -3042,3 +3042,73 @@ def test_top_bar_workspace_playground_with_aside_keeps_stage_height(browser, ser
         aside_box,
     )
     assert stage.evaluate("el => el.scrollHeight > el.clientHeight")
+
+
+def test_narrow_rail_keeps_flex_items_compact_and_seats_submit_above_actions(
+    browser, serve
+):
+    """In a narrow `controls="rail"` deck (`<= 22rem`), `<aside>` lays out as a grid so
+    an author child with `flex: 1 0 100%` keeps its natural height without overflow, and
+    the footer places a full-width Submit above Reset and Show instruction — keeping
+    longer labels untruncated at rest and seating `[1]` inside Submit's trailing edge."""
+    source = leaf_page(
+        "Narrow rail layout",
+        """<lf-group id="rail-ask" label="Tune alerts">
+  <h1>Tune alerts</h1>
+  <lf-playground id="rail-pg" controls="rail" submit-label="Apply alert thresholds">
+    <aside>
+      <label id="rail-count">Events
+        <input type="range" name="count" min="1" max="4" value="2" />
+      </label>
+      <div id="rail-summary" style="flex: 1 0 100%; padding: 8px 10px">Summary: 2 events</div>
+    </aside>
+    <div id="rail-stage"><p>Live alert preview.</p></div>
+    <lf-playground-output>Apply <output for="count"></output> events.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 900, 600)
+    pg = page.locator("#rail-pg")
+
+    # At rest (no `[1]` badge), a longer 3-word submit label renders untruncated.
+    rest = pg.evaluate("""pg => {
+      const label = pg.querySelector('.lf-playground-submit > :first-child');
+      return {scrollW: label.scrollWidth, clientW: label.clientWidth};
+    }""")
+    assert rest["scrollW"] <= rest["clientW"] + 1, rest
+
+    digit = pg.locator('[data-lf-key-for="playground.choose"]')
+    page.keyboard.press("m")
+    expect(digit).to_have_text("1")
+    expect(digit).to_be_visible()
+
+    reading = pg.evaluate("""pg => {
+      const aside = pg.querySelector(':scope > .lf-playground-controls > aside');
+      const footer = pg.querySelector(':scope > .lf-playground-controls > footer.lf-playground-actions');
+      const submit = footer.querySelector(':scope > .lf-playground-submit');
+      const label = submit.querySelector(':scope > :first-child');
+      const badge = submit.querySelector(':scope > .lf-key-badge').getBoundingClientRect();
+      const s = submit.getBoundingClientRect();
+      const r = footer.querySelector(':scope > .lf-playground-reset').getBoundingClientRect();
+      const v = footer.querySelector(':scope > .lf-playground-reveal').getBoundingClientRect();
+      const fs = getComputedStyle(footer);
+      return {
+        summaryH: pg.querySelector('#rail-summary').getBoundingClientRect().height,
+        asideOverflow: aside.scrollHeight - aside.clientHeight,
+        submitWidthDelta: Math.abs(
+          s.width - (footer.clientWidth - parseFloat(fs.paddingLeft) - parseFloat(fs.paddingRight)),
+        ),
+        submitAboveIcons: s.bottom <= Math.min(r.top, v.top) - 1,
+        iconsRowOrder: Math.abs(r.top - v.top) <= 1 && r.right <= v.left - 1,
+        badgeInsideSubmit:
+          badge.left > s.left + 1 && badge.right < s.right - 1
+          && badge.top > s.top + 1 && badge.bottom < s.bottom - 1,
+        labelClearsBadge: label.getBoundingClientRect().right <= badge.left - 1,
+      };
+    }""")
+    assert reading["summaryH"] < 80 and reading["asideOverflow"] <= 1, reading
+    assert reading["submitWidthDelta"] <= 1.5, reading
+    assert reading["submitAboveIcons"] and reading["iconsRowOrder"], reading
+    assert reading["badgeInsideSubmit"] and reading["labelClearsBadge"], reading

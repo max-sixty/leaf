@@ -534,6 +534,7 @@ KERNEL_STYLES = (
     "styles/markup.css",
     "styles/parts.css",
     "styles/shadow-leading.css",
+    "styles/components/inline-face.css",
     "styles/components/code-face.css",
     "styles/components/prose-face.css",
     "styles/vendor/page-controls.css",

@@ -538,8 +538,9 @@ const LeafDocument = Html.component({
 
 // What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
 // control opens it, and so does focus a Tab put there; focus a command placed, or a
-// closing layer handed back, doesn't, and a pointer still where the user pressed points
-// at nothing new as focus comes back there, so it counts only where it moved since
+// closing layer handed back, doesn't. A pointer the user left still points at nothing
+// new, whether focus comes back under it or a scroll or a change brings the control
+// there, so it counts only where it moved since the keyboard last named a place
 // (`recentPlaceInput`). Its keys are those that run what the control presses now, from
 // the keyboard's reading (dom/keyboard/shown-keys.js), as the control says them
 // (`aria-keyshortcuts`, which its view draws from the same reading), and those of the

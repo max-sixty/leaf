@@ -24,6 +24,7 @@
  */
 import { Atom, Html, Option, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { counted } from "../lib/words.js";
+import { inlineText } from "../lib/inline.js";
 import { aimTargetAt, annotationAt, captured } from "../readings/anchor-resolution.js";
 import { elementByIdWith } from "../readings/passages.js";
 import { relatedNote } from "../features/details-shelf.js";
@@ -106,7 +107,7 @@ const notesAtom = Atom.make((get)        => {
       first,
       count,
       label: anchor
-        ? `${count} on ${spokenSubject(anchorLabelWith(get, anchor))}`
+        ? `${count} on ${spokenSubject(inlineText(anchorLabelWith(get, anchor)))}`
         : count,
     };
   });

@@ -1234,7 +1234,7 @@ const CommentFieldNoDeps = Html.component({
     // for. Neither stands once the user writes in the box, holds words there or
     // dictates: the box is then for their words.
     const resting = !writing && !holds && !status;
-    const offered = resting ? (props.enters ?? "") : "";
+    const offered = !resting ? "" : props.enters === undefined ? "" : props.enters;
     const press = offered === null || typeof offered === "string" ? null : offered;
     const suffix =
       !advertises || offered === null

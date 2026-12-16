@@ -40,8 +40,10 @@
  * Where a reading's words come with a press of their own (`press`), the end offers
  * that one: a notice's, such as a Resolve's Next thread and t, or Show changes and g V v
  * with news of changes (transport/notifications.js, `press`), or an error's, such as Resume
- * writing and g i after a refused send (transport/errors.js). Otherwise it offers, by the
- * reading's `end`:
+ * writing and g i after a refused send (transport/errors.js). A notice's press holds the
+ * end even while it can't run, as a Resolve's Undo before the log has the Resolve: the
+ * end then offers nothing, since another press there would read as the notice's.
+ * Otherwise it offers, by the reading's `end`:
  * - "key": the key that enters the field, alone after the words, as after an error;
  * - "comment": Comment… and that key, as the field says at rest;
  * - "moment": on the page field, a live page walk's forward press (`walkPress`, such as
@@ -51,8 +53,9 @@
  *   stance). The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a stance its Close;
- *   else the page's own press, Open latest on an older version or Next On Me while On Me
- *   lists anything (field-controller.ts, `pagePress`); else Comment… and its key. In a
+ *   else the page's own press, Open latest on an older version, Next On Me while On Me
+ *   lists anything, or Next thread while the thread walk has a stop on the page
+ *   (field-controller.ts, `pagePress`); else Comment… and its key. In a
  *   thread, in a stance its Close; else the thread's own press (Reopen and R on a
  *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
  *   words;
@@ -133,8 +136,15 @@ export type FieldFacts = {
   error: { message: string; press: BoxPress | null } | null;
   /** the words selected on the page, as quoted */
   selected: string | null;
-  /** a notice while it shows, and whether it is news, which answers no gesture of the user's */
-  notice: { message: Words; press: BoxPress | null; news: boolean } | null;
+  /** a notice while it shows, its press where that can run now, whether it has a press
+   * at all (`owned`), runnable or not, and whether it is news, which answers no gesture
+   * of the user's */
+  notice: {
+    message: Words;
+    press: BoxPress | null;
+    owned: boolean;
+    news: boolean;
+  } | null;
   /** the Go-to filter's word while its sequence waits */
   goTo: string | null;
   /** a walk's position for its step's moment, in the words the field's own leave unsaid */
@@ -164,7 +174,7 @@ type FieldReading = {
   claims: (f: FieldFacts) => Words | null;
   lead?: Lead | ((f: FieldFacts) => Lead);
   press?: (f: FieldFacts) => BoxPress | null;
-  end: End;
+  end: End | ((f: FieldFacts) => End);
   offers?: boolean;
 };
 
@@ -183,7 +193,7 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   {
     says: "error",
     claims: (f) =>
-      f.error && !(f.notice?.press && !f.notice.news && !f.writing)
+      f.error && !(f.notice?.owned && !f.notice.news && !f.writing)
         ? leafSays(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,
@@ -217,7 +227,8 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   },
   // What passes in the panel's one seat for passing words (`passingWords`), a notice
   // alone and the Go-to word or a walk's position after where the user stands (`lead`,
-  // above).
+  // above). A notice with a press of its own (`owned`) offers nothing else at the end
+  // (the header).
   {
     says: "notice",
     claims: (f) => {
@@ -226,7 +237,7 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     },
     lead: (f) => (f.notice ? null : "standing"),
     press: (f) => f.notice?.press ?? null,
-    end: "moment",
+    end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
   // An open thread's reply box, while the thread stands open, says whose turn it is and
   // a walk's position beside the leaf (field-controller.ts, `replyTurn`), since the field
@@ -314,10 +325,10 @@ function endOf(
   f: FieldFacts,
   words: readonly WordPart[],
 ): BoxPress | string | null {
-  const kind = reading.end;
-  if (kind === "none") return null;
   const own = reading.press?.(f);
   if (own) return own;
+  const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
+  if (kind === "none") return null;
   if (kind === "comment") return COMMENT_HINT;
   if (kind === "moment" && !f.thread) {
     const walk = f.walkPress();

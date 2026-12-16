@@ -8,7 +8,7 @@ Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 - **Widget SDK (`defineWidget`, Commands, Mounts, Atoms)**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
 - **Threads (`ThreadCards`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
 - **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`)
-- **Shared web code**: `browser/runtime/lib/` (`controls.js`, `effect-helpers.js`, `icon-paths.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
+- **Shared web code**: `browser/runtime/lib/` (`controls.js`, `effect-helpers.js`, `icon-paths.js`, `inline.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
 - **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`), `browser/styles/tokens.css`
 - **Worked examples**: `leaf package init PACKAGE --widget TAG` and `packages/` (`lf-options.ts`, `lf-tally.ts`, `lf-board.ts`, `lf-diff.ts`, `timeline.ts`)
 
@@ -290,14 +290,15 @@ verbs.
 ## Reading the page and content helpers
 
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
-`readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
-atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
-and `Command`s so generated `data-lf-gen` chrome is excluded; `drawnFrom(element)` gives
-the `Source` an element was drawn from. Mark generated words that speak as page content
-with `data-lf-said`. When a widget renders a generated view holder
-(`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
-reads only its active view. Quotes that name no datum resolve only in its first view,
-while explicit `datum` anchors still resolve in any view.
+`readObligations(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
+`sourceInline` inside atoms/queries, and use `says`, `named`, `data-body.js`, or
+`phrasing` inside `Mount`s and `Command`s so generated `data-lf-gen` chrome is excluded;
+`drawnFrom(element)` gives the `Source` an element was drawn from. `nameOf`,
+`anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
+`Inline` (see `/runtime/lib/inline.js`). Mark generated page words with `data-lf-said`.
+On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`),
+search reads its active view; quotes without `datum` resolve only in its first view,
+while `datum` anchors resolve in any.
 
 For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
 for `phase === "ready"` before showing counts. In `work`:

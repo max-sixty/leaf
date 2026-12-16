@@ -233,6 +233,12 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     (`box-motion-controller.ts`, `pressAt`, `judgePress`). Neither depends on the
     order of the root's listeners. It deleted `Opening.pressed`, the `beforeClick`
     hand-off and the panel's click listener with its `stopImmediatePropagation`.
+  - **Done: the panel's landings happen in the view (C1).** The focus landings the
+    panel made a microtask after a draw (`whenCommitted`) moved from 2a's `afterDraw`
+    callers into 1c: the view decides every landing in the draw that shows its target
+    (`panel/floating-panel.ts`, the header's rule). Moving the root alone doesn't retire
+    `panelBodyKeyFlip`: the document's root draws each place focus passes through in a
+    task as the panel's root did; a landing in the draw passes through none.
   - Open: the panel drawn under the document's root (PR C).
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,

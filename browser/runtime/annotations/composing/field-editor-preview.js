@@ -13,11 +13,7 @@
  * ranked `BlockWrapper` box instead.
  */
 import { hangColumns } from "../../lib/syntax-tokens.js";
-import {
-  formulaElement,
-  formulasReady,
-  loadFormulas,
-} from "../../readings/formulas.js";
+import { formulaElement, formulasReady, loadFormulas } from "../../lib/formulas.js";
 import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";

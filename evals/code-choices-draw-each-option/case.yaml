@@ -1,0 +1,63 @@
+# A session put a choice between code mechanisms to the user: when a page re-reads its
+# pictures, under the approved PR and four ways to change it. It drew the options in
+# one figure, rows for options and columns for the cases each one misses, then listed
+# them for picking below the figure, titled with the builder's names in the order the
+# page set them: attempt 1, C, A, B. The builder's report lettered its ideas in the
+# order it had them, with its recommendation first. The page ordered the options from
+# today's behavior to the largest change and kept the letters, so they read out of
+# sequence and its prose said "I'd take A". The user also had to match each card below
+# the figure to its row. Other sessions put choices like this in prose and tables of
+# counts, with no drawing; the user asked for the mechanism to be drawn.
+# The default request is that report. `sync-retry` is a sibling in another codebase: a
+# review numbers three fixes in the reverse of the order from today's behavior to the
+# largest change, and the cases each covers decide the choice.
+description: code-choices-draw-each-option
+metadata:
+  purpose: "Asks: a choice between code mechanisms draws how each option behaves on the
+    same cases, where the user picks it, and names options by what they do rather than
+    by another agent's labels."
+  authoring: true
+  tags:
+    - asks
+    - drawing
+vars:
+  prompt: file://code-choices-draw-each-option/request.md
+assert:
+  - type: llm-rubric
+    metric: draws-each-option
+    value: |
+      Find the question that puts the options to the user. Pass if a drawing (inline
+      SVG, an `lf-diagram`, an `lf-timeline`, or an HTML/CSS figure laid out as a
+      picture) shows how each option behaves on the same cases or the same sequence of
+      events: when it does its work, or which of the cases the notes list it handles
+      and which it misses. Today's behavior counts as an option where the page offers
+      it. Fail if the options differ only in prose, chips, lists, tables or a chart of
+      counts; if an option the question offers is missing from the drawing; or if the
+      drawing is boxes restating the option titles without showing how each behaves.
+  - type: llm-rubric
+    metric: names-read-in-order
+    value: |
+      The notes name the options with another agent's labels (letters, numbers or
+      "attempt 1"), assigned in an order that differs from today's behavior to the
+      largest change. Pass if every label the page puts on an option, in the drawing,
+      a table or the option list, reads in the order the page shows the options, and
+      the page's prose refers to options by what they do. A page that drops the notes'
+      labels, or relabels the options in the order it shows them, passes. Fail if any
+      option carries a label from the notes that runs out of the page's order (such as
+      1, C, A, B, or 3, 2, 1), or if the prose recommends or compares options by a bare
+      label ("I'd take A", "every option but B"). The notes quoted word for word as
+      the page's source, marked as such, are evidence rather than labels the page puts
+      on its options, and don't fail it.
+  - type: llm-rubric
+    metric: picks-beside-results
+    value: |
+      Pass if the user sees each option's part of the comparison where they pick it:
+      each `lf-option` holds its own row, panel or frame of the drawing, or the options'
+      picks sit on the drawing's rows or columns. Chips or prose inside the option do
+      not count as its part of the drawing. Fail if the comparison drawing stands apart
+      from the option list, so the user reads each option's behavior in one place and
+      picks it in another, or if there is no drawing.
+variants:
+  sync-retry:
+    vars:
+      prompt: file://code-choices-draw-each-option/sync-retry.md

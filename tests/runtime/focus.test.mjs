@@ -1026,15 +1026,18 @@ test("a change removing the node a label press holds moves readings through get 
   await settled();
 });
 
-test("a move to nowhere moves readings through get at its blur", () => {
+test("a move to nowhere moves readings through get once the script that blurred ends", async () => {
   const { first } = scene();
   focusDestination(first, "move");
-  // A reader of the field's own blur, as a widget renaming what focus leaves is, or a
-  // microtask Chromium runs after that listener, before the move's later events.
+  // A reader in the script that blurs, as a draw replacing the node the user is on is,
+  // still finds them on it, and the readings move at the microtask after.
   let during = null;
   first.addEventListener("blur", () => (during = focused(readAtom)), { once: true });
   first.blur();
-  assert.equal(during, document.body);
+  assert.equal(during, first);
+  assert.equal(focused(readAtom), first);
+  await Promise.resolve();
+  assert.equal(focused(readAtom), document.body);
   follows();
 });
 

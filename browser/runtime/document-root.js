@@ -34,10 +34,10 @@
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
    UI draws here as a child of `ChromeRoot`, the floating comment box and the margin's
-   thread card ahead of that node, where they stood among the imperative chrome. The
-   margin's chrome is a feature the annotation overlay implements
-   (annotations/margin-chrome.js), so the core draws it without loading the overlay on a
-   page that presents its own annotations. */
+   thread card ahead of that node, where they stood among the imperative chrome, and the
+   floating panel after it (panel/panel-host.ts). The margin's chrome is a feature the
+   annotation overlay implements (annotations/margin-chrome.js), so the core draws it
+   without loading the overlay on a page that presents its own annotations. */
 import {
   AtomRegistry,
   Cause,
@@ -62,6 +62,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
+import { FloatingPanel } from "./panel/panel-host.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
@@ -331,6 +332,7 @@ export const ChromeRoot = Html.component({
           .key("imperative")
           .style({ display: "contents" })
           .onMount(Adopt({ nodes: [chromeRoot] })),
+        FloatingPanel(h, { key: "panel" }),
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),

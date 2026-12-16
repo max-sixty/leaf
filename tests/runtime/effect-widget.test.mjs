@@ -3281,7 +3281,7 @@ const Noting = Html.component({
                 entries: [
                   {
                     key: "show",
-                    icon: "question",
+                    icon: "inbox",
                     label: model.shown ? "Hide" : "Show",
                     behavior: "disclosure",
                     message: Shown.PressedShow(),
@@ -3332,7 +3332,7 @@ const Twice = Html.component({
   init: () => ({ shown: false }),
   update: { PressedShow: ($) => ({ shown: true }) },
   view: (h, model) => {
-    const entry = { key: "show", icon: "question", label: "Show" };
+    const entry = { key: "show", icon: "inbox", label: "Show" };
     return drawRoot(h, (root) =>
       root.children(
         h.div.children(
@@ -3400,7 +3400,7 @@ const Both = Html.component({
                 entries: [
                   {
                     key: "step",
-                    icon: "question",
+                    icon: "inbox",
                     label: "Step",
                     message: Shown.PressedShow(),
                   },

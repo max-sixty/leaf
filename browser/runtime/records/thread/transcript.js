@@ -785,7 +785,11 @@ const MessageNode = Mount.makeStream(
 // The rewrite's editor in `.lf-msg-editor`, which the view draws (`rewriteBox`): as it
 // opens on words kept from an earlier opening it says what the message says now where
 // that changed (message-edit.js, `openedRewrite`), and it takes the user whenever an
-// opening or a request enters it.
+// opening or a request enters it. An opening enters it as the draw that shows it
+// commits: ↑ from one rewrite to the one before closes the first and opens the second
+// in one change (message-edit.js, `openRewrite`), so the user goes from one editor to
+// the other with no draw between that finds them nowhere, which the surface drawing the
+// thread would answer by standing them on it.
 const RewriteEditorMount = Mount.makeStream(
   "ThreadMessage.rewriteEditor",
   {
@@ -798,30 +802,26 @@ const RewriteEditorMount = Mount.makeStream(
     },
   },
   (node             , args, changes) =>
-    Stream.unwrap(
+    Stream.callback            ((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const messageNode = Option.getOrNull(yield* refs.lookup(MessageRef));
-        if (!messageNode) return Stream.empty;
-        return Stream.callback            ((queue) =>
-          Effect.gen(function* () {
-            let settling = () => {};
-            yield* Effect.addFinalizer(() => Effect.sync(() => settling()));
-            openedRewrite(args.id, args.said, args.base);
-            const enter = ({ entering, commands }             ) => {
-              if (!entering) return;
-              settling();
-              settling = enterRewrite(args.id, node, (caretLine) =>
-                commands.edit.reveal(messageNode, caretLine),
-              );
-              Queue.offerUnsafe(queue, ThreadMessageMessage.EnteredEdit());
-            };
-            // The first args come first (Mount.ts, `changes`).
-            yield* Stream.runForEach(changes, (next) =>
-              Effect.sync(() => enter(next)),
-            ).pipe(Effect.forkScoped);
-          }),
-        );
+        let settling = () => {};
+        yield* Effect.addFinalizer(() => Effect.sync(() => settling()));
+        openedRewrite(args.id, args.said, args.base);
+        // The message the editor stands in, which entering it brings into view.
+        const message = node.closest(".lf-msg");
+        const enter = ({ entering, commands }             ) => {
+          if (!entering || !message) return;
+          settling();
+          settling = enterRewrite(args.id, node, (caretLine) =>
+            commands.edit.reveal(message, caretLine),
+          );
+          Queue.offerUnsafe(queue, ThreadMessageMessage.EnteredEdit());
+        };
+        enter(args);
+        // The first args come first (Mount.ts, `changes`), and were entered above.
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => enter(next)),
+        ).pipe(Effect.forkScoped);
       }),
     ),
 );

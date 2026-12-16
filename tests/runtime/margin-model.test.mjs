@@ -675,6 +675,11 @@ test("Page Map orders waiting On Me items ahead of ordinary threads on the same 
     group0.actions.map((action) => action.label),
     ["Open thread: Question", "Waiting on me: Decision", "Open thread: FYI note"],
   );
+  assert.deepEqual(
+    group0.actions.map((action) => action.icon),
+    ["comment", "inbox", "comment"],
+  );
+  assert.equal(KINDS["on-me"].icon, "inbox");
 });
 
 test("contribution kinds pluralize and count without appending raw s suffixes", () => {

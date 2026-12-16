@@ -213,7 +213,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
-import { Atom, Component, Layer } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
 import type { CommentBox } from "../annotations/composing/comment-bar.js";
 import {
   panelDrawnAtom,
@@ -791,17 +791,24 @@ export function createFloatingPanel({
     settling: (key, reopen) => settling(key, reopen),
   });
   // What happened outside the view that lands the user in it (panel-view.js,
-  // `PanelActs`), each told to the views hearing then.
-  const hearers = new Set<(act: PanelAct) => void>();
+  // `PanelActs`), published to the view hearing then, for as long as its root stands.
+  let acts: PubSub.PubSub<PanelAct> | null = null;
   const tell = (act: PanelAct) => {
-    for (const hear of hearers) hear(act);
+    if (acts) PubSub.publishUnsafe(acts, act);
   };
-  const panelActs = Layer.succeed(PanelActs, {
-    hear: (listener) => {
-      hearers.add(listener);
-      return () => hearers.delete(listener);
-    },
-  });
+  const panelActs = Layer.effect(
+    PanelActs,
+    Effect.gen(function* () {
+      const hub = yield* PubSub.unbounded<PanelAct>();
+      acts = hub;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (acts === hub) acts = null;
+        }).pipe(Effect.andThen(PubSub.shutdown(hub))),
+      );
+      return PanelActs.of({ acts: Stream.fromPubSub(hub) });
+    }),
+  );
   const chrome = mountChrome(
     Component.provide(
       FloatingPanelView,

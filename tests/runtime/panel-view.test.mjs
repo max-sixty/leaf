@@ -9,7 +9,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, Component, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -1734,18 +1734,26 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
   const props = createStateAtom(
     baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
   );
-  const hearers = new Set();
+  // The panel's publishing, as floating-panel.js builds it.
+  let acts = null;
   const tell = (act) => {
-    for (const hear of hearers) hear(act);
+    if (acts) PubSub.publishUnsafe(acts, act);
   };
   const view = Component.provide(
     FloatingPanelView,
-    Layer.succeed(PanelActs, {
-      hear: (listener) => {
-        hearers.add(listener);
-        return () => hearers.delete(listener);
-      },
-    }),
+    Layer.effect(
+      PanelActs,
+      Effect.gen(function* () {
+        const hub = yield* PubSub.unbounded();
+        acts = hub;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (acts === hub) acts = null;
+          }).pipe(Effect.andThen(PubSub.shutdown(hub))),
+        );
+        return PanelActs.of({ acts: Stream.fromPubSub(hub) });
+      }),
+    ),
   );
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   let root = mountChrome(view, host, props.atom);

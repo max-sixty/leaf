@@ -503,8 +503,8 @@ export const PanelAct = UiSchema.TaggedEnum({
   TodoShown: { key: Schema.String, press: Schema.Boolean },
 });
 
-/** Where the panel tells its view what happened outside it (`PanelAct`): each listener
- *  hears every act from when it starts until it ends, and none before. */
+/** What happened outside the panel's view (`PanelAct`), as the panel publishes it: a
+ *  view hears each act published while it stands, and none before. */
 export class PanelActs extends Context.Service
 
 
@@ -1696,17 +1696,8 @@ const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
     Effect.map(Effect.serviceOption(PanelActs), (told) =>
       Option.match(told, {
         onNone: () => Stream.empty,
-        onSome: (acts) =>
-          Stream.callback                      ((queue) =>
-            Effect.acquireRelease(
-              Effect.sync(() =>
-                acts.hear((act) =>
-                  Queue.offerUnsafe(queue, FloatingPanelMessage.Acted({ act })),
-                ),
-              ),
-              (stop) => Effect.sync(stop),
-            ),
-          ),
+        onSome: ({ acts }) =>
+          Stream.map(acts, (act) => FloatingPanelMessage.Acted({ act })),
       }),
     ),
   ),

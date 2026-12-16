@@ -34,7 +34,10 @@
    primary, where the user asked for it there or the primary takes it by its own
    choice; else the seat a widget draws it in (outlets.js); else the margin's card,
    where one can stand for it (margin-projection.js, `stands`); else the primary as the
-   last resort, Leaf's placement (`placed`). These are the placements Leaf forces,
+   last resort, Leaf's placement (`placed`). A seat holds its thread as long as its
+   widget draws it and has no close of its own, so the opening ends once a route or a
+   move of Leaf's has put the thread in a seat (`seatTakes`): a seat that stops drawing
+   it after the user has moved on gives it to no other view. These are the placements Leaf forces,
    whatever the user chose: a resolved thread holding no draft, which no card draws; one
    whose passage the page doesn't draw; and every thread about a passage on a
    phone-width window, where no margin card stands (margin-projection.js, the user's
@@ -575,6 +578,13 @@ export function createThreadDestinations({
     // that the page draws asks for the page's drawing, as one to a card does, so a
     // window narrowing past cards gives the thread to the primary as Leaf's placement.
     const pageReader               = page ? "card" : reader;
+    // A seat a widget draws the thread in holds it as long as the widget draws it, and
+    // has no close of its own, so the opening ends once the route has moved the thread
+    // there (`release`): a seat that later stops drawing it, once the user has moved on,
+    // gives it to no other view (the header).
+    const seatTakes = () => {
+      if (thread) release(thread.key);
+    };
     // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
     // page doesn't show it, as in a file the user closed or a line a diff's search
     // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
@@ -723,6 +733,14 @@ export function createThreadDestinations({
         const surface = seated();
         if (!scroll && (!surface || !presented(surface))) return DECLINED;
         record(id, pageReader);
+        try {
+          return await inSeat(surface);
+        } finally {
+          seatTakes();
+        }
+      };
+      // The route into the seat, once the opening names it there.
+      const inSeat = async (surface                ) => {
         if (navigationStep) {
           // Travel lands on the thread's place, so a disclosure holding the drawing
           // closed there, as a seat's Resolved disclosure holds a resolved thread,
@@ -886,22 +904,26 @@ export function createThreadDestinations({
       if (!arrived) return null;
       if (focus && seated()) {
         record(id, pageReader);
-        const landed = await arrive(
-          () => {
-            const current = seated();
-            return (
-              current && {
-                where: current,
-                focus: current,
-                scroll: [{ at: current, block: "nearest" }],
-              }
-            );
-          },
-          { intent },
-        );
-        if (!landed) return null;
-        handOn();
-        return seated();
+        try {
+          const landed = await arrive(
+            () => {
+              const current = seated();
+              return (
+                current && {
+                  where: current,
+                  focus: current,
+                  scroll: [{ at: current, block: "nearest" }],
+                }
+              );
+            },
+            { intent },
+          );
+          if (!landed) return null;
+          handOn();
+          return seated();
+        } finally {
+          seatTakes();
+        }
       }
       if (!control) {
         if (thread) release(thread.key);
@@ -945,9 +967,10 @@ export function createThreadDestinations({
   // to the page go (`handedOn`). A route moves the thread itself, as it records a new
   // opening, and lands the user there; this follows a reading that moves under the
   // same opening, the latest move winning over one still waiting on its view.
-  const carry = (drawn             ) =>
+  const carry = (drawn             , from                   ) =>
     Effect.gen(function* () {
-      const part = standingIn(drawn);
+      // A user in a card a seat takes over is the thread pass's to carry.
+      const part = drawn.at === "seat" && from !== "primary" ? null : standingIn(drawn);
       const intent = retainUserIntent();
       if (drawn.at === "primary") {
         if (part)
@@ -986,10 +1009,12 @@ export function createThreadDestinations({
         if (!landed) return;
       }
       handOn();
+      // The seat holds the thread from here, as a route into one leaves it (`seatTakes`).
+      if (drawn.at === "seat") release(drawn.key);
     });
   // The opening and where it is drawn, whose change under the same opening, into or out
-  // of the primary, is a move Leaf makes (`leafMove`). A move between the page's own
-  // drawings, a card and a seat, is the thread pass's to carry the user across
+  // of the primary or into a seat, is a move Leaf makes (`leafMove`). A user in a card a
+  // seat takes over is the thread pass's to carry across
   // (records/thread/presentation.js, `holdReplies`; focus.js, `holdThreadPlace`).
 
   const readingAtom = Atom.make((get)          => ({
@@ -1007,18 +1032,20 @@ export function createThreadDestinations({
     drawn !== null &&
     before.value.drawn?.key === drawn.key &&
     before.value.drawn.at !== drawn.at &&
-    (before.value.drawn.at === "primary" || drawn.at === "primary")
-      ? drawn
+    (before.value.drawn.at === "primary" ||
+      drawn.at === "primary" ||
+      drawn.at === "seat")
+      ? { drawn, from: before.value.drawn.at }
       : null;
   const layer = Layer.effectDiscard(
     Atom.toStream(readingAtom).pipe(
       Stream.zipWithPrevious,
       // Every change ends a carry still waiting on its view, a move or not.
       Stream.switchMap((change) => {
-        const drawn = leafMove(change);
-        return drawn
+        const move = leafMove(change);
+        return move
           ? Stream.fromEffect(
-              carry(drawn).pipe(
+              carry(move.drawn, move.from).pipe(
                 Effect.catchCause((cause) =>
                   Effect.sync(() => {
                     if (!Cause.hasInterruptsOnly(cause))

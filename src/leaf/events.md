@@ -434,9 +434,11 @@ How user messages, resolves, and replies affect obligations in a thread:
   obligation from the user's On Me list while the owed reply is on the agent's list, even
   if the user resolves the thread (`obligations.anchors_with_agent`). Once the agent
   replies, the obligation returns to On Me unless an open to-do names it in `gates`
-  (`obligations.apply_todo_gates`). When delivering the user's reply, Leaf lists any
-  thread-widget question earlier in the thread under `waiting`, because no page revision
-  can update a thread widget's state (`obligations.waiting_in_thread`).
+  (`obligations.apply_todo_gates`), so the delivery of the user's words lists the page
+  obligations they hold under `discussed` (`obligations.discussed_in_thread`), for the
+  agent to name those its `--todo` answer serves. When delivering the user's reply, Leaf
+  lists any thread-widget question earlier in the thread under `waiting`, because no page
+  revision can update a thread widget's state (`obligations.waiting_in_thread`).
 - **Message questions (`obligation: true`):** A user message (text or reaction) answers
   every open message question posted earlier in the thread, without resolving the thread.
   A message asks either through its text or through a widget in its markup, not both:

@@ -12,6 +12,7 @@ import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
+import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
 import {
   BoundFileBase,
   ReadingsMount,
@@ -51,9 +52,6 @@ const rest = {
   all: false,
   overflows: false,
   previewBlock: null,
-  activeTab: "preview",
-  focusedTab: null,
-  walked: null,
 };
 
 /** @param {(s: any) => void} steps */
@@ -112,11 +110,6 @@ const readings = (/** @type {object} */ value, /** @type {unknown} */ drawn) =>
 
 test("a new file still drawing leaves the caption, count and marks on the words shown", () =>
   Effect.gen(function* () {
-    const SyncPreviewTabs = Mount.makeStream(
-      "SyncPreviewTabs",
-      { args: {} },
-      () => Stream.empty,
-    );
     const Listing = Mount.makeStream("Listing", { args: {} }, () => Stream.empty);
     const PreviewEdit = Mount.makeStream(
       "PreviewEdit",
@@ -132,7 +125,18 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    s.expectMount(SyncPreviewTabs);
+    // The preview/source switcher delegates to the shared TabViews component.
+    assert.deepEqual(
+      Scene.children(s.view, TabViews).map(({ props: p }) =>
+        p.panels.map(({ id, label }) => ({ id, label })),
+      ),
+      [
+        [
+          { id: "readme-view--preview", label: "Preview" },
+          { id: "readme-view--source", label: "Source" },
+        ],
+      ],
+    );
     s.expectMount(PresentCopy);
     // Each tab's panel scrolls within the document's bound, and the listing scrolls.
     for (const tab of ["Preview", "Source"])

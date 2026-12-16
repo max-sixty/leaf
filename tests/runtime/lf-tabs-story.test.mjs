@@ -16,17 +16,15 @@ import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   EMPTY_TAB_SEARCH,
   FocusDrawer,
+  FollowStrip,
   HideDrawer,
   OpenPanel,
   PageStrip,
   ShowTab,
-  TabFacts,
   TabSearch,
-  TabSet,
+  TabViews,
   TabsMessage,
-  FollowReveals,
   WatchDrawerBar,
-  WatchStripWidth,
   TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
@@ -60,13 +58,14 @@ const memberNodes = (panels) =>
 const buildStoryInputs = (given = {}) => {
   const panels = given.panels ?? defaultPanels;
   const side = given.side ?? false;
+  const children = memberNodes(panels);
   const widgetProps = {
     id: "tabs",
     attrs: {
       id: "tabs",
       ...(side ? { list: "side" } : {}),
     },
-    children: memberNodes(panels),
+    children,
     activeView: given.initialOpen ?? "one",
   };
   const facts = {
@@ -76,7 +75,18 @@ const buildStoryInputs = (given = {}) => {
     label: given.label ?? "Views",
     agent: given.agent ?? "Claude",
   };
-  return { widgetProps, facts };
+  const viewProps = {
+    panels,
+    label: facts.label,
+    side,
+    flow: facts.flow,
+    root: facts.root,
+    agent: facts.agent,
+    activeView: widgetProps.activeView,
+    search: EMPTY_TAB_SEARCH,
+    children,
+  };
+  return { widgetProps, facts, viewProps };
 };
 
 /** Resolve the opening the story's last message asked for, after checking which panel
@@ -96,20 +106,16 @@ const opened = (s, expected) => {
  * @param {(s: any) => void} story @param {object} [given] */
 const tell = (story, given = {}) =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs(given);
-    const s = yield* Story.make(TabSet, widgetProps);
-    s.shared(TabFacts, facts);
-    s.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const { viewProps } = buildStoryInputs(given);
+    const s = yield* Story.make(TabViews, viewProps);
     s.resolve(OpenPanel, Component.noop);
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the set opens on the panel the runtime chose for it, and dresses its panels", () =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs({ initialOpen: "two" });
-    const s = yield* Story.make(TabSet, widgetProps);
-    s.shared(TabFacts, facts);
-    s.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const { viewProps } = buildStoryInputs({ initialOpen: "two" });
+    const s = yield* Story.make(TabViews, viewProps);
     assert.equal(s.model.open, "two");
     opened(s, { open: "two", how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
@@ -268,6 +274,15 @@ test("a root side list closes its thin drawer when widened back to a side rail",
     { side: true, root: true, flow: true },
   ));
 
+test("an arrival sync updates the open tab without re-opening or travelling", () =>
+  tell((s) => {
+    s.send(TabsMessage.SyncedOpen({ id: "two" })).expectNone();
+    assert.deepEqual(
+      { open: s.model.open, travel: s.model.travel },
+      { open: "two", travel: false },
+    );
+  }));
+
 test("a press naming no panel the set holds opens nothing", () =>
   tell((s) => {
     s.send(TabsMessage.PressedTab({ id: "gone", pointer: true }));
@@ -371,7 +386,7 @@ function pick({ answer, icon, description }) {
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs({
+    const { viewProps } = buildStoryInputs({
       side: true,
       panels: [
         panel("one", { group: "Alpha", asked: asked({ words: "Alpha" }) }),
@@ -379,14 +394,12 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
         panel("three", { group: "Beta" }),
       ],
     });
-    const scene = yield* HtmlScene.make(TabSet, widgetProps);
-    scene.shared(TabFacts, facts);
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const scene = yield* HtmlScene.make(TabViews, viewProps);
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowReveals);
+    scene.expectMount(FollowStrip({ watchWidth: false }));
     // Side lists omit horizontal-only edges, selection underline, and idle observers.
     assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
     assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 0);
@@ -468,7 +481,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       },
     ]);
 
-    scene.shared(TabSearch, { open: true, counts: [2, 0, 1], active: 2 });
+    scene.props({ ...viewProps, search: { open: true, counts: [2, 0, 1], active: 2 } });
     assert.deepEqual(chips(), [
       { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
       {
@@ -486,7 +499,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       "Beta group. 1 match",
     ]);
 
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.props({ ...viewProps, search: EMPTY_TAB_SEARCH });
     assert.deepEqual(chips(), [
       {
         hidden: "true",
@@ -517,17 +530,15 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("horizontal TabSet mounts WatchStripWidth and only mounts TrackTravel while travelling", () =>
+test("horizontal TabViews watches strip width and only mounts TrackTravel while travelling", () =>
   Effect.gen(function* () {
-    const { widgetProps, facts } = buildStoryInputs({ side: false });
-    const scene = yield* HtmlScene.make(TabSet, widgetProps);
-    scene.shared(TabFacts, facts);
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    const { viewProps } = buildStoryInputs({ side: false });
+    const scene = yield* HtmlScene.make(TabViews, viewProps);
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowReveals).expectMount(WatchStripWidth);
+    scene.expectMount(FollowStrip({ watchWidth: true }));
     for (const id of ["one", "two", "three"])
       scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "" }));
     assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);

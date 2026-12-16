@@ -29,6 +29,7 @@
  *   settling click-guard timing, and `lf-layout` on slide completion. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -66,7 +67,7 @@ import {
   nameOf,
   onUserInput,
   placeOf,
-  readAtom,
+  type readAtom,
   readObligations,
   retainUserIntent,
   scrollIntoView,
@@ -415,6 +416,8 @@ const WatchDeck = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const get: typeof readAtom = (atom) => registry.get(atom);
         return Stream.callback<typeof Msg.Type>((queue) =>
           Effect.gen(function* () {
             const timers = yield* FiberHandle.make();
@@ -679,7 +682,7 @@ const WatchDeck = Mount.makeStream(
                       : null;
                   if (droppedFromHost) lastFocusedInHost = null;
                   const here = droppedFromHost ?? active;
-                  const place = here && placeOf(readAtom, here);
+                  const place = here && placeOf(get, here);
                   const hidden = [previousCard ?? end, nextCard ? undefined : forward];
                   const inside = hidden.some(
                     (node) =>

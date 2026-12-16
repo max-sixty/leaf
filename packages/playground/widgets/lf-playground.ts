@@ -28,6 +28,7 @@
  * - Writes each submitted and dialog field on `<lf-playground>` (`data-lf-playground-field-*`
  *   and `--lf-playground-field-*`) and forwards both through `SampleHostShare`. */
 import {
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -62,12 +63,10 @@ import {
 import {
   afterPresentation,
   aimedAt,
-  elementById,
   focusDestination,
   onCurrentLocation,
   onPress,
   PresentCopy,
-  readAtom,
   says,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -75,7 +74,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { under } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -1059,6 +1058,14 @@ const outputElementOf = (host: HTMLElement): HTMLElement | null =>
     belongsTo(host, el),
   ) ?? null;
 
+const inEditors = (focused: Element, host: HTMLElement, editors: readonly string[]) => {
+  if (!editors.length) return false;
+  const ids = new Set(editors);
+  for (let at: Element | null = focused; at && at !== host; at = upFrom(at))
+    if (at.id && ids.has(at.id)) return true;
+  return false;
+};
+
 function previewLocation(
   host: HTMLElement,
   fields: readonly Field[],
@@ -1066,15 +1073,12 @@ function previewLocation(
   focusedSample: boolean,
 ) {
   let at: Element | null = document.activeElement;
-  const editing = editors
-    .map((id) => elementById(readAtom, id, host))
-    .filter((editor) => editor !== null);
   const focused = at;
   if (
     !focused ||
     !inStage(host, focused) ||
     fieldOfControl(host, fields, focused) ||
-    editing.some((editor) => under(focused, editor))
+    inEditors(focused, host, editors)
   )
     return null;
   while (at instanceof HTMLIFrameElement) {
@@ -1353,8 +1357,10 @@ const ACTION = "data-lf-playground-action";
 // The model in the authored form: its fields, output slots and authored submit/reset
 // buttons.
 const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowArgs>) =>
-  Stream.callback<Msg>((queue) =>
+  Stream.callback<Msg, never, AtomRegistry.AtomRegistry>((queue) =>
     Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const get: Parameters<typeof says>[0] = (atom) => registry.get(atom);
       let latest = args;
       let wiredSubmit: HTMLButtonElement | null = null;
       let wiredReset: HTMLButtonElement | null = null;
@@ -1439,7 +1445,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         if (next.instruction === null) {
           const output = outputElementOf(host);
           if (output) {
-            const text = says(readAtom, output, { format: "lines" }).trim();
+            const text = says(get, output, { format: "lines" }).trim();
             if (text !== next.authoredInstruction)
               Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
           }

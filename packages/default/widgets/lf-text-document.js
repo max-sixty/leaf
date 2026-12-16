@@ -113,18 +113,14 @@ import {
 
   datumMarks,
   defineWidget,
-
   drawRoot,
   drawSource,
   InputReading,
   markdownSource,
   Navigate,
-  ReadingRegions,
   ShowFailure,
 
   SourceNodes,
-  viewsOf,
-  WalkStop,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -135,13 +131,9 @@ import {
   aimedAt,
   boundFile,
 } from "/runtime/widget-api.js";
-import {
-  actionPress,
-  offerAttributes,
-  selectableAttributes,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
-import { plainPress, PRESS } from "/runtime/lib/keys.js";
+import { plainPress } from "/runtime/lib/keys.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
 import { markdownFileFragment } from "./markdown-file.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
@@ -162,6 +154,7 @@ import {
   copyRow,
   pressCopy,
 } from "./copy-mark.js";
+import { inlineTabs, tabPanelAttrs } from "./lf-tabs.js";
 
 
 // A fragment's words, as a heading's address spells them (`headingSlugs`).
@@ -932,9 +925,6 @@ const ListingArgs = Schema.Struct({
 });
 
 
-const TabKey = Schema.Literals(["preview", "source"]);
-
-
 export const TextDocumentMessage = UiSchema.TaggedEnum({
   Drew: { value: Value },
   Settled: { value: Value },
@@ -948,9 +938,6 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   MeasuredLines: { columns: Schema.Number, tab: Schema.Number },
   Overflowed: { overflows: Schema.Boolean },
   EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
-  PickedTab: { tab: TabKey, focus: Schema.Boolean },
-  FocusedTab: { tab: TabKey },
-  RevealedTab: { tab: TabKey },
   Revised: {},
 });
 
@@ -1339,7 +1326,6 @@ const ListingPre = Html.ref("TextDocument.listing", "pre");
 const ListingCodeRef = Html.ref("TextDocument.code", "code");
 const PreviewTab = Renderer.ref         ("TextDocument.preview");
 const SourceTab = Renderer.ref         ("TextDocument.source");
-const TabBtnRef = Html.ref("TextDocument.tabBtn", "span");
 
 // The drawing on the host (`Readings`), which prepares each change of its args and
 // tells `update` what it measured while a `Busy` holds readiness until that draw stands.
@@ -1482,75 +1468,6 @@ const ListingMount = Mount.makeStream(
     ),
 );
 
-// Synchronizes the embedded Preview/Source `<lf-tabs>` with Leaf's view store (`viewsOf`)
-// so reload persistence and fragment/comment reveal (`#id--preview`, `#id--source`) work
-// cleanly without depending on a custom-element upgrade for `<lf-tabs>`. The holder is
-// no widget host, so `views.show` writes each panel's `hidden` and the view draws none.
-const SyncPreviewTabs = Mount.makeStream(
-  "SyncPreviewTabs",
-  { args: { id: Schema.String, activeTab: TabKey } },
-  (node         , initial, changes) =>
-    Stream.callback                           ((queue) =>
-      Effect.gen(function* () {
-        if (!(node instanceof HTMLElement)) return;
-        const tabsHost = node;
-        const refs = yield* Renderer.Refs;
-        const rawPreview = Option.getOrNull(yield* refs.lookup(PreviewTab));
-        const rawSource = Option.getOrNull(yield* refs.lookup(SourceTab));
-        const previewPanel = rawPreview instanceof HTMLElement ? rawPreview : null;
-        const sourcePanel = rawSource instanceof HTMLElement ? rawSource : null;
-        const views = viewsOf(tabsHost);
-        const panelFor = (tab        ) =>
-          tab === "preview" ? previewPanel : sourcePanel;
-        let revealedTab                = null;
-        const opening = yield* views.opening();
-        const initialTab         =
-          opening && sourcePanel && opening === sourcePanel ? "source" : "preview";
-        const panel = panelFor(initialTab);
-        if (panel) yield* views.show(panel);
-        if (initialTab !== initial.activeTab) {
-          revealedTab = initialTab;
-          Queue.offerUnsafe(
-            queue,
-            TextDocumentMessage.RevealedTab({ tab: initialTab }),
-          );
-        }
-        yield* Effect.forkScoped(
-          Stream.runForEach(views.reveals, (member) =>
-            Effect.sync(() => {
-              const tab         = member === sourcePanel ? "source" : "preview";
-              revealedTab = tab;
-              Queue.offerUnsafe(queue, TextDocumentMessage.RevealedTab({ tab }));
-            }),
-          ),
-        );
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ activeTab }) =>
-          Effect.gen(function* () {
-            if (revealedTab === activeTab) {
-              revealedTab = null;
-              return;
-            }
-            revealedTab = null;
-            const panel = panelFor(activeTab);
-            if (panel) yield* views.show(panel);
-          }),
-        );
-      }),
-    ),
-);
-
-const FocusDocumentTab = Command.make(
-  "FocusDocumentTab",
-  { args: { tab: TabKey } },
-  ({ tab }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const btn = Option.getOrNull(yield* refs.lookup(TabBtnRef.at(tab)));
-      if (btn) focusDestination(btn, "move");
-      return Component.noop;
-    }),
-);
-
 // Shows the whole document, which the press asked for, and takes the reader to the
 // text they now read whole: the preview where its tab is open, else the listing.
 export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
@@ -1564,44 +1481,6 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
     return Component.noop;
   }),
 );
-
-const previewTabKeys = (
-  activeTab        ,
-  focusedTab               ,
-)                 => {
-  const from = focusedTab ?? activeTab;
-  const other         = from === "preview" ? "source" : "preview";
-  return {
-    title: "On a tab strip",
-    rows: [
-      {
-        id: "tabs.step",
-        keys: ["ArrowLeft", "ArrowRight"],
-        title: "Switch tab",
-        message: TextDocumentMessage.PickedTab({ tab: other, focus: true }),
-      },
-      {
-        id: "tabs.first",
-        keys: ["Home"],
-        title: "First tab",
-        message: TextDocumentMessage.PickedTab({ tab: "preview", focus: true }),
-      },
-      {
-        id: "tabs.last",
-        keys: ["End"],
-        title: "Last tab",
-        message: TextDocumentMessage.PickedTab({ tab: "source", focus: true }),
-      },
-      {
-        id: "tabs.open",
-        keys: [...PRESS],
-        title: "Open tab",
-        when: from !== activeTab,
-        message: TextDocumentMessage.PickedTab({ tab: from, focus: false }),
-      },
-    ],
-  };
-};
 
 const previewOf = (
   preview               ,
@@ -1657,11 +1536,6 @@ export const TextDocument = Html.component({
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
-    activeTab: TabKey,
-    focusedTab: Schema.NullOr(TabKey),
-    // The tab a key's step last landed on, while the reader stands there, and the
-    // count of steps that names each (`WalkStop`).
-    walked: Schema.NullOr(Schema.Struct({ tab: TabKey, step: Schema.Number })),
   }),
   message: TextDocumentMessage,
   reads: {
@@ -1684,12 +1558,8 @@ export const TextDocument = Html.component({
     all: false,
     overflows: false,
     previewBlock: null,
-    activeTab: "preview",
-    focusedTab: null,
-    walked: null,
   }),
-  // A revision that changes the preview kind or id redraws the preview, and taking the
-  // preview away clears the tabs the walk stands on.
+  // A revision that changes the preview kind or id redraws the preview.
   onPropsChange: (props, previous) =>
     props.attrs?.preview !== previous.attrs?.preview || props.id !== previous.id
       ? TextDocumentMessage.Revised()
@@ -1740,27 +1610,10 @@ export const TextDocument = Html.component({
           },
         }).pipe(Command.asNoop),
       ),
-    // A pick with focus is a key's step, which stands on the tab it lands on; any
-    // other pick leaves the place the last step said.
-    PickedTab: ($, { tab, focus }) => {
-      const step = ($.model.walked?.step ?? 0) + 1;
-      const next = $.evolve({
-        activeTab: tab,
-        walked: focus ? { tab, step } : null,
-        ...(focus ? { focusedTab: tab } : {}),
-      });
-      return focus ? next.run(FocusDocumentTab.make({ tab })) : next;
-    },
-    FocusedTab: ($, { tab }) =>
-      $.model.focusedTab === tab ? $ : $.evolve({ focusedTab: tab }),
-    RevealedTab: ($, { tab }) =>
-      $.model.activeTab === tab ? $ : $.evolve({ activeTab: tab }),
-    // Tabs drawn again for a preview a revision brings back are no new step, and a
-    // changed preview kind, id, or bound-file base rebuilds the Markdown preview once
+    // A changed preview kind, id, or bound-file base rebuilds the Markdown preview once
     // the drawn value matches the active binding.
     Revised: ($) => {
       const preview = $.props.attrs?.preview ?? null;
-      const walked = !preview && $.model.walked ? null : $.model.walked;
       const sameBinding =
         $.model.drawn !== undefined &&
         bindingOf($.model.drawn.value) === bindingOf($.props.value?.value ?? null);
@@ -1775,11 +1628,10 @@ export const TextDocument = Html.component({
         : preview !== "markdown"
           ? { previewFile: null, previewNodes: null }
           : { previewFile: $.model.previewFile, previewNodes: $.model.previewNodes };
-      return walked === $.model.walked &&
-        next.previewFile === $.model.previewFile &&
+      return next.previewFile === $.model.previewFile &&
         next.previewNodes === $.model.previewNodes
         ? $
-        : $.evolve({ walked, ...next });
+        : $.evolve(next);
     },
   },
   // What the view says of the text, its caption, count, marks and frame, is of the
@@ -1798,9 +1650,6 @@ export const TextDocument = Html.component({
       all,
       overflows,
       previewBlock,
-      activeTab,
-      focusedTab,
-      walked,
     },
   ) => {
     const id = h.props.id ?? "";
@@ -1885,98 +1734,31 @@ export const TextDocument = Html.component({
     const shown = marks("preview", file, origin);
     const previewId = `${id}--preview`;
     const sourceId = `${id}--source`;
-    const previewTabId = `lf-tab-${previewId}`;
-    const sourceTabId = `lf-tab-${sourceId}`;
-    const isPreview = activeTab === "preview";
     const markdownPreview = h.div
       .class("lf-text-document-preview lf-markdown-body")
       .attrs(shown)
       .children(previewNodes ? drawSource(h, previewNodes) : null);
     const readings = preview
       ? [
-          h
-            .el("lf-tabs")
-            // Its `lf-` id keeps the generated holder out of commentable targets while
-            // still keying reload persistence in `viewsOf`.
-            .attr("id", `lf-views-${id}`)
-            // Its members are this document's data readings, not authored page content.
-            // Preview comes first so quotes naming no datum resolve there rather than in Source.
-            .attr("data-lf-gen", "1")
-            .attr("data-lf-views", "")
-            .attr("data-lf-rendered", "")
-            .attr("data-lf-view-members", "lf-tab")
-            .attr("data-lf-focus-face", "over")
-            .onMount(SyncPreviewTabs({ id, activeTab }))
-            .children(
-              // The keys work on the strip, which scrolls from a part's layer beside it.
-              withKeys(h, previewTabKeys(activeTab, focusedTab), (keys) =>
-                ReadingRegions(h, {
-                  key: "strip",
-                  view: (regions) =>
-                    keys
-                      .control(keys.scope(regions.region(h.div, { name: "" })))
-                      .attrs(offerAttributes("div", "lf-tabstrip"))
-                      .attr("role", "tablist")
-                      .attr("aria-label", named || undefined)
-                      .children(
-                        (
-                          [
-                            ["preview", previewId, previewTabId, "Preview"],
-                            ["source", sourceId, sourceTabId, "Source"],
-                          ]
-                        ).map(([tab, panelId, tabElId, tabLabel]) => {
-                          const selected = activeTab === tab;
-                          const stop =
-                            walked?.tab === tab
-                              ? WalkStop({
-                                  noun: "Tab",
-                                  position: tab === "preview" ? 1 : 2,
-                                  total: 2,
-                                  step: walked.step,
-                                  list: [previewTabId, sourceTabId],
-                                })
-                              : null;
-                          const button = h.span
-                            .key(tab)
-                            .ref(TabBtnRef.at(tab))
-                            .attrs(selectableAttributes("tab", "lf-tab-btn"))
-                            .attr("id", tabElId)
-                            .attr("aria-selected", selected ? "true" : "false")
-                            .attr("aria-controls", panelId)
-                            .attr("tabindex", selected ? "0" : "-1")
-                            .on(
-                              "click",
-                              TextDocumentMessage.PickedTab({ tab, focus: false }),
-                            )
-                            .on("focus", TextDocumentMessage.FocusedTab({ tab }))
-                            .children(
-                              h.span
-                                .class("lf-tab-name")
-                                .children(
-                                  tabLabel,
-                                  h.span
-                                    .class("lf-tab-mark")
-                                    .attr("aria-hidden", "true"),
-                                ),
-                            );
-                          return stop ? button.onMount(stop) : button;
-                        }),
-                        h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
-                      ),
-                }),
-              ),
+          // Its `lf-` id keeps the generated holder out of commentable targets while
+          // keying reload persistence in `viewsOf`. Preview comes first so quotes naming
+          // no datum resolve there rather than in Source.
+          inlineTabs(
+            h,
+            {
+              id: `lf-views-${id}`,
+              label: named,
+              panels: [
+                { id: previewId, label: "Preview" },
+                { id: sourceId, label: "Source" },
+              ],
+            },
+            [
               h
                 .el("lf-tab")
                 .ref(PreviewTab)
-                .attr("id", previewId)
-                .attr("label", "Preview")
-                .attr("role", "tabpanel")
-                .attr("aria-label", "Preview")
-                .attr("aria-labelledby", previewTabId)
-                .attr("data-lf-view", "")
-                .attr("data-lf-focus-face", "control")
+                .attrs(tabPanelAttrs(previewId, "Preview"))
                 .pipe(asReadingRegion({ name: "", bound }))
-                .attr("tabindex", isPreview ? "0" : "-1")
                 .children(
                   preview === "html"
                     ? h.iframe
@@ -1995,21 +1777,15 @@ export const TextDocument = Html.component({
                 .el("lf-tab")
                 .ref(SourceTab)
                 .attr("class", "lf-text-document-source-tab")
-                .attr("id", sourceId)
-                .attr("label", "Source")
-                .attr("role", "tabpanel")
-                .attr("aria-label", "Source")
-                .attr("aria-labelledby", sourceTabId)
-                .attr("data-lf-view", "")
-                .attr("data-lf-focus-face", "control")
+                .attrs(tabPanelAttrs(sourceId, "Source"))
                 .pipe(asReadingRegion({ name: "", bound }))
-                .attr("tabindex", isPreview ? "-1" : "0")
                 .attr(
                   "style",
                   previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,
                 )
                 .children(rows),
-            ),
+            ],
+          ),
         ]
       : [rows];
     const figure = h.figure

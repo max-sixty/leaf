@@ -119,6 +119,9 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 
     source.click()
     expect(source).to_have_attribute("aria-selected", "true")
+    page.wait_for_function(
+        "document.querySelector('#document .lf-tab-selection').getAnimations().length === 0"
+    )
     source_strip = document.evaluate(strip_read)
     assert source_strip["underlineWidth"] == pytest.approx(
         source_strip["nameWidth"], abs=1

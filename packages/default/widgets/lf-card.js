@@ -42,14 +42,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { PRESS } from "/runtime/lib/keys.js";
-
-/** A `choice` value, as the registry's `$data.contracts` declares it. */
-export const Choice = Schema.Struct({
-  value: Schema.String,
-  options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
-  disabled: Schema.Boolean,
-});
-
+import { Choice } from "./choice-schema.js";
 
 /** Which of a card's grip rows the board's drawing makes available: a grab, and the
  *  steps and drop of a keyboard grab. Escape cancels whatever holds the card (`held`). */

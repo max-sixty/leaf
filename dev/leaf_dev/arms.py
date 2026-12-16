@@ -102,6 +102,20 @@ JUDGE_MODELS = {
 # Models an experiment compares beside the pinned authors and judges.
 COMPARED_MODELS = ("claude-fable-5-2",)
 
+# Ambient API keys removed from local-login evals so children spend the
+# signed-in account's usage rather than silently switching to API billing.
+API_KEY_VARIABLES = (
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+)
+
+
+def scrub_api_keys(env: dict[str, str]) -> dict[str, str]:
+    """Return `env` without ambient provider API keys."""
+    return {key: value for key, value in env.items() if key not in API_KEY_VARIABLES}
+
 
 def run_directory(parent: Path) -> Path:
     """Allocate one invocation's evidence without replacing another run's files,

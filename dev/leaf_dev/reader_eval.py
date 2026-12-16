@@ -14,7 +14,6 @@ from pathlib import Path
 
 import turbohtml
 
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf_dev import ROOT
 from leaf_dev.arrangement_eval import Run, capture_phase, listing
 from leaf_dev.eval_cases import definition
@@ -22,6 +21,8 @@ from leaf_dev.serving import build_source
 
 DEFINITION = definition("reader_eval")
 REQUEST = DEFINITION["request"]
+# Judge calibration on a fixed fixture; runs once per judge rather than per author harness.
+AUTHORLESS = True
 
 # The open count each scenario's status tile claims.
 CASES = {name: case["inputs"]["total"] for name, case in DEFINITION["cases"].items()}
@@ -49,7 +50,6 @@ def execute_scenario(
     work: Path,
     *,
     shots: Path,
-    harness: str = ClaudeCodeHarness.name,
     condition: str = "leaf",
 ) -> dict:
     """Render the scenario's page; no author is invoked to construct it."""

@@ -42,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from copy import deepcopy
 from functools import cache, partial
@@ -66,6 +67,7 @@ from leaf_dev.arms import (
     describe,
     environment,
     run_directory,
+    scrub_api_keys,
 )
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
@@ -170,7 +172,7 @@ def select_cases(globs: tuple[str, ...]) -> dict[str, dict]:
 
 
 def workflow_provider(
-    harness: str,
+    harness: str | None,
     condition: str,
     payload: Path,
     samples: Path,
@@ -178,29 +180,57 @@ def workflow_provider(
     viewports: tuple[str, ...],
     model: str | None = None,
     user_harness: str = CodexHarness.name,
+    *,
+    judge_harness: str | None = None,
 ) -> dict:
     """The Python provider that hands one complete task to its declared executor."""
+    config = {
+        # `eval run` drops CLAUDE_CONFIG_DIR from Promptfoo's environment, so native
+        # providers can't read the user's settings; executors need it to find
+        # the login (`claude_child`).
+        "claude_config_dir": str(claude_code_config()),
+        "harness": harness,
+        "model": None if harness is None else (model or MODELS[harness]),
+        "user_harness": user_harness,
+        "condition": condition,
+        "payload": str(payload),
+        "samples": str(samples),
+        "screenshots": str(screenshots),
+        "viewports": list(viewports),
+        "pythonExecutable": sys.executable,
+        "timeout": WORKFLOW_LIMIT * 1000,
+        # A retry would replace a failed, side-effecting sample with a new one.
+        "maxRetries": 0,
+    }
+    if judge_harness is not None:
+        config["judge_harness"] = judge_harness
     return {
         "id": f"file://{ROOT / 'dev/leaf_dev/scenario_provider.py'}",
-        "config": {
-            # `eval run` drops CLAUDE_CONFIG_DIR from Promptfoo's environment, so native
-            # providers can't read the user's settings; executors need it to find
-            # the login (`claude_child`).
-            "claude_config_dir": str(claude_code_config()),
-            "harness": harness,
-            "model": model or MODELS[harness],
-            "user_harness": user_harness,
-            "condition": condition,
-            "payload": str(payload),
-            "samples": str(samples),
-            "screenshots": str(screenshots),
-            "viewports": list(viewports),
-            "pythonExecutable": sys.executable,
-            "timeout": WORKFLOW_LIMIT * 1000,
-            # A retry would replace a failed, side-effecting sample with a new one.
-            "maxRetries": 0,
-        },
+        "config": config,
     }
+
+
+def _uses_author_harness(test: dict) -> bool:
+    """Whether a case invokes an author on a requested harness (false for fixed
+    controls and executors declaring `AUTHORLESS = True`)."""
+    if test.get("providerOutput") is not None:
+        return False
+    executor = test.get("metadata", {}).get("executor")
+    if not executor:
+        return True
+    return not getattr(import_module(executor), "AUTHORLESS", False)
+
+
+def _agent_judge_harness(judge_harness: str | None) -> str:
+    return judge_harness or CodexHarness.name
+
+
+def _text_judge_harness(harnesses: set[str], judge_harness: str | None) -> str:
+    return judge_harness or (
+        CodexHarness.name
+        if harnesses == {CodexHarness.name}
+        else ClaudeCodeHarness.name
+    )
 
 
 def _default_judge_harness(
@@ -221,9 +251,10 @@ def _agent_judge(
     judge_harness: str | None = None,
     judge_model: str | None = None,
 ) -> dict:
-    if judge_harness == AntigravityHarness.name:
+    effective = _agent_judge_harness(judge_harness)
+    if effective == AntigravityHarness.name:
         return antigravity_judge(screenshots, model=judge_model, output_schema=VERDICT)
-    if judge_harness == ClaudeCodeHarness.name:
+    if effective == ClaudeCodeHarness.name:
         return {
             "id": "anthropic:claude-agent-sdk",
             "config": {
@@ -316,9 +347,10 @@ def prepare(
     judge_harness: str | None = None,
 ) -> dict:
     """One test per selected address and condition, run on each column it applies to."""
-    selected_harnesses = set()
     providers: dict[str, dict] = {}
     tests = []
+    excluded: dict[str, list[str]] = defaultdict(list)
+    skipped: dict[tuple[tuple[str, ...], str], list[str]] = defaultdict(list)
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
     screenshots = samples.with_name("screenshots")
     effective_judge = _default_judge_harness(harnesses, judge_harness)
@@ -329,39 +361,87 @@ def prepare(
     )
     judge = cache(
         lambda: _agent_judge(
-            screenshots, scratch / "judge-login", judge_harness=effective_judge
+            screenshots,
+            scratch / "judge-login",
+            judge_harness=effective_judge,
         )
     )
+    planned = []
     for address, test in cases.items():
+        metadata = test.get("metadata", {})
+        allowed_conditions = metadata.get("conditions", ["leaf"])
+        matching_conditions = [c for c in conditions if c in allowed_conditions]
+        if not matching_conditions:
+            excluded[f"conditions: {', '.join(allowed_conditions)}"].append(address)
+            continue
+        author_case = _uses_author_harness(test)
+        matching_harnesses: list[str] = []
+        if author_case:
+            allowed_harnesses = metadata.get("harnesses", HARNESSES)
+            matching_harnesses = [h for h in harnesses if h in allowed_harnesses]
+            missing_harnesses = tuple(
+                h for h in harnesses if h not in allowed_harnesses
+            )
+            if not matching_harnesses:
+                excluded[f"harnesses: {', '.join(allowed_harnesses)}"].append(address)
+                continue
+            if missing_harnesses:
+                skipped[
+                    (missing_harnesses, f"harnesses: {', '.join(allowed_harnesses)}")
+                ].append(address)
+        planned.append(
+            (address, test, author_case, matching_conditions, matching_harnesses)
+        )
+    selected_harnesses = {h for *_, hs in planned for h in hs}
+    text_judge_target = _text_judge_harness(
+        selected_harnesses or set(harnesses), effective_judge
+    )
+    agent_judge_target = _agent_judge_harness(effective_judge)
+    for address, test, author_case, matching_conditions, matching_harnesses in planned:
         metadata = test.get("metadata", {})
         executor = metadata.get("executor")
         instructions = metadata.get("instructions")
-        for condition in conditions:
-            if condition not in metadata.get("conditions", ["leaf"]):
-                continue
-            columns = arms if condition == "leaf" else {condition: arms["head"]}
+        for condition in matching_conditions:
             labels = []
-            for harness in harnesses:
-                if harness not in metadata.get("harnesses", HARNESSES):
-                    continue
-                selected_harnesses.add(harness)
-                for arm, payload in columns.items():
-                    label = f"{harness}/{arm}"
-                    if label not in providers:
-                        configured = workflow_provider(
-                            harness,
-                            condition,
-                            payload,
-                            samples,
-                            screenshots,
-                            viewports,
-                            model,
-                            user_harness=user_harness,
-                        )
-                        providers[label] = {**configured, "label": label}
-                    labels.append(label)
-            if not labels:
-                continue
+            if not author_case:
+                uses_agent_rubric = any(
+                    a["type"].endswith("agent-rubric") for a in test.get("assert", [])
+                )
+                target_judge = (
+                    agent_judge_target if uses_agent_rubric else text_judge_target
+                )
+                label = f"judge/{target_judge}"
+                if label not in providers:
+                    configured = workflow_provider(
+                        None,
+                        condition,
+                        arms["head"],
+                        samples,
+                        screenshots,
+                        viewports,
+                        user_harness=user_harness,
+                        judge_harness=target_judge,
+                    )
+                    providers[label] = {**configured, "label": label}
+                labels.append(label)
+            else:
+                columns = arms if condition == "leaf" else {condition: arms["head"]}
+                for harness in matching_harnesses:
+                    for arm, payload in columns.items():
+                        label = f"{harness}/{arm}"
+                        if label not in providers:
+                            configured = workflow_provider(
+                                harness,
+                                condition,
+                                payload,
+                                samples,
+                                screenshots,
+                                viewports,
+                                model,
+                                user_harness=user_harness,
+                            )
+                            providers[label] = {**configured, "label": label}
+                        labels.append(label)
             sample = {
                 **deepcopy(test),
                 **grading(test, condition, judge, judge_harness=effective_judge),
@@ -389,16 +469,32 @@ def prepare(
                     "metadata": {**metadata, "case": address, "condition": condition},
                 }
             )
+    exclusion_lines = [
+        *(
+            f"skipped on {', '.join(missing)} ({reason}): {', '.join(addresses)}"
+            for (missing, reason), addresses in sorted(skipped.items())
+        ),
+        *(
+            f"excluded ({reason}): {', '.join(addresses)}"
+            for reason, addresses in sorted(excluded.items())
+        ),
+    ]
     if not tests:
+        detail = "\n  ".join(exclusion_lines)
         raise click.BadParameter(
-            "selected cases have no requested harness/condition",
+            f"selected cases have no requested harness/condition:\n  {detail}",
             param_hint="--harness/--condition",
         )
+    if exclusion_lines:
+        selected_cases = [address for address, *_ in planned]
+        click.echo(f"selected ({len(selected_cases)}): {', '.join(selected_cases)}")
+        for line in exclusion_lines:
+            click.echo(line)
     return promptfoo_config(
         list(providers.values()),
         tests,
         scratch,
-        selected_harnesses,
+        selected_harnesses or set(harnesses),
         judge_harness=effective_judge,
     )
 
@@ -413,11 +509,7 @@ def promptfoo_config(
     judge_model: str | None = None,
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
-    effective = judge_harness or (
-        CodexHarness.name
-        if harnesses == {CodexHarness.name}
-        else ClaudeCodeHarness.name
-    )
+    effective = _text_judge_harness(harnesses, judge_harness)
     if effective == AntigravityHarness.name:
         text_judge = antigravity_judge(None, model=judge_model, output_schema=VERDICT)
     elif effective == CodexHarness.name:
@@ -487,9 +579,8 @@ def saved_config(
                 if judge and "comparison" not in sample["diagnostics"]:
                     unjudged += 1
                 else:
-                    selected_harnesses.add(
-                        sample["execution_metadata"]["author"]["harness"]
-                    )
+                    if sample_harness := sample["execution_metadata"]["harness"]:
+                        selected_harnesses.add(sample_harness)
                     selected.setdefault(subject, {}).setdefault(column, []).append(
                         sample
                     )
@@ -754,8 +845,10 @@ def eval(
         cases = select_cases(globs)
         harnesses = HARNESSES if "all" in harness else tuple(dict.fromkeys(harness))
         conditions = ("leaf", "html") if condition == "both" else (condition,)
-        # Only the Leaf condition runs on more than the working tree.
-        if "leaf" not in conditions:
+        # Only author Leaf cases compare base against head.
+        if "leaf" not in conditions or not any(
+            _uses_author_harness(case) for case in cases.values()
+        ):
             base = None
     if not PROMPTFOO.is_file():
         raise click.ClickException(
@@ -802,21 +895,15 @@ def eval(
         # Promptfoo resolves the agent SDK packages from the config's directory.
         (out / "node_modules").symlink_to(ROOT / "node_modules")
         click.echo(config["description"])
-        env = environment(
-            PROMPTFOO_DISABLE_TELEMETRY="1",
-            PROMPTFOO_DISABLE_UPDATE_CHECK="1",
-            PROMPTFOO_ASSERTIONS_MAX_CONCURRENCY="1",
-            PROMPTFOO_PYTHON=sys.executable,
+        env = scrub_api_keys(
+            environment(
+                PROMPTFOO_DISABLE_TELEMETRY="1",
+                PROMPTFOO_DISABLE_UPDATE_CHECK="1",
+                PROMPTFOO_ASSERTIONS_MAX_CONCURRENCY="1",
+                PROMPTFOO_PYTHON=sys.executable,
+            )
         )
-        # Local-login evals must not silently switch to ambient API billing.
-        for key in (
-            "OPENAI_API_KEY",
-            "CODEX_API_KEY",
-            "ANTHROPIC_API_KEY",
-            "GEMINI_API_KEY",
-            "CLAUDE_CONFIG_DIR",
-        ):
-            env.pop(key, None)
+        env.pop("CLAUDE_CONFIG_DIR", None)
         status = subprocess.run(
             [
                 str(PROMPTFOO),

@@ -17,8 +17,9 @@
  *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
  *   view's head line holds its back press at the top-left and its Close at the top-right,
  *   and the leaf's count badge holds the row's top-right. It folds itself where focus
- *   lands on a place the row alone would hide (`giveWay`). Workspaces start folded to the
- *   leaf and document layouts start as the row; a press on the folded leaf unfolds it
+ *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
+ *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
+ *   custom-layout pages start folded to the leaf; a press on the folded leaf unfolds it
  *   (and opens On Me in the same press when `leafOpens` points to On Me), and either
  *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for

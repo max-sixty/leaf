@@ -28,8 +28,9 @@ The page's `<style>` comes after the Layout, so ordinary rules can change a trac
 gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
 your own grid, flex, sticky or scrolling rules, as on any page: a checklist that stays
 beside a log is a grid with a sticky `aside`. Without a Layout, Leaf sets no page
-geometry: the body keeps the browser's margin and its own background, and nothing caps
-the prose or hands blocks room past `main`. Under a page tab strip, `--lf-top` is the
+geometry: the body keeps the browser's margin and its own background, nothing caps
+the prose or hands blocks room past `main`, and Leaf's floating panel starts folded in the
+bottom-right corner. Under a page tab strip, `--lf-top` is the
 height of the headers stuck at the window's top: add it to a sticky box's `top` and take
 it off the box's height.
 

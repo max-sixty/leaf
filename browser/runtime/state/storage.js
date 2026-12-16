@@ -88,7 +88,7 @@ const userStore = store(() => localStorage, "");
  *  of its key in an atom of its own (`effect/src/reactivity/Atom.ts`, `kvs`), and
  *  refreshing the atom `kvs` returns recomputes it from that read without reading the
  *  store again. `kvs` also writes its default under a key it finds missing, which would
- *  keep a workspace's folded panel as the user's choice for every page. So this builds
+ *  keep a folded page's default panel as the user's choice for every page. So this builds
  *  the same atom from the runtime's `atom` and `fn`. Removed by `Atom.kvs` reading its
  *  key again on refresh, leaving a missing key missing (not filed).
  *
@@ -175,18 +175,17 @@ export const tabValue = Atom.family((key        ) => jsonEntry(tabStore, key));
  *  where it keeps none (`jsonEntry`): where the user was writing (records/drafts.js). */
 export const writingValue = (key        ) => jsonEntry(writingStore, key);
 
-// The floating panel's resting size (`row` or `mark`). A workspace starts folded to the
-// leaf so the panel clears full-viewport panes, while document layouts start as the row.
+// The floating panel's resting size (`row` or `mark`). Only reading-column pages
+// (`layout-column`, without `layout-workspace`) start as the row; workspaces and
+// custom-layout pages start folded to the leaf so the panel clears full-viewport panes
+// and custom arrangements.
 const CHROME_RESTS = ["row", "mark"]         ;
 
 export const chromeRest = preference({
   key: "lf-chrome-rest",
   schema: Schema.Literals(CHROME_RESTS),
   defaultValue: ()             =>
-    (document.documentElement.getAttribute("data-lf-layout") ?? "")
-      .trim()
-      .split(/\s+/)
-      .includes("workspace")
-      ? "mark"
-      : "row",
+    document.documentElement.getAttribute("data-lf-layout")?.trim() === "column"
+      ? "row"
+      : "mark",
 });

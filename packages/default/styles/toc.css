@@ -9,12 +9,8 @@
  * its spine, markers and marks; pointing at it, focusing a link in it or the go-to
  * sequence fades its labels in over the page, without moving any of them.
  *
- * The spine owns its own fixed placement at `--lf-sp-4 + --lf-focus-region-room` (32px)
- * from the viewport's start edge (`position: fixed`, `inset-inline-start: 0`), or from
- * the open panel's start edge inside a framed or side-rail `lf-tabs` via its existing
- * `--lf-tab-panel` anchor (`tabs.css`), without duplicating `.layout-column`'s centering
- * arithmetic or core knowing about `lf-toc`. Fixed positioning holds it still through
- * scroll and macOS overscroll bounce. Rejected: placing the spine in a page's side track,
+ * The spine fixes its own placement (below), which holds it still through scroll and
+ * macOS overscroll bounce. Rejected: placing the spine in a page's side track,
  * which required core narrow-track overflow, stacking and fixed-track exceptions for one
  * widget. At rest, the spine sits at `z-index: 0`, so a positioned block later in the
  * source that reaches into the start gutter, such as a `data-width="available"`
@@ -251,9 +247,9 @@ lf-toc .lf-toc-start-says {
  * (`width >= 55rem`, giving at least 80px beside the 720px column: 56px start margin
  * plus 24px column padding) on a screen at least 30rem tall under a mouse, the map
  * fixes itself `--lf-sp-4 + --lf-focus-region-room` (32px) from the viewport's start
- * edge. Inside a non-flow `lf-tabs` (such as a side-rail view list),
- * `anchor(--lf-tab-panel start, 0px)` pins the same 32px inset to the open panel's
- * start edge (`tabs.css`), so placement never depends on `--lf-col` or how the column
+ * edge. Inside any tab set except a `flow="page"` one, whose panel starts at the prose,
+ * `anchor(--lf-tab-panel self-start, 0px)` measures the same 32px inset from the open
+ * panel's start edge (`tabs.css`), so placement never depends on how the column
  * positions itself. Being fixed, it holds still through scroll and rubber-band
  * overscroll and adds no flow height to short or single-heading sections.
  * Hovering, focusing or arming Go-to lifts the spine from `z-index: 0` to `z-index: 5`
@@ -276,7 +272,7 @@ lf-toc .lf-toc-start-says {
         transition: z-index var(--lf-motion-fold) step-end;
       }
       lf-tabs:not([flow="page"]) lf-toc {
-        inset-inline-start: anchor(--lf-tab-panel start, 0px);
+        inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
       }
       lf-toc:is(:hover, :focus-within) {
         z-index: 5;

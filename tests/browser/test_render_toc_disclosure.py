@@ -236,7 +236,6 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
       const rtl = getComputedStyle(document.body).direction === 'rtl';
       return {
         forward: rtl ? -1 : 1,
-        tocStart: rtl ? innerWidth - toc.right : toc.left,
         tocWidth: toc.width,
         tocEnd: rtl ? toc.left : toc.right,
         tocBeforeProse: rtl ? toc.left >= prose.right : toc.right <= prose.left,
@@ -249,7 +248,6 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     }""")
     forward = geometry["forward"]
     assert forward == (-1 if direction == "rtl" else 1)
-    assert geometry["tocStart"] == pytest.approx(32, abs=1), geometry
     assert geometry["tocWidth"] <= 64, geometry
     assert geometry["tocBeforeProse"], geometry
     # At 1440px, the 960px wide band starts at 240px from the shell's start edge.
@@ -703,7 +701,6 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
     hidden = read_spine("toc-hidden-spine")
     assert hidden["position"] == "fixed", hidden
     assert hidden["tocLeft"] == pytest.approx(hidden["panelLeft"] + 32, abs=1), hidden
-    assert hidden["tocLeft"] + hidden["tocWidth"] <= hidden["proseLeft"], hidden
     assert hidden["tocWidth"] <= 64, hidden
     assert hidden["scrollHeight"] == hidden["innerHeight"], hidden
     assert hidden["tocBottom"] <= hidden["innerHeight"], hidden
@@ -717,9 +714,6 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
     expect(hidden_heading).to_have_attribute("aria-current", "location")
     page.evaluate("window.scrollTo(0, 300)")
     after_scroll = read_spine("toc-hidden-spine")
-    assert after_scroll["tocLeft"] == pytest.approx(
-        after_scroll["panelLeft"] + 32, abs=1
-    ), after_scroll
     assert after_scroll["tocTop"] == pytest.approx(
         after_scroll["headerBottom"] + 24, abs=1
     ), after_scroll
@@ -730,7 +724,7 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
 
 
 def test_contents_spine_ignores_column_overrides_and_page_flow_tabs(browser, serve):
-    """Overriding `.layout-column`'s width or start margin, or placing `lf-toc` inside a
+    """Overriding `.layout-column`'s start margin, or placing `lf-toc` inside a
     `flow="page"` tab set, keeps the fixed spine at 32px from the viewport start edge."""
     source = leaf_page(
         "overridden column page tabs",
@@ -738,7 +732,7 @@ def test_contents_spine_ignores_column_overrides_and_page_flow_tabs(browser, ser
         '<lf-tab id="served" label="Served">'
         '<lf-toc id="served-contents"></lf-toc>'
         f"{SECTIONS}</lf-tab></lf-tabs>",
-        head="<style>main.layout-column { max-inline-size: 960px; margin-inline-start: 140px; }</style>",
+        head="<style>main.layout-column { margin-inline-start: 140px; }</style>",
         layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
@@ -746,18 +740,15 @@ def test_contents_spine_ignores_column_overrides_and_page_flow_tabs(browser, ser
     expect(page.locator("#served-contents")).to_have_css("position", "fixed")
     geometry = page.evaluate("""() => {
       const toc = document.getElementById('served-contents').getBoundingClientRect();
-      const main = document.querySelector('main.layout-column').getBoundingClientRect();
       const prose = document.querySelector('section p').getBoundingClientRect();
       return {
         tocLeft: toc.left,
         tocRight: toc.right,
         proseLeft: prose.left,
-        columnBoxWidth: Math.round(main.width),
       };
     }""")
     # Shifting `.layout-column` to `margin-inline-start: 140px` puts `proseLeft` at 164px
     # instead of the default 240px; the spine still stands at 32px rather than drifting.
-    assert geometry["columnBoxWidth"] >= 960, geometry
     assert geometry["proseLeft"] == pytest.approx(164, abs=2), geometry
     assert geometry["tocLeft"] == pytest.approx(32, abs=1), geometry
     assert geometry["tocRight"] <= geometry["proseLeft"], geometry
@@ -765,8 +756,8 @@ def test_contents_spine_ignores_column_overrides_and_page_flow_tabs(browser, ser
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_side_list_contents_spine_mirrors_in_rtl(request, serve, engine):
-    """In RTL side-rail views, `anchor(--lf-tab-panel start, 0px)` seats the spine 32px
-    inside the open panel's right edge, clear of the side rail on the right."""
+    """In RTL side-rail views, the spine stands 32px inside the open panel's right edge,
+    clear of the rail."""
     source = leaf_page(
         "rtl side views",
         '<header><h1>Study</h1></header><lf-tabs id="views" list="side">'

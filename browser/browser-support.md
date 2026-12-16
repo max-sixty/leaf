@@ -215,10 +215,11 @@ non-inheriting `<length-percentage>` properties and its shell's width in `cqi`, 
 `:has()` asked again of `main` as focus moved restyled every element under it:
 7,152 elements a move at 1,024 sections, and 1,014 with the room registered `*`.
 So the column resolves the lengths in its room in registered `<length>`
-properties (`--lf-room-length`, `browser/layouts.css`) and
-states the room from them, percentage and all, only in `--lf-free`, registered
-`*`. Firefox and WebKit were not checked. Recheck by registering
-`--lf-free` `<length-percentage>` again:
+properties (`--lf-room-length`, `--lf-start-room`, and `--lf-breakout-start`,
+`browser/layouts.css`) and states the end room from them, percentage and all,
+only in `--lf-breakout-end`, registered `*`.
+Firefox and WebKit were not checked. Recheck by registering `--lf-breakout-end`
+`<length-percentage>` again:
 `test_a_focus_move_near_a_long_pages_end_restyles_what_focus_marks` in
 `tests/browser/test_chrome_contracts.py` fails while the gap stands.
 
@@ -670,16 +671,6 @@ or grid box's items. Once Firefox ships it, weigh it against the rules, the edge
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
 `tests/browser/test_render_gate.py`.
 
-### Centring a block in block layout in Firefox
-
-Box Alignment lets `justify-self: center` centre a block-level box in a block
-container. On 2026-10-31 Playwright Chromium 156.0.8078.4 and WebKit 27.2 centred a
-200px block in a 600px container with it; Firefox 157 left the block at the start.
-So `browser/layouts.css` centres an `available` table on the column's axis with a
-relative offset and a translate instead. Recheck with that two-box fixture; once
-Firefox centres it, the table can take `justify-self: center` and lose the offset
-and the translate.
-
 ### A pane's body sized by `stretch` in Firefox
 
 A pane's body is a grid item and an inline-size container (elements.css). A grid
@@ -709,17 +700,7 @@ thread card, which rings the paragraph it leaves the user at, left the page
 scrolling 456px sideways while breakouts were placed by an offset.
 
 So `browser/layouts.css` places an `available` block by a negative start margin, so
-its place in flow is where it is drawn. An `available` table starts at the room's
-start the same way, and its relative offset and translate then centre it on the
-room's axis. Firefox applies the translate to the table's place in flow, so it counts
-the table half its own width before the room's start. A page in the holder's
-direction does not scroll that way, but where the page and the holder differ in
-direction, as in `<main dir="rtl">` on a left-to-right page, a ring still widens the
-page by up to half the table's width (to 2544px for a 1680px table in a 1728px
-window). Centring the table without a translate needs its own width in a margin,
-which CSS can't express, `justify-self` on a block, which Firefox lacks (above), or
-an `available` wrapper the table centres in by `margin-inline: auto`, which would
-change how a page writes an available table.
+its place in flow is where it is drawn.
 
 Mozilla's bugs [1801710](https://bugzilla.mozilla.org/show_bug.cgi?id=1801710) and
 [1820266](https://bugzilla.mozilla.org/show_bug.cgi?id=1820266) report a relatively
@@ -730,7 +711,7 @@ fixture in Firefox: a 720px `main` centred in the window, holding a paragraph an
 paragraph an outline and read the root's `scrollWidth`; once it stays at the
 window's width, a breakout may move by an offset again. In Leaf,
 `test_a_breakout_grows_only_from_a_holder_that_spans_the_column` and
-`test_a_table_granted_room_stands_on_the_prose_axis` ring a paragraph beside
+`test_a_table_granted_room_grows_from_the_prose_start_edge` ring a paragraph beside
 breakouts and fail if the page then scrolls sideways.
 
 ### A non-inheriting property taken with `inherit` in WebKit
@@ -742,9 +723,10 @@ Firefox 159.0 restyle it (2026-11-12, a parent's `--len` set from 10px to 30px
 left a child's and an `::after`'s `height: var(--len)` at 10px). On 2026-10-31
 the same engine kept a child's copy of the column's room through a window resize:
 an `available` block sized from it stayed 1392px wide at 1200 and 900px wide
-windows. So the column's room (`--lf-free`,
-`browser/layouts.css`) inherits, and a box outside the column's flow sets it back
-to zero. Recheck with a page holding that pair of
+windows. So the column's room (`--lf-start-room`, `--lf-breakout-start`, and
+`--lf-breakout-end`, `browser/layouts.css`) inherits, and a box outside the
+column's flow sets the breakout room back to zero. Recheck with a page holding
+that pair of
 rules in `leaf-dev probe --browser webkit`, then with
 `test_a_breakout_grows_only_from_a_holder_that_spans_the_column` in
 `tests/browser/test_render_pages.py` under `webkit_browser` after making the

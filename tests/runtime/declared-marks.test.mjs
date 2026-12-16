@@ -13,9 +13,12 @@ const nameCases = JSON.parse(
   await readFile(new URL("../name_cases.json", import.meta.url), "utf8"),
 );
 
-const toNode = (element) => {
+// The Source the authored tree walks from `element`, whose children the `registry`'s
+// declared `views.members` match are views (readings/authored-tree.js, `walkSource`).
+const toNode = (element, registry = {}) => {
   const attrs = {};
   for (const { name, value } of element.attributes) attrs[name] = value;
+  const members = registry[element.localName]?.views?.members;
   return {
     tag: element.localName,
     attrs,
@@ -26,7 +29,12 @@ const toNode = (element) => {
             n.nodeType === Node.TEXT_NODE
               ? [n.data]
               : n.nodeType === Node.ELEMENT_NODE
-                ? [toNode(n)]
+                ? [
+                    {
+                      ...toNode(n, registry),
+                      ...(members && n.matches(members) && { view: true }),
+                    },
+                  ]
                 : [],
           ),
   };
@@ -36,7 +44,9 @@ for (const fixture of cases) {
   test(`declared marks: ${fixture.name}`, () => {
     const holder = document.createElement("div");
     holder.innerHTML = fixture.html;
-    const nodes = [...holder.children].map(toNode);
+    const nodes = [...holder.children].map((element) =>
+      toNode(element, fixture.registry),
+    );
     const painted = computeDeclaredMarks(nodes, fixture.registry, "page");
     const byId = new Map();
     const collect = (node) => {
@@ -54,7 +64,7 @@ test("declared marks on message surface omit space and flow while keeping inline
   const holder = document.createElement("div");
   holder.innerHTML =
     '<section id="s"><lf-board id="b" data-width="available"></lf-board><lf-feed id="f"></lf-feed><lf-zone id="z" label="Pane"></lf-zone></section>';
-  const nodes = [...holder.children].map(toNode);
+  const nodes = [...holder.children].map((element) => toNode(element));
   const painted = computeDeclaredMarks(
     nodes,
     {
@@ -86,7 +96,7 @@ for (const fixture of nameCases.filter(
   test(`a group's aria-label is its name: ${fixture.id}`, () => {
     const holder = document.createElement("div");
     holder.innerHTML = fixture.markup;
-    const [node] = [...holder.children].map(toNode);
+    const [node] = [...holder.children].map((element) => toNode(element));
     const painted =
       computeDeclaredMarks([node], fixture.registry, "page").get(node) ?? {};
     assert.equal(painted["aria-label"] ?? "", fixture.name);

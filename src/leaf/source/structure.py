@@ -1109,16 +1109,19 @@ def layout_names(box) -> list[str]:
     ]
 
 
-def is_views_holder(tag: str, registry: Mapping) -> bool:
-    """Whether `tag` declares a view holder (`views`)."""
+def view_members(tag: str, registry: Mapping) -> str | None:
+    """The selector by which `tag`'s declaration (`views`) takes its views from its
+    children, or None where it declares none."""
     entry = registry.get(tag)
-    return bool(isinstance(entry, Mapping) and isinstance(entry.get("views"), Mapping))
+    views = entry.get("views") if isinstance(entry, Mapping) else None
+    return views.get("members") if isinstance(views, Mapping) else None
 
 
 def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     """The document's shown Layout boxes (matching `browser/runtime/readings/declared-marks.ts`).
     When `main` carries a Layout, `main` alone is one; otherwise each shown child that
-    carries one, and each shown Layout child inside a view of a direct `views` holder."""
+    carries one, and each shown Layout child inside a view of a direct `views` holder:
+    a shown child its declared `views.members` selector matches."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
@@ -1128,8 +1131,9 @@ def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     boxes += [
         box
         for holder in shown_children(main)
-        if is_views_holder(holder.tag, registry)
+        if (members := view_members(holder.tag, registry))
         for view in shown_children(holder)
+        if view.matches(members)
         for box in shown_children(view)
         if layout_names(box)
     ]

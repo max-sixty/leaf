@@ -96,21 +96,24 @@ See `page-layout.md` for geometry and styling controls.
 
 ## Markup
 
-Widget attributes hold scalars and children hold prose. Compound-widget members carry
-their name in `label` and show their visible title as a leading `<strong>`. A widget whose
-body is data or Markdown (such as `lf-code`) holds its text in an inline
-`<script type="text/plain">`, unescaped, or in a `<pre>` with `&`, then `<` and `>`,
-escaped; use `<pre>` where the text contains `</script>` or inside a thread reply. One
-newline right after either opening tag is dropped. Format filenames and paths in `<code>`.
+Widget attributes hold scalars and children hold prose. A widget whose body is data or
+Markdown (such as `lf-code`) holds its text in an inline `<script type="text/plain">`,
+unescaped, or in a `<pre>` with `&`, then `<` and `>`, escaped; use `<pre>` where the
+text contains `</script>` or inside a thread reply. One newline right after either
+opening tag is dropped. Put unbreakable technical identifiers — filenames, paths, symbol
+or test names, commands, and flags — in `<code>` so they break cleanly inside narrow
+boxes and table cells.
 
 For formulas use `<code class="language-math">`, inside `<pre id="…">` for
 display math. For source use `<pre><code class="language-…">` with a name from
 `$languages.names` or an alias such as `js`. Keep logs plain. For files and
 figures see `authoring-evidence.md`.
 
-For a wide drawing, see `.lf-scroll` in the vocabulary. A table needs no wrapper: in
-the column or a section it widens to its columns, up to `wide` (`page-layout.md`,
-"Bounds and widths"), and the `reading` theme and `.reading-prose` scroll it sideways
+Wrap wide fixed-width media or custom blocks (such as a wide SVG drawing, image, video,
+or timeline) in `.lf-scroll` for keyboard-accessible horizontal scrolling. Native
+`<table>` and `<pre>` blocks need no wrapper: in the column or a flow container
+(`page-layout.md`, "Document flow"), they widen up to `wide` (`page-layout.md`, "Bounds
+and widths"), and editorial prose (`reading` or `.reading-prose`) scrolls tables sideways
 past that.
 
 ## Stable anchors

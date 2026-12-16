@@ -444,7 +444,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     outline.
 
     Under a mouse in a reading column with room in the start gutter, the map fixes itself
-    in the margin while the prose stays centred. Each section's marker stands at its place
+    in the margin while the column keeps its wide-band placement. Each section's marker stands at its place
     on the document's scale, a moving lens shows the visible band, and late content growth
     redraws both. Labels reveal over the body without moving the map or changing the item
     under the pointer. Below the gutter threshold, the same links open through a native
@@ -518,16 +518,17 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     padding = nav.evaluate(
         "node => parseFloat(getComputedStyle(node).paddingBlockStart)"
     )
-    # The map stands fixed in the start gutter, and the prose stays centred in the window.
+    # The map stands fixed in the start gutter, and the column keeps its wide-band placement.
     placed = page.evaluate("""() => {
       const toc = document.getElementById('contents').getBoundingClientRect();
       const title = document.querySelector('main h1').getBoundingClientRect();
+      const wide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-wide'));
       return {tocWidth: toc.width, tocRight: toc.right, titleLeft: title.left,
-              prose: (title.left + title.right) / 2, layout: innerWidth / 2};
+              wideCentre: title.left + wide / 2, layout: innerWidth / 2};
     }""")
     assert placed["tocWidth"] <= 64, placed
     assert placed["tocRight"] <= placed["titleLeft"], placed
-    assert placed["prose"] == pytest.approx(placed["layout"], abs=1), placed
+    assert placed["wideCentre"] == pytest.approx(placed["layout"], abs=1), placed
     assert nav_box["y"] == pytest.approx(toc_box["y"], abs=1)
     assert nav_box["y"] + nav_box["height"] == pytest.approx(
         toc_box["y"] + toc_box["height"], abs=1
@@ -1267,7 +1268,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
     playground = page.locator("#card-playground")
-    expect(playground.get_by_role("group", name="Presets")).to_be_visible()
+    expect(playground.get_by_role("button", name="Dense")).to_be_visible()
     expect(playground.get_by_role("region", name="Controls")).to_be_visible()
 
     playground.get_by_role("button", name="Dense").click()
@@ -1288,7 +1289,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     playground.get_by_role("button", name="Dense").click()
     # Copy is the code block's control, in the head of the popover the instruction
     # opens in.
-    pane = playground.locator(".lf-playground-instruction-region")
+    pane = playground.locator(".lf-playground-actions")
     copy = pane.get_by_role("button", name="Copy instruction")
     pane.scroll_into_view_if_needed()
     pane.get_by_role("button", name="Show instruction").click()
@@ -1298,6 +1299,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
         "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
+    page.keyboard.press("Escape")
 
     playground.get_by_role("button", name="Reset").click()
     assert _field_values(playground)["radius"] == 12
@@ -1308,9 +1310,9 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     assert "12px radius" in page.evaluate("navigator.clipboard.readText()")
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
-    assert " " not in playground.evaluate(
-        "root => getComputedStyle(root).gridTemplateColumns"
-    )
+    aside_box = playground.locator(":scope > aside").bounding_box()
+    card_box = playground.locator("#playground-card").bounding_box()
+    assert aside_box["y"] + aside_box["height"] <= card_box["y"] + 1
 
 
 def test_notification_configuration_becomes_a_commentable_local_artifact(

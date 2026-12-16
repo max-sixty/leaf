@@ -26,6 +26,7 @@ const makeCards = (count) =>
     key: `card-${index}`,
     attrs: { id: `card-${index}` },
     children: [],
+    view: true,
   }));
 
 const tell = (story) =>

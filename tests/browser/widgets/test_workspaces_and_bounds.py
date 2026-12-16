@@ -692,14 +692,16 @@ def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fi
             "</lf-playground>\n</lf-group>",
             '</lf-playground>\n<p id="note">The release ships on Friday.</p>\n</lf-group>',
         )
+        .replace(
+            '<lf-playground id="card-playground">',
+            '<lf-playground id="card-playground" controls="rail">',
+        )
         .replace('<main class="layout-column">', '<main class="layout-workspace">')
     )
     page = open_page(browser, serve(between_words))
     resized(page, 1280, 720)
     expect(page.locator("#card-playground-ask")).to_have_css("display", "flex")
-    pane_scroll_behavior(
-        page, page.locator(".lf-playground-controls-region"), "bounded"
-    )
+    pane_scroll_behavior(page, page.locator(".lf-playground-rail"), "bounded")
     fills_the_window(page, page.locator("main"), True)
     ask, premise, playground, note = (
         page.locator(selector).bounding_box()

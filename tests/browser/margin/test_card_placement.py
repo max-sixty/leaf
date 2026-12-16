@@ -307,7 +307,7 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
             root, "The banner's weight against the status line and the logo"
         ),
     )
-    thread_model.post_reply(serve.page_dir, {"parent": root}, "Quieter how?")
+    first = append_agent_reply(serve.page_dir, root, "Quieter how?")
     panel_comment(serve.page_dir, "Keep the logo where it is", {"section": "h-how"})
     page = open_page(browser, url)
     resized(page, 1200, 900)
@@ -317,14 +317,20 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
     text_field(preview, name="Reply", exact=True).click()
     page.keyboard.type("Also check the dark scheme")
     rendered(page)
-    thread_model.post_reply(
+    # An edit above the thread's end plus a reply waits wherever the card stands,
+    # including beside the column where end-only news grows upward without holding.
+    append_carried_log_record(
         serve.page_dir,
-        {"parent": root},
-        "The status line can drop one weight.",
+        {
+            "kind": "edit",
+            "author": "agent",
+            "agent": "Codex",
+            "session": "pytest-summary",
+            "message": first["id"],
+            "text": "The status line can drop one weight.",
+        },
     )
-    thread_model.post_reply(
-        serve.page_dir, {"parent": root}, "And the title the muted ink."
-    )
+    append_agent_reply(serve.page_dir, root, "And the title the muted ink.")
     told(page)
     notice = preview.locator(".lf-margin-thread-controls .lf-thread-news")
     expect(notice).to_have_text("2 new")
@@ -707,7 +713,11 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x, y + face["y"] - grip["y"] - 20, steps=8)
+    page.mouse.move(
+        x + face["x"] - grip["x"] - 40,
+        y + face["y"] - grip["y"] - 20,
+        steps=8,
+    )
     page.mouse.up()
     expect(card).to_be_focused()
     expect(digit).to_have_text("1")

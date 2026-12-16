@@ -46,7 +46,9 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
         serve.page_dir, address, "Reading the banner's styles.", ephemeral=True
     )
     page = open_page(browser, url)
-    resized(page, 1200, 900)
+    # Narrow enough that the right margin cannot seat the card beside prose, so it opens
+    # below its subject and holds end news while writing.
+    resized(page, 1000, 900)
     page.locator(".lf-margin-marker").first.click()
     preview = page.locator(".lf-margin-preview")
     expect(preview).to_be_visible()
@@ -562,7 +564,8 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
         serve.page_dir, address, "Reading the banner's styles.", ephemeral=True
     )
     page = open_page(browser, url)
-    resized(page, 1200, 900)
+    # Narrow enough that the right margin cannot seat the card beside prose, so it opens above.
+    resized(page, 1000, 900)
     page.evaluate("scrollTo(0, document.scrollingElement.scrollHeight)")
     page.locator(".lf-margin-marker").first.click()
     preview = page.locator(".lf-margin-preview")
@@ -636,7 +639,9 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
     example = named_source("ship-review")
     page = open_page(browser, serve(example))
     page.emulate_media(reduced_motion="reduce")
-    resized_shell(page, 1920, 900)
+    # At 1680px the room past the controls is narrower than the preferred card width, so
+    # the card crosses the controls before shrinking.
+    resized_shell(page, 1680, 900)
     marker = page.locator('[data-lf-margin-for="off-t-resync"] > .lf-margin-marker')
     expect(marker).to_have_count(1)
     expect(marker.locator("..")).to_have_attribute(
@@ -706,7 +711,7 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
     page.evaluate("() => dispatchEvent(new Event('resize'))")
     expect(send).to_be_focused()
 
-    resized_shell(page, 1920, 480)
+    resized_shell(page, 1680, 480)
     # Containment is measured while the attached passage is in view; a card
     # follows its passage when that passage leaves the viewport.
     target = page.locator("#off-t-resync")
@@ -765,8 +770,9 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
 
     expect(thread.locator("#off-slip-chase [role=checkbox]")).to_be_checked()
 
-    # Tall enough for the whole thread, its reply's options drawn in the card.
-    resized_shell(page, 1436, 1000)
+    # Tall enough for the whole thread, its reply's options drawn in the card; 1196px
+    # leaves ~267px past the controls (< 320px minimum) and ~350px past the words.
+    resized_shell(page, 1196, 1000)
     beside = page.evaluate(
         """() => {
           const main = document.querySelector('main').getBoundingClientRect();

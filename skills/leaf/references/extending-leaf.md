@@ -96,8 +96,8 @@ Keep `init`, `update`, and `view` pure over `widgetProps` (`/runtime/effect-widg
 each declared input's reading on `h.props` (under its `property`, which no `widgetProps`
 name may be), Model, `h.queries`, and Effect UI `reads`. A views widget's members in
 `children` carry `view: true`.
-Guard interactive handlers and controls on `h.props.exhibit` (`true` inside any element
-whose `exhibit` declaration quotes its contents, such as a non-interactive `<lf-sample>`).
+Guard interactive handlers and controls on `h.props.exhibit` (`true` inside an
+`exhibit` container such as `<lf-sample>`).
 `h.props.surface` is `"page"` or `"message"`; use it only when
 thread-message context changes behavior (such as omitting a secondary text field above
 the thread's reply box, or skipping document-edge sticky headers in a transcript).
@@ -146,8 +146,11 @@ const Demo = Html.component({
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ```
 
-`defineWidget`'s `options` object configures `kept` and metadata that `Source`, recorded
-state, or input data settles (read whether the widget is drawn or not):
+Pass arrays directly to `.children(rows)` without spreading; Effect UI flattens array
+arguments.
+
+`defineWidget` `options` configure `kept` and metadata from `Source`, recorded state, or
+input data (read even before drawing):
 
 - **`kept`**: Model fields persisted across reloads.
 - **`answerWords`**, **`answered`**: how a gesture summarizes its answer and whether it

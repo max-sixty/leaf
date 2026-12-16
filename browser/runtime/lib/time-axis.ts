@@ -85,10 +85,14 @@ export const AXIS_TICK_SPACING = 84;
 export const AXIS_LABEL_CHROME = 12;
 /** The least room between two labels in one row, in pixels. */
 export const AXIS_LABEL_GAP = 8;
-// The room a major tick's label needs between its tick and the axis's end to read on
-// from it, for each character it holds: "0.125 s" is about 44 pixels wide.
-const LABEL_ROOM_PER_CHAR = 44 / 7;
-const labelRoom = (label: string) => label.length * LABEL_ROOM_PER_CHAR;
+// What a major tick's label adds to its words in controls.css (`.lf-axis-tick[data-lf-major]`):
+// 1 px stroke and 3 px inline padding.
+const TICK_LABEL_CHROME = 4;
+// Width per character of tabular tick text at `--lf-t-6`, bounding numeric clock
+// labels such as "02:15:40" (~55 px with chrome) and "2026-11-25" (~73 px with chrome).
+const LABEL_ROOM_PER_CHAR = 7;
+const labelRoom = (label: string) =>
+  label.length * LABEL_ROOM_PER_CHAR + TICK_LABEL_CHROME;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -254,9 +258,10 @@ function axisTicks(
     if (
       tick.flip &&
       before?.label &&
-      !before.flip &&
       (tick.time - before.time) * pxPerMs <
-        labelRoom(before.label) + labelRoom(tick.label)
+        (before.flip ? 0 : labelRoom(before.label)) +
+          labelRoom(tick.label) +
+          AXIS_LABEL_GAP
     )
       before.label = null;
     before = tick;

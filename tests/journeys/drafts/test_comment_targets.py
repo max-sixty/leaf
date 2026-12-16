@@ -13,6 +13,7 @@ from render_harness import (
     LONG_PAGE,
     before_landing_frame,
     open_page,
+    resized,
     scroll_settled,
     write,
 )
@@ -35,6 +36,9 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
     Comment there opens the thread's own reply draft.
     """
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
+    # A window too narrow for the box beside the column, so it stands under its
+    # passage and rides with it through every scroll (comment-placement.js).
+    resized(page, 880, 900)
     if not resume_before_scroll:
         # Slow the browser to expose Resume interrupting the trip under way.
         slow_cpu(page, 6)
@@ -53,6 +57,9 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     rendered(page)
+    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+        "data-lf-placement", re.compile("^bottom")
+    )
     earlier = page.locator(".lf-fab-input")
     earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")

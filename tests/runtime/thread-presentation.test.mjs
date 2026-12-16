@@ -100,7 +100,6 @@ function threadPresenter({
   const counts = { passes: 0, carries: 0 };
   const presenter = createThreadPresentation({
     surfaceView,
-    anchorControls: { render() {}, withholdVisualActions() {} },
     drawingPaint: { paint() {} },
     pageGeometry: { pageShifted },
     readDraft,

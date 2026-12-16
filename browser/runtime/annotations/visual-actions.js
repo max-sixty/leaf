@@ -26,6 +26,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { anchorKey, sameAnchor } from "../base/anchor-coordinate.js";
+import { sameFields } from "../base/snapshot.js";
 import { sectionLabelWith } from "../readings/addressable-names.js";
 import { relatedNote } from "../features/details-shelf.js";
 import {
@@ -89,14 +90,15 @@ const pictureId = Atom.family((candidate         ) =>
 // The elements the page's reading finds that may be pictures, as its filings stand and
 // as a widget says what it holds moved (`followLayout`), as one that stages pictures in
 // its shadow tree does. A proxy mints an anchor, so they are read once anchoring is
-// ready (`anchoringIsReady`).
+// ready (`anchoringIsReady`). One value while the same pictures stand in the same order,
+// so a widget's layout reads its own picture again (`pictureAt`) and not every seat.
 const NONE                     = [];
 const candidatesAtom = Atom.make((get) => {
   if (!anchoringIsReady(get)) return NONE;
   followFiling(get);
   followLayout(get, document);
   return readingElements(visualCandidates());
-});
+}).pipe(Atom.withEquality(sameFields));
 
 // A picture in its seat, and whether its group holds its whole-picture target: only the
 // first picture in page order addressed by an id does, so pictures sharing one section's

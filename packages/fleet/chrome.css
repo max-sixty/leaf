@@ -1,0 +1,13 @@
+/* Distinguish the outer Fleet page's floating chrome from framed child Leaf pages.
+ * Compute the intermediate token on `.lf-chrome` itself so overriding `--lf-paper` on
+ * the chrome parts does not self-reference. Clamped lightness keeps the lavender/plum
+ * tint visible even when `--lf-paper` is pure white (`l = 1`) or near-black. */
+& {
+  --lf-fleet-chrome-paper: oklch(
+    from var(--lf-paper) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
+  );
+}
+
+:is([part~="panel"], [part~="card"], [part~="composer"]) {
+  --lf-paper: var(--lf-fleet-chrome-paper);
+}

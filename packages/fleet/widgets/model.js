@@ -1,0 +1,575 @@
+/* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* Pure data normalization, standing classification, asymmetric FIFO rail ordering,
+ * park signatures, and deep-link URL helpers for `<lf-fleet>`.
+ *
+ * Kept free of DOM globals so runtime tests can exercise every rule directly.
+ *
+ * Asymmetric FIFO ordering (maintainer choice from Fleet Hub): in Attention grouping,
+ * newly seen pages and pages promoted to a higher-priority band append to the end of
+ * that band immediately; demotions stay pinned in their current band until the reader
+ * moves to another page or re-clicks Attention (`settleRailDemotions`). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const UNATTACHED_REPO = "Persistent / unattached";
+
+const BAND_PRIORITY                                     = {
+  needs_attention: 0,
+  working: 1,
+  stranded: 2,
+  quiet: 3,
+};
+
+export function parseRepoWorktree(cwd               )
+
+
+  {
+  if (!cwd) return { repo: UNATTACHED_REPO, worktree: "" };
+  const parts = cwd.split("/").filter(Boolean);
+  const wtIdx = parts.indexOf("worktrees");
+  if (wtIdx >= 0 && parts.length > wtIdx + 1) {
+    if (parts[wtIdx - 1] === ".codex" && parts.length > wtIdx + 2) {
+      return {
+        repo: parts[wtIdx + 2] ?? UNATTACHED_REPO,
+        worktree: parts[wtIdx + 1] ?? "",
+      };
+    }
+    return {
+      repo: parts[wtIdx + 1] ?? UNATTACHED_REPO,
+      worktree: parts[wtIdx + 2] ?? "main",
+    };
+  }
+  const last = parts[parts.length - 1] ?? UNATTACHED_REPO;
+  const parent = parts[parts.length - 2] ?? "";
+  if (parent === "workspace" && last.includes(".")) {
+    const dot = last.indexOf(".");
+    return { repo: last.slice(0, dot), worktree: last.slice(dot + 1) };
+  }
+  return { repo: last, worktree: "main" };
+}
+
+function pageLocation(
+  page                                                      ,
+)                {
+  if (!page.session_cwd) return null;
+  return page.worktree ? `${page.repo} · ${page.worktree}` : page.repo;
+}
+
+/** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
+ *  port and path, so forwarded or Tailscale hosts match the Fleet tab's origin host. */
+function rewriteSameHostUrl(rawUrl        , base          )         {
+  const parsed = URL.parse(rawUrl);
+  if (!parsed) return rawUrl;
+  parsed.protocol = base.protocol;
+  parsed.hostname = base.hostname;
+  return parsed.href;
+}
+
+/** Deep-link URL for a framed Leaf page. After the iframe's first load (once bootstrap
+ *  has stripped `?t=` into the shared host cookie), pass `stripQuery: true` so switching
+ *  to `#thread=<id>` or `#<target>` navigates in place without reloading the frame. */
+export function buildPageTargetUrl(
+  rawUrl        ,
+  base          ,
+  options
+
+
+
+    = {},
+)         {
+  const parsed = URL.parse(rewriteSameHostUrl(rawUrl, base));
+  if (!parsed) return rawUrl;
+  if (options.stripQuery) parsed.searchParams.delete("t");
+  parsed.searchParams.delete("thread");
+  if (options.thread) {
+    parsed.hash = `#thread=${encodeURIComponent(options.thread)}`;
+  } else if (options.target) {
+    parsed.hash = `#${encodeURIComponent(options.target)}`;
+  } else {
+    parsed.hash = "";
+  }
+  return parsed.href;
+}
+
+export function isTerminalBlocked(page                                  )          {
+  return page.activity.reason === "terminal";
+}
+
+function pageParkSignature(page                )         {
+  const act = page.activity;
+  const onUserIds = page.on_user_items.map((item) => item.id).sort();
+  const unreadIds = page.unread_threads.map((thread) => thread.id).sort();
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${onUserIds.join(",")}|${unreadIds.join(",")}`;
+}
+
+export function describeStanding(page                )           {
+  const act = page.activity;
+  const silence =
+    act.reason === "stopped"
+      ? "Stopped"
+      : act.ts
+        ? "Gone quiet"
+        : "Haven’t checked in yet";
+
+  if (act.presence === "gone") {
+    return { mark: "detached", text: "Not on this page right now" };
+  }
+  if (isTerminalBlocked(page)) {
+    return { mark: "terminal", text: "Question waiting in the terminal" };
+  }
+  if (act.state === "stalled") {
+    return { mark: "stalled", text: silence };
+  }
+  if (act.state === "running") {
+    return { mark: "running", text: act.detail || "Working" };
+  }
+  if (page.on_user_items.length > 0) {
+    return {
+      mark: "waiting_me",
+      text: page.agent ? `${page.agent} awaits` : "Waiting on me",
+    };
+  }
+  if (act.presence === "here") {
+    return {
+      mark: "idle",
+      text: act.state === "done" && act.detail ? "Done" : "Nothing waiting on me",
+    };
+  }
+  if (act.next_actor === "user") {
+    return { mark: "stalled", text: silence };
+  }
+  return { mark: "idle", text: "Away" };
+}
+
+function urgencyRank(page                )         {
+  const act = page.activity;
+  const onUser = page.on_user_items.length;
+  const unread = page.threads.unread;
+  const strandedAway = act.presence === "away" && act.next_actor === "user";
+
+  if (act.presence === "gone") {
+    if (onUser > 0) return 8;
+    if (unread > 0) return 9;
+    return 10;
+  }
+  if (isTerminalBlocked(page)) return 0;
+  if (onUser > 0) return 2;
+  if (act.state === "stalled") return 3;
+  if (unread > 0) return 4;
+  if (strandedAway) return 5;
+  if (act.state === "running") return 6;
+  if (act.presence === "here") return 7;
+  return 10;
+}
+
+function bandForRank(rank        )           {
+  if (rank <= 5) return "needs_attention";
+  if (rank === 6) return "working";
+  if (rank === 8 || rank === 9) return "stranded";
+  return "quiet";
+}
+
+function compareTitleThenKey(
+  a                                       ,
+  b                                       ,
+)         {
+  const byTitle = a.title.localeCompare(b.title);
+  return byTitle !== 0 ? byTitle : a.page_key.localeCompare(b.page_key);
+}
+
+export function normalizePages(
+  rawList                           ,
+  base          ,
+)                       {
+  return rawList
+    .map((raw)            => {
+      const { repo, worktree } = parseRepoWorktree(raw.session_cwd);
+      const rank = urgencyRank(raw);
+      return {
+        ...raw,
+        title: raw.title || "Untitled page",
+        url: rewriteSameHostUrl(raw.url, base),
+        repo,
+        worktree,
+        standing: describeStanding(raw),
+        band: bandForRank(rank),
+        rank,
+        parkSignature: pageParkSignature(raw),
+      };
+    })
+    .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : compareTitleThenKey(a, b)));
+}
+
+export function isParked(page           , parked           )          {
+  return parked[page.page_key] === page.parkSignature;
+}
+
+export function toggleParked(
+  pages                      ,
+  parked           ,
+  target           ,
+)                                                              {
+  const next                         = {};
+  for (const page of pages) {
+    if (isParked(page, parked)) next[page.page_key] = page.parkSignature;
+  }
+  const nowParked = !Object.hasOwn(next, target.page_key);
+  if (nowParked) next[target.page_key] = target.parkSignature;
+  else delete next[target.page_key];
+  return { parked: next, nowParked };
+}
+
+function filterPages(pages                      , query        )                       {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return pages;
+  return pages.filter(
+    (page) =>
+      page.title.toLowerCase().includes(needle) ||
+      page.repo.toLowerCase().includes(needle) ||
+      page.worktree.toLowerCase().includes(needle) ||
+      page.agent.toLowerCase().includes(needle) ||
+      page.standing.text.toLowerCase().includes(needle) ||
+      page.on_user_items.some((item) =>
+        (item.title ?? "").toLowerCase().includes(needle),
+      ) ||
+      page.unread_threads.some((thread) =>
+        (thread.title ?? "").toLowerCase().includes(needle),
+      ),
+  );
+}
+
+export function syncRailOrder(
+  pages                      ,
+  parked           ,
+  current           ,
+  seq        ,
+)                                                      {
+  const next                           = {};
+  let nextSeq = seq;
+  for (const page of pages) {
+    if (isParked(page, parked)) continue;
+    const slot = current[page.page_key];
+    if (!slot || BAND_PRIORITY[page.band] < BAND_PRIORITY[slot.band]) {
+      nextSeq += 1;
+      next[page.page_key] = { band: page.band, seq: nextSeq };
+    } else {
+      next[page.page_key] = slot;
+    }
+  }
+  return { order: next, seq: nextSeq };
+}
+
+export function settleRailDemotions(
+  pages                      ,
+  parked           ,
+  current           ,
+  seq        ,
+  exceptKey                = null,
+)                                                      {
+  const next                           = { ...current };
+  let nextSeq = seq;
+  for (const page of pages) {
+    if (isParked(page, parked) || page.page_key === exceptKey) continue;
+    const slot = next[page.page_key];
+    if (!slot) continue;
+    if (BAND_PRIORITY[page.band] > BAND_PRIORITY[slot.band]) {
+      nextSeq += 1;
+      next[page.page_key] = { band: page.band, seq: nextSeq };
+    }
+  }
+  return { order: next, seq: nextSeq };
+}
+
+export function buildRailSections(
+  pages                      ,
+  options
+
+
+
+
+
+
+
+   ,
+)                         {
+  const filtered = filterPages(pages, options.search);
+  if (filtered.length === 0) return [];
+
+  const searching = options.search.trim().length > 0;
+  const parkedList = filtered.filter((page) => isParked(page, options.parked));
+  const unparked = filtered.filter((page) => !isParked(page, options.parked));
+  const sections                = [];
+
+  if (options.group === "repo") {
+    const byRepo = new Map                     ();
+    for (const page of unparked) {
+      const repo = page.repo || UNATTACHED_REPO;
+      const list = byRepo.get(repo);
+      if (list) list.push(page);
+      else byRepo.set(repo, [page]);
+    }
+    const repoNames = [...byRepo.keys()].sort((a, b) => {
+      if (a === UNATTACHED_REPO) return 1;
+      if (b === UNATTACHED_REPO) return -1;
+      return a.localeCompare(b);
+    });
+    for (const repo of repoNames) {
+      const list = (byRepo.get(repo) ?? []).sort(compareTitleThenKey);
+      sections.push({
+        id: `repo:${repo}`,
+        label: repo,
+        pages: list,
+        count: list.length,
+        toggleId: null,
+        open: true,
+        showInlineUnpark: false,
+      });
+    }
+  } else {
+    const buckets                                = {
+      needs_attention: [],
+      working: [],
+      stranded: [],
+      quiet: [],
+    };
+    for (const page of unparked) {
+      const band = searching
+        ? page.band
+        : (options.railOrder[page.page_key]?.band ?? page.band);
+      buckets[band].push(page);
+    }
+    if (!searching) {
+      const compareSeq = (a           , b           ) => {
+        const sa = options.railOrder[a.page_key]?.seq ?? Number.MAX_SAFE_INTEGER;
+        const sb = options.railOrder[b.page_key]?.seq ?? Number.MAX_SAFE_INTEGER;
+        return sa !== sb ? sa - sb : compareTitleThenKey(a, b);
+      };
+      for (const list of Object.values(buckets)) list.sort(compareSeq);
+    }
+    const trueCount = (list                      , band          ) =>
+      list.filter((page) => page.band === band).length;
+
+    if (buckets.needs_attention.length > 0) {
+      sections.push({
+        id: "needs_attention",
+        label: "Needs attention",
+        pages: buckets.needs_attention,
+        count: trueCount(buckets.needs_attention, "needs_attention"),
+        toggleId: null,
+        open: true,
+        showInlineUnpark: false,
+      });
+    }
+    if (buckets.working.length > 0) {
+      sections.push({
+        id: "working",
+        label: "Running",
+        pages: buckets.working,
+        count: trueCount(buckets.working, "working"),
+        toggleId: null,
+        open: true,
+        showInlineUnpark: false,
+      });
+    }
+    if (buckets.stranded.length > 0) {
+      sections.push({
+        id: "stranded",
+        label: "Open · not on this page",
+        pages: buckets.stranded,
+        count: trueCount(buckets.stranded, "stranded"),
+        toggleId: "stranded",
+        open: searching || options.strandedOpen,
+        showInlineUnpark: false,
+      });
+    }
+    if (buckets.quiet.length > 0) {
+      sections.push({
+        id: "quiet",
+        label: "Quiet",
+        pages: buckets.quiet,
+        count: trueCount(buckets.quiet, "quiet"),
+        toggleId: "quiet",
+        open:
+          searching ||
+          options.quietOpen ||
+          (buckets.needs_attention.length === 0 &&
+            buckets.working.length === 0 &&
+            buckets.stranded.length === 0),
+        showInlineUnpark: false,
+      });
+    }
+  }
+
+  if (parkedList.length > 0) {
+    sections.push({
+      id: "parked",
+      label: "Parked",
+      pages: parkedList.sort(compareTitleThenKey),
+      count: parkedList.length,
+      toggleId: "parked",
+      open: searching || options.parkedOpen,
+      showInlineUnpark: true,
+    });
+  }
+
+  return sections;
+}
+
+export function visiblePagesInSections(
+  sections                        ,
+)                       {
+  const out              = [];
+  for (const section of sections) {
+    if (section.open) out.push(...section.pages);
+  }
+  return out;
+}
+
+export function dedupedUnreadThreads(
+  page                                                          ,
+)                                   {
+  const onMeThreads = new Set(
+    page.on_user_items
+      .map((item) => item.thread)
+      .filter((id)               => id !== null),
+  );
+  return page.unread_threads.filter((thread) => !onMeThreads.has(thread.id));
+}
+
+export function priorityCounter(page           )                         {
+  if (isTerminalBlocked(page)) {
+    return {
+      kind: "terminal",
+      text: ">_",
+      title: "Question waiting in the terminal",
+    };
+  }
+  const onUser = page.on_user_items.length;
+  if (onUser > 0) {
+    const stranded = page.activity.presence === "gone";
+    return {
+      kind: stranded ? "stranded" : "onme",
+      text: String(onUser),
+      title: stranded ? `${onUser} On Me (not on this page)` : `${onUser} On Me`,
+    };
+  }
+  if (page.threads.unread > 0) {
+    return {
+      kind: "unread",
+      text: String(page.threads.unread),
+      title: `${page.threads.unread} unread`,
+    };
+  }
+  return null;
+}
+
+export function rowSubtitle(page           , group           )              {
+  const waitsTerminal = isTerminalBlocked(page);
+  const running = page.activity.state === "running" && !waitsTerminal;
+
+  if (waitsTerminal) {
+    return { text: page.standing.text, voice: "leaf", tone: "danger" };
+  }
+  if (page.activity.state === "stalled") {
+    return { text: page.standing.text, voice: "leaf", tone: "warn" };
+  }
+  if (running && page.activity.detail) {
+    return { text: page.activity.detail, voice: "agent", tone: "default" };
+  }
+  if (running) {
+    return { text: "Working", voice: "leaf", tone: "default" };
+  }
+  if (group === "repo") {
+    const label = page.worktree || page.agent || page.standing.text;
+    return {
+      text: label,
+      voice: page.worktree || page.agent ? "interface" : "leaf",
+      tone: "default",
+    };
+  }
+  const label = pageLocation(page) ?? (page.agent || page.standing.text);
+  return {
+    text: label,
+    voice: label === page.standing.text ? "leaf" : "interface",
+    tone: "default",
+  };
+}
+
+export function pageMetaParts(page           )                    {
+  const parts           = [];
+  const loc = pageLocation(page);
+  if (loc) parts.push(loc);
+  if (page.agent) parts.push(page.agent);
+  return parts;
+}
+
+export function rowTooltipDetail(page           )                    {
+  const meta = [...pageMetaParts(page)];
+  if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
+  if (page.on_user_items.length > 0) meta.push(`${page.on_user_items.length} On Me`);
+  if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
+  return meta.length > 0 ? [meta.join(" · ")] : [];
+}

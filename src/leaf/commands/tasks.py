@@ -1,6 +1,7 @@
 """The `leaf task` commands, the agent's work on a page: a to-do
-(`cmd_create`), updating an item's status (`cmd_status`: `running`, `active`,
-`later`, `on-hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
+(`cmd_create`), updating an item's status (`cmd_status`: `running`, `waiting`,
+`later`, `on_hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
+Each status but `running` is the state or outcome it writes (`todos`).
 `cmd_show` reads one to-do from the active revision. Each write activates
 the saved source (`revisioning.activate_source`), then appends through the
 append door (`event_contracts`).
@@ -25,29 +26,25 @@ from leaf.records.work import page_element, page_subject
 from leaf.source.passages import collapse
 
 
-def _state(status: str) -> str:
-    return {"active": "waiting", "on-hold": "on_hold"}.get(status, status)
-
-
 @contract_writer
 def cmd_create(
     page_dir: Path,
     subject: str,
     title: str,
     *,
-    status: str = "active",
+    status: str = "waiting",
     text: str | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
     """Create a to-do titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
-    initial `status` (`active`, `running`, `later`, or `on-hold`, mirroring
+    initial `status` (`waiting`, `running`, `later`, or `on_hold`, mirroring
     `cmd_status`); the `todo` record.
 
     `text` is required for `running` (the status line; appends `todo` and
-    `start` atomically in the same transaction) and `on-hold` (`waiting_on`), and
-    forbidden for `active` and `later`. `gates`, when non-empty, names widget
-    obligations (`widget:<id>`) gated off On Me until this to-do ends. A thread
+    `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
+    forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
+    questions (`widget:<id>`) gated off On Me until this to-do ends. A thread
     attachment supplies discussion context without making a reply complete the task."""
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
@@ -66,7 +63,7 @@ def cmd_create(
                     )
                 ]
             )
-        state = None if status in {"active", "running"} else _state(status)
+        state = None if status in {"waiting", "running"} else status
         todo_event = {
             "kind": "todo",
             "author": "agent",
@@ -128,28 +125,27 @@ def cmd_status(
 
     - `running`: take an owed update or open to-do in hand with `text` as its line
       (`take_in_hand`, promoting `later`/`on_hold` to-dos to `waiting`).
-    - `active` / `later`: move an open to-do to `waiting` or `later` (`task_status`),
-      clearing any active start or on-hold wait; `gates`, when given, replaces the
-      widget obligations gated off On Me while the to-do is open.
-    - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`
-      and an optional `following` reference, clearing any active start. `gates`,
-      when given, replaces the widget obligations gated off On Me.
+    - `waiting` / `later`: move an open to-do to `waiting` or `later` (`task_status`),
+      clearing any start or on-hold wait; `gates`, when given, replaces the widget
+      questions gated off On Me while the to-do is open.
+    - `on_hold`: park an open to-do in `on_hold` with `text` as `waiting_on`
+      and an optional `following` reference, clearing any start. `gates`, when
+      given, replaces the widget questions gated off On Me.
     - `done` / `failed` / `dropped`: end an open to-do (`task_status`), or — with
       `done` — settle an owed page action, with optional `text` as `detail`.
     """
-    target = item.removeprefix("update:")
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         if status == "running":
             assert text is not None
-            return take_in_hand(page, target, text, message_identity())
+            return take_in_hand(page, item, text, message_identity())
         record, _ = append_admitted(
             page,
             {
                 "kind": "task_status",
                 "author": "agent",
-                "item": target,
-                **task_fields(_state(status), text, gates),
+                "item": item,
+                **task_fields(status, text, gates),
                 **({"following": following} if following is not None else {}),
             },
         )

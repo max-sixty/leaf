@@ -56,7 +56,7 @@ const MyWorkReading = UiAtom.share(
               : "Answer",
       };
     };
-    const requests = work.questions.flatMap((group) =>
+    const requests = work.on_user.flatMap((group) =>
       group.map((question, i) => prompt(question, i > 0)),
     );
 
@@ -68,11 +68,11 @@ const MyWorkReading = UiAtom.share(
       id: obligation.id,
       name: nameOf(get, obligation),
       answer: answerWords(get, obligation),
-      withdrawn: obligation.outcome === "dropped",
+      dropped: obligation.outcome === "dropped",
     }));
     return {
       phase,
-      count: work.questions.length,
+      count: work.on_user.length,
       requests,
       waiting,
       finished,
@@ -177,7 +177,7 @@ const MyWork = Html.component({
                 h.summary
                   .class("lf-disclosure-marker lf-work-summary")
                   .children(`Done · ${finished.length}`),
-                finished.map(({ id, name, answer, withdrawn }) =>
+                finished.map(({ id, name, answer, dropped }) =>
                   h.div
                     .key(id)
                     .class("lf-my-work-record")
@@ -185,7 +185,7 @@ const MyWork = Html.component({
                       h.span.class("lf-my-work-context").children(drawInline(h, name)),
                       answer
                         ? drawInline(h, answer)
-                        : h.i.children(withdrawn ? "Withdrawn" : "Answered"),
+                        : h.i.children(dropped ? "Dropped" : "Answered"),
                     ),
                 ),
               )

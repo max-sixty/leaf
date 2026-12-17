@@ -1476,7 +1476,7 @@ def test_mid_turn_source_error_waits_for_handover_while_agent_state_sees_it(
 
 
 def test_leaf_wait_hands_over_a_failing_save_mid_turn(server, claimed, monkeypatch):
-    """Entering `leaf wait` writes `status: open` on the held page, handing over a
+    """Entering `leaf wait` writes a `handover` on the held page, handing over a
     prior failing save mid-turn (moving `/api/news` and surfacing `source_error`)
     and clearing lingering `Working` starts without waiting out `WORKING_GRACE`."""
     sessions_model.prompt_turn("s1")
@@ -5168,16 +5168,16 @@ def test_a_different_key_does_not_replace_a_page_cookie(page_dir):
                 assert revisit.status == 200
 
 
-def test_a_claimed_page_without_a_declaration_serves_its_state(page_dir, server):
-    """A claimed page whose agent has declared nothing yet answers `/api/state` as a
-    page waiting on its user."""
+def test_a_claimed_page_without_a_handover_serves_its_state(page_dir, server):
+    """A claimed page whose agent has handed nothing over yet answers `/api/state` as
+    a page waiting on its user."""
     stamp_version(page_dir)
     claim_page(page_dir)
 
     status, raw = fetch(f"{server}/api/state")
 
     assert status == 200, raw
-    assert json.loads(raw)["status"] == {}
+    assert json.loads(raw)["handover"] == {}
 
 
 def test_other_pages_ship_on_a_network_facing_bind_too(page_dir):

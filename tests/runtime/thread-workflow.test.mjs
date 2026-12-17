@@ -55,7 +55,7 @@ const workflow = (id, standing, changes = {}) =>
     subject: { kind: "thread", id: "root" },
     thread: "root",
     coordinate: ["thread", "root"],
-    obligation: `update:${id}`,
+    obligation: id,
     ...standing,
     ...changes,
   });
@@ -68,7 +68,9 @@ const local = (id, changes = {}) => ({
 // The records the server publishes for what an update of the user's is owed and for
 // a question the agent asked, so a record made from them carries every field the
 // server sends.
-const OWED = servedReading("queues on both sides").browser.views["1"].obligations.find(
+const OWED = servedReading("on lists on both sides").browser.views[
+  "1"
+].obligations.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
 );
 const ASKED = servedReading("question").browser.views["1"].obligations[0];
@@ -291,7 +293,7 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
     text: "Rebuild the chart",
     ts: "2026-11-05T10:00:00Z",
   };
-  const served = servedReading("queues on both sides").browser.views[
+  const served = servedReading("on lists on both sides").browser.views[
     "1"
   ].obligations.find(({ source }) => source.kind === "todo");
   const working = (standing) => {

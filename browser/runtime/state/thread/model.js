@@ -238,7 +238,7 @@ export const outletOf = (message
 // no log beyond the gesture: it waits on the agent for its send, whose record the
 // publisher makes under the pending id its local workflow shares
 // (`state/semantic-application.js`, `localUpdates`), and asks nothing yet.
-const sending = (turn                )          => `update:${turn.id}`;
+const sending = (turn                )          => turn.id;
 
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
 // rewrite as the thread draws it, each resolution under its pending id with the

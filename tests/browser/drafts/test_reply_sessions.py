@@ -911,7 +911,9 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
     expect(search).to_be_focused()
     page.keyboard.press("Tab")
     page.keyboard.press("End")
-    target = page.locator("#files").get_by_role("treeitem", name="tests.py", exact=True)
+    target = page.locator("#files").get_by_role(
+        "treeitem", name=re.compile(r"^tests\.py,")
+    )
     expect(target).to_be_focused()
     page.keyboard.press("Enter")
     wait_until_ready(page)

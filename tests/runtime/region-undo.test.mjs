@@ -160,7 +160,7 @@ const widgetObligation = (id, tag = "lf-options") => ({
   answer: null,
   end: null,
   next_actor: null,
-  state: "done",
+  state: "ended",
   reason: null,
   outcome: "done",
   answered: true,

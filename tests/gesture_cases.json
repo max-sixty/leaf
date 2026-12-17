@@ -42,7 +42,7 @@
       "differs": [
         {
           "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localQueues`).",
-          "paths": ["obligations.update:e1"]
+          "paths": ["obligations.e1"]
         }
       ]
     },
@@ -70,8 +70,8 @@
             "obligations.message:e2.next_actor",
             "obligations.message:e2.outcome",
             "obligations.message:e2.state",
-            "queues.on_user.message:e2",
-            "queues.done.message:e2"
+            "on_lists.on_user.message:e2",
+            "on_lists.done.message:e2"
           ]
         }
       ]
@@ -191,7 +191,7 @@
         },
         {
           "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["obligations.update:e1", "queues.on_agent.update:e1"]
+          "paths": ["obligations.e1", "on_lists.on_agent.e1"]
         }
       ]
     },
@@ -219,7 +219,7 @@
       "fails": [
         {
           "reason": "A widget a to-do gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localQueues`).",
-          "paths": ["queues.done.widget:pick"]
+          "paths": ["on_lists.done.widget:pick"]
         }
       ],
       "differs": [
@@ -229,7 +229,7 @@
         },
         {
           "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["obligations.update:e2", "queues.on_agent.update:e2"]
+          "paths": ["obligations.e2", "on_lists.on_agent.e2"]
         }
       ]
     },
@@ -248,7 +248,7 @@
       "differs": [
         {
           "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays on On <agent> until the log reads the undo.",
-          "paths": ["obligations.update:e1", "queues.on_agent.update:e1"]
+          "paths": ["obligations.e1", "on_lists.on_agent.e1"]
         }
       ]
     },
@@ -280,7 +280,7 @@
         },
         {
           "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["obligations.update:e3", "queues.on_agent.update:e3"]
+          "paths": ["obligations.e3", "on_lists.on_agent.e3"]
         }
       ]
     }

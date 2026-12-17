@@ -12,10 +12,10 @@ import pytest
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    declare_open,
     declare_work,
     record_claim,
     working,
+    write_handover,
 )
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -770,6 +770,36 @@ def test_entering_a_mode_closes_a_panel_thread_while_go_to_keeps_it_open(
     assert not field(page).evaluate("el => el.readOnly")
 
 
+def test_page_search_from_a_panel_thread_keeps_its_reply_and_words(browser, serve):
+    """Page search keeps an open view (dom/page-modes.js, `keepsView`): searching from
+    the panel's thread, with a reply half written, leaves the thread and its reply
+    standing behind the search, and Escape puts the user back where search opened from,
+    with the words they typed still in the reply."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    thread = page.locator(panel_view("thread"))
+    expect(thread).to_be_visible()
+    reply = field(page)
+    expect(reply).to_have_attribute("placeholder", re.compile("^Reply"))
+    reply.click()
+    page.keyboard.type("Long enough for now")
+    # A reply keeps the letters typed in it, `/` among them; Escape steps out to the
+    # thread's view, where `/` searches the page.
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
+    page.keyboard.press("/")
+    expect(page.locator(".lf-page-search").get_by_role("searchbox")).to_be_focused()
+    expect(thread).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-page-search")).to_be_hidden()
+    expect(thread).to_be_focused()
+    expect(reply).to_have_accessible_name("Reply to Is the window long enough?")
+    expect(reply).to_have_js_property("value", "Long enough for now")
+
+
 def test_the_thread_walk_stands_on_each_thread_it_opens(browser, serve):
     """`t` opens the next thread in the panel and stands on it, as the walk stands on a
     card's title in Threads, so `t` and `T` go on walking from there rather than typing
@@ -1262,10 +1292,10 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
 def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     browser, serve, width
 ):
-    """On a phone, a thread offering Next unread and Show on page has more presses than
-    its head line holds beside ‹ and the name's minimum width. They wrap onto a line of
-    their own under its name, Close still last, leaving the title readable, every press
-    inside the panel, and the wrapped row unobstructed above the transcript."""
+    """On a phone, a thread's head stays on one line whenever its presses fit beside ‹
+    (402 px), expanding the title into Next unread's collapsed space without moving the
+    presses once read; where the presses alone exceed the line beside ‹ (300 px), they
+    wrap together under the name, unobstructed above the transcript."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir,
@@ -1292,7 +1322,8 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     page = open_page(browser, url, context=context)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="Reasons for adding and reverting").click()
-    expect(page.locator(".lf-fp-head .lf-next-unread")).to_be_visible()
+    unread = page.locator(".lf-fp-head .lf-next-unread")
+    expect(unread).to_be_visible()
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
     settled(page)
     head = page.locator(".lf-fp-head")
@@ -1300,15 +1331,15 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
         "h => [h.scrollWidth, h.clientWidth]"
     )
     card = page.locator(".lf-fp-card").bounding_box()
+    selectors = (
+        ".lf-fp-back",
+        ".lf-next-unread",
+        ".lf-fp-on-page",
+        ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
+        ".lf-fp-close",
+    )
     back, *presses = (
-        page.locator(f".lf-fp-head {press}").bounding_box()
-        for press in (
-            ".lf-fp-back",
-            ".lf-next-unread",
-            ".lf-fp-on-page",
-            ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-            ".lf-fp-close",
-        )
+        page.locator(f".lf-fp-head {s}").bounding_box() for s in selectors
     )
     for box in (back, *presses):
         assert (
@@ -1317,14 +1348,7 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
         ), (box, card)
     middles = [box["y"] + box["height"] / 2 for box in presses]
     assert max(middles) - min(middles) < 1, presses
-    assert presses[0]["y"] >= back["y"] + back["height"] - 1, (back, presses)
     assert [box["x"] for box in presses] == sorted(box["x"] for box in presses)
-    title_sw, title_cw = page.locator(".lf-fp-head .lf-fp-title").evaluate(
-        "el => [el.scrollWidth, el.clientWidth]"
-    )
-    assert title_cw >= 160, (title_sw, title_cw)
-    if width == 402:
-        assert title_sw <= title_cw + 1, (title_sw, title_cw)
     stage = page.locator(".lf-fp-stage").bounding_box()
     head_box = head.bounding_box()
     assert stage["y"] >= head_box["y"] + head_box["height"] - 0.5, (head_box, stage)
@@ -1340,6 +1364,33 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
           return hit !== null && close.contains(hit);
         }"""
     )
+    if width == 300:
+        assert presses[0]["y"] >= back["y"] + back["height"] - 1, (back, presses)
+        return
+    back_mid = back["y"] + back["height"] / 2
+    assert abs(middles[0] - back_mid) < 1, (back, presses)
+    title = page.locator(".lf-fp-head .lf-fp-title")
+    before_w = title.evaluate("el => el.clientWidth")
+    view = page.locator(panel_view("thread"))
+    with sending(page, "the reply read"):
+        while not view.evaluate(
+            "v => v.scrollTop + v.clientHeight >= v.scrollHeight - 1"
+        ):
+            view.evaluate("v => { v.scrollTop += 160; }")
+            page.evaluate(
+                "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+            )
+    expect(unread).to_be_hidden()
+    settled(page)
+    assert unread.evaluate("el => getComputedStyle(el).display") == "none"
+    after_w = title.evaluate("el => el.clientWidth")
+    assert after_w >= 180 and after_w - before_w >= 100, (before_w, after_w)
+    for sel, before_box in zip(selectors, (back, *presses), strict=True):
+        if sel == ".lf-next-unread":
+            continue
+        after_box = page.locator(f".lf-fp-head {sel}").bounding_box()
+        assert abs(after_box["x"] - before_box["x"]) < 0.5, (sel, before_box, after_box)
+        assert abs(after_box["y"] - before_box["y"]) < 0.5, (sel, before_box, after_box)
 
 
 def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
@@ -2545,7 +2596,7 @@ def test_a_thread_s_view_opens_on_its_first_unread_reply(browser, serve):
     reply's head and its New at the view's top rather than above it. A long reply
     shown only in part stays unread, so Next unread is offered; scrolling the view to
     its end shows the rest of it, and every reply then counts as read, so Next unread
-    is no longer offered, though its seat stays."""
+    is no longer offered and leaves the line."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?")
     agent_said(
@@ -3730,7 +3781,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     page.mouse.click(5, 5)
     expect(field(page)).to_have_attribute("placeholder", status)
     sheen(True)
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     told(page)
     expect(field(page)).not_to_have_attribute("placeholder", status)
     sheen(False)
@@ -3794,7 +3845,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     expect(peek).to_be_hidden()
 
     page.route("**/api/state*", lambda route: route.fulfill(status=401, body="{}"))
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile("^This tab lost access")

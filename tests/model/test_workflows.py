@@ -103,8 +103,8 @@ def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
 
     state = page_state(page_dir)
     assert [(item["input"], item["obligation"]) for item in state["workflows"]] == [
-        (first["id"], f"update:{second['id']}"),
-        (second["id"], f"update:{second['id']}"),
+        (first["id"], second["id"]),
+        (second["id"], second["id"]),
     ]
     assert [(item["input"], item["answer"]) for item in owed_answers(page_dir)] == [
         (
@@ -152,7 +152,7 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligat
         workflow["ts"],
     ) == (
         source["id"],
-        f"update:{source['id']}",
+        source["id"],
         "waiting",
         "handed_back",
         failure["ts"],
@@ -163,7 +163,7 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligat
         record["next_actor"],
         record["state"],
         record["reason"],
-    ) == (f"update:{source['id']}", "user", "waiting", "handed_back")
+    ) == (source["id"], "user", "waiting", "handed_back")
     assert owed_answers(page_dir) == []
     # The move is the user's to resend, so the panel counts nothing as saved for
     # the agent to pick up.
@@ -202,7 +202,7 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
         for record in served_updates(state["browser"])
     ]
     assert handed_back == (
-        [(f"update:{source['id']}", "user", "handed_back")] if resolved_first else []
+        [(source["id"], "user", "handed_back")] if resolved_first else []
     )
 
 
@@ -231,11 +231,11 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
 
     state = page_state(page_dir)
     assert [(item["input"], item["obligation"]) for item in state["workflows"]] == [
-        (resent["id"], f"update:{resent['id']}")
+        (resent["id"], resent["id"])
     ]
     [thread] = served_thread(state["browser"])["threads"]
     [record] = served_updates(state["browser"])
-    assert thread["leading"] == record["id"] == f"update:{resent['id']}"
+    assert thread["leading"] == record["id"] == resent["id"]
     assert (record["next_actor"], record["workflow"]) == ("agent", resent["id"])
 
 
@@ -270,7 +270,7 @@ def test_answering_an_older_input_leaves_the_newer_response_obligation(page_dir)
     [workflow] = state["workflows"]
     assert (workflow["input"], workflow["obligation"]) == (
         second["id"],
-        f"update:{second['id']}",
+        second["id"],
     )
     assert [
         (item["input"], item["answer"]["responds"]) for item in owed_answers(page_dir)
@@ -316,7 +316,7 @@ def test_input_after_a_settled_response_batch_does_not_revive_older_inputs(page_
 
     state = page_state(page_dir)
     assert [(item["input"], item["obligation"]) for item in state["workflows"]] == [
-        (third["id"], f"update:{third['id']}")
+        (third["id"], third["id"])
     ]
 
 
@@ -374,10 +374,10 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
         return (
             thread["resolved"],
             [(item["input"], item["obligation"]) for item in owed(state)],
-            [row["id"] for row in state["queues"]["on_agent"]],
+            [row["id"] for row in state["on_lists"]["on_agent"]],
         )
 
-    request = f"update:{asked['id']}"
+    request = asked["id"]
     stands = [(asked["id"], request)]
     assert reading() == (None, stands, [request])
     closing = append_carried_log_record(
@@ -517,7 +517,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
         if item["id"] == asked["id"]
     )
     [record] = served_updates(state["browser"])
-    assert thread["leading"] == record["id"] == f"update:{answered['id']}"
+    assert thread["leading"] == record["id"] == answered["id"]
     assert (record["next_actor"], record["workflow"]) == ("agent", answered["id"])
 
     # A harness that gives up answers the move with a failure reply, which hands it
@@ -540,9 +540,9 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
         workflow["obligation"],
         workflow["state"],
         workflow["reason"],
-    ) == (answered["id"], f"update:{answered['id']}", "waiting", "handed_back")
+    ) == (answered["id"], answered["id"], "waiting", "handed_back")
     [record] = served_updates(state["browser"])
-    assert (record["id"], record["next_actor"]) == (f"update:{answered['id']}", "user")
+    assert (record["id"], record["next_actor"]) == (answered["id"], "user")
     assert owed_answers(page_dir) == []
     [thread] = served_thread(state["browser"])["threads"]
     assert thread["leading"] == record["id"]
@@ -621,7 +621,7 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
             if item["id"] == "widget:thread-region"
         ]
         assert record["state"] == "waiting"
-        return [row["id"] for row in state["queues"]["on_user"]], record["next_actor"]
+        return [row["id"] for row in state["on_lists"]["on_user"]], record["next_actor"]
 
     def users(kind: str) -> None:
         append_carried_log_record(
@@ -1140,8 +1140,8 @@ def test_a_reply_and_a_pick_in_one_thread_owe_one_answer(page_dir, pick_first):
     [answer] = owed(state)
     assert answer["input"] == newer["id"]
     assert {item["input"]: item["obligation"] for item in state["workflows"]} == {
-        older["id"]: f"update:{newer['id']}",
-        newer["id"]: f"update:{newer['id']}",
+        older["id"]: newer["id"],
+        newer["id"]: newer["id"],
     }
     envelope = freeze_events(page_dir, [older, newer])
     assert [
@@ -1253,14 +1253,14 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
     assert {
         record["id"]: record["next_actor"]
         for record in failed["obligations"]
-        if record["id"].startswith("update:")
-    } == {f"update:{message['id']}": "user"}
+        if record["source"]["kind"] == "update"
+    } == {message["id"]: "user"}
     assert {
         item["input"]: (item["obligation"], item["reason"])
         for item in failed["workflows"]
     } == {
-        picked["id"]: (f"update:{message['id']}", "handed_back"),
-        message["id"]: (f"update:{message['id']}", "handed_back"),
+        picked["id"]: (message["id"], "handed_back"),
+        message["id"]: (message["id"], "handed_back"),
     }
 
     retry = (
@@ -1500,7 +1500,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t1["id"]
     )
-    assert thread1["leading"] == f"update:{chip1['id']}"
+    assert thread1["leading"] == chip1["id"]
 
     # 2. Unanswered text + reaction chip in the same batch -> NOT quiet.
     t2 = append_carried_log_record(
@@ -1520,7 +1520,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t2["id"]
     )
-    assert thread2["leading"] == f"update:{chip2['id']}"
+    assert thread2["leading"] == chip2["id"]
 
     # 3. Open `--todo` + waiting reaction chip -> falls through to the `--todo`.
     t3 = append_carried_log_record(
@@ -1579,7 +1579,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t4["id"]
     )
-    assert thread4["leading"] == f"update:{chip4['id']}"
+    assert thread4["leading"] == chip4["id"]
 
 
 @pytest.mark.parametrize(

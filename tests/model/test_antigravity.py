@@ -1084,7 +1084,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert retried[0][4] == "Leaf: reminder"
     assert retried[0][6].startswith(
         f"leaf wake: {page_dir}: Leaf sees no work of yours going on for "
-        f"1 active to-do: {todo['id']} "
+        f"1 waiting to-do: {todo['id']} "
     )
     claim = service_model.page_claim(page_dir)
     assert claim is not None

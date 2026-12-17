@@ -200,7 +200,7 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   assert.equal(reducePanel(clearedField, { _tag: "ClearFieldExpanded" }), clearedField);
 });
 
-test("unfolded allocates a fresh Set on change and SettleThreads / SelectQueueTab / OpenThreadsSearch behave cleanly", () => {
+test("unfolded allocates a fresh Set on change and SettleThreads / SelectOnListTab / OpenThreadsSearch behave cleanly", () => {
   const s1 = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "SettleThreads",
     keys: ["t1"],
@@ -231,9 +231,12 @@ test("unfolded allocates a fresh Set on change and SettleThreads / SelectQueueTa
   assert.notEqual(s2.unfolded, s1.unfolded);
   assert.equal(s2.unfolded.has("resolved"), false);
 
-  const q1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "SelectQueueTab", tab: "agent" });
-  assert.equal(q1.queueTab, "agent");
-  assert.equal(reducePanel(q1, { _tag: "SelectQueueTab", tab: "agent" }), q1);
+  const q1 = reducePanel(INITIAL_PANEL_STATE, {
+    _tag: "SelectOnListTab",
+    tab: "agent",
+  });
+  assert.equal(q1.onListTab, "agent");
+  assert.equal(reducePanel(q1, { _tag: "SelectOnListTab", tab: "agent" }), q1);
 
   const t1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "OpenThreadsSearch" });
   const t2 = reducePanel(t1, { _tag: "SetQuery", query: "abc" });
@@ -299,7 +302,7 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
     null,
   );
   assert.equal(
-    reducePanel(q2, { _tag: "SelectQueueTab", tab: "agent" }).openItem,
+    reducePanel(q2, { _tag: "SelectOnListTab", tab: "agent" }).openItem,
     null,
   );
   assert.equal(reducePanel(q2, { _tag: "Close" }).openItem, null);
@@ -322,16 +325,16 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
     assert.equal(trailAtomRuns, 0);
     assert.equal("trail" in store, false);
 
-    // Non-trail writes (query, expand, queueTab, unfold) update the Atom without waking trailAtom.
+    // Non-trail writes (query, expand, onListTab, unfold) update the Atom without waking trailAtom.
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, true);
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, false);
     store.dispatch({ _tag: "ToggleExpand" });
-    store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
+    store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
     store.dispatch({ _tag: "ToggleFoldGroup", key: "resolved" });
     assert.equal(trailAtomRuns, 0);
     assert.equal(atomRuns, 4);
     assert.equal(runtime.registry.get(store.atom).query, "find");
-    assert.equal(runtime.registry.get(store.atom).queueTab, "agent");
+    assert.equal(runtime.registry.get(store.atom).onListTab, "agent");
 
     // Opening a route updates Atom and trailAtom synchronously.
     store.dispatch({ _tag: "Open", route: { view: "threads" } });
@@ -464,7 +467,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     });
     assert.ok(heard.every((heardTrail) => !heardTrail.length));
     // An act that changes no list leaves it closed.
-    store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
+    store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
     assert.deepEqual(trail(), []);
     // A thread drawn on the page that the view never showed doesn't open it.
     runtime.registry.set(reading, {
@@ -492,7 +495,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     heard.length = 0;
     Atom.batch(() => {
       store.dispatch({ _tag: "SetQuery", query: "" });
-      store.dispatch({ _tag: "SelectQueueTab", tab: "you" });
+      store.dispatch({ _tag: "SelectOnListTab", tab: "user" });
       store.dispatch({ _tag: "Open", route: { view: "queue" } });
       assert.deepEqual(trail(), ["queue"]);
     });

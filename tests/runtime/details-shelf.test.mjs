@@ -9,8 +9,6 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { relatedNote } from "/runtime/features/details-shelf.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 test("a view's notes stand after authored details, which come back with the last", async (t) => {
   const root = document.createElement("section");
   root.innerHTML =
@@ -58,26 +56,22 @@ test("a view's notes stand after authored details, which come back with the last
     root.remove();
   });
   const named = () => relation.map((node) => node.id);
-  const draw = async (keys, at = held) => {
-    documentRuntime.registry.set(elements, new Map(keys.map((key) => [key, at])));
+  const draw = async (keys) => {
+    documentRuntime.registry.set(elements, new Map(keys.map((key) => [key, held])));
     documentRuntime.registry.set(props, { keys });
-    await settle();
+    await chrome.committed();
   };
 
   await draw(["one", "two"]);
   assert.deepEqual(named(), ["shelf-own", "shelf-one", "shelf-two"]);
-  await draw(["two"]);
-  assert.deepEqual(named(), ["shelf-own", "shelf-two"]);
-  const before = writes;
-  await draw(["two"]);
-  assert.equal(writes, before, "an unchanged relation writes nothing");
-  await draw([]);
-  assert.equal(held.getAttribute("aria-details"), "shelf-own");
-  // The page's own value, as a revision patching the element wrote it, is the one the
-  // next note stands after and the last one gives back.
+  // The page's own value, as a revision patching the element writes it while notes
+  // stand, is the one the notes stand after and the last one gives back.
   held.setAttribute("aria-details", "shelf-later");
   await draw(["two"]);
   assert.deepEqual(named(), ["shelf-later", "shelf-two"]);
+  const before = writes;
+  await draw(["two"]);
+  assert.equal(writes, before, "an unchanged relation writes nothing");
   await draw([]);
   assert.equal(held.getAttribute("aria-details"), "shelf-later");
 });

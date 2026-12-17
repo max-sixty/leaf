@@ -60,21 +60,21 @@
    gap stands by (details-shelf.js). Its focus opens what folds the gap away, brings the
    gap into view and rings it, as a block's focus rings the block, rather than that
    element, which didn't change and may be a `details` the gap stands outside. Each
-   stand-in is keyed by its gap: the element it stands by, by its id where it has one,
-   and which side of it (`gapKey`), so a comparison read again keeps its stand-ins and a
-   user on one.
+   stand-in is keyed by its gap, the element it stands by (by its id where it has one)
+   and which side of it (`changeKey`), and wears an id from that key, by which the walk
+   finds it.
 
    `MarginBars`, which the chrome draws (document-root.js), draws every box from these
    readings (`paintAtom`): each a child bound once, placed in the stand the last pass
    stood it in (readings/target-paint-geometry.js, `paintHomes`), so a box moving between
-   stands keeps its node, and the card its scroll. The layer's one Mount measures and
-   positions them (`PlaceBars`), on layout, a resize and a change in a target's size, and
-   writes only their styles. Each box is paint over the page, standing in the planes that
-   carry its target, so a scroll moves it without a write and the target's own borders,
-   shadows and display are left as authored. A widget drawn through `display: contents`
-   stands where its parts do, a list item's paint stands round the marker the browser
-   draws in its list's inset, and a table cell's bar stands at its table's edge rather
-   than in the cell before it. */
+   stands keeps its node, and the card, keyed by its change, its scroll. The layer's one
+   Mount measures and positions them (`PlaceBars`), on layout, a resize and a change in a
+   target's size, and writes only their styles. Each box is paint over the page, standing
+   in the planes that carry its target, so a scroll moves it without a write and the
+   target's own borders, shadows and display are left as authored. A widget drawn
+   through `display: contents` stands where its parts do, a list item's paint stands
+   round the marker the browser draws in its list's inset, and a table cell's bar stands
+   at its table's edge rather than in the cell before it. */
 import {
   Atom,
   Command,
@@ -103,7 +103,7 @@ import {
 } from "./version.js";
 import { gapHolder } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
-import { relateNoteWhile } from "./details-shelf.js";
+import { relatedNote } from "./details-shelf.js";
 import { paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
@@ -147,8 +147,10 @@ export function outlineChange(change: Change | null) {
 const elementIds = objectIds();
 const elementKey = (element: Element) =>
   element.id ? `#${element.id}` : `@${elementIds(element)}`;
-// A gap's key: the element it stands by, and which side of it, or in it.
-const gapKey = ({ at, gap }: Change) => `${elementKey(at)} ${gap}`;
+// A change's key: where it stands, and for a gap which side of that element, or in it.
+const changeKey = ({ at, gap }: Change) => `${elementKey(at)} ${gap ?? "blocks"}`;
+// The id a gap's stand-in wears, by its change's key, which the walk finds it by.
+const standInId = (key: string) => `lf-change-gap-${encodeURIComponent(key)}`;
 
 // What a block draws (dom/geometry.js, `inkedBox`), reaching over a list marker beside it,
 // as the marks it draws round itself do, so the paint beside an item stands clear of
@@ -289,10 +291,11 @@ type Item = Readonly<{
   rect: (placed: Placement) => StandRect;
   watches: readonly Element[];
 }>;
-type Paint = Readonly<{ items: readonly Item[]; card: Redline | null }>;
+type Paint = Readonly<{
+  items: readonly Item[];
+  card: Readonly<{ key: string; redline: Redline }> | null;
+}>;
 
-const sameElements = (left: readonly Element[], right: readonly Element[]) =>
-  left.length === right.length && left.every((element, i) => element === right[i]);
 // Where the agent is at work: each target an entry at work stands by.
 const atWorkAtom = Atom.make((get): readonly Element[] => {
   const { entries, targets } = get(annotationInventory.atom);
@@ -302,7 +305,7 @@ const atWorkAtom = Atom.make((get): readonly Element[] => {
     if (target?.isConnected) places.add(target);
   }
   return [...places];
-}).pipe(Atom.withEquality(sameElements));
+}).pipe(Atom.withEquality(sameFields));
 // The open card says the change between the revisions the comparison stands on, so it
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
@@ -326,9 +329,9 @@ const bar = (kind: "change" | "work", target: Element): Item => ({
 });
 // The bar standing in a gap, centred in it.
 const gapBar = (change: Change): Item => ({
-  key: `gap ${gapKey(change)}`,
+  key: `gap ${changeKey(change)}`,
   face: {
-    key: `gap ${gapKey(change)}`,
+    key: `gap ${changeKey(change)}`,
     className: "lf-change-bar",
     for: change.at.id || null,
     gap: change.gap ?? "",
@@ -379,7 +382,7 @@ const paintAtom = Atom.family((ringed: string | null) =>
     const redline = opened && changeRedline(opened, comparing);
     const card = opened && redline ? { change: opened, redline } : null;
     const gaps = changes.filter((change) => !change.blocks.length);
-    const ringedChange = gaps.find((change) => gapKey(change) === ringed) ?? null;
+    const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
     const items: Item[] = [
       ...changes.flatMap((change) =>
         change.blocks.map((block) => bar("change", block)),
@@ -411,7 +414,10 @@ const paintAtom = Atom.family((ringed: string | null) =>
         watches: [change.at, ...change.blocks],
       });
     }
-    return { items, card: card?.redline ?? null };
+    return {
+      items,
+      card: card && { key: changeKey(card.change), redline: card.redline },
+    };
   }),
 );
 
@@ -421,7 +427,7 @@ const gapsAtom = Atom.make((get) => {
   return get(comparisonChangesAtom)
     .filter((change) => !change.blocks.length)
     .map((change) => ({
-      key: gapKey(change),
+      key: changeKey(change),
       change,
       label: changeSince(change, comparing),
       open: comparing.opened === change,
@@ -435,28 +441,13 @@ const gapElements = Atom.make(
 // The paint's stands and boxes (readings/target-paint-geometry.js, `paintHomes`).
 const bars = paintHomes();
 
-// Each gap's stand-in as the view drew it, by its gap's key.
-const drawnGaps = new Map<string, HTMLElement>();
 /** Where the keys stand for a change that only took blocks out: its gap's stand-in. */
-export const removalProxy = (change: Change) => drawnGaps.get(gapKey(change)) ?? null;
+export const removalProxy = (change: Change) =>
+  document.getElementById(standInId(changeKey(change)));
 
-// A stand-in, named as its element's details and taken as its gap's (`removalProxy`),
-// for as long as it stands.
-const StandIn = Mount.make(
-  "MarginBars.gap",
-  { args: { key: Schema.String } },
-  (proxy: HTMLElement, { key }) =>
-    Effect.gen(function* () {
-      yield* relateNoteWhile(proxy, gapElements, key, { presents: false });
-      drawnGaps.set(key, proxy);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (drawnGaps.get(key) === proxy) drawnGaps.delete(key);
-        }),
-      );
-      return Component.noop;
-    }),
-);
+// A stand-in, which the element it stands by names as its details, for as long as it
+// stands.
+const NameStandIn = relatedNote("MarginBars.gap", gapElements, { presents: false });
 
 // A frame or box the view draws, standing as its key's for the paint, which writes
 // where it stands before the draw commits.
@@ -637,7 +628,7 @@ const Stands = Html.component({
   name: "MarginBars.stands",
   props: Schema.Struct({
     faces: Schema.Array(Face),
-    card: Schema.NullOr(Redline),
+    card: Schema.NullOr(Schema.Struct({ key: Schema.String, redline: Redline })),
     ringed: Schema.NullOr(Schema.String),
   }),
   model: Schema.Null,
@@ -650,9 +641,13 @@ const Stands = Html.component({
         keys: [...faces.keys()],
         props: (key) => faces.get(key)!,
       }),
+      // Keyed by its change, so another change's card opens at its own start.
       card:
         $.props.card &&
-        Component.child(ChangeCard, { props: { redline: $.props.card } }),
+        Component.child(ChangeCard, {
+          key: $.props.card.key,
+          props: { redline: $.props.card.redline },
+        }),
     };
   },
 }).make({
@@ -765,23 +760,26 @@ export const MarginBars = Html.component({
           ringed,
         },
       }),
-      h.div.attrs({ class: "lf-details-shelf" }).children(
-        h.reads.gaps.map(({ key, label, open }) =>
-          h.button
-            .key(key)
-            .attrs({
-              ...pressAttributes("proxy", "lf-change-gap"),
-              tabindex: "-1",
-              "aria-controls": CHANGE_CARD,
-              "aria-expanded": open ? "true" : "false",
-            })
-            .on("focusin", BarsMessage.Entered({ key }))
-            .on("focusout", BarsMessage.Left({ key }))
-            .on("click", BarsMessage.Pressed({ key }))
-            .onMount(StandIn({ key }))
-            .children(label),
-        ),
-      ),
+      h.reads.gaps.length
+        ? h.div.attrs({ class: "lf-details-shelf" }).children(
+            h.reads.gaps.map(({ key, label, open }) =>
+              h.button
+                .key(key)
+                .attrs({
+                  ...pressAttributes("proxy", "lf-change-gap"),
+                  id: standInId(key),
+                  tabindex: "-1",
+                  "aria-controls": CHANGE_CARD,
+                  "aria-expanded": open ? "true" : "false",
+                })
+                .on("focusin", BarsMessage.Entered({ key }))
+                .on("focusout", BarsMessage.Left({ key }))
+                .on("click", BarsMessage.Pressed({ key }))
+                .onMount(NameStandIn({ key }))
+                .children(label),
+            ),
+          )
+        : null,
     ]);
   },
 });

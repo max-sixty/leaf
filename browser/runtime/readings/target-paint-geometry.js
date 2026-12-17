@@ -17,10 +17,10 @@ import {
   anchorElement,
   anchorReaches,
   anchorReading,
-  cutFrames,
-  nameAnchor,
   anchorStyle,
+  cutFrames,
   cutFrameStyle,
+  nameAnchor,
   scrollsWith,
 } from "../dom/css-anchors.js";
 import {
@@ -639,10 +639,11 @@ export function paintHomes() {
       styles.set(key, boxStyle(rect, stood, anchor, at));
       write(key);
     }
+    const held = Map.groupBy(shown, ({ stand }) => stand);
     homes.set(
       stands.flatMap((stand) => {
-        const held = shown.filter((box) => box.stand === stand.key);
-        return held.length ? [{ ...stand, boxes: held.map(({ key }) => key) }] : [];
+        const boxes = held.get(stand.key);
+        return boxes ? [{ ...stand, boxes: boxes.map(({ key }) => key) }] : [];
       }),
     );
   }

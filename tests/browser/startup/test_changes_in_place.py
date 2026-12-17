@@ -625,6 +625,24 @@ def test_a_change_s_card_reads_it_in_order(browser, serve):
     expect(page.locator(".lf-change-bar")).to_have_count(0)
 
 
+def test_another_change_s_card_opens_at_its_start(browser, serve):
+    """A card scrolled down its redline leaves its scroll behind: another change's card
+    opens at its own head."""
+    beta, delta = (" ".join([words] * 400) for words in (BETA[0], DELTA[0]))
+    url = live_url(serve(PAGE.replace(BETA[0], beta).replace(DELTA[0], delta)))
+    revise(serve.page_dir, (beta, BETA[1]), (delta, DELTA[1]))
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    card = page.locator("#lf-change-card")
+    page.locator('[data-lf-margin-for="b"] [data-lf-kinds~="change"]').click()
+    expect(card).to_be_visible()
+    card.evaluate("card => { card.scrollTop = card.scrollHeight; }")
+    assert card.evaluate("card => card.scrollTop") > 0, "the redline doesn't scroll"
+    page.locator('[data-lf-margin-for="d"] [data-lf-kinds~="change"]').click()
+    expect(card.locator("del")).to_have_text(delta)
+    assert card.evaluate("card => card.scrollTop") == 0
+
+
 def test_a_change_entry_a_revision_keeps_opens_the_change_as_compared_now(
     browser, serve
 ):

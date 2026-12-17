@@ -174,48 +174,37 @@ function unrelateNote(note         ) {
   owners.delete(note);
 }
 
-
-
-/** Has the element a view's note stands for name it, for the life of the scope
+/** Has the element a view's note stands for name it, for as long as the note stands
  *  (`relateNote`): the element `elements` holds under the note's key, anew as that
  *  changes. `standsFor` reads what a node in the note stands for where that is not the
  *  element itself, and `presents: false` leaves showing that place on focus to the
  *  note's owner (header). */
-export const relateNoteWhile = (
-  note         ,
-  elements                                         ,
-  key        ,
-  { standsFor, presents }              = {},
-) =>
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const stop = registry.subscribe(
-      elements,
-      (held) => {
-        const element = held.get(key);
-        if (element === owners.get(note)?.element) return;
-        if (element) relateNote(element, note, standsFor, { presents });
-        else unrelateNote(note);
-      },
-      { immediate: true },
-    );
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        stop();
-        unrelateNote(note);
-      }),
-    );
-  });
-
-/** A Mount on a view's note that has its element name it for as long as the note
- *  stands (`relateNoteWhile`). */
 export const relatedNote = (
   name        ,
   elements                                         ,
-  options              = {},
+  { standsFor, presents }                                                = {},
 ) =>
   Mount.make(name, { args: { key: Schema.String } }, (note         , { key }) =>
-    relateNoteWhile(note, elements, key, options).pipe(Effect.as(Component.noop)),
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const stop = registry.subscribe(
+        elements,
+        (held) => {
+          const element = held.get(key);
+          if (element === owners.get(note)?.element) return;
+          if (element) relateNote(element, note, standsFor, { presents });
+          else unrelateNote(note);
+        },
+        { immediate: true },
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          stop();
+          unrelateNote(note);
+        }),
+      );
+      return Component.noop;
+    }),
   );
 
 // What the focused note on the shelf stands for, read again while one holds focus as a

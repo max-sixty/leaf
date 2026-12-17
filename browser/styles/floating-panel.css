@@ -200,26 +200,24 @@
     padding: var(--lf-thread-pad);
     box-sizing: border-box;
     position: relative;
-    transition: opacity var(--lf-motion-disclosure);
   }
   /* While another window or a child frame holds focus (`dom/focus-targets.js`,
-     `documentHoldsKeys`), dim the resting panel's row and soften its shadow; the
-     card stays opaque so underlying page text never bleeds through, open views stay
-     at full strength, and hovering restores the row. Uses `opacity` rather than
-     `filter` so `position: fixed` descendants stay viewport-anchored (above). */
+     `documentHoldsKeys`), the resting panel drops its shadow, takes the page's paper
+     for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
+     symbols, so a reader can tell it from the panel that receives keys. An open view
+     keeps its usual look. The words keep their colour, because the status is already
+     at AA's 4.5:1 (`--lf-quiet`) and any dimming would take it below. A live sample's
+     panel shows this state whenever the page around it holds focus, so readers see it
+     often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
+     the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
+     status at 2.1:1. */
   .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
+    --lf-fp-surface: var(--lf-paper);
     .lf-fp-card {
-      box-shadow:
-        0 0 0 1px var(--lf-fp-ring),
-        var(--lf-raise-1);
+      box-shadow: 0 0 0 1px var(--lf-fp-ring);
     }
-    .lf-fp-row {
-      opacity: 0.55;
-    }
-  }
-  @media (hover: hover) {
-    .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]):hover .lf-fp-row {
-      opacity: 1;
+    .lf-fp-row svg {
+      opacity: 0.7;
     }
   }
   /* While a view stands open, one hairline, inset as far as the words, sets the row off
